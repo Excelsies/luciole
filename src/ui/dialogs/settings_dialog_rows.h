@@ -1,45 +1,53 @@
 #pragma once
 
+#include "config/settings.h"
 #include "ui/builders.h"
 #include "ui/controls/select.h"
 #include "ui/dialogs/settings_dialog.h"
 
 #include <algorithm>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 // The row builders of SettingsDialog, shared by the pages and the Workbench card.
 // Like Noctalia's settings rows: every row is at least one control tall, so toggle, slider, dropdown and stepper
 // rows share one height whatever their control measures; descriptions grow a row past it.
-inline constexpr float kRowPaddingV = 2.0F;
+namespace settings_rows {
+  inline constexpr float kRowPaddingV = 2.0F;
 
-// A row's title, with its description below when it has one.
-inline std::unique_ptr<Node> rowCopy(const std::string& title, const std::string& subtitle) {
-  auto titleLabel = ui::label({.text = title, .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F});
-  if (subtitle.empty()) {
-    return titleLabel;
+  // A row's title, with its description below when it has one.
+  inline std::unique_ptr<Node> rowCopy(const std::string& title, const std::string& subtitle) {
+    auto titleLabel = ui::label({.text = title, .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F});
+    if (subtitle.empty()) {
+      return titleLabel;
+    }
+    return ui::column(
+        {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .flexGrow = 1.0F}, std::move(titleLabel),
+        ui::label(
+            {.text = subtitle,
+             .fontSize = Style::fontSizeCaption,
+             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .maxLines = 3}
+        )
+    );
   }
-  return ui::column(
-      {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .flexGrow = 1.0F}, std::move(titleLabel),
-      ui::label(
-          {.text = subtitle,
-           .fontSize = Style::fontSizeCaption,
-           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
-           .maxLines = 3}
-      )
-  );
-}
+} // namespace settings_rows
 
 template <class T>
 void SettingsDialog::addRow(
     luciole::PreferenceKey<T> key, const std::string& title, std::function<void(const T&)> show,
     std::unique_ptr<Node> control, const std::string& subtitle
 ) {
-  auto copy = rowCopy(title, subtitle);
+  auto copy = settings_rows::rowCopy(title, subtitle);
   auto row = ui::row(
-      {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = kRowPaddingV, .minHeight = Style::controlHeight},
+      {.align = FlexAlign::Center,
+       .gap = 8.0F,
+       .paddingV = settings_rows::kRowPaddingV,
+       .minHeight = Style::controlHeight},
       std::move(copy), std::move(control)
   );
   addSearchRow(row.get(), title, subtitle);

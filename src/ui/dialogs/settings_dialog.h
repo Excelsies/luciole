@@ -21,8 +21,7 @@ public:
   );
   void sync(
       const luciole::BrowserSettings& settings, const luciole::BrowserSettings& inherited, bool busy,
-      const std::string& error, bool clearingThumbnails = false,
-      bool clearingVisits = false
+      const std::string& error, bool clearingThumbnails = false, bool clearingVisits = false
   );
   void reveal(const Node* node);
   void setCompact(bool compact);

@@ -203,8 +203,11 @@ SettingsDialog::SettingsDialog(
   const std::string cachedTitle = "Cached Thumbnails";
   const std::string cachedSubtitle = "Thumbnails are made again when needed";
   auto cachedRow = ui::row(
-      {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = kRowPaddingV, .minHeight = Style::controlHeight},
-      rowCopy(cachedTitle, cachedSubtitle),
+      {.align = FlexAlign::Center,
+       .gap = 8.0F,
+       .paddingV = settings_rows::kRowPaddingV,
+       .minHeight = Style::controlHeight},
+      settings_rows::rowCopy(cachedTitle, cachedSubtitle),
       ui::button(
           {.out = &m_clearThumbnails,
            .text = "Clear Cache",
@@ -728,7 +731,7 @@ void SettingsDialog::addKeybinds() {
           {.align = FlexAlign::Start,
            .justify = FlexJustify::SpaceBetween,
            .gap = Style::spaceMd,
-           .paddingV = kRowPaddingV},
+           .paddingV = settings_rows::kRowPaddingV},
           ui::label(
               {.text = std::string(luciole::keybindCommandLabel(command)),
                .fontSize = Style::fontSizeBody,

@@ -10,7 +10,6 @@
 void SettingsDialog::addArchiveContainers() {
   using P = luciole::BrowserPreference;
   auto toggles = std::make_shared<std::vector<Toggle*>>(luciole::kArchiveContainerCount, nullptr);
-  // The page-level description sits above the cards, since it covers every one.
   m_pages.back()->addChild(
       ui::label(
           {.text = "A type that is switched on opens in the archive browser instead of its default application.",
@@ -39,7 +38,10 @@ void SettingsDialog::addArchiveContainers() {
       );
       (*toggles)[index] = control;
       auto line = ui::row(
-          {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = kRowPaddingV, .minHeight = Style::controlHeight},
+          {.align = FlexAlign::Center,
+           .gap = 8.0F,
+           .paddingV = settings_rows::kRowPaddingV,
+           .minHeight = Style::controlHeight},
           ui::label(
               {.text = std::string(type.label), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
           ),
