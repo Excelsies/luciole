@@ -272,7 +272,7 @@ struct luciole::MediaPlayer::State {
     case GST_MESSAGE_ERROR: {
       GError* problem = nullptr;
       gst_message_parse_error(message, &problem, nullptr);
-      std::string text = media::playbackErrorWords(problem);
+      std::string text = media::playbackErrorWords(problem, GST_MESSAGE_SRC(message));
       g_clear_error(&problem);
       failWith(std::move(text));
       break;

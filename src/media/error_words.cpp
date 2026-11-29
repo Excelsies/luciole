@@ -1,5 +1,6 @@
 #include "media/error_words.h"
 
+#include "media/bink2_demux.h"
 #include "media/gstreamer_runtime.h"
 
 #include <gst/gst.h>
@@ -44,9 +45,23 @@ namespace luciole::media {
     }
   } // namespace
 
-  std::string playbackErrorWords(const GError* error) {
+  namespace {
+    bool ownElement(const GstObject* source) {
+      if (source == nullptr || !GST_IS_ELEMENT(source)) {
+        return false;
+      }
+      GstElementFactory* factory = gst_element_get_factory(GST_ELEMENT(const_cast<GstObject*>(source)));
+      return factory != nullptr
+          && g_strcmp0(gst_plugin_feature_get_name(GST_PLUGIN_FEATURE(factory)), bink2::kDemuxName) == 0;
+    }
+  } // namespace
+
+  std::string playbackErrorWords(const GError* error, const GstObject* source) {
     if (error == nullptr) {
       return std::string(kCannotPlay);
+    }
+    if (ownElement(source) && error->message != nullptr) {
+      return error->message;
     }
     g_debug("[media] playback error %s: %s", g_quark_to_string(error->domain), error->message);
     if (error->domain == GST_STREAM_ERROR) {

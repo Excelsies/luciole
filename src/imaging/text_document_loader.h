@@ -44,7 +44,9 @@ namespace luciole {
 
   // The file holds no text: no bytes, nothing after its byte order mark, or only a mark.
   inline bool isEmptyText(const TextDocumentFacts& facts) {
-    return facts.bytes == 0 || facts.lines == 0 || (facts.text.byteOrderMark && facts.bytes <= 3);
+    return facts.bytes == 0
+        || (facts.encoding != TextEncoding::Utf8 && facts.lines == 0)
+        || (facts.text.byteOrderMark && facts.bytes <= 3);
   }
 
   struct TextDocument {
