@@ -315,10 +315,12 @@ namespace {
     // The box is the slot less 12 pixels of room for the picture's shadow on each side.
     constexpr float kRoom = 24;
     TEST_NEAR(vector->image().width(), std::min(vector->width() - kRoom, (vector->height() - kRoom) * 1.5F), 2.0F);
-    // A picture no decoder reads goes back to the page's own preview.
+    // A picture no decoder reads says so in a sentence in place of the picture, with its badge.
     times["broken.jpg"] = rig.visit("broken.jpg");
-    TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Picture && rig.preview->overlaid());
-    TEST_CHECK(rig.overlay("broken.jpg") && rig.slot().content() == nullptr && rig.preview->load() == nullptr);
+    TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Picture && !rig.preview->overlaid());
+    TEST_CHECK(rig.status() == ColumnPreviewStatus::Failed && rig.slot().content() == nullptr);
+    TEST_CHECK(rig.slot().message() == "This picture could not be read.");
+    TEST_CHECK(rig.slot().statusBadge().label->text() == "Read error");
 
     // Kinds the page's own preview shows are laid over the slot below its header at once, with nothing loading
     // under them; the header's size controls work and the overlay is told the size.
