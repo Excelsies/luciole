@@ -2,6 +2,7 @@
 #include "media/gstreamer_pipeline.h"
 #include "media/gstreamer_runtime.h"
 #include "media/media_player.h"
+#include "media/missing_plugin.h"
 #include "media/pipeline_thread.h"
 
 #include <algorithm>
@@ -26,6 +27,7 @@ struct luciole::MediaPlayer::State {
   std::shared_ptr<Pipeline> pipeline;
   MediaState state = MediaState::Idle;
   std::string error;
+  std::string missing; // what the missing-plugin message of this open said, which the failure that follows adds to
   double duration = 0;
   mutable double lastPosition = 0;
   double volume = 1;
@@ -266,7 +268,15 @@ struct luciole::MediaPlayer::State {
           problem != nullptr && problem->message != nullptr ? std::string_view(problem->message) : kCannotPlay
       );
       g_clear_error(&problem);
-      failWith(std::move(text));
+      failWith(missing.empty() ? std::move(text) : std::exchange(missing, {}));
+      break;
+    }
+    case GST_MESSAGE_ELEMENT: {
+      // The decoder that was missing is named by a message before the error that says a plug-in is missing.
+      const GstStructure* structure = gst_message_get_structure(message);
+      if (auto sentence = structure != nullptr ? media::missingPluginSentence(*structure) : std::nullopt) {
+        missing = std::move(*sentence);
+      }
       break;
     }
     case GST_MESSAGE_EOS:
@@ -332,6 +342,7 @@ void luciole::MediaPlayer::close() {
   m_state->closePipeline();
   m_state->state = MediaState::Idle;
   m_state->error.clear();
+  m_state->missing.clear();
 }
 
 void luciole::MediaPlayer::play() {

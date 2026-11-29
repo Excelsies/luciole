@@ -120,6 +120,41 @@ namespace {
       TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) == nullptr);
     }
   }
+
+  // A sound or video file the player cannot open says why, in the player's words, before anyone presses Play; one it
+  // can open stays a player.
+  void unplayableMediaSaysWhy(Rig& rig) {
+    std::string garbage;
+    for (int i = 0; i < 600; ++i) {
+      garbage += static_cast<char>((i * 7 + 129) % 256);
+    }
+    addFile(rig, "garbage.mp4", garbage);
+    // A WAV file whose format no decoder reads.
+    addFile(
+        rig, "odd.wav",
+        std::string(
+            "RIFF\x34\x00\x00\x00WAVEfmt \x10\x00\x00\x00\xFF\x7F\x01\x00\x40\x1F\x00\x00\x80\x3E\x00\x00"
+            "\x02\x00\x10\x00data\x10\x00\x00\x00",
+            44
+        ) + std::string(16, '\0')
+    );
+    for (const std::string_view name : {"garbage.mp4", "odd.wav"}) {
+      rig.show(name);
+      until(rig, [&] { return failed(rig); });
+      const auto& words = rig.view->message();
+      std::println("{}: {}", name, words);
+      TEST_CHECK(words.size() > 10 && words.ends_with('.') && badge(rig) == "Cannot play");
+      TEST_CHECK(rig.view->content() == nullptr);
+    }
+    rig.show("tone.wav");
+    until(rig, [&] { return rig.shown(); });
+    for (int i = 0; i < 100; ++i) {
+      (void)rig.frame(kWidth, kHeight, 1);
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) != nullptr && !failed(rig));
+    TEST_CHECK(rig.view->message().empty() && badge(rig).empty());
+  }
 } // namespace
 
 int main() {
@@ -137,6 +172,7 @@ int main() {
   textWithNoKnownNameIsText(rig);
   wideTextNamesItsEncoding(rig);
   emptyFilesAreEmpty(rig);
+  unplayableMediaSaysWhy(rig);
   std::println("column-preview-notice: all checks passed");
   return 0;
 }

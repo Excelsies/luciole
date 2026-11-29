@@ -22,6 +22,7 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     } else {
       m_factsRead = true;
       m_factsFailed = true;
+      preflight();
     }
     refreshControls();
     return;
@@ -31,8 +32,32 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     facts->seconds = facts->seconds > 0 ? facts->seconds : m_facts.seconds;
     m_facts = *facts;
   }
+  preflight();
   refreshControls(); // also clears "still reading" when the retry ends with nothing
   if (facts && onFactsChanged) {
     onFactsChanged();
+  }
+}
+
+// Opens the file paused so that a failure shows now. A file the player opens stays open, paused, until the view
+// stops it, as a file the user started does.
+void MediaView::preflight() {
+  if (!m_preflight || m_preflighted || m_player || m_parked || !m_shown) {
+    return;
+  }
+  m_preflighted = true;
+  if (!openPlayer()) {
+    return;
+  }
+  if (m_player->state() == luciole::MediaState::Error) {
+    reportUnplayable();
+  }
+}
+
+// The error of a file that failed before Play was asked for, said once.
+void MediaView::reportUnplayable() {
+  if (m_preflighted && !m_playAsked && !m_unplayableSaid && onUnplayable) {
+    m_unplayableSaid = true;
+    onUnplayable(m_player->error());
   }
 }

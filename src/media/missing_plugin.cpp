@@ -1,0 +1,51 @@
+#include "media/missing_plugin.h"
+
+#include <format>
+#include <string_view>
+
+namespace luciole::media {
+  namespace {
+    // A description GStreamer writes for a codec it has a name for has no slash; one built from the media type has.
+    bool named(std::string_view description) { return !description.empty() && !description.contains('/'); }
+
+    // The four-character code or codec id the caps carry; empty when they carry none.
+    std::string codecCode(const GstStructure& caps) {
+      for (const char* field : {"fourcc", "codec-id"}) {
+        if (const char* text = gst_structure_get_string(&caps, field)) {
+          return text;
+        }
+      }
+      return {};
+    }
+  } // namespace
+
+  std::optional<std::string> missingPluginSentence(const GstStructure& structure) {
+    const char* type = gst_structure_get_string(&structure, "type");
+    if (std::string_view(gst_structure_get_name(&structure)) != "missing-plugin"
+        || type == nullptr
+        || std::string_view(type) != "decoder") {
+      return std::nullopt;
+    }
+    const char* description = gst_structure_get_string(&structure, "name");
+    if (description != nullptr && named(description)) {
+      return std::format("The {} is not installed, so this file cannot be played.", description);
+    }
+    GstCaps* caps = nullptr;
+    gst_structure_get(&structure, "detail", GST_TYPE_CAPS, &caps, nullptr);
+    const GstStructure* first =
+        caps != nullptr && gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
+    const std::string_view media = first != nullptr ? gst_structure_get_name(first) : "";
+    std::string kind = media.starts_with("video/") ? "a video" : media.starts_with("audio/") ? "an audio" : "";
+    const std::string code = first != nullptr ? codecCode(*first) : std::string();
+    if (caps != nullptr) {
+      gst_caps_unref(caps);
+    }
+    if (kind.empty()) {
+      return "This file is not in a format this build can play.";
+    }
+    return std::format(
+        "This file uses {} format{} that this build cannot decode.", kind,
+        code.empty() ? "" : std::format(" ({})", code)
+    );
+  }
+} // namespace luciole::media

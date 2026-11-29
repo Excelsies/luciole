@@ -27,6 +27,11 @@ namespace luciole {
           factsChanged();
           needFrame();
         };
+        m_media->setPreflight(true);
+        m_media->onUnplayable = [this](const std::string& reason) {
+          m_unplayable = reason; // shown by update(), which is not inside the view's own callbacks
+          needFrame();
+        };
         m_media->setSource(request.entry.location().nativePath().value_or(""));
         m_media->setTextSize(request.textSize);
         m_media->setPreviewScale(request.scale);
@@ -41,19 +46,20 @@ namespace luciole {
         m_status = ColumnPreviewStatus::Shown;
         takePoster();
       }
-      ~MediaLoad() override {
-        m_media->onFactsChanged = {};
-        m_media->audioVisual().onChosen = {};
-        m_media->onLoopChosen = {};
-        m_media->setShown(false);
-      }
+      ~MediaLoad() override { release(); }
       MediaLoad(const MediaLoad&) = delete;
       MediaLoad& operator=(const MediaLoad&) = delete;
       MediaLoad(MediaLoad&&) = delete;
       MediaLoad& operator=(MediaLoad&&) = delete;
 
-      void update() override { takePoster(); }
+      void update() override {
+        takePoster();
+        showUnplayable();
+      }
       void setSize(float textSize, float scale) override {
+        if (m_media == nullptr) {
+          return; // the sentence follows the size by itself
+        }
         m_media->setTextSize(textSize);
         m_media->setPreviewScale(scale);
         m_scale = scale;
@@ -61,8 +67,16 @@ namespace luciole {
           askPoster();
         }
       }
-      void setAudioVisual(const AudioVisualChoice& choice) override { m_media->audioVisual().setChoice(choice); }
-      void setMediaLoop(bool loop) override { m_media->setLoop(loop); }
+      void setAudioVisual(const AudioVisualChoice& choice) override {
+        if (m_media != nullptr) {
+          m_media->audioVisual().setChoice(choice);
+        }
+      }
+      void setMediaLoop(bool loop) override {
+        if (m_media != nullptr) {
+          m_media->setLoop(loop);
+        }
+      }
 
     private:
       static int sizeClass(int pixels) { return ThumbnailService::pixelSizeClass(pixels, ThumbnailPurpose::Preview); }
@@ -71,6 +85,30 @@ namespace luciole {
       int wantedPixels() const {
         const double wanted = std::ceil(static_cast<double>(m_slotPixels) * m_scale);
         return static_cast<int>(std::clamp(std::isfinite(wanted) ? wanted : 1.0, 1.0, double{kMaxPreviewImageSide}));
+      }
+
+      // The player is let go and the file's failure stands in its place.
+      void showUnplayable() {
+        if (m_unplayable.empty() || m_media == nullptr) {
+          return;
+        }
+        const auto reason = std::exchange(m_unplayable, {});
+        release();
+        m_poster.reset();
+        fail(reason, "Cannot play");
+        needFrame();
+      }
+
+      void release() {
+        if (m_media == nullptr) {
+          return;
+        }
+        m_media->onFactsChanged = {};
+        m_media->onUnplayable = {};
+        m_media->audioVisual().onChosen = {};
+        m_media->onLoopChosen = {};
+        m_media->setShown(false);
+        m_media = nullptr;
       }
 
       void askPoster() {
@@ -82,6 +120,9 @@ namespace luciole {
 
       // The playing time and picture size as soon as the container or the player states them.
       void factsChanged() {
+        if (m_media == nullptr) {
+          return;
+        }
         const auto& facts = m_media->facts();
         if (facts.seconds > 0) {
           m_facts.seconds = facts.seconds;
@@ -92,7 +133,7 @@ namespace luciole {
       }
 
       void takePoster() {
-        if (m_poster && m_poster->ready) {
+        if (m_media != nullptr && m_poster && m_poster->ready) {
           if (m_poster->pixels) {
             m_media->setPoster(m_poster->pixels);
           }
@@ -104,8 +145,9 @@ namespace luciole {
       ThumbnailService* m_thumbnails;
       int m_slotPixels;
       float m_scale = 1;
-      int m_asked = 0; // the size the poster was last asked for
-      MediaView* m_media = nullptr;
+      int m_asked = 0;              // the size the poster was last asked for
+      MediaView* m_media = nullptr; // null once the sentence has taken its place
+      std::string m_unplayable;
       std::shared_ptr<const FileIconImage> m_poster;
     };
   } // namespace

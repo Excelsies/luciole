@@ -89,6 +89,11 @@ public:
 
   // Runs when facts() changed. It must not destroy the view.
   std::function<void()> onFactsChanged;
+  // With preflight on, the file is opened paused as soon as its details are read, so a file that cannot be played
+  // says why before anyone presses Play. `onUnplayable` then runs once, with the player's own words, unless Play was
+  // asked first; the view keeps showing its error, and its owner may replace it, but not from inside the callback.
+  void setPreflight(bool on) { m_preflight = on; }
+  std::function<void(const std::string& reason)> onUnplayable;
   // Runs after the loop button changed the choice, which is already applied. It must not destroy the view.
   std::function<void(bool)> onLoopChosen;
 
@@ -146,6 +151,8 @@ private:
   void doInvalidateGpuResources(Renderer& renderer) override;
 
   void togglePlay();
+  void preflight();
+  void reportUnplayable();
   void onKey(const InputArea::KeyData& key);
   bool openPlayer();
   void start();
@@ -254,6 +261,10 @@ private:
   bool m_choiceFit = true;     // the row has room for it once the times are gone
   bool m_dragging = false;
   bool m_playRequested = false; // Play was asked for and not paused since
+  bool m_preflight = false;     // open the file paused once its details are read
+  bool m_preflighted = false;   // that open was made for this path
+  bool m_playAsked = false;     // Play was asked for this path
+  bool m_unplayableSaid = false;
   bool m_posterPending = false;
   bool m_showingFrame = false;
   Signal<>::ScopedConnection m_paletteConn;

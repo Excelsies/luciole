@@ -138,6 +138,9 @@ void MediaView::setSource(const std::string& path) {
   m_factsRead = false;
   m_factsFailed = false;
   m_factsRetried = false;
+  m_preflighted = false;
+  m_playAsked = false;
+  m_unplayableSaid = false;
   setPoster(nullptr);
   readFacts();
   refreshControls();
@@ -225,6 +228,7 @@ void MediaView::togglePlay() {
   if (!luciole::MediaPlayer::available() || m_path.empty() || !m_shown) {
     return;
   }
+  m_playAsked = true;
   if (!m_player || m_player->state() == MediaState::Error) {
     start();
   } else {
@@ -321,6 +325,7 @@ void MediaView::playerChanged() {
   if (state == MediaState::Error) {
     releaseFrame();
     showPoster();
+    reportUnplayable();
   }
   if (const double duration = m_player->duration(); duration > 0 && m_facts.seconds <= 0) {
     m_facts.seconds = duration;

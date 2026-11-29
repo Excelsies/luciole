@@ -363,7 +363,8 @@ namespace luciole {
   }
 
   bool isProblemBadge(std::string_view badge) {
-    constexpr auto kProblems = std::array{"Read error"sv, "Damaged"sv, "No access"sv, "Missing part"sv};
+    constexpr auto kProblems =
+        std::array{"Read error"sv, "Damaged"sv, "No access"sv, "Missing part"sv, "Cannot play"sv};
     return listed(kProblems, badge);
   }
 } // namespace luciole
