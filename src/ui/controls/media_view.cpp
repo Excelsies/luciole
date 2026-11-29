@@ -270,50 +270,6 @@ void MediaView::stop() {
   refreshControls();
 }
 
-void MediaView::seekBy(double seconds) {
-  if (!wake()) {
-    return;
-  }
-  const auto state = m_player->state();
-  if (state == MediaState::Error || (state == MediaState::Loading && !m_parked)) {
-    return;
-  }
-  // From where the player stands, which while a parked file opens is the place it was asked for last.
-  double target = m_player->position() + seconds;
-  if (const double length = knownDuration(); length > 0) {
-    target = std::min(target, length);
-  }
-  target = std::max(target, 0.0);
-  m_player->seek(target);
-  if (m_awaiting) {
-    m_awaiting = target; // the place a reopened file goes on from is where the latest seek asked
-  }
-  watchSeek();
-  refreshPosition();
-  watchIdle(); // the seek is use: it drops the old deadline, and its settling starts a new one
-}
-
-void MediaView::scrub(double fraction, SeekMode mode, bool done) {
-  if (m_parked) {
-    (void)wake();
-  }
-  const double duration = knownDuration();
-  if (!m_player || duration <= 0) {
-    return;
-  }
-  m_dragging = !done;
-  m_dragSeconds = std::clamp(fraction, 0.0, 1.0) * duration;
-  if (m_player->state() != MediaState::Loading) {
-    m_awaiting.reset(); // a seek on a file that has loaded flushes what came before it
-  } else if (m_awaiting) {
-    m_awaiting = m_dragSeconds;
-  }
-  m_player->seek(m_dragSeconds, mode);
-  watchSeek();
-  refreshPosition();
-  watchIdle();
-}
-
 // The player's state, duration or error changed; the player is never destroyed from here.
 void MediaView::playerChanged() {
   const auto state = m_player->state();
