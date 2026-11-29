@@ -1,6 +1,7 @@
 #pragma once
 
 #include "browser/workbench_services.h"
+#include "fs/archive_container_types.h"
 #include "fs/directory_entries.h"
 #include "ui/controls/audio_visual_view.h"
 #include "ui/workbench/column_preview_content.h"
@@ -8,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
 
 namespace luciole {
   class ColumnPreviewView;
@@ -17,6 +19,12 @@ namespace luciole {
     ColumnPreviewKind kind = ColumnPreviewKind::Still;
     // What a Notice file is when its bytes do not confirm the notice: the kind it had without it.
     ColumnPreviewKind fallback = ColumnPreviewKind::Still;
+    // Where the build plays video and audio, and which archive containers open as archives: what a Link decides its
+    // target's kind by.
+    bool playback = false;
+    ArchiveContainerSet openAsArchive = {};
+    // The link this entry is the target of, for the Details a PDF shows.
+    std::optional<Location> linkedFrom = std::nullopt;
     float textSize = 12;    // the header's; the content's is this times `scale`
     float scale = 1;        // the preview size as a factor
     int posterPixels = 512; // the slot's longest side, in buffer pixels

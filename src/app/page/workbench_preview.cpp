@@ -4,6 +4,7 @@
 #include "config/settings.h"
 #include "fs/location_within.h"
 #include "ui/style.h"
+#include "ui/workbench/column_preview_link.h"
 #include "ui/workbench/column_preview_view.h"
 #include "ui/workbench/list_rows.h"
 #include "ui/workbench/workbench_preferences.h"
@@ -157,12 +158,17 @@ namespace luciole {
     m_shown = shown;
     m_still = false;
     const auto& entry = target->previewed.entry;
-    m_kind = columnPreviewKind(
-        entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular, m_playback, m_openAsArchive
-    );
-    m_fallback = columnPreviewKindWithoutNotice(
-        entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular, m_playback, m_openAsArchive
-    );
+    const bool link = previewsLinkTarget(entry);
+    m_kind = link ? ColumnPreviewKind::Link
+                  : columnPreviewKind(
+                        entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular, m_playback,
+                        m_openAsArchive
+                    );
+    m_fallback = link ? ColumnPreviewKind::Still
+                      : columnPreviewKindWithoutNotice(
+                            entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular,
+                            m_playback, m_openAsArchive
+                        );
     m_view.setFile(entry.displayName(), target->previewed.typeLabel);
     m_shownFacts = facts();
     m_view.setFacts(columnPreviewFactsText(m_shownFacts));
@@ -306,6 +312,8 @@ namespace luciole {
         {.entry = m_target->previewed.entry,
          .kind = *m_kind,
          .fallback = m_fallback,
+         .playback = m_playback,
+         .openAsArchive = m_openAsArchive,
          .textSize = headerTextSize(),
          .scale = static_cast<float>(m_previewSize) / 100,
          .posterPixels = m_target->posterPixels,
@@ -388,7 +396,8 @@ namespace luciole {
 
   ColumnPreviewFacts WorkbenchPreview::facts() const {
     ColumnPreviewFacts out = m_load ? m_load->facts() : ColumnPreviewFacts{};
-    if (m_target) {
+    // A link's load gives its target's size and date; the link's own are the length of its text, shown with its card.
+    if (m_target && (m_kind != ColumnPreviewKind::Link || m_still)) {
       out.bytes = m_target->previewed.entry.size;
       out.modified = m_target->previewed.entry.modifiedSeconds;
     }

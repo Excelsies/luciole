@@ -8,8 +8,10 @@
 #include "ui/workbench/column_preview_view.h"
 #include "ui/workbench/pdf_pages_view.h"
 
+#include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace luciole {
   namespace {
@@ -26,7 +28,7 @@ namespace luciole {
           std::function<void()> frameNeeded
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_location(request.entry.location()),
-            m_textSize(request.textSize * request.scale), m_zoom(request.scale) {
+            m_linkedFrom(request.linkedFrom), m_textSize(request.textSize * request.scale), m_zoom(request.scale) {
         m_view.showMessage(std::string(kLoading));
         const auto path = m_location.nativePath();
         if (!path) {
@@ -109,12 +111,15 @@ namespace luciole {
         m_pages->onFrameNeeded = [this] { needFrame(); };
         m_pages->setTextSize(m_textSize);
         m_pages->setZoom(m_zoom);
-        m_pages->setDocument(
-            info,
-            {{"Pages", std::to_string(info.pages)},
-             {"Page size", info.pageSize},
-             {"Location", locationEditText(m_location)}}
-        );
+        std::vector<std::pair<std::string, std::string>> details{
+            {"Pages", std::to_string(info.pages)}, {"Page size", info.pageSize}
+        };
+        // Of a link, the link's place, then what it leads to.
+        details.emplace_back("Location", locationEditText(m_linkedFrom.value_or(m_location)));
+        if (m_linkedFrom) {
+          details.emplace_back("Link target", locationEditText(m_location));
+        }
+        m_pages->setDocument(info, details);
         m_view.setContent(std::move(made));
         m_facts.pages = info.pages;
         badge(info.pages > info.shapes.size() ? "Truncated" : "");
@@ -122,6 +127,7 @@ namespace luciole {
       }
 
       Location m_location;
+      std::optional<Location> m_linkedFrom;
       PdfSource m_source;
       CancelToken m_token;
       PdfPagesView* m_pages = nullptr;

@@ -12,6 +12,7 @@
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_card.h"
+#include "ui/workbench/column_preview_link.h"
 #include "ui/workbench/column_preview_media.h"
 #include "ui/workbench/column_preview_notice.h"
 #include "ui/workbench/column_preview_pdf.h"
@@ -484,6 +485,8 @@ namespace luciole {
       return startMediaLoad(view, request, workers.thumbnails, std::move(frameNeeded));
     case ColumnPreviewKind::Pdf:
       return startPdfLoad(view, request, workers.thumbnails, std::move(frameNeeded));
+    case ColumnPreviewKind::Link:
+      return startLinkLoad(view, request, workers, std::move(frameNeeded));
     case ColumnPreviewKind::Still:
       return nullptr;
     }

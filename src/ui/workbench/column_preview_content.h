@@ -33,6 +33,7 @@ namespace luciole {
     Pdf,       // every page of a PDF, rendered as it comes into view, with the Details card after the last
     Sniffed,   // a type nothing names: its text when the bytes read as text, else the page's own preview
     Notice,    // a format known by name that this build cannot show: a sentence and a badge
+    Link,      // a local symbolic link: its target's content, or the page's own card where there is no file
   };
 
   // The kind for `file`, a regular file when `regular`, of content type `contentType` (empty when unknown).
