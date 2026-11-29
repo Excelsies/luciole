@@ -50,6 +50,10 @@ namespace luciole {
     // A short status badge at the right end of the kind's line, in the words of the side preview's badge; a problem
     // shows in the error color. Empty hides it; the next file and clear() drop it.
     void setStatus(std::string_view label, bool problem);
+    // Marks the file as a symbolic link: the badge "Link" joins the status, in front of it, and `line` shows under the
+    // kind, wrapped: the target's path, or a sentence about a target that cannot be shown. Empty clears both; the
+    // next file and clear() clear them too.
+    void setLink(std::string_view line);
     // Ignores sizes that are not positive and finite.
     void setTextSize(float size);
     // Shows `content` below the facts and frees what was there; null leaves the area empty. Text, a text tile view or
@@ -85,6 +89,7 @@ namespace luciole {
     const Label& nameLabel() const noexcept { return *m_name; }
     const Label& kindLabel() const noexcept { return *m_kind; }
     const Label& factsLabel() const noexcept { return *m_facts; }
+    const Label& linkLabel() const noexcept { return *m_link; }
     const Label& messageLabel() const noexcept { return *m_messageLabel; }
     // The sentence is on show.
     bool messageShown() const noexcept;
@@ -118,6 +123,7 @@ namespace luciole {
     void choose(int percent);
     void applySizeControls();
     void applyEditBar();
+    void showBadge();
 
     Label* m_name = nullptr;
     Button* m_open = nullptr;
@@ -126,6 +132,8 @@ namespace luciole {
     Button* m_larger = nullptr;
     Label* m_kind = nullptr;
     Label* m_facts = nullptr;
+    Label* m_link = nullptr;
+    bool m_linked = false;
     StatusBadge m_badge;
     std::string m_badgeText;
     bool m_badgeProblem = false;

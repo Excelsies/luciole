@@ -295,10 +295,47 @@ namespace {
     Node::absolutePosition(badge.pill, badgeX, badgeY);
     TEST_CHECK(badgeX + badge.pill->width() <= rig.width + 0.01F);
   }
+
+  // A link shows the badge "Link" beside the kind, whatever status the content adds, and its line under the kind;
+  // the next file and clear() drop both.
+  void linkBadgeAndLine() {
+    Palette colors{};
+    colors.error = Color{1.0F, 0.2F, 0.2F, 1.0F};
+    colors.onSurfaceVariant = Color{0.6F, 0.6F, 0.7F, 1.0F};
+    setPalette(colors);
+    Rig rig;
+    rig.view->setFile("alias", "Plain text document");
+    rig.layout();
+    TEST_CHECK(!rig.view->linkLabel().visible());
+    rig.view->setLink("/data/notes.txt");
+    rig.layout();
+    const auto& badge = rig.view->statusBadge();
+    TEST_CHECK(badge.pill->visible() && badge.label->text() == "Link");
+    TEST_CHECK(rig.view->linkLabel().visible() && rig.view->linkLabel().text() == "/data/notes.txt");
+    TEST_CHECK(rig.view->linkLabel().fontSize() == rig.view->textSize());
+    const auto quiet = badge.label->color();
+    rig.view->setStatus("Truncated", false);
+    TEST_CHECK(badge.label->text() == "Link · Truncated" && badge.label->color() == quiet);
+    rig.view->setStatus("Read error", true);
+    TEST_CHECK(badge.label->text() == "Link · Read error" && badge.label->color() != quiet);
+    rig.view->setStatus({}, false);
+    TEST_CHECK(badge.label->text() == "Link");
+    rig.view->setFile("notes.txt", "Plain text document");
+    rig.layout();
+    TEST_CHECK(!badge.pill->visible() && !rig.view->linkLabel().visible() && rig.view->linkLabel().text().empty());
+    rig.view->setLink("The target of this link is missing.");
+    rig.view->clear();
+    TEST_CHECK(!badge.pill->visible() && !rig.view->linkLabel().visible());
+    rig.view->setFile("again", "Link");
+    rig.view->setLink("/data/notes.txt");
+    rig.view->setLink({});
+    TEST_CHECK(!badge.pill->visible() && !rig.view->linkLabel().visible());
+  }
 } // namespace
 
 int main() {
   statusBadge();
+  linkBadgeAndLine();
   showsTheFile();
   contentNamesItsKind();
   oneTextSize();

@@ -28,6 +28,8 @@ namespace luciole {
     constexpr float kButtonHeightPerText = 2; // the Open button's height in text sizes
     constexpr float kSizeWidthPerText = 3.2F; // the step's width in text sizes: "300%" fits
     constexpr int kNoticeLines = 3;
+    constexpr int kLinkLines = 3; // of a link's path or sentence
+    constexpr auto kLinkBadge = "Link";
     constexpr auto kEnableTooltip = "Edit this file here";
     constexpr auto kSmaller = "Smaller";
     constexpr auto kLarger = "Larger";
@@ -129,6 +131,7 @@ namespace luciole {
             ui::label(
                 {.out = &m_facts, .color = quiet, .maxLines = 1, .ellipsize = TextEllipsize::End, .configure = literal}
             ),
+            ui::label({.out = &m_link, .color = quiet, .maxLines = kLinkLines, .configure = literal}),
             ui::row(
                 {.out = &m_editRow, .align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::button(
@@ -206,6 +209,7 @@ namespace luciole {
     );
     m_editRow->setWrap(true); // the unsaved mark goes under the buttons rather than being cut
     show(*m_facts, false);
+    show(*m_link, false);
     show(*m_messageBox, false);
     applyTextSize();
     applySizeControls();
@@ -265,7 +269,15 @@ namespace luciole {
     }
     m_name->setText(name);
     m_kind->setText(kind);
+    setLink({});
     setStatus({}, false);
+  }
+
+  void ColumnPreviewView::setLink(std::string_view line) {
+    m_linked = !line.empty();
+    show(*m_link, m_linked);
+    m_link->setText(line);
+    showBadge();
   }
 
   void ColumnPreviewView::setKind(std::string_view kind) { m_kind->setText(kind); }
@@ -273,7 +285,14 @@ namespace luciole {
   void ColumnPreviewView::setStatus(std::string_view label, bool problem) {
     m_badgeText = label;
     m_badgeProblem = problem;
-    showStatusBadge(m_badge, label, problem, m_textSize);
+    showBadge();
+  }
+
+  void ColumnPreviewView::showBadge() {
+    const auto shown = !m_linked ? m_badgeText
+        : m_badgeText.empty()    ? std::string(kLinkBadge)
+                                 : std::format("{} · {}", kLinkBadge, m_badgeText);
+    showStatusBadge(m_badge, shown, m_badgeProblem, m_textSize);
   }
 
   void ColumnPreviewView::setFacts(std::string_view facts) {
@@ -290,11 +309,11 @@ namespace luciole {
   }
 
   void ColumnPreviewView::applyTextSize() {
-    for (auto* label : {m_name, m_kind, m_facts, m_unsaved, m_notice}) {
+    for (auto* label : {m_name, m_kind, m_facts, m_link, m_unsaved, m_notice}) {
       label->setFontSize(m_textSize);
     }
     m_messageLabel->setFontSize(messageSize());
-    showStatusBadge(m_badge, m_badgeText, m_badgeProblem, m_textSize);
+    showBadge();
     const float height = std::round(m_textSize * kButtonHeightPerText);
     for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
       button->setFontSize(m_textSize);
