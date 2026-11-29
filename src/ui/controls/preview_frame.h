@@ -5,6 +5,9 @@
 #include "ui/palette.h"
 #include "ui/signal.h"
 
+#include <cstddef>
+#include <vector>
+
 class ImageNode;
 class RectNode;
 
@@ -31,6 +34,11 @@ namespace luciole {
     void setTexture(TextureId id);
     // Where the picture lies, relative to this node's box; it may reach past the box.
     void setPicture(float x, float y, float width, float height);
+    // Pictures laid over the main one, inside its clip and under the mask and outline, for a picture drawn in parts.
+    // The owner sets each one's texture, position and size, relative to this node's box, then says how many are used;
+    // while any is, the picture counts as cut, so the mask and the outline round its corners.
+    ImageNode& overlay(std::size_t index);
+    void setOverlays(std::size_t used);
     // The picture is cut by the box, so the mask and the outline overlay round it.
     bool cut() const noexcept { return m_cut; }
     // The part of the picture inside the box, relative to the box.
@@ -49,6 +57,8 @@ namespace luciole {
     ImageNode* m_image = nullptr;
     RectNode* m_mask = nullptr;
     RectNode* m_outline = nullptr;
+    std::vector<ImageNode*> m_overlays;
+    std::size_t m_overlaysUsed = 0;
     float m_x = 0, m_y = 0, m_width = 0, m_height = 0;
     Visible m_visible{};
     bool m_cut = false;

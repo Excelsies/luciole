@@ -82,6 +82,7 @@ namespace luciole {
   void PdfPagesView::hold() {
     m_hold = true;
     m_failed.clear(); // a changed layout asks again, once
+    m_tiles.clearFailed();
     m_settle.start(kSettle, [this] {
       m_hold = false;
       needFrame();
@@ -196,6 +197,29 @@ namespace luciole {
     std::ranges::sort(m_wanted, {}, distance);
     m_wanted.resize(std::min(m_wanted.size(), kMostTextures));
     std::vector<PdfPageFeed::Wish> out;
+    // The tiles come after the pages' pictures, which are the placeholders under them.
+    std::vector<PdfPageFeed::Wish> tiles;
+    const auto shown = m_layout.visible(m_scrollY, m_scrollY + m_viewHeight);
+    std::vector<PdfTilePage> inView;
+    // Bounded by PdfPageLayout::kMostInBand.
+    for (std::size_t page = shown.first; page < shown.last; ++page) {
+      inView.push_back(
+          {.page = page,
+           .left = m_layout.pageLeft() - m_scrollX,
+           .top = m_layout.pageTop(page) - m_scrollY,
+           .width = m_layout.pageWidth(),
+           .height = m_layout.pageHeight(page)}
+      );
+    }
+    m_tilesWanted.clear();
+    // Bounded by kMostPdfTiles.
+    for (const auto& planned :
+         planPdfTiles(inView, m_viewWidth, m_viewHeight, m_renderer != nullptr ? m_renderer->renderScale() : 1.0F)) {
+      m_tilesWanted.push_back(planned.key);
+      if (!m_tiles.has(planned.key) && !m_tiles.failed(planned.key)) {
+        tiles.push_back({.page = planned.key.page, .side = planned.key.side, .tile = planned.rect});
+      }
+    }
     for (const auto page : m_wanted) {
       const auto have = m_resident.find(page);
       const int side = sideFor(page);
@@ -203,6 +227,7 @@ namespace luciole {
         out.push_back({.page = page, .side = side});
       }
     }
+    out.insert(out.end(), tiles.begin(), tiles.end());
     return out;
   }
 
@@ -223,6 +248,10 @@ namespace luciole {
     bool changed = false;
     // Bounded by what the feed finished since the last frame.
     for (auto& arrived : m_feed.take()) {
+      if (arrived.tile) {
+        changed = takeTile(arrived) || changed;
+        continue;
+      }
       if (std::ranges::find(m_wanted, arrived.page) == m_wanted.end()) {
         continue; // scrolled away while it rendered
       }
@@ -263,9 +292,10 @@ namespace luciole {
       }
     }
     m_resident.clear();
+    m_tiles.releaseAll(m_renderer != nullptr ? &m_renderer->textureManager() : nullptr);
   }
 
-  // Only the wanted pages, at most kMostTextures, keep their pictures.
+  // Only the wanted pages, at most kMostTextures, keep their pictures, and the tiles wanted their own bounds.
   bool PdfPagesView::evict() {
     bool released = false;
     // Bounded by the pictures held.
@@ -278,7 +308,7 @@ namespace luciole {
         ++it;
       }
     }
-    return released;
+    return m_tiles.keep(m_tilesWanted, m_renderer->textureManager()) || released;
   }
 
   std::vector<std::size_t> PdfPagesView::residentPages() const {
@@ -336,6 +366,7 @@ namespace luciole {
     m_renderer = &renderer;
     m_resident.clear(); // the pictures went with the context: the pages are asked for again
     m_failed.clear();
+    m_tiles.releaseAll(nullptr);
     markLayoutDirty();
     needFrame();
   }
@@ -393,11 +424,15 @@ namespace luciole {
       const float pageWidth = m_layout.pageWidth();
       const float pageHeight = m_layout.pageHeight(page);
       const auto have = m_resident.find(page);
-      if (have != m_resident.end()) {
-        place.frame->setTexture(have->second.texture.id);
-        place.frame->image().setTextureSize(have->second.texture.width, have->second.texture.height);
+      const auto tiled = placeTiles(place, page, left, top);
+      if (have != m_resident.end() || tiled) {
+        const auto texture = have != m_resident.end() ? have->second.texture : TextureHandle{};
+        place.frame->setTexture(texture.id);
+        place.frame->image().setTextureSize(texture.width, texture.height);
         place.frame->setPicture(0, 0, pageWidth, pageHeight);
-        place.frame->arrange(renderer, {left, top, pageWidth, pageHeight});
+        place.frame->arrange(
+            renderer, {tiled ? tiled->first : left, tiled ? tiled->second : top, pageWidth, pageHeight}
+        );
         continue;
       }
       place.frame->setTexture({});

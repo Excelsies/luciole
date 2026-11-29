@@ -8,6 +8,7 @@
 #include "ui/workbench/pdf_details_card.h"
 #include "ui/workbench/pdf_page_feed.h"
 #include "ui/workbench/pdf_page_layout.h"
+#include "ui/workbench/pdf_tile_store.h"
 
 #include <chrono>
 #include <cstddef>
@@ -36,7 +37,12 @@ namespace luciole {
   // pictures of at most kMostTextures pages are kept, and the rest are released, the farthest from the viewport
   // first. A zoom, a new width or a corrected page keeps the page at the top of the viewport and the same fraction
   // of it; a zoom above 100% scrolls sideways, below it centers the pages. Requests wait kSettle after any change of
-  // layout, so a resize or a run of zoom steps asks once. The owner calls update() once per frame before layout;
+  // layout, so a resize or a run of zoom steps asks once. A page shown larger than a whole-page render of at most
+  // kMaxPdfPageSide pixels is drawn sharp from tiles of kPdfTileSide pixels rendered at the pixels it occupies, only
+  // for the part in view and a tile's width around it, over the whole page picture, which stays under them as the
+  // placeholder; at most kMostPdfTiles tiles of at most kMostPdfTileBytes are kept, the rest are released, and a tile
+  // that fails to render leaves the placeholder until the layout changes. Renders, of pages and of tiles, run two at a
+  // time. The owner calls update() once per frame before layout;
   // onFrameNeeded asks for that frame. Main context only.
   class PdfPagesView final : public Node {
   public:
@@ -76,6 +82,12 @@ namespace luciole {
     // Pages that hold a picture, in order, and the bytes of those pictures.
     std::vector<std::size_t> residentPages() const;
     std::size_t textureBytes() const noexcept;
+    // Tiles held, the bytes of their pictures, the scale (the longer side in pixels) of the tiles held for a page, or
+    // 0 for none, and the tiles whose render failed.
+    std::size_t residentTiles() const noexcept { return m_tiles.count(); }
+    std::size_t tileBytes() const noexcept { return m_tiles.bytes(); }
+    int tileSide(std::size_t page) const { return m_tiles.sideOf(page); }
+    std::size_t failedTiles() const noexcept { return m_tiles.failedCount(); }
     // The pixel size of a page's picture; zeros while it has none.
     std::pair<int, int> pictureSize(std::size_t page) const;
     std::size_t rendering() const noexcept { return m_feed.rendering(); }
@@ -124,6 +136,9 @@ namespace luciole {
     void release(std::size_t page);
     void releaseAll();
     Slot& slot(std::size_t index);
+    // Draws the tiles held for `page` over its picture; the corner of its box, on a device pixel, or none.
+    bool takeTile(PdfPageFeed::Arrived& arrived);
+    std::optional<std::pair<float, float>> placeTiles(Slot& place, std::size_t page, float left, float top);
     void placeSlots(Renderer& renderer);
     void layoutBars(Renderer& renderer);
 
@@ -132,6 +147,8 @@ namespace luciole {
     std::map<std::size_t, Resident> m_resident;
     std::map<std::size_t, PdfFailure> m_failed;
     std::vector<std::size_t> m_wanted;
+    PdfTileStore m_tiles;
+    std::vector<PdfTileStore::Key> m_tilesWanted;
     std::vector<Slot> m_slots;
     std::size_t m_slotsShown = 0;
     Node* m_layer = nullptr;

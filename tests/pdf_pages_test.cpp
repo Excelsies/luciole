@@ -254,7 +254,8 @@ namespace {
     TEST_CHECK(fails(2048, {.x = 5000, .y = 100, .width = 512, .height = 512}));
     TEST_CHECK(fails(2048, {.x = -1, .y = 0, .width = 512, .height = 512}));
     TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 0, .height = 512}));
-    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 513, .height = 512}));
+    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 514, .height = 512}));
+    TEST_CHECK(!fails(2048, {.x = 0, .y = 0, .width = 513, .height = 513}));
     TEST_CHECK(fails(luciole::kMaxPdfTileScale + 1, {.x = 0, .y = 0, .width = 512, .height = 512}));
     TEST_CHECK(fails(0, {.x = 0, .y = 0, .width = 512, .height = 512}));
     TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 512, .height = 512}, 2));

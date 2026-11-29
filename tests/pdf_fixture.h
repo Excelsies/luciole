@@ -65,9 +65,9 @@ namespace luciole::test::pdf {
     return document(pages);
   }
 
-  // One A4 page of fine black lines on white: a vertical hairline every 7 points, a horizontal one every 11, a
-  // thick diagonal, so any crop of it has edges to compare.
-  inline std::string ruled() {
+  // `count` A4 pages of fine black lines on white: a vertical hairline every 7 points, a horizontal one every 11, a
+  // thick diagonal, so any crop of one has edges to compare.
+  inline std::string ruled(std::size_t count = 1) {
     std::string content = "1 1 1 rg 0 0 595 842 re f 0 0 0 RG 0.5 w ";
     for (int x = 3; x < 595; x += 7) {
       content += std::format("{} 0 m {} 842 l S ", x, x);
@@ -82,10 +82,16 @@ namespace luciole::test::pdf {
       offsets.push_back(out.size());
       out += std::format("{} 0 obj\n{}\nendobj\n", number, body);
     };
+    std::string kids;
+    for (std::size_t i = 0; i < count; ++i) {
+      kids += std::format("{} 0 R ", 4 + i);
+    }
     object(1, "<< /Type /Catalog /Pages 2 0 R >>");
-    object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-    object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>");
-    object(4, std::format("<< /Length {} >>\nstream\n{}\nendstream", content.size(), content));
+    object(2, std::format("<< /Type /Pages /Kids [{}] /Count {} >>", kids, count));
+    object(3, std::format("<< /Length {} >>\nstream\n{}\nendstream", content.size(), content));
+    for (std::size_t i = 0; i < count; ++i) {
+      object(4 + i, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 3 0 R >>");
+    }
     const std::size_t table = out.size();
     out += std::format("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
     for (const auto offset : offsets) {

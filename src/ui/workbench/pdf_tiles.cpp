@@ -57,8 +57,8 @@ namespace luciole {
     return {
         .x = x,
         .y = y,
-        .width = std::clamp(grid.width - x, 1, kPdfTileSide),
-        .height = std::clamp(grid.height - y, 1, kPdfTileSide)
+        .width = std::clamp(grid.width - x, 1, kPdfTileSide + kPdfTileOverlap),
+        .height = std::clamp(grid.height - y, 1, kPdfTileSide + kPdfTileOverlap)
     };
   }
 
@@ -87,23 +87,14 @@ namespace luciole {
     return out;
   }
 
-  PdfTilePlace
-  pdfTilePlace(const PdfTileGrid& grid, int column, int row, float pageWidth, float pageHeight, float scale) {
-    // An edge in device pixels: the tile's edge among the page's pixels, scaled to the page's device size.
-    const auto edge = [&](int pixel, int total, float logical) {
-      const double device = static_cast<double>(logical) * static_cast<double>(scale);
-      return std::round(static_cast<double>(std::min(pixel, total)) * device / static_cast<double>(total));
-    };
-    const double x0 = edge(column * kPdfTileSide, grid.width, pageWidth);
-    const double x1 = edge((column + 1) * kPdfTileSide, grid.width, pageWidth);
-    const double y0 = edge(row * kPdfTileSide, grid.height, pageHeight);
-    const double y1 = edge((row + 1) * kPdfTileSide, grid.height, pageHeight);
+  PdfTilePlace pdfTilePlace(const PdfTileGrid& grid, int column, int row, float scale) {
+    const auto rect = pdfTileRect(grid, column, row);
     const double per = 1.0 / static_cast<double>(scale);
     return {
-        .x = static_cast<float>(x0 * per),
-        .y = static_cast<float>(y0 * per),
-        .width = static_cast<float>((x1 - x0) * per),
-        .height = static_cast<float>((y1 - y0) * per),
+        .x = static_cast<float>(rect.x * per),
+        .y = static_cast<float>(rect.y * per),
+        .width = static_cast<float>(rect.width * per),
+        .height = static_cast<float>(rect.height * per),
     };
   }
 } // namespace luciole

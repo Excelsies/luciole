@@ -18,9 +18,12 @@ namespace luciole {
   // The longest side of one rendered page, in pixels. A page that needs more is scaled up from this.
   inline constexpr int kMaxPdfPageSide = kMaxPreviewImageSide;
 
-  // The pixels of a tile, at most, on each side, and the longest side of the page a tile may be cut from: the page
-  // rendered at that side is never made whole.
+  // The step of the grid a page is cut into tiles on, in pixels, and the pixels a tile reaches into the next on its
+  // right and below: the picture of a tile has soft edges, so the next tile's edge is drawn over the same pixels
+  // and no seam shows. And the longest side of the page a tile may be cut from: the page rendered at that side is
+  // never made whole.
   inline constexpr int kPdfTileSide = 512;
+  inline constexpr int kPdfTileOverlap = 1;
   inline constexpr int kMaxPdfTileScale = 16384;
 
   // A page's size in points as it is shown, a rotated page on its side.
@@ -63,7 +66,7 @@ namespace luciole {
   std::expected<LoadedImageFile, PdfFailure>
   renderPdfPage(const PdfSource& source, std::size_t page, int side, const CancelToken& token);
 
-  // A rectangle of a page's pixels, from its top left corner, at most kPdfTileSide on a side.
+  // A rectangle of a page's pixels, from its top left corner, at most kPdfTileSide + kPdfTileOverlap on a side.
   struct PdfTileRect {
     int x = 0;
     int y = 0;

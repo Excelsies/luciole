@@ -311,9 +311,9 @@ namespace luciole {
         || !inside(rect.x, side)
         || !inside(rect.y, side)
         || rect.width < 1
-        || rect.width > kPdfTileSide
+        || rect.width > kPdfTileSide + kPdfTileOverlap
         || rect.height < 1
-        || rect.height > kPdfTileSide) {
+        || rect.height > kPdfTileSide + kPdfTileOverlap) {
       return std::unexpected(PdfFailure::Unreadable);
     }
     return runPage(

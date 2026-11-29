@@ -57,6 +57,29 @@ namespace luciole {
     }
   }
 
+  ImageNode& PreviewFrame::overlay(std::size_t index) {
+    // Bounded by the largest index asked for, one more than the last.
+    while (m_overlays.size() <= index) {
+      auto* made = static_cast<ImageNode*>(m_clip->addChild(std::make_unique<ImageNode>()));
+      made->setFitMode(ImageFitMode::Stretch);
+      made->setHitTestVisible(false);
+      made->setVisible(false);
+      m_overlays.push_back(made);
+    }
+    return *m_overlays[index];
+  }
+
+  void PreviewFrame::setOverlays(std::size_t used) {
+    used = std::min(used, m_overlays.size());
+    for (std::size_t i = 0; i < m_overlays.size(); ++i) {
+      m_overlays[i]->setVisible(i < used);
+    }
+    if (used != m_overlaysUsed) {
+      m_overlaysUsed = used;
+      markLayoutDirty();
+    }
+  }
+
   void PreviewFrame::setPicture(float x, float y, float width, float height) {
     if (x == m_x && y == m_y && width == m_width && height == m_height) {
       return;
@@ -83,10 +106,14 @@ namespace luciole {
     const float top = std::max(m_y, 0.0F);
     const float right = std::min(m_x + m_width, boxWidth);
     const float bottom = std::min(m_y + m_height, boxHeight);
-    const bool seen = m_image->textureId().valid() && right > left && bottom > top;
+    const bool seen = (m_image->textureId().valid() || m_overlaysUsed > 0) && right > left && bottom > top;
     m_visible = seen ? Visible{left, top, right - left, bottom - top} : Visible{};
     m_cut = seen
-        && (m_x < -kFits || m_y < -kFits || m_x + m_width > boxWidth + kFits || m_y + m_height > boxHeight + kFits);
+        && (m_overlaysUsed > 0
+            || m_x < -kFits
+            || m_y < -kFits
+            || m_x + m_width > boxWidth + kFits
+            || m_y + m_height > boxHeight + kFits);
     m_clip->setPosition(0, 0);
     m_clip->setSize(boxWidth, boxHeight);
     m_image->setPosition(m_x, m_y);
