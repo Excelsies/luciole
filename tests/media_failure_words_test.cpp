@@ -7,6 +7,7 @@
 #include <fstream>
 #include <print>
 #include <string>
+#include <string_view>
 
 // What the player says when a file cannot be played, and how a missing decoder is named.
 namespace {
@@ -152,12 +153,18 @@ namespace {
     return out;
   }
 
-  // Whether this machine has an AV1 decoder, in which case a file of AV1 frames is not one nobody can decode.
+  // Whether this machine has a software AV1 decoder, in which case a file of AV1 frames is not one nobody can decode.
+  // Decoders that run on a graphics device are kept out of a preview's choice.
   bool hasAv1Decoder() {
     GstCaps* caps = gst_caps_from_string("video/x-av1");
     GList* all = gst_element_factory_list_get_elements(GST_ELEMENT_FACTORY_TYPE_DECODER, GST_RANK_MARGINAL);
     GList* found = gst_element_factory_list_filter(all, caps, GST_PAD_SINK, FALSE);
-    const bool present = found != nullptr;
+    bool present = false;
+    // At most as many steps as the list has factories.
+    for (const GList* item = found; item != nullptr; item = item->next) {
+      const char* klass = gst_element_factory_get_klass(GST_ELEMENT_FACTORY(item->data));
+      present = present || klass == nullptr || !std::string_view(klass).contains("Hardware");
+    }
     gst_plugin_feature_list_free(found);
     gst_plugin_feature_list_free(all);
     gst_caps_unref(caps);
