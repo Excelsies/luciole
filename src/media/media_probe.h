@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 namespace luciole {
   // What a media file's container says of it, read without decoding.
@@ -14,6 +15,12 @@ namespace luciole {
     int height = 0;
     bool video = false;
     bool audio = false;
+    // Set when the file has streams of that kind and no decoder is installed for any of them, from the registry and
+    // not from decoding: the sentence for the format ("This file uses a video format (ULY0) that this build cannot
+    // decode."), and for a picture the note that it is not shown. Empty when some stream of the kind can be decoded.
+    std::string missingVideo;
+    std::string missingVideoNote;
+    std::string missingAudio;
     bool operator==(const MediaFacts&) const = default;
   };
 
@@ -26,6 +33,9 @@ namespace luciole {
     // The one more try after a timeout: the first read started GStreamer and loaded its plugins, which a busy machine
     // or a cold disk can take longer than kTimeLimit to do, so the second read needs less and gets more room.
     static constexpr std::chrono::milliseconds kRetryLimit{20000};
+
+    // What a file that no read could finish says: both reads ran out of time.
+    static constexpr std::string_view kTookTooLong = "This file took too long to read.";
 
     MediaProbe();
     // Cancels the read in progress.

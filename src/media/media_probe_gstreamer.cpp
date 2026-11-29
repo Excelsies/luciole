@@ -1,9 +1,11 @@
 #include "media/gstreamer_runtime.h"
 #include "media/media_probe.h"
+#include "media/missing_plugin.h"
 #include "media/pipeline_thread.h"
 
 #include <atomic>
 #include <cmath>
+#include <gst/pbutils/missing-plugins.h>
 #include <mutex>
 
 // A read in progress: the main context owns `done` and `finished`; the probe thread only reads `cancelled`.
@@ -40,6 +42,14 @@ namespace {
     int settled = 0; // streams whose first buffer, gap or end passed, with their caps then set
     int ended = 0;
     std::atomic<int> buffers{0}; // buffers that passed, up to kEstimateBuffers
+    // Streams per kind and those with a decoder installed, and the words for the first stream of a kind without one.
+    int videoStreams = 0;
+    int videoDecoded = 0;
+    int audioStreams = 0;
+    int audioDecoded = 0;
+    std::string missingVideo;
+    std::string missingVideoNote;
+    std::string missingAudio;
   };
 
   // One exposed stream; its probe runs on that stream's thread only.
@@ -57,6 +67,38 @@ namespace {
     );
   }
 
+  // Whether a decoder is installed that takes `caps`, or they are raw frames or samples that need none. The registry
+  // is asked; nothing is decoded.
+  bool hasDecoder(GstCaps* caps) {
+    const GstStructure* structure = gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
+    const std::string_view name = structure != nullptr ? gst_structure_get_name(structure) : "";
+    if (name == "video/x-raw" || name == "audio/x-raw") {
+      return true;
+    }
+    GList* all = gst_element_factory_list_get_elements(GST_ELEMENT_FACTORY_TYPE_DECODER, GST_RANK_MARGINAL);
+    GList* usable = gst_element_factory_list_filter(all, caps, GST_PAD_SINK, FALSE);
+    const bool found = usable != nullptr;
+    gst_plugin_feature_list_free(usable);
+    gst_plugin_feature_list_free(all);
+    return found;
+  }
+
+  // The words for a stream no decoder is installed for, made the way GStreamer words a missing decoder.
+  struct Missing {
+    std::string sentence;
+    std::string note;
+  };
+  Missing missingWords(GstBin* pipeline, GstCaps* caps) {
+    GstMessage* message = gst_missing_decoder_message_new(GST_ELEMENT(pipeline), caps);
+    Missing words;
+    if (const GstStructure* structure = gst_message_get_structure(message)) {
+      words.sentence = luciole::media::missingPluginSentence(*structure).value_or("");
+      words.note = luciole::media::missingPictureNote(*structure).value_or("");
+    }
+    gst_message_unref(message);
+    return words;
+  }
+
   // Records what the stream's caps say; whether it was the last stream to settle. A parser exposes its stream
   // before its caps are complete, so this runs when the first buffer, gap or end passes and the caps are set.
   bool settle(Found& found, GstPad* pad) {
@@ -67,9 +109,21 @@ namespace {
     int width = 0;
     int height = 0;
     bool last = false;
+    const bool media = name.starts_with("video/") || name.starts_with("audio/");
+    const bool decodes = !media || hasDecoder(caps);
+    Missing missing;
+    if (!decodes) {
+      missing = missingWords(found.pipeline, caps);
+    }
     {
       const std::scoped_lock lock(found.lock);
       if (name.starts_with("video/")) {
+        ++found.videoStreams;
+        found.videoDecoded += decodes ? 1 : 0;
+        if (!decodes && found.missingVideo.empty()) {
+          found.missingVideo = missing.sentence;
+          found.missingVideoNote = missing.note;
+        }
         if (!found.facts.video
             && gst_structure_get_int(structure, "width", &width) != FALSE
             && gst_structure_get_int(structure, "height", &height) != FALSE
@@ -83,6 +137,11 @@ namespace {
         found.facts.video = true;
       } else if (name.starts_with("audio/")) {
         found.facts.audio = true;
+        ++found.audioStreams;
+        found.audioDecoded += decodes ? 1 : 0;
+        if (!decodes && found.missingAudio.empty()) {
+          found.missingAudio = missing.sentence;
+        }
       }
       last = ++found.settled == found.streams;
     }
@@ -179,6 +238,13 @@ namespace {
         return std::nullopt;
       }
       facts = found.facts;
+      if (found.videoStreams > 0 && found.videoDecoded == 0) {
+        facts.missingVideo = found.missingVideo;
+        facts.missingVideoNote = found.missingVideoNote;
+      }
+      if (found.audioStreams > 0 && found.audioDecoded == 0) {
+        facts.missingAudio = found.missingAudio;
+      }
       first = found.first;
       ended = found.ended == found.streams;
     }

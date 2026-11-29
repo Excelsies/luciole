@@ -558,9 +558,10 @@ gstreamer_deps = [
   dependency('gstreamer-app-1.0', version: '>=1.22', required: get_option('media')),
   dependency('gstreamer-video-1.0', version: '>=1.22', required: get_option('media')),
   dependency('gstreamer-audio-1.0', version: '>=1.22', required: get_option('media')),
+  dependency('gstreamer-pbutils-1.0', version: '>=1.22', required: get_option('media')),
 ]
 media_playback = (gstreamer_deps[0].found() and gstreamer_deps[1].found() and gstreamer_deps[2].found()
-  and gstreamer_deps[3].found())
+  and gstreamer_deps[3].found() and gstreamer_deps[4].found())
 # Bink 2 decoder: a pinned copy of libbink2 (LGPL-2.1-or-later), built only where playback is.
 bink2_deps = []
 if media_playback
