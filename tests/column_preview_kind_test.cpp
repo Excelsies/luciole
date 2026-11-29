@@ -1,3 +1,4 @@
+#include "formats/styled_text.h"
 #include "fs/archive_type.h"
 #include "fs/file_error.h"
 #include "fs/location.h"
@@ -77,11 +78,24 @@ namespace {
       // XLSX and ODS.
       Row{"book.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Kind::Table, Kind::Table},
       Row{"book.ods", "application/vnd.oasis.opendocument.spreadsheet", Kind::Table, Kind::Table},
-      // Documents and presentations: the first page, as the page's own preview draws it.
+      // PDF and presentations: the page's own preview.
       Row{"paper.pdf", "application/pdf", Kind::Still, Kind::Still},
-      Row{"letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Kind::Still,
-          Kind::Still},
       Row{"slides.odp", "application/vnd.oasis.opendocument.presentation", Kind::Still, Kind::Still},
+      Row{"slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", Kind::Still,
+          Kind::Still},
+      Row{"letter.rtf", "application/rtf", Kind::Still, Kind::Still},
+      // Word and OpenDocument text: the text of the document, by type or by name.
+      Row{"letter.docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document", Kind::Document,
+          Kind::Document},
+      Row{"letter.docm", "application/vnd.ms-word.document.macroEnabled.12", Kind::Document, Kind::Document},
+      Row{"form.dotx", "application/vnd.openxmlformats-officedocument.wordprocessingml.template", Kind::Document,
+          Kind::Document},
+      Row{"form.dotm", "application/vnd.ms-word.template.macroEnabled.12", Kind::Document, Kind::Document},
+      Row{"notes.odt", "application/vnd.oasis.opendocument.text", Kind::Document, Kind::Document},
+      Row{"form.ott", "application/vnd.oasis.opendocument.text-template", Kind::Document, Kind::Document},
+      Row{"untyped.docx", "", Kind::Document, Kind::Document},
+      Row{"zipped.docx", "application/zip", Kind::Document, Kind::Document},
+      Row{"Report.DOCX", "application/octet-stream", Kind::Document, Kind::Document},
       // Fonts: the font sheet.
       Row{"Inter.ttf", "font/ttf", Kind::Still, Kind::Still},
       Row{"Inter.woff2", "font/woff2", Kind::Still, Kind::Still},
@@ -125,6 +139,50 @@ namespace {
       TEST_CHECK(with == row.withPlayback);
       TEST_CHECK(without == row.withoutPlayback);
     }
+  }
+
+  // A document shows its text whatever the Archive-Like Files setting says, as a table does; a plain archive follows
+  // it.
+  void documentsIgnoreTheArchiveSetting() {
+    luciole::ArchiveContainerSet everything;
+    everything.set();
+    for (const auto& name : {"letter.docx", "notes.odt", "form.dotx", "form.ott"}) {
+      TEST_CHECK(luciole::columnPreviewKind(file(name), "", true, true, everything) == Kind::Document);
+      TEST_CHECK(luciole::columnPreviewKind(file(name), "", true, true, {}) == Kind::Document);
+    }
+    TEST_CHECK(luciole::columnPreviewKind(file("book.xlsx"), "", true, true, everything) == Kind::Table);
+    TEST_CHECK(luciole::columnPreviewKind(file("pack.zip"), "application/zip", true, true, {}) == Kind::Archive);
+    TEST_CHECK(luciole::columnPreviewKind(file("app.epub"), "", true, true, everything) == Kind::Archive);
+    // Not local, or not a regular file: the page's own preview.
+    TEST_CHECK(luciole::columnPreviewKind(file("letter.docx"), "", false, true, {}) == Kind::Still);
+    TEST_CHECK(
+        luciole::columnPreviewKind(Location::fromUri("trash:///letter.docx"), "", true, true, {}) == Kind::Still
+    );
+  }
+
+  void documentBadges() {
+    luciole::formats::StyledDocument document;
+    TEST_CHECK(luciole::documentBadge(document) == "Empty");
+    document.blocks.emplace_back();
+    TEST_CHECK(luciole::documentBadge(document).empty());
+    for (const bool* flag :
+         {&document.bytesCapped, &document.linesCapped, &document.widthCapped, &document.parserCapped}) {
+      auto cut = document;
+      cut.bytesCapped = flag == &document.bytesCapped;
+      cut.linesCapped = flag == &document.linesCapped;
+      cut.widthCapped = flag == &document.widthCapped;
+      cut.parserCapped = flag == &document.parserCapped;
+      TEST_CHECK(luciole::documentBadge(cut) == "Truncated");
+    }
+    using luciole::DocumentFailure;
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::Unreadable) == "Read error");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::NotLocal) == "Read error");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::TooLarge) == "Too large");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::Protected) == "Password needed");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::Empty) == "Empty");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::PrivateKey) == "Private key");
+    TEST_CHECK(luciole::documentFailureBadge(DocumentFailure::Cancelled).empty());
+    TEST_CHECK(luciole::isProblemBadge("Read error") && !luciole::isProblemBadge("Password needed"));
   }
 
   // Compressed tarballs are listed only where the reader can unpack their filter.
@@ -347,6 +405,8 @@ namespace {
 int main() {
   g_setenv("TZ", "UTC", TRUE);
   everyRow();
+  documentsIgnoreTheArchiveSetting();
+  documentBadges();
   compressedArchivesFollowTheReader();
   onlyLocalRegularFiles();
   factsLine();

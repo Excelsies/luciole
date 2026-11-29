@@ -4,6 +4,7 @@
 #include "fs/cancel_token.h"
 #include "imaging/text_document_loader.h"
 #include "operations/archive_service.h"
+#include "thumbnails/document_loader.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
 #include "thumbnails/thumbnail_service.h"
@@ -27,6 +28,7 @@ namespace luciole {
     constexpr std::string_view kModelUnreadable = "This model could not be read.";
     constexpr std::string_view kModelKind = "3D model";
     constexpr std::string_view kReadError = "Read error";
+    constexpr std::string_view kNoText = "This document has no text.";
 
     // Bounds of a preview, which loads on its own as the cursor rests on a file; extraction has none.
     constexpr ArchiveLimits kArchiveLimits{
@@ -99,6 +101,86 @@ namespace luciole {
 
       CancelToken m_token;
       TextTileView* m_tiles = nullptr;
+    };
+
+    // The text of a Word or OpenDocument file, read in the helper and drawn on the page card as read-only text.
+    class DocumentLoad final : public ColumnPreviewLoad {
+    public:
+      DocumentLoad(
+          ColumnPreviewView& view, const ColumnPreviewRequest& request, TextTileService& service,
+          std::function<void()> frameNeeded
+      )
+          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_service(service),
+            m_textSize(request.textSize * request.scale) {
+        m_view.showMessage(std::string(kLoading));
+        startDocumentLoad(
+            {.location = request.entry.location(),
+             .name = request.entry.name,
+             .contentType = contentTypeOf(request.entry)},
+            m_token, [this, alive = lifetime()](DocumentResult result) {
+              if (!alive.expired()) {
+                arrived(std::move(result));
+              }
+            }
+        );
+      }
+      ~DocumentLoad() override {
+        m_token.cancel();
+        if (m_tiles != nullptr) {
+          m_tiles->onFrameNeeded = {};
+          m_tiles->setShown(false);
+        }
+      }
+      DocumentLoad(const DocumentLoad&) = delete;
+      DocumentLoad& operator=(const DocumentLoad&) = delete;
+      DocumentLoad(DocumentLoad&&) = delete;
+      DocumentLoad& operator=(DocumentLoad&&) = delete;
+
+      void update() override {
+        if (m_tiles != nullptr) {
+          m_tiles->update();
+        }
+      }
+      void setSize(float textSize, float scale) override {
+        m_textSize = textSize * scale;
+        if (m_tiles != nullptr) {
+          m_tiles->setTextSize(m_textSize);
+        }
+      }
+
+    private:
+      void arrived(DocumentResult result) {
+        if (!result) {
+          if (result.error() != DocumentFailure::Cancelled) {
+            fail(std::string(documentFailureMessage(result.error())), documentFailureBadge(result.error()));
+            needFrame();
+          }
+          return;
+        }
+        const auto& document = **result;
+        if (document.blocks.empty()) {
+          m_view.showMessage(std::string(kNoText));
+        } else {
+          auto tiles = std::make_unique<TextTileView>(m_service);
+          m_tiles = tiles.get();
+          m_tiles->setTextSize(m_textSize);
+          m_tiles->onFrameNeeded = [this] { needFrame(); };
+          TextDocument shown;
+          shown.state = document.truncated() ? TextDocumentState::Cut : TextDocumentState::Shown;
+          shown.document = *result;
+          shown.facts.bytes = documentTextBytes(document);
+          m_tiles->show(shown);
+          m_view.setContent(std::move(tiles));
+        }
+        badge(documentBadge(document));
+        m_status = ColumnPreviewStatus::Shown;
+        needFrame();
+      }
+
+      TextTileService& m_service;
+      CancelToken m_token;
+      TextTileView* m_tiles = nullptr;
+      float m_textSize;
     };
 
     // The table view over a TableGrid; the owner fills it.
@@ -435,6 +517,11 @@ namespace luciole {
         throw std::invalid_argument("a text preview needs the text tile service");
       }
       return std::make_unique<TextLoad>(view, request, *workers.text, std::move(frameNeeded));
+    case ColumnPreviewKind::Document:
+      if (workers.text == nullptr) {
+        throw std::invalid_argument("a document preview needs the text tile service");
+      }
+      return std::make_unique<DocumentLoad>(view, request, *workers.text, std::move(frameNeeded));
     case ColumnPreviewKind::Table:
       return std::make_unique<TableLoad>(view, request, std::move(frameNeeded));
     case ColumnPreviewKind::Archive:

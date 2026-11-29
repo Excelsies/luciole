@@ -9,6 +9,7 @@
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
+#include "thumbnails/document_preview.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/sheet_preview.h"
 #include "thumbnails/thumbnail_service.h"
@@ -96,10 +97,11 @@ namespace {
     return static_cast<int>(std::ceil(y * scale));
   }
 
-  // Every label below `node` uses text smaller than the list's, and so do the text and table views. The rule holds at
-  // the default preview size; larger sizes are the user's choice.
+  // Every visible label below `node` uses text smaller than the list's, and so do the text and table views. The rule
+  // holds at the default preview size; larger sizes are the user's choice.
   void textBelowTheList(const Node& node, float list) {
-    if (const auto* label = dynamic_cast<const Label*>(&node)) {
+    // A label that is hidden has no text on screen to size.
+    if (const auto* label = dynamic_cast<const Label*>(&node); label != nullptr && label->visible()) {
       TEST_CHECK(label->fontSize() < list);
     }
     if (const auto* table = dynamic_cast<const luciole::TableView*>(&node)) {
@@ -117,10 +119,16 @@ namespace {
       ColumnPreviewKind kind;
     };
     constexpr std::array kCases{
-        Case{"style.css", "css", ColumnPreviewKind::Text},       Case{"notes.md", "markdown", ColumnPreviewKind::Text},
-        Case{"data.csv", "csv", ColumnPreviewKind::Table},       Case{"book.xlsx", "xlsx", ColumnPreviewKind::Table},
-        Case{"spin.gif", "gif", ColumnPreviewKind::Animation},   Case{"cube.stl", "model", ColumnPreviewKind::Mesh},
-        Case{"pack.zip", "archive", ColumnPreviewKind::Archive}, Case{"blob.bin", "binary", ColumnPreviewKind::Binary},
+        Case{"style.css", "css", ColumnPreviewKind::Text},
+        Case{"notes.md", "markdown", ColumnPreviewKind::Text},
+        Case{"data.csv", "csv", ColumnPreviewKind::Table},
+        Case{"book.xlsx", "xlsx", ColumnPreviewKind::Table},
+        Case{"spin.gif", "gif", ColumnPreviewKind::Animation},
+        Case{"cube.stl", "model", ColumnPreviewKind::Mesh},
+        Case{"pack.zip", "archive", ColumnPreviewKind::Archive},
+        Case{"blob.bin", "binary", ColumnPreviewKind::Binary},
+        Case{"letter.docx", "word", ColumnPreviewKind::Document},
+        Case{"notes.odt", "opendocument", ColumnPreviewKind::Document},
     };
     for (const float scale : {1.0F, 1.5F}) {
       for (const auto& item : kCases) {
@@ -366,6 +374,9 @@ int main(int argc, char** argv) {
   const std::vector<std::string_view> args(argv + 1, argv + argc);
   if (!args.empty() && args.front() == "--sheet-preview-worker") {
     return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
+  }
+  if (!args.empty() && args.front() == "--document-preview-worker") {
+    return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
   }
   if (!args.empty() && args.front() == "--mesh-preview-worker") {
     return luciole::runMeshPreviewWorker(std::span(args).subspan(1));

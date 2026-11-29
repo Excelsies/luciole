@@ -10,6 +10,7 @@
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
+#include "thumbnails/document_preview.h"
 #include "thumbnails/file_icon_cache.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/sheet_preview.h"
@@ -217,6 +218,9 @@ int main(int argc, char** argv) {
   if (!args.empty() && args.front() == "--sheet-preview-worker") {
     return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
   }
+  if (!args.empty() && args.front() == "--document-preview-worker") {
+    return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
+  }
   if (!args.empty() && args.front() == "--mesh-preview-worker") {
     return luciole::runMeshPreviewWorker(std::span(args).subspan(1));
   }
@@ -292,6 +296,10 @@ int main(int argc, char** argv) {
         {"pack.zip", "archive-listing", ""},
         {"huge-table.a", "archive-too-large", "Too large"},
         {"broken.zip", "archive-damaged", "Read error"},
+        {"letter.docx", "document-word", "", false},
+        {"notes.odt", "document-opendocument", "", false},
+        {"long.docx", "document-truncated", "Truncated", false},
+        {"locked.docx", "document-protected", "Password needed", false},
     };
     for (const auto& item : cases) {
       workbench(rig, item.file, item.shot);

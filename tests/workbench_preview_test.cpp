@@ -10,6 +10,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
 #include "test_check.h"
+#include "thumbnails/document_preview.h"
 #include "thumbnails/file_icon_cache.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/sheet_preview.h"
@@ -246,6 +247,17 @@ namespace {
     sheet->onSheetChosen(1); // picked in the sheet list: the same view loads the other sheet
     (void)rig.frames([&] { return sheet->table() && sheet->table()->sheetIndex == 1; });
     TEST_CHECK(rig.content<luciole::TableView>() == sheet);
+
+    // A document shows its text on the card like Markdown, and is read only: no editor is offered.
+    for (const auto* name : {"letter.docx", "notes.odt"}) {
+      expect(name, ColumnPreviewKind::Document);
+      const auto* document = rig.content<TextTileView>();
+      TEST_CHECK(document != nullptr && document->layoutRevision() > 0 && document->residentTiles() > 0);
+      TEST_CHECK(rig.preview->load() != nullptr && !rig.preview->load()->showsText());
+      TEST_CHECK(!rig.preview->load()->showsTable());
+      TEST_CHECK(!rig.preview->overlaid() && rig.noOverlay());
+      TEST_CHECK(!rig.slot().factsLabel().text().empty() && !rig.slot().factsLabel().text().contains("line"));
+    }
 
     expect("cube.stl", ColumnPreviewKind::Mesh);
     const auto* mesh = rig.content<MeshView>();
@@ -786,6 +798,9 @@ int main(int argc, char** argv) {
   const std::vector<std::string_view> args(argv + 1, argv + argc);
   if (!args.empty() && args.front() == "--sheet-preview-worker") {
     return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
+  }
+  if (!args.empty() && args.front() == "--document-preview-worker") {
+    return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
   }
   if (!args.empty() && args.front() == "--mesh-preview-worker") {
     return luciole::runMeshPreviewWorker(std::span(args).subspan(1));

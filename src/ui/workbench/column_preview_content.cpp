@@ -5,6 +5,7 @@
 #include "fs/gio_ptr.h"
 #include "model/private_key.h"
 #include "operations/archive_service.h"
+#include "thumbnails/document_preview.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
 #include "workbench/format.h"
@@ -111,6 +112,9 @@ namespace luciole {
     }
     if (tableSource(*name, contentType)) {
       return ColumnPreviewKind::Table;
+    }
+    if (documentFormat(*name, contentType)) {
+      return ColumnPreviewKind::Document;
     }
     if (meshFormat(*name)) {
       return ColumnPreviewKind::Mesh;
@@ -283,6 +287,32 @@ namespace luciole {
       return "Empty";
     }
     return table.rowsCut || table.columnsCut || table.truncated ? "Truncated" : "";
+  }
+
+  std::string documentBadge(const formats::StyledDocument& document) {
+    if (document.blocks.empty()) {
+      return "Empty";
+    }
+    return document.truncated() ? "Truncated" : "";
+  }
+
+  std::string documentFailureBadge(DocumentFailure failure) {
+    switch (failure) {
+    case DocumentFailure::TooLarge:
+      return "Too large";
+    case DocumentFailure::Protected:
+      return "Password needed";
+    case DocumentFailure::Empty:
+      return "Empty";
+    case DocumentFailure::PrivateKey:
+      return "Private key";
+    case DocumentFailure::Cancelled:
+      return "";
+    case DocumentFailure::Unreadable:
+    case DocumentFailure::NotLocal:
+      break;
+    }
+    return "Read error";
   }
 
   bool isProblemBadge(std::string_view badge) {

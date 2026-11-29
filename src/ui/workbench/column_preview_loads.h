@@ -86,8 +86,8 @@ namespace luciole {
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
   };
 
-  // Starts showing `request` in `view`; null for Still, which the page's own preview shows. Text and Binary need
-  // the text service of `workers` and throw std::invalid_argument without it; a still picture and a media file's
+  // Starts showing `request` in `view`; null for Still, which the page's own preview shows. Text, Document and Binary
+  // need the text service of `workers` and throw std::invalid_argument without it; a still picture and a media file's
   // poster come from its thumbnail service, and a picture without one goes back to the page's own preview.
   std::unique_ptr<ColumnPreviewLoad> startColumnPreviewLoad(
       ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,

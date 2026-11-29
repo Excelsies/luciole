@@ -118,6 +118,80 @@ namespace luciole::test::preview {
         + std::string(data, '\0');
   }
 
+  // A Word document: a title, a paragraph with bold and italic runs, a bulleted list and a table.
+  inline std::vector<table::ZipMember> letterMembers() {
+    constexpr std::string_view kW = R"(xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main")";
+    const auto run = [](std::string_view text, std::string_view properties = {}) {
+      return std::format("<w:r>{}<w:t xml:space=\"preserve\">{}</w:t></w:r>", properties, text);
+    };
+    const auto item = [&](std::string_view text) {
+      return std::format(
+          "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>{}</w:p>", run(text)
+      );
+    };
+    const auto cell = [&](std::string_view text) { return std::format("<w:tc><w:p>{}</w:p></w:tc>", run(text)); };
+    const std::string body = std::format(
+        R"(<w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr>{}</w:p>)"
+        "<w:p>{}{}{}</w:p>{}{}"
+        "<w:tbl><w:tr>{}{}</w:tr><w:tr>{}{}</w:tr></w:tbl>",
+        run("Quarterly letter"), run("The budget is "), run("on track", "<w:rPr><w:b/></w:rPr>"),
+        run(" and the roadmap is steady.", "<w:rPr><w:i/></w:rPr>"), item("Hire two engineers"),
+        item("Ship the preview"), cell("Item"), cell("Cost"), cell("Rent"), cell("120.5")
+    );
+    return {
+        {"[Content_Types].xml", "<Types/>"},
+        {"word/document.xml", std::format("<w:document {}><w:body>{}</w:body></w:document>", kW, body)},
+        {"word/styles.xml",
+         std::format(
+             R"(<w:styles {}><w:style w:type="paragraph" w:styleId="Heading1"><w:name w:val="heading 1"/></w:style>)"
+             "</w:styles>",
+             kW
+         )},
+        {"word/numbering.xml",
+         std::format(
+             R"(<w:numbering {}><w:abstractNum w:abstractNumId="0"><w:lvl w:ilvl="0"><w:numFmt w:val="bullet"/>)"
+             R"(</w:lvl></w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num></w:numbering>)",
+             kW
+         )},
+    };
+  }
+
+  // A Word document of `paragraphs` one-line paragraphs.
+  inline std::vector<table::ZipMember> longLetterMembers(std::size_t paragraphs) {
+    std::string body;
+    for (std::size_t i = 0; i < paragraphs; ++i) {
+      body += std::format("<w:p><w:r><w:t>Paragraph {}</w:t></w:r></w:p>", i);
+    }
+    return {
+        {"word/document.xml",
+         std::format(
+             R"(<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>{}</w:body></w:document>)",
+             body
+         )},
+    };
+  }
+
+  // An OpenDocument text with a heading, a paragraph with a bold span and a numbered list.
+  inline std::vector<table::ZipMember> notesMembers() {
+    return {
+        {"mimetype", "application/vnd.oasis.opendocument.text"},
+        {"content.xml",
+         R"(<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" )"
+         R"(xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" )"
+         R"(xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" )"
+         R"(xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0">)"
+         R"(<office:automatic-styles><style:style style:name="T1" style:family="text">)"
+         R"(<style:text-properties fo:font-weight="bold"/></style:style>)"
+         R"(<text:list-style style:name="L1"><text:list-level-style-number text:level="1"/></text:list-style>)"
+         R"(</office:automatic-styles><office:body><office:text>)"
+         R"(<text:h text:outline-level="1">Meeting notes</text:h>)"
+         R"(<text:p>We agreed on the <text:span text:style-name="T1">new plan</text:span>.</text:p>)"
+         R"(<text:list text:style-name="L1"><text:list-item><text:p>Write it down</text:p></text:list-item>)"
+         R"(<text:list-item><text:p>Send it round</text:p></text:list-item></text:list>)"
+         R"(</office:text></office:body></office:document-content>)"},
+    };
+  }
+
   class PreviewFiles {
   public:
     PreviewFiles() {
@@ -164,6 +238,26 @@ namespace luciole::test::preview {
                 "<table:table-row><table:table-cell office:value-type=\"string\">"
                 "<text:p>ods</text:p></table:table-cell></table:table-row>"}}
           )
+      );
+      table::writeZip(m_folder / "letter.docx", letterMembers());
+      table::writeZip(m_folder / "notes.odt", notesMembers());
+      table::writeZip(m_folder / "long.docx", longLetterMembers(3000));
+      table::writeZip(m_folder / "blank.docx", longLetterMembers(0));
+      writeFile(m_folder / "broken.docx", "this is not a Word document\n");
+      writeFile(
+          m_folder / "locked.docx",
+          std::string("\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1", 8)
+              + std::string(512, '\0')
+              + std::string("E\0n\0c\0r\0y\0p\0t\0e\0d\0P\0a\0c\0k\0a\0g\0e\0", 32)
+      );
+      writeFile(m_folder / "empty.docx", "");
+      table::writeZip(
+          m_folder / "secret.docx",
+          {{"word/document.xml",
+            R"(<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>)"
+            "<w:p><w:r><w:t>-----BEGIN OPENSSH PRIVATE KEY-----</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>b3BlbnNzaC1rZXktdjEAAAAABG5vbmU=</w:t></w:r></w:p>"
+            "<w:p><w:r><w:t>-----END OPENSSH PRIVATE KEY-----</w:t></w:r></w:p></w:body></w:document>"}}
       );
       table::writeZip(
           m_folder / "pack.zip",

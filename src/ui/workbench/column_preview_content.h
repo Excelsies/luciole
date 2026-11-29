@@ -1,10 +1,12 @@
 #pragma once
 
+#include "formats/styled_text.h"
 #include "formats/table_grid.h"
 #include "fs/archive_container_types.h"
 #include "fs/file_error.h"
 #include "fs/location.h"
 #include "imaging/text_document_loader.h"
+#include "thumbnails/document_preview.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -22,6 +24,7 @@ namespace luciole {
     Picture,   // a still image, raster or vector, decoded by the preview decoder
     Text,      // text, code, JSON, YAML, TOML, INI, XML, diffs and Markdown, drawn as colored lines
     Table,     // CSV, TSV, XLSX and ODS
+    Document,  // Word and OpenDocument text: its text on the page card, read only
     Animation, // a GIF, PNG, APNG or WebP: played when its frames move, else shown as a Picture
     Media,     // video and audio, played, with the still as the poster
     Mesh,      // a 3D model to turn
@@ -31,7 +34,8 @@ namespace luciole {
 
   // The kind for `file`, a regular file when `regular`, of content type `contentType` (empty when unknown).
   // `playback` says the build plays video and audio. First match: anything but a local regular file is Still; a
-  // CSV, TSV, XLSX or ODS by type or name is Table; an STL, OBJ, PLY, glTF or GLB name is Mesh; an archive the
+  // CSV, TSV, XLSX or ODS by type or name is Table; a Word or OpenDocument text by type or name is Document, whether or
+  // not `openAsArchive` has it, as a table is; an STL, OBJ, PLY, glTF or GLB name is Mesh; an archive the
   // archive reader opens, or an archive container `openAsArchive` has, is Archive; GIF, PNG, APNG and WebP are
   // Animation; video and audio, by type or by name when the type is unknown, are Media with playback and Still without;
   // other images are Picture; text by type or by name is Text; an unknown or empty type is Binary; anything else is
@@ -83,6 +87,10 @@ namespace luciole {
   std::string textBadge(const TextDocument& document);
   // "Empty" for a table without cells, "Truncated" for one cut short; otherwise empty.
   std::string tableBadge(const formats::TableGrid& table);
+  // "Empty" for a document without text, "Truncated" for one cut at a limit; otherwise empty.
+  std::string documentBadge(const formats::StyledDocument& document);
+  // The label for a document that shows no text; empty for a cancelled read.
+  std::string documentFailureBadge(DocumentFailure failure);
   // The labels that say something went wrong show in the error color.
   bool isProblemBadge(std::string_view badge);
 } // namespace luciole
