@@ -25,6 +25,18 @@ namespace {
     });
   }
 
+  // The pipeline settled with no stream decoded: a file whose every stream needs a decoder that is not installed
+  // prerolls without an error of its own.
+  bool nothingDecoded(Pipeline& pipeline) {
+    const std::scoped_lock lock(pipeline.lock);
+    gint video = 0;
+    gint audio = 0;
+    if (pipeline.element != nullptr) {
+      g_object_get(pipeline.element, "n-video", &video, "n-audio", &audio, nullptr);
+    }
+    return video == 0 && audio == 0;
+  }
+
   gboolean busMessage(GstBus* /*bus*/, GstMessage* message, gpointer data) {
     const auto& pipeline = *static_cast<std::shared_ptr<Pipeline>*>(data);
     // A missing decoder is named before the error that says a plug-in is missing, which then says which one.
@@ -32,7 +44,11 @@ namespace {
       if (auto sentence = luciole::media::missingPluginSentence(*gst_message_get_structure(message))) {
         pipeline->missing = std::move(*sentence);
       }
-    } else if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR && !pipeline->missing.empty()) {
+    } else if (
+        !pipeline->missing.empty()
+        && (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR
+            || (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && nothingDecoded(*pipeline)))
+    ) {
       if (const auto failed = pipeline->listener.failure) {
         failed(std::exchange(pipeline->missing, {}));
       }

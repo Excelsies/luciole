@@ -96,6 +96,74 @@ namespace {
         + std::string(1600, '\0');
   }
 
+  std::string le32(std::uint32_t value) {
+    return std::string{
+        static_cast<char>(value & 0xFFU), static_cast<char>((value >> 8U) & 0xFFU),
+        static_cast<char>((value >> 16U) & 0xFFU), static_cast<char>((value >> 24U) & 0xFFU)
+    };
+  }
+
+  std::string riffChunk(const std::string& tag, const std::string& data) {
+    return tag
+        + le32(static_cast<std::uint32_t>(data.size()))
+        + data
+        + (data.size() % 2 != 0 ? std::string(1, '\0') : "");
+  }
+
+  std::string riffList(const std::string& kind, const std::string& data) {
+    return "LIST" + le32(static_cast<std::uint32_t>(4 + data.size())) + kind + data;
+  }
+
+  // An AVI of two 16 x 16 frames of a video codec, "ULY0", that no decoder installed here knows.
+  std::string aviWithUnknownCodec() {
+    const std::string header = [&] {
+      std::string out;
+      for (const std::uint32_t value : {100000U, 0U, 0U, 0x10U, 2U, 0U, 1U, 0U, 16U, 16U, 0U, 0U, 0U, 0U}) {
+        out += le32(value);
+      }
+      return out;
+    }();
+    std::string stream = "vidsULY0";
+    for (const std::uint32_t value : {0U, 0U, 0U, 1U, 10U, 0U, 2U, 64U, 0xFFFFFFFFU, 0U, 0U, 0x00100010U}) {
+      stream += le32(value);
+    }
+    std::string format = le32(40) + le32(16) + le32(16) + std::string("\x01\x00\x18\x00", 4) + "ULY0" + le32(768);
+    format += std::string(16, '\0');
+    const std::string frame(64, '\0');
+    const std::string movi = riffList("movi", riffChunk("00dc", frame) + riffChunk("00dc", frame));
+    const std::string body = "AVI "
+        + riffList("hdrl",
+                   riffChunk("avih", header) + riffList("strl", riffChunk("strh", stream) + riffChunk("strf", format)))
+        + movi;
+    return "RIFF" + le32(static_cast<std::uint32_t>(body.size())) + body;
+  }
+
+  // An IVF file of one AV1 frame, whose bytes no decoder is asked to read here.
+  std::string ivfWithAv1() {
+    std::string out = "DKIF"
+        + std::string("\x00\x00\x20\x00", 4)
+        + "AV01"
+        + std::string("\x10\x00\x10\x00", 4)
+        + le32(30)
+        + le32(1)
+        + le32(1)
+        + le32(0);
+    out += le32(16) + le32(0) + le32(0) + std::string(16, '\x0A');
+    return out;
+  }
+
+  // Whether this machine has an AV1 decoder, in which case a file of AV1 frames is not one nobody can decode.
+  bool hasAv1Decoder() {
+    GstCaps* caps = gst_caps_from_string("video/x-av1");
+    GList* all = gst_element_factory_list_get_elements(GST_ELEMENT_FACTORY_TYPE_DECODER, GST_RANK_MARGINAL);
+    GList* found = gst_element_factory_list_filter(all, caps, GST_PAD_SINK, FALSE);
+    const bool present = found != nullptr;
+    gst_plugin_feature_list_free(found);
+    gst_plugin_feature_list_free(all);
+    gst_caps_unref(caps);
+    return present;
+  }
+
   // The words the player gives a file it cannot play, once it has tried.
   std::string failureOf(Pump& pump, const fs::path& path) {
     MediaPlayer player(AudioOutput::Silent);
@@ -108,6 +176,19 @@ namespace {
     write(scratch.path("empty.mp3"), "");
     write(scratch.path("garbage.mp4"), std::string(800, 'x'));
     write(scratch.path("odd.wav"), wavWithFormat(0x7FFF));
+    write(scratch.path("unknown.avi"), aviWithUnknownCodec());
+    TEST_CHECK(
+        failureOf(pump, scratch.path("unknown.avi")) == "This file uses a video format that this build cannot decode."
+    );
+    // A video-only file with no decoder for its stream ends the preroll without an error of its own.
+    write(scratch.path("av1.ivf"), ivfWithAv1());
+    if (hasAv1Decoder()) {
+      std::println("skipped the AV1 file: this machine has an AV1 decoder");
+    } else {
+      TEST_CHECK(
+          failureOf(pump, scratch.path("av1.ivf")) == "The AV1 decoder is not installed, so this file cannot be played."
+      );
+    }
     for (const char* name : {"empty.mp3", "garbage.mp4", "odd.wav"}) {
       const auto words = failureOf(pump, scratch.path(name));
       std::println("{}: {}", name, words);
