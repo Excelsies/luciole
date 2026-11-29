@@ -1402,7 +1402,6 @@ int main() {
     testTerminalActions();
     testArchiveActions();
     testArchiveContainerActions();
-
     testBatchArchiveActions();
     testSplitArchiveActions();
     testCompressedArchiveActions();
