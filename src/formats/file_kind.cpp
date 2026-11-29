@@ -37,7 +37,7 @@ namespace luciole::formats {
     constexpr std::array kExtensions{
         KindWords{"png jpg jpeg gif webp svg bmp ico avif apng", media(ContentKind::Image)},
         KindWords{"mp4 m4v webm ogv mkv mov bik bk2 mxf asf rm ivf nut h264 hevc h265", media(ContentKind::Video)},
-        KindWords{"ogg oga opus mp3 flac wav m4a aac w64 sbc sf", media(ContentKind::Audio)},
+        KindWords{"ogg oga opus mp3 flac wav m4a aac caf w64 sbc sf", media(ContentKind::Audio)},
         KindWords{"json geojson webmanifest", text(Json)},
         KindWords{"jsonl ndjson", text(JsonLines)},
         KindWords{"md markdown mdown mdx", text(Markdown)},

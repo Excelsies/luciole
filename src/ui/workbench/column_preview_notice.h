@@ -1,5 +1,9 @@
 #pragma once
 
+#include "ui/workbench/column_preview_loads.h"
+
+#include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -22,4 +26,9 @@ namespace luciole {
   PreviewNotice unsupportedPictureNotice();
   PreviewNotice unreadablePictureNotice();
   PreviewNotice largePictureNotice();
+
+  // The load for a ColumnPreviewKind::Notice file: at once the sentence and badge of unsupportedFormatNotice for its
+  // name, with the status Failed. Throws std::invalid_argument for a name that has none.
+  std::unique_ptr<ColumnPreviewLoad>
+  startNoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded);
 } // namespace luciole

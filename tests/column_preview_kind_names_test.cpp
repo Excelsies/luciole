@@ -56,6 +56,7 @@ namespace {
       Row{"raw.h264", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"raw.hevc", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"raw.h265", "application/octet-stream", Kind::Media, Kind::Still},
+      Row{"sound.caf", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"sound.w64", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"sound.sbc", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"sound.sf", "application/octet-stream", Kind::Media, Kind::Still},

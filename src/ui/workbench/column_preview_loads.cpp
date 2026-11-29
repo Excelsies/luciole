@@ -116,26 +116,6 @@ namespace luciole {
       TextTileView* m_tiles = nullptr;
     };
 
-    // The sentence for a format this build knows by name and cannot show.
-    class NoticeLoad final : public ColumnPreviewLoad {
-    public:
-      NoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
-          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
-        const auto notice = unsupportedFormatNotice(request.entry.name);
-        if (!notice) {
-          throw std::invalid_argument("a notice preview needs a file named as a format known by name");
-        }
-        fail(notice->sentence, notice->badge);
-        needFrame();
-      }
-      NoticeLoad(const NoticeLoad&) = delete;
-      NoticeLoad& operator=(const NoticeLoad&) = delete;
-      NoticeLoad(NoticeLoad&&) = delete;
-      NoticeLoad& operator=(NoticeLoad&&) = delete;
-
-      void setSize(float /*textSize*/, float /*scale*/) override {} // the view draws the sentence at the size
-    };
-
     // The text of a Word or OpenDocument file, read in the helper and drawn on the page card as read-only text.
     class DocumentLoad final : public ColumnPreviewLoad {
     public:
@@ -485,7 +465,7 @@ namespace luciole {
           view, request, *workers.text, std::move(frameNeeded), request.kind == ColumnPreviewKind::Sniffed
       );
     case ColumnPreviewKind::Notice:
-      return std::make_unique<NoticeLoad>(view, request, std::move(frameNeeded));
+      return startNoticeLoad(view, request, std::move(frameNeeded));
     case ColumnPreviewKind::Document:
       if (workers.text == nullptr) {
         throw std::invalid_argument("a document preview needs the text tile service");

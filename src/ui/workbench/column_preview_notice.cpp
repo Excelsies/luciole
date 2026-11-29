@@ -2,11 +2,14 @@
 
 #include "formats/ascii.h"
 #include "thumbnails/mesh_preview.h"
+#include "ui/workbench/column_preview_view.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
 #include <ranges>
+#include <stdexcept>
+#include <utility>
 
 namespace luciole {
   namespace {
@@ -30,6 +33,26 @@ namespace luciole {
       std::ranges::transform(extension, extension.begin(), formats::toAsciiLower);
       return extension;
     }
+
+    // The sentence for a format this build knows by name and cannot show.
+    class NoticeLoad final : public ColumnPreviewLoad {
+    public:
+      NoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
+          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
+        const auto notice = unsupportedFormatNotice(request.entry.name);
+        if (!notice) {
+          throw std::invalid_argument("a notice preview needs a file named as a format known by name");
+        }
+        fail(notice->sentence, notice->badge);
+        needFrame();
+      }
+      NoticeLoad(const NoticeLoad&) = delete;
+      NoticeLoad& operator=(const NoticeLoad&) = delete;
+      NoticeLoad(NoticeLoad&&) = delete;
+      NoticeLoad& operator=(NoticeLoad&&) = delete;
+
+      void setSize(float /*textSize*/, float /*scale*/) override {} // the view draws the sentence at the size
+    };
 
     PreviewNotice cannotShow(std::string_view what) {
       return {std::format("This is {}, which this build cannot show.", what), std::string(kUnsupported)};
@@ -56,4 +79,9 @@ namespace luciole {
   PreviewNotice unreadablePictureNotice() { return {"This picture could not be read.", "Read error"}; }
 
   PreviewNotice largePictureNotice() { return {"This picture is too large to preview.", "Too large"}; }
+
+  std::unique_ptr<ColumnPreviewLoad>
+  startNoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded) {
+    return std::make_unique<NoticeLoad>(view, request, std::move(frameNeeded));
+  }
 } // namespace luciole
