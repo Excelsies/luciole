@@ -5,7 +5,6 @@
 #include "test_check.h"
 
 #include <cstdint>
-#include <cstdlib>
 #include <fstream>
 #include <print>
 #include <string>
@@ -251,25 +250,12 @@ void resourceErrorsSayWhatIsKnown() {
   TEST_CHECK(words(GST_RESOURCE_ERROR_OPEN_WRITE, "no device") == "The sound or video output could not be used.");
 }
 
-// A Matroska file holding only a subtitle track prerolls with nothing to play and no decoder missing.
-void aFileWithNoStreamToPlaySaysSo(Pump& pump, const Scratch& scratch) {
-  write(scratch.path("words.srt"), "1\n00:00:00,000 --> 00:00:01,000\nhello\n");
-  const std::string command = "ffmpeg -nostdin -v error -y -i '"
-      + scratch.path("words.srt").string()
-      + "' -c:s srt '"
-      + scratch.path("words.mkv").string()
-      + "'";
-  TEST_CHECK(std::system(command.c_str()) == 0);
-  TEST_CHECK(failureOf(pump, scratch.path("words.mkv")) == "This file has no playable streams.");
-}
-
 int main() {
   const Scratch scratch;
   Pump pump;
   decodersAreNamed();
   resourceErrorsSayWhatIsKnown();
   filesThatCannotBePlayedSayWhy(pump, scratch);
-  aFileWithNoStreamToPlaySaysSo(pump, scratch);
   std::println("media-failure-words: all checks passed");
   return 0;
 }

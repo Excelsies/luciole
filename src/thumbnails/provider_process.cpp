@@ -86,6 +86,20 @@ namespace {
       ::_exit(1);
     }
   }
+  // The environment can only shorten the wall-clock limit; tests use it to make a helper run out of time.
+  std::expected<std::chrono::milliseconds, std::string> wallClockLimit(std::chrono::milliseconds timeout) {
+    const char* shorter = std::getenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    if (shorter == nullptr) {
+      return timeout;
+    }
+    long long milliseconds = 0;
+    const std::string_view text(shorter);
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), milliseconds);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || milliseconds <= 0) {
+      return std::unexpected("LUCIOLE_PROVIDER_TIMEOUT_MS is not a positive number of milliseconds");
+    }
+    return std::min(timeout, std::chrono::milliseconds(milliseconds));
+  }
 } // namespace
 
 std::expected<void, std::string> luciole::runProviderProcess(
@@ -100,16 +114,11 @@ std::expected<void, std::string> luciole::runProviderProcess(
     return std::unexpected("thumbnail provider executable unavailable");
   }
   args.front() = executable.get();
-  // The environment can only shorten the wall-clock limit; tests use it to make a helper run out of time.
-  if (const char* shorter = std::getenv("LUCIOLE_PROVIDER_TIMEOUT_MS")) {
-    long long milliseconds = 0;
-    const std::string_view text(shorter);
-    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), milliseconds);
-    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || milliseconds <= 0) {
-      return std::unexpected("LUCIOLE_PROVIDER_TIMEOUT_MS is not a positive number of milliseconds");
-    }
-    timeout = std::min(timeout, std::chrono::milliseconds(milliseconds));
+  const auto limit = wallClockLimit(timeout);
+  if (!limit) {
+    return std::unexpected(limit.error());
   }
+  timeout = *limit;
   const luciole::GioPtr<GSubprocessLauncher> launcher(g_subprocess_launcher_new(
       static_cast<GSubprocessFlags>(
           (output >= 0 ? G_SUBPROCESS_FLAGS_NONE : G_SUBPROCESS_FLAGS_STDOUT_SILENCE)
