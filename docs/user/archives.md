@@ -63,7 +63,7 @@ The types, by the families the Settings page groups them in:
 - Graphics, Maps, and 3D: Google Earth Placemarks (.kmz), 3D Manufacturing Model (.3mf), Universal Scene Description (.usdz), OpenRaster Image (.ora), Krita Document (.kra)
 - Games and Projects: Minecraft Pack (.mcpack), Minecraft World (.mcworld), Minecraft Add-On (.mcaddon), Minecraft World Template (.mctemplate), Modrinth Modpack (.mrpack), Quake III Package (.pk3), Doom 3 Package (.pk4), LÖVE Game (.love), Scratch Project (.sb3)
 
-A Workbench preview shows a spreadsheet as a table, not as a listing, whatever the setting.
+A Workbench preview shows a spreadsheet as a table, and a Word or OpenDocument text document as its text, not as a listing, whatever the setting.
 
 > [!TIP]
 > Right-click an archive and choose **Open With** to open it in another installed application. Luciole has no preferred external archiver.
