@@ -25,7 +25,7 @@ namespace luciole {
     Text,      // text, code, JSON, YAML, TOML, INI, XML, diffs and Markdown, drawn as colored lines
     Table,     // CSV, TSV, XLSX and ODS
     Document,  // Word and OpenDocument text: its text on the page card, read only
-    Animation, // a GIF, PNG, APNG or WebP: played when its frames move, else shown as a Picture
+    Animation, // a GIF, PNG, APNG, WebP or AVIF: played when its frames move, else shown as a Picture
     Media,     // video and audio, played, with the still as the poster
     Mesh,      // a 3D model to turn
     Archive,   // the archive's entries with their sizes
@@ -40,7 +40,7 @@ namespace luciole {
   // CSV, TSV, XLSX or ODS by type or name is Table; a Word or OpenDocument text by type or name is Document, whether or
   // not `openAsArchive` has it, as a table is; an STL, OBJ, PLY, glTF or GLB name is Mesh; a 3D or picture format
   // known by name only (unsupportedFormatNotice) is Notice; an archive the archive reader opens, or an archive
-  // container `openAsArchive` has, is Archive; GIF, PNG, APNG and WebP are Animation; an empty file is Binary; a
+  // container `openAsArchive` has, is Archive; GIF, PNG, APNG, WebP and AVIF are Animation; an empty file is Binary; a
   // playlist is Text, whatever audio type it has; video and audio, by type or by name, are Media with playback and
   // Still without; a PDF by type is Pdf; other images are Picture; text by type or by name is Text; an unknown or empty
   // type is Binary; a type that is not a known binary one (an office, font or executable type) is Sniffed; anything

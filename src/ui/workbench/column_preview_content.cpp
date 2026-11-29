@@ -24,7 +24,8 @@ namespace luciole {
   namespace {
     using namespace std::string_view_literals;
 
-    constexpr auto kAnimatedTypes = std::array{"image/gif"sv, "image/apng"sv, "image/png"sv, "image/webp"sv};
+    constexpr auto kAnimatedTypes =
+        std::array{"image/gif"sv, "image/apng"sv, "image/png"sv, "image/webp"sv, "image/avif"sv};
 
     // Text types the "text/" prefix and the name do not cover. Key and certificate containers are read, so their loader
     // can refuse them: isKeyContentType.

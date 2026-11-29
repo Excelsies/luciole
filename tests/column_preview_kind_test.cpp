@@ -43,6 +43,7 @@ namespace {
       Row{"spin.png", "image/png", Kind::Animation, Kind::Animation},
       Row{"spin.apng", "image/apng", Kind::Animation, Kind::Animation},
       Row{"spin.webp", "image/webp", Kind::Animation, Kind::Animation},
+      Row{"spin.avif", "image/avif", Kind::Animation, Kind::Animation},
       // Video and audio: playback when the build has it, else the still.
       Row{"clip.mp4", "video/mp4", Kind::Media, Kind::Still},
       Row{"clip.webm", "video/webm", Kind::Media, Kind::Still},

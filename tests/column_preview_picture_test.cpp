@@ -92,6 +92,15 @@ namespace {
     showsPicture(rig, "scan.j2k", "16 × 16");
   }
 
+  // An AVIF of several frames plays as a GIF does; one frame is a still.
+  void animatedAvifPlays(Rig& rig) {
+    addFile(rig, "spin.avif", animatedAvif());
+    rig.show("spin.avif");
+    until(rig, [&] { return picture(rig) != nullptr && picture(rig)->state() == luciole::AnimationState::Animated; });
+    until(rig, [&] { return picture(rig)->frameIndex().value_or(0) > 0; });
+    TEST_CHECK(rig.view->factsLabel().text().contains("16 × 16"));
+  }
+
   void failuresAreSentences(Rig& rig) {
     addFile(rig, "layers.psd", text("8BPS\x00\x01 a format no loader reads"));
     saysWhy(rig, "layers.psd", "This picture format is not supported.", "Unsupported");
@@ -130,6 +139,7 @@ int main(int argc, char** argv) {
   Rig rig(*capture, files);
   largePictureIsShown(rig);
   formatsOnlyTheSystemLoadersKnow(rig);
+  animatedAvifPlays(rig);
   failuresAreSentences(rig);
   std::println("column-preview-picture: all checks passed");
   return 0;
