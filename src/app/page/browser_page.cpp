@@ -152,7 +152,8 @@ BrowserPage::BrowserPage(
                  return m_archiveController.browse(archive.location);
                },
            .modifiers = [this] { return m_connection.keyboardModifiers(); },
-           .editing = [this] { return m_locationBar.textFocused() || editorFocused(); }}
+           .editing =
+               [this] { return m_locationBar.textFocused() || editorFocused() || m_renameController.editingFile(); }}
       ),
       m_viewMode(settings.viewMode), m_clipboard(clipboard), m_workspaceId(id),
       m_viewChange(
@@ -1115,7 +1116,11 @@ void BrowserPage::pointer(const PointerEvent& event) {
 }
 
 std::optional<luciole::FileTooltipTarget> BrowserPage::fileTooltipAt(float x, float y) const {
-  if (!m_visible || overlay() || m_workbench.coversFilePane() || m_renameController.editingFile() || m_sidebar.drawerContains(x, y)) {
+  if (!m_visible
+      || overlay()
+      || m_workbench.coversFilePane()
+      || m_renameController.editingFile()
+      || m_sidebar.drawerContains(x, y)) {
     return std::nullopt;
   }
   const luciole::BrowserController* controller = &browser();
