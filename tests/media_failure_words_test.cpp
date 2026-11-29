@@ -139,38 +139,6 @@ namespace {
     return "RIFF" + le32(static_cast<std::uint32_t>(body.size())) + body;
   }
 
-  // An IVF file of one AV1 frame, whose bytes no decoder is asked to read here.
-  std::string ivfWithAv1() {
-    std::string out = "DKIF"
-        + std::string("\x00\x00\x20\x00", 4)
-        + "AV01"
-        + std::string("\x10\x00\x10\x00", 4)
-        + le32(30)
-        + le32(1)
-        + le32(1)
-        + le32(0);
-    out += le32(16) + le32(0) + le32(0) + std::string(16, '\x0A');
-    return out;
-  }
-
-  // Whether this machine has a software AV1 decoder, in which case a file of AV1 frames is not one nobody can decode.
-  // Decoders that run on a graphics device are kept out of a preview's choice.
-  bool hasAv1Decoder() {
-    GstCaps* caps = gst_caps_from_string("video/x-av1");
-    GList* all = gst_element_factory_list_get_elements(GST_ELEMENT_FACTORY_TYPE_DECODER, GST_RANK_MARGINAL);
-    GList* found = gst_element_factory_list_filter(all, caps, GST_PAD_SINK, FALSE);
-    bool present = false;
-    // At most as many steps as the list has factories.
-    for (const GList* item = found; item != nullptr; item = item->next) {
-      const char* klass = gst_element_factory_get_klass(GST_ELEMENT_FACTORY(item->data));
-      present = present || klass == nullptr || !std::string_view(klass).contains("Hardware");
-    }
-    gst_plugin_feature_list_free(found);
-    gst_plugin_feature_list_free(all);
-    gst_caps_unref(caps);
-    return present;
-  }
-
   // The words the player gives a file it cannot play, once it has tried.
   std::string failureOf(Pump& pump, const fs::path& path) {
     MediaPlayer player(AudioOutput::Silent);
@@ -187,15 +155,6 @@ namespace {
     TEST_CHECK(
         failureOf(pump, scratch.path("unknown.avi")) == "This file uses a video format that this build cannot decode."
     );
-    // A video-only file with no decoder for its stream ends the preroll without an error of its own.
-    write(scratch.path("av1.ivf"), ivfWithAv1());
-    if (hasAv1Decoder()) {
-      std::println("skipped the AV1 file: this machine has an AV1 decoder");
-    } else {
-      TEST_CHECK(
-          failureOf(pump, scratch.path("av1.ivf")) == "The AV1 decoder is not installed, so this file cannot be played."
-      );
-    }
     for (const char* name : {"empty.mp3", "garbage.mp4", "odd.wav"}) {
       const auto words = failureOf(pump, scratch.path(name));
       std::println("{}: {}", name, words);

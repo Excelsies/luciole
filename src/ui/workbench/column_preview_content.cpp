@@ -38,7 +38,7 @@ namespace luciole {
     constexpr auto kEmptyType = "application/x-zerosize"sv;
 
     // What GIO reports when nothing names the type.
-    constexpr auto kUnknownTypes = std::array{""sv, "application/octet-stream"sv, "application/x-zerosize"sv};
+    constexpr auto kUnknownTypes = std::array{""sv, "application/octet-stream"sv, kEmptyType};
 
     // Playlists, which the system types as audio though they hold text.
     constexpr auto kPlaylistTypes = std::array{
