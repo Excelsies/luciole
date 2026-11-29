@@ -94,6 +94,8 @@ public:
   // found. `onUnplayable` then runs once, with the player's own words, unless Play was asked first; the view's owner
   // may replace the view in answer, but not from inside the callback.
   void setPreflight(bool on) { m_preflight = on; }
+  // The silent player of that check is open.
+  bool checking() const noexcept { return m_checker != nullptr; }
   std::function<void(const std::string& reason)> onUnplayable;
   // Runs after the loop button changed the choice, which is already applied. It must not destroy the view.
   std::function<void(bool)> onLoopChosen;
@@ -154,6 +156,7 @@ private:
   void togglePlay();
   void preflight();
   void checkChanged();
+  void dropChecker();
   void onKey(const InputArea::KeyData& key);
   bool openPlayer();
   void start();
@@ -266,7 +269,9 @@ private:
   bool m_preflighted = false;                      // that open was made for this path
   std::unique_ptr<luciole::MediaPlayer> m_checker; // the player of that open, until it settles
   Timer m_checkDone;
-  bool m_playAsked = false; // Play was asked for this path
+  Timer m_checkLimit;         // frees the check player with no verdict after the probe's time limit
+  bool m_checkWanted = false; // the probe left something the check player can find out
+  bool m_playAsked = false;   // Play was asked for this path
   bool m_posterPending = false;
   bool m_showingFrame = false;
   Signal<>::ScopedConnection m_paletteConn;

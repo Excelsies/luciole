@@ -200,10 +200,15 @@ namespace {
     }
     rig.show("tone.wav");
     until(rig, [&] { return rig.shown(); });
+    // A file whose details the probe read in full is not opened a second time.
+    bool checked = false;
     for (int i = 0; i < 100; ++i) {
       (void)rig.frame(kWidth, kHeight, 1);
+      const auto* player = dynamic_cast<const MediaView*>(rig.view->content());
+      checked = checked || (player != nullptr && player->checking());
       std::this_thread::sleep_for(std::chrono::milliseconds(10));
     }
+    TEST_CHECK(!checked);
     TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) != nullptr && !failed(rig));
     TEST_CHECK(rig.view->message().empty() && badge(rig).empty());
   }

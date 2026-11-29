@@ -22,6 +22,7 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     } else {
       m_factsRead = true;
       m_factsFailed = true;
+      m_checkWanted = true;
       preflight();
     }
     refreshControls();
@@ -32,6 +33,7 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     facts->seconds = facts->seconds > 0 ? facts->seconds : m_facts.seconds;
     m_facts = *facts;
   }
+  m_checkWanted = !facts || (!facts->video && !facts->audio) || facts->seconds <= 0;
   preflight();
   refreshControls(); // also clears "still reading" when the retry ends with nothing
   if (facts && onFactsChanged) {
@@ -39,17 +41,31 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
   }
 }
 
-// Opens the file in a player of its own that makes no sound, so that a failure shows now and a playing time the
-// container does not state is found. The player is freed at once when it has settled, one way or the other.
+// Opens the file in a silent player when the probe failed, timed out or found no stream or no length: the player says
+// why, or finds the length. A file the probe described in full is not opened again. It is freed after the probe's time
+// limit with no verdict.
 void MediaView::preflight() {
-  if (!m_preflight || m_preflighted || m_checker || !m_shown || m_path.empty()) {
+  if (!m_preflight
+      || !m_checkWanted
+      || m_preflighted
+      || m_checker
+      || !m_shown
+      || m_path.empty()
+      || !luciole::MediaPlayer::available()) {
     return;
   }
   m_preflighted = true;
   m_checker = std::make_unique<luciole::MediaPlayer>(luciole::AudioOutput::Silent);
   m_checker->setChangedCallback([this] { checkChanged(); });
+  m_checkLimit.start(luciole::MediaProbe::kTimeLimit, [this] { dropChecker(); });
   (void)m_checker->open(m_path); // a refusal leaves the player in its Error state, which checkChanged reads
   checkChanged();
+}
+
+void MediaView::dropChecker() {
+  m_checkLimit.stop();
+  m_checkDone.stop();
+  m_checker.reset();
 }
 
 // The checking player's state changed. It is freed from a timer, never from its own callback.
@@ -62,6 +78,7 @@ void MediaView::checkChanged() {
     return;
   }
   m_checkDone.start(std::chrono::milliseconds{0}, [this] {
+    m_checkLimit.stop();
     const auto checker = std::move(m_checker);
     if (!checker) {
       return;

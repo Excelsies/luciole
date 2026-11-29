@@ -54,6 +54,9 @@ namespace {
       }
       return G_SOURCE_CONTINUE;
     }
+    if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE) {
+      pipeline->missing.clear(); // it played: a decoder missing for a side stream is not why a later error came
+    }
     if (const auto heard = pipeline->listener.message) {
       heard(message);
     }

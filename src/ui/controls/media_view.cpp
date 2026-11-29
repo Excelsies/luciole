@@ -133,8 +133,7 @@ void MediaView::setSource(const std::string& path) {
   }
   stop();
   m_probe.cancel();
-  m_checkDone.stop();
-  m_checker.reset();
+  dropChecker();
   m_path = path;
   m_facts = {};
   m_factsRead = false;
@@ -154,6 +153,8 @@ void MediaView::setShown(bool shown) {
   m_shown = shown;
   if (!shown) {
     stop();
+    dropChecker();
+    m_preflighted = false; // asked again when the view shows
     releasePoster();
     m_probe.cancel();
     m_catchUp.stop();
@@ -161,6 +162,7 @@ void MediaView::setShown(bool shown) {
   }
   m_posterPending = m_poster != nullptr;
   readFacts();
+  preflight();
   scheduleCatchUp();
 }
 
@@ -230,6 +232,7 @@ void MediaView::togglePlay() {
     return;
   }
   m_playAsked = true;
+  dropChecker(); // one pipeline on a file at a time
   if (!m_player || m_player->state() == MediaState::Error) {
     start();
   } else {
