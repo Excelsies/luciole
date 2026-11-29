@@ -388,7 +388,10 @@ namespace luciole {
     if (entry != nullptr && !m_session) {
       m_offer = Offer{.entry = *entry, .checked = false, .reason = {}};
       const auto table = tableSource(entry->name, entry->contentType.value_or(""));
-      if (table == TableSource::Xlsx || table == TableSource::Ods) {
+      if (entry->symlink || entry->type == FileType::Symlink) {
+        m_offer->checked = true;
+        m_offer->reason = std::string(kLinkReadOnly);
+      } else if (table == TableSource::Xlsx || table == TableSource::Ods) {
         m_offer->checked = true;
         m_offer->reason = std::string(kSpreadsheetReadOnly);
       } else if (entry->size && *entry->size > editing::kEditByteLimit) {

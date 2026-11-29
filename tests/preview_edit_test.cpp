@@ -139,6 +139,9 @@ namespace {
     const auto first = files.write("linked.txt", "text\n");
     fs::create_hard_link(first, files.folder / "other-name.txt");
     files.write("fine.txt", "text\n");
+    files.write("table.csv", "a,b\n1,2\n");
+    fs::create_symlink("fine.txt", files.folder / "link-to-text");
+    fs::create_symlink("table.csv", files.folder / "link-to-table");
     Rig rig(files, capture, files.folder);
     const auto reason = [&](std::string_view name, std::string_view words) {
       rig.visit(name);
@@ -158,6 +161,14 @@ namespace {
     rig.idle();
     keepForViewing(rig.pixels, "preview-edit-disabled.png");
     reason("linked.txt", "hard links");
+    // Through a link the target is shown, and its sentence says to open the target to edit.
+    reason("link-to-text", "This is a link: open its target to edit it.");
+    TEST_CHECK(rig.bar().reason == "This is a link: open its target to edit it.");
+    rig.select("link-to-table");
+    rig.frame();
+    rig.skew += luciole::WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.bar().shown && !rig.bar().reason.empty(); });
+    TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == "This is a link: open its target to edit it.");
     rig.visit("fine.txt");
     TEST_CHECK(rig.bar().enableAvailable && rig.bar().reason.empty());
     rig.idle();
