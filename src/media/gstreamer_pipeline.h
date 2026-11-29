@@ -48,6 +48,8 @@ namespace luciole::media {
 
     // Main context only: the sentence for a decoder a missing-plugin message named, said when the error follows.
     std::string missing;
+    // Main context only: whether the first preroll has been heard; only that one can say a file has nothing to play.
+    bool prerolled = false;
 
     // Pipeline thread only: the state last asked of the element, and the pad before the volume with the tap watching
     // it.

@@ -317,6 +317,18 @@ namespace {
     }
     output().refuseNext = 0;
   }
+
+  // The settling after each seek is not a first preroll: a file that plays is never told it has no playable stream.
+  void seeksAfterPrerollKeepAFilePlayable(Pump& pump, const fs::path& file, AudioOutput output) {
+    MediaPlayer player(output);
+    TEST_CHECK(player.open(file.string()));
+    TEST_CHECK(pump.until([&] { return player.state() != MediaState::Loading; }));
+    for (const double at : {0.5, 1.0, 0.2, 1.5, 0.0}) {
+      player.seek(at);
+      pump.run(150ms);
+      TEST_CHECK(player.state() != MediaState::Error && player.error().empty());
+    }
+  }
 } // namespace
 
 int main() {
@@ -368,6 +380,8 @@ int main() {
   }
   aWaitingSeekDoesNotReachAnotherFile(pump, clips);
   aWaitingSeekAcrossPauseAndPlay(pump, clips);
+  seeksAfterPrerollKeepAFilePlayable(pump, clips.sound, AudioOutput::Silent);
+  seeksAfterPrerollKeepAFilePlayable(pump, clips.video, AudioOutput::Silent);
   std::println("media-player-seek: all checks passed");
   return 0;
 }

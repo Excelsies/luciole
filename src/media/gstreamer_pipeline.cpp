@@ -39,6 +39,8 @@ namespace {
 
   gboolean busMessage(GstBus* /*bus*/, GstMessage* message, gpointer data) {
     const auto& pipeline = *static_cast<std::shared_ptr<Pipeline>*>(data);
+    const bool firstPreroll =
+        GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && !std::exchange(pipeline->prerolled, true);
     // A missing decoder is named before the error that says a plug-in is missing, which then says which one.
     if (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ELEMENT && gst_message_get_structure(message) != nullptr) {
       if (auto sentence = luciole::media::missingPluginSentence(*gst_message_get_structure(message))) {
@@ -51,7 +53,7 @@ namespace {
       }
     } else if (
         (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR && !pipeline->missing.empty())
-        || (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && nothingDecoded(*pipeline))
+        || (firstPreroll && nothingDecoded(*pipeline))
     ) {
       if (const auto failed = pipeline->listener.failure) {
         failed(
