@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fs/archive_container_types.h"
 #include "fs/archive_type.h"
 #include "fs/file_error.h"
 #include "fs/file_icon_source.h"
@@ -9,6 +10,7 @@
 #include <limits>
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 
 namespace luciole {
@@ -20,6 +22,7 @@ namespace luciole {
   struct ArchiveMember {
     Location location;
     bool archive = false;
+    std::string contentType;
     std::shared_ptr<const ArchiveLease> lease = nullptr;
   };
   struct ArchiveFormatInfo {
@@ -111,7 +114,9 @@ namespace luciole {
     std::size_t items() const;
     const std::optional<FileError>& error() const;
     const std::shared_ptr<const ArchiveCatalog>& catalog() const;
-    std::optional<ArchiveMember> takeOpenedMember();
+    // The member opened last. `archive` tells whether to browse it in place: a plain archive or one of the extra
+    // formats always, an archive container only when its type is in `openAsArchive`.
+    std::optional<ArchiveMember> takeOpenedMember(const ArchiveContainerSet& openAsArchive = {});
     const std::vector<TransferResult>& results() const;
     std::optional<TransferConflict> conflict() const;
     bool resolve(std::uint64_t id, TransferConflictChoice choice);

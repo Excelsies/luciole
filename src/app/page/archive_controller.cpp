@@ -149,7 +149,7 @@ void ArchiveController::changed(OperationJob& job) {
   auto& archives = job.service<luciole::ArchiveService>();
   m_dirty = true;
   if (m_wanted && &job == m_browser.get()) {
-    if (auto member = archives.takeOpenedMember()) {
+    if (auto member = archives.takeOpenedMember(m_page.settings().openAsArchive)) {
       if (member->archive) {
         m_pendingMember = std::move(member);
       } else {

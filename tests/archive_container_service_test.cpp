@@ -226,6 +226,128 @@ namespace {
     TEST_CHECK(fs::is_regular_file(source));
   }
 
+  // A selection of archives and archive containers extracts as a batch, each into the folder its own name gives.
+  void batchExtractNamesContainersLikeASingleExtract(const Folder& folder) {
+    const auto directory = folder.root / "batch";
+    fs::create_directory(directory);
+    generate(directory / "app.jar", luciole::kArchiveContainerTypes[*luciole::archiveContainerByName("jar")]);
+    generate(directory / "plain.zip", luciole::kArchiveContainerTypes[*luciole::archiveContainerByName("epub")]);
+    luciole::ArchiveService service;
+    TEST_CHECK(service.extractMany({location(directory / "app.jar"), location(directory / "plain.zip")}));
+    waitFor(service);
+    TEST_CHECK(!service.error());
+    TEST_CHECK(read(directory / "app" / "payload.txt") == kPayload);
+    TEST_CHECK(read(directory / "plain" / "payload.txt") == kPayload);
+    TEST_CHECK(!fs::exists(directory / "app.jar.d") && !fs::exists(directory / "app (1)"));
+  }
+
+  std::string arBytes() {
+    const auto field = [](std::string text, std::size_t width) { return text.append(width - text.size(), ' '); };
+    return "!<arch>\n"
+        + field("note.txt/", 16)
+        + field("0", 12)
+        + field("0", 6)
+        + field("0", 6)
+        + field("100644", 8)
+        + field("4", 10)
+        + "`\nabcd";
+  }
+  std::string containerBytes(const Folder& folder, std::string_view type) {
+    const auto path = folder.root / ("source." + std::string(type));
+    generate(path, luciole::kArchiveContainerTypes[*luciole::archiveContainerByName(type)]);
+    return read(path);
+  }
+  void writeZipWith(const fs::path& zip, const std::string& name, const std::string& bytes) {
+    const std::unique_ptr<struct archive, decltype(&archive_write_free)> writer(
+        archive_write_new(), &archive_write_free
+    );
+    TEST_CHECK(archive_write_set_format_zip(writer.get()) == ARCHIVE_OK);
+    TEST_CHECK(archive_write_open_filename(writer.get(), zip.c_str()) == ARCHIVE_OK);
+    const std::unique_ptr<struct archive_entry, decltype(&archive_entry_free)> entry(
+        archive_entry_new(), &archive_entry_free
+    );
+    archive_entry_set_pathname(entry.get(), name.c_str());
+    archive_entry_set_filetype(entry.get(), AE_IFREG);
+    archive_entry_set_perm(entry.get(), 0644);
+    archive_entry_set_size(entry.get(), static_cast<la_int64_t>(bytes.size()));
+    TEST_CHECK(archive_write_header(writer.get(), entry.get()) == ARCHIVE_OK);
+    TEST_CHECK(archive_write_data(writer.get(), bytes.data(), bytes.size()) == static_cast<la_ssize_t>(bytes.size()));
+    TEST_CHECK(archive_write_close(writer.get()) == ARCHIVE_OK);
+  }
+
+  // A file named `member` with `bytes`, found inside a ZIP and taken with the given Archive-Like Files switches:
+  // whether it browses in place and, when it does, the paths its own catalog lists.
+  struct Nested {
+    bool browses = false;
+    std::vector<std::string> paths;
+  };
+  Nested nestedMember(
+      const Folder& folder, const std::string& member, const std::string& bytes,
+      const luciole::ArchiveContainerSet& switches
+  ) {
+    static int counter = 0;
+    const auto outer = folder.root / ("nested-" + std::to_string(++counter) + ".zip");
+    writeZipWith(outer, member, bytes);
+    Nested result;
+    luciole::ArchiveService parent;
+    TEST_CHECK(parent.inspect(location(outer)));
+    waitFor(parent);
+    TEST_CHECK(parent.openMember(member));
+    waitFor(parent);
+    auto opened = parent.takeOpenedMember(switches);
+    TEST_CHECK(opened.has_value());
+    result.browses = opened && opened->archive;
+    if (result.browses) {
+      luciole::ArchiveService child;
+      TEST_CHECK(child.inspect(opened->location, opened->lease));
+      opened->lease.reset();
+      waitFor(child);
+      TEST_CHECK(!child.error() && child.catalog() != nullptr);
+      if (child.catalog()) {
+        for (const auto& entry : child.catalog()->entries) {
+          result.paths.push_back(entry.path);
+        }
+      }
+      child.shutdown();
+      waitFor(child);
+    }
+    opened.reset(); // its lease holds the parent open
+    parent.shutdown();
+    waitFor(parent);
+    return result;
+  }
+  luciole::ArchiveContainerSet only(std::string_view name) {
+    luciole::ArchiveContainerSet set;
+    set.set(*luciole::archiveContainerByName(name));
+    return set;
+  }
+
+  // A plain archive and the extra formats browse in place whatever the switches say, and read through their own reader.
+  void nestedPlainAndExtraFormatsAlwaysBrowse(const Folder& folder) {
+    const auto library = nestedMember(folder, "libnote.a", arBytes(), {});
+    TEST_CHECK(library.browses && library.paths == std::vector<std::string>{"note.txt"});
+    const auto plain = nestedMember(folder, "inner.zip", containerBytes(folder, "epub"), {});
+    TEST_CHECK(plain.browses && std::ranges::contains(plain.paths, "payload.txt"));
+    const auto allOn =
+        nestedMember(folder, "inner.zip", containerBytes(folder, "epub"), ~luciole::ArchiveContainerSet{});
+    TEST_CHECK(allOn.browses);
+  }
+
+  // A container browses in place only when its type is switched on: `.jar` has a type of its own in the system's
+  // database, `.whl` is reported as a plain ZIP.
+  void nestedContainersFollowTheSwitches(const Folder& folder) {
+    for (const std::string_view name : {"jar", "whl"}) {
+      const auto bytes = containerBytes(folder, name);
+      const auto file = "inner." + std::string(name);
+      const auto on = nestedMember(folder, file, bytes, only(name));
+      TEST_CHECK(on.browses && std::ranges::contains(on.paths, "payload.txt"));
+      const auto off = nestedMember(folder, file, bytes, {});
+      TEST_CHECK(!off.browses);
+      const auto other = nestedMember(folder, file, bytes, only(name == "jar" ? "whl" : "jar"));
+      TEST_CHECK(!other.browses);
+    }
+  }
+
   // The content type the listing reports for a local file: the name's guess, and GIO's own answer where the name does
   // not decide.
   std::map<std::string, std::string> reportedTypes(const fs::path& directory) {
@@ -316,6 +438,9 @@ int main() {
     }
   }
   extractHereBesideTheFile(folder);
+  batchExtractNamesContainersLikeASingleExtract(folder);
+  nestedPlainAndExtraFormatsAlwaysBrowse(folder);
+  nestedContainersFollowTheSwitches(folder);
   theDefaultMatchesWhatTheSystemReports(folder);
   const std::string elf = std::string("\x7f") + "ELF" + std::string(60, '\x01');
   for (const auto* suffix : {"jar", "cbt", "crate"}) {

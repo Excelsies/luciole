@@ -1,5 +1,6 @@
 #include "operations/archive_service.h"
 
+#include "fs/archive_container.h"
 #include "fs/background_job.h"
 #include "fs/native_listing.h"
 #include "fs/system_mounts.h"
@@ -206,7 +207,7 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
     }
     if (operation == Operation::Open) {
       openStages.push_back(prepared.stage);
-      opened = ArchiveMember{.location = *prepared.output, .archive = prepared.archive, .lease = {}};
+      opened = ArchiveMember{.location = *prepared.output, .contentType = std::move(prepared.contentType), .lease = {}};
       phase = ArchivePhase::Idle;
       notify();
       return;
@@ -303,7 +304,7 @@ struct luciole::ArchiveService::State : std::enable_shared_from_this<State> {
           );
           if (task.operation == Operation::Open && prepared.output) {
             const auto type = sniffContentType(*prepared.output->nativePath());
-            prepared.archive = isSupportedArchive(*prepared.output, type.value_or(""));
+            prepared.contentType = type.value_or("");
           }
           return prepared;
         },
@@ -469,8 +470,12 @@ const std::optional<luciole::FileError>& luciole::ArchiveService::error() const 
 const std::shared_ptr<const luciole::ArchiveCatalog>& luciole::ArchiveService::catalog() const {
   return m_batch ? m_batch->worker->catalog() : m_state->catalog;
 }
-std::optional<luciole::ArchiveMember> luciole::ArchiveService::takeOpenedMember() {
+std::optional<luciole::ArchiveMember>
+luciole::ArchiveService::takeOpenedMember(const ArchiveContainerSet& openAsArchive) {
   auto member = std::exchange(m_state->opened, std::nullopt);
+  if (member) {
+    member->archive = opensAsArchive(member->location, member->contentType, openAsArchive);
+  }
   if (member && member->archive) {
     member->lease = m_state->retainMembers();
   }
