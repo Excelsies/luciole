@@ -13,6 +13,7 @@ namespace luciole {
   // What runProviderProcess says when it stopped the helper for taking too long: the wall-clock limit passed or the
   // CPU limit killed it.
   inline constexpr const char* kProviderTimedOut = "thumbnail provider timed out";
+  // LUCIOLE_PROVIDER_TIMEOUT_MS, when set, caps the wall-clock limit of every helper (a malformed value fails the run).
   // Worker-only execution with descriptor 3 as input and CPU, memory, time and file limits.
   // Optional stdout capture duplicates the supplied descriptor; the caller retains ownership.
   std::expected<void, std::string> runProviderProcess(

@@ -240,6 +240,8 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
     bool visible = false, failed = false;
     Stage stage = Stage::ProbeQueued;
     std::chrono::steady_clock::time_point retry;
+    // Helper time-outs so far, kept when the item is made again after its retry time.
+    unsigned timeouts = 0;
   };
   struct Request {
     std::shared_ptr<State> owner;
@@ -542,10 +544,12 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
               owner->reserved = owner->reserved - item.bytes + bytes;
               item.bytes = bytes;
               item.failed = !item.image->pixels;
-              // A helper stopped for taking too long says nothing of the file: it is asked again soon, not in 30 s.
+              // A helper stopped for taking too long says nothing of the file: it is asked once more soon, then at the
+              // pace of every other failure.
+              const bool timedOut = !item.image->pixels && item.image->failure == ImageFailure::TimedOut;
               item.retry = std::chrono::steady_clock::now()
-                  + (item.image->failure == ImageFailure::TimedOut ? std::chrono::seconds(1)
-                                                                   : std::chrono::seconds(30));
+                  + (timedOut && item.timeouts == 0 ? std::chrono::seconds(1) : std::chrono::seconds(30));
+              item.timeouts += timedOut ? 1 : 0;
               if (loaded->loaded.write) {
                 owner->queueWrite(std::move(*loaded->loaded.write));
               }
@@ -675,7 +679,9 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
   const int side = pixelSizeClass(pixels, mime->starts_with("image/") || font ? purpose : ThumbnailPurpose::Thumbnail);
   const auto key = cacheKey(source, side, purpose);
   auto found = state.cache.find(key);
+  unsigned timeouts = 0;
   if (found != state.cache.end() && found->second.failed && std::chrono::steady_clock::now() >= found->second.retry) {
+    timeouts = found->second.timeouts;
     state.erase(found);
     found = state.cache.end();
   }
@@ -691,6 +697,7 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
     item.side = side;
     item.purpose = purpose;
     item.variant = fontSheetVariant(*mime);
+    item.timeouts = timeouts;
     found = state.cache.emplace(key, std::move(item)).first;
     state.leases.emplace(found->second.image.get(), &found->second);
     state.armSweep();

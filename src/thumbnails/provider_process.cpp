@@ -6,13 +6,16 @@
 #include <array>
 #include <atomic>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <condition_variable>
 #include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <mutex>
 #include <sched.h>
+#include <string_view>
 #include <sys/prctl.h>
 #include <sys/resource.h>
 #include <thread>
@@ -97,6 +100,16 @@ std::expected<void, std::string> luciole::runProviderProcess(
     return std::unexpected("thumbnail provider executable unavailable");
   }
   args.front() = executable.get();
+  // The environment can only shorten the wall-clock limit; tests use it to make a helper run out of time.
+  if (const char* shorter = std::getenv("LUCIOLE_PROVIDER_TIMEOUT_MS")) {
+    long long milliseconds = 0;
+    const std::string_view text(shorter);
+    const auto parsed = std::from_chars(text.data(), text.data() + text.size(), milliseconds);
+    if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || milliseconds <= 0) {
+      return std::unexpected("LUCIOLE_PROVIDER_TIMEOUT_MS is not a positive number of milliseconds");
+    }
+    timeout = std::min(timeout, std::chrono::milliseconds(milliseconds));
+  }
   const luciole::GioPtr<GSubprocessLauncher> launcher(g_subprocess_launcher_new(
       static_cast<GSubprocessFlags>(
           (output >= 0 ? G_SUBPROCESS_FLAGS_NONE : G_SUBPROCESS_FLAGS_STDOUT_SILENCE)
