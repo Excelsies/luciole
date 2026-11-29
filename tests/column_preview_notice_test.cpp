@@ -1,0 +1,142 @@
+#include "column_preview_fixture.h"
+#include "column_preview_rig.h"
+#include "scene_capture.h"
+#include "test_check.h"
+#include "text_tile_view_rig.h"
+#include "ui/controls/label.h"
+#include "ui/controls/media_view.h"
+#include "ui/controls/text_tile_view.h"
+#include "ui/palette.h"
+#include "ui/workbench/list_rows.h"
+#include "ui/workbench/status_badge.h"
+
+#include <chrono>
+#include <functional>
+#include <print>
+#include <string>
+#include <string_view>
+#include <thread>
+
+// Files the preview cannot show in a form of their own say so in a sentence and a badge; text with no known name is
+// shown as text; an empty file of a picture or media name is Empty.
+namespace {
+  using luciole::test::preview::Clock;
+  using luciole::test::preview::Rig;
+
+  constexpr int kWidth = 360;
+  constexpr int kHeight = 420;
+
+  void addFile(Rig& rig, std::string_view name, std::string_view bytes) {
+    luciole::test::preview::writeFile(rig.files.folder() / name, bytes);
+    const auto location = luciole::Location::fromPath((rig.files.folder() / name).native());
+    for (int round = 0; round < 4000 && !luciole::rowOf(rig.browser.model(), location); ++round) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(luciole::rowOf(rig.browser.model(), location).has_value());
+  }
+
+  // Frames until `done` holds; fails after 10 seconds.
+  void until(Rig& rig, const std::function<bool()>& done) {
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (!done() && Clock::now() < deadline) {
+      (void)rig.frame(kWidth, kHeight, 1);
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(done());
+    (void)rig.frame(kWidth, kHeight, 1);
+  }
+
+  bool failed(const Rig& rig) {
+    return rig.preview->load() != nullptr && rig.preview->load()->status() == luciole::ColumnPreviewStatus::Failed;
+  }
+
+  std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
+
+  // A sentence and a badge in place of the content, at the size the control gives.
+  void formatsKnownByNameSayWhat(Rig& rig) {
+    addFile(
+        rig, "scene.fbx",
+        "Kaydara FBX Binary  \0"
+        "not read"
+    );
+    rig.show("scene.fbx");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->message() == "This is an FBX model, which this build cannot show.");
+    TEST_CHECK(badge(rig) == "Unsupported" && rig.view->content() == nullptr);
+    const float base = rig.view->messageLabel().fontSize();
+    rig.preview->setPreviewSize(200);
+    until(rig, [&] { return rig.view->messageLabel().fontSize() > base * 1.9F; });
+    TEST_NEAR(rig.view->messageLabel().fontSize(), base * 2, 0.01F);
+    rig.preview->setPreviewSize(100);
+    addFile(rig, "paint.kra", "PK\x03\x04 a zip");
+    rig.show("paint.kra");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->message() == "This is a Krita picture, which this build cannot show.");
+  }
+
+  void playlistsAreText(Rig& rig) {
+    addFile(rig, "list.m3u", "#EXTM3U\nsong-one.mp3\nsong-two.mp3\n");
+    rig.show("list.m3u");
+    until(rig, [&] { return rig.shown(); });
+    TEST_CHECK(dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr);
+    TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) == nullptr);
+  }
+
+  void textWithNoKnownNameIsText(Rig& rig) {
+    addFile(rig, "level.tscn", "[gd_scene format=3]\n\n[node name=\"Root\" type=\"Node2D\"]\n");
+    rig.show("level.tscn");
+    until(rig, [&] { return rig.shown(); });
+    TEST_CHECK(dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr);
+    TEST_CHECK(rig.view->factsLabel().text().contains("3 lines"));
+    // The same name over bytes that are not text goes back to the page's own preview: no hex, no sentence.
+    addFile(
+        rig, "binary.tscn",
+        std::string(
+            "\x7F"
+            "ELF\0\x01\x02\x03",
+            8
+        )
+    );
+    rig.show("binary.tscn");
+    until(rig, [&] { return rig.preview->load() == nullptr && rig.preview->overlaid(); });
+    TEST_CHECK(rig.view->content() == nullptr && rig.view->message().empty() && badge(rig).empty());
+  }
+
+  void wideTextNamesItsEncoding(Rig& rig) {
+    addFile(rig, "wide.txt", std::string("\xFF\xFEh\0i\0\n\0", 8));
+    rig.show("wide.txt");
+    until(rig, [&] { return rig.shown(); });
+    TEST_CHECK(rig.view->factsLabel().text().contains("UTF-16 LE"));
+    TEST_CHECK(dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr);
+  }
+
+  void emptyFilesAreEmpty(Rig& rig) {
+    for (const std::string_view name : {"empty.png", "empty.mp4", "empty.mp3"}) {
+      addFile(rig, name, "");
+      rig.show(name);
+      until(rig, [&] { return rig.shown(); });
+      TEST_CHECK(badge(rig) == "Empty");
+      TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) == nullptr);
+    }
+  }
+} // namespace
+
+int main() {
+  std::string reason;
+  const auto capture = ::test::SceneCapture::create(reason);
+  if (!capture) {
+    std::println("skipped: {}", reason);
+    return ::test::kSkipExitCode;
+  }
+  setPalette(luciole::test::tiles::testPalette());
+  static const luciole::test::preview::PreviewFiles files;
+  Rig rig(*capture, files, true);
+  formatsKnownByNameSayWhat(rig);
+  playlistsAreText(rig);
+  textWithNoKnownNameIsText(rig);
+  wideTextNamesItsEncoding(rig);
+  emptyFilesAreEmpty(rig);
+  std::println("column-preview-notice: all checks passed");
+  return 0;
+}

@@ -13,6 +13,7 @@
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_card.h"
 #include "ui/workbench/column_preview_media.h"
+#include "ui/workbench/column_preview_notice.h"
 #include "ui/workbench/column_preview_pdf.h"
 #include "ui/workbench/column_preview_picture.h"
 #include "ui/workbench/column_preview_view.h"
@@ -51,11 +52,13 @@ namespace luciole {
     // Colored lines: text of every kind, and the hex dump of bytes that are not text.
     class TextLoad final : public ColumnPreviewLoad {
     public:
+      // `sniffed`: the file's type does not say text, so bytes that are not text send it back to the page's own
+      // preview instead of showing them as hex.
       TextLoad(
           ColumnPreviewView& view, const ColumnPreviewRequest& request, TextTileService& service,
-          std::function<void()> frameNeeded
+          std::function<void()> frameNeeded, bool sniffed
       )
-          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
+          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_sniffed(sniffed) {
         auto tiles = std::make_unique<TextTileView>(service);
         m_tiles = tiles.get();
         m_tiles->setTextSize(request.textSize * request.scale);
@@ -86,6 +89,11 @@ namespace luciole {
 
     private:
       void shown(const TextDocument& document) {
+        if (m_sniffed && document.state == TextDocumentState::NotText) {
+          m_status = ColumnPreviewStatus::Still;
+          needFrame();
+          return;
+        }
         m_tiles->show(document);
         const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
         if (document.state == TextDocumentState::Shown) {
@@ -103,8 +111,29 @@ namespace luciole {
         needFrame();
       }
 
+      bool m_sniffed;
       CancelToken m_token;
       TextTileView* m_tiles = nullptr;
+    };
+
+    // The sentence for a format this build knows by name and cannot show.
+    class NoticeLoad final : public ColumnPreviewLoad {
+    public:
+      NoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
+          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
+        const auto notice = unsupportedFormatNotice(request.entry.name);
+        if (!notice) {
+          throw std::invalid_argument("a notice preview needs a file named as a format known by name");
+        }
+        fail(notice->sentence, notice->badge);
+        needFrame();
+      }
+      NoticeLoad(const NoticeLoad&) = delete;
+      NoticeLoad& operator=(const NoticeLoad&) = delete;
+      NoticeLoad(NoticeLoad&&) = delete;
+      NoticeLoad& operator=(NoticeLoad&&) = delete;
+
+      void setSize(float /*textSize*/, float /*scale*/) override {} // the view draws the sentence at the size
     };
 
     // The text of a Word or OpenDocument file, read in the helper and drawn on the page card as read-only text.
@@ -448,10 +477,15 @@ namespace luciole {
     switch (request.kind) {
     case ColumnPreviewKind::Text:
     case ColumnPreviewKind::Binary:
+    case ColumnPreviewKind::Sniffed:
       if (workers.text == nullptr) {
         throw std::invalid_argument("a text preview needs the text tile service");
       }
-      return std::make_unique<TextLoad>(view, request, *workers.text, std::move(frameNeeded));
+      return std::make_unique<TextLoad>(
+          view, request, *workers.text, std::move(frameNeeded), request.kind == ColumnPreviewKind::Sniffed
+      );
+    case ColumnPreviewKind::Notice:
+      return std::make_unique<NoticeLoad>(view, request, std::move(frameNeeded));
     case ColumnPreviewKind::Document:
       if (workers.text == nullptr) {
         throw std::invalid_argument("a document preview needs the text tile service");

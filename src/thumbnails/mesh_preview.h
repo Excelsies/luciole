@@ -18,6 +18,17 @@
 namespace luciole {
   enum class MeshFormat : std::uint8_t { Stl, Obj, Ply, Gltf };
 
+  // A 3D format known by its file name's extension.
+  struct ModelFormat {
+    std::string_view model;           // what the file is, with its article: "an FBX model"
+    std::optional<MeshFormat> reader; // none while this build has no reader for it
+  };
+
+  // The 3D format of a file name's extension, in any case, with a reader for it or without: STL, OBJ, PLY, glTF and
+  // GLB are read; FBX, COLLADA, 3MF, USD, X3D, VRML, OFF, AMF, DXF, STEP, IGES, Blender, Alembic, 3DS and LightWave
+  // are known by name only. Adding a reader for one means giving its row a MeshFormat. None for any other name.
+  std::optional<ModelFormat> modelFormat(std::string_view fileName);
+
   // The reader for a file name's extension, in any case: .stl, .obj, .ply, .gltf and .glb; none for any other.
   std::optional<MeshFormat> meshFormat(std::string_view fileName);
 

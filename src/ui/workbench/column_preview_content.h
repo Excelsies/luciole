@@ -31,17 +31,21 @@ namespace luciole {
     Archive,   // the archive's entries with their sizes
     Binary,    // a file of unknown type: its text when the bytes read as text, else the bytes in hex
     Pdf,       // every page of a PDF, rendered as it comes into view, with the Details card after the last
+    Sniffed,   // a type nothing names: its text when the bytes read as text, else the page's own preview
+    Notice,    // a format known by name that this build cannot show: a sentence and a badge
   };
 
   // The kind for `file`, a regular file when `regular`, of content type `contentType` (empty when unknown).
   // `playback` says the build plays video and audio. First match: anything but a local regular file is Still; a
   // CSV, TSV, XLSX or ODS by type or name is Table; a Word or OpenDocument text by type or name is Document, whether or
-  // not `openAsArchive` has it, as a table is; an STL, OBJ, PLY, glTF or GLB name is Mesh; an archive the
-  // archive reader opens, or an archive container `openAsArchive` has, is Archive; GIF, PNG, APNG and WebP are
-  // Animation; video and audio, by type or by name when the type is unknown, are Media with playback and Still without;
-  // a PDF by type is Pdf; other images are Picture; text by type or by name is Text; an unknown or empty type is
-  // Binary; anything else is Still. Where the type is not enough the loaders check the bytes: an image whose frames do
-  // not move, and private key material, which is never shown.
+  // not `openAsArchive` has it, as a table is; an STL, OBJ, PLY, glTF or GLB name is Mesh; a 3D or picture format
+  // known by name only (unsupportedFormatNotice) is Notice; an archive the archive reader opens, or an archive
+  // container `openAsArchive` has, is Archive; GIF, PNG, APNG and WebP are Animation; an empty file is Binary; a
+  // playlist is Text, whatever audio type it has; video and audio, by type or by name, are Media with playback and
+  // Still without; a PDF by type is Pdf; other images are Picture; text by type or by name is Text; an unknown or empty
+  // type is Binary; a type that is not a known binary one (an office, font or executable type) is Sniffed; anything
+  // else is Still. Where the type is not enough the loaders check the bytes: an image whose frames do not move, and
+  // private key material, which is never shown.
   ColumnPreviewKind columnPreviewKind(
       const Location& file, std::string_view contentType, bool regular, bool playback,
       const ArchiveContainerSet& openAsArchive

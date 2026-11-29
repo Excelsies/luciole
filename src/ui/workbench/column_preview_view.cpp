@@ -282,9 +282,10 @@ namespace luciole {
   }
 
   void ColumnPreviewView::applyTextSize() {
-    for (auto* label : {m_name, m_kind, m_facts, m_messageLabel, m_unsaved, m_notice}) {
+    for (auto* label : {m_name, m_kind, m_facts, m_unsaved, m_notice}) {
       label->setFontSize(m_textSize);
     }
+    m_messageLabel->setFontSize(messageSize());
     showStatusBadge(m_badge, m_badgeText, m_badgeProblem, m_textSize);
     const float height = std::round(m_textSize * kButtonHeightPerText);
     for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
@@ -360,7 +361,12 @@ namespace luciole {
     }
   }
 
+  float ColumnPreviewView::messageSize() const {
+    return m_textSize * static_cast<float>(m_previewSize) / static_cast<float>(kDefaultPreviewSize);
+  }
+
   void ColumnPreviewView::applySizeControls() {
+    m_messageLabel->setFontSize(messageSize()); // a sentence follows the size control as the content does
     m_size->setText(std::format("{}%", m_previewSize));
     const std::array controls{
         std::tuple(m_smaller, m_previewSize != kPreviewSizes.front(), kSmaller),

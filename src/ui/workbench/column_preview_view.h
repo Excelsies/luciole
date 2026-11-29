@@ -63,7 +63,7 @@ namespace luciole {
     // Ctrl with the wheel turned `notches` steps, down positive, at scene point x, y: over the content, with the
     // controls enabled, a whole notch is one size step, down smaller; true when taken.
     bool wheelSize(float x, float y, double notches);
-    // A sentence in place of the content, which is freed.
+    // A sentence in place of the content, which is freed. It is drawn at the text size times the preview size.
     void showMessage(std::string message);
     // No file: the header is emptied and the content freed. The edit bar stays as its owner set it.
     void clear();
@@ -111,6 +111,7 @@ namespace luciole {
     std::unique_ptr<Node> makeNameRow();
     void dropContent();
     void applyTextSize();
+    float messageSize() const;
     void choose(int percent);
     void applySizeControls();
     void applyEditBar();

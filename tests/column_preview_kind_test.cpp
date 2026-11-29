@@ -115,7 +115,7 @@ namespace {
       Row{"noname", "", Kind::Binary, Kind::Binary},
       Row{"empty", "application/x-zerosize", Kind::Binary, Kind::Binary},
       Row{"a.out", "application/x-executable", Kind::Still, Kind::Still},
-      Row{"part.3mf", "model/3mf", Kind::Still, Kind::Still},
+      Row{"part.3mf", "model/3mf", Kind::Notice, Kind::Notice}, // a 3D format known by name only
       Row{"disk.iso", "application/vnd.efi.iso", Kind::Still, Kind::Still},
       // Key files are read as text so their loader can refuse them; the bytes decide, never the name.
       Row{"server.pem", "application/x-pem-file", Kind::Text, Kind::Text},

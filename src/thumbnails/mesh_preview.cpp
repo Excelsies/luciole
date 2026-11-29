@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <format>
 #include <numeric>
+#include <ranges>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -40,6 +41,34 @@ namespace {
   constexpr std::string_view kTooLarge = "This model is too large to preview.";
   // The helper's answer when a glTF file's outside buffer could not be read.
   constexpr std::string_view kMissingBuffer = "This model needs a file beside it that could not be read.";
+
+  using ModelRead = std::optional<luciole::MeshFormat>;
+  struct ModelRow {
+    std::string_view extensions; // space separated, lowercase
+    luciole::ModelFormat format;
+  };
+  // Every 3D format the previews know by name. The readers are the first five rows.
+  const std::array kModelFormats{
+      ModelRow{"stl", {"an STL model", luciole::MeshFormat::Stl}},
+      ModelRow{"obj", {"an OBJ model", luciole::MeshFormat::Obj}},
+      ModelRow{"ply", {"a PLY model", luciole::MeshFormat::Ply}},
+      ModelRow{"gltf glb", {"a glTF model", luciole::MeshFormat::Gltf}},
+      ModelRow{"fbx", {"an FBX model", ModelRead{}}},
+      ModelRow{"dae", {"a COLLADA model", ModelRead{}}},
+      ModelRow{"3mf", {"a 3MF model", ModelRead{}}},
+      ModelRow{"usd usda usdc usdz", {"a USD scene", ModelRead{}}},
+      ModelRow{"x3d x3db x3dv", {"an X3D model", ModelRead{}}},
+      ModelRow{"wrl vrml", {"a VRML model", ModelRead{}}},
+      ModelRow{"off", {"an OFF model", ModelRead{}}},
+      ModelRow{"amf", {"an AMF model", ModelRead{}}},
+      ModelRow{"dxf", {"a DXF drawing", ModelRead{}}},
+      ModelRow{"step stp", {"a STEP model", ModelRead{}}},
+      ModelRow{"iges igs", {"an IGES model", ModelRead{}}},
+      ModelRow{"blend", {"a Blender scene", ModelRead{}}},
+      ModelRow{"abc", {"an Alembic scene", ModelRead{}}},
+      ModelRow{"3ds", {"a 3DS model", ModelRead{}}},
+      ModelRow{"lwo", {"a LightWave model", ModelRead{}}},
+  };
 
   struct FormatName {
     luciole::MeshFormat format;
@@ -271,7 +300,7 @@ std::size_t luciole::MeshGeometry::bytes() const {
   return (vertices.capacity() * sizeof(MeshVertex)) + (indices.capacity() * sizeof(std::uint32_t));
 }
 
-std::optional<luciole::MeshFormat> luciole::meshFormat(std::string_view fileName) {
+std::optional<luciole::ModelFormat> luciole::modelFormat(std::string_view fileName) {
   const std::size_t dot = fileName.rfind('.');
   if (dot == std::string_view::npos || dot == 0) {
     return std::nullopt;
@@ -280,11 +309,17 @@ std::optional<luciole::MeshFormat> luciole::meshFormat(std::string_view fileName
   std::ranges::transform(extension, extension.begin(), [](unsigned char c) {
     return static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
   });
-  if (extension == "glb") {
-    return MeshFormat::Gltf;
-  }
-  const auto* const name = std::ranges::find(kFormatNames, extension, &FormatName::token);
-  return name != kFormatNames.end() ? std::optional(name->format) : std::nullopt;
+  const auto* const row = std::ranges::find_if(kModelFormats, [&](const ModelRow& candidate) {
+    return std::ranges::any_of(std::views::split(candidate.extensions, ' '), [&](auto word) {
+      return std::string_view(word.begin(), word.end()) == extension;
+    });
+  });
+  return row != kModelFormats.end() ? std::optional(row->format) : std::nullopt;
+}
+
+std::optional<luciole::MeshFormat> luciole::meshFormat(std::string_view fileName) {
+  const auto format = modelFormat(fileName);
+  return format ? format->reader : std::nullopt;
 }
 
 std::vector<std::uint8_t> luciole::encodeMeshResult(const formats::Mesh& mesh) {

@@ -6,8 +6,10 @@
 #include "model/private_key.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
+#include "thumbnails/font_facts.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
+#include "ui/workbench/column_preview_notice.h"
 #include "workbench/format.h"
 
 #include <algorithm>
@@ -32,8 +34,27 @@ namespace luciole {
         "application/x-desktop"sv, "application/sql"sv,  "application/x-nix"sv,
     };
 
+    constexpr auto kEmptyType = "application/x-zerosize"sv;
+
     // What GIO reports when nothing names the type.
     constexpr auto kUnknownTypes = std::array{""sv, "application/octet-stream"sv, "application/x-zerosize"sv};
+
+    // Playlists, which the system types as audio though they hold text.
+    constexpr auto kPlaylistTypes = std::array{
+        "audio/x-mpegurl"sv,
+        "audio/mpegurl"sv,
+        "audio/x-scpls"sv,
+        "audio/x-ms-asx"sv,
+        "application/vnd.apple.mpegurl"sv,
+    };
+
+    // Types known to hold binary data the page's own preview shows, which the bytes are not checked for text.
+    constexpr auto kBinaryTypes = std::array{
+        "application/x-executable"sv, "application/x-pie-executable"sv,
+        "application/x-sharedlib"sv,  "application/x-object"sv,
+        "application/rtf"sv,          "application/x-sqlite3"sv,
+    };
+    constexpr auto kBinaryPrefixes = std::array{"application/vnd."sv, "application/x-font"sv, "font/"sv, "inode/"sv};
 
     constexpr auto kSeparator = " · "sv;
 
@@ -47,12 +68,21 @@ namespace luciole {
       return std::ranges::find(types, type) != types.end();
     }
 
+    // A name that says video or audio decides, whatever type the system gives the file; an empty file is not media.
     bool media(std::string_view type, const formats::FileKind& named) {
-      if (type.starts_with("video/") || type.starts_with("audio/")) {
-        return true;
+      if (type == kEmptyType) {
+        return false;
       }
-      return listed(kUnknownTypes, type)
-          && (named.content == formats::ContentKind::Video || named.content == formats::ContentKind::Audio);
+      return type.starts_with("video/")
+          || type.starts_with("audio/")
+          || named.content == formats::ContentKind::Video
+          || named.content == formats::ContentKind::Audio;
+    }
+
+    bool knownBinary(std::string_view type) {
+      return listed(kBinaryTypes, type)
+          || isFontContentType(type)
+          || std::ranges::any_of(kBinaryPrefixes, [&](std::string_view prefix) { return type.starts_with(prefix); });
     }
 
     bool text(std::string_view type, const formats::FileKind& named) {
@@ -119,6 +149,9 @@ namespace luciole {
     if (meshFormat(*name)) {
       return ColumnPreviewKind::Mesh;
     }
+    if (unsupportedFormatNotice(*name)) {
+      return ColumnPreviewKind::Notice;
+    }
     if (opensAsArchive(file, contentType, openAsArchive)) {
       return ColumnPreviewKind::Archive;
     }
@@ -126,6 +159,9 @@ namespace luciole {
       return ColumnPreviewKind::Animation;
     }
     const auto named = formats::fileKind(*name);
+    if (listed(kPlaylistTypes, contentType)) {
+      return ColumnPreviewKind::Text;
+    }
     if (media(contentType, named)) {
       return playback ? ColumnPreviewKind::Media : ColumnPreviewKind::Still;
     }
@@ -138,7 +174,10 @@ namespace luciole {
     if (text(contentType, named)) {
       return ColumnPreviewKind::Text;
     }
-    return listed(kUnknownTypes, contentType) ? ColumnPreviewKind::Binary : ColumnPreviewKind::Still;
+    if (listed(kUnknownTypes, contentType)) {
+      return ColumnPreviewKind::Binary;
+    }
+    return knownBinary(contentType) ? ColumnPreviewKind::Still : ColumnPreviewKind::Sniffed;
   }
 
   std::string columnPreviewFactsText(const ColumnPreviewFacts& facts) {
