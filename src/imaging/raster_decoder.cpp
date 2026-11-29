@@ -184,11 +184,14 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   }
   if (!ok || !pixbuf) {
     auto detail = failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure;
-    // A loader process that dies with an i/o error on a picture that takes more than half the budget ran out of the
-    // memory it was given: that is its size. Any other failure on it is damage.
-    const bool heavy = failure.contains("i/o error")
-        && static_cast<std::uint64_t>(std::max(state.width, 0)) * static_cast<std::uint64_t>(std::max(state.height, 0))
-            > maxPixels / 2;
+    // A loader that says it is out of memory ran out of the memory it was given: that is the picture's size, though
+    // some loaders say it before the picture's size is known. A loader process that dies with an i/o error on a picture
+    // that takes more than half the budget did the same. Any other failure is damage.
+    const bool heavy = failure.contains("out of memory")
+        || (failure.contains("i/o error")
+            && static_cast<std::uint64_t>(std::max(state.width, 0))
+                    * static_cast<std::uint64_t>(std::max(state.height, 0))
+                > maxPixels / 2);
     return std::unexpected(heavy ? imageFailureMessage(ImageFailure::TooLarge, detail) : detail);
   }
   if (state.width < 1 || state.height < 1) {
