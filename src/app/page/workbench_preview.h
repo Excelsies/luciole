@@ -162,8 +162,8 @@ namespace luciole {
     float m_overlayTextSize = 0; // the text size the overlay was last given
     float m_overlayScale = 0;    // and the scale
     bool m_shown = false;
-    std::optional<DirectoryEntry> m_cardEntry;
-    bool m_still = false;   // the content check sent the file back to the page's own preview
-    bool m_overlay = false; // the overlay hook last showed the page's preview
+    std::optional<DirectoryEntry> m_cardEntry; // a link's target, which the page's own preview shows in its place
+    bool m_still = false;                      // the content check sent the file back to the page's own preview
+    bool m_overlay = false;                    // the overlay hook last showed the page's preview
   };
 } // namespace luciole

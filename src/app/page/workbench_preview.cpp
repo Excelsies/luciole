@@ -242,6 +242,9 @@ namespace luciole {
       m_still = true;
       m_cardEntry = m_load->stillEntry();
       drop();
+      // The load gone, the facts are the entry's own, or a link's target's: set now, as no update follows with a load.
+      m_shownFacts = facts();
+      m_view.setFacts(columnPreviewFactsText(m_shownFacts));
       applySizeControls();
       needFrame();
       return;
