@@ -216,6 +216,10 @@ namespace {
     TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 1, .modified = 1'794'994'200}) == "1 byte · 2026-11-18 09:30");
     TEST_CHECK(luciole::columnPreviewFactsText({.lines = 1}) == "1 line");
     TEST_CHECK(luciole::columnPreviewFactsText({.lines = 12'000}) == "12,000 lines");
+    TEST_CHECK(
+        luciole::columnPreviewFactsText({.bytes = 8, .lines = 2, .encoding = "UTF-16 LE"})
+        == "8 bytes · 2 lines · UTF-16 LE"
+    );
     TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{1, 1}}}) == "1 row, 1 column");
     TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{2500, 4}}}) == "2,500 rows, 4 columns");
     TEST_CHECK(luciole::columnPreviewFactsText({.entries = 1}) == "1 entry");
@@ -389,6 +393,7 @@ namespace {
     TEST_CHECK(text(TextDocumentState::Shown, 0) == "Empty");
     TEST_CHECK(text(TextDocumentState::Cut) == "Truncated");
     TEST_CHECK(text(TextDocumentState::NotText) == "Not UTF-8 text");
+    TEST_CHECK(text(TextDocumentState::NotText, 0) == "Empty"); // a zero-byte picture or sound file
     TEST_CHECK(text(TextDocumentState::PrivateKey) == "Private key");
     TEST_CHECK(text(TextDocumentState::Container) == "Key container");
     TEST_CHECK(text(TextDocumentState::Unreadable) == "Read error");

@@ -120,6 +120,10 @@ namespace {
     const std::string key = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n";
     TEST_CHECK(sentence(refusal(fixture.write("id_test", key))).contains("private key"));
     TEST_CHECK(sentence(refusal(fixture.write("nul.txt", std::string("a\0b\n", 4)))).contains("NUL"));
+    // UTF-16 and UTF-32 text is shown as text but is not saved back in its own encoding, so it is not edited.
+    TEST_CHECK(sentence(refusal(fixture.write("wide.txt", std::string("\xFF\xFEh\0i\0", 6)))).contains("UTF-16 LE"));
+    TEST_CHECK(sentence(refusal(fixture.write("wide-bare.txt", std::string("\0h\0i", 4)))).contains("UTF-16 BE"));
+    TEST_CHECK(sentence(refusal(fixture.write("wide32.txt", std::string("h\0\0\0i\0\0\0", 8)))).contains("UTF-32 LE"));
     TEST_CHECK(sentence(refusal(fixture.write("locked.txt", "text\n", 0444))).contains("read-only"));
     const auto first = fixture.write("first.txt", "text\n");
     fs::create_hard_link(first, fixture.directory / "second.txt");

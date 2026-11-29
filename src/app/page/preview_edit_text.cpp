@@ -2,6 +2,7 @@
 
 #include "formats/file_kind.h"
 #include "fs/background_job.h"
+#include "imaging/text_encoding.h"
 #include "model/private_key.h"
 #include "ui/controls/code_editor_view.h"
 
@@ -92,6 +93,12 @@ namespace luciole {
     }
     if (containsPrivateKey(read->bytes)) {
       return std::unexpected("This file holds a private key.");
+    }
+    // The loader shows such text converted; saving it would rewrite the file as UTF-8, so it is not offered.
+    if (const auto wide = detectWideText(read->bytes)) {
+      return std::unexpected(
+          std::format("This file is {} text, which cannot be edited.", textEncodingName(wide->encoding))
+      );
     }
     const auto facts = formats::textFacts(read->bytes);
     if (!facts.validUtf8) {

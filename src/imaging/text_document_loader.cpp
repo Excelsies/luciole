@@ -133,7 +133,7 @@ namespace luciole {
           .state = TextDocumentState::NotText,
           .document = std::make_shared<const formats::StyledDocument>(std::move(dump)),
           .kind = kind,
-          .facts = {.bytes = content.bytes.size(), .lines = 0, .text = {}, .cut = cut},
+          .facts = {.bytes = content.bytes.size(), .lines = 0, .text = {}, .cut = cut, .encoding = TextEncoding::Utf8},
           .identity = content.identity,
           .message = {},
       };
@@ -156,7 +156,21 @@ namespace luciole {
       refused.state = TextDocumentState::Container;
       return refused;
     }
-    const auto text = content.truncated ? wholeCharacters(content.bytes) : std::string_view(content.bytes);
+    std::string converted;
+    auto encoding = TextEncoding::Utf8;
+    if (const auto wide = detectWideText(content.bytes)) {
+      if (auto utf8 = wideTextToUtf8(content.bytes, *wide, content.truncated)) {
+        converted = std::move(*utf8);
+        encoding = wide->encoding;
+        if (containsPrivateKey(converted)) {
+          TextDocument refused;
+          refused.state = TextDocumentState::PrivateKey;
+          return refused;
+        }
+      }
+    }
+    const std::string_view source = encoding != TextEncoding::Utf8 ? std::string_view(converted) : content.bytes;
+    const auto text = content.truncated ? wholeCharacters(source) : source;
     auto kind = formats::fileKind(name);
     if (kind.content == formats::ContentKind::Other) {
       kind = kindOfType(contentType);
@@ -174,7 +188,11 @@ namespace luciole {
         .document = std::make_shared<const formats::StyledDocument>(std::move(document)),
         .kind = kind,
         .facts =
-            {.bytes = content.bytes.size(), .lines = lineCount(text), .text = formats::textFacts(text), .cut = cut},
+            {.bytes = content.bytes.size(),
+             .lines = lineCount(text),
+             .text = formats::textFacts(text),
+             .cut = cut,
+             .encoding = encoding},
         .identity = content.identity,
         .message = {},
     };

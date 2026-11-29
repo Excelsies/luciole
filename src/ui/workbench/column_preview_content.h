@@ -50,8 +50,10 @@ namespace luciole {
   // What a column preview knows of its file; a fact is left out while unknown.
   struct ColumnPreviewFacts {
     std::optional<std::uint64_t> bytes = std::nullopt;
-    std::optional<std::uint64_t> modified = std::nullopt;                    // seconds since the epoch
-    std::optional<std::size_t> lines = std::nullopt;                         // of text
+    std::optional<std::uint64_t> modified = std::nullopt; // seconds since the epoch
+    std::optional<std::size_t> lines = std::nullopt;      // of text
+    // Of text that is not UTF-8, as "UTF-16 LE"; else empty.
+    std::string encoding = {}; // NOLINT(readability-redundant-member-init)
     std::optional<std::pair<std::size_t, std::size_t>> cells = std::nullopt; // rows and columns of a table
     std::optional<std::size_t> entries = std::nullopt;                       // of an archive
     std::optional<std::size_t> pages = std::nullopt;                         // of a PDF
@@ -62,9 +64,9 @@ namespace luciole {
   };
 
   // The facts in one line, in the order of the struct, joined by " · ": "3.0 KiB · 2026-11-18 09:30 · 120
-  // lines". Sizes are written as the list writes them, the date in local time, counts with thousands separators
-  // and times as m:ss or h:mm:ss. Values that cannot be shown (a negative or non-finite time, an empty picture, a
-  // date past the calendar) are left out.
+  // lines" or "3.0 KiB · 120 lines · UTF-16 LE". Sizes are written as the list writes them, the date in local time,
+  // counts with thousands separators and times as m:ss or h:mm:ss. Values that cannot be shown (a negative or
+  // non-finite time, an empty picture, a date past the calendar) are left out.
   std::string columnPreviewFactsText(const ColumnPreviewFacts& facts);
 
   // The entries the archive itself holds, leaving out the folders the reader adds for its members' paths. Such a

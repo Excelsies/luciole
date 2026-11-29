@@ -152,6 +152,7 @@ namespace luciole {
     if (facts.lines) {
       parts.push_back(counted(*facts.lines, "line", "lines"));
     }
+    parts.push_back(facts.encoding);
     if (facts.cells) {
       parts.push_back(
           counted(facts.cells->first, "row", "rows") + ", " + counted(facts.cells->second, "column", "columns")
@@ -273,7 +274,7 @@ namespace luciole {
     case TextDocumentState::Cut:
       return "Truncated";
     case TextDocumentState::NotText:
-      return "Not UTF-8 text";
+      return document.facts.bytes == 0 ? "Empty" : "Not UTF-8 text";
     case TextDocumentState::PrivateKey:
       return "Private key";
     case TextDocumentState::Container:

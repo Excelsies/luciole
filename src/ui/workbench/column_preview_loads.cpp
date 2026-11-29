@@ -91,6 +91,9 @@ namespace luciole {
         if (document.state == TextDocumentState::Shown) {
           m_facts.lines = document.facts.lines; // a cut text counts only the part read
         }
+        if (text && document.facts.encoding != TextEncoding::Utf8) {
+          m_facts.encoding = std::string(textEncodingName(document.facts.encoding));
+        }
         const bool refused =
             document.state == TextDocumentState::PrivateKey || document.state == TextDocumentState::Container;
         const bool words = text || document.state == TextDocumentState::NotText || refused;
