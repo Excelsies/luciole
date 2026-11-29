@@ -63,7 +63,8 @@ namespace {
         ::_exit(1);
       }
     }
-    const rlimit cpu{5, 5}, memory{luciole::kProviderMemoryBytes, luciole::kProviderMemoryBytes},
+    // Soft below hard: the soft limit raises SIGXCPU, which says "too long"; equal limits would send SIGKILL.
+    const rlimit cpu{5, 6}, memory{luciole::kProviderMemoryBytes, luciole::kProviderMemoryBytes},
         file{limits.fileBytes, limits.fileBytes};
     if (::setrlimit(RLIMIT_CPU, &cpu) < 0) {
       ::_exit(1);

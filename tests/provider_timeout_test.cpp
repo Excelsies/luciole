@@ -19,10 +19,22 @@ namespace {
     TEST_CHECK(!failing && failing.error() != luciole::kProviderTimedOut);
     ::close(input);
   }
+
+  // A helper that burns CPU past the CPU limit, well inside the wall-clock limit, is told as timed out too.
+  void cpuLimitIsTold() {
+    const int input = ::open("/dev/null", O_RDONLY | O_CLOEXEC);
+    TEST_CHECK(input >= 0);
+    const auto spinning = luciole::runProviderProcess(
+        {"sh", "-c", "while :; do :; done"}, input, nullptr, 8U * 1024U * 1024U, 0, -1, std::chrono::seconds(30)
+    );
+    TEST_CHECK(!spinning && spinning.error() == luciole::kProviderTimedOut);
+    ::close(input);
+  }
 } // namespace
 
 int main() {
   timeLimitIsTold();
+  cpuLimitIsTold();
   std::println("provider-timeout: all checks passed");
   return 0;
 }
