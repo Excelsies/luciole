@@ -504,6 +504,7 @@ namespace {
       TEST_CHECK(service.compress({location(source)}, location(archive), luciole::ArchiveFormat::Zip));
       pump.until([&] { return service.conflict().has_value(); });
       const auto conflict = service.conflict();
+      TEST_CHECK(conflict);
       TEST_CHECK(service.resolve(conflict->id, choice));
       wait(service, pump);
       if (choice != luciole::TransferConflictChoice::Replace) {
@@ -996,8 +997,9 @@ namespace {
     const auto request = passwordRequest(service, pump);
     TEST_CHECK(service.providePassword(request.id, "test password"));
     pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-    TEST_CHECK(service.conflict());
-    TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Cancel));
+    const auto pending = service.conflict();
+    TEST_CHECK(pending);
+    TEST_CHECK(service.resolve(pending->id, luciole::TransferConflictChoice::Cancel));
     wait(service, pump);
     TEST_CHECK(read(output / "existing") == "preserved" && !fs::exists(output / "secret.txt"));
     TEST_CHECK(fs::is_empty(fixture.root / "tmp"));
@@ -1292,7 +1294,8 @@ namespace {
       );
       TEST_CHECK(service.compress({location(source)}, location(path), item.format));
       pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-      TEST_CHECK(service.conflict() && service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Skip));
+      const auto pending = service.conflict();
+      TEST_CHECK(pending && service.resolve(pending->id, luciole::TransferConflictChoice::Skip));
       wait(service, pump);
       TEST_CHECK(read(path) == original && fs::is_empty(fixture.root / "tmp"));
       const auto cancelled = fixture.root / ("cancelled" + std::string(item.suffix));
@@ -2539,8 +2542,9 @@ esac
     luciole::ArchiveService service;
     TEST_CHECK(service.extractMany({location(first), location(second)}, location(root / "output")));
     pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-    TEST_CHECK(service.conflict());
-    TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::KeepBoth));
+    const auto pending = service.conflict();
+    TEST_CHECK(pending);
+    TEST_CHECK(service.resolve(pending->id, luciole::TransferConflictChoice::KeepBoth));
     wait(service, pump);
     TEST_CHECK(!service.error());
     TEST_CHECK(read(root / "output/same/canary") == "keep existing");
@@ -2559,9 +2563,8 @@ esac
     TEST_CHECK(service.extractMany({location(first), location(second), location(third)}, location(three)));
     for (unsigned decision = 0; decision < 2; ++decision) {
       pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-      TEST_CHECK(
-          service.conflict() && service.resolve(service.conflict()->id, luciole::TransferConflictChoice::KeepBoth)
-      );
+      const auto pending = service.conflict();
+      TEST_CHECK(pending && service.resolve(pending->id, luciole::TransferConflictChoice::KeepBoth));
       const auto current = service.completedArchives();
       pump.until([&] { return service.completedArchives() > current; });
     }
@@ -2579,19 +2582,26 @@ esac
     write(decisions / "same (1)/canary", "replace discards existing");
     TEST_CHECK(service.extractMany({location(first), location(second)}, location(decisions)));
     pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-    TEST_CHECK(service.conflict());
-    const auto oldConflict = service.conflict()->id;
+    const auto firstConflict = service.conflict();
+    TEST_CHECK(firstConflict);
+    const auto oldConflict = firstConflict->id;
     TEST_CHECK(service.resolve(oldConflict, luciole::TransferConflictChoice::Skip));
-    pump.until([&] { return service.conflict() && service.conflict()->id != oldConflict; });
+    pump.until([&] {
+      const auto next = service.conflict();
+      return next && next->id != oldConflict;
+    });
     TEST_CHECK(!service.resolve(oldConflict, luciole::TransferConflictChoice::Replace));
-    TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Replace));
+    const auto secondConflict = service.conflict();
+    TEST_CHECK(secondConflict);
+    TEST_CHECK(service.resolve(secondConflict->id, luciole::TransferConflictChoice::Replace));
     wait(service, pump);
     TEST_CHECK(!service.error() && service.results()[0].outcome == luciole::TransferOutcome::Skipped);
     TEST_CHECK(read(decisions / "same/canary") == "skip preserves existing");
     TEST_CHECK(!fs::exists(decisions / "same (1)/canary") && read(decisions / "same (1)/b.txt") == "incoming second");
     TEST_CHECK(service.extractMany({location(first), location(second)}, location(decisions)));
     pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-    TEST_CHECK(service.conflict() && service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Cancel));
+    const auto declined = service.conflict();
+    TEST_CHECK(declined && service.resolve(declined->id, luciole::TransferConflictChoice::Cancel));
     wait(service, pump);
     TEST_CHECK(service.results().size() == 2 && std::ranges::all_of(service.results(), [](const auto& result) {
                  return result.outcome == luciole::TransferOutcome::Cancelled;
@@ -2628,9 +2638,10 @@ esac
     write(changed / "same/canary", "unchanged conflict");
     TEST_CHECK(service.extractMany({location(first), location(second)}, location(changed)));
     pump.until([&] { return service.conflict().has_value() || !service.busy(); });
-    TEST_CHECK(service.conflict());
+    const auto changedConflict = service.conflict();
+    TEST_CHECK(changedConflict);
     write(second, read(second) + "queued source changed");
-    TEST_CHECK(service.resolve(service.conflict()->id, luciole::TransferConflictChoice::Skip));
+    TEST_CHECK(service.resolve(changedConflict->id, luciole::TransferConflictChoice::Skip));
     wait(service, pump);
     TEST_CHECK(service.results().size() == 2);
     TEST_CHECK(service.results()[0].outcome == luciole::TransferOutcome::Skipped);
