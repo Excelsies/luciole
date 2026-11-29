@@ -42,28 +42,32 @@ namespace {
   constexpr int kWidth = 360;
   constexpr int kHeight = 420;
 
+  // A font of the system's own, never one of the home folder.
+  fs::path firstFont() {
+    for (const auto& item : fs::recursive_directory_iterator("/usr/share/fonts")) {
+      if (item.is_regular_file() && item.path().extension() == ".ttf") {
+        return item.path();
+      }
+    }
+    TEST_CHECK(false);
+    return {};
+  }
+
   // The links, made before the listing is read: each name says nothing of its target's kind.
   void makeLinks(const fs::path& folder) {
     luciole::test::preview::writeFile(folder / "tone.dfpwm", luciole::test::preview::binaryBytes());
+    luciole::test::preview::writeFile(
+        folder / "letter.rtf", "{\\rtf1\\ansi A letter in rich text, long enough to tell its size.}\n"
+    );
     luciole::test::preview::writeFile(folder / "swap.txt", "the first file\n");
     for (const auto& [name, target] : std::vector<std::pair<std::string, std::string>>{
-             {"link-text", "style.css"},
-             {"link-picture", "still.png"},
-             {"link-pdf", "paper.pdf"},
-             {"link-archive", "pack.zip"},
-             {"link-word", "letter.docx"},
-             {"link-model", "cube.stl"},
-             {"link-notice", "tone.dfpwm"},
-             {"link-sound", "tone.wav"},
-             {"link-key", "id_test"},
-             {"link-chain", "link-text"},
-             {"notes.png", "notes.md"},
-             {"link-broken", "nowhere.txt"},
-             {"link-loop", "link-loop"},
-             {"link-ping", "link-pong"},
-             {"link-pong", "link-ping"},
-             {"link-folder", "folder"},
-             {"link-swap", "swap.txt"},
+             {"link-text", "style.css"},     {"link-picture", "still.png"}, {"link-pdf", "paper.pdf"},
+             {"link-archive", "pack.zip"},   {"link-word", "letter.docx"},  {"link-model", "cube.stl"},
+             {"link-notice", "tone.dfpwm"},  {"link-sound", "tone.wav"},    {"link-key", "id_test"},
+             {"link-chain", "link-text"},    {"notes.png", "notes.md"},     {"link-broken", "nowhere.txt"},
+             {"link-loop", "link-loop"},     {"link-ping", "link-pong"},    {"link-pong", "link-ping"},
+             {"link-folder", "folder"},      {"link-swap", "swap.txt"},     {"link-font", firstFont().string()},
+             {"link-exec", "/usr/bin/true"}, {"link-rtf", "letter.rtf"},
          }) {
       fs::create_symlink(target, folder / name);
     }
@@ -209,6 +213,36 @@ namespace {
     TEST_CHECK(badge(rig).empty() && !rig.view->linkLabel().visible());
   }
 
+  // A link to a file the page's own preview shows: the card is the target's, with the link's badge and target line.
+  void aLinkToACardKindShowsTheTargetsCard(Rig& rig) {
+    for (const auto& [name, target] : std::vector<std::pair<std::string, fs::path>>{
+             {"link-font", firstFont()}, {"link-exec", "/usr/bin/true"}, {"link-rtf", rig.files.folder() / "letter.rtf"}
+         }) {
+      visit(rig, name);
+      TEST_CHECK(rig.preview->overlaid() && rig.view->content() == nullptr);
+      const auto& card = rig.preview->cardEntry();
+      TEST_CHECK(card.has_value());
+      const auto real = fs::canonical(target);
+      TEST_CHECK(
+          card->name == real.filename().string() && card->location() == luciole::Location::fromPath(real.string())
+      );
+      TEST_CHECK(card->type == luciole::FileType::Regular && !card->symlink);
+      TEST_CHECK(card->size == fs::file_size(real));
+      TEST_CHECK(badge(rig) == "Link" && line(rig) == real.string());
+      TEST_CHECK(rig.view->kindLabel().text() != "Link" && !rig.view->kindLabel().text().empty());
+      TEST_CHECK(rig.view->factsLabel().text().starts_with(luciole::columnPreviewFactsText({.bytes = card->size})));
+    }
+    // A broken link and a link to a folder keep the link's own card.
+    visit(rig, "link-broken");
+    TEST_CHECK(rig.preview->overlaid() && !rig.preview->cardEntry());
+    visit(rig, "link-folder");
+    TEST_CHECK(rig.preview->overlaid() && !rig.preview->cardEntry());
+    // The next file leaves no card entry behind.
+    visit(rig, "link-font");
+    visit(rig, "style.css");
+    TEST_CHECK(!rig.preview->cardEntry());
+  }
+
   // The size control zooms what a link shows as it zooms the target.
   void theSizeControlZoomsALink(Rig& rig) {
     visit(rig, "link-text");
@@ -281,6 +315,7 @@ int main(int argc, char** argv) {
   aLinkToALinkShowsTheFinalTarget(rig);
   theTargetsNameDecidesTheKind(rig);
   aLinkWithNoFileKeepsItsCard(rig);
+  aLinkToACardKindShowsTheTargetsCard(rig);
   theSizeControlZoomsALink(rig);
   aTargetReplacedAfterResolutionIsASentence(rig);
   std::println("column-preview-link: all checks passed");

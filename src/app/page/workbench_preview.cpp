@@ -119,6 +119,9 @@ namespace luciole {
       m_overlayScale = zoom;
       if (m_hooks.overlay) {
         auto below = overlay ? placement : std::nullopt; // the slot's header with its size controls stays in sight
+        if (below && m_cardEntry) {
+          below->previewed.entry = *m_cardEntry; // a link shows its target's card
+        }
         if (below) {
           below->bounds.y += top;
           below->bounds.height -= top;
@@ -157,6 +160,7 @@ namespace luciole {
     m_target = target;
     m_shown = shown;
     m_still = false;
+    m_cardEntry.reset();
     const auto& entry = target->previewed.entry;
     const bool link = previewsLinkTarget(entry);
     m_kind = link ? ColumnPreviewKind::Link
@@ -236,6 +240,7 @@ namespace luciole {
     m_load->update();
     if (m_load->status() == ColumnPreviewStatus::Still) {
       m_still = true;
+      m_cardEntry = m_load->stillEntry();
       drop();
       applySizeControls();
       needFrame();
@@ -363,6 +368,7 @@ namespace luciole {
     m_target.reset();
     m_kind.reset();
     m_still = false;
+    m_cardEntry.reset();
     m_shownFacts = {};
     m_view.clear();
     needFrame();
@@ -398,8 +404,9 @@ namespace luciole {
     ColumnPreviewFacts out = m_load ? m_load->facts() : ColumnPreviewFacts{};
     // A link's load gives its target's size and date; the link's own are the length of its text, shown with its card.
     if (m_target && (m_kind != ColumnPreviewKind::Link || m_still)) {
-      out.bytes = m_target->previewed.entry.size;
-      out.modified = m_target->previewed.entry.modifiedSeconds;
+      const auto& source = m_cardEntry ? *m_cardEntry : m_target->previewed.entry;
+      out.bytes = source.size;
+      out.modified = source.modifiedSeconds;
     }
     return out;
   }

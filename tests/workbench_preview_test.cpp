@@ -507,6 +507,35 @@ namespace {
     }
   }
 
+  // A link to a file the page's own preview shows hands the overlay the target's entry, not its own: the card is the
+  // target's, at the size the control gives.
+  void aLinkToACardKindOverlaysTheTarget(Rig& rig) {
+    namespace fixture = luciole::test::preview;
+    const auto folder = rig.files.folder();
+    const std::string text = "{\\rtf1\\ansi A letter in rich text, long enough to tell its size.}\n";
+    fixture::writeFile(folder / "letter.rtf", text);
+    fs::create_symlink("letter.rtf", folder / "rich-link");
+    fs::create_symlink("nowhere.rtf", folder / "gone-link");
+    rig.until([&] {
+      return std::ranges::all_of(std::array{"letter.rtf", "rich-link", "gone-link"}, [&](const char* name) {
+        return luciole::rowOf(rig.browser.model(), luciole::Location::fromPath((folder / name).native())).has_value();
+      });
+    });
+    rig.visit("rich-link");
+    TEST_CHECK(rig.preview->overlaid() && rig.slot().content() == nullptr);
+    rig.frames([&] { return rig.overlay("letter.rtf"); });
+    const auto& at = rig.overlays.back();
+    TEST_CHECK(at->previewed.entry.size == text.size() && !at->previewed.entry.symlink);
+    TEST_CHECK(rig.slot().nameLabel().text() == "rich-link" && rig.slot().statusBadge().label->text() == "Link");
+    rig.preview->setPreviewSize(200);
+    rig.frames([&] { return rig.overlayScales.back() == 2.0F; });
+    TEST_CHECK(rig.overlay("letter.rtf"));
+    rig.preview->setPreviewSize(100);
+    // A broken link keeps its own card.
+    rig.visit("gone-link");
+    rig.frames([&] { return rig.overlay("gone-link"); });
+  }
+
   // A text file past the read limit and a table past the grid's rows show their first part, and the facts leave out
   // a line or row count that would pass for the whole file's.
   void cutFilesLeaveTheirCountsOut(Rig& rig) {
@@ -849,6 +878,7 @@ int main(int argc, char** argv) {
     memoryAfterManyFiles(rig);
     cutFilesLeaveTheirCountsOut(rig);
     refusedStillGoesToThePage(rig);
+    aLinkToACardKindOverlaysTheTarget(rig);
     // Leaving the mode drops the preview: the slot keeps nothing.
     rig.preview.reset();
     TEST_CHECK(rig.session->previewSlot().content() == nullptr);

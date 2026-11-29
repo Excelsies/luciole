@@ -106,6 +106,9 @@ namespace luciole {
 
     // The page's own preview is to lie over the slot.
     bool overlaid() const;
+    // For a link to a file the page's own preview shows, the target's entry, which the overlay is given in place of the
+    // link's own once the target has been resolved and checked; none otherwise.
+    const std::optional<DirectoryEntry>& cardEntry() const noexcept { return m_cardEntry; }
     std::optional<ColumnPreviewKind> kind() const noexcept { return m_kind; }
     int previewSize() const noexcept { return m_previewSize; }
     const AudioVisualChoice& audioVisual() const noexcept { return m_audioVisual; }
@@ -159,6 +162,7 @@ namespace luciole {
     float m_overlayTextSize = 0; // the text size the overlay was last given
     float m_overlayScale = 0;    // and the scale
     bool m_shown = false;
+    std::optional<DirectoryEntry> m_cardEntry;
     bool m_still = false;   // the content check sent the file back to the page's own preview
     bool m_overlay = false; // the overlay hook last showed the page's preview
   };

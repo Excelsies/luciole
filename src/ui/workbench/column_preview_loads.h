@@ -69,6 +69,9 @@ namespace luciole {
     ColumnPreviewStatus status() const noexcept { return m_status; }
     // What the content knows of the file: lines, rows and columns, entries, playing time or triangles.
     const ColumnPreviewFacts& facts() const noexcept { return m_facts; }
+    // With the status Still, the entry the page's own preview is to show in place of the one asked for, or none: a
+    // link's target.
+    const std::optional<DirectoryEntry>& stillEntry() const noexcept { return m_stillEntry; }
     // The file is shown as text, whole or its first part, or refused as a private key: the kinds an edit bar offers.
     bool showsText() const noexcept { return m_showsText; }
     // The file is shown as a table of its own: CSV, TSV or a workbook's sheet. An edit bar is offered for these too.
@@ -88,6 +91,7 @@ namespace luciole {
     ColumnPreviewView& m_view;
     ColumnPreviewStatus m_status = ColumnPreviewStatus::Loading;
     ColumnPreviewFacts m_facts;
+    std::optional<DirectoryEntry> m_stillEntry;
     bool m_showsText = false;
     bool m_showsTable = false;
 

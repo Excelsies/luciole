@@ -124,12 +124,11 @@ namespace luciole {
         request.kind = columnPreviewKind(name, type, true, m_request.playback, m_request.openAsArchive);
         request.fallback =
             columnPreviewKindWithoutNotice(name, type, true, m_request.playback, m_request.openAsArchive);
+        m_view.setKind(fileTypeDescription(FileType::Regular, false, target.contentType));
         if (request.kind == ColumnPreviewKind::Still) {
-          m_status = ColumnPreviewStatus::Still;
-          needFrame();
+          verify(); // the page's own preview shows the target's card, once it is the file resolved
           return;
         }
-        m_view.setKind(fileTypeDescription(FileType::Regular, false, target.contentType));
         try {
           m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
         } catch (const std::invalid_argument&) {
@@ -138,12 +137,9 @@ namespace luciole {
         needFrame();
       }
 
-      // A content that needs no check of the file's identity, because it shows none, goes on at once.
+      // Checks that the target is still the file resolved, then lets what shows of it stand. Nothing of the target's
+      // is shown before: its content is held back by the owner's status, and a card gets its entry only here.
       void verify() {
-        if (m_inner->status() == ColumnPreviewStatus::Still) {
-          m_verified = true;
-          return;
-        }
         m_verifying = true;
         runJob<bool>(
             m_token, [resolved = m_resolved] { return linkTargetUnchanged(resolved); },
@@ -153,6 +149,10 @@ namespace luciole {
               }
               if (same && *same) {
                 m_verified = true;
+                if (!m_inner) {
+                  m_stillEntry = m_resolved.target;
+                  m_status = ColumnPreviewStatus::Still;
+                }
               } else {
                 m_inner.reset();
                 fail(std::string(kChanged), "File changed");
@@ -165,6 +165,9 @@ namespace luciole {
       void mirror() {
         const auto facts = std::pair(m_facts.bytes, m_facts.modified);
         m_status = m_inner->status();
+        if (m_status == ColumnPreviewStatus::Still) {
+          m_stillEntry = m_resolved.target;
+        }
         m_facts = m_inner->facts();
         m_facts.bytes = facts.first;
         m_facts.modified = facts.second;
