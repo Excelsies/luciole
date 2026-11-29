@@ -3,10 +3,12 @@
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
 #include "test_check.h"
+#include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/controls/select_popup_context.h"
 #include "ui/controls/toggle.h"
 #include "ui/dialogs/settings_dialog.h"
+#include "ui/text_input_client.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -238,6 +240,55 @@ namespace {
     TEST_CHECK(rig.edits.back().value(P::OpenAsArchive) == std::optional(luciole::ArchiveContainerSet{}));
     TEST_CHECK(!jar->checked() && !epub->checked());
   }
+  // A node counts as shown when it and every node above it is visible and takes part in the layout.
+  bool shown(const Node* node) {
+    for (; node != nullptr; node = node->parent()) {
+      if (!node->visible() || !node->participatesInLayout()) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void typeInSearch(Rig& rig, const std::string& text) {
+    auto* search = find<Input>(*rig.dialog, [](Input&) { return true; });
+    TEST_CHECK(search != nullptr);
+    TextInputEdit edit;
+    edit.commitText = text;
+    edit.hasCommitText = true;
+    search->textInputApplyEdit(edit);
+    (void)rig.frame();
+  }
+
+  // The settings search lists the Archive-Like Files types and the Workbench choices like any other setting.
+  void searchFindsTheSettingsOfTheForkPages(Rig& rig) {
+    luciole::BrowserSettings settings;
+    rig.dialog->sync(settings, settings, false, "");
+    (void)rig.frame();
+    typeInSearch(rig, "wheel");
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Python Wheel (.whl)")));
+    TEST_CHECK(!shown(labelWithText(*rig.dialog, "Java Archive (.jar)")));
+    TEST_CHECK(!shown(labelWithText(*rig.dialog, "Show Hidden Files")));
+    rig.dialog->sync(settings, settings, false, "");
+    // A page's own name finds everything on it.
+    auto* search = find<Input>(*rig.dialog, [](Input&) { return true; });
+    search->setValue({});
+    typeInSearch(rig, "archive-like");
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Java Archive (.jar)")));
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "EPUB Book (.epub)")));
+    search->setValue({});
+    typeInSearch(rig, "visits");
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Record Visits")));
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Recorded Visits")));
+    TEST_CHECK(!shown(labelWithText(*rig.dialog, "Python Wheel (.whl)")));
+    search->setValue({});
+    typeInSearch(rig, "ancestor");
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Ancestor Strips")));
+    TEST_CHECK(!shown(labelWithText(*rig.dialog, "Instrument")));
+    search->setValue({});
+    typeInSearch(rig, "workbench");
+    TEST_CHECK(shown(labelWithText(*rig.dialog, "Instrument")));
+  }
 } // namespace
 
 int main() {
@@ -253,6 +304,7 @@ int main() {
     everyTypeHasASwitchUnderItsFamily(rig);
     aSwitchSavesTheWholeList(rig);
     switchingEveryTypeOffOverridesANonEmptyBase(rig);
+    searchFindsTheSettingsOfTheForkPages(rig);
   }
   std::println("archive-settings: all checks passed");
   return 0;
