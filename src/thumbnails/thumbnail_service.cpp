@@ -658,7 +658,9 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
       || (policy == ThumbnailPolicy::Local && !location.nativePath())) {
     return {};
   }
-  const int side = pixelSizeClass(pixels, mime->starts_with("image/") ? purpose : ThumbnailPurpose::Thumbnail);
+  // Pictures and font sheets are drawn at the size asked, up to the preview limit; the rest are made at thumbnail
+  // sizes.
+  const int side = pixelSizeClass(pixels, mime->starts_with("image/") || font ? purpose : ThumbnailPurpose::Thumbnail);
   const auto key = cacheKey(source, side, purpose);
   auto found = state.cache.find(key);
   if (found != state.cache.end() && found->second.failed && std::chrono::steady_clock::now() >= found->second.retry) {

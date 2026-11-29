@@ -25,10 +25,11 @@ struct LoadedImageFile;
 // the side preview's: rounded, outlined and shadowed, with room for the shadow kept inside the view's own edge, and
 // the visible part stays rounded when the picture is cut. At scale 1 the picture keeps its aspect, fits the box and
 // is never drawn larger than its own size in logical pixels; another scale draws it that many times as large,
-// centered while it fits. A picture larger than the box scrolls with the wheel and pans when
-// dragged, and a new scale keeps the point at the box's center in place. Each frame replaces the texture in place on
-// a timer; a click pauses and resumes. Hidden by setShown(false) or by an invisible ancestor, or destroyed, it stops
-// its timer and decoding and frees its texture; shown again, it plays from the start.
+// centered while it fits. A picture larger than the box scrolls with the wheel, which goes on to the view around it
+// once the picture is at its end, and pans when dragged, and a new scale keeps the point at the box's center in place.
+// Each frame replaces the texture in place on a timer; a click pauses and resumes. Hidden by setShown(false) or by an
+// invisible ancestor, or destroyed, it stops its timer and decoding and frees its texture; shown again, it plays from
+// the start.
 class AnimatedImageView final : public Node {
 public:
   using Clock = std::chrono::steady_clock;

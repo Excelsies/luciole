@@ -58,6 +58,10 @@ public:
   // Shows the sound glyph in the middle of the box while the visual is not active; the owner shows it for a sound
   // file with no cover and no error.
   void showGlyph(bool shown);
+  // The glyph's size as a factor of its own, 1 by default; the glyph stays inside the box. A value that is not
+  // finite and positive is ignored.
+  void setGlyphScale(float scale);
+  float glyphScale() const noexcept { return m_glyphScale; }
   // Applies `choice` at once: a playing file switches its visual or turns the visualizer on or off.
   void setChoice(const AudioVisualChoice& choice);
   // Reads the keyboard modifiers held when the visual button is clicked: with Shift it steps back.
@@ -103,6 +107,7 @@ private:
   bool m_heardPlaying = false; // the player played since it was made or last ended
   bool m_active = false;
   bool m_glyphWanted = false;
+  float m_glyphScale = 1;
   std::unique_ptr<Run> m_run;
   std::function<std::uint32_t()> m_modifiers;
   Glyph* m_glyph = nullptr;

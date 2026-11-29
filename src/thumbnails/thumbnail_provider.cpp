@@ -372,10 +372,10 @@ std::expected<LoadedImageFile, std::string> luciole::renderThumbnailProvider(
   bool bink2 = false;
   // Font sheets come from Luciole's own helper and answer in its private RGBA protocol, like images.
   const bool font = isFontContentType(mime);
-  if (side < 1 || side > (image ? kMaxPreviewImageSide : 1024)) {
+  if (side < 1 || side > (image || font ? kMaxPreviewImageSide : 1024)) {
     return std::unexpected("invalid preview size");
   }
-  const std::size_t outputLimit = image
+  const std::size_t outputLimit = image || font
       ? std::max(std::size_t{8U * 1024U * 1024U}, 12 + static_cast<std::size_t>(side) * side * 4)
       : 8U * 1024U * 1024U;
   const GString temporary(g_dir_make_tmp("luciole-thumbnail-XXXXXX", nullptr));

@@ -98,7 +98,7 @@ namespace luciole::test::place {
               .frameNeeded = {},
               .open = [](const luciole::DirectoryEntry&) {},
               .overlay = [this](
-                             const std::optional<luciole::ColumnPreview::Placement>& placement, float
+                             const std::optional<luciole::ColumnPreview::Placement>& placement, float, float
                          ) { overlays.push_back(placement); },
               .previewSizeChosen = [](int) {},
               .clock = [this] { return Clock::now() + skew; },

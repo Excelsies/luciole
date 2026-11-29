@@ -163,7 +163,7 @@ private:
   // The entries a merged piece stands for, as a menu near it; choosing one does what a click on its piece does.
   void showMore(const luciole::WorkbenchMoreRequest& request);
   // The page's preview over the column slot at `placement` with its text at `textSize`, or none.
-  void overlay(const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize);
+  void overlay(const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize, float scale);
   void markList(const std::optional<luciole::Location>& location);
   void rebindRow(std::optional<luciole::EntryId> id);
   void saveGeometry(const luciole::WorkbenchGeometry& geometry);

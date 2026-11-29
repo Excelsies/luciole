@@ -1,10 +1,12 @@
 #include "png_writer.h"
+#include "render/scene/image_node.h"
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "thumbnails/file_icon_cache.h"
 #include "thumbnails/preview_service.h"
 #include "ui/browser/file_icon.h"
+#include "ui/controls/animated_image_view.h"
 #include "ui/controls/button.h"
 #include "ui/controls/file_preview_view.h"
 #include "ui/controls/flex.h"
@@ -50,14 +52,14 @@ namespace {
     return entry;
   }
 
-  // A blue picture 120 wide and 160 tall, as the page renders a PDF's first page.
+  // A blue picture 225 wide and 300 tall: the texture the page asks for in a slot 260 wide, for a page of that shape.
   std::shared_ptr<const luciole::FileIconImage> bluePage() {
     auto pixels = std::make_shared<LoadedImageFile>();
-    pixels->width = 120;
-    pixels->height = 160;
-    pixels->sourceWidth = 120;
-    pixels->sourceHeight = 160;
-    pixels->rgba.resize(static_cast<std::size_t>(120 * 160 * 4));
+    pixels->width = 225;
+    pixels->height = 300;
+    pixels->sourceWidth = 225;
+    pixels->sourceHeight = 300;
+    pixels->rgba.resize(static_cast<std::size_t>(225 * 300 * 4));
     for (std::size_t i = 0; i < pixels->rgba.size(); i += 4) {
       pixels->rgba[i] = 0;
       pixels->rgba[i + 1] = 0;
@@ -102,7 +104,8 @@ namespace {
   struct Shown {
     std::vector<const Label*> labels;
     std::vector<const Button*> buttons;
-    const luciole::FileIcon* picture = nullptr;
+    const luciole::FileIcon* icon = nullptr;
+    const AnimatedImageView* picture = nullptr;
     ::test::GlPixels pixels;
 
     // Every label, button and picture on screen.
@@ -116,8 +119,11 @@ namespace {
       if (const auto* button = dynamic_cast<const Button*>(&node)) {
         buttons.push_back(button);
       }
-      if (const auto* icon = dynamic_cast<const luciole::FileIcon*>(&node)) {
-        picture = icon;
+      if (const auto* shownIcon = dynamic_cast<const luciole::FileIcon*>(&node)) {
+        icon = shownIcon;
+      }
+      if (const auto* shownPicture = dynamic_cast<const AnimatedImageView*>(&node)) {
+        picture = shownPicture;
       }
       for (const auto& child : node.children()) {
         collect(*child);
@@ -158,7 +164,7 @@ namespace {
   void textBelowTheList(::test::SceneCapture& capture, luciole::FileIconCache& icons, float scale) {
     ColumnPreviewPage page(icons);
     page.setTextSize(slotTextSize());
-    page.sync(pdfSnapshot(), kWidth, kHeight);
+    page.sync(pdfSnapshot(), kWidth);
     const auto shown = show(capture, page, scale, "pdf");
     TEST_CHECK(!shown.labels.empty());
     for (const auto* label : shown.labels) {
@@ -180,11 +186,11 @@ namespace {
     TEST_CHECK(shown.find("page.pdf") == nullptr && shown.find("Preview") == nullptr);
     TEST_CHECK(shown.buttons.empty());
     // The picture is sized as the page asks for its pixels: the slot's width less the docked pane's margins and the
-    // scrollbar, 260 - 24 - 3 - 8 = 225, in the page's shape, 225 * 160 / 120 tall.
-    TEST_CHECK(shown.picture != nullptr);
+    // scrollbar, 260 - 24 - 3 - 8 = 225, in the page's shape, 225 * 300 / 225 tall; the page's own icon stays away.
+    TEST_CHECK(shown.picture != nullptr && shown.icon == nullptr);
     if (shown.picture != nullptr) {
-      TEST_NEAR(shown.picture->width(), 225, 0.5F);
-      TEST_NEAR(shown.picture->height(), 300, 0.5F);
+      TEST_NEAR(shown.picture->image().width(), 225, 0.5F);
+      TEST_NEAR(shown.picture->image().height(), 300, 0.5F);
     }
     // The view stays inside the slot it was given.
     TEST_NEAR(page.width(), kWidth, 0.01F);
@@ -204,7 +210,7 @@ namespace {
     snapshot.metadata.clear();
     snapshot.message = "Truncated";
     snapshot.text = "first line\nsecond line";
-    page.sync(snapshot, kWidth, kHeight);
+    page.sync(snapshot, kWidth);
     const auto shown = show(capture, page, 1, "words");
     const auto* message = shown.find("Truncated");
     const auto* text = shown.find("first line\nsecond line");
@@ -218,7 +224,7 @@ namespace {
 
     // A later size reaches every label.
     page.setTextSize(11);
-    page.sync(pdfSnapshot(), kWidth, kHeight);
+    page.sync(pdfSnapshot(), kWidth);
     const auto again = show(capture, page, 1, "");
     for (const auto* label : again.labels) {
       if (!label->text().empty()) {
@@ -226,6 +232,58 @@ namespace {
       }
     }
     TEST_CHECK(again.find("Truncated") == nullptr && again.badge == nullptr);
+  }
+
+  // The preview size is a factor on the text, the icon and the picture: at 300% they are three times as large, at 70%
+  // seven tenths. The picture's box keeps the slot's width and, larger, its height, and the picture zooms inside it.
+  void followsTheScale(::test::SceneCapture& capture, luciole::FileIconCache& icons) {
+    ColumnPreviewPage page(icons);
+    page.setTextSize(10);
+    for (const float invalid :
+         {0.0F, -1.0F, std::numeric_limits<float>::quiet_NaN(), std::numeric_limits<float>::infinity()}) {
+      page.setScale(invalid);
+    }
+    TEST_NEAR(page.scale(), 1, 1e-6F);
+    auto bare = pdfSnapshot();
+    bare.image = nullptr;
+    float iconAtHundred = 0;
+    for (const float scale : {1.0F, 3.0F, 0.7F}) {
+      page.setScale(scale);
+      page.sync(bare, kWidth);
+      const auto shown = show(capture, page, 1, "");
+      TEST_NEAR(page.textSize(), 10, 1e-6F);
+      for (const auto* label : shown.labels) {
+        if (!label->text().empty()) {
+          TEST_NEAR(label->fontSize(), 10 * scale, 0.001F);
+        }
+      }
+      TEST_CHECK(shown.icon != nullptr && shown.picture == nullptr);
+      if (scale == 1.0F) {
+        iconAtHundred = shown.icon->width();
+        TEST_NEAR(iconAtHundred, 96, 0.5F);
+      } else {
+        TEST_NEAR(shown.icon->width(), iconAtHundred * scale, 0.5F);
+      }
+    }
+    page.setScale(1);
+    page.sync(pdfSnapshot(), kWidth);
+    const auto fitted = show(capture, page, 1, "");
+    TEST_CHECK(fitted.picture != nullptr);
+    const float boxHeight = fitted.picture->height();
+    for (const float scale : {3.0F, 0.7F}) {
+      page.setScale(scale);
+      page.sync(pdfSnapshot(), kWidth);
+      const auto shown = show(capture, page, 1, "");
+      TEST_CHECK(shown.picture != nullptr && shown.picture->previewScale() == scale);
+      TEST_NEAR(shown.picture->width(), fitted.picture->width(), 0.5F);
+      if (scale > 1) {
+        TEST_NEAR(shown.picture->height(), boxHeight, 0.5F);
+        TEST_CHECK(shown.picture->maxScrollX() > 0 && shown.picture->maxScrollY() > 0);
+      } else {
+        TEST_NEAR(shown.picture->height(), ((boxHeight - 24) * 0.7F) + 24, 0.5F);
+        TEST_CHECK(shown.picture->maxScrollX() == 0);
+      }
+    }
   }
 
   // More facts than rows: the first ones show and the view does not grow past its slot.
@@ -237,7 +295,7 @@ namespace {
     for (std::size_t i = 0; i < ColumnPreviewPage::kMaxFacts + 8; ++i) {
       snapshot.metadata.push_back({.label = std::format("Fact {}", i), .value = std::format("value {}", i)});
     }
-    page.sync(snapshot, kWidth, kHeight);
+    page.sync(snapshot, kWidth);
     const auto shown = show(capture, page, 1, "many");
     TEST_CHECK(shown.find("Fact 0") != nullptr);
     TEST_CHECK(shown.find(std::format("Fact {}", ColumnPreviewPage::kMaxFacts - 1)) != nullptr);
@@ -264,7 +322,7 @@ namespace {
       auto snapshot = pdfSnapshot();
       snapshot.message = std::string(message);
       snapshot.status = status;
-      page.sync(snapshot, kWidth, kHeight);
+      page.sync(snapshot, kWidth);
       const auto shown = show(capture, page, 1, std::format("badge-{}", message));
       TEST_CHECK(shown.badge != nullptr && shown.badge->text() == message);
       const auto expected = problem ? colors.error : colors.onSurfaceVariant;
@@ -418,6 +476,7 @@ int main() {
     textBelowTheList(*capture, icons, scale);
   }
   followsTheTextSize(*capture, icons);
+  followsTheScale(*capture, icons);
   statusBadges(*capture, icons);
   badgeMatchesTheSidePreview(*capture, icons);
   pageCardMatchesTheSidePreview(*capture, icons);

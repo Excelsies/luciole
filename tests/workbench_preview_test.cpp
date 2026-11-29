@@ -78,6 +78,7 @@ namespace {
     Clock::duration skew{}; // added to the preview's clock, to let a dwell pass at once
     std::vector<std::optional<luciole::ColumnPreview::Placement>> overlays;
     std::vector<float> overlayTextSizes; // the text size each overlay was given
+    std::vector<float> overlayScales;    // the preview size, as a factor, each overlay was given
     std::vector<std::string> opened;
     std::vector<int> sizes; // the preview sizes the user chose
 
@@ -100,9 +101,12 @@ namespace {
               .frameNeeded = {},
               .open = [this](const luciole::DirectoryEntry& entry) { opened.push_back(entry.name); },
               .overlay =
-                  [this](const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize) {
+                  [this](
+                      const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize, float scale
+                  ) {
                     overlays.push_back(placement);
                     overlayTextSizes.push_back(textSize);
+                    overlayScales.push_back(scale);
                   },
               .previewSizeChosen = [this](int percent) { sizes.push_back(percent); },
               .clock = [this] { return Clock::now() + skew; },
@@ -317,13 +321,13 @@ namespace {
     TEST_CHECK(rig.overlay("broken.jpg") && rig.slot().content() == nullptr && rig.preview->load() == nullptr);
 
     // Kinds the page's own preview shows are laid over the slot below its header at once, with nothing loading
-    // under them; the header's size controls are disabled and say why.
-    rig.select("paper.pdf");
+    // under them; the header's size controls work and the overlay is told the size.
+    rig.select("face.ttf");
     rig.frame();
     rig.frame();
     TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Still && rig.preview->overlaid());
     TEST_CHECK(!rig.preview->waiting() && rig.preview->load() == nullptr);
-    TEST_CHECK(rig.overlay("paper.pdf"));
+    TEST_CHECK(rig.overlay("face.ttf"));
     float slotX = 0;
     float slotY = 0;
     Node::absolutePosition(&rig.slot(), slotX, slotY);
@@ -331,8 +335,17 @@ namespace {
     TEST_CHECK(below.width > 0 && below.height > 0 && rig.slot().headerHeight() > 20);
     TEST_NEAR(below.y, slotY + rig.slot().headerHeight(), 0.5F);
     TEST_NEAR(below.y + below.height, slotY + rig.slot().height(), 1.0F);
-    TEST_CHECK(!rig.slot().sizeAvailable() && !rig.slot().largerButton().enabled());
-    TEST_CHECK(rig.slot().largerButton().inputArea()->hasTooltip());
+    TEST_CHECK(rig.slot().sizeAvailable() && rig.slot().largerButton().enabled());
+    TEST_NEAR(rig.overlayScales.back(), 1.0F, 1e-6F);
+    // A larger size reaches the overlay, which is placed again once.
+    const auto overlaysAtHundred = rig.overlays.size();
+    rig.preview->setPreviewSize(200);
+    rig.frame();
+    TEST_CHECK(rig.overlays.size() == overlaysAtHundred + 1 && rig.overlay("face.ttf"));
+    TEST_NEAR(rig.overlayScales.back(), 2.0F, 1e-6F);
+    rig.preview->setPreviewSize(100);
+    rig.frame();
+    TEST_NEAR(rig.overlayScales.back(), 1.0F, 1e-6F);
     // Its text is the header's, below the list's, and follows the list's size.
     const float headerText = rig.slot().textSize();
     TEST_NEAR(rig.overlayTextSizes.back(), headerText, 0.001F);
@@ -340,7 +353,7 @@ namespace {
     const auto overlaysBefore = rig.overlays.size();
     rig.preview->setListTextSize(18);
     rig.frame();
-    TEST_CHECK(rig.overlays.size() == overlaysBefore + 1 && rig.overlay("paper.pdf"));
+    TEST_CHECK(rig.overlays.size() == overlaysBefore + 1 && rig.overlay("face.ttf"));
     TEST_NEAR(rig.overlayTextSizes.back(), rig.slot().textSize(), 0.001F);
     TEST_CHECK(rig.overlayTextSizes.back() > headerText && rig.overlayTextSizes.back() < 18);
     rig.preview->setListTextSize(Style::fontSizeBody);
@@ -356,9 +369,8 @@ namespace {
       TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Media);
       const auto* media = rig.content<MediaView>();
       TEST_CHECK(media != nullptr && media->player() == nullptr && !rig.preview->overlaid());
-      // Video and sound stay fitted: the size controls are disabled and say why.
-      TEST_CHECK(!rig.slot().sizeAvailable() && !rig.slot().smallerButton().enabled());
-      TEST_CHECK(rig.slot().smallerButton().inputArea()->hasTooltip());
+      // Video and sound zoom like every other preview: the size controls work.
+      TEST_CHECK(rig.slot().sizeAvailable() && rig.slot().smallerButton().enabled());
     } else {
       TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Still && rig.preview->overlaid());
     }

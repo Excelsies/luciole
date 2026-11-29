@@ -142,7 +142,11 @@ namespace {
     padded.resize(std::max<std::size_t>(good.size(), 1536U * 1024U), 0);
     writeBytes(root / "padded.ttf", padded);
     TEST_CHECK(!viaHelper(root / "padded.ttf", 256, 1));
-    TEST_CHECK(!viaHelper(truetype, 2048));
+    TEST_CHECK(!viaHelper(truetype, luciole::kMaxFontSheetSide + 1));
+    // The largest sheet is as sharp as the zoomed preview asks for.
+    const auto largest = viaHelper(truetype, luciole::kMaxFontSheetSide);
+    TEST_CHECK(largest.has_value());
+    checkSheet(*largest, luciole::kMaxFontSheetSide);
     const auto drawn = viaHelper(truetype, 512);
     TEST_CHECK(drawn.has_value());
     checkSheet(*drawn, 512);

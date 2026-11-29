@@ -20,7 +20,7 @@ namespace luciole {
 
   // How a Workbench column previews a file.
   enum class ColumnPreviewKind : std::uint8_t {
-    Still,     // the page's own preview over the slot: PDF pages, font sheets and everything else
+    Still,     // the page's own preview over the slot: font sheets and everything else
     Picture,   // a still image, raster or vector, decoded by the preview decoder
     Text,      // text, code, JSON, YAML, TOML, INI, XML, diffs and Markdown, drawn as colored lines
     Table,     // CSV, TSV, XLSX and ODS
@@ -30,6 +30,7 @@ namespace luciole {
     Mesh,      // a 3D model to turn
     Archive,   // the archive's entries with their sizes
     Binary,    // a file of unknown type: its text when the bytes read as text, else the bytes in hex
+    Pdf,       // every page of a PDF, rendered as it comes into view, with the Details card after the last
   };
 
   // The kind for `file`, a regular file when `regular`, of content type `contentType` (empty when unknown).
@@ -38,9 +39,9 @@ namespace luciole {
   // not `openAsArchive` has it, as a table is; an STL, OBJ, PLY, glTF or GLB name is Mesh; an archive the
   // archive reader opens, or an archive container `openAsArchive` has, is Archive; GIF, PNG, APNG and WebP are
   // Animation; video and audio, by type or by name when the type is unknown, are Media with playback and Still without;
-  // other images are Picture; text by type or by name is Text; an unknown or empty type is Binary; anything else is
-  // Still. Where the type is not enough the loaders check the bytes: an image whose frames do not move, and private key
-  // material, which is never shown.
+  // a PDF by type is Pdf; other images are Picture; text by type or by name is Text; an unknown or empty type is
+  // Binary; anything else is Still. Where the type is not enough the loaders check the bytes: an image whose frames do
+  // not move, and private key material, which is never shown.
   ColumnPreviewKind columnPreviewKind(
       const Location& file, std::string_view contentType, bool regular, bool playback,
       const ArchiveContainerSet& openAsArchive
@@ -53,6 +54,7 @@ namespace luciole {
     std::optional<std::size_t> lines = std::nullopt;                         // of text
     std::optional<std::pair<std::size_t, std::size_t>> cells = std::nullopt; // rows and columns of a table
     std::optional<std::size_t> entries = std::nullopt;                       // of an archive
+    std::optional<std::size_t> pages = std::nullopt;                         // of a PDF
     std::optional<std::pair<int, int>> pixels = std::nullopt;                // width and height
     std::optional<double> seconds = std::nullopt;                            // playing time
     std::optional<std::size_t> triangles = std::nullopt;

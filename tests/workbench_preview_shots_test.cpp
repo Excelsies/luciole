@@ -3,6 +3,7 @@
 #include "column_preview_rig.h"
 #include "config/settings.h"
 #include "imaging/text_tile_service.h"
+#include "pdf_fixture.h"
 #include "png_writer.h"
 #include "render/animation/animation_manager.h"
 #include "render/core/image_decoder.h"
@@ -177,8 +178,37 @@ namespace {
     snapshot.metadata = {{.label = "Format", .value = "PDF 1.4"}, {.label = "Pages", .value = "1"}};
     luciole::ColumnPreviewPage page(icons);
     page.setTextSize(luciole::quietTextSize(Style::fontSizeBody, 0));
-    page.sync(snapshot, kWidth, kHeight);
+    page.sync(snapshot, kWidth);
     write(capture.capture(page, kWidth, kHeight, 1), "workbench-still-page");
+    for (const int percent : {70, 300}) {
+      page.setScale(static_cast<float>(percent) / 100);
+      page.sync(snapshot, kWidth);
+      write(capture.capture(page, kWidth, kHeight, 1), std::format("workbench-still-page-{}", percent));
+    }
+    // A picture on the page, as a font sheet is: 425 pixels wide, as the page asks for in this slot.
+    auto sheet = std::make_shared<LoadedImageFile>();
+    sheet->width = 425;
+    sheet->height = 300;
+    sheet->rgba.resize(std::size_t{425} * 300 * 4);
+    for (int y = 0; y < 300; ++y) {
+      for (int x = 0; x < 425; ++x) {
+        auto* p = &sheet->rgba[(static_cast<std::size_t>(y) * 425 + static_cast<std::size_t>(x)) * 4];
+        const bool stripe = ((x / 25) + (y / 25)) % 2 == 0;
+        p[0] = stripe ? 235 : 40;
+        p[1] = stripe ? 235 : 90;
+        p[2] = stripe ? 235 : 160;
+        p[3] = 255;
+      }
+    }
+    auto image = std::make_shared<luciole::FileIconImage>();
+    image->pixels = sheet;
+    image->ready = true;
+    snapshot.image = image;
+    for (const int percent : {70, 100, 300}) {
+      page.setScale(static_cast<float>(percent) / 100);
+      page.sync(snapshot, kWidth);
+      write(capture.capture(page, kWidth, kHeight, 1), std::format("workbench-still-picture-{}", percent));
+    }
   }
 
   void videoStill(::test::SceneCapture& capture) {
@@ -269,6 +299,9 @@ int main(int argc, char** argv) {
       std::filesystem::resize_file(path, header.size() + table);
     }
     addFile(rig, "broken.zip", "PK\x03\x04" + std::string(300, '\x7F'));
+    addFile(rig, "locked.pdf", luciole::test::pdf::locked());
+    addFile(rig, "cut.pdf", luciole::test::pdf::damaged());
+    addFile(rig, "long.pdf", luciole::test::pdf::plain(40));
     // Let the folder list the sparse file too.
     for (int round = 0; round < 200; ++round) {
       Rig::pump();
@@ -300,6 +333,10 @@ int main(int argc, char** argv) {
         {"notes.odt", "document-opendocument", "", false},
         {"long.docx", "document-truncated", "Truncated", false},
         {"locked.docx", "document-protected", "Password needed", false},
+        {"paper.pdf", "pdf-pages", "", false},
+        {"long.pdf", "pdf-long", "", false},
+        {"locked.pdf", "pdf-protected", "Password needed", false},
+        {"cut.pdf", "pdf-damaged", "Damaged", false},
     };
     for (const auto& item : cases) {
       workbench(rig, item.file, item.shot);
@@ -308,6 +345,14 @@ int main(int argc, char** argv) {
       }
     }
     pageShot(*capture, icons, rig);
+    // The same files at the smallest and the largest size: pages, a picture and a model zoom, and a sound file's cover.
+    for (const int percent : {70, 300}) {
+      rig.preview->setPreviewSize(percent);
+      workbench(rig, "paper.pdf", std::format("pdf-pages-{}", percent));
+      workbench(rig, "landscape.png", std::format("picture-landscape-{}", percent));
+      workbench(rig, "cube.stl", std::format("model-{}", percent));
+    }
+    rig.preview->setPreviewSize(100);
   }
   videoStill(*capture);
   std::println("workbench-preview-shots: all surfaces shown");

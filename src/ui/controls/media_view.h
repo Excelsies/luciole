@@ -10,6 +10,7 @@
 #include "ui/palette.h"
 #include "ui/signal.h"
 
+#include <algorithm>
 #include <chrono>
 #include <functional>
 #include <memory>
@@ -42,6 +43,8 @@ struct LoadedImageFile;
 // replaces the time with its reason.
 class MediaView final : public Node {
 public:
+  static constexpr float kMinScale = 0.1F;
+  static constexpr float kMaxScale = 4.0F;
   static constexpr double kSeekStep = 5;
   // How often the time and the position bar follow playback; nothing runs while paused.
   static constexpr std::chrono::milliseconds kClockInterval{250};
@@ -72,6 +75,14 @@ public:
   // releases its textures. A view whose ancestor is hidden while it plays stops the same way.
   void setShown(bool shown);
   void setTextSize(float size);
+  // The picture's size as a factor: 1 fits the stage, a larger one enlarges the picture, the poster and the playing
+  // frames alike, past the stage, and a smaller one shrinks it. Clamped to [kMinScale, kMaxScale]; a scale that is not
+  // finite and positive is ignored. A picture larger than the stage scrolls with the wheel and pans when dragged, a
+  // click without a drag still plays and pauses, and a new scale keeps the point at the stage's center in place. The
+  // sound glyph follows the scale.
+  void setPreviewScale(float scale);
+  // Logical pixels, clamped to the picture.
+  void scrollTo(float x, float y);
   // Whether the file plays again from the start when it ends. It shows on the loop button and applies at once to a
   // playing file and to each file played later; the owner's call does not run onLoopChosen. Off at first.
   void setLoop(bool loop);
@@ -98,6 +109,14 @@ public:
   bool detailsUnread() const noexcept { return m_factsFailed; }
   // What is known of the file: its container's facts, and the playing time the player found.
   const luciole::MediaFacts& facts() const noexcept { return m_facts; }
+  float previewScale() const noexcept { return m_scale; }
+  float scrollX() const noexcept { return m_scrollX; }
+  float scrollY() const noexcept { return m_scrollY; }
+  // 0 while the picture fits that way.
+  float maxScrollX() const noexcept { return std::max(0.0F, m_shownSize.first - m_boxSize.first); }
+  float maxScrollY() const noexcept { return std::max(0.0F, m_shownSize.second - m_boxSize.second); }
+  // The picture's frame, whose visible part and outline tests read.
+  const luciole::PreviewFrame& frame() const noexcept { return *m_frame; }
   // Whether the picture shows a decoded frame rather than the poster.
   bool showsFrame() const noexcept { return m_showingFrame; }
   bool showsPoster() const noexcept { return !m_showingFrame && m_posterTexture.valid(); }
@@ -162,6 +181,9 @@ private:
   std::pair<float, float> placePicture(Renderer& renderer, float width, float stage);
   void releaseFrame();
   void releasePoster();
+  void wireStage();
+  void pressStage(float x, float y, bool pressed);
+  void dragStage(float x, float y);
 
   luciole::AudioOutput m_audio;
   MediaBarKeys m_barKeys;
@@ -194,6 +216,16 @@ private:
   bool m_seekShown = false; // the seek note shows
   Timer m_catchUp;          // the work a frame notice, a poster or a new size leaves for the next turn of the main loop
   float m_textSize;
+  float m_scale = 1;
+  float m_scrollX = 0;
+  float m_scrollY = 0;
+  std::pair<float, float> m_shownSize{0, 0}; // the picture at the scale, and the box it is seen in, in logical pixels
+  std::pair<float, float> m_boxSize{0, 0};
+  std::optional<std::pair<float, float>> m_anchor; // the picture's point, in fractions, to keep at the box's center
+  float m_panX = 0;
+  float m_panY = 0;
+  bool m_panning = false;
+  bool m_panned = false; // the last press moved the picture, so its click does not play
   double m_dragSeconds = 0;
   long long m_shownSecond = -1;
   bool m_factsRead = false;    // a facts read finished for this path

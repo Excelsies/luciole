@@ -8,11 +8,12 @@
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
 #include "thumbnails/thumbnail_service.h"
-#include "ui/controls/media_view.h"
 #include "ui/controls/mesh_view.h"
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_card.h"
+#include "ui/workbench/column_preview_media.h"
+#include "ui/workbench/column_preview_pdf.h"
 #include "ui/workbench/column_preview_picture.h"
 #include "ui/workbench/column_preview_view.h"
 
@@ -413,75 +414,6 @@ namespace luciole {
       MeshView* m_mesh = nullptr;
       float m_scale;
     };
-
-    // Playback controls over the still, which stands as the poster until Play.
-    class MediaLoad final : public ColumnPreviewLoad {
-    public:
-      MediaLoad(
-          ColumnPreviewView& view, const ColumnPreviewRequest& request, ThumbnailService* thumbnails,
-          std::function<void()> frameNeeded
-      )
-          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
-        auto made = std::make_unique<MediaView>(kColumnPreviewSurface);
-        m_media = made.get();
-        m_media->onFactsChanged = [this] {
-          factsChanged();
-          needFrame();
-        };
-        m_media->setSource(request.entry.location().nativePath().value_or(""));
-        m_media->setTextSize(request.textSize);
-        m_media->audioVisual().setChoice(request.audioVisual);
-        m_media->audioVisual().setModifiers(request.modifiers);
-        m_media->audioVisual().onChosen = request.audioVisualChosen;
-        m_media->setLoop(request.mediaLoop);
-        m_media->onLoopChosen = request.mediaLoopChosen;
-        m_view.setContent(std::move(made));
-        if (thumbnails != nullptr) {
-          m_poster = thumbnails->request(request.entry, request.posterPixels, true, ThumbnailPurpose::Preview);
-        }
-        m_status = ColumnPreviewStatus::Shown;
-        takePoster();
-      }
-      ~MediaLoad() override {
-        m_media->onFactsChanged = {};
-        m_media->audioVisual().onChosen = {};
-        m_media->onLoopChosen = {};
-        m_media->setShown(false);
-      }
-      MediaLoad(const MediaLoad&) = delete;
-      MediaLoad& operator=(const MediaLoad&) = delete;
-      MediaLoad(MediaLoad&&) = delete;
-      MediaLoad& operator=(MediaLoad&&) = delete;
-
-      void update() override { takePoster(); }
-      void setSize(float textSize, float /*scale*/) override { m_media->setTextSize(textSize); }
-      void setAudioVisual(const AudioVisualChoice& choice) override { m_media->audioVisual().setChoice(choice); }
-      void setMediaLoop(bool loop) override { m_media->setLoop(loop); }
-
-    private:
-      // The playing time and picture size as soon as the container or the player states them.
-      void factsChanged() {
-        const auto& facts = m_media->facts();
-        if (facts.seconds > 0) {
-          m_facts.seconds = facts.seconds;
-        }
-        if (facts.video && facts.width > 0 && facts.height > 0) {
-          m_facts.pixels = std::pair(facts.width, facts.height);
-        }
-      }
-
-      void takePoster() {
-        if (m_poster && m_poster->ready) {
-          if (m_poster->pixels) {
-            m_media->setPoster(m_poster->pixels);
-          }
-          m_poster.reset();
-        }
-      }
-
-      MediaView* m_media = nullptr;
-      std::shared_ptr<const FileIconImage> m_poster;
-    };
   } // namespace
 
   ColumnPreviewLoad::ColumnPreviewLoad(ColumnPreviewView& view, std::function<void()> frameNeeded)
@@ -532,7 +464,9 @@ namespace luciole {
     case ColumnPreviewKind::Picture:
       return startPictureLoad(view, request, workers.thumbnails, std::move(frameNeeded));
     case ColumnPreviewKind::Media:
-      return std::make_unique<MediaLoad>(view, request, workers.thumbnails, std::move(frameNeeded));
+      return startMediaLoad(view, request, workers.thumbnails, std::move(frameNeeded));
+    case ColumnPreviewKind::Pdf:
+      return startPdfLoad(view, request, workers.thumbnails, std::move(frameNeeded));
     case ColumnPreviewKind::Still:
       return nullptr;
     }

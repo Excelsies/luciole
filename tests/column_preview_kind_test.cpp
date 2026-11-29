@@ -78,8 +78,8 @@ namespace {
       // XLSX and ODS.
       Row{"book.xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", Kind::Table, Kind::Table},
       Row{"book.ods", "application/vnd.oasis.opendocument.spreadsheet", Kind::Table, Kind::Table},
-      // PDF and presentations: the page's own preview.
-      Row{"paper.pdf", "application/pdf", Kind::Still, Kind::Still},
+      // PDF: every page. Presentations: the page's own preview.
+      Row{"paper.pdf", "application/pdf", Kind::Pdf, Kind::Pdf},
       Row{"slides.odp", "application/vnd.oasis.opendocument.presentation", Kind::Still, Kind::Still},
       Row{"slides.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", Kind::Still,
           Kind::Still},
@@ -200,6 +200,12 @@ namespace {
     TEST_CHECK(!remote.nativePath());
     TEST_CHECK(luciole::columnPreviewKind(remote, "text/plain", true, true, {}) == Kind::Still);
     TEST_CHECK(luciole::columnPreviewKind(Location::fromPath("/"), "inode/directory", true, true, {}) == Kind::Still);
+    // A PDF is paged only when it is a local regular file.
+    TEST_CHECK(luciole::columnPreviewKind(file("paper.pdf"), "application/pdf", false, true, {}) == Kind::Still);
+    TEST_CHECK(
+        luciole::columnPreviewKind(Location::fromUri("trash:///paper.pdf"), "application/pdf", true, true, {})
+        == Kind::Still
+    );
   }
 
   void factsLine() {
@@ -214,6 +220,8 @@ namespace {
     TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{2500, 4}}}) == "2,500 rows, 4 columns");
     TEST_CHECK(luciole::columnPreviewFactsText({.entries = 1}) == "1 entry");
     TEST_CHECK(luciole::columnPreviewFactsText({.entries = 30}) == "30 entries");
+    TEST_CHECK(luciole::columnPreviewFactsText({.pages = 1}) == "1 page");
+    TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 5, .pages = 2100}) == "5 bytes · 2,100 pages");
     TEST_CHECK(luciole::columnPreviewFactsText({.pixels = {{640, 480}}}) == "640 × 480");
     TEST_CHECK(luciole::columnPreviewFactsText({.seconds = 65.4}) == "1:05");
     TEST_CHECK(luciole::columnPreviewFactsText({.seconds = 3723}) == "1:02:03");

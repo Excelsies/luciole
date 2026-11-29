@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model/thumbnail_options.h"
 #include "render/core/image_decoder.h"
 
 #include <cstdint>
@@ -12,7 +13,8 @@
 #include <vector>
 
 namespace luciole {
-  inline constexpr int kMaxFontSheetSide = 1024;
+  // The sheet scales with its side, so a zoomed preview asks for a larger one: as large as a preview picture.
+  inline constexpr int kMaxFontSheetSide = kMaxPreviewImageSide;
 
   // 0xRRGGBB colors of the sheet.
   struct FontSheetColors {

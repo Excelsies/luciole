@@ -11,6 +11,7 @@
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_view.h"
+#include "ui/workbench/pdf_pages_view.h"
 
 #include <chrono>
 #include <glib.h>
@@ -34,10 +35,12 @@ namespace luciole::test::preview {
     std::unique_ptr<luciole::ColumnPreviewView> view = std::make_unique<luciole::ColumnPreviewView>();
     std::unique_ptr<WorkbenchPreview> preview;
 
-    Rig(::test::SceneCapture& rig, const luciole::test::preview::PreviewFiles& fixture) : capture(rig), files(fixture) {
+    // `playback` says the build plays video and audio: with it a sound file is a Media preview.
+    Rig(::test::SceneCapture& rig, const luciole::test::preview::PreviewFiles& fixture, bool playback = false)
+        : capture(rig), files(fixture) {
       view->setAnimationManager(&animations);
       preview = std::make_unique<WorkbenchPreview>(
-          *view, luciole::WorkbenchPreviewWorkers{.text = &text, .thumbnails = &thumbnails}, false,
+          *view, luciole::WorkbenchPreviewWorkers{.text = &text, .thumbnails = &thumbnails}, playback,
           WorkbenchPreview::Hooks{}
       );
       browser.open(luciole::Location::fromPath(files.folder().native()));
@@ -99,6 +102,9 @@ namespace luciole::test::preview {
       }
       if (const auto* animation = dynamic_cast<const AnimatedImageView*>(view->content())) {
         return animation->pictureShown();
+      }
+      if (const auto* pages = dynamic_cast<const luciole::PdfPagesView*>(view->content())) {
+        return pages->layout().count() > 0 && !pages->holding() && pages->rendering() == 0;
       }
       return view->content() != nullptr;
     }

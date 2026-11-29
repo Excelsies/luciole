@@ -70,7 +70,8 @@ void PreviewController::sync() {
   const auto& renderer = quick ? surface->renderTarget().renderer() : m_page.surface().renderTarget().renderer();
   const int sourceWidth = pixels ? pixels->width : 0, sourceHeight = pixels ? pixels->height : 0;
   const int pixelSide = target
-      ? luciole::columnImageLayout(sourceWidth, sourceHeight, size.first, size.second, renderer.renderScale()).pixels
+      ? luciole::columnImageLayout(sourceWidth, sourceHeight, size.first, renderer.renderScale(), m_target->scale)
+            .pixels
       : luciole::previewImagePixels(sourceWidth, sourceHeight, size.first, size.second, renderer.renderScale(), quick);
   m_preview.show(entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared);
 }
@@ -244,7 +245,8 @@ void PreviewController::layoutTarget(bool shown) {
   const auto& bounds = m_target->bounds;
   m_targetView->setVisible(true);
   m_targetView->setTextSize(m_target->textSize);
-  m_targetView->sync(snapshot, bounds.width, bounds.height);
+  m_targetView->setScale(m_target->scale);
+  m_targetView->sync(snapshot, bounds.width);
   if (!snapshot.image || !snapshot.image->pixels) {
     m_targetView->clear(renderer);
   }

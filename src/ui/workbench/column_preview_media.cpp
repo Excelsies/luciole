@@ -1,0 +1,119 @@
+#include "ui/workbench/column_preview_media.h"
+
+#include "model/thumbnail_options.h"
+#include "thumbnails/thumbnail_service.h"
+#include "ui/controls/media_view.h"
+#include "ui/workbench/column_preview_card.h"
+#include "ui/workbench/column_preview_view.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace luciole {
+  namespace {
+    // Playback controls over the still, which stands as the poster until Play.
+    class MediaLoad final : public ColumnPreviewLoad {
+    public:
+      MediaLoad(
+          ColumnPreviewView& view, const ColumnPreviewRequest& request, ThumbnailService* thumbnails,
+          std::function<void()> frameNeeded
+      )
+          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_entry(request.entry), m_thumbnails(thumbnails),
+            m_slotPixels(request.posterPixels) {
+        auto made = std::make_unique<MediaView>(kColumnPreviewSurface);
+        m_media = made.get();
+        m_media->onFactsChanged = [this] {
+          factsChanged();
+          needFrame();
+        };
+        m_media->setSource(request.entry.location().nativePath().value_or(""));
+        m_media->setTextSize(request.textSize);
+        m_media->setPreviewScale(request.scale);
+        m_media->audioVisual().setChoice(request.audioVisual);
+        m_media->audioVisual().setModifiers(request.modifiers);
+        m_media->audioVisual().onChosen = request.audioVisualChosen;
+        m_media->setLoop(request.mediaLoop);
+        m_media->onLoopChosen = request.mediaLoopChosen;
+        m_view.setContent(std::move(made));
+        m_scale = request.scale;
+        askPoster();
+        m_status = ColumnPreviewStatus::Shown;
+        takePoster();
+      }
+      ~MediaLoad() override {
+        m_media->onFactsChanged = {};
+        m_media->audioVisual().onChosen = {};
+        m_media->onLoopChosen = {};
+        m_media->setShown(false);
+      }
+      MediaLoad(const MediaLoad&) = delete;
+      MediaLoad& operator=(const MediaLoad&) = delete;
+      MediaLoad(MediaLoad&&) = delete;
+      MediaLoad& operator=(MediaLoad&&) = delete;
+
+      void update() override { takePoster(); }
+      void setSize(float textSize, float scale) override {
+        m_media->setTextSize(textSize);
+        m_media->setPreviewScale(scale);
+        m_scale = scale;
+        if (sizeClass(wantedPixels()) > sizeClass(m_asked)) {
+          askPoster();
+        }
+      }
+      void setAudioVisual(const AudioVisualChoice& choice) override { m_media->audioVisual().setChoice(choice); }
+      void setMediaLoop(bool loop) override { m_media->setLoop(loop); }
+
+    private:
+      static int sizeClass(int pixels) { return ThumbnailService::pixelSizeClass(pixels, ThumbnailPurpose::Preview); }
+
+      // The slot's longest side at the scale, in buffer pixels.
+      int wantedPixels() const {
+        const double wanted = std::ceil(static_cast<double>(m_slotPixels) * m_scale);
+        return static_cast<int>(std::clamp(std::isfinite(wanted) ? wanted : 1.0, 1.0, double{kMaxPreviewImageSide}));
+      }
+
+      void askPoster() {
+        if (m_thumbnails != nullptr) {
+          m_asked = wantedPixels();
+          m_poster = m_thumbnails->request(m_entry, m_asked, true, ThumbnailPurpose::Preview);
+        }
+      }
+
+      // The playing time and picture size as soon as the container or the player states them.
+      void factsChanged() {
+        const auto& facts = m_media->facts();
+        if (facts.seconds > 0) {
+          m_facts.seconds = facts.seconds;
+        }
+        if (facts.video && facts.width > 0 && facts.height > 0) {
+          m_facts.pixels = std::pair(facts.width, facts.height);
+        }
+      }
+
+      void takePoster() {
+        if (m_poster && m_poster->ready) {
+          if (m_poster->pixels) {
+            m_media->setPoster(m_poster->pixels);
+          }
+          m_poster.reset();
+        }
+      }
+
+      DirectoryEntry m_entry;
+      ThumbnailService* m_thumbnails;
+      int m_slotPixels;
+      float m_scale = 1;
+      int m_asked = 0; // the size the poster was last asked for
+      MediaView* m_media = nullptr;
+      std::shared_ptr<const FileIconImage> m_poster;
+    };
+  } // namespace
+
+  std::unique_ptr<ColumnPreviewLoad> startMediaLoad(
+      ColumnPreviewView& view, const ColumnPreviewRequest& request, ThumbnailService* thumbnails,
+      std::function<void()> frameNeeded
+  ) {
+    return std::make_unique<MediaLoad>(view, request, thumbnails, std::move(frameNeeded));
+  }
+} // namespace luciole

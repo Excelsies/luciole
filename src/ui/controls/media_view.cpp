@@ -1,6 +1,7 @@
 #include "ui/controls/media_view.h"
 
 #include "core/input/key_symbols.h"
+#include "model/thumbnail_options.h"
 #include "render/core/renderer.h"
 #include "render/scene/image_node.h"
 #include "render/scene/input_area.h"
@@ -75,12 +76,8 @@ MediaView::MediaView(ColorRole surface, luciole::AudioOutput audio)
   m_stageArea = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
   m_stageArea->setFocusable(true);
   m_stageArea->setRetainsFocusOnPointerRelease(true);
-  m_stageArea->setOnClick([this](const InputArea::PointerData& data) {
-    if (data.button == BTN_LEFT) {
-      togglePlay();
-    }
-  });
   m_stageArea->setOnKeyDown([this](const InputArea::KeyData& key) { onKey(key); });
+  wireStage();
 
   auto controls = std::make_unique<Flex>();
   controls->setDirection(FlexDirection::Horizontal);
@@ -211,8 +208,14 @@ void MediaView::doLayout(Renderer& renderer) {
     m_controls->arrange(renderer, {0, stage, w, controls});
     m_barKeys.fit();
   }
-  const float scale = renderer.renderScale();
-  m_stagePixels = {static_cast<int>(std::lround(boxWidth * scale)), static_cast<int>(std::lround(boxHeight * scale))};
+  // The frames are decoded for the box at the scale, no more than a preview picture is.
+  const double device = static_cast<double>(renderer.renderScale());
+  const double fit = std::min(
+      1.0, static_cast<double>(luciole::kMaxPreviewImageSide) / std::max({boxWidth * device, boxHeight * device, 1.0})
+  );
+  m_stagePixels = {
+      static_cast<int>(std::lround(boxWidth * device * fit)), static_cast<int>(std::lround(boxHeight * device * fit))
+  };
   if (m_posterPending || (m_player && m_stagePixels != m_askedPixels)) {
     scheduleCatchUp();
   }

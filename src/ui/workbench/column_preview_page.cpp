@@ -4,6 +4,7 @@
 #include "fs/file_icon_source.h"
 #include "ui/browser/file_icon.h"
 #include "ui/builders.h"
+#include "ui/controls/animated_image_view.h"
 #include "ui/controls/card_style.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -47,7 +48,11 @@ namespace luciole {
     content->setGap(Style::spaceSm);
     auto image = std::make_unique<FileIcon>(icons, kFallbackIconSize);
     m_image = image.get();
-    content->addChild(ui::row({.justify = FlexJustify::Center, .paddingV = kColumnImageInset}, std::move(image)));
+    auto picture = std::make_unique<AnimatedImageView>(kColumnPreviewSurface);
+    m_picture = picture.get();
+    content->addChild(
+        ui::row({.justify = FlexJustify::Center, .paddingV = kColumnImageInset}, std::move(image), std::move(picture))
+    );
     // The text reads as a page, styled like the side preview's text page and Details card.
     auto pageCard = makePageCard(Style::spaceSm);
     m_pageCard = pageCard.get();
@@ -106,18 +111,27 @@ namespace luciole {
     applyTextSize();
   }
 
-  void ColumnPreviewPage::applyTextSize() {
-    for (auto* label : {m_text, m_details}) {
-      label->setFontSize(m_textSize);
+  void ColumnPreviewPage::setScale(float scale) {
+    if (!std::isfinite(scale) || scale <= 0 || scale == m_scale) {
+      return;
     }
-    showStatusBadge(m_badge, m_badgeText, m_badgeProblem, m_textSize);
+    m_scale = scale;
+    applyTextSize();
+  }
+
+  void ColumnPreviewPage::applyTextSize() {
+    const float size = m_textSize * m_scale;
+    for (auto* label : {m_text, m_details}) {
+      label->setFontSize(size);
+    }
+    showStatusBadge(m_badge, m_badgeText, m_badgeProblem, size);
     for (const auto& fact : m_facts) {
-      fact.key->setFontSize(m_textSize);
-      fact.value->setFontSize(m_textSize);
+      fact.key->setFontSize(size);
+      fact.value->setFontSize(size);
     }
   }
 
-  void ColumnPreviewPage::sync(const PreviewSnapshot& snapshot, float width, float height) {
+  void ColumnPreviewPage::sync(const PreviewSnapshot& snapshot, float width) {
     const auto& entry = snapshot.entry;
     const std::string location = entry ? entry->location().uri() : std::string{};
     if (location != m_location) {
@@ -131,15 +145,25 @@ namespace luciole {
     m_text->setMaxWidth(pageWidth);
     const auto* pixels = snapshot.image && snapshot.image->pixels ? &*snapshot.image->pixels : nullptr;
     if (pixels != nullptr) {
-      const auto image = columnImageLayout(pixels->width, pixels->height, width, height, 1);
-      m_image->setIconSize(image.width);
-      m_image->setPreviewHeight(image.height);
-      m_image->setPreparedImage(snapshot.image);
-    } else {
-      m_image->setIconSize(kFallbackIconSize);
-      m_image->setPreviewHeight(0);
-      m_image->setPreparedImage(nullptr);
+      // The box is the picture's at 100%, as wide as the slot allows and as tall as its shape; a smaller size shrinks
+      // it, a larger one zooms the picture inside it.
+      const auto image = columnImageLayout(pixels->width, pixels->height, width, 1);
+      m_picture->setFrameSize(
+          image.width + (2 * kColumnImageInset), (image.height * std::min(1.0F, m_scale)) + (2 * kColumnImageInset)
+      );
+      m_picture->setPreviewScale(m_scale);
+      if (snapshot.image->pixels != m_shownPixels) {
+        m_shownPixels = snapshot.image->pixels;
+        m_picture->setStill(m_shownPixels);
+      }
+    } else if (m_shownPixels != nullptr) {
+      m_shownPixels.reset();
+      m_picture->setStill(nullptr);
     }
+    m_picture->setVisible(pixels != nullptr);
+    m_picture->setParticipatesInLayout(pixels != nullptr);
+    show(*m_image, pixels == nullptr);
+    m_image->setIconSize(kFallbackIconSize * m_scale);
     if (entry) {
       m_image->bind(iconSource(entry->icon), colorSpecFromRole(ColorRole::OnSurface));
     }
@@ -181,5 +205,11 @@ namespace luciole {
     show(*m_detailsCard, count > 0 || !snapshot.message.empty());
   }
 
-  void ColumnPreviewPage::clear(Renderer& renderer) { m_image->releaseFile(renderer); }
+  void ColumnPreviewPage::clear(Renderer& renderer) {
+    m_image->releaseFile(renderer);
+    if (m_shownPixels != nullptr) {
+      m_shownPixels.reset();
+      m_picture->setStill(nullptr);
+    }
+  }
 } // namespace luciole

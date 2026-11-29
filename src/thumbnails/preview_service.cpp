@@ -3,6 +3,7 @@
 #include "fs/entry_access.h"
 #include "fs/gio_interop.h"
 #include "model/private_key.h"
+#include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
 
 #include <algorithm>
@@ -290,11 +291,11 @@ void luciole::PreviewService::clear() {
 void luciole::PreviewService::show(
     std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared
 ) {
-  pixels = ThumbnailService::pixelSizeClass(
-      pixels,
-      entry && entry->contentType && entry->contentType->starts_with("image/") ? ThumbnailPurpose::Preview
-                                                                               : ThumbnailPurpose::Thumbnail
-  );
+  // Pictures and font sheets are made at the size asked, up to the preview limit.
+  const bool sized = entry
+      && entry->contentType
+      && (entry->contentType->starts_with("image/") || isFontContentType(*entry->contentType));
+  pixels = ThumbnailService::pixelSizeClass(pixels, sized ? ThumbnailPurpose::Preview : ThumbnailPurpose::Thumbnail);
   if (!entry) {
     if (m_state->view.entry) {
       clear();

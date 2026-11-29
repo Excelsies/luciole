@@ -17,8 +17,6 @@ namespace luciole {
   namespace {
     constexpr int kSmallestPoster = 64;
     constexpr int kLargestPoster = 4096;
-    constexpr auto kFitted = "Video and sound are always fitted to the pane.";
-    constexpr auto kOneSize = "This preview is shown at one size.";
 
     // The same file with the same facts; names are compared before the locations, which cost more.
     bool sameFile(const DirectoryEntry& a, const DirectoryEntry& b) {
@@ -111,17 +109,20 @@ namespace luciole {
     const bool overlay = placement && overlaid();
     const float top = overlay ? std::min(m_view.headerHeight(), placement->bounds.height) : 0;
     const float textSize = headerTextSize();
-    if (overlay != m_overlay || (overlay && (moved || top != m_overlayTop || textSize != m_overlayTextSize))) {
+    const float zoom = static_cast<float>(m_previewSize) / 100;
+    if (overlay != m_overlay
+        || (overlay && (moved || top != m_overlayTop || textSize != m_overlayTextSize || zoom != m_overlayScale))) {
       m_overlay = overlay;
       m_overlayTop = top;
       m_overlayTextSize = textSize;
+      m_overlayScale = zoom;
       if (m_hooks.overlay) {
         auto below = overlay ? placement : std::nullopt; // the slot's header with its size controls stays in sight
         if (below) {
           below->bounds.y += top;
           below->bounds.height -= top;
         }
-        m_hooks.overlay(below, textSize);
+        m_hooks.overlay(below, textSize, zoom);
       }
     }
   }
@@ -378,15 +379,7 @@ namespace luciole {
 
   void WorkbenchPreview::applySizeControls() {
     m_view.setPreviewSize(m_previewSize);
-    if (!m_target || !m_kind) {
-      m_view.setSizeAvailable(false);
-    } else if (*m_kind == ColumnPreviewKind::Media) {
-      m_view.setSizeAvailable(false, kFitted);
-    } else if (*m_kind == ColumnPreviewKind::Still || m_still) {
-      m_view.setSizeAvailable(false, kOneSize);
-    } else {
-      m_view.setSizeAvailable(true);
-    }
+    m_view.setSizeAvailable(m_target && m_kind);
   }
 
   ColumnPreviewFacts WorkbenchPreview::facts() const {

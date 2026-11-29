@@ -21,11 +21,12 @@ class PageContext;
 class RenderContext;
 
 // An entry previewed in a rectangle of the page instead of the selection, below a Workbench column slot's header,
-// with all its text at `textSize`, which the owner keeps below the list's.
+// with all its text at `textSize`, which the owner keeps below the list's, times `scale`.
 struct PreviewTarget {
   luciole::DirectoryEntry entry;
   LayoutRect bounds;
   float textSize = 0;
+  float scale = 1; // the preview size as a factor: the text, the picture and the icon are that many times as large
 };
 
 // File preview: the preview pane beside the file list, the quick preview dialog, and the slot's view of a target.

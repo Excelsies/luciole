@@ -56,12 +56,14 @@ AnimatedImageView::AnimatedImageView(
   });
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
     const float delta = pointer.scrollDelta(Style::scrollWheelStep);
+    const float x = m_scrollX;
+    const float y = m_scrollY;
     if (pointer.axis == WL_POINTER_AXIS_VERTICAL_SCROLL) {
       scrollTo(m_scrollX, m_scrollY + delta);
-      return maxScrollY() > 0;
+    } else {
+      scrollTo(m_scrollX + delta, m_scrollY);
     }
-    scrollTo(m_scrollX + delta, m_scrollY);
-    return maxScrollX() > 0;
+    return m_scrollX != x || m_scrollY != y;
   });
 }
 

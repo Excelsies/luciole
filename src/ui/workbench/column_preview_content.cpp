@@ -129,6 +129,9 @@ namespace luciole {
     if (media(contentType, named)) {
       return playback ? ColumnPreviewKind::Media : ColumnPreviewKind::Still;
     }
+    if (contentType == "application/pdf") {
+      return ColumnPreviewKind::Pdf;
+    }
     if (contentType.starts_with("image/")) {
       return ColumnPreviewKind::Picture;
     }
@@ -156,6 +159,9 @@ namespace luciole {
     }
     if (facts.entries) {
       parts.push_back(counted(*facts.entries, "entry", "entries"));
+    }
+    if (facts.pages) {
+      parts.push_back(counted(*facts.pages, "page", "pages"));
     }
     if (facts.pixels && facts.pixels->first > 0 && facts.pixels->second > 0) {
       parts.push_back(std::format("{} × {}", facts.pixels->first, facts.pixels->second));

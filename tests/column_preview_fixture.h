@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation_files.h"
+#include "pdf_fixture.h"
 #include "table_fixture.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -223,7 +224,8 @@ namespace luciole::test::preview {
           m_folder / "id_test",
           "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXktdjEAAAAABG5vbmU=\n-----END OPENSSH PRIVATE KEY-----\n"
       );
-      writeFile(m_folder / "paper.pdf", "%PDF-1.4\n%\xE2\xE3\xCF\xD3\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF\n");
+      writeFile(m_folder / "paper.pdf", pdf::plain(3));
+      writeFile(m_folder / "face.ttf", "not a font, only a name\n");
       writeFile(m_folder / "tone.wav", wavBytes(1600));
       table::writeZip(
           m_folder / "book.xlsx",

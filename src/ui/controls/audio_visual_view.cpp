@@ -155,6 +155,14 @@ void AudioVisualView::showGlyph(bool shown) {
   refreshGlyph();
 }
 
+void AudioVisualView::setGlyphScale(float scale) {
+  if (!std::isfinite(scale) || scale <= 0 || scale == m_glyphScale) {
+    return;
+  }
+  m_glyphScale = scale;
+  markLayoutDirty();
+}
+
 bool AudioVisualView::showsGlyph() const noexcept { return m_glyph->visible(); }
 
 void AudioVisualView::refreshGlyph() {
@@ -309,7 +317,9 @@ void AudioVisualView::draw(RenderBackend& backend, const CustomDrawContext& cont
 void AudioVisualView::doLayout(Renderer& renderer) {
   m_renderer = &renderer;
   if (m_glyph->visible()) {
-    m_glyph->setGlyphSize(std::clamp(std::min(width(), height()) * kGlyphShare, kGlyphMin, kGlyphMax));
+    const float side = std::min(width(), height());
+    const float size = std::clamp(side * kGlyphShare, kGlyphMin, kGlyphMax) * m_glyphScale;
+    m_glyph->setGlyphSize(std::clamp(size, 1.0F, std::max(1.0F, side)));
     m_glyph->measure(renderer);
     m_glyph->setPosition(std::round((width() - m_glyph->width()) / 2), std::round((height() - m_glyph->height()) / 2));
   }

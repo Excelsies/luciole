@@ -132,7 +132,8 @@ void WorkbenchController::mount() {
       luciole::WorkbenchPreview::Hooks{
           .frameNeeded = [this] { frameNeeded(); },
           .open = [this](const luciole::DirectoryEntry& entry) { openFile(entry.location()); },
-          .overlay = [this](const auto& placement, float textSize) { overlay(placement, textSize); },
+          .overlay =
+              [this](const auto& placement, float textSize, float scale) { overlay(placement, textSize, scale); },
           .previewSizeChosen =
               [this](int percent) {
                 m_settings.workbench.previewSize = percent;
@@ -432,13 +433,16 @@ void WorkbenchController::hide() {
   }
 }
 
-void WorkbenchController::overlay(const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize) {
+void WorkbenchController::overlay(
+    const std::optional<luciole::ColumnPreview::Placement>& placement, float textSize, float scale
+) {
   std::optional<PreviewTarget> target;
   if (placement) {
     target = PreviewTarget{
         .entry = placement->previewed.entry,
         .bounds = placement->bounds,
         .textSize = textSize,
+        .scale = scale,
     };
   }
   m_preview.setTarget(std::move(target));

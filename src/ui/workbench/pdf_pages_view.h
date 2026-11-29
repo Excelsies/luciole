@@ -1,0 +1,149 @@
+#pragma once
+
+#include "core/timer_manager.h"
+#include "render/core/texture_handle.h"
+#include "render/scene/node.h"
+#include "thumbnails/pdf_pages.h"
+#include "ui/controls/flex.h"
+#include "ui/workbench/pdf_details_card.h"
+#include "ui/workbench/pdf_page_feed.h"
+#include "ui/workbench/pdf_page_layout.h"
+
+#include <chrono>
+#include <cstddef>
+#include <functional>
+#include <map>
+#include <memory>
+#include <optional>
+#include <string>
+#include <utility>
+#include <vector>
+
+class InputArea;
+class Label;
+class Renderer;
+class Scrollbar;
+class RectNode;
+namespace luciole {
+  class PreviewFrame;
+}
+
+namespace luciole {
+  // The pages of a PDF stacked one under another at the pane's width times a zoom, scrolled like the text preview:
+  // the wheel and two bars, a page drawn when it comes into view. Only the pages in or near the viewport hold
+  // pictures, a page not drawn yet shows its box, and the document's Details card follows the last page. Pages are
+  // rendered one at a time by `source`'s provider process at the pixels they occupy (see PdfPageFeed), the
+  // pictures of at most kMostTextures pages are kept, and the rest are released, the farthest from the viewport
+  // first. A zoom, a new width or a corrected page keeps the page at the top of the viewport and the same fraction
+  // of it; a zoom above 100% scrolls sideways, below it centers the pages. Requests wait kSettle after any change of
+  // layout, so a resize or a run of zoom steps asks once. The owner calls update() once per frame before layout;
+  // onFrameNeeded asks for that frame. Main context only.
+  class PdfPagesView final : public Node {
+  public:
+    // Pictures kept at once. At the largest page, 2048 pixels on its longer side, a picture holds at most
+    // 2048 * 2048 * 4 bytes, 16 MiB, and an A4 page 1448 * 2048 * 4, 11.3 MiB; so at most 96 MiB, about 68 MiB of A4.
+    static constexpr std::size_t kMostTextures = 6;
+    static constexpr std::chrono::milliseconds kSettle{150};
+
+    explicit PdfPagesView(PdfSource source);
+    ~PdfPagesView() override;
+    PdfPagesView(const PdfPagesView&) = delete;
+    PdfPagesView& operator=(const PdfPagesView&) = delete;
+    PdfPagesView(PdfPagesView&&) = delete;
+    PdfPagesView& operator=(PdfPagesView&&) = delete;
+
+    // The pages and the Details card's rows, name and value; rows past PdfDetailsCard::kMostFacts are left out.
+    void setDocument(const PdfInfo& info, const std::vector<std::pair<std::string, std::string>>& facts);
+    // The Details card's text, in logical pixels.
+    void setTextSize(float size);
+    // 1 is a page as wide as the pane less its margins; clamped to [kMinZoom, kMaxZoom].
+    void setZoom(float zoom);
+    // Hiding cancels the renders and releases every picture; showing asks for the pages again.
+    void setShown(bool shown);
+    void update();
+    // Logical pixels, clamped to the content.
+    void scrollTo(float x, float y);
+
+    static constexpr float kMinZoom = 0.5F;
+    static constexpr float kMaxZoom = 4.0F;
+
+    float zoom() const noexcept { return m_zoom; }
+    float scrollX() const noexcept { return m_scrollX; }
+    float scrollY() const noexcept { return m_scrollY; }
+    float maxScrollX() const noexcept;
+    float maxScrollY() const noexcept;
+    const PdfPageLayout& layout() const noexcept { return m_layout; }
+    // Pages that hold a picture, in order, and the bytes of those pictures.
+    std::vector<std::size_t> residentPages() const;
+    std::size_t textureBytes() const noexcept;
+    std::size_t rendering() const noexcept { return m_feed.rendering(); }
+    // The reason a page shows a sentence in its box in place of its picture.
+    std::optional<PdfFailure> failure(std::size_t page) const;
+    // The page's frame while it is in the viewport's reach, else none.
+    const PreviewFrame* frameOf(std::size_t page) const;
+    // Requests wait for the layout to settle.
+    bool holding() const noexcept { return m_hold; }
+    const Flex& details() const noexcept { return m_card.node(); }
+    const Scrollbar& verticalBar() const noexcept { return *m_verticalBar; }
+    const Scrollbar& horizontalBar() const noexcept { return *m_horizontalBar; }
+    InputArea& inputArea() const noexcept { return *m_area; }
+
+    std::function<void()> onFrameNeeded;
+
+  protected:
+    // Fills a bounded space; with a side unbounded, it keeps the size it has. Measuring lays nothing out.
+    LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override;
+    void doLayout(Renderer& renderer) override;
+    void doInvalidateGpuResources(Renderer& renderer) override;
+    void doRebindRenderer(Renderer& renderer) override { m_renderer = &renderer; }
+
+  private:
+    struct Resident {
+      TextureHandle texture;
+      int side = 0; // the longer side asked for
+    };
+    struct Slot {
+      RectNode* box = nullptr;
+      PreviewFrame* frame = nullptr;
+      Label* note = nullptr;
+      std::size_t page = 0;
+    };
+    template <typename Change> void reflow(Change&& change);
+    void hold();
+    void needFrame();
+    void clampScroll();
+    int sideFor(std::size_t page) const;
+    std::vector<PdfPageFeed::Wish> wishes();
+    bool takeArrivals();
+    bool evict();
+    void release(std::size_t page);
+    void releaseAll();
+    Slot& slot(std::size_t index);
+    void placeSlots(Renderer& renderer);
+    void layoutBars(Renderer& renderer);
+
+    PdfPageLayout m_layout;
+    PdfPageFeed m_feed;
+    std::map<std::size_t, Resident> m_resident;
+    std::map<std::size_t, PdfFailure> m_failed;
+    std::vector<std::size_t> m_wanted;
+    std::vector<Slot> m_slots;
+    std::size_t m_slotsShown = 0;
+    Node* m_layer = nullptr;
+    InputArea* m_area = nullptr;
+    Scrollbar* m_verticalBar = nullptr;
+    Scrollbar* m_horizontalBar = nullptr;
+    PdfDetailsCard m_card;
+    Renderer* m_renderer = nullptr;
+    Timer m_settle;
+    float m_zoom = 1;
+    float m_scrollX = 0;
+    float m_scrollY = 0;
+    float m_viewWidth = 0;
+    float m_viewHeight = 0;
+    float m_detailsHeight = 0;
+    float m_textSize = 12;
+    bool m_hold = false;
+    bool m_shown = true;
+  };
+} // namespace luciole

@@ -36,7 +36,8 @@ namespace luciole {
   // The preview of a page's column slot. It picks the view for the file's kind (columnPreviewKind) and shows it in
   // the slot's ColumnPreviewView, with the file's name, kind, facts and size controls above it. Kinds the page's own
   // preview shows (Still), and a picture no decoder reads, are left to that preview, laid over the slot below its
-  // header through the overlay hook. The preview size applies to every kind the slot draws but video and sound. A file
+  // header through the overlay hook. The preview size applies to every kind: it sets the size of the text, scales
+  // pictures, pages, models and the sound glyph, and zooms the page's own preview. A file
   // the cursor moves to loads once it has stayed the target for kDwell, so moving across files loads none of them; a
   // target the pointer rested on, or a pin, loads at once. A newer target cancels the load in flight, and a load shows
   // its loading state while it runs. One preview is held at a time: a new file, no file, a hidden slot and a hidden
@@ -50,8 +51,9 @@ namespace luciole {
       std::function<void()> frameNeeded;
       // The Open button: opens the file the way the page's launcher does.
       std::function<void(const DirectoryEntry&)> open;
-      // The page's own preview over the slot's rectangle with all its text at `textSize`, the header's, or none.
-      std::function<void(const std::optional<ColumnPreview::Placement>&, float textSize)> overlay;
+      // The page's own preview over the slot's rectangle with all its text at `textSize`, the header's, and its
+      // picture and icon at the preview size as a factor `scale`, or none.
+      std::function<void(const std::optional<ColumnPreview::Placement>&, float textSize, float scale)> overlay;
       // The user chose a preview size in percent, already applied here; the owner saves it.
       std::function<void(int percent)> previewSizeChosen;
       // The user changed a sound file's visualizer with its buttons, already applied here; the owner saves it.
@@ -154,6 +156,7 @@ namespace luciole {
     ArchiveContainerSet m_openAsArchive;
     float m_overlayTop = 0;      // the header's height the overlay was last placed below
     float m_overlayTextSize = 0; // the text size the overlay was last given
+    float m_overlayScale = 0;    // and the scale
     bool m_shown = false;
     bool m_still = false;   // the content check sent the file back to the page's own preview
     bool m_overlay = false; // the overlay hook last showed the page's preview
