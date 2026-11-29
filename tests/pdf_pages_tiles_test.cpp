@@ -389,8 +389,8 @@ namespace {
     TEST_CHECK(rig.view->residentTiles() == 0 && rig.view->tileSide(0) == 0);
   }
 
-  // A tile that cannot be rendered leaves the page picture that is there, blurry as it is, with no message; it is asked
-  // again only when the layout changes.
+  // A tile that cannot be rendered leaves the page picture that is there, blurry as it is, with no message; the failure
+  // is logged once, and the tile is asked for again only after it has left the wanted tiles and come back.
   void aFailedTileLeavesThePlaceholder(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "fail.pdf", luciole::test::pdf::ruled(), 760, 1.0F);
     rig.settle(0, false);

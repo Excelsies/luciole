@@ -41,9 +41,9 @@ namespace luciole {
   // kMaxPdfPageSide pixels is drawn sharp from tiles of kPdfTileSide pixels rendered at the pixels it occupies, only
   // for the part in view and a tile's width around it, over the whole page picture, which stays under them as the
   // placeholder; at most kMostPdfTiles tiles of at most kMostPdfTileBytes are kept, the rest are released, and a tile
-  // that fails to render leaves the placeholder until the layout changes. Renders, of pages and of tiles, run two at a
-  // time. The owner calls update() once per frame before layout;
-  // onFrameNeeded asks for that frame. Main context only.
+  // that fails to render is written to the log once and leaves the placeholder, until the tile has left the wanted
+  // tiles and come back, when it is asked for once more. Renders, of pages and of tiles, run two at a time. The owner
+  // calls update() once per frame before layout; onFrameNeeded asks for that frame. Main context only.
   class PdfPagesView final : public Node {
   public:
     // Pictures kept at once. At the largest page, 2048 pixels on its longer side, a picture holds at most
