@@ -2,6 +2,7 @@
 
 #include "app/drive_removal.h"
 #include "app/operation_hub.h"
+#include "app/page/active_popup.h"
 #include "app/page/drag_drop_controller.h"
 #include "app/page/menu_controller.h"
 #include "app/page/page_context.h"
@@ -22,7 +23,9 @@
 #include "ui/browser/action_shortcuts.h"
 #include "ui/browser/places_sidebar.h"
 #include "ui/builders.h"
+#include "ui/dialogs/dialog_chrome.h"
 #include "ui/palette.h"
+#include "wayland/popup_surface.h"
 #include "wayland/toplevel_surface.h"
 
 #include <algorithm>
@@ -47,6 +50,7 @@ void SidebarController::load(const luciole::BrowserSettings& settings) {
   m_sidebarTree = settings.sidebarTree;
   m_showDrives = settings.showDrives;
   m_showNetwork = settings.showNetwork;
+  m_showToggle = settings.showSidebarButton;
 }
 
 void SidebarController::applySettings(
@@ -75,6 +79,11 @@ void SidebarController::applySettings(
   }
   if (force || before.sidebarWidth != settings.sidebarWidth) {
     m_sidebarWidth = settings.sidebarWidth;
+  }
+  m_showToggle = settings.showSidebarButton;
+  if (m_toggle) {
+    m_toggle->setVisible(m_showToggle);
+    m_toggle->setParticipatesInLayout(m_showToggle);
   }
 }
 

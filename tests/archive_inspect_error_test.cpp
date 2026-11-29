@@ -56,9 +56,9 @@ namespace {
     luciole::FileIconCache icons;
     ArchiveView view(
         icons, [] { return 0U; }, [] {}, [](std::vector<std::string>) {}, [](std::vector<std::string>) {},
-        [](const std::string&) {}, [] {}, [] {}
+        [](const std::string&) {}, [] {}, [] {}, [](std::size_t) {}
     );
-    view.sync(nullptr, service.phase(), service.items(), service.bytes(), service.error());
+    view.sync(nullptr, service.phase(), service.items(), service.bytes(), service.error(), {});
     TEST_CHECK(shows(view, text));
     TEST_CHECK(!shows(view, "0 items"));
   }

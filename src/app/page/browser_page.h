@@ -159,6 +159,8 @@ public:
   void focusChanged(InputArea* focused);
   void windowFocusChanged(bool entered);
   bool completeLocationOnTab(std::uint32_t modifiers);
+  bool inlineRenameTab(bool reverse);
+  void commitInlineRename();
   bool sidebarKey(const KeyboardEvent& event);
   bool sidebarOverlays(float x, float y) const;
   void prepareSidebar(float width);
@@ -233,6 +235,7 @@ private:
   // Resizes, positions and arranges the dialog frame on its surface for the current window.
   void layoutDialogFrame();
   luciole::ActionContext actionContext() const;
+  luciole::ActionContext actionContextExcluding(const OperationJob* ignoreJob) const;
   luciole::ActionRequest actionRequest(bool withTargets) const override;
   luciole::ActionRequest requestFor(const std::vector<luciole::DirectoryEntry>& entries) const override;
   luciole::ActionState actionState(Action action, const luciole::ActionRequest& request) const override;
@@ -273,6 +276,7 @@ private:
   ) override;
   LayoutRect menuAnchor() const override;
   Node& upButton() override;
+  bool toolbarItemShown(luciole::ToolbarItem item) const override;
   void requestSync() override;
   float pointerX() const override;
   float pointerY() const override;
@@ -285,6 +289,15 @@ private:
   float rowIconSize() const override;
   void captureViewAnchor() override;
   void resetFileView() override;
+  void setRenamingEntry(std::optional<luciole::EntryId> entry, bool cancelGesture = false) override;
+  std::optional<LayoutRect> entryNameRect(luciole::EntryId id, float singleLineHeight) const override;
+  void ensureNameColumnVisible() override;
+  bool canInlineRenameInCurrentFolder(const OperationJob* ignoreJob) const override;
+  bool canInlineRename(const luciole::DirectoryEntry& entry, const OperationJob* ignoreJob) const override;
+  void refreshAfterRename(
+      const luciole::Location& source, std::optional<luciole::Location> revealDestination = std::nullopt
+  ) override;
+  void notifyTextInputChanged(TextInputClient& client) override;
 
   void operationProgressTick();
   void showContaining(const luciole::Location& location);
@@ -347,6 +360,12 @@ private:
   void buildScene();
   std::unique_ptr<Flex> buildTitlebar();
   std::unique_ptr<Flex> buildToolbar();
+  // Hides the toolbar buttons that Settings turns off.
+  void showToolbarButtons();
+  // Places the toolbar items in the saved order.
+  void arrangeToolbar();
+  // Opens the toolbar menu for the item under a right-click that the item itself left unhandled.
+  void openToolbarMenuAt(float sceneX, float sceneY);
   std::unique_ptr<Flex> buildFilePane();
 
   void dismissPopup() override;
@@ -411,6 +430,8 @@ private:
   luciole::DriveMonitor& m_drives;
   luciole::FileLauncher m_launcher;
   std::vector<luciole::Location> m_revealTargets;
+  std::optional<std::uint64_t> m_revealScannedGeneration;
+  std::vector<std::uint32_t> m_swallowedInlineButtons;
   bool m_revealProperties = false;
   float m_pointerX = 0;
   float m_pointerY = 0;
@@ -491,6 +512,8 @@ private:
   Flex* m_paneHeader = nullptr;
   Label* m_paneTitle = nullptr;
   Flex* m_toolbar = nullptr;
+  Flex* m_toolbarContent = nullptr;
+  std::array<Node*, luciole::kToolbarItemCount> m_toolbarItems{};
   LayoutRect m_pageBounds{};
   std::optional<InputDispatcher::TabFocusSnapshot> m_stashedFocus;
   std::optional<luciole::BrowseViewport> m_inactiveViewport;

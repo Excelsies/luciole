@@ -58,6 +58,8 @@ Workbench measures a folder when it opens it and again when its own entries chan
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
 
+Files show icons based on their names while details and thumbnails load, including video icons for recognized video filenames. Files without a recognized type show a generic file icon. The icon can change when Luciole reads the actual file type; theme artwork also loads asynchronously.
+
 ## Select items
 
 Click an entry to select it, `Ctrl`+click to toggle it and `Shift`+click to select a range. Drag an area to select several.
@@ -69,7 +71,7 @@ Click an entry to select it, `Ctrl`+click to toggle it and `Shift`+click to sele
 | Select by pattern | `Ctrl+S` |
 | Clear selection | `Escape` |
 
-Only an unselected entry's icon and name count as the entry; a drag can start from the rest of its row or tile. A selected entry can be dragged from anywhere in its highlight.
+In lists, an unselected entry is its icon and the whole Name column; in grids, it is its icon and name. A drag can start from the rest of its row or tile, such as the detail columns or tile padding. A selected entry can be dragged from anywhere in its highlight.
 
 Opening uses double-click by default. **Settings → General** offers single-click opening. Supported local archives, and the archive-like files switched on in Settings, open in the archive browser; see [archives](archives.md). **Open With** and default applications are in [opening files](opening-files.md).
 

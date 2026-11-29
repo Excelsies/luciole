@@ -72,7 +72,7 @@ namespace {
     }
     if (!all(c, r, [&](const DirectoryEntry& entry) {
           const auto location = entry.location();
-          return transferLocationSupported(location)
+          return (transferLocationSupported(location) || transferDeviceSource(location))
               && ((entry.symlink && location.isNative()) || entry.access.read.value_or(true))
               && (entry.type == FileType::Directory || entry.type == FileType::Regular || entry.symlink)
               && (!cut || (entry.access.rename != false && entry.access.remove != false));
@@ -82,7 +82,7 @@ namespace {
     return {};
   }
   State createItem(const C& c, const R& r) {
-    if (!native(r) || !c.query.empty() || !ready(c)) {
+    if ((!native(r) && !(r.folder && r.folder->isAdmin())) || !c.query.empty() || !ready(c)) {
       return unavailable("Open an available native folder first.");
     }
     if (c.model.snapshot().metadata.access.write == false) {
@@ -94,8 +94,15 @@ namespace {
     if (!c.clipboardAvailable || (!c.clipboardHasFiles && !c.clipboardHasImage)) {
       return unavailable("The clipboard has no files or image to paste.");
     }
-    if (!r.folder || !transferLocationSupported(*r.folder) || !c.query.empty() || !ready(c)) {
+    if (r.folder && r.folder->isDeviceRoot() && r.folder->uri().starts_with("mtp:")) {
+      return unavailable("Open a storage on the phone first.");
+    }
+    if (!r.folder || !transferDestinationSupported(*r.folder) || !c.query.empty() || !ready(c)) {
       return unavailable("Open an available local or supported remote folder first.");
+    }
+    // A pasted image is saved through local files only.
+    if (transferDeviceDestination(*r.folder) && !c.clipboardHasFiles) {
+      return unavailable("Images can only be pasted into folders on this computer.");
     }
     if (c.model.snapshot().metadata.access.write == false || c.model.snapshot().metadata.filesystem.readOnly == true) {
       return unavailable("Writing to this folder is not permitted.");
@@ -118,7 +125,9 @@ namespace {
         return unavailable("Batch rename requires identified items from one native folder.");
       }
     }
-    if (!all(c, r, [](const DirectoryEntry& entry) { return entry.location().nativePath().has_value(); })) {
+    if (!all(c, r, [&](const DirectoryEntry& entry) {
+          return entry.location().nativePath().has_value() || (rename && single(r) && entry.location().isAdmin());
+        })) {
       return unavailable("This operation currently supports native files only.");
     }
     if (!rename && (!ready(c) || r.targets.size() > 4096)) {
@@ -173,11 +182,11 @@ namespace {
     }
     return {};
   }
-  // One readable native regular archive: what Browse Archive and Extract accept, regardless of running jobs.
-  bool browsableArchive(const C& c, const R& r) {
-    return single(r) && all(c, r, [](const DirectoryEntry& entry) {
-             return luciole::ActionRegistry::browsableFile(luciole::ActionRegistry::archiveFacts(entry));
-           });
+  // Readable native regular archives, one or several: what Extract accepts, regardless of running jobs.
+  bool extractableArchives(const C& c, const R& r) {
+    return !r.targets.empty() && all(c, r, [](const DirectoryEntry& entry) {
+      return luciole::ActionRegistry::browsableFile(luciole::ActionRegistry::archiveFacts(entry));
+    });
   }
   State archive(const C& c, const R& r, bool compress) {
     if (!compress && single(r)) {
@@ -199,8 +208,8 @@ namespace {
           })) {
         return unavailable("Special files cannot be compressed.");
       }
-    } else if (!browsableArchive(c, r)) {
-      return unavailable("Select one archive.");
+    } else if (!extractableArchives(c, r)) {
+      return unavailable("Select readable native archives.");
     }
     return {};
   }
@@ -261,7 +270,9 @@ namespace {
   }
   State pin(const C& c, const R& r, bool unpin) {
     if (!all(c, r, [](const DirectoryEntry& entry) {
-          return entry.type == FileType::Directory && !entry.location().isTrash();
+          return entry.type == FileType::Directory
+              && !entry.location().isTrash()
+              && entry.location() != luciole::Location::network();
         })) {
       return unavailable("Only folders outside Trash can be pinned.");
     }
@@ -273,7 +284,7 @@ namespace {
     return require(any, unpin ? "These folders are not pinned." : "These folders are already pinned.");
   }
   State pinCurrent(const C& c, const R& r, bool unpin) {
-    if (!r.folder || r.folder->isTrash()) {
+    if (!r.folder || r.folder->isTrash() || *r.folder == luciole::Location::network()) {
       return unavailable("This location cannot be pinned.");
     }
     if (!c.pinsEditable) {
@@ -334,10 +345,12 @@ namespace {
             && all(
                 c, r,
                 [](const DirectoryEntry& entry) {
-                  return entry.type == FileType::Regular && !entry.symlink && entry.access.read != false;
+                  return (entry.type == FileType::Regular || entry.type == FileType::Directory)
+                      && !entry.symlink
+                      && entry.access.read != false;
                 }
             ),
-        "Select readable files."
+        "Select readable files or folders."
     );
   }
   bool sortField(const C& c, luciole::SortField field) { return c.model.sort().field == field; }
@@ -567,7 +580,9 @@ namespace {
                          c, r,
                          [](const DirectoryEntry& entry) {
                            const auto location = entry.location();
-                           return location.isNative() && location.parent().has_value() && entry.access.remove != false;
+                           return (location.isNative() || location.isAdmin())
+                               && location.parent().has_value()
+                               && entry.access.remove != false;
                          }
                      ),
                  "Select deletable native items outside Trash."
@@ -589,7 +604,8 @@ namespace {
        .label = "Browse Archive",
        .glyph = "folder-open",
        .scope = S::Targets,
-       .rule = extract},
+       .rule = [](const C& c,
+                  const R& r) { return single(r) ? extract(c, r) : unavailable("Select one archive to browse."); }},
       {.action = A::CreateFolder,
        .label = "New Folder…",
        .glyph = "folder-plus",
@@ -719,6 +735,48 @@ namespace {
        .glyph = "terminal-2",
        .scope = S::Targets,
        .rule = targetTerminal},
+      {.action = A::OpenAdmin,
+       .label = "Open as Administrator",
+       .glyph = "shield-lock",
+       .keybind = K::AdministratorAccess,
+       .scope = S::Targets,
+       .rule =
+           [](const C& c, const R& r) {
+             return require(
+                 single(r)
+                     && !c.operationsBusy
+                     && all(
+                         c, r,
+                         [](const DirectoryEntry& entry) {
+                           return entry.type == FileType::Directory
+                               && !entry.symlink
+                               && entry.location().administratorLocation().has_value();
+                         }
+                     ),
+                 "Select one local folder and wait for file operations to finish."
+             );
+           }},
+      {.action = A::OpenCurrentAdmin,
+       .label = "Open as Administrator",
+       .glyph = "shield-lock",
+       .keybind = K::AdministratorAccess,
+       .scope = S::Location,
+       .rule =
+           [](const C& c, const R& r) {
+             return require(
+                 r.folder && r.folder->administratorLocation() && !c.operationsBusy,
+                 "Open a local folder and wait for file operations to finish."
+             );
+           }},
+      {.action = A::LeaveAdmin,
+       .label = "Return to Normal Access",
+       .glyph = "shield-off",
+       .keybind = K::AdministratorAccess,
+       .scope = S::Location,
+       .rule =
+           [](const C&, const R& r) {
+             return require(r.folder && r.folder->isAdmin(), "This folder is already open with normal access.");
+           }},
       {.action = A::KeyboardShortcuts,
        .label = "Keyboard Shortcuts",
        .glyph = "keyboard",
@@ -891,6 +949,9 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::Redo:
   case A::Operations:
   case A::TargetTerminal:
+  case A::OpenAdmin:
+  case A::OpenCurrentAdmin:
+  case A::LeaveAdmin:
     return false;
   }
   return false;

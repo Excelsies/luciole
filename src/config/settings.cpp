@@ -253,6 +253,7 @@ template luciole::ViewMode& luciole::preferenceValue(BrowserSettings&, Preferenc
 template luciole::ViewDensity& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewDensity>);
 template luciole::FilenameTruncation& luciole::preferenceValue(BrowserSettings&, PreferenceKey<FilenameTruncation>);
 template luciole::DetailsColumnOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
+template luciole::ToolbarOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ToolbarOrder>);
 template luciole::ThumbnailPolicy& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ThumbnailPolicy>);
 template luciole::ChooserStartFolder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ChooserStartFolder>);
 template luciole::WorkbenchInstrument& luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchInstrument>);
@@ -264,6 +265,7 @@ template luciole::WorkbenchPreviewPlace&
 luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchPreviewPlace>);
 template luciole::ColorScheme& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ColorScheme>);
 template luciole::ArchiveContainerSet& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ArchiveContainerSet>);
+template luciole::OperationsButton& luciole::preferenceValue(BrowserSettings&, PreferenceKey<OperationsButton>);
 template const bool& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<bool>);
 template const int& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<int>);
 template const double& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<double>);
@@ -279,6 +281,7 @@ template const luciole::FilenameTruncation&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<FilenameTruncation>);
 template const luciole::DetailsColumnOrder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
+template const luciole::ToolbarOrder& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ToolbarOrder>);
 template const luciole::ThumbnailPolicy&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ThumbnailPolicy>);
 template const luciole::WorkbenchInstrument&
@@ -295,6 +298,8 @@ luciole::preferenceValue(const BrowserSettings&, PreferenceKey<WorkbenchPreviewP
 template const luciole::ColorScheme& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ColorScheme>);
 template const luciole::ArchiveContainerSet&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ArchiveContainerSet>);
+template const luciole::OperationsButton&
+luciole::preferenceValue(const BrowserSettings&, PreferenceKey<OperationsButton>);
 
 std::string_view luciole::sortFieldName(SortField field) {
   const auto* found = std::ranges::find(kSortFields, field, &Named<SortField>::value);

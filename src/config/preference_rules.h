@@ -36,6 +36,7 @@ namespace luciole::preference_schema {
     std::string_view expected;
   };
   template <> struct Rule<luciole::DetailsColumnOrder> {};
+  template <> struct Rule<luciole::ToolbarOrder> {};
 
   inline bool accepts(const Rule<std::string>& /*rule*/, const std::string& value) {
     return value.size() <= 4096 && !value.contains('\0') && value.find_first_of("\r\n") == std::string::npos;
@@ -45,6 +46,9 @@ namespace luciole::preference_schema {
   inline bool accepts(const Rule<double>& rule, double value) { return value >= rule.minimum && value <= rule.maximum; }
   inline bool accepts(const Rule<luciole::DetailsColumnOrder>& /*rule*/, const luciole::DetailsColumnOrder& order) {
     return luciole::validDetailsColumnOrder(order);
+  }
+  inline bool accepts(const Rule<luciole::ToolbarOrder>& /*rule*/, const luciole::ToolbarOrder& order) {
+    return luciole::validToolbarOrder(order);
   }
   template <class T>
     requires std::is_enum_v<T>
@@ -103,6 +107,32 @@ namespace luciole::preference_schema {
     }
     return order;
   }
+  // Items the list leaves out follow it in their default order.
+  inline std::optional<luciole::ToolbarOrder>
+  decode(const Rule<luciole::ToolbarOrder>& /*rule*/, const toml::node& node) {
+    const auto* items = node.as_array();
+    luciole::ToolbarOrder order{};
+    if (items == nullptr || items->empty() || items->size() > order.size()) {
+      return std::nullopt;
+    }
+    std::array<bool, luciole::kToolbarItemCount> seen{};
+    std::size_t index = 0;
+    for (const auto& entry : *items) {
+      const auto* name = entry.as_string();
+      const auto item = name ? luciole::toolbarItemFromName(name->get()) : std::nullopt;
+      if (!item || seen[static_cast<std::size_t>(*item)]) {
+        return std::nullopt;
+      }
+      seen[static_cast<std::size_t>(*item)] = true;
+      order[index++] = *item;
+    }
+    for (const auto item : luciole::kDefaultToolbarOrder) {
+      if (!seen[static_cast<std::size_t>(item)]) {
+        order[index++] = item;
+      }
+    }
+    return order;
+  }
   template <class T>
     requires std::is_enum_v<T>
   std::optional<T> decode(const Rule<T>& rule, const toml::node& node) {
@@ -119,6 +149,9 @@ namespace luciole::preference_schema {
   inline std::string expected(const Rule<double>& rule) { return std::string(rule.expected); }
   inline std::string expected(const Rule<luciole::DetailsColumnOrder>& /*rule*/) {
     return "expected unique column names including 'type', 'size', and 'modified'; optional columns may be omitted";
+  }
+  inline std::string expected(const Rule<luciole::ToolbarOrder>& /*rule*/) {
+    return "expected unique toolbar item names; items left out follow in their default order";
   }
   template <class T>
     requires std::is_enum_v<T>
@@ -151,6 +184,16 @@ namespace luciole::preference_schema {
       columns.push_back(luciole::detailsColumnName(column));
     }
     table.insert(key, std::move(columns));
+  }
+  inline void encode(
+      toml::table& table, std::string_view key, const Rule<luciole::ToolbarOrder>& /*rule*/,
+      const luciole::ToolbarOrder& order
+  ) {
+    toml::array items;
+    for (const auto item : order) {
+      items.push_back(luciole::toolbarItemName(item));
+    }
+    table.insert(key, std::move(items));
   }
   template <class T>
     requires std::is_enum_v<T>

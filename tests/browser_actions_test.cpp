@@ -190,6 +190,32 @@ namespace {
     TEST_CHECK(!R::current(context, request, luciole::ActionScope::Targets));
   }
 
+  // Files paste into a phone storage and its folders, but not at the top level that only lists the storages, and a
+  // clipboard image is saved only into local folders.
+  void testPhonePaste() {
+    luciole::DirectoryModel model;
+    auto data = snapshot();
+    data.location = luciole::Location::fromUri("mtp://Pixel_10/Internal%20shared%20storage/Download");
+    model.applySnapshot(data);
+    luciole::ActionContext c{
+        .model = model, .context = 13, .query = {}, .pinned = {}, .clipboardAvailable = true, .clipboardHasFiles = true
+    };
+    TEST_CHECK(R::state(A::PasteFiles, c, R::capture(c)).enabled);
+    c.clipboardHasFiles = false;
+    c.clipboardHasImage = true;
+    const auto image = R::state(A::PasteFiles, c, R::capture(c));
+    TEST_CHECK(!image.enabled && image.reason.contains("Images"));
+    c.clipboardHasFiles = true;
+    data.location = luciole::Location::fromUri("mtp://Pixel_10/");
+    ++data.generation;
+    model.applySnapshot(data);
+    const auto top = R::state(A::PasteFiles, c, R::capture(c));
+    TEST_CHECK(!top.enabled && top.reason.contains("storage"));
+    data.location = luciole::Location::fromUri("gphoto2://Canon_EOS/store_00010001/DCIM");
+    ++data.generation;
+    model.applySnapshot(data);
+    TEST_CHECK(!R::state(A::PasteFiles, c, R::capture(c)).enabled);
+  }
   void testFileClipboardActions() {
     luciole::DirectoryModel model;
     auto data = snapshot();
@@ -237,6 +263,42 @@ namespace {
     ++data.generation;
     model.applySnapshot(data);
     TEST_CHECK(R::state(A::CopyFiles, c, R::capture(c)).enabled);
+    test::editEntries(data, [&](auto& entries) {
+      entries[0].place = luciole::Location::fromUri("mtp://Pixel_8/Internal%20shared%20storage/DCIM/photo.jpg");
+      entries[0].access.rename = true;
+    });
+    ++data.generation;
+    model.applySnapshot(data);
+    // Phone files copy and cut like other files, and files paste into the phone.
+    TEST_CHECK(R::state(A::CopyFiles, c, R::capture(c)).enabled && R::state(A::CutFiles, c, R::capture(c)).enabled);
+    {
+      luciole::DirectoryModel phone;
+      auto folder = snapshot();
+      folder.location = luciole::Location::fromUri("mtp://Pixel_8/Internal%20shared%20storage/DCIM");
+      phone.applySnapshot(folder);
+      luciole::ActionContext p{
+          .model = phone,
+          .context = 14,
+          .query = {},
+          .pinned = {},
+          .clipboardAvailable = true,
+          .clipboardHasFiles = true
+      };
+      TEST_CHECK(R::state(A::PasteFiles, p, R::capture(p)).enabled);
+      test::editEntries(folder, [&](auto& entries) {
+        for (auto& item : entries) {
+          item.place = folder.location->child(item.name);
+        }
+      });
+      ++folder.generation;
+      phone.applySnapshot(folder);
+      phone.selectAll();
+      const auto all = R::capture(p);
+      // A whole phone folder selection copies and cuts like a single item.
+      TEST_CHECK(
+          all.targets.size() == 6 && R::state(A::CopyFiles, p, all).enabled && R::state(A::CutFiles, p, all).enabled
+      );
+    }
     test::editEntries(data, [&](auto& entries) {
       entries[0].place = luciole::Location::fromUri("https://example.invalid/file");
     });
@@ -549,14 +611,100 @@ namespace {
     TEST_CHECK(!R::state(A::OpenWith, context, R::capture(context)).enabled);
     model.select(6);
     TEST_CHECK(
-        !R::state(A::OpenWith, context, R::capture(context)).enabled
+        R::state(A::OpenWith, context, R::capture(context)).enabled
         && R::state(A::QuickPreview, context, R::capture(context)).enabled
     );
+    model.select(1, luciole::SelectionMode::Toggle);
+    TEST_CHECK(R::state(A::OpenWith, context, R::capture(context)).enabled);
     model.selectAll();
     TEST_CHECK(!R::state(A::QuickPreview, context, R::capture(context)).enabled);
+    test::editEntries(changed, [&](auto& entries) {
+      entries[2].access.read = true;
+      entries[5].access.read = false;
+    });
+    ++changed.generation;
+    model.applySnapshot(changed);
+    model.select(6);
+    TEST_CHECK(!R::state(A::OpenWith, context, R::capture(context)).enabled);
     ++context.context;
     TEST_CHECK(!R::state(A::OpenWith, context, request).enabled);
   }
+  void testAdministratorShortcut() {
+    using K = luciole::KeybindCommand;
+    for (const auto action : {A::OpenAdmin, A::OpenCurrentAdmin, A::LeaveAdmin}) {
+      TEST_CHECK(luciole::shortcutMatches(action, XKB_KEY_Return, KeyMod::Alt | KeyMod::Shift));
+      TEST_CHECK(!luciole::shortcutMatches(action, XKB_KEY_Return, 0));
+      TEST_CHECK(luciole::actionShortcutLabel(action) == "Alt+Shift+Enter");
+    }
+    auto rebound = luciole::KeybindConfig{};
+    luciole::setKeybindChord(rebound, K::AdministratorAccess, 0, luciole::parseKeybindChord("F6"));
+    luciole::setActiveKeybinds(rebound);
+    for (const auto action : {A::OpenAdmin, A::OpenCurrentAdmin, A::LeaveAdmin}) {
+      TEST_CHECK(luciole::shortcutMatches(action, XKB_KEY_F6, 0));
+      TEST_CHECK(!luciole::shortcutMatches(action, XKB_KEY_Return, KeyMod::Alt | KeyMod::Shift));
+      TEST_CHECK(luciole::actionShortcutLabel(action) == "F6");
+    }
+    luciole::setKeybindChord(rebound, K::AdministratorAccess, 0, std::nullopt);
+    luciole::setActiveKeybinds(rebound);
+    TEST_CHECK(luciole::actionShortcutLabel(A::OpenAdmin).empty());
+    luciole::setActiveKeybinds(luciole::KeybindConfig{});
+  }
+
+  void testAdministratorActions() {
+    luciole::DirectoryModel model;
+    auto data = snapshot();
+    model.applySnapshot(data);
+    model.select(6);
+    luciole::ActionContext c{
+        .model = model, .context = 19, .query = {}, .pinned = {}, .clipboardAvailable = true, .clipboardHasFiles = true
+    };
+    auto request = R::capture(c);
+    TEST_CHECK(R::state(A::OpenAdmin, c, request).enabled);
+    TEST_CHECK(R::state(A::OpenCurrentAdmin, c, request).enabled);
+    TEST_CHECK(!R::state(A::LeaveAdmin, c, request).enabled);
+    c.chooser = true;
+    TEST_CHECK(!R::state(A::OpenAdmin, c, request).enabled);
+    c.chooser = false;
+    c.operationsBusy = true;
+    TEST_CHECK(!R::state(A::OpenAdmin, c, request).enabled);
+    c.operationsBusy = false;
+    model.select(1);
+    TEST_CHECK(!R::state(A::OpenAdmin, c, R::capture(c)).enabled);
+    model.select(6);
+    test::editEntries(data, [](auto& entries) { entries.back().symlink = true; });
+    ++data.generation;
+    model.applySnapshot(data);
+    TEST_CHECK(!R::state(A::OpenAdmin, c, R::capture(c)).enabled);
+    data.location = luciole::Location::fromUri("admin:///usr/share");
+    test::editEntries(data, [&](auto& entries) {
+      entries[0].place = data.location->child("alpha.txt");
+      entries[0].access.read = true;
+      entries[0].access.write = true;
+      entries[0].access.remove = true;
+      entries[0].access.rename = true;
+    });
+    ++data.generation;
+    model.applySnapshot(data);
+    model.select(1);
+    request = R::capture(c);
+    for (const auto action :
+         {A::CreateFolder, A::CreateFile, A::Rename, A::DeletePermanently, A::CopyFiles, A::CutFiles, A::PasteFiles,
+          A::LeaveAdmin}) {
+      TEST_CHECK(R::state(action, c, request).enabled);
+    }
+    TEST_CHECK(!R::state(A::OpenCurrentAdmin, c, request).enabled);
+    TEST_CHECK(!R::state(A::Trash, c, request).enabled);
+    c.operationsBusy = true;
+    TEST_CHECK(R::state(A::LeaveAdmin, c, request).enabled);
+    TEST_CHECK(!R::state(A::CreateFolder, c, request).enabled);
+    c.operationsBusy = false;
+    data.location = luciole::Location::fromUri("sftp://host/path");
+    ++data.generation;
+    model.applySnapshot(data);
+    TEST_CHECK(!R::state(A::OpenCurrentAdmin, c, R::capture(c)).enabled);
+    TEST_CHECK(!R::state(A::LeaveAdmin, c, R::capture(c)).enabled);
+  }
+
   void testArchiveActions() {
     luciole::DirectoryModel model;
     auto data = snapshot();
@@ -661,6 +809,57 @@ namespace {
     request = R::capture(jarOn);
     TEST_CHECK(R::openAction(jarOn, request) == A::Open && !R::state(A::ExtractHere, jarOn, request).enabled);
   }
+
+  void testBatchArchiveActions() {
+    luciole::DirectoryModel model;
+    auto data = snapshot();
+    test::editEntries(data, [](auto& entries) {
+      entries.push_back(entry(7, "one.zip"));
+      entries.push_back(entry(8, "two.tar"));
+    });
+    model.applySnapshot(data);
+    model.select(7);
+    model.select(8, luciole::SelectionMode::Toggle);
+    luciole::ActionContext context{.model = model, .context = 9, .query = {}, .pinned = {}};
+    const auto request = R::capture(context);
+    TEST_CHECK(request.targets.size() == 2);
+    TEST_CHECK(R::state(A::ExtractHere, context, request).enabled && R::state(A::ExtractTo, context, request).enabled);
+    TEST_CHECK(!R::state(A::BrowseArchive, context, request).enabled);
+    context.operationsBusy = true;
+    TEST_CHECK(!R::state(A::ExtractHere, context, request).enabled);
+    context.operationsBusy = false;
+    context.chooser = true;
+    TEST_CHECK(!R::state(A::ExtractTo, context, request).enabled);
+    context.chooser = false;
+    model.select(1, luciole::SelectionMode::Toggle);
+    TEST_CHECK(!R::state(A::ExtractHere, context, R::capture(context)).enabled);
+    model.select(1, luciole::SelectionMode::Toggle);
+    for (unsigned mode = 0; mode < 4; ++mode) {
+      auto invalid = data;
+      test::editEntries(invalid, [mode](auto& entries) {
+        auto& target = entries.back();
+        if (mode == 0) {
+          target.symlink = true;
+        }
+        if (mode == 1) {
+          target.access.read = false;
+        }
+        if (mode == 2) {
+          target.place = luciole::Location::fromUri("sftp://example.invalid/two.tar");
+        }
+        if (mode == 3) {
+          target.type = luciole::FileType::Directory;
+        }
+      });
+      ++invalid.generation;
+      model.applySnapshot(invalid);
+      TEST_CHECK(!R::state(A::ExtractTo, context, R::capture(context)).enabled);
+    }
+    model.applySnapshot(data);
+    model.clearSelection();
+    TEST_CHECK(!R::state(A::ExtractHere, context, R::capture(context)).enabled);
+  }
+
   void testSplitArchiveActions() {
     luciole::DirectoryModel model;
     auto data = snapshot();
@@ -899,6 +1098,17 @@ namespace {
     c.pinned = [](const luciole::Location&) { return true; };
     TEST_CHECK(!R::state(A::Pin, c, folder).enabled && R::state(A::Unpin, c, folder).enabled);
     TEST_CHECK(!R::state(A::PinCurrent, c, folder).enabled && R::state(A::UnpinCurrent, c, folder).enabled);
+    auto networkFolder = folder;
+    networkFolder.folder = luciole::Location::network();
+    TEST_CHECK(
+        !R::state(A::PinCurrent, c, networkFolder).enabled && !R::state(A::UnpinCurrent, c, networkFolder).enabled
+    );
+    auto unpinned = c;
+    unpinned.pinned = [](const luciole::Location&) { return false; };
+    TEST_CHECK(
+        !R::state(A::PinCurrent, unpinned, networkFolder).enabled
+        && !R::state(A::UnpinCurrent, unpinned, networkFolder).enabled
+    );
     test::editEntries(data, [&](auto& entries) {
       for (auto& item : entries) {
         item.setIdentity(luciole::FileIdentity{"native", std::to_string(item.id)});
@@ -1124,10 +1334,67 @@ namespace {
     luciole::setActiveKeybinds(luciole::KeybindConfig{});
   }
 
+  void testInlineRenameHelpers() {
+    const std::vector<luciole::EntryId> rows{10, 20, 30, 40, 50, 60};
+    const auto all = [](luciole::EntryId) { return true; };
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 0, -1, 1, all) == std::nullopt);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 0, 1, 1, all) == 20);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 5, 1, 1, all) == std::nullopt);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 5, -1, 1, all) == 50);
+    // Grid stride steps by full rows and stops at grid boundaries.
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 1, 1, 3, all) == 50);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 4, -1, 3, all) == 20);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 4, 1, 3, all) == std::nullopt);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 1, -1, 3, all) == std::nullopt);
+    // Unrenamable neighbors are skipped in the travel direction.
+    const auto skip20And40 = [](luciole::EntryId id) { return id != 20 && id != 40; };
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 0, 1, 1, skip20And40) == 30);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 4, -1, 1, skip20And40) == 30);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 0, 1, 3, skip20And40) == std::nullopt);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 99, 1, 1, all) == std::nullopt);
+    TEST_CHECK(luciole::adjacentRenameTarget(rows, 0, 0, 1, all) == std::nullopt);
+
+    luciole::FileIconCache icons;
+    luciole::ThumbnailService thumbnails;
+    luciole::BrowserController browser({}, false);
+    browser.model().applySnapshot(snapshot());
+    luciole::FileViewAdapter adapter(
+        browser, icons, thumbnails, luciole::ViewMode::List, [] { return 0U; }, [] { return true; }
+    );
+    const auto& visible = browser.model().rows();
+    TEST_CHECK(!visible.empty());
+    const auto firstId = visible.front();
+    TEST_CHECK(browser.model().select(firstId));
+    auto decoration = adapter.createDecoration();
+    const VirtualGridDecorationLayout layout{
+        .firstIndex = 0,
+        .itemCount = visible.size(),
+        .columns = 1,
+        .cellWidth = 300.0F,
+        .cellHeight = 36.0F,
+        .columnGap = 0.0F,
+        .rowGap = 2.0F,
+        .rtl = false,
+    };
+    adapter.bindDecoration(*decoration, layout);
+    TEST_CHECK(decoration->visible());
+    TEST_CHECK(!adapter.itemTooltip(0).empty());
+    adapter.setRenamingEntry(firstId);
+    adapter.bindDecoration(*decoration, layout);
+    TEST_CHECK(!decoration->visible());
+    TEST_CHECK(adapter.itemTooltip(0).empty());
+    adapter.setRenamingEntry(std::nullopt);
+    adapter.bindDecoration(*decoration, layout);
+    TEST_CHECK(decoration->visible());
+    TEST_CHECK(!adapter.itemTooltip(0).empty());
+  }
+
 } // namespace
 int main() {
   try {
     testActionTable();
+    testAdministratorActions();
+    testAdministratorShortcut();
     testShortcuts();
     testViewModeActions();
     testClipboardShortcutBindings();
@@ -1135,6 +1402,8 @@ int main() {
     testTerminalActions();
     testArchiveActions();
     testArchiveContainerActions();
+
+    testBatchArchiveActions();
     testSplitArchiveActions();
     testCompressedArchiveActions();
     testExecutionActions();
@@ -1143,6 +1412,7 @@ int main() {
     testEmptyTrashAvailability();
     testLinkActions();
     testFileClipboardActions();
+    testPhonePaste();
     testPendingActionFacts();
     testPreviewActions();
     testCapabilitiesAndTargets();
@@ -1151,6 +1421,7 @@ int main() {
     testBulkSelection();
     testChooserGate();
     testTypeahead();
+    testInlineRenameHelpers();
     std::println("browser action checks passed");
   } catch (const std::exception& error) {
     std::println(stderr, "browser action test: {}", error.what());

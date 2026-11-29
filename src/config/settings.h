@@ -7,6 +7,7 @@
 #include "model/audio_visual_kind.h"
 #include "model/directory_options.h"
 #include "model/thumbnail_options.h"
+#include "model/toolbar_layout.h"
 
 #include <array>
 #include <concepts>
@@ -56,6 +57,7 @@ namespace luciole {
     DropAction dropAction = DropAction::Menu;
     bool singleClickLocationEdit = false;
     bool confirmPermanentDeletion = true;
+    bool confirmDriveRemoval = true;
     bool showPermanentDeletion = false;
     bool switchToNewTab = true;
     bool restoreLastWindow = false;
@@ -69,6 +71,13 @@ namespace luciole {
     bool compactMenus = true;
     bool contextMenuIcons = true;
     bool showCloseButtons = true;
+    bool showSidebarButton = true;
+    bool showParentButton = true;
+    bool showNewFolderButton = true; // File pickers show it regardless.
+    bool showSortButton = true;
+    bool showViewSwitch = true;
+    OperationsButton operationsButton = OperationsButton::Always;
+    ToolbarOrder toolbarOrder = kDefaultToolbarOrder;
     bool reduceAnimations = false;
     bool useSSD = true;
     bool showFolderInTitle = true; // Browser windows title themselves after the shown folder.
@@ -129,6 +138,7 @@ namespace luciole {
     DropAction,
     SingleClickLocationEdit,
     ConfirmPermanentDeletion,
+    ConfirmDriveRemoval,
     ShowPermanentDeletion,
     SwitchToNewTab,
     RestoreLastWindow,
@@ -140,6 +150,13 @@ namespace luciole {
     CompactMenus,
     ContextMenuIcons,
     ShowCloseButtons,
+    ShowSidebarButton,
+    ShowParentButton,
+    ShowNewFolderButton,
+    ShowSortButton,
+    ShowViewSwitch,
+    OperationsButton,
+    ToolbarOrder,
     ReduceAnimations,
     UseSSD,
     ShowFolderInTitle,
@@ -259,6 +276,7 @@ namespace luciole {
     static constexpr PreferenceKey<luciole::DropAction> DropAction{Id::DropAction};
     static constexpr PreferenceKey<bool> SingleClickLocationEdit{Id::SingleClickLocationEdit};
     static constexpr PreferenceKey<bool> ConfirmPermanentDeletion{Id::ConfirmPermanentDeletion};
+    static constexpr PreferenceKey<bool> ConfirmDriveRemoval{Id::ConfirmDriveRemoval};
     static constexpr PreferenceKey<bool> ShowPermanentDeletion{Id::ShowPermanentDeletion};
     static constexpr PreferenceKey<bool> SwitchToNewTab{Id::SwitchToNewTab};
     static constexpr PreferenceKey<bool> RestoreLastWindow{Id::RestoreLastWindow};
@@ -270,6 +288,13 @@ namespace luciole {
     static constexpr PreferenceKey<bool> CompactMenus{Id::CompactMenus};
     static constexpr PreferenceKey<bool> ContextMenuIcons{Id::ContextMenuIcons};
     static constexpr PreferenceKey<bool> ShowCloseButtons{Id::ShowCloseButtons};
+    static constexpr PreferenceKey<bool> ShowSidebarButton{Id::ShowSidebarButton};
+    static constexpr PreferenceKey<bool> ShowParentButton{Id::ShowParentButton};
+    static constexpr PreferenceKey<bool> ShowNewFolderButton{Id::ShowNewFolderButton};
+    static constexpr PreferenceKey<bool> ShowSortButton{Id::ShowSortButton};
+    static constexpr PreferenceKey<bool> ShowViewSwitch{Id::ShowViewSwitch};
+    static constexpr PreferenceKey<luciole::OperationsButton> OperationsButton{Id::OperationsButton};
+    static constexpr PreferenceKey<luciole::ToolbarOrder> ToolbarOrder{Id::ToolbarOrder};
     static constexpr PreferenceKey<bool> ReduceAnimations{Id::ReduceAnimations};
     static constexpr PreferenceKey<bool> UseSSD{Id::UseSSD};
     static constexpr PreferenceKey<bool> ShowFolderInTitle{Id::ShowFolderInTitle};
@@ -386,9 +411,9 @@ namespace luciole {
     BrowserPreferenceId m_preference;
     std::variant<
         std::monostate, bool, int, double, SortField, ViewMode, ViewDensity, FilenameTruncation, DetailsColumnOrder,
-        ActivationMode, TypingMode, DropAction, ThumbnailPolicy, ChooserStartFolder, WorkbenchInstrument,
+        ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy, ChooserStartFolder, WorkbenchInstrument,
         WorkbenchRibbon, WorkbenchMeasure, WorkbenchColor, AudioVisualKind, WorkbenchPreviewPlace, ColorScheme,
-        std::string, ArchiveContainerSet, KeybindConfig>
+        OperationsButton, std::string, ArchiveContainerSet, KeybindConfig>
         m_value;
   };
 

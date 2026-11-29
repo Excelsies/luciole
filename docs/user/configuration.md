@@ -29,6 +29,7 @@ typing_mode = "search"
 drop_action = "menu"
 switch_to_new_tab = true
 confirm_permanent_deletion = true
+confirm_drive_removal = true
 restore_last_window = false
 single_window = false
 compact_menus = true
@@ -76,6 +77,13 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `compact_menus` | `true` | Reduce context menu row height and padding without shrinking text |
 | `context_menu_icons` | `true` | Show action icons at the start of context menu rows; disabling removes the icon column only |
 | `show_close_buttons` | `true` | Show close buttons on tabs, dialogs, panes, the preview and archives. Window controls, `Escape` and Close/Cancel still work when hidden |
+| `show_sidebar_button` | `true` | Show the sidebar button in the toolbar; the main menu and its shortcut still toggle the sidebar |
+| `show_parent_button` | `true` | Show the parent folder button in the toolbar; `Alt+Up` and the breadcrumbs still go up |
+| `show_new_folder_button` | `true` | Show the New Folder button in the toolbar; file pickers always show it, and `Ctrl+Shift+N` and the folder background menu still create folders |
+| `show_sort_button` | `true` | Show the sort button in the toolbar; the main menu and the folder background menu still sort |
+| `show_view_switch` | `true` | Show the Grid/List/Columns/Workbench switch in the toolbar; the main menu and `Ctrl+1` to `Ctrl+4` still switch views |
+| `operations_button` | `"always"` | Show the File Operations button `"always"`, `"busy"` (while a job runs or a failed one is listed) or `"never"`; the main menu still opens File Operations |
+| `toolbar_order` | default order | Toolbar items left to right, from `"sidebar"`, `"back"`, `"forward"`, `"parent"`, `"location"`, `"search"`, `"new_folder"`, `"empty_trash"`, `"sort"`, `"view"`, `"operations"` and `"menu"`; omitted ones follow in that order. `empty_trash` shows only in Trash |
 | `reduce_animations` | `false` | Skip animated transitions (entries fading in, smooth scrolling, the sidebar drawer). Applies live |
 | `use_ssd` | `true` | Let the compositor draw the title bar and borders when it supports them; disable to always draw Luciole's own. Open windows switch live |
 | `show_folder_in_title` | `true` | Title each browser window after the folder its active pane shows (`Downloads - Luciole`); disable to title every window `Luciole`. File picker windows keep their own title. Open windows switch live |
@@ -87,6 +95,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `drop_action` | `"menu"` | Drop without a modifier: `"menu"` opens a menu at the pointer, `"copy"` copies, `"move"` moves. `Ctrl`, `Shift` and `Alt` take priority; Trash, items from Trash and non-native folders keep fixed behavior |
 | `single_click_location_edit` | `false` | Edit the path with a single click on the current breadcrumb or unused space instead of a double-click |
 | `confirm_permanent_deletion` | `true` | Ask before permanently deleting, including `Shift+Delete` and selections in Trash; Empty Trash always asks |
+| `confirm_drive_removal` | `true` | Ask before Safely Remove, Eject or Unmount from the sidebar or its context menu |
 | `show_permanent_deletion` | `false` | Show Delete Permanently in context menus outside Trash; `Shift+Delete` and Trash actions work either way |
 | `open_as_archive` | the types the system reports as plain archives: `ear`, `aar`, `apks`, `xapk`, `vsix`, `nupkg`, `whl`, `egg`, `ipa`, `crate`, `gem`, `usdz`, `mcpack`, `mcworld`, `mcaddon`, `mctemplate`, `pk3`, `pk4`, `love`, `sb3` | Archive-like file types that open in the archive browser instead of their default application: an array of type names, each a file suffix without the dot, such as `["jar", "apk", "epub"]`. A list replaces the default entirely, so `[]` opens none of them in the archive browser. An unknown name, or one in another letter case, invalidates the setting. Browse Archive, Extract Here and Extract To are in the context menu of these files whatever the list says. The names are listed under [archive-like files](archives.md#open-archive-like-files); Settings → Archive-Like Files has a switch for each |
 | `switch_to_new_tab` | `true` | Switch to a folder opened in a new tab; disable to keep browsing the current tab |
@@ -101,8 +110,8 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `show_sidebar` | `true` | Show the docked sidebar in wide windows; narrow windows use a temporary drawer |
 | `sidebar_width` | `206` | Integer `160` through `400` |
 | `sidebar_tree` | `false` | Sidebar folder tree |
-| `show_drives` | `true` | Show drive rows |
-| `show_network` | `true` | Show Network in the sidebar; a hidden entry keeps its saved position |
+| `show_drives` | `true` | Show drives, removable devices and network shares in the sidebar |
+| `show_network` | `true` | Show Network in the sidebar |
 | `expandable_folders` | `false` | Expand folders within List view |
 | `show_preview` | `true` | Show the side preview when space permits |
 | `chooser_show_preview` | `false` | Show the side preview in file picker windows; toggling it there changes only this key |
@@ -186,7 +195,7 @@ Workbench writes these keys itself: a size when you let go of its divider, a col
 
 `"local"` skips network shares and FUSE mounts without a local disk, such as rclone, sshfs and gocryptfs. To get thumbnails on mounted shares such as `/mnt/media`, choose **Settings → Thumbnails → Show Thumbnails → All Locations**. Locations without a filesystem path stay cache-only; Luciole never downloads whole remote files for thumbnails.
 
-The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
+The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
 
 ## Other writable data
 

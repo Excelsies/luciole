@@ -66,6 +66,10 @@ namespace luciole {
     // A row another pane points at; it looks like the path row. The owner rebinds the rows that change.
     void setLinkedEntry(std::optional<EntryId> entry) { m_linkedEntry = entry; }
     std::optional<EntryId> linkedEntry() const { return m_linkedEntry; }
+    void setRenamingEntry(std::optional<EntryId> entry) { m_renamingEntry = entry; }
+    // Scene bounds of `id`'s filename label when bound to a live tile. `singleLineHeight` bounds wrapped grid labels
+    // to their first line so an inline single-line editor stays aligned to the top baseline.
+    std::optional<LayoutRect> entryNameRect(EntryId id, float singleLineHeight = 0.0F) const;
 
   private:
     struct TileState {
@@ -83,6 +87,7 @@ namespace luciole {
     bool m_columnActive = true;
     std::optional<EntryId> m_pathEntry;
     std::optional<EntryId> m_linkedEntry;
+    std::optional<EntryId> m_renamingEntry;
     std::function<std::uint32_t()> m_modifiers;
     std::function<bool()> m_focused;
     std::function<bool(const Location&)> m_cut;

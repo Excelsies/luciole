@@ -46,7 +46,8 @@ public:
   }
   void bind(const luciole::JobActivity& activity) {
     m_title->setText(activity.title);
-    m_summary->setText(activity.summary);
+    // A running transfer carries a meters line with the measured speed and totals.
+    m_summary->setText(activity.meters.empty() ? activity.summary : activity.meters);
     m_summary->setColor(colorSpecFromRole(activity.failed() ? ColorRole::Error : ColorRole::OnSurfaceVariant));
     m_glyph->setGlyph(
         activity.failed()                                         ? "alert-circle"
@@ -153,6 +154,8 @@ void OperationsView::doLayout(Renderer& renderer) {
 }
 
 void OperationsView::revealFocus(InputArea* focus) { m_scroll->requestScrollIntoView(focus); }
+
+float OperationsView::contentHeight() const { return m_scroll->content()->height(); }
 
 LayoutSize OperationsView::doMeasure(Renderer& renderer, const LayoutConstraints& constraints) {
   syncRows();

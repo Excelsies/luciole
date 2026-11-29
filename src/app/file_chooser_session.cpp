@@ -87,6 +87,7 @@ FileChooserSession::FileChooserSession(
 }
 
 FileChooserSession::~FileChooserSession() {
+  m_call->setReplyBarrier({});
   m_nameLookup.cancel();
   m_typeToken.cancel();
   m_saveToken.cancel();
@@ -213,6 +214,13 @@ std::unique_ptr<Node> FileChooserSession::attach(
   m_surface = &surface;
   m_dispatcher = &dispatcher;
   m_close = std::move(close);
+  m_call->setReplyBarrier([surface = &surface, alive = std::weak_ptr(m_lifetime)](auto ready) {
+    if (alive.expired()) {
+      ready(false);
+      return;
+    }
+    surface->completeModal(std::move(ready));
+  });
   m_call->setCloseCallback(m_close);
   page.setChooser(
       {.open = [this](const std::vector<luciole::DirectoryEntry>& targets) { open(targets); },
@@ -396,7 +404,7 @@ void FileChooserSession::syncSave() {
     }
   }
   std::string_view problem;
-  if (!folder || !folder->isNative()) {
+  if (!folder || !folder->nativePath()) {
     problem = "Only local folders can be chosen.";
   } else if (m_name != nullptr) {
     problem = luciole::fileNameProblem(m_name->value());
@@ -504,7 +512,7 @@ void FileChooserSession::save() {
     return;
   }
   const auto folder = m_page->location();
-  if (!folder || !folder->isNative()) {
+  if (!folder || !folder->nativePath()) {
     return;
   }
   std::vector<luciole::Location> targets;
@@ -686,7 +694,9 @@ void FileChooserSession::apply(const luciole::ChooserDecision& decision) {
   case luciole::ChooserDecision::Kind::Accept: {
     luciole::FileChooserResult result;
     for (const auto& location : decision.locations) {
-      result.uris.push_back(location.uri());
+      // The path's file:// URI (a GVfs FUSE path for remote folders), as GTK returns; clients cannot open smb:// and
+      // the like.
+      result.uris.push_back(*location.nativeFileUri());
     }
     if (!m_filters.empty()) {
       result.currentFilter = m_filters[m_activeFilter];

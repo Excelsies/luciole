@@ -16,16 +16,24 @@ Changes save automatically and apply right away; there is no Apply button. Categ
 
 | Category | Covers |
 | --- | --- |
-| **General** | Opening items, typing, dropping files, tabs, single window, terminal |
-| **Appearance** | Color scheme, opacity, corners, menus, animations, sidebar, preview |
+| **General** | Opening items, typing, dropping files, deletion and drive removal confirmations, tabs, single window, terminal |
+| **Appearance** | Color scheme, opacity, corners, menus, animations, toolbar, sidebar, preview |
 | **Views** | View mode, density, zoom, sorting, captions, long filenames, Workbench |
 | **List Columns** | Expandable folders, visible columns, order and widths |
-| **File Picker** | Start folder, view, preview and sorting for file picker windows |
 | **Thumbnails** | Thumbnail policy, size limit, cache inspection and clearing |
+| **File Picker** | Start folder, view, preview and sorting for file picker windows |
 | **Archive-Like Files** | Which archive-like file types open in the archive browser, see [archives](archives.md#open-archive-like-files) |
 | **Keybinds** | Shortcuts; see [Keyboard shortcuts](keybinds.md) |
 
 Every control maps to a key in [`config.toml`](configuration.md#browser-preferences).
+
+## Search settings
+
+Type in the field above the categories to show matching settings from every category, keybinds included, grouped by category. `Ctrl+F` (the Search shortcut) or typing while no text field has focus jumps to the field. Clear it or pick a category to return to the normal view.
+
+## Arrange the toolbar
+
+Right-click a toolbar button to move it left or right, show or hide the sidebar, parent folder, sort and view buttons, or reset the order. **Appearance → Toolbar** has the same switches, and sets when the File Operations button shows: always, only while a job runs or has failed, or never. Hidden actions stay in the main menu.
 
 ## Reset settings
 

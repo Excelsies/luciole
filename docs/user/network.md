@@ -35,7 +35,7 @@ Open **Network** in the sidebar, or enter `network:///`, to see servers found on
 
 Luciole finds SMB computers with its built-in WS-Discovery client, plus DNS-SD through GVfs and Avahi when available. No external helper is needed. Discovery runs only while Network is open and does not ask for credentials. **Refresh** retries it.
 
-A server may not appear because it does not advertise itself or multicast is filtered. Enter its address or use a saved network place instead. To hide or move the entry, see [sidebar](sidebar.md#show-or-hide-network).
+A server may not appear because it does not advertise itself or multicast is filtered. Enter its address or use a saved network place instead. To hide the entry, see [sidebar](sidebar.md#show-or-hide-network).
 
 ## Use NFS and SMB automounts
 
@@ -43,7 +43,7 @@ Open an NFS or SMB share from the sidebar or enter its local mount path. systemd
 
 If the automount is stopped or the server is unreachable, Luciole shows an error. File operations, program launches and terminal actions on the share fail the same way instead of using the local folder beneath it.
 
-Permanent deletion refuses a folder that contains a share's mount point, and recursive permission changes skip the share.
+Permanent deletion refuses a folder that contains a mount point, including a share's, and recursive permission changes skip mounted subtrees.
 
 ## Copy and move over the network
 

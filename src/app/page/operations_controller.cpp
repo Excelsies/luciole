@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cmath>
 #include <format>
 
 OperationsController::OperationsController(
@@ -41,16 +42,52 @@ std::unique_ptr<Button> OperationsController::buildButton() {
   );
 }
 
+void OperationsController::setButtonMode(luciole::OperationsButton mode) {
+  if (std::exchange(m_buttonMode, mode) != mode) {
+    markDirty();
+  }
+}
+
+LayoutRect OperationsController::popupAnchor() const {
+  return m_button->visible() ? sceneRect(*m_button) : m_page.menuAnchor();
+}
+
 void OperationsController::markDirty() {
   m_dirty = true;
   m_page.surface().requestUpdate();
 }
 
 float OperationsController::popupHeight(std::size_t count) const {
-  return std::min(
-      {520.0F, static_cast<float>(m_page.surface().height()) - 96.0F,
-       160.0F + 116.0F * static_cast<float>(std::min(count, std::size_t{3}))}
-  );
+  const float limit = std::min(520.0F, static_cast<float>(m_page.surface().height()) - 96.0F);
+  // Once laid out, the popover keeps its header and footer and fits the rows; the estimate only sizes the first frame.
+  if (m_view && m_view->height() > 0.0F && m_page.popupSurface()) {
+    const float chrome = static_cast<float>(m_page.popupSurface()->height()) - m_view->height();
+    return std::min(limit, std::ceil(chrome + m_view->contentHeight()));
+  }
+  return std::min(limit, 160.0F + 116.0F * static_cast<float>(std::min(count, std::size_t{3})));
+}
+
+// A thin bar along the button's bottom edge, placed like the button's own badge: outside its layout.
+void OperationsController::showButtonProgress(std::optional<float> progress) {
+  if (!m_buttonProgress) {
+    m_buttonProgress = static_cast<ProgressBar*>(m_button->addChild(
+        ui::progressBar({.styleRadius = Style::radiusSm, .visible = false, .participatesInLayout = false})
+    ));
+  }
+  m_buttonProgress->setVisible(progress.has_value());
+  if (!progress) {
+    return;
+  }
+  // A button that just appeared has no size until the next layout; place the bar on the frame after it.
+  if (m_button->width() <= 0.0F) {
+    markDirty();
+    return;
+  }
+  constexpr float kHeight = 3.0F;
+  const float inset = Style::spaceXs;
+  m_buttonProgress->setSize(std::max(0.0F, m_button->width() - 2 * inset), kHeight);
+  m_buttonProgress->setPosition(inset, std::max(0.0F, m_button->height() - kHeight - inset));
+  m_buttonProgress->setProgress(*progress);
 }
 
 void OperationsController::onFrame() {
@@ -72,7 +109,20 @@ void OperationsController::onFrame() {
   const bool failed = std::ranges::any_of(activities, [](const auto& item) { return item.failed(); });
   m_button->setGlyph(active ? "progress" : failed ? "alert-circle" : "progress-check");
   m_button->setBadge(active ? std::to_string(active) : "");
-  m_button->setTooltip(active ? std::format("File operations · {} active", active) : "File operations");
+  const auto running = std::ranges::find_if(activities, [](const auto& item) { return !item.finished; });
+  m_button->setTooltip(
+      active == 1  ? std::format("{} · {}", running->title, running->summary)
+          : active ? std::format("File operations · {} active", active)
+                   : "File operations"
+  );
+  // A file picker never shows the button.
+  if (!m_page.choosing()) {
+    const bool shown = m_buttonMode == luciole::OperationsButton::Always
+        || (m_buttonMode == luciole::OperationsButton::Busy && luciole::activitiesNeedAttention(activities));
+    m_button->setVisible(shown);
+    m_button->setParticipatesInLayout(shown);
+  }
+  showButtonProgress(m_button->visible() ? luciole::runningProgress(activities) : std::nullopt);
   if (m_view) {
     m_count = activities.size();
     m_clear->setEnabled(std::ranges::any_of(activities, [](const auto& item) { return item.finished; }));
@@ -80,11 +130,20 @@ void OperationsController::onFrame() {
       m_page.popupDispatcher().cancelPointerCapture();
     }
     m_page.popupSurface()->requestLayout();
-    if (progressing && !m_progress.active()) {
-      m_progress.startRepeating(std::chrono::milliseconds(200), [this] { markDirty(); });
-    } else if (!progressing) {
-      m_progress.stop();
+  }
+  // The details dialog follows the same job as the list, so it refreshes from the same snapshot.
+  if (m_detailsId) {
+    refreshDetails();
+    if (m_page.popupSurface()) {
+      m_page.popupSurface()->requestLayout();
     }
+  }
+  // Progress is only drawn by the popover, the details dialog and the toolbar button's bar.
+  const bool polling = (progressing && (m_view || m_button->visible())) || m_detailsLive;
+  if (polling && !m_progress.active()) {
+    m_progress.startRepeating(std::chrono::milliseconds(200), [this] { markDirty(); });
+  } else if (!polling) {
+    m_progress.stop();
   }
 }
 
@@ -115,8 +174,8 @@ void OperationsController::open() {
   );
   luciole::applyDialogStyle(*root);
   m_page.showPopup(
-      std::move(root), nullptr, sceneRect(*m_button),
-      std::min(484.0F, static_cast<float>(m_page.surface().width()) - 32.0F), popupHeight(activities.size()), true
+      std::move(root), nullptr, popupAnchor(), std::min(484.0F, static_cast<float>(m_page.surface().width()) - 32.0F),
+      popupHeight(activities.size()), true
   );
   if (!m_page.popupSurface()) {
     return;
@@ -136,7 +195,6 @@ void OperationsController::open() {
 }
 
 void OperationsController::closed() {
-  m_progress.stop();
   m_pendingDetails.reset();
   m_reopen = false;
   m_anchor.reset();
@@ -144,6 +202,10 @@ void OperationsController::closed() {
   m_clear = nullptr;
   m_detailsScroll = nullptr;
   m_reportLabel = nullptr;
+  m_infoLabel = nullptr;
+  m_detailsBar = nullptr;
+  m_detailsId.reset();
+  m_detailsLive = false;
 }
 
 void OperationsController::act(std::uint64_t id, ActivityAction action) {
@@ -159,19 +221,39 @@ void OperationsController::act(std::uint64_t id, ActivityAction action) {
   }
 }
 
+namespace {
+  // The hub's snapshot for one job: live, or the captured one once it finished.
+  const luciole::JobActivity* findActivity(const std::vector<luciole::JobActivity>& activities, std::uint64_t id) {
+    const auto found = std::ranges::find(activities, id, &luciole::JobActivity::id);
+    return found == activities.end() ? nullptr : &*found;
+  }
+} // namespace
+
 void OperationsController::details(std::uint64_t id) {
   const auto report = m_hub.activityReport(id);
-  if (!report) {
+  if (!report && !findActivity(m_hub.activities(), id)) {
     return;
   }
   ScrollView* scroll = nullptr;
+  ProgressBar* bar = nullptr;
+  Label* info = nullptr;
   Label* label = nullptr;
   auto body = ui::scrollView(
       {.out = &scroll, .viewportPaddingH = 0.0F, .viewportPaddingV = 0.0F, .fillWidth = true, .flexGrow = 1.0F}
   );
   body->content()->setAlign(FlexAlign::Stretch);
+  body->content()->setGap(Style::spaceSm);
+  body->content()->addChild(ui::progressBar({.out = &bar, .height = 6.0F}));
+  // The meters column is monospace so its labels line up, as the report below it reads line by line.
   body->content()->addChild(
-      ui::label({.out = &label, .text = *report, .maxWidth = 500.0F, .maxLines = 8192, .configure = [](Label& text) {
+      ui::label(
+          {.out = &info, .fontFamily = "monospace", .maxWidth = 500.0F, .maxLines = 8192, .configure = [](Label& text) {
+             text.setUseMarkup(false);
+           }}
+      )
+  );
+  body->content()->addChild(
+      ui::label({.out = &label, .maxWidth = 500.0F, .maxLines = 8192, .configure = [](Label& text) {
                    text.setUseMarkup(false);
                  }})
   );
@@ -194,7 +276,12 @@ void OperationsController::details(std::uint64_t id) {
               {.text = "Copy Report",
                .enabled = m_page.clipboard().available(),
                .variant = ButtonVariant::Ghost,
-               .onClick = [this, report] { m_page.clipboard().setClipboardText(*report); }}
+               .onClick = [this, id] {
+                 const auto text = m_hub.activityReport(id);
+                 if (text) {
+                   m_page.clipboard().setClipboardText(*text);
+                 }
+               }}
           )
       )
   );
@@ -202,9 +289,42 @@ void OperationsController::details(std::uint64_t id) {
   m_page.showDialog(std::move(root), DialogWidth::Medium);
   if (m_page.popupSurface()) {
     m_detailsScroll = scroll;
+    m_detailsBar = bar;
+    m_infoLabel = info;
     m_reportLabel = label;
+    m_detailsId = id;
     m_page.activePopup().bind(ActivePopup::Kind::OperationDetails, [this] { closed(); });
+    refreshDetails();
   }
+}
+
+// Pushes the current snapshot into the open dialog: progress, every measured field, and the report.
+void OperationsController::refreshDetails() {
+  if (!m_detailsId || !m_infoLabel || !m_reportLabel || !m_detailsBar) {
+    return;
+  }
+  const auto activities = m_hub.activities();
+  const auto* shown = findActivity(activities, *m_detailsId);
+  if (!shown) {
+    m_detailsLive = false;
+    return;
+  }
+  m_detailsLive = !shown->finished;
+  const std::string& info = shown->info.empty() ? shown->summary : shown->info;
+  m_infoLabel->setText(info);
+  m_infoLabel->setVisible(!info.empty());
+  m_infoLabel->setParticipatesInLayout(!info.empty());
+  const bool bar = m_detailsLive && shown->progress.has_value();
+  m_detailsBar->setVisible(bar);
+  m_detailsBar->setParticipatesInLayout(bar);
+  if (bar) {
+    m_detailsBar->setProgress(shown->progress.value_or(0.0F));
+  }
+  const auto report = m_hub.activityReport(*m_detailsId);
+  const bool hasReport = report && !report->empty();
+  m_reportLabel->setText(hasReport ? *report : std::string());
+  m_reportLabel->setVisible(hasReport);
+  m_reportLabel->setParticipatesInLayout(hasReport);
 }
 
 void OperationsController::layoutDialog() {
@@ -217,7 +337,7 @@ void OperationsController::layoutDialog() {
     if (resized) {
       (void)popup->resize(width, height, false);
     }
-    const auto rect = sceneRect(*m_button);
+    const auto rect = popupAnchor();
     const std::array anchor{
         static_cast<int>(rect.x), static_cast<int>(rect.y), std::max(1, static_cast<int>(rect.width)),
         std::max(1, static_cast<int>(rect.height))
@@ -237,9 +357,15 @@ void OperationsController::layoutDialog() {
       );
     }
   }
-  if (m_reportLabel) {
+  if (m_reportLabel || m_infoLabel) {
     // The dialog's own width; the popup surface also holds its shadow.
-    m_reportLabel->setMaxWidth(std::max(1.0F, m_page.activePopup().root()->width() - 48.0F));
+    const float width = std::max(1.0F, m_page.activePopup().root()->width() - 48.0F);
+    if (m_reportLabel) {
+      m_reportLabel->setMaxWidth(width);
+    }
+    if (m_infoLabel) {
+      m_infoLabel->setMaxWidth(width);
+    }
   }
 }
 

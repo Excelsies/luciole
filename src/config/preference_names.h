@@ -53,6 +53,11 @@ namespace luciole::preference_schema {
        {luciole::ColorScheme::Dark, "dark"},
        {luciole::ColorScheme::Light, "light"}}
   );
+  inline constexpr auto kOperationsButtons = std::to_array<Named<luciole::OperationsButton>>(
+      {{luciole::OperationsButton::Always, "always"},
+       {luciole::OperationsButton::Busy, "busy"},
+       {luciole::OperationsButton::Never, "never"}}
+  );
   inline constexpr auto kDensities = std::to_array<Named<luciole::ViewDensity>>(
       {{luciole::ViewDensity::Compact, "compact"}, {luciole::ViewDensity::Comfortable, "comfortable"}}
   );

@@ -38,15 +38,15 @@ void SettingsDialog::addArchiveContainers() {
                       }})
       );
       (*toggles)[index] = control;
-      m_section->addChild(
-          ui::row(
-              {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = kRowPaddingV, .minHeight = Style::controlHeight},
-              ui::label(
-                  {.text = std::string(type.label), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
-              ),
-              std::move(row)
-          )
+      auto line = ui::row(
+          {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = kRowPaddingV, .minHeight = Style::controlHeight},
+          ui::label(
+              {.text = std::string(type.label), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
+          ),
+          std::move(row)
       );
+      addSearchRow(line.get(), std::string(type.label), {});
+      m_section->addChild(std::move(line));
     }
   }
   m_rows[P::OpenAsArchive.id()] = [this, toggles] {

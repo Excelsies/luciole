@@ -2,6 +2,8 @@
 
 Luciole can provide the Open and Save dialogs of applications that use the FileChooser portal.
 
+After choosing files or closing a picker, the requesting application becomes available again and any parent-window dimming ends.
+
 Install Luciole and `xdg-desktop-portal`, then select the `luciole` backend as described below. Keep your desktop's other portal backends for screen sharing, screenshots and other interfaces. This choice is separate from the default file manager; applications with their own dialogs keep them.
 
 If you use [xdg-desktop-portal-umbriel](https://github.com/noctalia-dev/xdg-desktop-portal-umbriel), its configuration already prefers Luciole when installed, with GTK as the fallback. No override is needed unless another configuration takes precedence.
@@ -79,6 +81,8 @@ systemctl --user restart xdg-desktop-portal.service
 Restart the requesting application, then try its Open or Save dialog. The application must use the FileChooser portal, and it may need its own portal preference.
 
 The chooser has its own [view, hidden-file and preview settings](configuration.md#browser-preferences). Its windows use the Wayland app ID `dev.noctalia.luciole-chooser`, with a hidden desktop entry that reuses Luciole's icon, so compositor rules can target them without affecting ordinary windows.
+
+Network folders opened through GVfs, such as `smb://` or `sftp://`, can be chosen while GVfs's FUSE daemon (`gvfsd-fuse`) runs; applications receive their path under `/run/user/<uid>/gvfs/`. Without it, the picker refuses them.
 
 If the old picker still appears, check the configuration's filename and precedence, Luciole's installed portal file and the application's portal support. With systemd, inspect errors using:
 

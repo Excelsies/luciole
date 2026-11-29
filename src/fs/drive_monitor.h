@@ -31,12 +31,17 @@ namespace luciole {
   };
 
   struct DriveRemoveResult {
-    // Empty on success.
+    // Empty on success or cancellation.
     std::string error;
     // Set when open files kept the drive busy; nothing was unmounted then.
     bool busy = false;
+    // Set when the user cancelled or dismissed an authentication prompt.
+    bool cancelled = false;
     std::vector<DriveBlocker> blockers;
   };
+
+  // Sidebar grouping for a volume or mount.
+  enum class DriveKind : std::uint8_t { Local, Removable, Network };
 
   // The root filesystem ("/" as File System), then each mountable volume or mount reported by GIO's volume
   // monitor (removable media, extra partitions, network mounts), as Nautilus lists them under "Other Locations".
@@ -56,7 +61,21 @@ namespace luciole {
     // The GIO icon name, without "-symbolic", when it names no standard device kind. A udev rule can set it
     // through ID_MEDIA_PLAYER_ICON_NAME; the UI shows the glyph of that name, if any, in place of `glyph`.
     std::string iconName;
+    DriveKind kind = DriveKind::Local;
+    bool operator==(const Drive&) const = default;
   };
+
+  struct DriveClassification {
+    std::string_view volumeClass;
+    std::string_view uriScheme;
+    std::string_view filesystemType;
+    std::string_view deviceSource;
+    bool hasDevice = false;
+    bool removable = false;
+  };
+
+  // Classifies a volume or mount into Drives, Removable, or Remote.
+  DriveKind classifyDrive(const DriveClassification& input);
 
   // The glyph for a freedesktop device icon name such as "phone" or "camera-photo", tried with trailing
   // "-part"s removed so "phone-samsung-galaxy-s" maps as "phone". Empty for any other name.
@@ -74,7 +93,7 @@ namespace luciole {
     // monitor services, so the application calls it after its first frame. Idempotent.
     void start();
 
-    // The root filesystem, then mounted drives, then unmounted ones.
+    // Local drives, removable devices, then network shares; "/" stays first and surviving entries keep their order.
     const std::vector<Drive>& drives() const;
     const Drive* find(const std::string& key) const;
     void setChangedCallback(std::function<void()> callback);
@@ -86,7 +105,8 @@ namespace luciole {
     void
     mount(const std::string& key, LocationMount& request, std::function<void(std::expected<Location, FileError>)> done);
     // Removes the drive as its `removal` says, without forcing: when files on it are open, nothing is unmounted
-    // and the result lists the processes GIO found.
+    // and the result lists the processes GIO found. When an unprivileged local unmount requires elevated
+    // permissions, falls back to UDisks2 or pkexec so Polkit can prompt for authentication.
     void remove(const std::string& key, std::function<void(DriveRemoveResult)> done);
 
   private:

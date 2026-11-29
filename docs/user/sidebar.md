@@ -1,6 +1,6 @@
 # Sidebar and drives
 
-The sidebar lists your places, pinned folders and drives, and can show a folder tree.
+The sidebar lists your places, pinned folders, drives and remote locations, and can show a folder tree.
 
 ![The sidebar with Places and two pinned folders](assets/sidebar-places.webp)
 
@@ -16,7 +16,7 @@ Below 760 logical pixels wide, the sidebar hides, and `F9` opens it as a drawer 
 
 ## Use Places
 
-Places holds Home, available user folders, Trash, Network and your pinned folders. Middle-click a Places or drive row to open it in a new tab.
+Places holds Home, available user folders, Trash and your pinned folders. Middle-click a Places, drive or remote row to open it in a new tab.
 
 Trash can be reordered but not unpinned, and its context menu offers **Empty Trash**. Drop files or folders on the Trash row to move them there; only moves are accepted. See [Trash](trash.md).
 
@@ -42,11 +42,11 @@ Choose **Change Icon…** in a bookmark's context menu and pick a [Tabler icon](
 
 ## Show or hide Network
 
-The **Network** entry is shown by default. Drag it, or use **Move Up** and **Move Down**, to move it. **Settings → Appearance → Sidebar → Show Network** or its **Hide Network** menu item hides it in both sidebar modes. See [network folders](network.md).
+In the flat sidebar, the **Remote** section lists **Network** followed by mounted and configured network shares, and appears whenever it has at least one row. In the folder tree, **Network**, mounted shares and configured system automounts appear at the end of **Folders**. **Settings → Appearance → Sidebar → Show Network** or Network's **Hide Network** menu item hides or restores **Network** in both sidebar modes while keeping mounted and configured shares visible. See [network folders](network.md).
 
 ## Use Drives
 
-Drives starts with File System (`/`), then removable media, extra partitions and network mounts. System mounts such as `/home` and bind mounts are not listed.
+In the flat sidebar, **Drives** starts with File System (`/`), followed by internal partitions and other local volumes. Attached USB drives, SD cards, phones, cameras and optical media appear in a separate **Removable** section below **Drives** whenever one or more are connected, and mounted or configured network shares appear under **Remote**. **Settings → Appearance → Sidebar → Show Drives** controls all drive, removable and share rows. Rows that remain visible in the same section keep their relative order when a drive or share is mounted or unmounted. The folder tree lists only mounted drives and configured system automounts under **Folders** without section headings. System mounts such as `/home` and bind mounts are not listed.
 
 A mounted drive shows a bar of used space under its row, red at 90% used or more. Unmounted drives and filesystems that report no size have no bar. Hovering a mounted drive shows its mountpoint and free space.
 
@@ -56,7 +56,7 @@ Phones, players and cameras over MTP or PTP take their icon from udev's `ID_MEDI
 
 ## Unlock an encrypted drive
 
-1. Click the LUKS drive's row under Drives.
+1. Click the LUKS drive's row under Drives or Removable.
 2. In **Unlock Drive**, enter the passphrase and choose **Unlock**.
 3. The mounted folder opens once unlocking succeeds. If it fails, click the drive again to retry.
 
@@ -68,6 +68,8 @@ Unlocking needs the UDisks2 system service and working D-Bus connections. System
 
 The eject button and the drive's context menu offer the right action: **Safely Remove** powers off a USB disk plugged in during the session, **Eject** ejects removable media, and **Unmount** handles anything else.
 
+Luciole asks for confirmation before starting removal. **Cancel**, `Escape` or the dialog's close button leaves your browsing and file operations alone. To skip this dialog, turn off **Settings → General → Confirm Drive Removal**, or set `browser.confirm_drive_removal = false` in your configuration.
+
 If a file on the drive is open for editing with unsaved changes, in any tab or window, Luciole asks "Save Changes to <name>?" before the panes leave the drive: Save writes the file and the removal goes on, No drops the changes and it goes on, Escape or the close button give the removal up and keep the changes, and a failed save keeps the question open and the drive mounted. While another question is open, a removal is refused until it is answered.
 
-Removal never forces: active operations or programs with open files prevent it, and the status bar names the blockers. [Undo](undo-redo.md) history involving that drive is discarded.
+Removal never forces: active operations or programs with open files prevent it, and the status bar names the blockers. System policy may ask for authorization when unmounting a drive that requires elevated permissions. [Undo](undo-redo.md) history involving that drive is discarded.

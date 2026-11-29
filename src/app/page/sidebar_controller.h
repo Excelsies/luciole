@@ -23,6 +23,7 @@ namespace luciole {
   struct Bookmark;
   struct PinSlot;
   struct BrowserSettings;
+  struct Drive;
 } // namespace luciole
 
 class AnimationManager;
@@ -124,6 +125,7 @@ private:
   void resize(int width, bool persist);
   void openDrive(const std::string& key);
   void removeDrive(const std::string& key);
+  void beginDriveRemoval(const luciole::Drive& selected);
   // The part of removeDrive() after the unsaved edits were asked about: leaving, preparing and removing.
   void removeDriveWithoutAsking(const std::string& key, const luciole::Location& root, std::string verb);
   void openDriveMenu(const std::string& key, float x, float y);
@@ -150,6 +152,7 @@ private:
   InputArea* m_drawerScrim = nullptr;
   Box* m_scrimFill = nullptr;
   Button* m_toggle = nullptr;
+  bool m_showToggle = true;
   bool m_sidebarTree = false;
   bool m_showDrives = true;
   bool m_showNetwork = true;

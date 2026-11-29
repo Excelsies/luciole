@@ -2,6 +2,8 @@
 #include "fs/transfer_types.h"
 
 #include <algorithm>
+#include <optional>
+#include <string>
 #include <string_view>
 
 namespace {
@@ -15,6 +17,19 @@ namespace {
     }
     const luciole::GString text(g_utf8_casefold(value, -1));
     return text.get();
+  }
+  // The scheme of a URI without credentials, query or fragment, which names a host unless it is file: or admin:.
+  std::optional<std::string> plainScheme(const luciole::Location& location) {
+    const auto uri = parsed(location, static_cast<GUriFlags>(G_URI_FLAGS_ENCODED | G_URI_FLAGS_HAS_PASSWORD));
+    if (!uri || g_uri_get_password(uri.get()) || g_uri_get_query(uri.get()) || g_uri_get_fragment(uri.get())) {
+      return std::nullopt;
+    }
+    std::string scheme(g_uri_get_scheme(uri.get()));
+    const char* host = g_uri_get_host(uri.get());
+    if (scheme != "file" && scheme != "admin" && (!host || !*host)) {
+      return std::nullopt;
+    }
+    return scheme;
   }
   int smbPort(GUri* uri) {
     const auto value = g_uri_get_port(uri);
@@ -38,22 +53,41 @@ namespace {
 } // namespace
 
 bool luciole::transferLocationSupported(const Location& location) {
-  const std::unique_ptr<GUri, decltype(&g_uri_unref)> uri(
-      g_uri_parse(
-          location.uri().c_str(), static_cast<GUriFlags>(G_URI_FLAGS_ENCODED | G_URI_FLAGS_HAS_PASSWORD), nullptr
-      ),
-      g_uri_unref
-  );
-  if (!uri || g_uri_get_password(uri.get()) || g_uri_get_query(uri.get()) || g_uri_get_fragment(uri.get())) {
-    return false;
-  }
-  const std::string_view scheme(g_uri_get_scheme(uri.get()));
+  const auto scheme = plainScheme(location);
   if (scheme == "file") {
     return location.isNative() && location.nativePath().has_value();
   }
-  return (scheme == "sftp" || scheme == "smb" || scheme == "dav" || scheme == "davs")
-      && g_uri_get_host(uri.get())
-      && *g_uri_get_host(uri.get());
+  if (scheme == "admin") {
+    return location.isAdmin();
+  }
+  return scheme == "sftp" || scheme == "smb" || scheme == "dav" || scheme == "davs";
+}
+
+bool luciole::transferDeviceSource(const Location& location) {
+  const auto scheme = plainScheme(location);
+  return (scheme == "mtp" || scheme == "gphoto2") && !location.isDeviceRoot();
+}
+
+bool luciole::transferDeviceDestination(const Location& location) {
+  return plainScheme(location) == "mtp" && !location.isDeviceRoot();
+}
+
+bool luciole::transferDestinationSupported(const Location& location) {
+  return transferLocationSupported(location) || transferDeviceDestination(location);
+}
+
+bool luciole::transferSupported(const Location& source, const Location& destination) {
+  if (transferDeviceDestination(destination)) {
+    const auto a = parsed(source), b = parsed(destination);
+    const bool samePhone = transferDeviceSource(source)
+        && a
+        && b
+        && std::string_view(g_uri_get_scheme(a.get())) == g_uri_get_scheme(b.get())
+        && g_strcmp0(g_uri_get_host(a.get()), g_uri_get_host(b.get())) == 0;
+    return samePhone || (plainScheme(source) == "file" && transferLocationSupported(source));
+  }
+  return transferLocationSupported(destination)
+      && (transferLocationSupported(source) || (transferDeviceSource(source) && destination.isNative()));
 }
 
 std::optional<std::string> luciole::transferLinkTarget(const Location& source, const Location& destination) {
@@ -85,6 +119,11 @@ bool luciole::transferLocationsEqual(const Location& source, const Location& tar
   if (source == target) {
     return true;
   }
+  if (source.isAdmin() || target.isAdmin()) {
+    const auto a = source.unprivilegedLocation().value_or(source);
+    const auto b = target.unprivilegedLocation().value_or(target);
+    return a == b;
+  }
   const auto path = smbPath(source, target);
   if (!path) {
     return false;
@@ -93,6 +132,11 @@ bool luciole::transferLocationsEqual(const Location& source, const Location& tar
   return folded(g_uri_get_path(a.get())) == *path;
 }
 bool luciole::transferLocationInside(const Location& child, const Location& parent) {
+  if (child.isAdmin() || parent.isAdmin()) {
+    const auto a = child.unprivilegedLocation().value_or(child);
+    const auto b = parent.unprivilegedLocation().value_or(parent);
+    return a.isInside(b);
+  }
   if (child.isInside(parent)) {
     return true;
   }

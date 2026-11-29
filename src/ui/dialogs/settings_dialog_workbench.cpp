@@ -53,17 +53,17 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   }
   addChoice(P::WorkbenchAudioVisual, "Visual", visuals, "What a sound file shows while it plays");
   addBool(P::RecordVisits, "Record Visits");
-  m_section->addChild(
-      ui::row(
-          {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = 6.0F, .minHeight = Style::controlHeight},
-          ui::label({.text = "Recorded Visits", .fontWeight = FontWeight::SemiBold, .flexGrow = 1.0F}),
-          ui::button(
-              {.out = &m_clearVisits,
-               .text = "Clear Visit History",
-               .variant = ButtonVariant::Default,
-               .minWidth = 180.0F, // no maximum: the text grows with the system font
-               .onClick = std::move(clearVisits)}
-          )
+  auto row = ui::row(
+      {.align = FlexAlign::Center, .gap = 8.0F, .paddingV = 6.0F, .minHeight = Style::controlHeight},
+      ui::label({.text = "Recorded Visits", .fontWeight = FontWeight::SemiBold, .flexGrow = 1.0F}),
+      ui::button(
+          {.out = &m_clearVisits,
+           .text = "Clear Visit History",
+           .variant = ButtonVariant::Default,
+           .minWidth = 180.0F, // no maximum: the text grows with the system font
+           .onClick = std::move(clearVisits)}
       )
   );
+  addSearchRow(row.get(), "Recorded Visits", "Clear Visit History");
+  m_section->addChild(std::move(row));
 }
