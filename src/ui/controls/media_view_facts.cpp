@@ -3,8 +3,10 @@
 // Reading what the container says of the file. The first read has the probe's usual time limit. When it ends because
 // the time ran out, which says nothing of the file, one more read follows with a longer limit, as the first one
 // loaded GStreamer's plugins; the message says it is still reading meanwhile. When that times out too, the details
-// stay unknown and the message says so. Never more than these two reads for a path, and none for a file that is not
-// media, which ends at once. Choosing the file again after a failure reads again.
+// stay unknown and the note says they took too long, and the file stays a player: only the silent check player, started
+// at the first time-out and freed after the probe's time limit, can give a verdict on it. Never more than these two
+// reads for a path, and none for a file that is not media, which ends at once. Choosing the file again after a failure
+// reads again.
 void MediaView::readFacts() {
   if (m_path.empty() || m_factsRead || !m_shown || m_probe.busy()) {
     return;
@@ -26,11 +28,6 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
       m_factsFailed = true;
       m_checkWanted = true;
       preflight();
-      // Both reads ran out of time: the file is one nothing could read in all that while, and the preview says so
-      // instead of waiting on it, unless Play was asked.
-      if (m_preflight && !m_playAsked && onUnplayable) {
-        onUnplayable(std::string(luciole::MediaProbe::kTookTooLong));
-      }
     }
     refreshControls();
     return;

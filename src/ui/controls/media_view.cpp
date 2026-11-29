@@ -27,7 +27,7 @@ namespace {
   constexpr std::string_view kNoSoundDevice = "No sound device was found.";
   constexpr std::string_view kSeeking = "Seeking...";
   constexpr std::string_view kReading = "Still reading the file...";
-  constexpr std::string_view kUnread = "Could not read the details of this file.";
+  constexpr std::string_view kUnread = "The details of this file took too long to read.";
 
   // 0:05, 12:34 or 1:02:03; "--:--" while unknown.
   std::string clockText(double seconds) {

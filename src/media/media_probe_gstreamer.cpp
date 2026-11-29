@@ -76,6 +76,9 @@ namespace {
       return true;
     }
     GList* all = gst_element_factory_list_get_elements(GST_ELEMENT_FACTORY_TYPE_DECODER, GST_RANK_MARGINAL);
+    if (all == nullptr) {
+      return true; // an empty or broken registry says nothing of the file: no stream is called undecodable from it
+    }
     GList* usable = gst_element_factory_list_filter(all, caps, GST_PAD_SINK, FALSE);
     const bool found = usable != nullptr;
     gst_plugin_feature_list_free(usable);

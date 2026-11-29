@@ -19,7 +19,7 @@ namespace {
   using std::chrono::milliseconds;
 
   constexpr std::string_view kReading = "Still reading the file...";
-  constexpr std::string_view kUnread = "Could not read the details of this file.";
+  constexpr std::string_view kUnread = "The details of this file took too long to read.";
 
   // A real timeout: the first read gets no time at all, so it ends by its limit whatever the machine does.
   void aTimeoutIsTriedOnceMoreAndTheFactsArrive(::test::SceneCapture& capture, const fs::path& tone) {

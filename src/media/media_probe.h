@@ -5,7 +5,6 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <string_view>
 
 namespace luciole {
   // What a media file's container says of it, read without decoding.
@@ -33,9 +32,6 @@ namespace luciole {
     // The one more try after a timeout: the first read started GStreamer and loaded its plugins, which a busy machine
     // or a cold disk can take longer than kTimeLimit to do, so the second read needs less and gets more room.
     static constexpr std::chrono::milliseconds kRetryLimit{20000};
-
-    // What a file that no read could finish says: both reads ran out of time.
-    static constexpr std::string_view kTookTooLong = "This file took too long to read.";
 
     MediaProbe();
     // Cancels the read in progress.

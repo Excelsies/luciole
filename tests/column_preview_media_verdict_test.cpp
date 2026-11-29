@@ -5,6 +5,7 @@
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
+#include "ui/controls/button.h"
 #include "ui/controls/label.h"
 #include "ui/controls/media_view.h"
 #include "ui/palette.h"
@@ -150,8 +151,9 @@ namespace {
     }
   }
 
-  // A file cut short that nothing can read ends in a sentence, not in "Still reading the file...".
-  void aCutShortFileEndsInASentence(Rig& rig, const fs::path& scratch) {
+  // A file cut short that no read can finish stays a player with Play, and says in the notes row that its details took
+  // too long to read; the silent check player, which prerolls it, gives no verdict against it.
+  void aCutShortFileKeepsItsPlayerAndSaysTheDetailsTookLong(Rig& rig, const fs::path& scratch) {
     ffmpeg(
         {"-f", "lavfi", "-i", "testsrc=s=160x120:d=2:r=25", "-f", "lavfi", "-i", "sine=d=2", "-c:v", "mpeg4", "-c:a",
          "aac", (scratch / "whole.mkv").string()}
@@ -163,16 +165,27 @@ namespace {
     bytes.resize(cluster + 40);
     addFile(rig, "cut.mkv", bytes);
     rig.show("cut.mkv");
-    until(rig, [&] { return failed(rig); }, std::chrono::seconds(60));
-    TEST_CHECK(badge(rig) == "Cannot play");
-    TEST_CHECK(rig.view->message() == "This file took too long to read.");
+    until(
+        rig,
+        [&] {
+          return player(rig) != nullptr
+              && player(rig)->messageLabel().text() == "The details of this file took too long to read.";
+        },
+        std::chrono::seconds(60)
+    );
+    // The check player had its time to answer; nothing replaced the player and Play is there.
+    until(rig, [&] { return !player(rig)->checking(); });
+    TEST_CHECK(!failed(rig) && badge(rig).empty());
+    TEST_CHECK(player(rig) != nullptr && player(rig)->playButton().visible());
   }
 } // namespace
 
 int main() {
   gst_init(nullptr, nullptr);
-  if (!hasFfmpeg() || hasUtVideoDecoder()) {
-    std::println("skipped: no ffmpeg, or a Ut Video decoder is installed");
+  const bool ffmpegThere = hasFfmpeg();
+  const bool utVideoCases = ffmpegThere && !hasUtVideoDecoder();
+  if (!ffmpegThere) {
+    std::println("skipped: no ffmpeg");
     return kSkipExitCode;
   }
   std::string reason;
@@ -185,9 +198,13 @@ int main() {
   static const PreviewFiles files;
   luciole::test::TempFolder scratch{"luciole-media-verdict"};
   Rig rig(*capture, files, true);
-  aVideoNothingDecodesSaysSoBeforePlay(rig, scratch.path());
-  aPictureNothingDecodesIsNotedBeforePlayAndWraps(rig, scratch.path());
-  aCutShortFileEndsInASentence(rig, scratch.path());
+  if (utVideoCases) {
+    aVideoNothingDecodesSaysSoBeforePlay(rig, scratch.path());
+    aPictureNothingDecodesIsNotedBeforePlayAndWraps(rig, scratch.path());
+  } else {
+    std::println("skipped the Ut Video cases: a Ut Video decoder is installed");
+  }
+  aCutShortFileKeepsItsPlayerAndSaysTheDetailsTookLong(rig, scratch.path());
   std::println("column-preview-media-verdict: all checks passed");
   return 0;
 }
