@@ -15,16 +15,20 @@ namespace luciole {
     }
   }
 
+  PdfPageFeed::Key PdfPageFeed::keyOf(const Wish& wish) {
+    return {wish.page, wish.tile ? wish.tile->x : -1, wish.tile ? wish.tile->y : -1};
+  }
+
   void PdfPageFeed::want(const std::vector<Wish>& wishes) {
     const auto count = std::min(wishes.size(), kMostWished);
-    const auto wished = [&](std::size_t page, int side) {
+    const auto wished = [&](const Wish& job) {
       return std::any_of(wishes.begin(), wishes.begin() + static_cast<std::ptrdiff_t>(count), [&](const Wish& wish) {
-        return wish.page == page && wish.side == side;
+        return wish == job;
       });
     };
     // Bounded by kMostRendering.
     for (auto job = m_running.begin(); job != m_running.end();) {
-      if (wished(job->first, job->second.side)) {
+      if (wished(job->second.wish)) {
         ++job;
       } else {
         job->second.token.cancel();
@@ -33,35 +37,40 @@ namespace luciole {
     }
     // Bounded by kMostWished.
     for (std::size_t i = 0; i < count && m_running.size() < kMostRendering; ++i) {
-      if (!m_running.contains(wishes[i].page)) {
+      if (!m_running.contains(keyOf(wishes[i]))) {
         start(wishes[i]);
       }
     }
   }
 
   void PdfPageFeed::start(const Wish& wish) {
-    auto& job = m_running[wish.page];
-    job = {.token = CancelToken{}, .side = wish.side, .serial = ++m_serial};
-    runJob<std::expected<LoadedImageFile, PdfFailure>>(
+    const auto key = keyOf(wish);
+    auto& job = m_running[key];
+    job = {.token = CancelToken{}, .wish = wish, .serial = ++m_serial};
+    using Render = std::expected<LoadedImageFile, PdfFailure>;
+    runJob<Render>(
         job.token,
-        [source = m_source, wish, token = job.token] { return renderPdfPage(source, wish.page + 1, wish.side, token); },
-        [this, alive = std::weak_ptr<int>(m_lifetime), wish,
-         serial = job.serial](JobResult<std::expected<LoadedImageFile, PdfFailure>> result) {
+        [source = m_source, wish, token = job.token]() -> Render {
+          return wish.tile ? renderPdfTile(source, wish.page + 1, wish.side, *wish.tile, token)
+                           : renderPdfPage(source, wish.page + 1, wish.side, token);
+        },
+        [this, alive = std::weak_ptr<int>(m_lifetime), wish, key, serial = job.serial](JobResult<Render> result) {
           if (alive.expired()) {
             return;
           }
           arrive(
-              wish.page, serial,
+              key, serial,
               {.page = wish.page,
                .side = wish.side,
+               .tile = wish.tile,
                .image = result ? std::move(*result) : std::unexpected(PdfFailure::Unreadable)}
           );
         }
     );
   }
 
-  void PdfPageFeed::arrive(std::size_t page, std::uint64_t serial, Arrived result) {
-    const auto job = m_running.find(page);
+  void PdfPageFeed::arrive(const Key& key, std::uint64_t serial, Arrived result) {
+    const auto job = m_running.find(key);
     if (job == m_running.end() || job->second.serial != serial) {
       return; // cancelled, or asked for again since
     }

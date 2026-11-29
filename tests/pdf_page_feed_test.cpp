@@ -52,7 +52,7 @@ namespace {
       for (;;) {
         std::vector<PdfPageFeed::Wish> unmet;
         for (const auto& wish : all) {
-          if (!has(wish.page)) {
+          if (!has(wish)) {
             unmet.push_back(wish);
           }
         }
@@ -67,6 +67,14 @@ namespace {
     bool has(std::size_t page) const {
       for (const auto& arrived : got) {
         if (arrived.page == page) {
+          return true;
+        }
+      }
+      return false;
+    }
+    bool has(const PdfPageFeed::Wish& wish) const {
+      for (const auto& arrived : got) {
+        if (arrived.page == wish.page && arrived.side == wish.side && arrived.tile == wish.tile) {
           return true;
         }
       }
@@ -128,6 +136,60 @@ namespace {
     TEST_CHECK(rig.feed.rendering() == 2);
   }
 
+  luciole::PdfSource writeRuled(const luciole::test::TempFolder& folder) {
+    const auto path = folder.path() / "ruled.pdf";
+    std::ofstream(path, std::ios::binary) << luciole::test::pdf::ruled();
+    return {.path = path.string(), .size = fs::file_size(path), .modified = std::nullopt};
+  }
+
+  // A tile is a job of its own, beside the whole page and the other tiles of its page, and the two renders at once
+  // are shared among all of them.
+  void tilesShareTheTwoRenders(const luciole::test::TempFolder& folder) {
+    Rig rig(writeRuled(folder));
+    const std::vector<PdfPageFeed::Wish> wishes{
+        {.page = 0, .side = 2048},
+        {.page = 0, .side = 6000, .tile = luciole::PdfTileRect{.x = 0, .y = 0, .width = 512, .height = 512}},
+        {.page = 0, .side = 6000, .tile = luciole::PdfTileRect{.x = 512, .y = 0, .width = 512, .height = 512}},
+    };
+    rig.feed.want(wishes);
+    TEST_CHECK(rig.feed.rendering() == PdfPageFeed::kMostRendering);
+    rig.fill(wishes);
+    TEST_CHECK(rig.got.size() == 3);
+    for (const auto& arrived : rig.got) {
+      TEST_CHECK(arrived.image.has_value());
+      if (arrived.tile) {
+        TEST_CHECK(arrived.side == 6000 && arrived.image->width == 512 && arrived.image->height == 512);
+      } else {
+        TEST_CHECK(arrived.side == 2048 && arrived.image->height == 2048);
+      }
+    }
+    TEST_CHECK(rig.feed.rendering() == 0);
+  }
+
+  // A tile wished at another scale, or no longer wished, is cancelled and never arrives.
+  void aStaleTileNeverArrives(const luciole::test::TempFolder& folder) {
+    Rig rig(writeRuled(folder));
+    const luciole::PdfTileRect rect{.x = 1024, .y = 1024, .width = 512, .height = 512};
+    rig.feed.want({{.page = 0, .side = 12000, .tile = rect}});
+    rig.feed.want({{.page = 0, .side = 13000, .tile = rect}});
+    TEST_CHECK(rig.feed.rendering() == 1);
+    rig.feed.want(
+        {{.page = 0, .side = 13000, .tile = luciole::PdfTileRect{.x = 0, .y = 0, .width = 512, .height = 512}}}
+    );
+    TEST_CHECK(rig.feed.rendering() == 1);
+    rig.feed.want({});
+    TEST_CHECK(rig.feed.rendering() == 0);
+    rig.run(std::chrono::milliseconds(800));
+    TEST_CHECK(rig.got.empty());
+    // A tile that fails arrives as an error and leaves the other jobs alone.
+    rig.feed.want({{.page = 0, .side = luciole::kMaxPdfTileScale + 1, .tile = rect}, {.page = 0, .side = 100}});
+    rig.until(2);
+    TEST_CHECK(rig.got.size() == 2);
+    for (const auto& arrived : rig.got) {
+      TEST_CHECK(arrived.tile.has_value() != arrived.image.has_value());
+    }
+  }
+
   // A file that is gone says so for its page; a page that fails does not stop the others.
   void aFailureArrivesAsAnError(const luciole::test::TempFolder& folder) {
     const auto source = write(folder, "gone.pdf", 3);
@@ -159,6 +221,8 @@ int main() {
   atMostTwoRenderAtOnce(folder);
   aPageNotWishedAnyMoreNeverArrives(folder);
   wishesPastTheLimitAreIgnored(folder);
+  tilesShareTheTwoRenders(folder);
+  aStaleTileNeverArrives(folder);
   aFailureArrivesAsAnError(folder);
   aDestroyedFeedStaysSilent(folder);
   std::println("pdf-page-feed: all checks passed");

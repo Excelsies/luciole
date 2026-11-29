@@ -69,6 +69,7 @@ namespace luciole {
     int y = 0;
     int width = 0;
     int height = 0;
+    bool operator==(const PdfTileRect&) const = default;
   };
   // The part `rect` of page `page`, counted from 1, as it would be if it were rendered whole with its longer side
   // `side` pixels, `side` from 1 to kMaxPdfTileScale: the same pixels, cut out by the renderer, so the memory is the
