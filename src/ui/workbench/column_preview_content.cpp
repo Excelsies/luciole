@@ -3,11 +3,11 @@
 #include "formats/file_kind.h"
 #include "fs/archive_container.h"
 #include "fs/gio_ptr.h"
-#include "model/private_key.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/mesh_preview.h"
+#include "thumbnails/named_media.h"
 #include "thumbnails/table_loader.h"
 #include "ui/workbench/column_preview_notice.h"
 #include "workbench/format.h"
@@ -26,14 +26,6 @@ namespace luciole {
 
     constexpr auto kAnimatedTypes =
         std::array{"image/gif"sv, "image/apng"sv, "image/png"sv, "image/webp"sv, "image/avif"sv};
-
-    // Text types the "text/" prefix and the name do not cover. Key and certificate containers are read, so their loader
-    // can refuse them: isKeyContentType.
-    constexpr auto kTextTypes = std::array{
-        "application/json"sv,      "application/xml"sv,  "application/yaml"sv,
-        "application/x-yaml"sv,    "application/toml"sv, "application/x-shellscript"sv,
-        "application/x-desktop"sv, "application/sql"sv,  "application/x-nix"sv,
-    };
 
     constexpr auto kEmptyType = "application/x-zerosize"sv;
 
@@ -76,27 +68,16 @@ namespace luciole {
     }
 
     bool text(std::string_view type, const formats::FileKind& named) {
-      return named.content == formats::ContentKind::Text
-          || type.starts_with("text/")
-          || listed(kTextTypes, type)
-          || isKeyContentType(type)
-          || type.ends_with("+json")
-          || type.ends_with("+xml");
+      return named.content == formats::ContentKind::Text || isTextContentType(type);
     }
 
     // A name that says video or audio decides where the type is unknown or an application type that is not text or a
-    // PDF; the other kinds keep what they are. An empty file is not media.
-    bool media(std::string_view type, const formats::FileKind& named) {
+    // PDF (namedMedia); the other kinds keep what they are. An empty file is not media.
+    bool media(std::string_view type, std::string_view name) {
       if (type == kEmptyType) {
         return false;
       }
-      if (type.starts_with("video/") || type.starts_with("audio/")) {
-        return true;
-      }
-      const bool byName = named.content == formats::ContentKind::Video || named.content == formats::ContentKind::Audio;
-      return byName
-          && (listed(kUnknownTypes, type)
-              || (type.starts_with("application/") && type != "application/pdf" && !text(type, formats::FileKind{})));
+      return type.starts_with("video/") || type.starts_with("audio/") || namedMedia(type, name) != NamedMedia::None;
     }
 
     std::string counted(std::size_t count, std::string_view one, std::string_view many) {
@@ -168,7 +149,7 @@ namespace luciole {
       if (listed(kPlaylistTypes, contentType)) {
         return ColumnPreviewKind::Text;
       }
-      if (media(contentType, named)) {
+      if (media(contentType, *name)) {
         return playback ? ColumnPreviewKind::Media : ColumnPreviewKind::Still;
       }
       if (contentType == "application/pdf") {

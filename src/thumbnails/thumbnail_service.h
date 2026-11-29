@@ -10,9 +10,9 @@
 #include <string>
 
 namespace luciole {
-  // The type thumbnails go by: the system's; but where that is only "some bytes" or nothing, a name the app's own table
-  // knows as video (bik and bk2 on a system whose MIME database has no globs for them) counts as a video, so the same
-  // file gets the poster the preview kind already treats it as playable for.
+  // The type thumbnails go by: the system's; but a file played by its name (namedMedia) goes by a video or audio type
+  // of its own, so it gets the poster the preview kind already treats it as playable for. The cache keeps the entry as
+  // listed.
   InternedText thumbnailContentType(const DirectoryEntry& source);
 
   // Adapted from Noctalia's ThumbnailService acquire/release and worker publication model.

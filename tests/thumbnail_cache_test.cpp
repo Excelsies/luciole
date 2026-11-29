@@ -1,5 +1,6 @@
 #include "event_loop/glib_poll_source.h"
 #include "fs/directory_session.h"
+#include "fs/gio_ptr.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/thumbnail_codec.h"
@@ -13,6 +14,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <gio/gio.h>
 #include <memory>
 #include <poll.h>
 #include <print>
@@ -82,6 +84,20 @@ namespace {
     throw std::runtime_error("missing thumbnail cache fixture");
   }
 
+  void command(const std::vector<std::string>& args) {
+    std::vector<const char*> argv;
+    argv.reserve(args.size() + 1);
+    for (const auto& arg : args) {
+      argv.push_back(arg.c_str());
+    }
+    argv.push_back(nullptr);
+    const luciole::GioPtr<GSubprocess> process(g_subprocess_newv(
+        argv.data(),
+        static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE), nullptr
+    ));
+    TEST_CHECK(process && g_subprocess_wait_check(process.get(), nullptr, nullptr));
+  }
+
   std::size_t helperStarts(const fs::path& log) {
     std::ifstream stream(log);
     return static_cast<std::size_t>(std::count(std::istreambuf_iterator<char>(stream), {}, '\n'));
@@ -110,6 +126,57 @@ namespace {
     ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
     ::unsetenv("LUCIOLE_TEST_HELPER_LOG");
   }
+
+  luciole::DirectoryEntry named(std::string name, std::string type) {
+    luciole::DirectoryEntry entry;
+    entry.name = std::move(name);
+    entry.contentType = std::move(type);
+    return entry;
+  }
+
+  // A file played by its name takes the video or audio path when the system's type is none or an application type
+  // that is not text or a PDF; every other type keeps what it is.
+  void namedMediaTakesTheMediaPath() {
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mxf", "application/mxf")) == "video/x-luciole-named");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "application/octet-stream")) == "video/x-luciole-named");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "")) == "video/x-luciole-named");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.flac", "application/x-example")) == "audio/x-luciole-named");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "video/mp4")) == "video/mp4");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "application/pdf")) == "application/pdf");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "application/json")) == "application/json");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "text/plain")) == "text/plain");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.mp4", "application/x-zerosize")) == "application/x-zerosize");
+    TEST_CHECK(luciole::thumbnailContentType(named("a.txt", "application/octet-stream")) == "application/octet-stream");
+  }
+
+  // The poster of a file played by its name is kept under the entry as listed, so a lookup with that entry finds it,
+  // and a sync of the folder that changed nothing keeps it.
+  void aNamedVideosPosterIsKeptUnderItsRealEntry() {
+    Folder folder;
+    Pump pump;
+    const auto clip = folder.root / "clip.mp4";
+    command(
+        {"ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=96x48:d=0.2", "-threads", "1", "-c:v",
+         "mpeg4", clip.native()}
+    );
+    fs::rename(clip, folder.root / "clip.mxf");
+    luciole::DirectorySession session;
+    session.open(luciole::Location::fromPath(folder.root.native()));
+    pump.until([&] { return session.snapshot().status != luciole::DirectoryStatus::Loading; });
+    const luciole::DirectoryEntry* entry = nullptr;
+    for (const auto& candidate : session.snapshot().entries) {
+      entry = candidate.name == "clip.mxf" ? &candidate : entry;
+    }
+    TEST_CHECK(entry != nullptr && entry->contentType && entry->contentType->starts_with("application/"));
+    luciole::ThumbnailService service;
+    const auto poster = service.request(*entry, 256, true, luciole::ThumbnailPurpose::Preview);
+    TEST_CHECK(poster != nullptr);
+    pump.until([&] { return poster->ready; });
+    TEST_CHECK(poster->pixels != nullptr);
+    TEST_CHECK(service.prepared(*entry) == poster);
+    service.synchronizeSources(session.snapshot());
+    TEST_CHECK(service.prepared(*entry) == poster);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -130,6 +197,8 @@ int main(int argc, char** argv) {
     return luciole::runThumbnailWorker(std::span(args).subspan(1));
   }
   aStalledHelperIsNotAskedEverySecond();
+  namedMediaTakesTheMediaPath();
+  aNamedVideosPosterIsKeptUnderItsRealEntry();
   std::println("thumbnail-cache: all checks passed");
   return 0;
 }

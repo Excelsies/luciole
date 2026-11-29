@@ -1,6 +1,5 @@
 #include "ui/workbench/column_preview_media.h"
 
-#include "formats/file_kind.h"
 #include "model/thumbnail_options.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/media_view.h"
@@ -13,21 +12,6 @@
 
 namespace luciole {
   namespace {
-    // The entry the poster is asked for: a file played by its name, whose type the system does not call video or
-    // audio, is asked for as the kind its name says, so the poster takes the video path.
-    DirectoryEntry posterEntry(DirectoryEntry entry) {
-      const auto type = entry.contentType.value_or("");
-      if (!type.starts_with("video/") && !type.starts_with("audio/")) {
-        const auto kind = formats::fileKind(entry.name).content;
-        if (kind == formats::ContentKind::Video) {
-          entry.contentType = "video/x-generic";
-        } else if (kind == formats::ContentKind::Audio) {
-          entry.contentType = "audio/x-generic";
-        }
-      }
-      return entry;
-    }
-
     // Playback controls over the still, which stands as the poster until Play.
     class MediaLoad final : public ColumnPreviewLoad {
     public:
@@ -35,8 +19,8 @@ namespace luciole {
           ColumnPreviewView& view, const ColumnPreviewRequest& request, ThumbnailService* thumbnails,
           std::function<void()> frameNeeded
       )
-          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_entry(posterEntry(request.entry)),
-            m_thumbnails(thumbnails), m_slotPixels(request.posterPixels) {
+          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_entry(request.entry), m_thumbnails(thumbnails),
+            m_slotPixels(request.posterPixels) {
         auto made = std::make_unique<MediaView>(kColumnPreviewSurface);
         m_media = made.get();
         m_media->onFactsChanged = [this] {

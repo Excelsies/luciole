@@ -1,7 +1,6 @@
 #include "thumbnails/thumbnail_service.h"
 
 #include "core/log.h"
-#include "formats/file_kind.h"
 #include "fs/gio_interop.h"
 #include "fs/gio_ptr.h"
 #include "fs/heap_trim.h"
@@ -9,6 +8,7 @@
 #include "fs/posix_fd.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
+#include "thumbnails/named_media.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_provider.h"
 #include "thumbnails/thumbnail_store.h"
@@ -640,10 +640,13 @@ luciole::ThumbnailService::~ThumbnailService() {
 }
 luciole::InternedText luciole::thumbnailContentType(const DirectoryEntry& source) {
   const auto& type = source.contentType;
-  const bool unknown =
-      !type || type->empty() || *type == "application/octet-stream" || *type == "application/x-zerosize";
-  if (unknown && formats::fileKind(source.name).content == formats::ContentKind::Video) {
+  switch (namedMedia(type.value_or(""), source.name)) {
+  case NamedMedia::Video:
     return InternedText("video/x-luciole-named");
+  case NamedMedia::Audio:
+    return InternedText("audio/x-luciole-named");
+  case NamedMedia::None:
+    break;
   }
   return type;
 }
