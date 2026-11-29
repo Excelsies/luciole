@@ -1,5 +1,6 @@
 #include "column_preview_fixture.h"
 #include "column_preview_rig.h"
+#include "media/media_player.h"
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -277,10 +278,20 @@ namespace {
     return "RIFF" + le(static_cast<std::uint32_t>(body.size())) + body;
   }
 
+  // The file is left to the page's own preview: no load, no content, no sentence, no badge.
+  void expectPageOwnPreview(Rig& rig) {
+    until(rig, [&] { return rig.preview->load() == nullptr && rig.preview->overlaid(); });
+    TEST_CHECK(rig.view->content() == nullptr && rig.view->message().empty() && badge(rig).empty());
+  }
+
   // A video the system does not call video, played by its name, still has its poster before Play.
   void namedVideoHasAPoster(Rig& rig) {
     addFile(rig, "clip.mxf", redAvi());
     rig.show("clip.mxf");
+    if (!luciole::MediaPlayer::available()) {
+      expectPageOwnPreview(rig);
+      return;
+    }
     until(rig, [&] {
       const auto* player = dynamic_cast<const MediaView*>(rig.view->content());
       return player != nullptr && player->showsPoster();
@@ -366,6 +377,14 @@ namespace {
             44
         ) + std::string(16, '\0')
     );
+    if (!luciole::MediaPlayer::available()) {
+      // Without playback a sound or video file is a still: the page's own preview shows it, with no sentence.
+      for (const std::string_view name : {"garbage.mp4", "odd.wav", "tone.wav"}) {
+        rig.show(name);
+        expectPageOwnPreview(rig);
+      }
+      return;
+    }
     for (const std::string_view name : {"garbage.mp4", "odd.wav"}) {
       rig.show(name);
       until(rig, [&] { return failed(rig); });
@@ -404,7 +423,7 @@ int main(int argc, char** argv) {
   }
   setPalette(luciole::test::tiles::testPalette());
   static const luciole::test::preview::PreviewFiles files;
-  Rig rig(*capture, files, true);
+  Rig rig(*capture, files, luciole::MediaPlayer::available());
   formatsKnownByNameSayWhat(rig);
   namesNeedTheirBytes(rig);
   aFallbackThatCannotStartIsSaid(rig);
