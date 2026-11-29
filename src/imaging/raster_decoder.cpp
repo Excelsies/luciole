@@ -111,7 +111,7 @@ std::expected<std::vector<std::uint8_t>, std::string> luciole::readEncodedImageF
 
 std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     std::span<const std::uint8_t> bytes, int target, std::uint64_t maxPixels, GCancellable* cancellable,
-    std::string_view contentType
+    std::string_view contentType, bool /*useGlycin*/
 ) {
   if (bytes.empty() || target < 1 || target > kMaxImageSide || !maxPixels) {
     return std::unexpected("invalid image decode input");

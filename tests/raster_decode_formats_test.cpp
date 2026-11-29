@@ -8,6 +8,7 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 // Raster formats the installed loaders read although GdkPixbuf lists no loader for their type, and what a picture
@@ -19,7 +20,7 @@ namespace {
   constexpr std::uint64_t kBudget = 1'000'000;
 
   void decodes(const Bytes& bytes, std::string_view type, int width, int height) {
-    const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type);
+    const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type, true);
     if (!image) {
       std::println("{}: {}", type, image.error());
     }
@@ -36,18 +37,27 @@ namespace {
     decodes(jp2(), "image/jp2", 16, 16);
     decodes(codestream(), "image/x-jp2-codestream", 16, 16);
     // The blue of the JPEG 2000 picture comes through.
-    const auto blue = luciole::decodeRasterImage(jp2(), 64, kBudget, nullptr, "image/jp2");
+    const auto blue = luciole::decodeRasterImage(jp2(), 64, kBudget, nullptr, "image/jp2", true);
     TEST_CHECK(blue && blue->rgba[2] > blue->rgba[0] && blue->rgba[3] == 255);
+  }
+
+  // The application's own decoding never reaches glycin: a type GdkPixbuf has no loader for fails there.
+  void theApplicationDoesNotUseGlycin() {
+    for (const auto& [bytes, type] : {std::pair{dds(), "image/vnd.ms-dds"}, std::pair{radiance(), "image/vnd.radiance"},
+                                      std::pair{jp2(), "image/jp2"}}) {
+      const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type);
+      TEST_CHECK(!image && image.error().starts_with("GdkPixbuf:"));
+    }
   }
 
   void failuresSayWhy() {
     // No loader anywhere for the type: unsupported.
     const auto psd = luciole::decodeRasterImage(
-        text("8BPS\x00\x01 not a real file"), 64, kBudget, nullptr, "image/vnd.adobe.photoshop"
+        text("8BPS\x00\x01 not a real file"), 64, kBudget, nullptr, "image/vnd.adobe.photoshop", true
     );
     TEST_CHECK(!psd && luciole::imageFailureOf(psd.error()) == ImageFailure::Unsupported);
     const auto unknown =
-        luciole::decodeRasterImage(text("no loader for this"), 64, kBudget, nullptr, "image/x-no-such-format");
+        luciole::decodeRasterImage(text("no loader for this"), 64, kBudget, nullptr, "image/x-no-such-format", true);
     TEST_CHECK(!unknown && luciole::imageFailureOf(unknown.error()) == ImageFailure::Unsupported);
     // A loader that refuses the bytes: unreadable, in both decoders. A type GdkPixbuf has a loader for, with bytes it
     // does not recognize, is a damaged picture, not an unsupported format.
@@ -60,12 +70,12 @@ namespace {
     TEST_CHECK(!jpeg && luciole::imageFailureOf(jpeg.error()) == ImageFailure::Unreadable);
     auto broken = jp2();
     broken.resize(100);
-    const auto jp2Failure = luciole::decodeRasterImage(broken, 64, kBudget, nullptr, "image/jp2");
+    const auto jp2Failure = luciole::decodeRasterImage(broken, 64, kBudget, nullptr, "image/jp2", true);
     TEST_CHECK(!jp2Failure && luciole::imageFailureOf(jp2Failure.error()) == ImageFailure::Unreadable);
     // More pixels than the budget: too large, whichever decoder reads the type.
-    const auto large = luciole::decodeRasterImage(jp2(), 64, 100, nullptr, "image/jp2");
+    const auto large = luciole::decodeRasterImage(jp2(), 64, 100, nullptr, "image/jp2", true);
     TEST_CHECK(!large && luciole::imageFailureOf(large.error()) == ImageFailure::TooLarge);
-    // A decoder that fails on a picture that takes most of the budget fails for its size, not its bytes.
+    // A damaged picture that takes most of the budget is damaged, not too large.
     Bytes cut{'B', 'M'};
     put32(cut, 54 + 30000);
     put32(cut, 0);
@@ -80,7 +90,7 @@ namespace {
     cut.resize(cut.size() + 90, 0x55); // a tenth of the pixels
     const auto heavy = luciole::decodeRasterImage(cut, 64, 15'000, nullptr, "image/bmp");
     const auto light = luciole::decodeRasterImage(cut, 64, 1'000'000, nullptr, "image/bmp");
-    TEST_CHECK(!heavy && luciole::imageFailureOf(heavy.error()) == ImageFailure::TooLarge);
+    TEST_CHECK(!heavy && luciole::imageFailureOf(heavy.error()) == ImageFailure::Unreadable);
     TEST_CHECK(!light || luciole::imageFailureOf(light.error()) == ImageFailure::Unreadable);
     const auto messageKinds = {
         luciole::imageFailureMessage(ImageFailure::Unsupported, "x"),
@@ -99,6 +109,7 @@ namespace {
 
 int main() {
   formatsOnlyTheSystemLoadersKnow();
+  theApplicationDoesNotUseGlycin();
   failuresSayWhy();
   std::println("raster-decode-formats: all checks passed");
   return 0;

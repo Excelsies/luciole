@@ -465,7 +465,7 @@ namespace luciole {
           view, request, *workers.text, std::move(frameNeeded), request.kind == ColumnPreviewKind::Sniffed
       );
     case ColumnPreviewKind::Notice:
-      return startNoticeLoad(view, request, std::move(frameNeeded));
+      return startNoticeLoad(view, request, workers, std::move(frameNeeded));
     case ColumnPreviewKind::Document:
       if (workers.text == nullptr) {
         throw std::invalid_argument("a document preview needs the text tile service");

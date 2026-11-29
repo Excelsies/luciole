@@ -1,9 +1,11 @@
+#include "fs/archive_container_types.h"
 #include "fs/location.h"
 #include "test_check.h"
 #include "ui/workbench/column_preview_content.h"
 #include "ui/workbench/column_preview_notice.h"
 
 #include <array>
+#include <utility>
 #include <print>
 #include <string_view>
 
@@ -60,7 +62,6 @@ namespace {
       Row{"sound.w64", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"sound.sbc", "application/octet-stream", Kind::Media, Kind::Still},
       Row{"sound.sf", "application/octet-stream", Kind::Media, Kind::Still},
-      Row{"voice.g722", "text/plain", Kind::Text, Kind::Text}, // not verified to play: left to the system's type
       // Formats known by name only: a sentence, until a reader is added.
       Row{"scene.fbx", "text/plain", Kind::Notice, Kind::Notice},
       Row{"scene.dae", "model/vnd.collada+xml", Kind::Notice, Kind::Notice},
@@ -75,6 +76,27 @@ namespace {
       Row{"sky.fits", "application/fits", Kind::Notice, Kind::Notice},
       Row{"image.miff", "text/plain", Kind::Notice, Kind::Notice},
       Row{"image.pam", "text/plain", Kind::Notice, Kind::Notice},
+      // The name decides only where the type does not say something else.
+      Row{"notes.rm", "text/plain", Kind::Text, Kind::Text},
+      Row{"clip.mp4", "application/pdf", Kind::Pdf, Kind::Pdf},
+      Row{"x.asf", "application/zip", Kind::Archive, Kind::Archive},
+      Row{"clip.mxf", "application/mxf", Kind::Media, Kind::Still},
+      Row{"clip.rm", "application/vnd.rn-realmedia", Kind::Media, Kind::Still},
+      Row{"clip.asf", "application/vnd.ms-asf", Kind::Media, Kind::Still},
+      Row{"clip.h264", "", Kind::Media, Kind::Still},
+      Row{"clip.h264", "application/octet-stream", Kind::Media, Kind::Still},
+      Row{"pic.sf", "image/png", Kind::Animation, Kind::Animation},
+      // Sound files nobody here plays: a notice where the bytes or an unknown type say what they are.
+      Row{"a.thd", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"a.mlp", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"a.adx", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"a.swf", "application/vnd.adobe.flash.movie", Kind::Notice, Kind::Notice},
+      Row{"a.dfpwm", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"a.dfpwm", "text/plain", Kind::Text, Kind::Text}, // no signature: the system's type stands
+      Row{"a.g722", "text/plain", Kind::Text, Kind::Text},
+      Row{"a.g722", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"a.obu", "image/x-tga", Kind::Picture, Kind::Picture},
+      Row{"a.obu", "application/octet-stream", Kind::Notice, Kind::Notice},
       // Formats with a reader stay as they were.
       Row{"cube.stl", "model/stl", Kind::Mesh, Kind::Mesh},
       Row{"cube.glb", "model/gltf-binary", Kind::Mesh, Kind::Mesh},
@@ -94,6 +116,18 @@ namespace {
     }
   }
 
+  // A container the Archive-Like Files setting switches on lists its entries; with it off the notice may apply.
+  void archiveSwitch() {
+    luciole::ArchiveContainerSet on;
+    on.set();
+    for (const auto& [name, type] : {std::pair<std::string_view, std::string_view>{"part.3mf", "model/3mf"},
+                                     {"scene.usdz", "model/vnd.usdz+zip"},
+                                     {"paint.kra", "application/x-krita"}}) {
+      TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, on) == Kind::Archive);
+      TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, {}) == Kind::Notice);
+    }
+  }
+
   void notices() {
     const auto fbx = luciole::unsupportedFormatNotice("Scene.FBX");
     TEST_CHECK(
@@ -108,6 +142,55 @@ namespace {
     TEST_CHECK(!luciole::unsupportedFormatNotice("notes.txt"));
     TEST_CHECK(!luciole::unsupportedFormatNotice(".fbx"));
     TEST_CHECK(!luciole::unsupportedFormatNotice("fbx"));
+    // The bytes confirm a name: ordinary text under the same name is not the format.
+    struct Case {
+      std::string_view name;
+      std::string_view head;
+      bool real;
+    };
+    for (const auto& [name, head, real] : {
+             Case{"a.off", "OFF\n8 6 0\n", true},
+             Case{"a.off", "backup of my notes\n", false},
+             Case{"tune.abc", "X:1\nT:Tune\nK:C\nabc|\n", false},
+             Case{"a.abc", "Ogawa\0\0\0", true},
+             Case{"a.fbx", "Kaydara FBX Binary  ", true},
+             Case{"a.fbx", "; FBX 7.3.0 project file\n", true},
+             Case{"a.fbx", "plain words", false},
+             Case{"a.wrl", "#VRML V2.0 utf8\n", true},
+             Case{"a.wrl", "words", false},
+             Case{"a.x3d", "<?xml version=\"1.0\"?>\n<X3D version=\"3.3\">", true},
+             Case{"a.x3d", "<html>", false},
+             Case{"a.dae", "<?xml version=\"1.0\"?><COLLADA xmlns=\"x\">", true},
+             Case{"a.amf", "<?xml version=\"1.0\"?>\n<amf unit=\"mm\">", true},
+             Case{"a.amf", "amf is words", false},
+             Case{"a.usda", "#usda 1.0\n", true},
+             Case{"a.usdc", "PXR-USDC", true},
+             Case{"a.usdz", "PK\x03\x04", true},
+             Case{"a.3mf", "PK\x03\x04", true},
+             Case{"a.3mf", "text", false},
+             Case{"a.step", "ISO-10303-21;\nHEADER;", true},
+             Case{"a.dxf", "  0\nSECTION\n  2\nHEADER\n", true},
+             Case{"a.dxf", "an ordinary file\n", false},
+             Case{"a.blend", "BLENDER-v300", true},
+             Case{"a.3ds", std::string_view("\x4D\x4D\x10\x00\x00\x00", 6), true},
+             Case{"a.lwo", std::string_view("FORM\0\0\0\x10LWO2", 12), true},
+             Case{"a.kra", "PK\x03\x04", true},
+             Case{"a.fits", "SIMPLE  =                    T", true},
+             Case{"a.miff", "id=ImageMagick  version=1", true},
+             Case{"a.pam", "P7\nWIDTH 2\n", true},
+             Case{"a.pam", "words", false},
+             Case{"a.mng", "\x8aMNG\r\n\x1a\n", true},
+             Case{"a.thd", std::string_view("\0\0\0\0\xF8\x72\x6F\xBA", 8), true},
+             Case{"a.swf", "FWS\x09", true},
+             Case{"a.iges", std::string(72, ' ') + "S      1", true},
+         }) {
+      TEST_CHECK(luciole::confirmedFormatNotice(name, head, "text/plain").has_value() == real);
+    }
+    const auto thd = luciole::confirmedFormatNotice("a.thd", std::string_view("\0\0\0\0\xF8\x72\x6F\xBA", 8), "");
+    TEST_CHECK(thd && thd->sentence == "This is a Dolby TrueHD sound file, which this build cannot play.");
+    // No signature to check: only a type the system does not know leaves the name to decide.
+    TEST_CHECK(luciole::confirmedFormatNotice("a.dfpwm", "x", "application/octet-stream"));
+    TEST_CHECK(!luciole::confirmedFormatNotice("a.dfpwm", "x", "text/plain"));
     TEST_CHECK(luciole::unsupportedPictureNotice().sentence == "This picture format is not supported.");
     TEST_CHECK(luciole::unsupportedPictureNotice().badge == "Unsupported");
     TEST_CHECK(luciole::unreadablePictureNotice().sentence == "This picture could not be read.");
@@ -119,6 +202,7 @@ namespace {
 
 int main() {
   everyRow();
+  archiveSwitch();
   notices();
   std::println("column-preview-kind-names: {} rows checked", kRows.size());
   return 0;

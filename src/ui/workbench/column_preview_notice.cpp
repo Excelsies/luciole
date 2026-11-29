@@ -1,13 +1,14 @@
 #include "ui/workbench/column_preview_notice.h"
 
-#include "formats/ascii.h"
+#include "formats/extension.h"
+#include "fs/cancel_token.h"
+#include "fs/user_file_save.h"
 #include "thumbnails/mesh_preview.h"
 #include "ui/workbench/column_preview_view.h"
 
 #include <algorithm>
 #include <array>
 #include <format>
-#include <ranges>
 #include <stdexcept>
 #include <utility>
 
@@ -15,61 +16,170 @@ namespace luciole {
   namespace {
     constexpr std::string_view kUnsupported = "Unsupported";
 
-    struct PictureRow {
-      std::string_view extensions; // space separated, lowercase
-      std::string_view picture;    // with its article
+    using Head = std::string_view;
+
+    bool zip(Head head) { return head.starts_with("PK\x03\x04"); }
+    bool fits(Head head) { return head.starts_with("SIMPLE  ="); }
+    bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
+    bool pam(Head head) { return head.starts_with("P7"); }
+    bool mng(Head head) { return head.starts_with("\x8aMNG\r\n\x1a\n"); }
+    bool trueHd(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBA"; }
+    bool mlp(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBB"; }
+    bool adx(Head head) { return head.starts_with(Head("\x80\x00", 2)) && head.substr(0, 256).contains("(c)CRI"); }
+    bool flash(Head head) { return head.starts_with("FWS") || head.starts_with("CWS") || head.starts_with("ZWS"); }
+
+    // A picture, sound or video format that no loader or player here reads and that the system may type as text or
+    // not at all. A format with no signature is told by its name where the system's type says nothing.
+    struct FormatRow {
+      Head extensions; // space separated, lowercase
+      Head what;       // with its article
+      Head verb;       // "show" or "play"
+      bool (*matches)(Head);
     };
 
-    // Picture formats whose files the system does not type as images, or types as text.
-    constexpr std::array kPictureFormats{
-        PictureRow{"kra", "a Krita picture"},         PictureRow{"fits fts", "a FITS picture"},
-        PictureRow{"miff", "an ImageMagick picture"}, PictureRow{"pam", "a PAM picture"},
-        PictureRow{"mng", "an MNG animation"},
+    constexpr std::array kFormats{
+        FormatRow{"kra", "a Krita picture", "show", zip},
+        FormatRow{"fits fts", "a FITS picture", "show", fits},
+        FormatRow{"miff", "an ImageMagick picture", "show", miff},
+        FormatRow{"pam", "a PAM picture", "show", pam},
+        FormatRow{"mng", "an MNG animation", "show", mng},
+        FormatRow{"thd", "a Dolby TrueHD sound file", "play", trueHd},
+        FormatRow{"mlp", "a Meridian Lossless Packing sound file", "play", mlp},
+        FormatRow{"adx", "a CRI ADX sound file", "play", adx},
+        FormatRow{"swf", "a Flash movie", "play", flash},
+        FormatRow{"dfpwm", "a DFPWM sound file", "play", nullptr},
+        FormatRow{"g722", "a G.722 sound file", "play", nullptr},
+        FormatRow{"obu", "an AV1 video stream", "play", nullptr},
     };
 
-    std::string extensionOf(std::string_view name) {
-      const auto dot = name.rfind('.');
-      std::string extension(dot == std::string_view::npos || dot == 0 ? std::string_view{} : name.substr(dot + 1));
-      std::ranges::transform(extension, extension.begin(), formats::toAsciiLower);
-      return extension;
+    // What a name says it is, in one lookup over the 3D formats without a reader and the table above.
+    struct Named {
+      std::string what;
+      Head verb;
+      bool (*matches)(Head);
+    };
+
+    std::optional<Named> named(std::string_view fileName) {
+      if (const auto model = modelFormat(fileName); model && !model->reader) {
+        return Named{std::string(model->model), "show", model->matches};
+      }
+      const auto extension = formats::lowerExtension(fileName);
+      const auto* const row = std::ranges::find_if(kFormats, [&](const FormatRow& candidate) {
+        return formats::wordListed(candidate.extensions, extension);
+      });
+      return row != kFormats.end() ? std::optional(Named{std::string(row->what), row->verb, row->matches})
+                                   : std::nullopt;
     }
 
-    // The sentence for a format this build knows by name and cannot show.
+    bool unknownType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
+
+    PreviewNotice cannot(const Named& format) {
+      return {
+          std::format("This is {}, which this build cannot {}.", format.what, format.verb), std::string(kUnsupported)
+      };
+    }
+
+    // Shows the sentence once the first bytes confirm the format, else the load the file had before.
     class NoticeLoad final : public ColumnPreviewLoad {
     public:
-      NoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
-          : ColumnPreviewLoad(view, std::move(frameNeeded)) {
-        const auto notice = unsupportedFormatNotice(request.entry.name);
-        if (!notice) {
+      NoticeLoad(
+          ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
+          std::function<void()> frameNeeded
+      )
+          : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_workers(workers),
+            m_frameNeeded(std::move(frameNeeded)) {
+        const auto format = named(request.entry.name);
+        if (!format) {
           throw std::invalid_argument("a notice preview needs a file named as a format known by name");
         }
-        fail(notice->sentence, notice->badge);
-        needFrame();
+        const std::string type(request.entry.contentType.value_or(""));
+        if (format->matches == nullptr) {
+          decide(std::string{}, type);
+          return;
+        }
+        startUserFileRead(
+            request.entry.location(), kNoticeHeadBytes, m_token,
+            [this, alive = lifetime(), type](std::expected<UserFileContent, FileError> read) {
+              if (!alive.expired() && !(!read && read.error().kind == FileErrorKind::Cancelled)) {
+                decide(read ? read->bytes : std::string{}, type);
+              }
+            }
+        );
       }
+      ~NoticeLoad() override { m_token.cancel(); }
       NoticeLoad(const NoticeLoad&) = delete;
       NoticeLoad& operator=(const NoticeLoad&) = delete;
       NoticeLoad(NoticeLoad&&) = delete;
       NoticeLoad& operator=(NoticeLoad&&) = delete;
 
-      void setSize(float /*textSize*/, float /*scale*/) override {} // the view draws the sentence at the size
-    };
+      void update() override {
+        if (m_inner) {
+          m_inner->update();
+          m_status = m_inner->status();
+          m_facts = m_inner->facts();
+          m_showsText = m_inner->showsText();
+          m_showsTable = m_inner->showsTable();
+        }
+      }
+      void setSize(float textSize, float scale) override {
+        if (m_inner) {
+          m_inner->setSize(textSize, scale);
+        }
+      }
+      void setAudioVisual(const AudioVisualChoice& choice) override {
+        if (m_inner) {
+          m_inner->setAudioVisual(choice);
+        }
+      }
+      void setMediaLoop(bool loop) override {
+        if (m_inner) {
+          m_inner->setMediaLoop(loop);
+        }
+      }
 
-    PreviewNotice cannotShow(std::string_view what) {
-      return {std::format("This is {}, which this build cannot show.", what), std::string(kUnsupported)};
-    }
+    private:
+      void decide(const std::string& head, const std::string& type) {
+        if (const auto notice = confirmedFormatNotice(m_request.entry.name, head, type)) {
+          fail(notice->sentence, notice->badge);
+        } else if (m_request.fallback == ColumnPreviewKind::Still) {
+          m_status = ColumnPreviewStatus::Still;
+        } else {
+          auto request = m_request;
+          request.kind = m_request.fallback;
+          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
+          m_status = ColumnPreviewStatus::Loading;
+        }
+        if (m_frameNeeded) {
+          m_frameNeeded();
+        }
+      }
+
+      ColumnPreviewRequest m_request;
+      WorkbenchPreviewWorkers m_workers;
+      std::function<void()> m_frameNeeded;
+      CancelToken m_token;
+      std::unique_ptr<ColumnPreviewLoad> m_inner;
+    };
   } // namespace
 
   std::optional<PreviewNotice> unsupportedFormatNotice(std::string_view fileName) {
-    if (const auto model = modelFormat(fileName); model && !model->reader) {
-      return cannotShow(model->model);
+    const auto format = named(fileName);
+    return format ? std::optional(cannot(*format)) : std::nullopt;
+  }
+
+  bool formatNoticeMayApply(std::string_view fileName, std::string_view contentType) {
+    const auto format = named(fileName);
+    return format && (format->matches != nullptr || unknownType(contentType));
+  }
+
+  std::optional<PreviewNotice>
+  confirmedFormatNotice(std::string_view fileName, std::string_view head, std::string_view contentType) {
+    const auto format = named(fileName);
+    if (!format) {
+      return std::nullopt;
     }
-    const auto extension = extensionOf(fileName);
-    const auto* const row = std::ranges::find_if(kPictureFormats, [&](const PictureRow& candidate) {
-      return std::ranges::any_of(std::views::split(candidate.extensions, ' '), [&](auto word) {
-        return std::string_view(word.begin(), word.end()) == extension;
-      });
-    });
-    return row != kPictureFormats.end() ? std::optional(cannotShow(row->picture)) : std::nullopt;
+    const bool confirmed = format->matches != nullptr ? format->matches(head) : unknownType(contentType);
+    return confirmed ? std::optional(cannot(*format)) : std::nullopt;
   }
 
   PreviewNotice unsupportedPictureNotice() {
@@ -80,8 +190,10 @@ namespace luciole {
 
   PreviewNotice largePictureNotice() { return {"This picture is too large to preview.", "Too large"}; }
 
-  std::unique_ptr<ColumnPreviewLoad>
-  startNoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded) {
-    return std::make_unique<NoticeLoad>(view, request, std::move(frameNeeded));
+  std::unique_ptr<ColumnPreviewLoad> startNoticeLoad(
+      ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
+      std::function<void()> frameNeeded
+  ) {
+    return std::make_unique<NoticeLoad>(view, request, workers, std::move(frameNeeded));
   }
 } // namespace luciole

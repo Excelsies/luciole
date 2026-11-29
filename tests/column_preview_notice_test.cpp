@@ -5,6 +5,7 @@
 #include "text_tile_view_rig.h"
 #include "ui/controls/label.h"
 #include "ui/controls/media_view.h"
+#include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
 #include "ui/workbench/list_rows.h"
@@ -16,6 +17,8 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
+#include <vector>
 
 // Files the preview cannot show in a form of their own say so in a sentence and a badge; text with no known name is
 // shown as text; an empty file of a picture or media name is Empty.
@@ -73,6 +76,55 @@ namespace {
     rig.show("paint.kra");
     until(rig, [&] { return failed(rig); });
     TEST_CHECK(rig.view->message() == "This is a Krita picture, which this build cannot show.");
+  }
+
+  // A name alone does not make a format: ordinary text under it is text, and its own bytes say the notice.
+  void namesNeedTheirBytes(Rig& rig) {
+    const std::string words = "just some words, nothing more\n";
+    for (const std::string_view name :
+         {"backup.off", "tune.abc", "plain.pam", "s.step", "w.wrl", "x.x3d", "d.dae", "u.usda", "a.amf", "c.fbx",
+          "e.blend"}) {
+      addFile(rig, name, words);
+      rig.show(name);
+      until(rig, [&] { return rig.shown() && dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr; });
+      TEST_CHECK(badge(rig).empty() && rig.view->message().empty());
+    }
+    const std::pair<std::string_view, std::string_view> real[] = {
+        {"r.off", "OFF\n3 1 0\n"},
+        {"r.wrl", "#VRML V2.0 utf8\n"},
+        {"r.x3d", "<?xml version=\"1.0\"?><X3D>"},
+        {"r.dae", "<?xml version=\"1.0\"?><COLLADA>"},
+        {"r.usda", "#usda 1.0\n"},
+        {"r.step", "ISO-10303-21;\nHEADER;\n"},
+        {"r.amf", "<?xml version=\"1.0\"?><amf>"},
+        {"r.blend", "BLENDER-v300"},
+    };
+    for (const auto& [name, bytes] : real) {
+      addFile(rig, name, bytes);
+      rig.show(name);
+      until(rig, [&] { return failed(rig); });
+      TEST_CHECK(badge(rig) == "Unsupported" && rig.view->message().contains("cannot show"));
+    }
+  }
+
+  // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.
+  void zipBasedFormatsFollowTheArchiveSwitch(Rig& rig) {
+    const std::vector<luciole::test::table::ZipMember> members{{"model/3dmodel.model", "<model/>"}};
+    luciole::ArchiveContainerSet on;
+    on.set();
+    rig.preview->setOpenAsArchive(on);
+    luciole::test::table::writeZip(rig.files.folder() / "on.3mf", members);
+    addFile(rig, "on.3mf", "");
+    luciole::test::table::writeZip(rig.files.folder() / "on.3mf", members);
+    rig.show("on.3mf");
+    until(rig, [&] { return rig.shown() && dynamic_cast<const luciole::TableView*>(rig.view->content()) != nullptr; });
+    rig.preview->setOpenAsArchive({});
+    luciole::test::table::writeZip(rig.files.folder() / "off.3mf", members);
+    addFile(rig, "off.3mf", "");
+    luciole::test::table::writeZip(rig.files.folder() / "off.3mf", members);
+    rig.show("off.3mf");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->message() == "This is a 3MF model, which this build cannot show.");
   }
 
   void playlistsAreText(Rig& rig) {
@@ -168,6 +220,8 @@ int main() {
   static const luciole::test::preview::PreviewFiles files;
   Rig rig(*capture, files, true);
   formatsKnownByNameSayWhat(rig);
+  namesNeedTheirBytes(rig);
+  zipBasedFormatsFollowTheArchiveSwitch(rig);
   playlistsAreText(rig);
   textWithNoKnownNameIsText(rig);
   wideTextNamesItsEncoding(rig);

@@ -144,6 +144,7 @@ namespace luciole {
     PreviewEditController* m_editor = nullptr;
     std::optional<WorkbenchPreviewTarget> m_target;
     std::optional<ColumnPreviewKind> m_kind;
+    ColumnPreviewKind m_fallback = ColumnPreviewKind::Still; // what a Notice file is when its bytes say otherwise
     std::unique_ptr<ColumnPreviewLoad> m_load;
     std::optional<Clock::time_point> m_due;
     Timer m_dwellTimer;

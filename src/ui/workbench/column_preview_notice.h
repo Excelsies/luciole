@@ -15,10 +15,24 @@ namespace luciole {
     std::string badge;
   };
 
-  // For a file named as a format the previews know but this build cannot show: a 3D model format without a reader
-  // (see modelFormat) or a picture format that is not typed as an image, such as Krita, FITS, MIFF and PAM files.
-  // "This is an FBX model, which this build cannot show." with the badge "Unsupported". None for any other name.
+  // The bytes a notice checks for its format's signature.
+  inline constexpr std::size_t kNoticeHeadBytes = 4096;
+
+  // For a file named as a format the previews know but this build cannot show or play: a 3D model format without a
+  // reader (see modelFormat), a picture format that is not typed as an image, or a sound or video format no player
+  // here reads. "This is an FBX model, which this build cannot show." with the badge "Unsupported". The name alone
+  // is a guess: see confirmedFormatNotice. None for any other name.
   std::optional<PreviewNotice> unsupportedFormatNotice(std::string_view fileName);
+
+  // Whether a name and a system type may be a notice's format: the format has a signature to check, or has none and
+  // the system does not know the type (empty or application/octet-stream).
+  bool formatNoticeMayApply(std::string_view fileName, std::string_view contentType);
+
+  // The notice for a file whose name says a format and whose first `head` bytes confirm it: they carry the format's
+  // signature, or the format has none and the type is unknown. None when they do not, so the file is what it was
+  // before the notice existed.
+  std::optional<PreviewNotice>
+  confirmedFormatNotice(std::string_view fileName, std::string_view head, std::string_view contentType);
 
   // What a picture the decoder refused says: no loader for its format, a decoder error, or a size past what is
   // decoded. "This picture format is not supported." ("Unsupported"), "This picture could not be read." ("Read
@@ -27,8 +41,12 @@ namespace luciole {
   PreviewNotice unreadablePictureNotice();
   PreviewNotice largePictureNotice();
 
-  // The load for a ColumnPreviewKind::Notice file: at once the sentence and badge of unsupportedFormatNotice for its
-  // name, with the status Failed. Throws std::invalid_argument for a name that has none.
-  std::unique_ptr<ColumnPreviewLoad>
-  startNoticeLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded);
+  // The load for a ColumnPreviewKind::Notice file: it reads the first kNoticeHeadBytes bytes (none when the format
+  // has no signature) and shows the sentence and badge of confirmedFormatNotice with the status Failed; when the
+  // bytes do not confirm, it becomes the load of `request.fallback`. Throws std::invalid_argument for a name that no
+  // notice fits.
+  std::unique_ptr<ColumnPreviewLoad> startNoticeLoad(
+      ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
+      std::function<void()> frameNeeded
+  );
 } // namespace luciole

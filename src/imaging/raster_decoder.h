@@ -17,7 +17,7 @@ namespace luciole {
   // Decodes raster bytes through GdkPixbuf, scaled to fit `target`; SVG is rejected.
   std::expected<LoadedImageFile, std::string> decodeRasterImage(
       std::span<const std::uint8_t> bytes, int target, std::uint64_t maxPixels, GCancellable* cancellable,
-      std::string_view contentType = {}
+      std::string_view contentType = {}, bool useGlycin = false
   );
   // Some system loaders return full-size pixels despite a requested decode size.
   std::expected<LoadedImageFile, std::string> fitRasterPixels(GdkPixbuf* pixbuf, int target, std::uint64_t maxPixels);

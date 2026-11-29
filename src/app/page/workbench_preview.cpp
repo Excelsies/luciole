@@ -160,6 +160,9 @@ namespace luciole {
     m_kind = columnPreviewKind(
         entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular, m_playback, m_openAsArchive
     );
+    m_fallback = columnPreviewKindWithoutNotice(
+        entry.location(), entry.contentType.value_or(""), entry.type == FileType::Regular, m_playback, m_openAsArchive
+    );
     m_view.setFile(entry.displayName(), target->previewed.typeLabel);
     m_shownFacts = facts();
     m_view.setFacts(columnPreviewFactsText(m_shownFacts));
@@ -302,6 +305,7 @@ namespace luciole {
         m_view,
         {.entry = m_target->previewed.entry,
          .kind = *m_kind,
+         .fallback = m_fallback,
          .textSize = headerTextSize(),
          .scale = static_cast<float>(m_previewSize) / 100,
          .posterPixels = m_target->posterPixels,

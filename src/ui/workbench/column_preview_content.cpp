@@ -69,17 +69,6 @@ namespace luciole {
       return std::ranges::find(types, type) != types.end();
     }
 
-    // A name that says video or audio decides, whatever type the system gives the file; an empty file is not media.
-    bool media(std::string_view type, const formats::FileKind& named) {
-      if (type == kEmptyType) {
-        return false;
-      }
-      return type.starts_with("video/")
-          || type.starts_with("audio/")
-          || named.content == formats::ContentKind::Video
-          || named.content == formats::ContentKind::Audio;
-    }
-
     bool knownBinary(std::string_view type) {
       return listed(kBinaryTypes, type)
           || isFontContentType(type)
@@ -93,6 +82,21 @@ namespace luciole {
           || isKeyContentType(type)
           || type.ends_with("+json")
           || type.ends_with("+xml");
+    }
+
+    // A name that says video or audio decides where the type is unknown or an application type that is not text or a
+    // PDF; the other kinds keep what they are. An empty file is not media.
+    bool media(std::string_view type, const formats::FileKind& named) {
+      if (type == kEmptyType) {
+        return false;
+      }
+      if (type.starts_with("video/") || type.starts_with("audio/")) {
+        return true;
+      }
+      const bool byName = named.content == formats::ContentKind::Video || named.content == formats::ContentKind::Audio;
+      return byName
+          && (listed(kUnknownTypes, type)
+              || (type.starts_with("application/") && type != "application/pdf" && !text(type, formats::FileKind{})));
     }
 
     std::string counted(std::size_t count, std::string_view one, std::string_view many) {
@@ -133,52 +137,69 @@ namespace luciole {
     }
   } // namespace
 
+  namespace {
+    ColumnPreviewKind kindOf(
+        const Location& file, std::string_view contentType, bool regular, bool playback,
+        const ArchiveContainerSet& openAsArchive, bool notices
+    ) {
+      const auto name = file.basename();
+      if (!regular || !name || !file.nativePath()) {
+        return ColumnPreviewKind::Still;
+      }
+      if (tableSource(*name, contentType)) {
+        return ColumnPreviewKind::Table;
+      }
+      if (documentFormat(*name, contentType)) {
+        return ColumnPreviewKind::Document;
+      }
+      if (meshFormat(*name)) {
+        return ColumnPreviewKind::Mesh;
+      }
+      if (opensAsArchive(file, contentType, openAsArchive)) {
+        return ColumnPreviewKind::Archive;
+      }
+      if (notices && formatNoticeMayApply(*name, contentType)) {
+        return ColumnPreviewKind::Notice;
+      }
+      if (listed(kAnimatedTypes, contentType)) {
+        return ColumnPreviewKind::Animation;
+      }
+      const auto named = formats::fileKind(*name);
+      if (listed(kPlaylistTypes, contentType)) {
+        return ColumnPreviewKind::Text;
+      }
+      if (media(contentType, named)) {
+        return playback ? ColumnPreviewKind::Media : ColumnPreviewKind::Still;
+      }
+      if (contentType == "application/pdf") {
+        return ColumnPreviewKind::Pdf;
+      }
+      if (contentType.starts_with("image/")) {
+        return ColumnPreviewKind::Picture;
+      }
+      if (text(contentType, named)) {
+        return ColumnPreviewKind::Text;
+      }
+      if (listed(kUnknownTypes, contentType)) {
+        return ColumnPreviewKind::Binary;
+      }
+      return knownBinary(contentType) ? ColumnPreviewKind::Still : ColumnPreviewKind::Sniffed;
+    }
+
+  } // namespace
+
   ColumnPreviewKind columnPreviewKind(
       const Location& file, std::string_view contentType, bool regular, bool playback,
       const ArchiveContainerSet& openAsArchive
   ) {
-    const auto name = file.basename();
-    if (!regular || !name || !file.nativePath()) {
-      return ColumnPreviewKind::Still;
-    }
-    if (tableSource(*name, contentType)) {
-      return ColumnPreviewKind::Table;
-    }
-    if (documentFormat(*name, contentType)) {
-      return ColumnPreviewKind::Document;
-    }
-    if (meshFormat(*name)) {
-      return ColumnPreviewKind::Mesh;
-    }
-    if (unsupportedFormatNotice(*name)) {
-      return ColumnPreviewKind::Notice;
-    }
-    if (opensAsArchive(file, contentType, openAsArchive)) {
-      return ColumnPreviewKind::Archive;
-    }
-    if (listed(kAnimatedTypes, contentType)) {
-      return ColumnPreviewKind::Animation;
-    }
-    const auto named = formats::fileKind(*name);
-    if (listed(kPlaylistTypes, contentType)) {
-      return ColumnPreviewKind::Text;
-    }
-    if (media(contentType, named)) {
-      return playback ? ColumnPreviewKind::Media : ColumnPreviewKind::Still;
-    }
-    if (contentType == "application/pdf") {
-      return ColumnPreviewKind::Pdf;
-    }
-    if (contentType.starts_with("image/")) {
-      return ColumnPreviewKind::Picture;
-    }
-    if (text(contentType, named)) {
-      return ColumnPreviewKind::Text;
-    }
-    if (listed(kUnknownTypes, contentType)) {
-      return ColumnPreviewKind::Binary;
-    }
-    return knownBinary(contentType) ? ColumnPreviewKind::Still : ColumnPreviewKind::Sniffed;
+    return kindOf(file, contentType, regular, playback, openAsArchive, true);
+  }
+
+  ColumnPreviewKind columnPreviewKindWithoutNotice(
+      const Location& file, std::string_view contentType, bool regular, bool playback,
+      const ArchiveContainerSet& openAsArchive
+  ) {
+    return kindOf(file, contentType, regular, playback, openAsArchive, false);
   }
 
   std::string columnPreviewFactsText(const ColumnPreviewFacts& facts) {

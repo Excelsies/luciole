@@ -22,6 +22,9 @@ namespace luciole {
   struct ModelFormat {
     std::string_view model;           // what the file is, with its article: "an FBX model"
     std::optional<MeshFormat> reader; // none while this build has no reader for it
+    // Whether the first bytes of a file are this format's: a name alone may be a text file's. Null for a format
+    // read by a reader, which says by itself.
+    bool (*matches)(std::string_view head) = nullptr;
   };
 
   // The 3D format of a file name's extension, in any case, with a reader for it or without: STL, OBJ, PLY, glTF and

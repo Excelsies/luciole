@@ -50,6 +50,11 @@ namespace luciole {
       const Location& file, std::string_view contentType, bool regular, bool playback,
       const ArchiveContainerSet& openAsArchive
   );
+  // The same, as it was before a Notice could be a kind: what a file is when its bytes do not confirm its notice.
+  ColumnPreviewKind columnPreviewKindWithoutNotice(
+      const Location& file, std::string_view contentType, bool regular, bool playback,
+      const ArchiveContainerSet& openAsArchive
+  );
 
   // What a column preview knows of its file; a fact is left out while unknown.
   struct ColumnPreviewFacts {

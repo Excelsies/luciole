@@ -15,6 +15,8 @@ namespace luciole {
   struct ColumnPreviewRequest {
     DirectoryEntry entry;
     ColumnPreviewKind kind = ColumnPreviewKind::Still;
+    // What a Notice file is when its bytes do not confirm the notice: the kind it had without it.
+    ColumnPreviewKind fallback = ColumnPreviewKind::Still;
     float textSize = 12;    // the header's; the content's is this times `scale`
     float scale = 1;        // the preview size as a factor
     int posterPixels = 512; // the slot's longest side, in buffer pixels
