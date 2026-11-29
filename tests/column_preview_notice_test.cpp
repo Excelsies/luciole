@@ -91,7 +91,24 @@ namespace {
       until(rig, [&] { return rig.shown() && dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr; });
       TEST_CHECK(badge(rig).empty() && rig.view->message().empty());
     }
+    // Text that starts like a signature but is not one.
+    const std::string igesLike = std::string(72, ' ') + "S 12345 and more words\n";
+    const std::pair<std::string_view, std::string_view> lookalikes[] = {
+        {"notes.off", "OFFICE hours are posted on the door\n"},
+        {"words.pam", "P7 is the name of a Netpbm format\n"},
+        {"lines.igs", igesLike},
+    };
+    for (const auto& [name, bytes] : lookalikes) {
+      addFile(rig, name, bytes);
+      rig.show(name);
+      until(rig, [&] { return rig.shown() && dynamic_cast<const TextTileView*>(rig.view->content()) != nullptr; });
+      TEST_CHECK(badge(rig).empty() && rig.view->message().empty());
+    }
     const std::pair<std::string_view, std::string_view> real[] = {
+        {"r2.off", "COFF 3 1 0\n"},
+        {"r.pam", "P7\nWIDTH 1\nHEIGHT 1\n"},
+        {"r.igs", "                                                                        S      1\n"},
+        {"r0.igs", "                                                                        S0000001\n"},
         {"r.off", "OFF\n3 1 0\n"},
         {"r.wrl", "#VRML V2.0 utf8\n"},
         {"r.x3d", "<?xml version=\"1.0\"?><X3D>"},
@@ -107,6 +124,34 @@ namespace {
       until(rig, [&] { return failed(rig); });
       TEST_CHECK(badge(rig) == "Unsupported" && rig.view->message().contains("cannot show"));
     }
+  }
+
+  // A load that cannot start the preview the file had before says so, with no exception out of the read's callback.
+  void aFallbackThatCannotStartIsSaid(Rig& rig) {
+    addFile(rig, "words.pam", "just some words\n");
+    luciole::ColumnPreviewRequest request;
+    for (const auto id : rig.browser.model().rows()) {
+      if (rig.browser.model().entry(id)->name == "words.pam") {
+        request.entry = *rig.browser.model().entry(id);
+      }
+    }
+    TEST_CHECK(request.entry.name == "words.pam");
+    request.kind = luciole::ColumnPreviewKind::Notice;
+    request.fallback = luciole::ColumnPreviewKind::Text;
+    luciole::ColumnPreviewView view;
+    // No text service: the fallback preview cannot be made.
+    const auto load = luciole::startColumnPreviewLoad(
+        view, request, luciole::WorkbenchPreviewWorkers{.text = nullptr, .thumbnails = &rig.thumbnails}, [] {}
+    );
+    TEST_CHECK(load != nullptr);
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (load->status() != luciole::ColumnPreviewStatus::Failed && Clock::now() < deadline) {
+      Rig::pump();
+      load->update();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Failed);
+    TEST_CHECK(view.message() == "This file could not be read.");
   }
 
   // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.
@@ -291,6 +336,7 @@ int main() {
   Rig rig(*capture, files, true);
   formatsKnownByNameSayWhat(rig);
   namesNeedTheirBytes(rig);
+  aFallbackThatCannotStartIsSaid(rig);
   zipBasedFormatsFollowTheArchiveSwitch(rig);
   namedVideoHasAPoster(rig);
   illustratorAndPostScript(rig);

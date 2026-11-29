@@ -21,7 +21,7 @@ namespace luciole {
     bool zip(Head head) { return head.starts_with("PK\x03\x04"); }
     bool fits(Head head) { return head.starts_with("SIMPLE  ="); }
     bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
-    bool pam(Head head) { return head.starts_with("P7"); }
+    bool pam(Head head) { return head.starts_with("P7\n") || head.starts_with("P7\r\n"); }
     bool mng(Head head) { return head.starts_with("\x8aMNG\r\n\x1a\n"); }
     bool trueHd(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBA"; }
     bool mlp(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBB"; }
@@ -144,22 +144,29 @@ namespace luciole {
       void decide(const std::string& head, const std::string& type) {
         // An Illustrator file that starts like a PDF is one: its pages are shown.
         if (formats::lowerExtension(m_request.entry.name) == "ai" && head.starts_with("%PDF")) {
-          auto request = m_request;
-          request.kind = ColumnPreviewKind::Pdf;
-          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
-          m_status = ColumnPreviewStatus::Loading;
+          startInner(ColumnPreviewKind::Pdf);
         } else if (const auto notice = confirmedFormatNotice(m_request.entry.name, head, type)) {
           fail(notice->sentence, notice->badge);
         } else if (m_request.fallback == ColumnPreviewKind::Still) {
           m_status = ColumnPreviewStatus::Still;
         } else {
-          auto request = m_request;
-          request.kind = m_request.fallback;
-          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
-          m_status = ColumnPreviewStatus::Loading;
+          startInner(m_request.fallback);
         }
         if (m_frameNeeded) {
           m_frameNeeded();
+        }
+      }
+
+      // Starts the preview of `kind`; one that cannot start is told in a sentence, as nothing may throw out of the
+      // read's callback.
+      void startInner(ColumnPreviewKind kind) {
+        auto request = m_request;
+        request.kind = kind;
+        try {
+          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
+          m_status = ColumnPreviewStatus::Loading;
+        } catch (const std::invalid_argument&) {
+          fail("This file could not be read.", "Read error");
         }
       }
 

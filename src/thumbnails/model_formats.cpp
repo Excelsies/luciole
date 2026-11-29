@@ -26,9 +26,14 @@ namespace {
   bool usd(Head head) { return starts(head, "#usda") || starts(head, "PXR-USDC") || zip(head); }
   bool x3d(Head head) { return has(head, "<X3D") || starts(head, "#X3D"); }
   bool vrml(Head head) { return starts(head, "#VRML"); }
+  // The keyword, with its optional prefix letters, ends the token: "OFFICE" is not one.
   bool off(Head head) {
     const auto name = head.find_first_not_of("SCN4n");
-    return name != Head::npos && starts(head.substr(name), "OFF");
+    if (name == Head::npos || !starts(head.substr(name), "OFF")) {
+      return false;
+    }
+    const auto after = head.substr(name + 3);
+    return after.empty() || std::string_view(" \t\r\n").contains(after.front());
   }
   bool amf(Head head) { return has(head, "<amf"); }
   bool dxf(Head head) {
@@ -36,7 +41,16 @@ namespace {
     return starts(text, "AutoCAD Binary DXF") || (starts(text, "0") && starts(trimmed(text.substr(1)), "SECTION"));
   }
   bool step(Head head) { return has(head.substr(0, 256), "ISO-10303-21"); }
-  bool iges(Head head) { return head.size() >= 80 && head[72] == 'S' && head.substr(73, 7).contains('1'); }
+  // The first line of an IGES file ends in the start-section letter S in column 73 and the sequence number 1, right
+  // justified and padded with blanks or zeros, in columns 74 to 80.
+  bool iges(Head head) {
+    if (head.size() < 80 || head[72] != 'S') {
+      return false;
+    }
+    auto number = head.substr(73, 7);
+    number.remove_prefix(std::min(number.find_first_not_of(" 0"), number.size()));
+    return number == "1";
+  }
   bool blender(Head head) { return starts(head, "BLENDER"); }
   bool alembic(Head head) { return starts(head, "Ogawa") || starts(head, "\x89HDF\r\n\x1a\n"); }
   // The chunk id of a 3D Studio file is "MM"; its length field then has a zero byte.
