@@ -95,6 +95,8 @@ namespace {
     const std::string igesLike = std::string(72, ' ') + "S 12345 and more words\n";
     const std::pair<std::string_view, std::string_view> lookalikes[] = {
         {"notes.off", "OFFICE hours are posted on the door\n"},
+        {"quote.off", "OFF the record, said the man\n"},
+        {"short.off", "OFF\n3 1\n"},
         {"words.pam", "P7 is the name of a Netpbm format\n"},
         {"lines.igs", igesLike},
     };
@@ -106,6 +108,8 @@ namespace {
     }
     const std::pair<std::string_view, std::string_view> real[] = {
         {"r2.off", "COFF 3 1 0\n"},
+        {"r3.off", "OFF\n# a comment\n\n3 1 0\n"},
+        {"r4.off", "4OFF\n4\n3 1 0\n"},
         {"r.pam", "P7\nWIDTH 1\nHEIGHT 1\n"},
         {"r.igs", "                                                                        S      1\n"},
         {"r0.igs", "                                                                        S0000001\n"},
@@ -151,7 +155,7 @@ namespace {
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Failed);
-    TEST_CHECK(view.message() == "This file could not be read.");
+    TEST_CHECK(view.message() == "This file could not be previewed.");
   }
 
   // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.

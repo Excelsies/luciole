@@ -26,14 +26,35 @@ namespace {
   bool usd(Head head) { return starts(head, "#usda") || starts(head, "PXR-USDC") || zip(head); }
   bool x3d(Head head) { return has(head, "<X3D") || starts(head, "#X3D"); }
   bool vrml(Head head) { return starts(head, "#VRML"); }
-  // The keyword, with its optional prefix letters, ends the token: "OFFICE" is not one.
+  // Whether `text` starts with `wanted` non-negative integers, blanks and comment lines (#) between them.
+  bool startsWithCounts(Head text, int wanted) {
+    for (int found = 0; found < wanted; ++found) {
+      // Each pass moves past at least one byte or ends.
+      while (!text.empty() && (std::string_view(" \t\r\n").contains(text.front()) || text.front() == '#')) {
+        const auto skip = text.front() == '#' ? text.find('\n') : 1;
+        text.remove_prefix(skip == Head::npos ? text.size() : skip);
+      }
+      const auto digits = text.find_first_not_of("0123456789");
+      if (digits == 0 || text.empty()) {
+        return false;
+      }
+      text.remove_prefix(digits == Head::npos ? text.size() : digits);
+    }
+    return true;
+  }
+  // The keyword, with its optional prefix letters, ends the token and is followed by the counts line, which a real
+  // OFF file has next: vertices, faces and edges (and the dimension first for nOFF). "OFFICE" and "OFF the record" are
+  // not one.
   bool off(Head head) {
     const auto name = head.find_first_not_of("SCN4n");
     if (name == Head::npos || !starts(head.substr(name), "OFF")) {
       return false;
     }
     const auto after = head.substr(name + 3);
-    return after.empty() || std::string_view(" \t\r\n").contains(after.front());
+    if (!after.empty() && !std::string_view(" \t\r\n").contains(after.front())) {
+      return false;
+    }
+    return startsWithCounts(after, head.substr(0, name).contains('n') ? 4 : 3);
   }
   bool amf(Head head) { return has(head, "<amf"); }
   bool dxf(Head head) {

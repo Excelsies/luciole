@@ -166,7 +166,7 @@ namespace luciole {
           m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
           m_status = ColumnPreviewStatus::Loading;
         } catch (const std::invalid_argument&) {
-          fail("This file could not be read.", "Read error");
+          fail("This file could not be previewed.", "Read error");
         }
       }
 

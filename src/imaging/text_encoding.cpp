@@ -166,8 +166,7 @@ namespace luciole {
       if (bad && !lenient) {
         return std::unexpected("The text is not valid UTF-16 or UTF-32.");
       }
-      // With a mark, a stray unit is tolerated as damage; more than one in kStrayShare units, and one unit always, is
-      // not text.
+      // With a mark the encoding is known, so up to 1 + units / kStrayShare stray units are tolerated as damage.
       strays += bad ? 1 : 0;
       if (strays > 1 + count / kStrayShare) {
         return std::unexpected("The text is not valid UTF-16 or UTF-32.");
