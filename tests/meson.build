@@ -56,6 +56,7 @@ test_table = [
   # Its helper runs a million triangles on one processor under an 8 s wall-clock limit.
   {'name': 'pdf-pages', 'deps': [thumbnails_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'pdf-page-layout', 'deps': [ui_dep]},
+  {'name': 'pdf-tiles', 'deps': [ui_dep]},
   {'name': 'pdf-page-feed', 'deps': [ui_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'pdf-pages-view', 'deps': [ui_dep, dependency('zlib')], 'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'timeout': 180, 'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},

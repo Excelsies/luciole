@@ -1,0 +1,127 @@
+#include "test_check.h"
+#include "thumbnails/pdf_pages.h"
+#include "ui/workbench/pdf_tiles.h"
+#include "ui/workbench/workbench_preferences.h"
+
+#include <cmath>
+#include <print>
+#include <vector>
+
+// The grid a page's tiles lie on and where each tile is drawn: tiles cover the page with no gap or overlap, on device
+// pixels, at every zoom step of the size control and at output scales 1, 1.25 and 2.
+namespace {
+  using luciole::PdfTileGrid;
+
+  void gridsFollowTheShapeOfThePage() {
+    // A4 at 4,000 pixels on the longer side: 4,000 high, 2,827 wide (595 / 842 of 4,000, rounded up as the renderer
+    // does).
+    const auto portrait = luciole::pdfTileGrid(842.0F / 595.0F, 4000);
+    TEST_CHECK(portrait.height == 4000 && portrait.width == 2827);
+    TEST_CHECK(portrait.columns == 6 && portrait.rows == 8);
+    const auto landscape = luciole::pdfTileGrid(595.0F / 842.0F, 4000);
+    TEST_CHECK(landscape.width == 4000 && landscape.height == 2827);
+    TEST_CHECK(landscape.columns == 8 && landscape.rows == 6);
+    // A page that is exactly one tile wide has one column, and one pixel more has two.
+    TEST_CHECK(luciole::pdfTileGrid(2.0F, 1024).columns == 1);
+    TEST_CHECK(luciole::pdfTileGrid(1.0F / 1.0F, 513).columns == 2);
+  }
+
+  void rectsCutTheLastTileAtThePageEdge() {
+    const auto grid = luciole::pdfTileGrid(842.0F / 595.0F, 4000);
+    const auto first = luciole::pdfTileRect(grid, 0, 0);
+    TEST_CHECK(first.x == 0 && first.y == 0 && first.width == 512 && first.height == 512);
+    const auto last = luciole::pdfTileRect(grid, grid.columns - 1, grid.rows - 1);
+    TEST_CHECK(last.x == 2560 && last.width == 267);
+    TEST_CHECK(last.y == 3584 && last.height == 4000 - 3584);
+  }
+
+  void theTilesOfARegionAreTheOnesItTouches() {
+    const auto grid = luciole::pdfTileGrid(842.0F / 595.0F, 4000);
+    // One pixel inside the corner of a tile touches it; one pixel before the next does not.
+    const auto one = luciole::visibleTiles(grid, 10, 10, 511, 511);
+    TEST_CHECK(one.size() == 1 && one[0].column == 0 && one[0].row == 0);
+    const auto across = luciole::visibleTiles(grid, 500, 500, 520, 520);
+    TEST_CHECK(across.size() == 4);
+    TEST_CHECK(luciole::visibleTiles(grid, -500, -500, -1, -1).empty());
+    TEST_CHECK(luciole::visibleTiles(grid, 99999, 0, 100000, 10).empty());
+    // A region of the whole page gives every tile, and never more than the bound.
+    const auto all = luciole::visibleTiles(grid, 0, 0, 1e9F, 1e9F);
+    TEST_CHECK(all.size() == static_cast<std::size_t>(grid.columns * grid.rows));
+    const auto huge = luciole::pdfTileGrid(1.0F, luciole::kMaxPdfTileScale);
+    TEST_CHECK(luciole::visibleTiles(huge, 0, 0, 1e9F, 1e9F).size() == luciole::kMostPdfTiles);
+  }
+
+  bool onDevicePixels(float logical, float scale) {
+    const float device = logical * scale;
+    return std::fabs(device - std::round(device)) < 0.01F;
+  }
+
+  // Neighbors share an edge exactly, every edge is on a device pixel, and the tiles end where the page's width does.
+  void tilesMeetOnDevicePixels() {
+    int checked = 0;
+    for (const float scale : {1.0F, 1.25F, 2.0F}) {
+      for (const int percent : luciole::kPreviewSizes) {
+        for (const float pane : {700.0F, 1100.0F, 1900.0F}) {
+          for (const float ratio : {842.0F / 595.0F, 595.0F / 842.0F}) {
+            const float width = (pane - 24.0F) * static_cast<float>(percent) / 100.0F;
+            const float height = width * ratio;
+            const int side = luciole::pdfTileScaleFor(width, height, scale);
+            if (side == 0) {
+              continue; // shown whole
+            }
+            ++checked;
+            const auto grid = luciole::pdfTileGrid(ratio, side);
+            for (int row = 0; row < grid.rows; ++row) {
+              for (int column = 0; column < grid.columns; ++column) {
+                const auto at = luciole::pdfTilePlace(grid, column, row, width, height, scale);
+                TEST_CHECK(onDevicePixels(at.x, scale) && onDevicePixels(at.y, scale));
+                TEST_CHECK(onDevicePixels(at.width, scale) && onDevicePixels(at.height, scale));
+                TEST_CHECK(at.width > 0 && at.height > 0);
+                if (column + 1 < grid.columns) {
+                  const auto next = luciole::pdfTilePlace(grid, column + 1, row, width, height, scale);
+                  TEST_NEAR(at.x + at.width, next.x, 0.001F);
+                } else {
+                  TEST_NEAR(
+                      (at.x + at.width) * scale, std::round(static_cast<double>(width) * static_cast<double>(scale)),
+                      0.01F
+                  );
+                }
+                if (row + 1 < grid.rows) {
+                  const auto below = luciole::pdfTilePlace(grid, column, row + 1, width, height, scale);
+                  TEST_NEAR(at.y + at.height, below.y, 0.001F);
+                } else {
+                  TEST_NEAR(
+                      (at.y + at.height) * scale, std::round(static_cast<double>(height) * static_cast<double>(scale)),
+                      0.01F
+                  );
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    TEST_CHECK(checked > 40);
+  }
+
+  // A page that a whole-page picture shows sharp needs no tiles; one shown larger than that does, up to a bound.
+  void tilesAreForPagesLargerThanAWholePage() {
+    TEST_CHECK(luciole::pdfTileScaleFor(500, 700, 2.0F) == 0);   // 1,400 pixels
+    TEST_CHECK(luciole::pdfTileScaleFor(1024, 1024, 2.0F) == 0); // 2,048: the whole page is as large
+    TEST_CHECK(luciole::pdfTileScaleFor(1025, 1000, 2.0F) == 2050);
+    TEST_CHECK(luciole::pdfTileScaleFor(3000, 4000, 2.0F) == 8000);
+    TEST_CHECK(luciole::pdfTileScaleFor(30000, 40000, 2.0F) == luciole::kMaxPdfTileScale);
+    TEST_CHECK(luciole::pdfTileScaleFor(0, 0, 1.0F) == 0);
+    TEST_CHECK(luciole::pdfTileScaleFor(std::nanf(""), 3000, 1.0F) == 0);
+  }
+} // namespace
+
+int main() {
+  gridsFollowTheShapeOfThePage();
+  rectsCutTheLastTileAtThePageEdge();
+  theTilesOfARegionAreTheOnesItTouches();
+  tilesMeetOnDevicePixels();
+  tilesAreForPagesLargerThanAWholePage();
+  std::println("pdf-tiles: all checks passed");
+  return 0;
+}
