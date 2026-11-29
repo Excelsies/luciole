@@ -111,7 +111,7 @@ std::expected<std::vector<std::uint8_t>, std::string> luciole::readEncodedImageF
 
 std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     std::span<const std::uint8_t> bytes, int target, std::uint64_t maxPixels, GCancellable* cancellable,
-    std::string_view contentType, bool /*useGlycin*/
+    std::string_view contentType, bool useGlycin
 ) {
   if (bytes.empty() || target < 1 || target > kMaxImageSide || !maxPixels) {
     return std::unexpected("invalid image decode input");
@@ -136,7 +136,8 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     const bool unlisted = noLoaderFor(setupError);
     g_clear_error(&setupError);
     // GdkPixbuf lists fewer types than the glycin loaders read, and some under other names: those go to glycin.
-    return unlisted ? decodeGlycinImage(bytes, target, maxPixels) : std::unexpected("GdkPixbuf: " + message);
+    return unlisted && useGlycin ? decodeGlycinImage(bytes, target, maxPixels)
+                                 : std::unexpected("GdkPixbuf: " + message);
   }
   DecodeSize state{maxPixels};
   g_signal_connect(loader.get(), "size-prepared", G_CALLBACK(sizePrepared), &state);
@@ -183,11 +184,11 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   }
   if (!ok || !pixbuf) {
     auto detail = failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure;
-    // A picture whose pixels take more than half the budget fails in the loaders, which hold them twice over: that is
-    // its size, not damage.
-    const bool heavy =
-        static_cast<std::uint64_t>(std::max(state.width, 0)) * static_cast<std::uint64_t>(std::max(state.height, 0))
-        > maxPixels / 2;
+    // A loader process that dies with an i/o error on a picture that takes more than half the budget ran out of the
+    // memory it was given: that is its size. Any other failure on it is damage.
+    const bool heavy = failure.contains("i/o error")
+        && static_cast<std::uint64_t>(std::max(state.width, 0)) * static_cast<std::uint64_t>(std::max(state.height, 0))
+            > maxPixels / 2;
     return std::unexpected(heavy ? imageFailureMessage(ImageFailure::TooLarge, detail) : detail);
   }
   if (state.width < 1 || state.height < 1) {

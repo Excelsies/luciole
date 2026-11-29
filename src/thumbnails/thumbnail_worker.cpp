@@ -75,7 +75,7 @@ int luciole::runThumbnailWorker(std::span<const std::string_view> arguments) {
         ? rasterizeSvg(
               bytes, static_cast<int>(*side), false, static_cast<std::uint64_t>(kMaxSvgSourceSide * kMaxSvgSourceSide)
           )
-        : decodeRasterImage(bytes, static_cast<int>(*side), kProviderMemoryBytes / 4, cancel.get(), arguments[2]);
+        : decodeRasterImage(bytes, static_cast<int>(*side), kProviderMemoryBytes / 4, cancel.get(), arguments[2], true);
     if (!image) {
       // Keep backend diagnostics bounded and on one line; never send the source filename.
       auto message = image.error().substr(0, 768);
