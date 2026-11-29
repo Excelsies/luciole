@@ -87,7 +87,8 @@ namespace luciole {
     }
     for (const auto encoding :
          {TextEncoding::Utf32Le, TextEncoding::Utf32Be, TextEncoding::Utf16Le, TextEncoding::Utf16Be}) {
-      if (unambiguous(sample, encoding)) {
+      // At least two units, so a few bytes that fit the shape by chance are not taken for text.
+      if (sample.size() >= 2 * unitBytes(encoding) && unambiguous(sample, encoding)) {
         return WideText{.encoding = encoding, .markBytes = 0};
       }
     }
@@ -117,9 +118,11 @@ namespace luciole {
         units.pop_back();
       }
       GError* error = nullptr;
-      const GString text(g_utf16_to_utf8(units.data(), static_cast<glong>(units.size()), nullptr, nullptr, &error));
+      glong read = 0;
+      const GString text(g_utf16_to_utf8(units.data(), static_cast<glong>(units.size()), &read, nullptr, &error));
       const GErrorPtr failure(error);
-      if (!text) {
+      // The conversion stops at the first U+0000 without an error: that is not the whole text.
+      if (!text || static_cast<std::size_t>(read) != units.size()) {
         return std::unexpected("The text is not valid UTF-16.");
       }
       return std::string(text.get());
@@ -134,9 +137,10 @@ namespace luciole {
       points.push_back(point);
     }
     GError* error = nullptr;
-    const GString text(g_ucs4_to_utf8(points.data(), static_cast<glong>(points.size()), nullptr, nullptr, &error));
+    glong read = 0;
+    const GString text(g_ucs4_to_utf8(points.data(), static_cast<glong>(points.size()), &read, nullptr, &error));
     const GErrorPtr failure(error);
-    if (!text) {
+    if (!text || static_cast<std::size_t>(read) != points.size()) {
       return std::unexpected("The text is not valid UTF-32.");
     }
     return std::string(text.get());

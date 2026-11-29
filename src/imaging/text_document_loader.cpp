@@ -167,6 +167,15 @@ namespace luciole {
           refused.state = TextDocumentState::PrivateKey;
           return refused;
         }
+      } else {
+        // Damaged wide text is shown as bytes: a key in it is refused first, found with its NUL bytes left out.
+        std::string stripped(content.bytes);
+        std::erase(stripped, '\0');
+        if (containsPrivateKey(stripped)) {
+          TextDocument refused;
+          refused.state = TextDocumentState::PrivateKey;
+          return refused;
+        }
       }
     }
     const std::string_view source = encoding != TextEncoding::Utf8 ? std::string_view(converted) : content.bytes;

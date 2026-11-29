@@ -101,6 +101,80 @@ namespace {
     TEST_CHECK(refused.state == State::PrivateKey && refused.document == nullptr);
   }
 
+  // A NUL unit is not text: the conversion must not stop there and call what came before the whole file.
+  void testNulUnits() {
+    TEST_CHECK(
+        made(
+            "\xFF\xFE"
+            "a\0\0\0b\0"s,
+            "notes.txt"
+        )
+            .state
+        == State::NotText
+    );
+    TEST_CHECK(
+        made(
+            "\xFF\xFE\0\0"
+            "a\0\0\0\0\0\0\0b\0\0\0"s,
+            "notes.txt"
+        )
+            .state
+        == State::NotText
+    );
+    TEST_CHECK(
+        made(
+            "\xFF\xFE"
+            "a\0\0\0b\0"s,
+            "notes.txt"
+        )
+            .facts.encoding
+        == TextEncoding::Utf8
+    );
+    const auto wide = detectWideText(
+        "\xFF\xFE"
+        "a\0\0\0b\0"s
+    );
+    TEST_CHECK(
+        wide
+        && !wideTextToUtf8(
+            "\xFF\xFE"
+            "a\0\0\0b\0"s,
+            *wide, false
+        )
+    );
+    // A mark and nothing after it is an empty text.
+    const auto empty = made("\xFF\xFE"s, "notes.txt");
+    TEST_CHECK(empty.state == State::Shown && empty.facts.encoding == TextEncoding::Utf16Le && empty.facts.lines == 0);
+    // Valid for the first 4,096 bytes, binary after them.
+    std::string long16;
+    for (int i = 0; i < 2048; ++i) {
+      long16 += "a\0"s;
+    }
+    TEST_CHECK(made(long16, "notes.txt").state == State::Shown);
+    TEST_CHECK(made(long16 + "\0\0b\0"s, "notes.txt").state == State::NotText);
+    TEST_CHECK(made(long16 + "\x3D\xD8x\0"s, "notes.txt").state == State::NotText);
+  }
+
+  // Wide text that cannot be converted is still checked for a private key before any hex is shown.
+  void testDamagedKeyIsRefused() {
+    const std::string key = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n";
+    std::string wide = "\xFF\xFE";
+    for (const char c : key) {
+      wide += c;
+      wide += '\0';
+    }
+    TEST_CHECK(made(wide + "\x3D\xD8x\0"s, "notes.txt").state == State::PrivateKey);
+    TEST_CHECK(made(wide + "\0\0b\0"s, "notes.txt").state == State::PrivateKey);
+  }
+
+  // A few bytes that happen to fit the shape are not text.
+  void testMinimumUnits() {
+    TEST_CHECK(!detectWideText("\x01\0\0\0"s));
+    TEST_CHECK(made("\x01\0\0\0"s, "notes.txt").facts.encoding == TextEncoding::Utf8);
+    TEST_CHECK(!detectWideText("a\0\0\0"s));
+    TEST_CHECK(detectWideText("a\0\0\0b\0\0\0"s));
+  }
+
   void testDetection() {
     TEST_CHECK(!detectWideText("plain text"));
     TEST_CHECK(!detectWideText(""));
@@ -123,6 +197,9 @@ int main() {
   testNeverTakenForText();
   testCutReads();
   testPrivateKeysStayRefused();
+  testNulUnits();
+  testDamagedKeyIsRefused();
+  testMinimumUnits();
   testDetection();
   std::println("text-encoding: all checks passed");
   return 0;
