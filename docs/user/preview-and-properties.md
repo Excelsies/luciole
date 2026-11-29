@@ -48,6 +48,8 @@ Totals stay inside the starting filesystem: a folder mounted inside the tree cou
 
 For a symbolic link, Properties and the side preview show **Link Target** as stored in the link and **Resolved Target** as the final absolute path. A missing, inaccessible or looping target shows **Target Status** instead.
 
+The Workbench's column preview follows a link to a file and shows the target's content; see [Workbench](workbench.md#preview-a-file). The side preview and Quick Look keep showing the link itself.
+
 The other facts and permission controls describe the link itself, and a folder link's target contents are not counted. Opening a valid link follows its target. An unavailable target reports an error and keeps the current folder open.
 
 ## Change permissions and ownership
