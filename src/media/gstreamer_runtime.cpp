@@ -8,7 +8,6 @@
 #include <sys/stat.h>
 
 namespace {
-  constexpr std::string_view kLocalOnly = "Only local files are played.";
   constexpr std::string_view kRegularOnly = "Only regular files are played.";
 
   // Lowers every decoder whose class says it runs on a graphics device below automatic choice.
@@ -41,7 +40,8 @@ namespace {
 
   // Ends `bin` with an error that says only local files are played.
   void postLocalOnly(GstBin* bin) {
-    GError* error = g_error_new_literal(GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_NOT_AUTHORIZED, kLocalOnly.data());
+    GError* error =
+        g_error_new_literal(GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_NOT_AUTHORIZED, luciole::media::kLocalOnly.data());
     (void)gst_element_post_message(GST_ELEMENT(bin), gst_message_new_error(GST_OBJECT(bin), error, nullptr));
     g_error_free(error);
   }

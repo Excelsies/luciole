@@ -24,8 +24,8 @@ namespace luciole::media {
       }
     }
 
-    std::string resourceWords(gint code) {
-      switch (code) {
+    std::string resourceWords(const GError& error) {
+      switch (error.code) {
       case GST_RESOURCE_ERROR_NOT_FOUND:
       case GST_RESOURCE_ERROR_OPEN_READ:
       case GST_RESOURCE_ERROR_READ:
@@ -33,10 +33,12 @@ namespace luciole::media {
       case GST_RESOURCE_ERROR_BUSY:
         return "This file could not be read.";
       case GST_RESOURCE_ERROR_NOT_AUTHORIZED:
-        return "Only local files are played."; // the refusal of a network source is already this sentence
+        // The refusal of a network source carries its own sentence; any other source refusing access is a file the
+        // user may not read.
+        return error.message != nullptr && kLocalOnly == error.message
+            ? std::string(kLocalOnly)
+            : "This file could not be opened: you do not have permission to read it.";
       case GST_RESOURCE_ERROR_OPEN_WRITE:
-      case GST_RESOURCE_ERROR_WRITE:
-      case GST_RESOURCE_ERROR_SETTINGS:
       case GST_RESOURCE_ERROR_NO_SPACE_LEFT:
         return "The sound or video output could not be used.";
       default:
@@ -68,7 +70,7 @@ namespace luciole::media {
       return streamWords(error->code);
     }
     if (error->domain == GST_RESOURCE_ERROR) {
-      return resourceWords(error->code);
+      return resourceWords(*error);
     }
     if (error->domain == GST_CORE_ERROR && error->code == GST_CORE_ERROR_MISSING_PLUGIN) {
       return "This file needs a decoder that is not installed.";

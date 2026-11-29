@@ -25,8 +25,8 @@ namespace {
     });
   }
 
-  // The pipeline settled with no stream decoded: a file whose every stream needs a decoder that is not installed
-  // prerolls without an error of its own.
+  // The pipeline settled with no stream decoded: a file whose every stream needs a decoder that is not installed, or
+  // that holds no sound or picture, prerolls without an error of its own.
   bool nothingDecoded(Pipeline& pipeline) {
     const std::scoped_lock lock(pipeline.lock);
     gint video = 0;
@@ -50,9 +50,8 @@ namespace {
         }
       }
     } else if (
-        !pipeline->missing.empty()
-        && (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR
-            || (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && nothingDecoded(*pipeline)))
+        (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR && !pipeline->missing.empty())
+        || (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && nothingDecoded(*pipeline))
     ) {
       if (const auto failed = pipeline->listener.failure) {
         failed(

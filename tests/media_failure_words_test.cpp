@@ -1,9 +1,11 @@
+#include "media/error_words.h"
 #include "media/media_player.h"
 #include "media/missing_plugin.h"
 #include "media_clips.h"
 #include "test_check.h"
 
 #include <cstdint>
+#include <cstdlib>
 #include <fstream>
 #include <print>
 #include <string>
@@ -227,11 +229,47 @@ namespace {
   }
 } // namespace
 
+// What a refused access, a settings error and a write error say: a source that is not authorized is a file the user
+// may not read unless it is the application's own refusal of a network source, and an element that fails on a setting
+// or a write is not known to be the output.
+void resourceErrorsSayWhatIsKnown() {
+  const auto words = [](gint code, const char* message) {
+    GError* error = g_error_new_literal(GST_RESOURCE_ERROR, code, message);
+    auto text = luciole::media::playbackErrorWords(error, nullptr);
+    g_error_free(error);
+    return text;
+  };
+  TEST_CHECK(
+      words(GST_RESOURCE_ERROR_NOT_AUTHORIZED, "Permission denied")
+      == "This file could not be opened: you do not have permission to read it."
+  );
+  TEST_CHECK(
+      words(GST_RESOURCE_ERROR_NOT_AUTHORIZED, "Only local files are played.") == "Only local files are played."
+  );
+  TEST_CHECK(words(GST_RESOURCE_ERROR_SETTINGS, "bad setting") == "The file cannot be played.");
+  TEST_CHECK(words(GST_RESOURCE_ERROR_WRITE, "write failed") == "The file cannot be played.");
+  TEST_CHECK(words(GST_RESOURCE_ERROR_OPEN_WRITE, "no device") == "The sound or video output could not be used.");
+}
+
+// A Matroska file holding only a subtitle track prerolls with nothing to play and no decoder missing.
+void aFileWithNoStreamToPlaySaysSo(Pump& pump, const Scratch& scratch) {
+  write(scratch.path("words.srt"), "1\n00:00:00,000 --> 00:00:01,000\nhello\n");
+  const std::string command = "ffmpeg -nostdin -v error -y -i '"
+      + scratch.path("words.srt").string()
+      + "' -c:s srt '"
+      + scratch.path("words.mkv").string()
+      + "'";
+  TEST_CHECK(std::system(command.c_str()) == 0);
+  TEST_CHECK(failureOf(pump, scratch.path("words.mkv")) == "This file has no playable streams.");
+}
+
 int main() {
   const Scratch scratch;
   Pump pump;
   decodersAreNamed();
+  resourceErrorsSayWhatIsKnown();
   filesThatCannotBePlayedSayWhy(pump, scratch);
+  aFileWithNoStreamToPlaySaysSo(pump, scratch);
   std::println("media-failure-words: all checks passed");
   return 0;
 }
