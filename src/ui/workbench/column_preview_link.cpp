@@ -63,11 +63,13 @@ namespace luciole {
         }
       }
       void setAudioVisual(const AudioVisualChoice& choice) override {
+        m_request.audioVisual = choice; // for the inner load, if it has not started
         if (m_inner) {
           m_inner->setAudioVisual(choice);
         }
       }
       void setMediaLoop(bool loop) override {
+        m_request.mediaLoop = loop;
         if (m_inner) {
           m_inner->setMediaLoop(loop);
         }
@@ -137,8 +139,10 @@ namespace luciole {
         needFrame();
       }
 
-      // Checks that the target is still the file resolved, then lets what shows of it stand. Nothing of the target's
-      // is shown before: its content is held back by the owner's status, and a card gets its entry only here.
+      // Once the inner load's status has left Loading, compares the target's path with the stamp taken at resolution,
+      // on a worker. The content is drawn by then, and a difference replaces it with a sentence; the stamp is of the
+      // path, not of the file the inner load opened, whose reads are the checked ones a directly selected file gets. A
+      // card gets the target's entry only after the comparison.
       void verify() {
         m_verifying = true;
         runJob<bool>(
@@ -189,7 +193,11 @@ namespace luciole {
   } // namespace
 
   bool previewsLinkTarget(const DirectoryEntry& entry) {
-    return (entry.symlink || entry.type == FileType::Symlink) && entry.location().nativePath().has_value();
+    if (!(entry.symlink || entry.type == FileType::Symlink) || entry.linksToDirectory) {
+      return false;
+    }
+    const auto location = entry.location();
+    return location.isNative() && location.nativePath().has_value();
   }
 
   std::unique_ptr<ColumnPreviewLoad> startLinkLoad(

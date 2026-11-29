@@ -16,6 +16,7 @@
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
+#include "ui/workbench/column_preview_link.h"
 #include "ui/workbench/list_rows.h"
 #include "ui/workbench/pdf_pages_view.h"
 
@@ -42,14 +43,16 @@ namespace {
   constexpr int kWidth = 360;
   constexpr int kHeight = 420;
 
-  // A font of the system's own, never one of the home folder.
+  // A font of the system's own, never one of the home folder; empty when it has none.
   fs::path firstFont() {
-    for (const auto& item : fs::recursive_directory_iterator("/usr/share/fonts")) {
-      if (item.is_regular_file() && item.path().extension() == ".ttf") {
-        return item.path();
+    std::error_code error;
+    fs::recursive_directory_iterator walk("/usr/share/fonts", fs::directory_options::skip_permission_denied, error);
+    // Bounded by the files under the system's font folder.
+    for (; !error && walk != fs::recursive_directory_iterator(); walk.increment(error)) {
+      if (walk->path().extension() == ".ttf" && walk->is_regular_file(error)) {
+        return walk->path();
       }
     }
-    TEST_CHECK(false);
     return {};
   }
 
@@ -60,14 +63,20 @@ namespace {
         folder / "letter.rtf", "{\\rtf1\\ansi A letter in rich text, long enough to tell its size.}\n"
     );
     luciole::test::preview::writeFile(folder / "swap.txt", "the first file\n");
+    const auto font = firstFont();
+    if (font.empty()) {
+      std::println("no .ttf under /usr/share/fonts: the link to a font is not checked");
+    } else {
+      fs::create_symlink(font, folder / "link-font");
+    }
     for (const auto& [name, target] : std::vector<std::pair<std::string, std::string>>{
-             {"link-text", "style.css"},     {"link-picture", "still.png"}, {"link-pdf", "paper.pdf"},
-             {"link-archive", "pack.zip"},   {"link-word", "letter.docx"},  {"link-model", "cube.stl"},
-             {"link-notice", "tone.dfpwm"},  {"link-sound", "tone.wav"},    {"link-key", "id_test"},
-             {"link-chain", "link-text"},    {"notes.png", "notes.md"},     {"link-broken", "nowhere.txt"},
-             {"link-loop", "link-loop"},     {"link-ping", "link-pong"},    {"link-pong", "link-ping"},
-             {"link-folder", "folder"},      {"link-swap", "swap.txt"},     {"link-font", firstFont().string()},
-             {"link-exec", "/usr/bin/true"}, {"link-rtf", "letter.rtf"},
+             {"link-text", "style.css"},    {"link-picture", "still.png"}, {"link-pdf", "paper.pdf"},
+             {"link-archive", "pack.zip"},  {"link-word", "letter.docx"},  {"link-model", "cube.stl"},
+             {"link-notice", "tone.dfpwm"}, {"link-sound", "tone.wav"},    {"link-key", "id_test"},
+             {"link-chain", "link-text"},   {"notes.png", "notes.md"},     {"link-broken", "nowhere.txt"},
+             {"link-loop", "link-loop"},    {"link-ping", "link-pong"},    {"link-pong", "link-ping"},
+             {"link-folder", "folder"},     {"link-swap", "swap.txt"},     {"link-exec", "/usr/bin/true"},
+             {"link-rtf", "letter.rtf"},
          }) {
       fs::create_symlink(target, folder / name);
     }
@@ -215,10 +224,19 @@ namespace {
 
   // A link to a file the page's own preview shows: the card is the target's, with the link's badge and target line.
   void aLinkToACardKindShowsTheTargetsCard(Rig& rig) {
-    for (const auto& [name, target] : std::vector<std::pair<std::string, fs::path>>{
-             {"link-font", firstFont()}, {"link-exec", "/usr/bin/true"}, {"link-rtf", rig.files.folder() / "letter.rtf"}
-         }) {
+    std::vector<std::pair<std::string, fs::path>> cards{
+        {"link-exec", "/usr/bin/true"}, {"link-rtf", rig.files.folder() / "letter.rtf"}
+    };
+    const auto font = firstFont();
+    if (!font.empty()) {
+      cards.emplace_back("link-font", font);
+    }
+    for (const auto& [name, target] : cards) {
       visit(rig, name);
+      // Frames after the card has come: the facts line has settled by then, whichever way the load ended.
+      for (int i = 0; i < 3; ++i) {
+        (void)rig.frame(kWidth, kHeight, 1);
+      }
       TEST_CHECK(rig.preview->overlaid() && rig.view->content() == nullptr);
       const auto& card = rig.preview->cardEntry();
       TEST_CHECK(card.has_value());
@@ -238,9 +256,65 @@ namespace {
     visit(rig, "link-folder");
     TEST_CHECK(rig.preview->overlaid() && !rig.preview->cardEntry());
     // The next file leaves no card entry behind.
-    visit(rig, "link-font");
+    visit(rig, "link-rtf");
+    TEST_CHECK(rig.preview->cardEntry().has_value());
     visit(rig, "style.css");
     TEST_CHECK(!rig.preview->cardEntry());
+  }
+
+  // A link the listing knows leads to a folder is no Link: the card stays at once, with no resolve and no badge.
+  void aLinkToAFolderIsNotResolved(Rig& rig) {
+    const auto location = luciole::Location::fromPath((rig.files.folder() / "link-folder").string());
+    const auto id = [&] {
+      std::optional<luciole::EntryId> found;
+      for (int round = 0; round < 4000 && !found; ++round) {
+        const auto row = luciole::rowOf(rig.browser.model(), location);
+        if (row && rig.browser.model().entry(*row)->linksToDirectory) {
+          found = row;
+        }
+        Rig::pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      return found;
+    }();
+    TEST_CHECK(id.has_value());
+    rig.show("link-folder");
+    (void)rig.frame(kWidth, kHeight, 1);
+    TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Still && rig.preview->overlaid());
+    TEST_CHECK(rig.preview->load() == nullptr && badge(rig).empty() && rig.view->linkLabel().text().empty());
+  }
+
+  // Only a symbolic link on a plain local path is previewed as its target.
+  void onlyLocalLinksAreLinks(Rig& rig) {
+    const auto& model = rig.browser.model();
+    const auto entryOf = [&](std::string_view name) {
+      return *model.entry(*luciole::rowOf(model, luciole::Location::fromPath((rig.files.folder() / name).string())));
+    };
+    TEST_CHECK(luciole::previewsLinkTarget(entryOf("link-text")));
+    TEST_CHECK(!luciole::previewsLinkTarget(entryOf("style.css")));
+    auto remote = entryOf("link-text");
+    remote.place = luciole::Location::fromUri("trash:///link-text");
+    remote.name = "link-text";
+    TEST_CHECK(!luciole::previewsLinkTarget(remote));
+    remote.place = luciole::Location::fromUri("admin:///tmp/link-text");
+    TEST_CHECK(!luciole::previewsLinkTarget(remote));
+    remote.place = luciole::Location::fromUri("sftp://example.invalid/tmp/link-text");
+    TEST_CHECK(!luciole::previewsLinkTarget(remote));
+    // A path a mounted provider shows as a local one cannot be told from here without such a mount.
+  }
+
+  // A setting made while the link resolves is the one the target's load starts with.
+  void aLoopChoiceMadeWhileResolvingIsKept(Rig& rig) {
+    if (!luciole::MediaPlayer::available()) {
+      return;
+    }
+    rig.show("link-sound");
+    rig.preview->update(); // starts the load; the resolution has not been taken in
+    TEST_CHECK(rig.preview->load() != nullptr && rig.preview->load()->status() == ColumnPreviewStatus::Loading);
+    rig.preview->setMediaLoop(true);
+    until(rig, [&] { return dynamic_cast<MediaView*>(rig.view->content()) != nullptr; });
+    TEST_CHECK(dynamic_cast<MediaView*>(rig.view->content())->loop());
+    rig.preview->setMediaLoop(false);
   }
 
   // The size control zooms what a link shows as it zooms the target.
@@ -276,8 +350,13 @@ namespace {
     luciole::test::preview::writeFile(rig.files.folder() / "swap-new.txt", "another file\n");
     fs::rename(rig.files.folder() / "swap-new.txt", target);
     until(rig, [&] { return statusOf(rig) == ColumnPreviewStatus::Failed; });
-    TEST_CHECK(rig.view->content() == nullptr);
-    TEST_CHECK(rig.view->message() == "This link's target changed while it was read. Select it again.");
+    // Either the link's check found the path changed, or the text load's own read did first; nothing else is right.
+    if (rig.view->content() == nullptr) {
+      TEST_CHECK(rig.view->message() == "This link's target changed while it was read. Select it again.");
+    } else {
+      const auto* tiles = dynamic_cast<TextTileView*>(rig.view->content());
+      TEST_CHECK(tiles != nullptr && tiles->message() == "This file changed while it was read.");
+    }
     TEST_CHECK(badge(rig) == "Link · File changed");
   }
 } // namespace
@@ -316,6 +395,9 @@ int main(int argc, char** argv) {
   theTargetsNameDecidesTheKind(rig);
   aLinkWithNoFileKeepsItsCard(rig);
   aLinkToACardKindShowsTheTargetsCard(rig);
+  aLinkToAFolderIsNotResolved(rig);
+  onlyLocalLinksAreLinks(rig);
+  aLoopChoiceMadeWhileResolvingIsKept(rig);
   theSizeControlZoomsALink(rig);
   aTargetReplacedAfterResolutionIsASentence(rig);
   std::println("column-preview-link: all checks passed");

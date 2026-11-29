@@ -38,7 +38,7 @@ namespace luciole {
 
   // Resolves the local symbolic link at `link` once, by the system's own resolution, which follows a chain to its end
   // and stops at the kernel's limit of links; nothing is read from the target but its facts. Throws a FileError
-  // (InvalidArgument) for a location that is not a local path. Blocking: call on a worker.
+  // (InvalidArgument) for a location that is not native, as readUserFile's. Blocking: call on a worker.
   ResolvedLink resolveLink(const Location& link, const CancelToken& token);
 
   // The target is still the file that was resolved, by its stamp. A target that is gone is not. Blocking.

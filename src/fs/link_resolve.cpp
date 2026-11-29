@@ -44,7 +44,7 @@ namespace luciole {
   } // namespace
 
   ResolvedLink resolveLink(const Location& link, const CancelToken& token) {
-    const auto path = link.nativePath();
+    const auto path = link.isNative() ? link.nativePath() : std::nullopt;
     if (!path) {
       throwFileError(FileErrorKind::InvalidArgument, "Only local links are resolved.");
     }
