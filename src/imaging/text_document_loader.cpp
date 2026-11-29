@@ -191,6 +191,10 @@ namespace luciole {
     if (!content.bytes.empty() && (text.empty() || text == "\xEF\xBB\xBF")) {
       kind = formats::fileKind("a.txt");
     }
+    // Bytes that are valid text are text whatever the name says; only bytes that are not take a hex dump.
+    if (kind.content != formats::ContentKind::Text && encoding == TextEncoding::Utf8 && looksLikeText(text)) {
+      kind = formats::fileKind("a.txt");
+    }
     if (kind.content != formats::ContentKind::Text || text.contains('\0')) {
       return hexDocument(content, kind);
     }

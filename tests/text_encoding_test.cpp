@@ -105,6 +105,18 @@ namespace {
     TEST_CHECK(made(marked(640, 64), "notes.txt").state == State::Shown);
   }
 
+  // Valid text is text whatever the name says: a name that means sound or video does not make it a hex dump.
+  void testTextUnderABinaryName() {
+    for (const std::string_view name : {"a.sf", "todo.caf", "notes.mp4", "pic.png", "x.zip"}) {
+      const auto document = made("plain words, nothing more\nand a second line\n", name);
+      TEST_CHECK(
+          document.state == State::Shown && shownText(document) == "plain words, nothing more\nand a second line\n"
+      );
+    }
+    TEST_CHECK(made("\x01\x02\x03\x04\x05\x06\x07\x08"s, "a.sf").state == State::NotText);
+    TEST_CHECK(made("text with a\0hidden zero"s, "a.sf").state == State::NotText);
+  }
+
   void testCutReads() {
     // The read ended inside a unit: the whole units before it are the text, and the file goes on.
     const auto unit = made("\xFF\xFEh\0i\0\n"s, "notes.txt", true);
@@ -222,6 +234,7 @@ int main() {
   testWithoutMarks();
   testNeverTakenForText();
   testMarkedBytesAreNotText();
+  testTextUnderABinaryName();
   testCutReads();
   testPrivateKeysStayRefused();
   testNulUnits();
