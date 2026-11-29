@@ -18,6 +18,10 @@ namespace {
     return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}}, name, {});
   }
 
+  TextDocument madeTyped(std::string bytes, std::string_view name, std::string_view type) {
+    return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = false, .identity = {}}, name, type);
+  }
+
   std::string shownText(const TextDocument& document) {
     std::string out;
     for (const auto& block : document.document->blocks) {
@@ -115,6 +119,14 @@ namespace {
     }
     TEST_CHECK(made("\x01\x02\x03\x04\x05\x06\x07\x08"s, "a.sf").state == State::NotText);
     TEST_CHECK(made("text with a\0hidden zero"s, "a.sf").state == State::NotText);
+  }
+
+  // The system's own type that says a picture, sound or archive keeps text bytes a hex dump, under any name.
+  void testBinaryTypesKeepTheHexDump() {
+    for (const std::string_view type : {"image/png", "audio/flac", "application/zip"}) {
+      const auto document = madeTyped("plain words, nothing more\n", "a.sf", type);
+      TEST_CHECK(document.state == State::NotText);
+    }
   }
 
   void testCutReads() {
@@ -235,6 +247,7 @@ int main() {
   testNeverTakenForText();
   testMarkedBytesAreNotText();
   testTextUnderABinaryName();
+  testBinaryTypesKeepTheHexDump();
   testCutReads();
   testPrivateKeysStayRefused();
   testNulUnits();
