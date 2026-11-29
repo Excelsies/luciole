@@ -133,6 +133,8 @@ void MediaView::setSource(const std::string& path) {
   }
   stop();
   m_probe.cancel();
+  m_checkDone.stop();
+  m_checker.reset();
   m_path = path;
   m_facts = {};
   m_factsRead = false;
@@ -140,7 +142,6 @@ void MediaView::setSource(const std::string& path) {
   m_factsRetried = false;
   m_preflighted = false;
   m_playAsked = false;
-  m_unplayableSaid = false;
   setPoster(nullptr);
   readFacts();
   refreshControls();
@@ -325,7 +326,6 @@ void MediaView::playerChanged() {
   if (state == MediaState::Error) {
     releaseFrame();
     showPoster();
-    reportUnplayable();
   }
   if (const double duration = m_player->duration(); duration > 0 && m_facts.seconds <= 0) {
     m_facts.seconds = duration;

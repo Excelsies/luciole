@@ -39,25 +39,43 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
   }
 }
 
-// Opens the file paused so that a failure shows now. A file the player opens stays open, paused, until the view
-// stops it, as a file the user started does.
+// Opens the file in a player of its own that makes no sound, so that a failure shows now and a playing time the
+// container does not state is found. The player is freed at once when it has settled, one way or the other.
 void MediaView::preflight() {
-  if (!m_preflight || m_preflighted || m_player || m_parked || !m_shown) {
+  if (!m_preflight || m_preflighted || m_checker || !m_shown || m_path.empty()) {
     return;
   }
   m_preflighted = true;
-  if (!openPlayer()) {
-    return;
-  }
-  if (m_player->state() == luciole::MediaState::Error) {
-    reportUnplayable();
-  }
+  m_checker = std::make_unique<luciole::MediaPlayer>(luciole::AudioOutput::Silent);
+  m_checker->setChangedCallback([this] { checkChanged(); });
+  (void)m_checker->open(m_path); // a refusal leaves the player in its Error state, which checkChanged reads
+  checkChanged();
 }
 
-// The error of a file that failed before Play was asked for, said once.
-void MediaView::reportUnplayable() {
-  if (m_preflighted && !m_playAsked && !m_unplayableSaid && onUnplayable) {
-    m_unplayableSaid = true;
-    onUnplayable(m_player->error());
+// The checking player's state changed. It is freed from a timer, never from its own callback.
+void MediaView::checkChanged() {
+  if (!m_checker || m_checkDone.active()) {
+    return;
   }
+  const auto state = m_checker->state();
+  if (state == luciole::MediaState::Loading || state == luciole::MediaState::Idle) {
+    return;
+  }
+  m_checkDone.start(std::chrono::milliseconds{0}, [this] {
+    const auto checker = std::move(m_checker);
+    if (!checker) {
+      return;
+    }
+    if (checker->state() == luciole::MediaState::Error) {
+      if (!m_playAsked && onUnplayable) {
+        onUnplayable(checker->error());
+      }
+    } else if (checker->duration() > 0 && m_facts.seconds <= 0) {
+      m_facts.seconds = checker->duration();
+      refreshControls();
+      if (onFactsChanged) {
+        onFactsChanged();
+      }
+    }
+  });
 }

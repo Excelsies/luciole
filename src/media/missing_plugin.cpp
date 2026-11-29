@@ -35,7 +35,11 @@ namespace luciole::media {
     const GstStructure* first =
         caps != nullptr && gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
     const std::string_view media = first != nullptr ? gst_structure_get_name(first) : "";
-    std::string kind = media.starts_with("video/") ? "a video" : media.starts_with("audio/") ? "an audio" : "";
+    // "video/x-unknown-fourcc" is what some demuxers say of a codec they cannot tell video from audio for.
+    std::string kind = media.ends_with("-fourcc") ? "a"
+        : media.starts_with("video/")             ? "a video"
+        : media.starts_with("audio/")             ? "an audio"
+                                                  : "";
     const std::string code = first != nullptr ? codecCode(*first) : std::string();
     if (caps != nullptr) {
       gst_caps_unref(caps);

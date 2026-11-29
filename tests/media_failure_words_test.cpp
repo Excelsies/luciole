@@ -52,6 +52,10 @@ namespace {
         == "This file uses an audio format (A_REAL/28_8) that this build cannot decode."
     );
     TEST_CHECK(
+        sentence("decoder", "video/x-unknown-fourcc, fourcc=(uint)1248030828", "video/x-unknown-fourcc decoder")
+        == "This file uses a format that this build cannot decode."
+    );
+    TEST_CHECK(
         sentence("decoder", "video/x-unknown", nullptr)
         == "This file uses a video format that this build cannot decode."
     );

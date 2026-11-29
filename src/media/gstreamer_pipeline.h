@@ -46,6 +46,9 @@ namespace luciole::media {
     bool syncPosted = false;
     bool closed = false;
 
+    // Main context only: the sentence for a decoder a missing-plugin message named, said when the error follows.
+    std::string missing;
+
     // Pipeline thread only: the state last asked of the element, and the pad before the volume with the tap watching
     // it.
     GstState asked = GST_STATE_VOID_PENDING;
