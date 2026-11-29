@@ -245,45 +245,82 @@ namespace luciole {
     return std::move(*info);
   }
 
+  namespace {
+    // One pdftoppm run for `page` at `side` with `extra` arguments, the PNG it wrote no wider than `maxWidth` and no
+    // higher than `maxHeight`.
+    std::expected<LoadedImageFile, PdfFailure> runPage(
+        const PdfSource& source, std::size_t page, int side, std::vector<std::string> extra, int maxWidth,
+        int maxHeight, const CancelToken& token
+    ) {
+      off_t size = 0;
+      auto input = openSource(source, token, size);
+      if (!input) {
+        return std::unexpected(input.error());
+      }
+      const Scratch scratch("luciole-pdf-XXXXXX");
+      if (scratch.path.empty()) {
+        return std::unexpected(PdfFailure::Unreadable);
+      }
+      std::vector<std::string> command{"pdftoppm",           "-f",          std::to_string(page), "-l",
+                                       std::to_string(page), "-singlefile", "-scale-to",          std::to_string(side)};
+      command.insert(command.end(), extra.begin(), extra.end());
+      command.insert(command.end(), {"-png", "-q", "/proc/self/fd/3", (scratch.path / "page").native()});
+      const auto run = runProviderProcess(command, input->get(), gioCancellable(token), kPageBytes, 1, -1, kPageTime);
+      if (token.cancelled()) {
+        return std::unexpected(PdfFailure::Cancelled);
+      }
+      if (!unchanged(input->get(), source)) {
+        return std::unexpected(PdfFailure::Changed);
+      }
+      if (!run) {
+        return std::unexpected(PdfFailure::Unreadable);
+      }
+      const auto bytes = readThumbnailFile(scratch.path / "page.png", kPageBytes);
+      auto decoded = bytes ? readThumbnailPng(
+                                 *bytes, std::max(maxWidth, maxHeight),
+                                 {.maxSide = std::max(maxWidth, maxHeight), .maxBytes = kPageBytes}
+                             )
+                           : std::expected<ThumbnailPng, std::string>(std::unexpected("no page output"));
+      // The picture is as large as asked and no larger: what a texture is made of.
+      if (!decoded
+          || decoded->image.width < 1
+          || decoded->image.height < 1
+          || decoded->image.width > maxWidth
+          || decoded->image.height > maxHeight) {
+        return std::unexpected(PdfFailure::Unreadable);
+      }
+      return std::move(decoded->image);
+    }
+  } // namespace
+
   std::expected<LoadedImageFile, PdfFailure>
   renderPdfPage(const PdfSource& source, std::size_t page, int side, const CancelToken& token) {
     if (page == 0 || side < 1 || side > kMaxPdfPageSide) {
       return std::unexpected(PdfFailure::Unreadable);
     }
-    off_t size = 0;
-    auto input = openSource(source, token, size);
-    if (!input) {
-      return std::unexpected(input.error());
-    }
-    const Scratch scratch("luciole-pdf-XXXXXX");
-    if (scratch.path.empty()) {
+    return runPage(source, page, side, {}, side, side, token);
+  }
+
+  std::expected<LoadedImageFile, PdfFailure> renderPdfTile(
+      const PdfSource& source, std::size_t page, int side, const PdfTileRect& rect, const CancelToken& token
+  ) {
+    const auto inside = [](int value, int limit) { return value >= 0 && value < limit; };
+    if (page == 0
+        || side < 1
+        || side > kMaxPdfTileScale
+        || !inside(rect.x, side)
+        || !inside(rect.y, side)
+        || rect.width < 1
+        || rect.width > kPdfTileSide
+        || rect.height < 1
+        || rect.height > kPdfTileSide) {
       return std::unexpected(PdfFailure::Unreadable);
     }
-    const auto run = runProviderProcess(
-        {"pdftoppm", "-f", std::to_string(page), "-l", std::to_string(page), "-singlefile", "-scale-to",
-         std::to_string(side), "-png", "-q", "/proc/self/fd/3", (scratch.path / "page").native()},
-        input->get(), gioCancellable(token), kPageBytes, 1, -1, kPageTime
+    return runPage(
+        source, page, side,
+        {"-x", std::to_string(rect.x), "-y", std::to_string(rect.y), "-W", std::to_string(rect.width), "-H",
+         std::to_string(rect.height)},
+        rect.width, rect.height, token
     );
-    if (token.cancelled()) {
-      return std::unexpected(PdfFailure::Cancelled);
-    }
-    if (!unchanged(input->get(), source)) {
-      return std::unexpected(PdfFailure::Changed);
-    }
-    if (!run) {
-      return std::unexpected(PdfFailure::Unreadable);
-    }
-    const auto bytes = readThumbnailFile(scratch.path / "page.png", kPageBytes);
-    auto decoded = bytes ? readThumbnailPng(*bytes, side, {.maxSide = kMaxPdfPageSide, .maxBytes = kPageBytes})
-                         : std::expected<ThumbnailPng, std::string>(std::unexpected("no page output"));
-    // The page is as large as asked and no larger: the picture a texture is made of.
-    if (!decoded
-        || decoded->image.width < 1
-        || decoded->image.height < 1
-        || decoded->image.width > side
-        || decoded->image.height > side) {
-      return std::unexpected(PdfFailure::Unreadable);
-    }
-    return std::move(decoded->image);
   }
 } // namespace luciole

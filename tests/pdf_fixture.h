@@ -65,6 +65,36 @@ namespace luciole::test::pdf {
     return document(pages);
   }
 
+  // One A4 page of fine black lines on white: a vertical hairline every 7 points, a horizontal one every 11, a
+  // thick diagonal, so any crop of it has edges to compare.
+  inline std::string ruled() {
+    std::string content = "1 1 1 rg 0 0 595 842 re f 0 0 0 RG 0.5 w ";
+    for (int x = 3; x < 595; x += 7) {
+      content += std::format("{} 0 m {} 842 l S ", x, x);
+    }
+    for (int y = 5; y < 842; y += 11) {
+      content += std::format("0 {} m 595 {} l S ", y, y);
+    }
+    content += "6 w 0 0 m 595 842 l S";
+    std::vector<std::size_t> offsets;
+    std::string out = "%PDF-1.4\n";
+    const auto object = [&](std::size_t number, const std::string& body) {
+      offsets.push_back(out.size());
+      out += std::format("{} 0 obj\n{}\nendobj\n", number, body);
+    };
+    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
+    object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
+    object(3, "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R >>");
+    object(4, std::format("<< /Length {} >>\nstream\n{}\nendstream", content.size(), content));
+    const std::size_t table = out.size();
+    out += std::format("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
+    for (const auto offset : offsets) {
+      out += std::format("{:010} 00000 n \n", offset);
+    }
+    out += std::format("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", offsets.size() + 1, table);
+    return out;
+  }
+
   // The first half of a good file: its tail, with the cross reference table, is missing.
   inline std::string damaged() { return document({{.width = 200, .height = 200, .rgb = {1, 2, 3}}}).substr(0, 150); }
 

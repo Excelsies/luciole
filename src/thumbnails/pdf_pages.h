@@ -18,6 +18,11 @@ namespace luciole {
   // The longest side of one rendered page, in pixels. A page that needs more is scaled up from this.
   inline constexpr int kMaxPdfPageSide = kMaxPreviewImageSide;
 
+  // The pixels of a tile, at most, on each side, and the longest side of the page a tile may be cut from: the page
+  // rendered at that side is never made whole.
+  inline constexpr int kPdfTileSide = 512;
+  inline constexpr int kMaxPdfTileScale = 16384;
+
   // A page's size in points as it is shown, a rotated page on its side.
   struct PdfShape {
     float width = 0;
@@ -57,4 +62,18 @@ namespace luciole {
   // Page `page`, counted from 1, scaled so its longer side is `side` pixels, `side` from 1 to kMaxPdfPageSide.
   std::expected<LoadedImageFile, PdfFailure>
   renderPdfPage(const PdfSource& source, std::size_t page, int side, const CancelToken& token);
+
+  // A rectangle of a page's pixels, from its top left corner, at most kPdfTileSide on a side.
+  struct PdfTileRect {
+    int x = 0;
+    int y = 0;
+    int width = 0;
+    int height = 0;
+  };
+  // The part `rect` of page `page`, counted from 1, as it would be if it were rendered whole with its longer side
+  // `side` pixels, `side` from 1 to kMaxPdfTileScale: the same pixels, cut out by the renderer, so the memory is the
+  // tile's. A rectangle that reaches past the page's right or bottom edge is cut there; one that starts outside the
+  // page is refused, as the renderer would give the whole page for it. Blocking, as renderPdfPage.
+  std::expected<LoadedImageFile, PdfFailure>
+  renderPdfTile(const PdfSource& source, std::size_t page, int side, const PdfTileRect& rect, const CancelToken& token);
 } // namespace luciole

@@ -194,6 +194,77 @@ namespace {
     TEST_CHECK(top->rgba[corner] == 0 && top->rgba[corner + 1] == 255 && top->rgba[corner + 2] == 0);
   }
 
+  bool sameRegion(const LoadedImageFile& tile, const LoadedImageFile& page, int x, int y) {
+    for (int row = 0; row < tile.height; ++row) {
+      for (int column = 0; column < tile.width; ++column) {
+        for (int channel = 0; channel < 4; ++channel) {
+          const auto at = [&](const LoadedImageFile& image, int px, int py) {
+            return image.rgba
+                [((static_cast<std::size_t>(py) * static_cast<std::size_t>(image.width)) + static_cast<std::size_t>(px))
+                     * 4
+                 + static_cast<std::size_t>(channel)];
+          };
+          if (at(tile, column, row) != at(page, x + column, y + row)) {
+            return false;
+          }
+        }
+      }
+    }
+    return true;
+  }
+
+  // poppler cuts a rectangle out of the page at the same scale pixel for pixel: a tile is the part of the whole page
+  // rendered at that side, and a tile that reaches past the page is cut at its edge.
+  void aTileIsTheSameRegionOfTheWholePage(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "ruled.pdf", luciole::test::pdf::ruled());
+    const int side = luciole::kMaxPdfPageSide;
+    const auto whole = luciole::renderPdfPage(source, 1, side, {});
+    TEST_CHECK(whole.has_value());
+    for (const auto& [x, y] : {std::pair{0, 0}, std::pair{512, 1024}, std::pair{333, 777}}) {
+      const auto tile = luciole::renderPdfTile(source, 1, side, {.x = x, .y = y, .width = 512, .height = 512}, {});
+      TEST_CHECK(tile.has_value());
+      TEST_CHECK(tile->width == 512 && tile->height == 512);
+      TEST_CHECK(sameRegion(*tile, *whole, x, y));
+    }
+    // The page is 1,448 wide at this side: the tile at 1,024 has what is left, 424 pixels.
+    const auto edge = luciole::renderPdfTile(source, 1, side, {.x = 1024, .y = 1536, .width = 512, .height = 512}, {});
+    TEST_CHECK(edge.has_value() && edge->width == whole->width - 1024 && edge->height == whole->height - 1536);
+    TEST_CHECK(sameRegion(*edge, *whole, 1024, 1536));
+  }
+
+  // Past the cap of a whole page the same cut is what shows more pixels, with no render of the whole.
+  void aTileComesFromAPageLargerThanAWholePageCanBe(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "ruled.pdf", luciole::test::pdf::ruled());
+    const auto tile = luciole::renderPdfTile(source, 1, 6000, {.x = 2000, .y = 3000, .width = 512, .height = 512}, {});
+    TEST_CHECK(tile.has_value() && tile->width == 512 && tile->height == 512);
+    const auto far = luciole::renderPdfTile(
+        source, 1, luciole::kMaxPdfTileScale, {.x = 9000, .y = 12000, .width = 512, .height = 512}, {}
+    );
+    TEST_CHECK(far.has_value() && far->width == 512 && far->height == 512);
+  }
+
+  // A rectangle that is not inside the page is not asked of poppler, which gives the whole page for it, and a size or
+  // a rectangle out of bounds is refused.
+  void tilesOutOfBoundsFail(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "ruled.pdf", luciole::test::pdf::ruled());
+    const auto fails = [&](int side, luciole::PdfTileRect rect, std::size_t page = 1) {
+      const auto tile = luciole::renderPdfTile(source, page, side, rect, {});
+      return !tile && tile.error() == PdfFailure::Unreadable;
+    };
+    TEST_CHECK(fails(2048, {.x = 5000, .y = 100, .width = 512, .height = 512}));
+    TEST_CHECK(fails(2048, {.x = -1, .y = 0, .width = 512, .height = 512}));
+    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 0, .height = 512}));
+    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 513, .height = 512}));
+    TEST_CHECK(fails(luciole::kMaxPdfTileScale + 1, {.x = 0, .y = 0, .width = 512, .height = 512}));
+    TEST_CHECK(fails(0, {.x = 0, .y = 0, .width = 512, .height = 512}));
+    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 512, .height = 512}, 2));
+    TEST_CHECK(fails(2048, {.x = 0, .y = 0, .width = 512, .height = 512}, 0));
+    luciole::CancelToken cancelled;
+    cancelled.cancel();
+    const auto tile = luciole::renderPdfTile(source, 1, 2048, {.x = 0, .y = 0, .width = 512, .height = 512}, cancelled);
+    TEST_CHECK(!tile && tile.error() == PdfFailure::Cancelled);
+  }
+
   // A page of random pixels makes a PNG over 8 MiB at the largest side; it still comes.
   void aNoisyPageBeyondTheThumbnailCacheLimitComes(const luciole::test::TempFolder& folder) {
     const auto source = write(folder, "noisy.pdf", luciole::test::pdf::noisy(1448, 2048));
@@ -315,6 +386,9 @@ int main() {
   aPageThatIsNotThereFails(folder);
   aLongDocumentKeepsItsRealCountAndLaysOutTheFirstPages(folder);
   largePagesRenderAtTheSideAsked(folder);
+  aTileIsTheSameRegionOfTheWholePage(folder);
+  aTileComesFromAPageLargerThanAWholePageCanBe(folder);
+  tilesOutOfBoundsFail(folder);
   aNoisyPageBeyondTheThumbnailCacheLimitComes(folder);
   anOwnerLockedDocumentOpens(folder);
   aCancelledRenderLeavesNoHelper(folder);
