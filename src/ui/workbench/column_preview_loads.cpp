@@ -428,7 +428,7 @@ namespace luciole {
         if (!mesh) {
           fail(std::string(kModelUnreadable), kReadError);
         } else if (!*mesh) {
-          fail(mesh->error(), kReadError);
+          fail(mesh->error(), mesh->error() == kMeshCompressed ? "Unsupported" : kReadError);
         } else {
           auto made = std::make_unique<MeshView>();
           m_mesh = made.get();

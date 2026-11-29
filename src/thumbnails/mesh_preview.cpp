@@ -387,8 +387,15 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   if (!total || *total != bytes.size() || !low || !high || low->x > high->x || low->y > high->y || low->z > high->z) {
     return std::unexpected(std::string(kUnreadable));
   }
+  Mesh mesh;
+  const auto fields = skippedFields(mesh.skipped);
+  for (std::uint32_t bit = 0; bit < kSkippedCount; ++bit) {
+    *fields.at(bit) = (flags & (1U << (kSkippedShift + bit))) != 0;
+  }
   if (indexCount == 0) {
-    return std::unexpected("This model has no triangles to show.");
+    return std::unexpected(
+        std::string(mesh.skipped.compressed ? luciole::kMeshCompressed : "This model has no triangles to show.")
+    );
   }
   const auto withinReach = [](const Vec3& v) {
     return std::abs(v.x) <= kMaxMeshCoordinate
@@ -398,13 +405,8 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   if (!withinReach(*low) || !withinReach(*high)) {
     return std::unexpected(std::string(kTooLarge));
   }
-  Mesh mesh;
   mesh.bounds = {.min = *low, .max = *high};
   mesh.truncated = (flags & kTruncated) != 0;
-  const auto fields = skippedFields(mesh.skipped);
-  for (std::uint32_t bit = 0; bit < kSkippedCount; ++bit) {
-    *fields.at(bit) = (flags & (1U << (kSkippedShift + bit))) != 0;
-  }
   mesh.positions.resize(vertexCount);
   mesh.normals.resize(hasNormals ? vertexCount : 0);
   mesh.indices.resize(indexCount);

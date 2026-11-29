@@ -32,6 +32,10 @@ namespace luciole {
   // The reader for a file name's extension, in any case: .stl, .obj, .ply, .gltf and .glb; none for any other.
   std::optional<MeshFormat> meshFormat(std::string_view fileName);
 
+  // What a model whose geometry is all Draco or meshopt compressed says: nothing is drawn, and this is why.
+  inline constexpr std::string_view kMeshCompressed =
+      "This model uses Draco or meshopt compression, which this build does not read.";
+
   // Bytes the helper reads for one preview: the file and, for glTF, its outside buffers together.
   inline constexpr std::uint64_t kMaxMeshSourceBytes = 256ULL * 1024U * 1024U;
   // Geometry one preview holds: one million triangles, each with its own three vertices if need be.

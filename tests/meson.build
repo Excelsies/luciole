@@ -56,6 +56,7 @@ test_table = [
   {'name': 'pdf-page-feed', 'deps': [ui_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'pdf-pages-view', 'deps': [ui_dep, dependency('zlib')], 'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'timeout': 180, 'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'mesh-preview-compressed', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'mesh-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'zip-members', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
   {'name': 'sheet-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
