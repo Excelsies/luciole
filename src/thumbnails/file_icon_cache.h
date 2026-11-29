@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fs/file_icon_source.h"
+#include "imaging/image_failure.h"
 #include "render/core/image_decoder.h"
 #include "render/core/shared_texture_cache.h"
 
@@ -18,6 +19,8 @@ namespace luciole {
     bool ready = false;
     std::string sourceKey;
     std::string revision;
+    // Why a ready image has no pixels, when a decoder said; otherwise Unreadable.
+    ImageFailure failure = ImageFailure::Unreadable;
   };
 
   // Main-context cache. Workers resolve/decode; cells only present prepared pixels.

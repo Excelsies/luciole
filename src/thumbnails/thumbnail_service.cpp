@@ -68,7 +68,13 @@ namespace {
   }
   struct LoadResult {
     luciole::FileIconImage image{
-        .pixels = {}, .path = {}, .symbolic = false, .ready = true, .sourceKey = {}, .revision = {}
+        .pixels = {},
+        .path = {},
+        .symbolic = false,
+        .ready = true,
+        .sourceKey = {},
+        .revision = {},
+        .failure = luciole::ImageFailure::Unreadable
     };
     std::optional<luciole::ThumbnailCacheWrite> write;
     bool decodeNeeded = false;
@@ -110,6 +116,8 @@ namespace {
         || (!media
             && static_cast<std::uint64_t>(before.st_size)
                 > static_cast<std::uint64_t>(options.maxFileMiB) * 1024U * 1024U)) {
+      result.image.failure = file.valid() && S_ISREG(before.st_mode) && before.st_size > 0 ? ImageFailure::TooLarge
+                                                                                           : ImageFailure::Unreadable;
       return result;
     }
     if ((source.size && *source.size != static_cast<std::uint64_t>(before.st_size))
@@ -175,6 +183,7 @@ namespace {
     }
     if (!decoded && !g_cancellable_is_cancelled(cancel)) {
       logDebug("[thumbnail] mime={} size={}: {}", mime, side, decoded.error());
+      result.image.failure = imageFailureOf(decoded.error());
     }
     struct stat after{};
     if (!decoded

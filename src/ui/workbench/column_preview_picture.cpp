@@ -4,10 +4,12 @@
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/animated_image_view.h"
 #include "ui/workbench/column_preview_card.h"
+#include "ui/workbench/column_preview_notice.h"
 #include "ui/workbench/column_preview_view.h"
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <utility>
 
 namespace luciole {
@@ -36,27 +38,33 @@ namespace luciole {
             if (const auto [width, height] = m_image->sourceSize(); width > 0 && height > 0) {
               m_facts.pixels = std::pair(width, height);
             }
-          } else if (state == AnimationState::Still) {
-            askStill();
-          } else if (state == AnimationState::Failed) {
-            m_status = ColumnPreviewStatus::Still;
+          } else if (state == AnimationState::Still || state == AnimationState::Failed) {
+            askStill(); // frames that do not move, or that cannot be read as frames, are decoded as one picture
           }
           needFrame();
         };
         m_image->setFile(m_entry.location());
       }
       ~PictureLoad() override {
-        m_image->onStateChanged = {};
-        m_image->setShown(false);
+        if (m_image != nullptr) {
+          m_image->onStateChanged = {};
+          m_image->setShown(false);
+        }
       }
       PictureLoad(const PictureLoad&) = delete;
       PictureLoad& operator=(const PictureLoad&) = delete;
       PictureLoad(PictureLoad&&) = delete;
       PictureLoad& operator=(PictureLoad&&) = delete;
 
-      void update() override { takeStill(); }
+      void update() override {
+        takeStill();
+        showFailure();
+      }
       void setSize(float /*textSize*/, float scale) override {
         m_scale = scale;
+        if (m_image == nullptr) {
+          return; // the sentence follows the size by itself
+        }
         m_image->setPreviewScale(scale);
         // A size that needs another step of pixels asks again, smaller too, so a size is always the same picture.
         if (m_asked > 0 && sizeClass(wantedPixels()) != sizeClass(m_asked)) {
@@ -95,14 +103,44 @@ namespace luciole {
         needFrame();
       }
 
+      // Replaces the picture with the sentence for why none came. Never called from the image view's own callbacks,
+      // which would free the view under them.
+      void showFailure() {
+        if (!m_failure || m_image == nullptr) {
+          return;
+        }
+        const auto notice = noticeFor(*std::exchange(m_failure, std::nullopt));
+        m_image->onStateChanged = {};
+        m_image->setShown(false);
+        m_image = nullptr;
+        fail(notice.sentence, notice.badge);
+        needFrame();
+      }
+
+      static PreviewNotice noticeFor(ImageFailure failure) {
+        switch (failure) {
+        case ImageFailure::Unsupported:
+          return unsupportedPictureNotice();
+        case ImageFailure::TooLarge:
+          return largePictureNotice();
+        case ImageFailure::Unreadable:
+          break;
+        }
+        return unreadablePictureNotice();
+      }
+
       // The picture on screen stays until the one asked for arrives, which then frees it.
       void takeStill() {
-        if (!m_pending || !m_pending->ready) {
+        if (m_image == nullptr || !m_pending || !m_pending->ready) {
           return;
         }
         const auto arrived = std::exchange(m_pending, nullptr);
         if (!arrived->pixels) {
-          unreadable();
+          // A picture on screen stays; otherwise the decoder's reason is said once the frame's callbacks are done.
+          if (m_status != ColumnPreviewStatus::Shown) {
+            m_failure = arrived->failure;
+          }
+          needFrame();
           return;
         }
         m_image->setStill(arrived->pixels);
@@ -122,7 +160,8 @@ namespace luciole {
       int m_asked = 0; // the size the still was last asked for; 0 while the file plays or before
       std::shared_ptr<const FileIconImage> m_pending;
       std::shared_ptr<const FileIconImage> m_shownStill;
-      AnimatedImageView* m_image = nullptr;
+      AnimatedImageView* m_image = nullptr; // null once the sentence has taken its place
+      std::optional<ImageFailure> m_failure;
       bool m_vector;
     };
   } // namespace

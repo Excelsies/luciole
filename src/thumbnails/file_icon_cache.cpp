@@ -83,11 +83,20 @@ namespace {
             .symbolic = path.ends_with("-symbolic.svg") || path.ends_with("-symbolic.png"),
             .ready = true,
             .sourceKey = {},
-            .revision = {}
+            .revision = {},
+            .failure = luciole::ImageFailure::Unreadable
         };
       }
     }
-    return {.pixels = {}, .path = {}, .symbolic = false, .ready = true, .sourceKey = {}, .revision = {}};
+    return {
+        .pixels = {},
+        .path = {},
+        .symbolic = false,
+        .ready = true,
+        .sourceKey = {},
+        .revision = {},
+        .failure = luciole::ImageFailure::Unreadable
+    };
   }
 
   std::string keyFor(const luciole::FileIconSource& source, int size) {

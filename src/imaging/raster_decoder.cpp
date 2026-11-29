@@ -34,11 +34,9 @@ namespace {
     }
   }
 
-  // Whether GdkPixbuf says it has no loader for the type or the bytes.
+  // Whether GdkPixbuf says it has no loader for the type.
   bool noLoaderFor(const GError* error) {
-    return error != nullptr
-        && error->domain == GDK_PIXBUF_ERROR
-        && (error->code == GDK_PIXBUF_ERROR_UNKNOWN_TYPE || error->code == GDK_PIXBUF_ERROR_UNSUPPORTED_OPERATION);
+    return error != nullptr && error->domain == GDK_PIXBUF_ERROR && error->code == GDK_PIXBUF_ERROR_UNKNOWN_TYPE;
   }
 
   // True when the fourth byte of every pixel is 255. The bytes of a pixel are ANDed as one word, which the compiler
@@ -163,10 +161,8 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     }
   }
   std::string failure;
-  bool unlisted = false;
   if (error) {
     failure = error->message;
-    unlisted = noLoaderFor(error);
     g_clear_error(&error);
   }
   if (!gdk_pixbuf_loader_close(loader.get(), &error)) {
@@ -175,7 +171,6 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   if (error) {
     if (failure.empty()) {
       failure = error->message;
-      unlisted = noLoaderFor(error);
     }
     g_clear_error(&error);
   }
@@ -185,9 +180,6 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   }
   if (state.rejected) {
     return std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "image exceeds source pixel limit"));
-  }
-  if (unlisted) {
-    return decodeGlycinImage(bytes, target, maxPixels); // the loader GdkPixbuf found for the type cannot read it
   }
   if (!ok || !pixbuf) {
     return std::unexpected(failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure);

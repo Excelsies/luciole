@@ -19,10 +19,9 @@ namespace luciole {
 
     // Picture formats whose files the system does not type as images, or types as text.
     constexpr std::array kPictureFormats{
-        PictureRow{"kra", "a Krita picture"},
-        PictureRow{"fits fts", "a FITS picture"},
-        PictureRow{"miff", "an ImageMagick picture"},
-        PictureRow{"pam", "a PAM picture"},
+        PictureRow{"kra", "a Krita picture"},         PictureRow{"fits fts", "a FITS picture"},
+        PictureRow{"miff", "an ImageMagick picture"}, PictureRow{"pam", "a PAM picture"},
+        PictureRow{"mng", "an MNG animation"},
     };
 
     std::string extensionOf(std::string_view name) {
