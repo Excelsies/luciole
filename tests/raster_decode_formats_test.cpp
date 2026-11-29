@@ -65,6 +65,23 @@ namespace {
     // More pixels than the budget: too large, whichever decoder reads the type.
     const auto large = luciole::decodeRasterImage(jp2(), 64, 100, nullptr, "image/jp2");
     TEST_CHECK(!large && luciole::imageFailureOf(large.error()) == ImageFailure::TooLarge);
+    // A decoder that fails on a picture that takes most of the budget fails for its size, not its bytes.
+    Bytes cut{'B', 'M'};
+    put32(cut, 54 + 30000);
+    put32(cut, 0);
+    put32(cut, 54);
+    put32(cut, 40);
+    put32(cut, 100);
+    put32(cut, 100);
+    cut.insert(cut.end(), {1, 0, 24, 0});
+    for (int i = 0; i < 6; ++i) {
+      put32(cut, 0);
+    }
+    cut.resize(cut.size() + 90, 0x55); // a tenth of the pixels
+    const auto heavy = luciole::decodeRasterImage(cut, 64, 15'000, nullptr, "image/bmp");
+    const auto light = luciole::decodeRasterImage(cut, 64, 1'000'000, nullptr, "image/bmp");
+    TEST_CHECK(!heavy && luciole::imageFailureOf(heavy.error()) == ImageFailure::TooLarge);
+    TEST_CHECK(!light || luciole::imageFailureOf(light.error()) == ImageFailure::Unreadable);
     const auto messageKinds = {
         luciole::imageFailureMessage(ImageFailure::Unsupported, "x"),
         luciole::imageFailureMessage(ImageFailure::TooLarge, "x"),

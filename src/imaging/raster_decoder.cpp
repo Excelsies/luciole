@@ -182,7 +182,13 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     return std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "image exceeds source pixel limit"));
   }
   if (!ok || !pixbuf) {
-    return std::unexpected(failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure);
+    auto detail = failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure;
+    // A picture whose pixels take more than half the budget fails in the loaders, which hold them twice over: that is
+    // its size, not damage.
+    const bool heavy =
+        static_cast<std::uint64_t>(std::max(state.width, 0)) * static_cast<std::uint64_t>(std::max(state.height, 0))
+        > maxPixels / 2;
+    return std::unexpected(heavy ? imageFailureMessage(ImageFailure::TooLarge, detail) : detail);
   }
   if (state.width < 1 || state.height < 1) {
     return std::unexpected("image decoder supplied no source dimensions");
