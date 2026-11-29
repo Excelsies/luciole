@@ -177,6 +177,25 @@ namespace {
     service.synchronizeSources(session.snapshot());
     TEST_CHECK(service.prepared(*entry) == poster);
   }
+
+  // A picture whose pixels do not fit the helper's memory is told as too large, not as damaged: the helper dies
+  // reading it, and what the loader says of that is a detail the verdict must not depend on being worded as before.
+  void aPictureThatStarvesTheHelperIsTooLarge() {
+    Folder folder;
+    Pump pump;
+    const auto big = folder.root / "big.webp";
+    command(
+        {"ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=gray:s=14000x14000", "-frames:v", "1",
+         big.native()}
+    );
+    const auto entry = entryNamed(folder, pump, "big.webp");
+    luciole::ThumbnailService service;
+    const auto picture = service.request(entry, 1024, true, luciole::ThumbnailPurpose::Preview);
+    TEST_CHECK(picture != nullptr);
+    pump.until([&] { return picture->ready; }, 60s);
+    TEST_CHECK(picture->pixels == nullptr);
+    TEST_CHECK(picture->failure == luciole::ImageFailure::TooLarge);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -199,6 +218,7 @@ int main(int argc, char** argv) {
   aStalledHelperIsNotAskedEverySecond();
   namedMediaTakesTheMediaPath();
   aNamedVideosPosterIsKeptUnderItsRealEntry();
+  aPictureThatStarvesTheHelperIsTooLarge();
   std::println("thumbnail-cache: all checks passed");
   return 0;
 }
