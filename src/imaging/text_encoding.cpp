@@ -110,6 +110,9 @@ namespace luciole {
       }
     }
 
+    // Random bytes read as UTF-16 hold a lone surrogate in about one unit in thirty-two; a text with a mark that has
+    // more than one unit in sixty-four invalid is taken for bytes. UTF-32 bytes are nearly all past Unicode.
+    constexpr std::size_t kStrayShare = 64;
     constexpr std::uint32_t kReplacement = 0xFFFDU;
     constexpr std::uint32_t kLastPoint = 0x10FFFFU;
     bool highSurrogate(std::uint32_t unit) { return unit >= 0xD800U && unit < 0xDC00U; }
@@ -138,6 +141,7 @@ namespace luciole {
     }
     std::string out;
     out.reserve(count * 3);
+    std::size_t strays = 0;
     // Each step moves past at least one unit.
     for (std::size_t at = 0; at < count; ++at) {
       std::uint32_t point = unit(at);
@@ -160,6 +164,12 @@ namespace luciole {
         bad = point > kLastPoint || highSurrogate(point) || lowSurrogate(point);
       }
       if (bad && !lenient) {
+        return std::unexpected("The text is not valid UTF-16 or UTF-32.");
+      }
+      // With a mark, a stray unit is tolerated as damage; more than one in kStrayShare units, and one unit always, is
+      // not text.
+      strays += bad ? 1 : 0;
+      if (strays > 1 + count / kStrayShare) {
         return std::unexpected("The text is not valid UTF-16 or UTF-32.");
       }
       appendUtf8(out, bad ? kReplacement : point);

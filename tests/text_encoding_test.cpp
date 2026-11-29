@@ -85,6 +85,26 @@ namespace {
     TEST_CHECK(wideTextToUtf8("\xFF\xFEh\0\x3D\xD8"s, {TextEncoding::Utf16Le, 2}, false));
   }
 
+  // With a mark, a file whose units are mostly invalid is not text: random bytes read as UTF-16 hold about one lone
+  // surrogate in thirty units, which a few stray units in a long text do not approach.
+  void testMarkedBytesAreNotText() {
+    const auto marked = [](int units, int every) {
+      std::string bytes = "\xFF\xFE";
+      for (int i = 0; i < units; ++i) {
+        bytes += every > 0 && i % every == every - 1 ? std::string("\x00\xDC", 2) : "A\0"s;
+      }
+      return bytes;
+    };
+    // 5 stray units in 1000 are damage in a text; 100 in 1000 (one in ten) are not text.
+    const auto damaged = made(marked(1000, 200), "notes.txt");
+    TEST_CHECK(damaged.state == State::Shown && damaged.facts.encoding == TextEncoding::Utf16Le);
+    TEST_CHECK(made(marked(1000, 10), "notes.txt").state == State::NotText);
+    TEST_CHECK(made(marked(1000, 10), "blob").state == State::NotText);
+    // The bound is one stray unit in sixty-four, and one unit is always allowed.
+    TEST_CHECK(made(marked(640, 40), "notes.txt").state == State::NotText);
+    TEST_CHECK(made(marked(640, 64), "notes.txt").state == State::Shown);
+  }
+
   void testCutReads() {
     // The read ended inside a unit: the whole units before it are the text, and the file goes on.
     const auto unit = made("\xFF\xFEh\0i\0\n"s, "notes.txt", true);
@@ -201,6 +221,7 @@ int main() {
   testByteOrderMarks();
   testWithoutMarks();
   testNeverTakenForText();
+  testMarkedBytesAreNotText();
   testCutReads();
   testPrivateKeysStayRefused();
   testNulUnits();
