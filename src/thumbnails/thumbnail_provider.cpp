@@ -3,6 +3,7 @@
 #include "core/log.h"
 #include "fs/gio_ptr.h"
 #include "fs/posix_fd.h"
+#include "imaging/image_failure.h"
 #include "thumbnails/bink2_signature.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
@@ -448,6 +449,9 @@ std::expected<LoadedImageFile, std::string> luciole::renderThumbnailProvider(
     success = runProviderProcess(std::move(arguments), sourceFd, cancellable);
   }
   if (!success) {
+    if (image && success.error() == luciole::kProviderTimedOut) {
+      return std::unexpected(luciole::imageFailureMessage(luciole::ImageFailure::TimedOut, success.error()));
+    }
     if ((image || font || bink2) && !g_cancellable_is_cancelled(cancellable)) {
       auto report = readThumbnailFile(output, 1024);
       if (report

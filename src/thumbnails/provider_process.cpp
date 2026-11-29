@@ -132,7 +132,7 @@ std::expected<void, std::string> luciole::runProviderProcess(
   struct Wait {
     std::mutex mutex;
     std::condition_variable condition;
-    bool finished = false, cancelled = false;
+    bool finished = false, cancelled = false, timedOut = false;
   } wait;
   struct Disconnect {
     GCancellable* source;
@@ -162,6 +162,7 @@ std::expected<void, std::string> luciole::runProviderProcess(
     if (wait.finished) {
       return;
     }
+    wait.timedOut = !wait.cancelled;
     lock.unlock();
     g_subprocess_force_exit(process.get());
   });
@@ -179,7 +180,11 @@ std::expected<void, std::string> luciole::runProviderProcess(
     return std::unexpected("thumbnail request cancelled");
   }
   if (!done) {
-    return std::unexpected(failure);
+    // Stopped by the wall-clock watchdog, or by the CPU limit's signal: it took too long, which says nothing of the
+    // file.
+    const bool cpu =
+        g_subprocess_get_if_signaled(process.get()) != FALSE && g_subprocess_get_term_sig(process.get()) == SIGXCPU;
+    return std::unexpected(wait.timedOut || cpu ? std::string(kProviderTimedOut) : failure);
   }
   return {};
 }

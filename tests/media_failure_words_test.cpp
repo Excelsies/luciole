@@ -139,6 +139,49 @@ namespace {
     return "RIFF" + le32(static_cast<std::uint32_t>(body.size())) + body;
   }
 
+  // An AVI with a "ULY0" video stream no decoder knows, and 8 kHz PCM sound that plays.
+  std::string aviWithSound() {
+    std::string stream = "audsPCM ";
+    for (const std::uint32_t value : {0U, 0U, 0U, 2U, 16000U, 0U, 1U, 1600U, 0xFFFFFFFFU, 2U, 0U, 0U}) {
+      stream += le32(value);
+    }
+    const std::string format =
+        std::string("\x01\x00\x01\x00", 4) + le32(8000) + le32(16000) + std::string("\x02\x00\x10\x00\x00\x00", 6);
+    std::string header;
+    for (const std::uint32_t value : {100000U, 0U, 0U, 0x10U, 1U, 0U, 2U, 0U, 16U, 16U, 0U, 0U, 0U, 0U}) {
+      header += le32(value);
+    }
+    std::string video = "vidsULY0";
+    for (const std::uint32_t value : {0U, 0U, 0U, 1U, 10U, 0U, 1U, 64U, 0xFFFFFFFFU, 0U, 0U, 0x00100010U}) {
+      video += le32(value);
+    }
+    const std::string videoFormat = le32(40)
+        + le32(16)
+        + le32(16)
+        + std::string("\x01\x00\x18\x00", 4)
+        + "ULY0"
+        + le32(768)
+        + std::string(16, '\0');
+    const std::string movi =
+        riffList("movi", riffChunk("00dc", std::string(64, '\0')) + riffChunk("01wb", std::string(1600, '\0')));
+    const std::string body = "AVI "
+        + riffList("hdrl",
+                   riffChunk("avih", header)
+                       + riffList("strl", riffChunk("strh", video) + riffChunk("strf", videoFormat))
+                       + riffList("strl", riffChunk("strh", stream) + riffChunk("strf", format)))
+        + movi;
+    return "RIFF" + le32(static_cast<std::uint32_t>(body.size())) + body;
+  }
+
+  // A Matroska file that ends after its header: no stream in it can be played.
+  std::string matroskaWithNoStreams() {
+    return std::string(
+        "\x1A\x45\xDF\xA3\x9F\x42\x86\x81\x01\x42\xF7\x81\x01\x42\xF2\x81\x04\x42\xF3\x81\x08\x42\x82\x88matroska"
+        "\x42\x87\x81\x04\x42\x85\x81\x02\x18\x53\x80\x67\x01\xFF\xFF\xFF\xFF\xFF\xFF\xFF",
+        64
+    );
+  }
+
   // The words the player gives a file it cannot play, once it has tried.
   std::string failureOf(Pump& pump, const fs::path& path) {
     MediaPlayer player(AudioOutput::Silent);
@@ -159,7 +202,28 @@ namespace {
       const auto words = failureOf(pump, scratch.path(name));
       std::println("{}: {}", name, words);
       TEST_CHECK(!words.empty() && words.size() < 200 && !words.contains('\n'));
+      // Never GStreamer's own text.
+      for (const char* raw :
+           {"Stream contains no data", "This appears to be a text file", "Could not determine type",
+            "Internal data stream error", "Could not decode stream", "invalid and cannot be played"}) {
+        TEST_CHECK(!words.contains(raw));
+      }
     }
+    // A container with nothing in it says it is damaged or has nothing to play.
+    write(scratch.path("empty.mkv"), matroskaWithNoStreams());
+    TEST_CHECK(
+        failureOf(pump, scratch.path("empty.mkv")) == "This file is damaged, or none of its streams can be played."
+    );
+    // A picture with no decoder while the sound plays: the player is not in error and says what is missing.
+    write(scratch.path("sound.avi"), aviWithSound());
+    MediaPlayer player(AudioOutput::Silent);
+    TEST_CHECK(player.open(scratch.path("sound.avi").string()));
+    TEST_CHECK(pump.until([&] { return player.state() != MediaState::Loading; }));
+    TEST_CHECK(player.state() == MediaState::Paused && !player.hasVideo());
+    TEST_CHECK(
+        player.missingPicture()
+        == "The picture is not shown: this file uses a video format that this build cannot decode."
+    );
   }
 } // namespace
 

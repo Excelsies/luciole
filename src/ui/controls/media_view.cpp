@@ -404,18 +404,26 @@ void MediaView::refreshMessage(bool failed) {
   const bool seeking = m_seekShown && !failed;
   const bool reading = m_factsRetried && !m_factsRead && !failed;
   const bool unread = m_factsFailed && !failed;
+  // The sound plays but a video stream has no decoder: say so beside the time.
+  const bool pictureMissing = m_player
+      && !failed
+      && m_facts.video
+      && !m_player->hasVideo()
+      && m_player->state() != MediaState::Loading
+      && !m_player->missingPicture().empty();
   const auto text = failed ? m_player->error()
       : unread             ? std::string(kUnread)
       : reading            ? std::string(kReading)
       : seeking            ? std::string(kSeeking)
       : silent             ? std::string(kNoSoundDevice)
+      : pictureMissing     ? m_player->missingPicture()
                            : std::string{};
   if (m_message->text() != text) {
     m_message->setText(text);
     m_message->setColor(colorSpecFromRole(failed ? ColorRole::Error : ColorRole::OnSurfaceVariant));
     m_message->setFlexGrow(failed ? 1 : 0);
   }
-  showIn(*m_message, failed || silent || seeking || reading || unread);
+  showIn(*m_message, failed || silent || seeking || reading || unread || pictureMissing);
   showIn(*m_mute, !silent);
 }
 

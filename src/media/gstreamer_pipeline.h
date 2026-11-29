@@ -69,6 +69,7 @@ namespace luciole::media {
       std::function<void(GstMessage*)> message;
       std::function<void()> frame;
       std::function<void(std::string)> failure;
+      std::function<void(std::string)> missingPicture; // a video decoder is missing; the sound may play
       std::function<void()> seekFailed;
       std::function<void()> refit; // paused and settled with a frame at an old size
     } listener;

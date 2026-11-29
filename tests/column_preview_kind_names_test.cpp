@@ -5,9 +5,9 @@
 #include "ui/workbench/column_preview_notice.h"
 
 #include <array>
-#include <utility>
 #include <print>
 #include <string_view>
+#include <utility>
 
 // Files the system types by another name than their content: playlists typed as audio, text with no known name,
 // media the system does not call video or audio, and formats this build knows only by name.
@@ -97,6 +97,10 @@ namespace {
       Row{"a.g722", "application/octet-stream", Kind::Notice, Kind::Notice},
       Row{"a.obu", "image/x-tga", Kind::Picture, Kind::Picture},
       Row{"a.obu", "application/octet-stream", Kind::Notice, Kind::Notice},
+      // PostScript is a notice, and an Illustrator file is checked for the PDF it may be.
+      Row{"a.ps", "application/postscript", Kind::Notice, Kind::Notice},
+      Row{"a.eps", "image/x-eps", Kind::Notice, Kind::Notice},
+      Row{"a.ai", "application/illustrator", Kind::Notice, Kind::Notice},
       // Formats with a reader stay as they were.
       Row{"cube.stl", "model/stl", Kind::Mesh, Kind::Mesh},
       Row{"cube.glb", "model/gltf-binary", Kind::Mesh, Kind::Mesh},
@@ -120,9 +124,10 @@ namespace {
   void archiveSwitch() {
     luciole::ArchiveContainerSet on;
     on.set();
-    for (const auto& [name, type] : {std::pair<std::string_view, std::string_view>{"part.3mf", "model/3mf"},
-                                     {"scene.usdz", "model/vnd.usdz+zip"},
-                                     {"paint.kra", "application/x-krita"}}) {
+    for (const auto& [name, type] :
+         {std::pair<std::string_view, std::string_view>{"part.3mf", "model/3mf"},
+          {"scene.usdz", "model/vnd.usdz+zip"},
+          {"paint.kra", "application/x-krita"}}) {
       TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, on) == Kind::Archive);
       TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, {}) == Kind::Notice);
     }
@@ -188,12 +193,24 @@ namespace {
     }
     const auto thd = luciole::confirmedFormatNotice("a.thd", std::string_view("\0\0\0\0\xF8\x72\x6F\xBA", 8), "");
     TEST_CHECK(thd && thd->sentence == "This is a Dolby TrueHD sound file, which this build cannot play.");
+    TEST_CHECK(luciole::confirmedFormatNotice("a.ps", "%!PS-Adobe-3.0\n", "application/postscript"));
+    TEST_CHECK(luciole::confirmedFormatNotice("a.eps", "%!PS-Adobe-3.0 EPSF-3.0\n", "image/x-eps"));
+    TEST_CHECK(!luciole::confirmedFormatNotice("a.ps", "just words", "application/postscript"));
+    TEST_CHECK(luciole::confirmedFormatNotice("a.ai", "%!PS-Adobe-3.0\n", "application/illustrator"));
+    TEST_CHECK(!luciole::confirmedFormatNotice("a.ai", "%PDF-1.5\n", "application/illustrator"));
+    TEST_CHECK(
+        luciole::confirmedFormatNotice("a.ps", "%!PS-Adobe-3.0\n", "application/postscript")->sentence
+        == "This is a PostScript document, which this build cannot show."
+    );
     // No signature to check: only a type the system does not know leaves the name to decide.
     TEST_CHECK(luciole::confirmedFormatNotice("a.dfpwm", "x", "application/octet-stream"));
     TEST_CHECK(!luciole::confirmedFormatNotice("a.dfpwm", "x", "text/plain"));
     TEST_CHECK(luciole::unsupportedPictureNotice().sentence == "This picture format is not supported.");
     TEST_CHECK(luciole::unsupportedPictureNotice().badge == "Unsupported");
-    TEST_CHECK(luciole::unreadablePictureNotice().sentence == "This picture could not be read.");
+    TEST_CHECK(
+        luciole::unreadablePictureNotice().sentence
+        == "This picture is damaged or uses a variant this build does not decode."
+    );
     TEST_CHECK(luciole::unreadablePictureNotice().badge == "Read error");
     TEST_CHECK(luciole::largePictureNotice().sentence == "This picture is too large to preview.");
     TEST_CHECK(luciole::largePictureNotice().badge == "Too large");

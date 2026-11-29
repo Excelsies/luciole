@@ -107,9 +107,9 @@ namespace {
     addFile(rig, "layers.ora", text("PK\x03\x04 a zip of layers"));
     saysWhy(rig, "layers.ora", "This picture format is not supported.", "Unsupported");
     addFile(rig, "broken.jpg", text("\xFF\xD8\xFF\xE0 garbage after the marker"));
-    saysWhy(rig, "broken.jpg", "This picture could not be read.", "Read error");
+    saysWhy(rig, "broken.jpg", "This picture is damaged or uses a variant this build does not decode.", "Read error");
     addFile(rig, "broken.png", text("\x89PNG\r\n\x1a\n not a picture"));
-    saysWhy(rig, "broken.png", "This picture could not be read.", "Read error");
+    saysWhy(rig, "broken.png", "This picture is damaged or uses a variant this build does not decode.", "Read error");
     addFile(rig, "movie.mng", text("\x8aMNG\r\n\x1a\n"));
     saysWhy(rig, "movie.mng", "This is an MNG animation, which this build cannot show.", "Unsupported");
     // The sentence follows the size control.

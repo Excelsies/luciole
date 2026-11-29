@@ -208,3 +208,5 @@ void luciole::MediaPlayer::setChangedCallback(std::function<void()> callback) {
 }
 
 void luciole::MediaPlayer::setFrameCallback(std::function<void()> callback) { m_state->frame = std::move(callback); }
+
+const std::string& luciole::MediaPlayer::missingPicture() const noexcept { return m_state->missingPicture; }

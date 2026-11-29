@@ -43,8 +43,9 @@ namespace {
 
   // The application's own decoding never reaches glycin: a type GdkPixbuf has no loader for fails there.
   void theApplicationDoesNotUseGlycin() {
-    for (const auto& [bytes, type] : {std::pair{dds(), "image/vnd.ms-dds"}, std::pair{radiance(), "image/vnd.radiance"},
-                                      std::pair{jp2(), "image/jp2"}}) {
+    for (const auto& [bytes, type] :
+         {std::pair{dds(), "image/vnd.ms-dds"}, std::pair{radiance(), "image/vnd.radiance"},
+          std::pair{jp2(), "image/jp2"}}) {
       const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type);
       TEST_CHECK(!image && image.error().starts_with("GdkPixbuf:"));
     }
@@ -102,6 +103,7 @@ namespace {
     }
     TEST_CHECK(luciole::imageFailureOf("unsupported: x") == ImageFailure::Unsupported);
     TEST_CHECK(luciole::imageFailureOf("too large: x") == ImageFailure::TooLarge);
+    TEST_CHECK(luciole::imageFailureOf("timed out: x") == ImageFailure::TimedOut);
     TEST_CHECK(luciole::imageFailureOf("anything else") == ImageFailure::Unreadable);
     TEST_CHECK(luciole::imageFailureOf("") == ImageFailure::Unreadable);
   }

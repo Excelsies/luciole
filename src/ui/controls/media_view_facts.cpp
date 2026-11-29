@@ -19,6 +19,8 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     if (!m_factsRetried) {
       m_factsRetried = true;
       readFacts();
+      m_checkWanted = true; // the silent player says what the probe could not, without waiting for the longer read
+      preflight();
     } else {
       m_factsRead = true;
       m_factsFailed = true;

@@ -1,0 +1,63 @@
+#include "media/error_words.h"
+
+#include "media/gstreamer_runtime.h"
+
+#include <gst/gst.h>
+
+namespace luciole::media {
+  namespace {
+    std::string streamWords(gint code) {
+      switch (code) {
+      case GST_STREAM_ERROR_TYPE_NOT_FOUND:
+      case GST_STREAM_ERROR_WRONG_TYPE:
+        return "This file is not a media file this build recognizes, or it is damaged.";
+      case GST_STREAM_ERROR_CODEC_NOT_FOUND:
+        return "This file uses a format this build cannot decode.";
+      case GST_STREAM_ERROR_DECODE:
+      case GST_STREAM_ERROR_DEMUX:
+      case GST_STREAM_ERROR_FORMAT:
+      case GST_STREAM_ERROR_FAILED:
+        return "This file is damaged, or none of its streams can be played.";
+      default:
+        return std::string(kCannotPlay);
+      }
+    }
+
+    std::string resourceWords(gint code) {
+      switch (code) {
+      case GST_RESOURCE_ERROR_NOT_FOUND:
+      case GST_RESOURCE_ERROR_OPEN_READ:
+      case GST_RESOURCE_ERROR_READ:
+      case GST_RESOURCE_ERROR_SEEK:
+      case GST_RESOURCE_ERROR_BUSY:
+        return "This file could not be read.";
+      case GST_RESOURCE_ERROR_NOT_AUTHORIZED:
+        return "Only local files are played."; // the refusal of a network source is already this sentence
+      case GST_RESOURCE_ERROR_OPEN_WRITE:
+      case GST_RESOURCE_ERROR_WRITE:
+      case GST_RESOURCE_ERROR_SETTINGS:
+      case GST_RESOURCE_ERROR_NO_SPACE_LEFT:
+        return "The sound or video output could not be used.";
+      default:
+        return std::string(kCannotPlay);
+      }
+    }
+  } // namespace
+
+  std::string playbackErrorWords(const GError* error) {
+    if (error == nullptr) {
+      return std::string(kCannotPlay);
+    }
+    g_debug("[media] playback error %s: %s", g_quark_to_string(error->domain), error->message);
+    if (error->domain == GST_STREAM_ERROR) {
+      return streamWords(error->code);
+    }
+    if (error->domain == GST_RESOURCE_ERROR) {
+      return resourceWords(error->code);
+    }
+    if (error->domain == GST_CORE_ERROR && error->code == GST_CORE_ERROR_MISSING_PLUGIN) {
+      return "This file needs a decoder that is not installed.";
+    }
+    return std::string(kCannotPlay);
+  }
+} // namespace luciole::media

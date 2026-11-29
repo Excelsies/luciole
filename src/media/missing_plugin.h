@@ -10,4 +10,8 @@ namespace luciole::media {
   // "This file uses a video format (ULY0) that this build cannot decode." with the codec's four-character code when it
   // gives one. None for any other structure, or a plugin of another kind than a decoder.
   std::optional<std::string> missingPluginSentence(const GstStructure& structure);
+
+  // The note for a video stream that has no decoder while the file's sound plays: "The picture is not shown: the AV1
+  // decoder is not installed." None unless the structure is a missing video decoder.
+  std::optional<std::string> missingPictureNote(const GstStructure& structure);
 } // namespace luciole::media

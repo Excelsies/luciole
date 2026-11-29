@@ -8,6 +8,7 @@
 
 namespace luciole::media {
   inline constexpr std::string_view kCannotPlay = "The file cannot be played.";
+  inline constexpr std::string_view kNoStreams = "This file has no playable streams.";
 
   // Why GStreamer cannot play; empty once it runs and has every element playback needs. The first call starts
   // GStreamer and keeps decoders that need a graphics device out of automatic choice, so a preview decodes on the

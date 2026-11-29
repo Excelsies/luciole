@@ -26,6 +26,7 @@ namespace luciole {
     bool trueHd(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBA"; }
     bool mlp(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBB"; }
     bool adx(Head head) { return head.starts_with(Head("\x80\x00", 2)) && head.substr(0, 256).contains("(c)CRI"); }
+    bool postscript(Head head) { return head.starts_with("%!PS") || head.starts_with("\xC5\xD0\xD3\xC6"); }
     bool flash(Head head) { return head.starts_with("FWS") || head.starts_with("CWS") || head.starts_with("ZWS"); }
 
     // A picture, sound or video format that no loader or player here reads and that the system may type as text or
@@ -43,6 +44,8 @@ namespace luciole {
         FormatRow{"miff", "an ImageMagick picture", "show", miff},
         FormatRow{"pam", "a PAM picture", "show", pam},
         FormatRow{"mng", "an MNG animation", "show", mng},
+        FormatRow{"ps eps", "a PostScript document", "show", postscript},
+        FormatRow{"ai", "an Illustrator file", "show", postscript},
         FormatRow{"thd", "a Dolby TrueHD sound file", "play", trueHd},
         FormatRow{"mlp", "a Meridian Lossless Packing sound file", "play", mlp},
         FormatRow{"adx", "a CRI ADX sound file", "play", adx},
@@ -139,7 +142,13 @@ namespace luciole {
 
     private:
       void decide(const std::string& head, const std::string& type) {
-        if (const auto notice = confirmedFormatNotice(m_request.entry.name, head, type)) {
+        // An Illustrator file that starts like a PDF is one: its pages are shown.
+        if (formats::lowerExtension(m_request.entry.name) == "ai" && head.starts_with("%PDF")) {
+          auto request = m_request;
+          request.kind = ColumnPreviewKind::Pdf;
+          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
+          m_status = ColumnPreviewStatus::Loading;
+        } else if (const auto notice = confirmedFormatNotice(m_request.entry.name, head, type)) {
           fail(notice->sentence, notice->badge);
         } else if (m_request.fallback == ColumnPreviewKind::Still) {
           m_status = ColumnPreviewStatus::Still;
@@ -186,7 +195,11 @@ namespace luciole {
     return {"This picture format is not supported.", std::string(kUnsupported)};
   }
 
-  PreviewNotice unreadablePictureNotice() { return {"This picture could not be read.", "Read error"}; }
+  PreviewNotice unreadablePictureNotice() {
+    return {"This picture is damaged or uses a variant this build does not decode.", "Read error"};
+  }
+
+  PreviewNotice timedOutPictureNotice() { return {"This picture took too long to read.", "Timed out"}; }
 
   PreviewNotice largePictureNotice() { return {"This picture is too large to preview.", "Too large"}; }
 

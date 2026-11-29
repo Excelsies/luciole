@@ -10,6 +10,7 @@ namespace luciole {
     Unreadable,  // a loader refused the bytes, or something else went wrong
     Unsupported, // no loader reads the picture's format
     TooLarge,    // more pixels or bytes than a preview decodes
+    TimedOut,    // the helper was stopped for taking too long: no verdict on the file
   };
 
   // The decoders' failure message for `kind`: a fixed lead-in naming the kind, then `detail`.

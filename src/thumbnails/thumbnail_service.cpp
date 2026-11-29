@@ -542,7 +542,10 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
               owner->reserved = owner->reserved - item.bytes + bytes;
               item.bytes = bytes;
               item.failed = !item.image->pixels;
-              item.retry = std::chrono::steady_clock::now() + std::chrono::seconds(30);
+              // A helper stopped for taking too long says nothing of the file: it is asked again soon, not in 30 s.
+              item.retry = std::chrono::steady_clock::now()
+                  + (item.image->failure == ImageFailure::TimedOut ? std::chrono::seconds(1)
+                                                                   : std::chrono::seconds(30));
               if (loaded->loaded.write) {
                 owner->queueWrite(std::move(*loaded->loaded.write));
               }

@@ -9,9 +9,11 @@
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
 #include "ui/workbench/list_rows.h"
+#include "ui/workbench/pdf_pages_view.h"
 #include "ui/workbench/status_badge.h"
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <print>
 #include <string>
@@ -127,6 +129,69 @@ namespace {
     TEST_CHECK(rig.view->message() == "This is a 3MF model, which this build cannot show.");
   }
 
+  // An AVI of two 16 x 16 red frames, which ffmpeg reads whatever the file is called.
+  std::string redAvi() {
+    const auto le = [](std::uint32_t v) {
+      return std::string{
+          static_cast<char>(v & 255U), static_cast<char>((v >> 8U) & 255U), static_cast<char>((v >> 16U) & 255U),
+          static_cast<char>((v >> 24U) & 255U)
+      };
+    };
+    const auto chunk = [&](const std::string& tag, const std::string& data) {
+      return tag
+          + le(static_cast<std::uint32_t>(data.size()))
+          + data
+          + (data.size() % 2 != 0 ? std::string(1, '\0') : "");
+    };
+    const auto list = [&](const std::string& kind, const std::string& data) {
+      return "LIST" + le(static_cast<std::uint32_t>(4 + data.size())) + kind + data;
+    };
+    std::string header;
+    for (const std::uint32_t v : {100000U, 0U, 0U, 0x10U, 2U, 0U, 1U, 0U, 16U, 16U, 0U, 0U, 0U, 0U}) {
+      header += le(v);
+    }
+    std::string stream = "vidsDIB ";
+    for (const std::uint32_t v : {0U, 0U, 0U, 1U, 10U, 0U, 2U, 768U, 0xFFFFFFFFU, 0U, 0U, 0x00100010U}) {
+      stream += le(v);
+    }
+    const std::string format =
+        le(40) + le(16) + le(16) + std::string("\x01\x00\x18\x00", 4) + le(0) + le(768) + std::string(16, '\0');
+    std::string frame;
+    for (int i = 0; i < 256; ++i) {
+      frame += std::string("\x28\x28\xC8", 3);
+    }
+    const std::string body = "AVI "
+        + list("hdrl", chunk("avih", header) + list("strl", chunk("strh", stream) + chunk("strf", format)))
+        + list("movi", chunk("00db", frame) + chunk("00db", frame));
+    return "RIFF" + le(static_cast<std::uint32_t>(body.size())) + body;
+  }
+
+  // A video the system does not call video, played by its name, still has its poster before Play.
+  void namedVideoHasAPoster(Rig& rig) {
+    addFile(rig, "clip.mxf", redAvi());
+    rig.show("clip.mxf");
+    until(rig, [&] {
+      const auto* player = dynamic_cast<const MediaView*>(rig.view->content());
+      return player != nullptr && player->showsPoster();
+    });
+  }
+
+  // Which sentence follows a `.ai` file depends on its first bytes.
+  void illustratorAndPostScript(Rig& rig) {
+    addFile(rig, "art.ai", luciole::test::pdf::plain(1));
+    addFile(rig, "page.ps", "%!PS-Adobe-3.0\n%%EOF\n");
+    addFile(rig, "page.eps", "%!PS-Adobe-3.0 EPSF-3.0\n");
+    for (const std::string_view name : {"page.ps", "page.eps"}) {
+      rig.show(name);
+      until(rig, [&] { return failed(rig); });
+      TEST_CHECK(rig.view->message() == "This is a PostScript document, which this build cannot show.");
+    }
+    rig.show("art.ai"); // a PDF by its bytes: its pages are shown
+    until(rig, [&] {
+      return rig.shown() && dynamic_cast<const luciole::PdfPagesView*>(rig.view->content()) != nullptr;
+    });
+  }
+
   void playlistsAreText(Rig& rig) {
     addFile(rig, "list.m3u", "#EXTM3U\nsong-one.mp3\nsong-two.mp3\n");
     rig.show("list.m3u");
@@ -227,6 +292,8 @@ int main() {
   formatsKnownByNameSayWhat(rig);
   namesNeedTheirBytes(rig);
   zipBasedFormatsFollowTheArchiveSwitch(rig);
+  namedVideoHasAPoster(rig);
+  illustratorAndPostScript(rig);
   playlistsAreText(rig);
   textWithNoKnownNameIsText(rig);
   wideTextNamesItsEncoding(rig);

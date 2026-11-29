@@ -75,6 +75,11 @@ bool luciole::MediaPlayer::hasVideo() const noexcept { return false; }
 
 bool luciole::MediaPlayer::soundDeviceMissing() const noexcept { return false; }
 
+const std::string& luciole::MediaPlayer::missingPicture() const noexcept {
+  static const std::string none;
+  return none;
+}
+
 bool luciole::MediaPlayer::reopensInPlace() const { return true; }
 
 bool luciole::MediaPlayer::seeking() const noexcept { return false; }

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "media/audio_tap.h"
+#include "media/error_words.h"
 #include "media/gstreamer_pipeline.h"
 #include "media/gstreamer_runtime.h"
 #include "media/media_player.h"
@@ -32,6 +33,7 @@ struct luciole::MediaPlayer::State {
   std::shared_ptr<Pipeline> pipeline;
   MediaState state = MediaState::Idle;
   std::string error;
+  std::string missingPicture; // see MediaPlayer::missingPicture
   double duration = 0;
   mutable double lastPosition = 0;
   double volume = 1;
@@ -84,6 +86,7 @@ struct luciole::MediaPlayer::State {
       }
     };
     listener.failure = [this](std::string text) { failWith(std::move(text)); };
+    listener.missingPicture = [this](std::string note) { missingPicture = std::move(note); };
     listener.seekFailed = [this] { seekRefused(); };
     listener.refit = [this] { refitDue(); };
   }
@@ -103,6 +106,7 @@ struct luciole::MediaPlayer::State {
     video = false;
     soundMissing = false;
     pendingSeek.reset();
+    missingPicture.clear();
     tap.reset();
   }
 
@@ -268,9 +272,7 @@ struct luciole::MediaPlayer::State {
     case GST_MESSAGE_ERROR: {
       GError* problem = nullptr;
       gst_message_parse_error(message, &problem, nullptr);
-      std::string text(
-          problem != nullptr && problem->message != nullptr ? std::string_view(problem->message) : kCannotPlay
-      );
+      std::string text = media::playbackErrorWords(problem);
       g_clear_error(&problem);
       failWith(std::move(text));
       break;

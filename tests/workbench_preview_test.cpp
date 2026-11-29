@@ -319,7 +319,7 @@ namespace {
     times["broken.jpg"] = rig.visit("broken.jpg");
     TEST_CHECK(rig.preview->kind() == ColumnPreviewKind::Picture && !rig.preview->overlaid());
     TEST_CHECK(rig.status() == ColumnPreviewStatus::Failed && rig.slot().content() == nullptr);
-    TEST_CHECK(rig.slot().message() == "This picture could not be read.");
+    TEST_CHECK(rig.slot().message() == "This picture is damaged or uses a variant this build does not decode.");
     TEST_CHECK(rig.slot().statusBadge().label->text() == "Read error");
 
     // Kinds the page's own preview shows are laid over the slot below its header at once, with nothing loading

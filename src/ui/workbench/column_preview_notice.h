@@ -40,6 +40,8 @@ namespace luciole {
   PreviewNotice unsupportedPictureNotice();
   PreviewNotice unreadablePictureNotice();
   PreviewNotice largePictureNotice();
+  // "This picture took too long to read." ("Timed out"): the helper was stopped, which says nothing of the file.
+  PreviewNotice timedOutPictureNotice();
 
   // The load for a ColumnPreviewKind::Notice file: it reads the first kNoticeHeadBytes bytes (none when the format
   // has no signature) and shows the sentence and badge of confirmedFormatNotice with the status Failed; when the

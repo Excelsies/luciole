@@ -44,13 +44,20 @@ namespace {
       if (auto sentence = luciole::media::missingPluginSentence(*gst_message_get_structure(message))) {
         pipeline->missing = std::move(*sentence);
       }
+      if (auto note = luciole::media::missingPictureNote(*gst_message_get_structure(message))) {
+        if (const auto heard = pipeline->listener.missingPicture) {
+          heard(std::move(*note));
+        }
+      }
     } else if (
         !pipeline->missing.empty()
         && (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ERROR
             || (GST_MESSAGE_TYPE(message) == GST_MESSAGE_ASYNC_DONE && nothingDecoded(*pipeline)))
     ) {
       if (const auto failed = pipeline->listener.failure) {
-        failed(std::exchange(pipeline->missing, {}));
+        failed(
+            pipeline->missing.empty() ? std::string(luciole::media::kNoStreams) : std::exchange(pipeline->missing, {})
+        );
       }
       return G_SOURCE_CONTINUE;
     }

@@ -109,6 +109,9 @@ namespace luciole {
     bool loop() const noexcept;
     // Known once the state left Loading.
     bool hasVideo() const noexcept;
+    // The sentence for the video decoder that was missing while the file's sound played, in the words of a note
+    // beside the time; empty when none was, and while nothing is open.
+    const std::string& missingPicture() const noexcept;
     // The system's sound output did not open, so the file plays silent; a file with sound only ends in Error. Known
     // once the state left Loading.
     bool soundDeviceMissing() const noexcept;
