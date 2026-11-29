@@ -39,6 +39,12 @@ namespace luciole {
   std::optional<PreviewNotice>
   confirmedFormatNotice(std::string_view fileName, std::string_view head, std::string_view contentType);
 
+  // For a picture the decoder refused: the notice of the format its name says, when the name is in the notice table and
+  // the format has no signature or `head`, the file's first bytes, carries it. None otherwise, so the decoder's own
+  // sentence stands. `namedFormatNeedsHead` says whether the bytes are needed to tell.
+  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head);
+  bool namedFormatNeedsHead(std::string_view fileName);
+
   // What a picture the decoder refused says: no loader for its format, a decoder error, or a size past what is
   // decoded. "This picture format is not supported." ("Unsupported"), "This picture could not be read." ("Read
   // error") and "This picture is too large to preview." ("Too large").

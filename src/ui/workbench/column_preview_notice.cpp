@@ -200,6 +200,19 @@ namespace luciole {
     return confirmed ? std::optional(cannot(*format)) : std::nullopt;
   }
 
+  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head) {
+    const auto format = named(fileName);
+    if (!format || (format->matches != nullptr && !format->matches(head))) {
+      return std::nullopt;
+    }
+    return cannot(*format);
+  }
+
+  bool namedFormatNeedsHead(std::string_view fileName) {
+    const auto format = named(fileName);
+    return format && format->matches != nullptr;
+  }
+
   PreviewNotice unsupportedPictureNotice() {
     return {"This picture format is not supported.", std::string(kUnsupported)};
   }

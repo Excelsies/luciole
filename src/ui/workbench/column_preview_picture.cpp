@@ -1,5 +1,7 @@
 #include "ui/workbench/column_preview_picture.h"
 
+#include "fs/cancel_token.h"
+#include "fs/user_file_save.h"
 #include "model/thumbnail_options.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/animated_image_view.h"
@@ -9,7 +11,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <expected>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace luciole {
@@ -46,6 +50,7 @@ namespace luciole {
         m_image->setFile(m_entry.location());
       }
       ~PictureLoad() override {
+        m_token.cancel();
         if (m_image != nullptr) {
           m_image->onStateChanged = {};
           m_image->setShown(false);
@@ -109,17 +114,39 @@ namespace luciole {
         if (!m_failure || m_image == nullptr) {
           return;
         }
+        // A file the picture loader refuses whose name is a format with a notice says that notice, once its first bytes
+        // carry the format's signature when it has one.
+        const bool refused = *m_failure == ImageFailure::Unreadable || *m_failure == ImageFailure::Unsupported;
+        if (refused && namedFormatNeedsHead(m_entry.name) && !m_head) {
+          askHead();
+          return;
+        }
         const auto failure = *std::exchange(m_failure, std::nullopt);
-        // A file the picture loader refuses but whose name says another format says that format's notice.
-        const auto named = failure == ImageFailure::Unreadable || failure == ImageFailure::Unsupported
-            ? unsupportedFormatNotice(m_entry.name)
-            : std::nullopt;
+        const auto named = refused ? namedFormatNotice(m_entry.name, m_head.value_or("")) : std::nullopt;
         const auto notice = named ? *named : noticeFor(failure);
         m_image->onStateChanged = {};
         m_image->setShown(false);
         m_image = nullptr;
         fail(notice.sentence, notice.badge);
         needFrame();
+      }
+
+      // Reads the file's first bytes once; the sentence follows on the next frame. A file that cannot be read has none.
+      void askHead() {
+        if (m_headAsked) {
+          return;
+        }
+        m_headAsked = true;
+        startUserFileRead(
+            m_entry.location(), kNoticeHeadBytes, m_token,
+            [this, alive = lifetime()](std::expected<UserFileContent, FileError> read) {
+              if (alive.expired() || (!read && read.error().kind == FileErrorKind::Cancelled)) {
+                return;
+              }
+              m_head = read ? std::move(read->bytes) : std::string{};
+              needFrame();
+            }
+        );
       }
 
       static PreviewNotice noticeFor(ImageFailure failure) {
@@ -169,6 +196,9 @@ namespace luciole {
       std::shared_ptr<const FileIconImage> m_shownStill;
       AnimatedImageView* m_image = nullptr; // null once the sentence has taken its place
       std::optional<ImageFailure> m_failure;
+      CancelToken m_token;
+      bool m_headAsked = false;
+      std::optional<std::string> m_head; // the file's first bytes, once read
       bool m_vector;
     };
   } // namespace

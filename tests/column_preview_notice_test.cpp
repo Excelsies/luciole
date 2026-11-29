@@ -3,6 +3,7 @@
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
+#include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/label.h"
 #include "ui/controls/media_view.h"
 #include "ui/controls/table_view.h"
@@ -165,8 +166,36 @@ namespace {
     TEST_CHECK(view.message() == "This file could not be previewed.");
   }
 
-  // A picture loader that refuses a file named as a format with a notice of its own says that notice: the system
-  // sniffs an AV1 stream of Open Bitstream Units as a Targa picture.
+  // The load of a picture the decoder refuses, for the file `name` with the system type `type` forced on its entry.
+  std::string refusedPictureSentence(Rig& rig, std::string_view name, std::string_view type) {
+    luciole::ColumnPreviewRequest request;
+    for (const auto id : rig.browser.model().rows()) {
+      if (rig.browser.model().entry(id)->name == name) {
+        request.entry = *rig.browser.model().entry(id);
+      }
+    }
+    TEST_CHECK(request.entry.name == name);
+    request.entry.contentType = std::string(type);
+    request.kind = luciole::ColumnPreviewKind::Picture;
+    luciole::ColumnPreviewView view;
+    const auto load = luciole::startColumnPreviewLoad(
+        view, request, luciole::WorkbenchPreviewWorkers{.text = &rig.text, .thumbnails = &rig.thumbnails}, [] {}
+    );
+    TEST_CHECK(load != nullptr);
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (load->status() != luciole::ColumnPreviewStatus::Failed && Clock::now() < deadline) {
+      Rig::pump();
+      load->update();
+      rig.thumbnails.endFrame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Failed);
+    return view.message();
+  }
+
+  // A picture the loader refuses says the notice of the format its name says when that format has no signature, or
+  // the bytes carry it: the system sniffs an AV1 stream of Open Bitstream Units as a Targa picture. Bytes that
+  // refused the FITS signature keep the loader's own sentence.
   void aPictureThatFailsKeepsTheNoticeOfItsName(Rig& rig) {
     addFile(
         rig, "stream.obu",
@@ -176,10 +205,19 @@ namespace {
             40
         )
     );
-    rig.show("stream.obu");
-    until(rig, [&] { return failed(rig); });
-    TEST_CHECK(rig.view->message() == "This is an AV1 video stream, which this build cannot play.");
-    TEST_CHECK(badge(rig) == "Unsupported");
+    TEST_CHECK(
+        refusedPictureSentence(rig, "stream.obu", "image/x-tga")
+        == "This is an AV1 video stream, which this build cannot play."
+    );
+    addFile(rig, "damaged.fits", std::string("\x89PNG\r\n\x1A\n", 8) + std::string(120, '\x07'));
+    TEST_CHECK(
+        refusedPictureSentence(rig, "damaged.fits", "image/png")
+        == "This picture is damaged or uses a variant this build does not decode."
+    );
+    addFile(rig, "real.fits", "SIMPLE  =                    T" + std::string(120, ' '));
+    TEST_CHECK(
+        refusedPictureSentence(rig, "real.fits", "image/png") == "This is a FITS picture, which this build cannot show."
+    );
   }
 
   // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.
@@ -352,7 +390,12 @@ namespace {
   }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  // The decoder helper is this program started with the worker flag.
+  if (argc > 1 && std::string_view(argv[1]) == "--thumbnail-worker") {
+    std::vector<std::string_view> args(argv + 2, argv + argc);
+    return luciole::runThumbnailWorker(args);
+  }
   std::string reason;
   const auto capture = ::test::SceneCapture::create(reason);
   if (!capture) {
