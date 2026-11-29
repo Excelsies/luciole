@@ -162,7 +162,7 @@ Name accepts `0` for automatic sizing or an integer from `160` through `16384`. 
 | `workbench_media_loop` | `false` | A video or sound file in the preview plays again from the start when it ends |
 | `workbench_audio_visual` | `"cosmic-peanut"` | `"cosmic-peanut"`, `"pulsar"`, `"bars"`, `"orbit"`, `"halo"`, `"radar"`, `"eclipse"`, `"dark-sun"`, `"stargate"`: the visual it shows |
 
-Settings → Views → Workbench sets these keys as Instrument, Ribbon, Ancestor Strips, Size by, Color by, Emphasis, Preview Placement (Replace Jump Ahead when it does not fit, Always replace Jump Ahead, or Hide when it does not fit), Audio Visualizer and Visual, and `record_visits` as Record Visits. Its Clear Visit History button forgets every saved and unsaved visit count; a visit file that cannot be rewritten keeps its counts. When clearing ends, a problem the clear met, if there is one, is shown at the top of Settings; a clear that succeeds shows none.
+Settings → Views → Workbench sets these keys as Instrument, Ribbon, Ancestor Strips, Size by, Color by, Emphasis, Preview Placement (Jump Ahead if narrow, Always Jump Ahead, or Hide if narrow), Audio Visualizer and Visual, and `record_visits` as Record Visits. Its Clear Visit History button forgets every saved and unsaved visit count; a visit file that cannot be rewritten keeps its counts. When clearing ends, a problem the clear met, if there is one, is shown at the top of Settings; a clear that succeeds shows none.
 
 Pane sizes are logical pixels including the pane header. A size of `0` follows the window; a saved size that does not fit the window is reduced when the panes are laid out, and the saved value is kept.
 

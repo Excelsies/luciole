@@ -8,6 +8,7 @@
 #include "ui/controls/select_popup_context.h"
 #include "ui/dialogs/settings_dialog.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <functional>
@@ -142,15 +143,18 @@ namespace {
     TEST_CHECK(select != nullptr);
     TEST_CHECK(select->selectedIndex() == 0);
     rig.reveal(*select);
+    // The longest label does not widen the control: it is as wide as the other choice rows' controls.
+    for (const auto* other : {"Size by", "Color by", "Visual"}) {
+      const auto* sibling = rowSelect(*rig.dialog, other);
+      TEST_CHECK(sibling != nullptr && sibling->width() > 0);
+      TEST_CHECK(std::abs(select->width() - sibling->width()) < 0.5F);
+    }
     test::audio::keepIfAsked(rig.frame(), "settings-preview-place-row.png");
 
-    rig.popup.pick = "Hide When It Does Not Fit";
+    rig.popup.pick = "Hide If Narrow";
     rig.click(*select);
     TEST_CHECK(
-        (rig.popup.shown
-         == std::vector<std::string>{
-             "Replace Jump Ahead When It Does Not Fit", "Always Replace Jump Ahead", "Hide When It Does Not Fit"
-         })
+        (rig.popup.shown == std::vector<std::string>{"Jump Ahead If Narrow", "Always Jump Ahead", "Hide If Narrow"})
     );
     // The dropdown grabs with the press's serial: GNOME dismisses a popup grabbed with the release's at once.
     TEST_CHECK(rig.popup.serial == std::optional(rig.pressSerial) && rig.pressSerial != rig.serial);
@@ -159,14 +163,14 @@ namespace {
         rig.edits.back().value(P::WorkbenchPreviewPlace) == std::optional(WorkbenchPreviewPlace::HiddenWhenNarrow)
     );
     TEST_CHECK(select->selectedIndex() == 2);
-    rig.popup.pick = "Always Replace Jump Ahead";
+    rig.popup.pick = "Always Jump Ahead";
     rig.click(*select);
     TEST_CHECK(
         rig.edits.back().value(P::WorkbenchPreviewPlace) == std::optional(WorkbenchPreviewPlace::JumpAheadAlways)
     );
     TEST_CHECK(select->selectedIndex() == 1);
     // Choosing the inherited value again removes the override.
-    rig.popup.pick = "Replace Jump Ahead When It Does Not Fit";
+    rig.popup.pick = "Jump Ahead If Narrow";
     rig.click(*select);
     TEST_CHECK(
         rig.edits.size() == 3

@@ -192,7 +192,7 @@ namespace {
       TEST_CHECK(fs::is_symlink(dest / "source/link") && fs::read_symlink(dest / "source/link") == "hello.txt");
       TEST_CHECK(service.openMember("source/hello.txt"));
       wait(service, pump);
-      const auto opened = service.takeOpenedMember();
+      const auto opened = service.takeOpenedMember({});
       TEST_CHECK(opened && read(*opened->location.nativePath()) == "archive content");
       const auto temporary = *opened->location.nativePath();
       service.shutdown();
@@ -219,7 +219,7 @@ namespace {
       const auto parentCatalog = parent.catalog();
       TEST_CHECK(parent.openMember(memberPath));
       wait(parent, pump);
-      auto member = parent.takeOpenedMember();
+      auto member = parent.takeOpenedMember({});
       if (!member || !member->archive) {
         std::println(
             stderr, "Nested member {}: {}", memberPath,
@@ -251,11 +251,11 @@ namespace {
       wait(parent, pump);
       TEST_CHECK(parent.openMember("inside/note.txt"));
       wait(parent, pump);
-      const auto note = parent.takeOpenedMember();
+      const auto note = parent.takeOpenedMember({});
       TEST_CHECK(note && !note->archive && !note->lease && read(*note->location.nativePath()) == "ordinary member");
       TEST_CHECK(parent.openMember("inside/broken.zip"));
       wait(parent, pump);
-      auto member = parent.takeOpenedMember();
+      auto member = parent.takeOpenedMember({});
       TEST_CHECK(member && member->archive && member->lease);
       TEST_CHECK(child.inspect(member->location, member->lease));
       member->lease.reset();
@@ -272,7 +272,7 @@ namespace {
       wait(parent, pump);
       TEST_CHECK(parent.openMember("inside/inner.tar"));
       wait(parent, pump);
-      auto member = parent.takeOpenedMember();
+      auto member = parent.takeOpenedMember({});
       TEST_CHECK(member && member->archive);
       const auto materialized = *member->location.nativePath();
       TEST_CHECK(child.inspect(member->location, member->lease));
@@ -301,7 +301,7 @@ namespace {
       auto& parent = *levels.back();
       TEST_CHECK(parent.openMember("next.zip"));
       wait(parent, pump);
-      auto member = parent.takeOpenedMember();
+      auto member = parent.takeOpenedMember({});
       TEST_CHECK(member && member->archive && member->lease);
       auto child = std::make_unique<luciole::ArchiveService>();
       TEST_CHECK(child->inspect(member->location, member->lease));
@@ -311,7 +311,7 @@ namespace {
     }
     TEST_CHECK(levels.back()->openMember("payload.txt"));
     wait(*levels.back(), pump);
-    const auto leaf = levels.back()->takeOpenedMember();
+    const auto leaf = levels.back()->takeOpenedMember({});
     TEST_CHECK(leaf && !leaf->archive && read(*leaf->location.nativePath()) == "leaf payload");
     for (const auto& level : std::views::reverse(levels)) {
       level->shutdown();
@@ -660,7 +660,7 @@ namespace {
     for (unsigned i = 0; i < 2; ++i) {
       TEST_CHECK(service.openMember("sparse"));
       wait(service, pump);
-      const auto member = service.takeOpenedMember();
+      const auto member = service.takeOpenedMember({});
       TEST_CHECK(member && !service.error());
       const fs::path openedPath(*member->location.nativePath());
       const auto opened = luciole::checkedFd(::open(openedPath.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC));
@@ -842,7 +842,7 @@ namespace {
       TEST_CHECK(service.providePassword(retry.id, "test password"));
       wait(service, pump);
       TEST_CHECK(!service.error() && !service.passwordRequest());
-      const auto opened = service.takeOpenedMember();
+      const auto opened = service.takeOpenedMember({});
       TEST_CHECK(opened && read(*opened->location.nativePath()) == "secret");
       struct stat mode{};
       TEST_CHECK(::stat(opened->location.nativePath()->c_str(), &mode) == 0 && (mode.st_mode & 0111) == 0);
@@ -871,7 +871,7 @@ namespace {
       wait(parent, pump);
       TEST_CHECK(parent.openMember("encrypted.zip"));
       wait(parent, pump);
-      auto member = parent.takeOpenedMember();
+      auto member = parent.takeOpenedMember({});
       TEST_CHECK(member && member->archive && member->lease);
       const auto materialized = *member->location.nativePath();
       TEST_CHECK(child.inspect(member->location, member->lease));
@@ -889,7 +889,7 @@ namespace {
         TEST_CHECK(passwordRequest(child, pump).retry);
         TEST_CHECK(child.providePassword(child.passwordRequest()->id, "nested password"));
         wait(child, pump);
-        const auto opened = child.takeOpenedMember();
+        const auto opened = child.takeOpenedMember({});
         TEST_CHECK(opened && !opened->archive && read(*opened->location.nativePath()) == "nested password payload");
       }
       child.shutdown();
@@ -1110,7 +1110,7 @@ namespace {
     TEST_CHECK(!service.error() && read(output / plain.filename()) == read(plain));
     TEST_CHECK(service.openMember(plain.filename().native()));
     wait(service, pump);
-    const auto opened = service.takeOpenedMember();
+    const auto opened = service.takeOpenedMember({});
     TEST_CHECK(opened && read(*opened->location.nativePath()) == read(plain));
     service.shutdown();
     wait(service, pump);
@@ -1482,7 +1482,7 @@ namespace {
       TEST_CHECK(!service.error() && digest(read(selected / reference.member)) == reference.sha256);
       TEST_CHECK(service.openMember(std::string(reference.member)));
       wait(service, pump);
-      const auto opened = service.takeOpenedMember();
+      const auto opened = service.takeOpenedMember({});
       TEST_CHECK(!service.error() && opened && digest(read(*opened->location.nativePath())) == reference.sha256);
       TEST_CHECK((fs::status(*opened->location.nativePath()).permissions() & fs::perms::owner_exec) == fs::perms::none);
       write(source, bytes);
@@ -1665,7 +1665,7 @@ namespace {
     request = passwordRequest(service, pump);
     TEST_CHECK(service.providePassword(request.id, "fixture-pass"));
     wait(service, pump);
-    const auto opened = service.takeOpenedMember();
+    const auto opened = service.takeOpenedMember({});
     TEST_CHECK(
         !service.error() && opened && read(*opened->location.nativePath()) == sevenZipPayload("second payload\n")
     );
@@ -2121,7 +2121,7 @@ esac
       );
       TEST_CHECK(service.openMember("second.txt"));
       wait(service, pump);
-      const auto opened = service.takeOpenedMember();
+      const auto opened = service.takeOpenedMember({});
       TEST_CHECK(
           !service.error() && opened && read(*opened->location.nativePath()) == sevenZipPayload("second payload\n")
       );
@@ -2435,11 +2435,11 @@ esac
     TEST_CHECK(!service.error() && service.catalog());
     TEST_CHECK(service.openMember("small"));
     wait(service, pump);
-    const auto opened = service.takeOpenedMember();
+    const auto opened = service.takeOpenedMember({});
     TEST_CHECK(!service.error() && opened && read(*opened->location.nativePath()) == "abc");
     TEST_CHECK(service.openMember("large"));
     wait(service, pump);
-    const auto large = service.takeOpenedMember();
+    const auto large = service.takeOpenedMember({});
     TEST_CHECK(!service.error() && large && fs::file_size(*large->location.nativePath()) == 130U * 1024U * 1024U);
     std::ifstream contents(*large->location.nativePath(), std::ios::binary);
     std::array<char, 65536> bytes{};

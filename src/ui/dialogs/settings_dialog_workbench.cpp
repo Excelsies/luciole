@@ -48,9 +48,9 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   );
   addChoice(
       P::WorkbenchPreviewPlace, "Preview Placement",
-      {{"Replace Jump Ahead When It Does Not Fit", luciole::WorkbenchPreviewPlace::JumpAheadWhenNarrow},
-       {"Always Replace Jump Ahead", luciole::WorkbenchPreviewPlace::JumpAheadAlways},
-       {"Hide When It Does Not Fit", luciole::WorkbenchPreviewPlace::HiddenWhenNarrow}},
+      {{"Jump Ahead If Narrow", luciole::WorkbenchPreviewPlace::JumpAheadWhenNarrow},
+       {"Always Jump Ahead", luciole::WorkbenchPreviewPlace::JumpAheadAlways},
+       {"Hide If Narrow", luciole::WorkbenchPreviewPlace::HiddenWhenNarrow}},
       "Where a file's preview is shown"
   );
   addBool(P::WorkbenchAudioVisualizer, "Audio Visualizer", "A sound file in the preview shows a visual while it plays");

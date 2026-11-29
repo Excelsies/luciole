@@ -116,7 +116,7 @@ namespace luciole {
     const std::shared_ptr<const ArchiveCatalog>& catalog() const;
     // The member opened last. `archive` tells whether to browse it in place: a plain archive or one of the extra
     // formats always, an archive container only when its type is in `openAsArchive`.
-    std::optional<ArchiveMember> takeOpenedMember(const ArchiveContainerSet& openAsArchive = {});
+    std::optional<ArchiveMember> takeOpenedMember(const ArchiveContainerSet& openAsArchive);
     const std::vector<TransferResult>& results() const;
     std::optional<TransferConflict> conflict() const;
     bool resolve(std::uint64_t id, TransferConflictChoice choice);
