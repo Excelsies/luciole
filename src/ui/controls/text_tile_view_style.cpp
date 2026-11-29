@@ -69,10 +69,13 @@ namespace luciole::text_tile_view {
   std::pair<std::string, bool> wordsOf(const TextDocument& source) {
     switch (source.state) {
     case TextDocumentState::Shown:
-      return {source.facts.bytes == 0 ? "Empty file" : "", false};
+      return {isEmptyText(source.facts) ? "Empty file" : "", false};
     case TextDocumentState::Cut:
       return {cutWords(source), true};
     case TextDocumentState::NotText:
+      if (source.facts.bytes == 0) {
+        return {"Empty file", false};
+      }
       return {
           source.facts.cut
               ? std::format("Not UTF-8 text: showing the first {} as hex", sizeText(formats::kHexDumpBytes))

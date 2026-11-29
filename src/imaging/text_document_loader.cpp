@@ -187,6 +187,10 @@ namespace luciole {
     if (kind.content == formats::ContentKind::Other && looksLikeText(text)) {
       kind = formats::fileKind("a.txt");
     }
+    // A file of only a byte order mark is an empty text whatever it is called.
+    if (!content.bytes.empty() && (text.empty() || text == "\xEF\xBB\xBF")) {
+      kind = formats::fileKind("a.txt");
+    }
     if (kind.content != formats::ContentKind::Text || text.contains('\0')) {
       return hexDocument(content, kind);
     }

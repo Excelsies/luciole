@@ -71,12 +71,18 @@ namespace {
     // Zeros, a control character in every unit, a lone surrogate and a value past Unicode are bytes, not text.
     TEST_CHECK(made(std::string(64, '\0'), "blob").state == State::NotText);
     TEST_CHECK(made("\x01\0\x02\0\x03\0\x04\0"s, "blob").state == State::NotText);
+    // With a mark the encoding is known: a stray unit is U+FFFD and an odd last byte is dropped, as for UTF-8.
     const auto lone = made("\xFF\xFE\x3D\xD8x\0"s, "notes.txt");
-    TEST_CHECK(lone.state == State::NotText && lone.facts.encoding == TextEncoding::Utf8);
+    TEST_CHECK(lone.state == State::Shown && lone.facts.encoding == TextEncoding::Utf16Le);
+    TEST_CHECK(shownText(lone) == "\xEF\xBF\xBDx\n");
     const auto pastUnicode = made("\0\0\xFE\xFF\x00\x11\x00\x00"s, "notes.txt");
-    TEST_CHECK(pastUnicode.state == State::NotText);
-    // A whole file that ends inside a unit is damaged.
-    TEST_CHECK(made("\xFF\xFEh\0i"s, "notes.txt").state == State::NotText);
+    TEST_CHECK(pastUnicode.state == State::Shown && shownText(pastUnicode) == "\xEF\xBF\xBD\n");
+    const auto endsInPair = made("\xFF\xFEh\0\x3D\xD8"s, "notes.txt");
+    TEST_CHECK(endsInPair.state == State::Shown && shownText(endsInPair) == "h\xEF\xBF\xBD\n");
+    TEST_CHECK(shownText(made("\xFF\xFEh\0i"s, "notes.txt")) == "h\n");
+    // Without one the bytes must be perfect to be taken for text.
+    TEST_CHECK(!wideTextToUtf8("h\0\x3D\xD8"s, {TextEncoding::Utf16Le, 0}, false));
+    TEST_CHECK(wideTextToUtf8("\xFF\xFEh\0\x3D\xD8"s, {TextEncoding::Utf16Le, 2}, false));
   }
 
   void testCutReads() {

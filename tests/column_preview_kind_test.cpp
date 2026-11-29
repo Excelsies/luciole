@@ -219,7 +219,7 @@ namespace {
     TEST_CHECK(luciole::columnPreviewFactsText({.lines = 12'000}) == "12,000 lines");
     TEST_CHECK(
         luciole::columnPreviewFactsText({.bytes = 8, .lines = 2, .encoding = "UTF-16 LE"})
-        == "8 bytes · 2 lines · UTF-16 LE"
+        == "8 bytes · UTF-16 LE · 2 lines"
     );
     TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{1, 1}}}) == "1 row, 1 column");
     TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{2500, 4}}}) == "2,500 rows, 4 columns");
@@ -388,6 +388,7 @@ namespace {
       TextDocument document;
       document.state = state;
       document.facts.bytes = bytes;
+      document.facts.lines = bytes > 0 ? 1 : 0;
       return luciole::textBadge(document);
     };
     TEST_CHECK(text(TextDocumentState::Shown).empty());

@@ -120,9 +120,9 @@ namespace {
     TEST_CHECK(gone == 2 && rig.view->content() == nullptr);
     TEST_CHECK(rig.view->message() == "This file could not be read.");
     rig.layout();
-    TEST_CHECK(rig.view->messageLabel().parent()->visible());
+    TEST_CHECK(rig.view->messageShown());
     rig.view->setContent(std::make_unique<Probe>(gone));
-    TEST_CHECK(rig.view->message().empty() && !rig.view->messageLabel().parent()->visible());
+    TEST_CHECK(rig.view->message().empty() && !rig.view->messageShown());
     rig.view->setFile("b.txt", "Plain text document");
     rig.view->clear();
     TEST_CHECK(gone == 3 && rig.view->content() == nullptr);

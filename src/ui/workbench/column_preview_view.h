@@ -10,6 +10,7 @@
 
 class Button;
 class InputArea;
+class ScrollView;
 class Label;
 
 namespace luciole {
@@ -85,6 +86,8 @@ namespace luciole {
     const Label& kindLabel() const noexcept { return *m_kind; }
     const Label& factsLabel() const noexcept { return *m_facts; }
     const Label& messageLabel() const noexcept { return *m_messageLabel; }
+    // The sentence is on show.
+    bool messageShown() const noexcept;
     const StatusBadge& statusBadge() const noexcept { return m_badge; }
     Button& openButton() const noexcept { return *m_open; }
     Button& smallerButton() const noexcept { return *m_smaller; }
@@ -136,6 +139,7 @@ namespace luciole {
     InputArea* m_keeper = nullptr; // holds every part; takes the clicks no control inside it takes
     Flex* m_body = nullptr;
     Label* m_messageLabel = nullptr;
+    ScrollView* m_messageBox = nullptr; // holds the sentence, scrolling when it does not fit
     Node* m_content = nullptr;
     Node* m_held = nullptr; // what the body holds for m_content: the content itself, or the page around it
     std::string m_message;

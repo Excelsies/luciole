@@ -5,6 +5,7 @@
 #include "ui/controls/button.h"
 #include "ui/controls/code_editor_view.h"
 #include "ui/controls/label.h"
+#include "ui/controls/scroll_view.h"
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
@@ -26,7 +27,6 @@ namespace luciole {
   namespace {
     constexpr float kButtonHeightPerText = 2; // the Open button's height in text sizes
     constexpr float kSizeWidthPerText = 3.2F; // the step's width in text sizes: "300%" fits
-    constexpr int kMessageLines = 6;
     constexpr int kNoticeLines = 3;
     constexpr auto kEnableTooltip = "Edit this file here";
     constexpr auto kSmaller = "Smaller";
@@ -181,24 +181,32 @@ namespace luciole {
         )
     );
     parts.addChild(ui::box({.fill = colorSpecFromRole(ColorRole::OutlineVariant), .height = Style::borderWidth}));
+    // A sentence wraps onto as many lines as it needs, and the box scrolls when the pane is too short for them.
+    auto messages = ui::scrollView(
+        {.out = &m_messageBox,
+         .viewportPaddingH = Style::spaceMd,
+         .viewportPaddingV = Style::spaceMd,
+         .fillWidth = true,
+         .flexGrow = 1}
+    );
+    messages->content()->setAlign(FlexAlign::Center);
+    messages->content()->addChild(
+        ui::label(
+            {.out = &m_messageLabel,
+             .color = quiet,
+             .maxLines = 0,
+             .textAlign = TextAlign::Center,
+             .configure = literal}
+        )
+    );
     parts.addChild(
         ui::column(
-            {.out = &m_body, .align = FlexAlign::Stretch, .clipChildren = true, .flexGrow = 1},
-            ui::column(
-                {.align = FlexAlign::Center, .padding = Style::spaceMd},
-                ui::label(
-                    {.out = &m_messageLabel,
-                     .color = quiet,
-                     .maxLines = kMessageLines,
-                     .textAlign = TextAlign::Center,
-                     .configure = literal}
-                )
-            )
+            {.out = &m_body, .align = FlexAlign::Stretch, .clipChildren = true, .flexGrow = 1}, std::move(messages)
         )
     );
     m_editRow->setWrap(true); // the unsaved mark goes under the buttons rather than being cut
     show(*m_facts, false);
-    show(*m_messageLabel->parent(), false);
+    show(*m_messageBox, false);
     applyTextSize();
     applySizeControls();
     applyEditBar();
@@ -385,7 +393,7 @@ namespace luciole {
     dropContent();
     m_message.clear();
     m_messageLabel->setText("");
-    show(*m_messageLabel->parent(), false);
+    show(*m_messageBox, false);
     if (content) {
       content->setFlexGrow(1);
       m_content = content.get();
@@ -395,11 +403,13 @@ namespace luciole {
     }
   }
 
+  bool ColumnPreviewView::messageShown() const noexcept { return m_messageBox->visible(); }
+
   void ColumnPreviewView::showMessage(std::string message) {
     dropContent();
     m_message = std::move(message);
     m_messageLabel->setText(m_message);
-    show(*m_messageLabel->parent(), !m_message.empty());
+    show(*m_messageBox, !m_message.empty());
   }
 
   void ColumnPreviewView::clear() {

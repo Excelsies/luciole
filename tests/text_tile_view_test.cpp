@@ -76,6 +76,17 @@ namespace {
     rig.view->show(textOf("", "empty.txt"));
     rig.settle();
     TEST_CHECK(rig.view->message() == "Empty file");
+    // A zero-byte or mark-only file of any name says what an empty text says.
+    for (const auto& [bytes, name] :
+         {std::pair<std::string, std::string>{"", "empty.png"},
+          {"", "empty.mp4"},
+          {"\xEF\xBB\xBF", "bom.txt"},
+          {"\xEF\xBB\xBF", "bom.png"},
+          {"\xFF\xFE", "wide.txt"}}) {
+      rig.view->show(textOf(bytes, name));
+      rig.settle();
+      TEST_CHECK(rig.view->message() == "Empty file");
+    }
     rig.view->show(textOf(cssLines(5), "style.css"));
     rig.settle();
     TEST_CHECK(rig.view->message().empty() && rig.view->textureBytes() > 0);

@@ -207,13 +207,14 @@ namespace luciole {
     if (facts.bytes) {
       parts.push_back(workbench::sizeText(static_cast<double>(*facts.bytes)));
     }
+    // Before the date, which the line gives up first when it is cut.
+    parts.push_back(facts.encoding);
     if (facts.modified) {
       parts.push_back(dateText(*facts.modified));
     }
     if (facts.lines) {
       parts.push_back(counted(*facts.lines, "line", "lines"));
     }
-    parts.push_back(facts.encoding);
     if (facts.cells) {
       parts.push_back(
           counted(facts.cells->first, "row", "rows") + ", " + counted(facts.cells->second, "column", "columns")
@@ -331,7 +332,7 @@ namespace luciole {
   std::string textBadge(const TextDocument& document) {
     switch (document.state) {
     case TextDocumentState::Shown:
-      return document.facts.bytes == 0 ? "Empty" : "";
+      return isEmptyText(document.facts) ? "Empty" : "";
     case TextDocumentState::Cut:
       return "Truncated";
     case TextDocumentState::NotText:

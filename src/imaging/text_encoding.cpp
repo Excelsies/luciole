@@ -1,11 +1,7 @@
 #include "imaging/text_encoding.h"
 
-#include "fs/gio_ptr.h"
-
 #include <algorithm>
 #include <array>
-#include <glib.h>
-#include <vector>
 
 namespace luciole {
   namespace {
@@ -95,54 +91,79 @@ namespace luciole {
     return std::nullopt;
   }
 
+  namespace {
+    void appendUtf8(std::string& out, std::uint32_t point) {
+      if (point < 0x80U) {
+        out += static_cast<char>(point);
+      } else if (point < 0x800U) {
+        out += static_cast<char>(0xC0U | (point >> 6U));
+        out += static_cast<char>(0x80U | (point & 0x3FU));
+      } else if (point < 0x10000U) {
+        out += static_cast<char>(0xE0U | (point >> 12U));
+        out += static_cast<char>(0x80U | ((point >> 6U) & 0x3FU));
+        out += static_cast<char>(0x80U | (point & 0x3FU));
+      } else {
+        out += static_cast<char>(0xF0U | (point >> 18U));
+        out += static_cast<char>(0x80U | ((point >> 12U) & 0x3FU));
+        out += static_cast<char>(0x80U | ((point >> 6U) & 0x3FU));
+        out += static_cast<char>(0x80U | (point & 0x3FU));
+      }
+    }
+
+    constexpr std::uint32_t kReplacement = 0xFFFDU;
+    constexpr std::uint32_t kLastPoint = 0x10FFFFU;
+    bool highSurrogate(std::uint32_t unit) { return unit >= 0xD800U && unit < 0xDC00U; }
+    bool lowSurrogate(std::uint32_t unit) { return unit >= 0xDC00U && unit < 0xE000U; }
+  } // namespace
+
   std::expected<std::string, std::string> wideTextToUtf8(std::string_view bytes, const WideText& wide, bool cut) {
     const std::size_t size = unitBytes(wide.encoding);
+    // With a byte order mark the encoding is known and a stray unit is U+FFFD, as for UTF-8; without one the bytes
+    // must be perfect to be taken for text.
+    const bool lenient = wide.markBytes > 0;
     bytes.remove_prefix(std::min(wide.markBytes, bytes.size()));
     if (bytes.size() % size != 0) {
-      if (!cut) {
+      if (!cut && !lenient) {
         return std::unexpected("The text ends inside a character.");
       }
       bytes.remove_suffix(bytes.size() % size);
     }
-    if (bytes.empty()) {
-      return std::string();
+    const std::size_t units = bytes.size() / size;
+    const bool pairs = size == 2;
+    const auto unit = [&](std::size_t index) { return unitAt(bytes, index * size, wide.encoding); };
+    // A read that stops between the halves of a surrogate pair drops the first half.
+    std::size_t count = units;
+    if (cut && pairs && count > 0 && highSurrogate(unit(count - 1))) {
+      --count;
     }
-    if (size == 2) {
-      std::vector<gunichar2> units;
-      units.reserve(bytes.size() / 2);
-      for (std::size_t at = 0; at < bytes.size(); at += 2) {
-        units.push_back(static_cast<gunichar2>(unitAt(bytes, at, wide.encoding)));
+    std::string out;
+    out.reserve(count * 3);
+    // Each step moves past at least one unit.
+    for (std::size_t at = 0; at < count; ++at) {
+      std::uint32_t point = unit(at);
+      if (point == 0) {
+        return std::unexpected("The text holds a NUL character.");
       }
-      // A read that stops between the halves of a surrogate pair drops the first half.
-      if (cut && units.back() >= 0xD800U && units.back() < 0xDC00U) {
-        units.pop_back();
+      bool bad = false;
+      if (pairs) {
+        if (highSurrogate(point)) {
+          if (at + 1 < count && lowSurrogate(unit(at + 1))) {
+            point = 0x10000U + ((point - 0xD800U) << 10U) + (unit(at + 1) - 0xDC00U);
+            ++at;
+          } else {
+            bad = true;
+          }
+        } else {
+          bad = lowSurrogate(point);
+        }
+      } else {
+        bad = point > kLastPoint || highSurrogate(point) || lowSurrogate(point);
       }
-      GError* error = nullptr;
-      glong read = 0;
-      const GString text(g_utf16_to_utf8(units.data(), static_cast<glong>(units.size()), &read, nullptr, &error));
-      const GErrorPtr failure(error);
-      // The conversion stops at the first U+0000 without an error: that is not the whole text.
-      if (!text || static_cast<std::size_t>(read) != units.size()) {
-        return std::unexpected("The text is not valid UTF-16.");
+      if (bad && !lenient) {
+        return std::unexpected("The text is not valid UTF-16 or UTF-32.");
       }
-      return std::string(text.get());
+      appendUtf8(out, bad ? kReplacement : point);
     }
-    std::vector<gunichar> points;
-    points.reserve(bytes.size() / 4);
-    for (std::size_t at = 0; at < bytes.size(); at += 4) {
-      const auto point = unitAt(bytes, at, wide.encoding);
-      if (point > 0x10FFFFU || (point >= 0xD800U && point < 0xE000U)) {
-        return std::unexpected("The text is not valid UTF-32.");
-      }
-      points.push_back(point);
-    }
-    GError* error = nullptr;
-    glong read = 0;
-    const GString text(g_ucs4_to_utf8(points.data(), static_cast<glong>(points.size()), &read, nullptr, &error));
-    const GErrorPtr failure(error);
-    if (!text || static_cast<std::size_t>(read) != points.size()) {
-      return std::unexpected("The text is not valid UTF-32.");
-    }
-    return std::string(text.get());
+    return out;
   }
 } // namespace luciole

@@ -25,7 +25,8 @@ namespace luciole {
   std::optional<WideText> detectWideText(std::string_view bytes);
 
   // The UTF-8 text of `bytes` after the byte order mark. A read that was `cut` drops the incomplete unit at its end,
-  // a surrogate pair cut in two included; a whole file whose length is no whole number of units, a lone surrogate or a
-  // value past U+10FFFF is an error.
+  // a surrogate pair cut in two included. With a byte order mark (`wide.markBytes`) the encoding is known, so a lone
+  // surrogate or a value past U+10FFFF becomes U+FFFD and an odd last byte is dropped; without one each of these is an
+  // error. A U+0000 unit is an error either way: that is not text.
   std::expected<std::string, std::string> wideTextToUtf8(std::string_view bytes, const WideText& wide, bool cut);
 } // namespace luciole
