@@ -6,6 +6,7 @@
 #include "luciole_build_revision.h"
 #include "luciole_completions.h"
 #include "media/bink2_poster.h"
+#include "thumbnails/document_preview.h"
 #include "thumbnails/font_preview.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/preview_metadata.h"
@@ -70,6 +71,9 @@ int luciole::runCli(std::span<const std::string_view> args) {
   }
   if (!args.empty() && args.front() == "--sheet-preview-worker") {
     return runSheetPreviewWorker(args.subspan(1));
+  }
+  if (!args.empty() && args.front() == "--document-preview-worker") {
+    return runDocumentPreviewWorker(args.subspan(1));
   }
   if (args.size() == 1 && args.front() == "--file-manager-service") {
     return runApplication(std::nullopt, StartupMode::FileManagerActivation);

@@ -216,6 +216,38 @@ printf '%s\n' "${COMPREPLY[@]}"
                 self.assertEqual(result.returncode, 2)
                 self.assertEqual(result.stdout, b"")
 
+    def test_document_preview_worker_is_headless(self):
+        word = self.config_dir / "letter.docx"
+        body = (
+            '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+            "<w:p><w:r><w:t>Dear reader</w:t></w:r></w:p></w:body></w:document>"
+        )
+        with zipfile.ZipFile(word, "w", zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("word/document.xml", body)
+        result = self.invoke_helper("--document-preview-worker", "word", input_path=word)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stderr, b"")
+        self.assertTrue(result.stdout.startswith(b"NDR1"))
+        self.assertIn(b"Dear reader", result.stdout)
+        # A file that is no document gets an answer that says so.
+        notes = self.config_dir / "notes.docx"
+        notes.write_text("not a document")
+        result = self.invoke_helper("--document-preview-worker", "word", input_path=notes)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, b"NDE1\x00")
+        # Malformed calls and a missing descriptor answer nothing.
+        for args, input_path in (
+            (("--document-preview-worker",), word),
+            (("--document-preview-worker", "pdf"), word),
+            (("--document-preview-worker", "word", "extra"), word),
+            (("--document-preview-worker", "word"), None),
+            (("--document-preview-worker", "word"), self.config_dir),
+        ):
+            with self.subTest(args=args, input_path=input_path):
+                result = self.invoke_helper(*args, input_path=input_path)
+                self.assertEqual(result.returncode, 2)
+                self.assertEqual(result.stdout, b"")
+
     def test_startup_reports_connection_failure(self):
         result = self.invoke()
         self.assertNotEqual(result.returncode, 0)

@@ -46,6 +46,7 @@ test_table = [
   {'name': 'mesh-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'zip-members', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
   {'name': 'sheet-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
+  {'name': 'document-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'table-loader', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'clipboard', 'deps': [clipboard_dep, dependency('wayland-server')], 'env': gio_env},
   {'name': 'file-payload', 'deps': [clipboard_dep], 'env': gio_env},
