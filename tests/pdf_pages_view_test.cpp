@@ -339,6 +339,43 @@ namespace {
     }
   }
 
+  // Very tall pages in a narrow pane arrive with their own proportions, whole or with only a part in view.
+  void veryTallPagesArrive(::test::SceneCapture& capture, const fs::path& folder) {
+    struct Case {
+      int width;
+      int height;
+    };
+    for (const auto [width, height] : {Case{300, 5000}, Case{200, 1500}, Case{300, 3000}, Case{300, 4200}}) {
+      Rig rig(
+          capture, folder / "tall.pdf",
+          luciole::test::pdf::document({{.width = width, .height = height, .rgb = {200, 40, 40}}})
+      );
+      rig.width = 240;
+      auto pixels = rig.settle();
+      TEST_CHECK(!rig.view->failure(0).has_value());
+      TEST_CHECK(std::ranges::contains(rig.view->residentPages(), 0));
+      const auto [pictureWidth, pictureHeight] = rig.view->pictureSize(0);
+      TEST_CHECK(
+          pictureHeight <= 2048
+          && static_cast<float>(pictureHeight) >= std::min(2048.0F, rig.view->layout().pageHeight(0)) - 1
+      );
+      TEST_CHECK(
+          std::fabs(
+              (static_cast<float>(pictureWidth) / static_cast<float>(pictureHeight))
+              - (static_cast<float>(width) / static_cast<float>(height))
+          )
+          < 0.01F
+      );
+      // The box is far taller than the viewport; the part in view is the page's color, also halfway down.
+      TEST_CHECK(rig.view->layout().pageHeight(0) > static_cast<float>(rig.height) || height < 2000);
+      TEST_CHECK(distance(rig.middleOf(pixels, 0), {200, 40, 40, 255}) < 8);
+      rig.view->scrollTo(0, rig.view->layout().pageHeight(0) / 2);
+      pixels = rig.settle();
+      TEST_CHECK(!rig.view->failure(0).has_value());
+      TEST_CHECK(distance(rig.middleOf(pixels, 0), {200, 40, 40, 255}) < 8);
+    }
+  }
+
   // The wheel scrolls up and down, and sideways with the other axis once zoomed; the bars follow.
   void theWheelAndTheBarsScroll(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "wheel.pdf", luciole::test::pdf::plain(12));
@@ -390,6 +427,7 @@ int main() {
   requestsWaitForTheLayoutToSettle(*capture, folder.path());
   aFailedPageSaysSo(*capture, folder.path());
   aWrongShapeIsCorrectedWithoutJumping(*capture, folder.path());
+  veryTallPagesArrive(*capture, folder.path());
   largePagesArrive(*capture, folder.path());
   correctionsDoNotRestartRenders(*capture, folder.path());
   theWheelAndTheBarsScroll(*capture, folder.path());

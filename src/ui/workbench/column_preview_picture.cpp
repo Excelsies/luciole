@@ -58,7 +58,8 @@ namespace luciole {
       void setSize(float /*textSize*/, float scale) override {
         m_scale = scale;
         m_image->setPreviewScale(scale);
-        if (m_asked > 0 && sizeClass(wantedPixels()) > sizeClass(m_asked)) {
+        // A size that needs another step of pixels asks again, smaller too, so a size is always the same picture.
+        if (m_asked > 0 && sizeClass(wantedPixels()) != sizeClass(m_asked)) {
           askStill();
         }
       }

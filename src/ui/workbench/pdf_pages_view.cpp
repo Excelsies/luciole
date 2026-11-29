@@ -297,6 +297,12 @@ namespace luciole {
     return bytes;
   }
 
+  std::pair<int, int> PdfPagesView::pictureSize(std::size_t page) const {
+    const auto found = m_resident.find(page);
+    return found == m_resident.end() ? std::pair(0, 0)
+                                     : std::pair(found->second.texture.width, found->second.texture.height);
+  }
+
   std::optional<PdfFailure> PdfPagesView::failure(std::size_t page) const {
     const auto found = m_failed.find(page);
     return found == m_failed.end() ? std::nullopt : std::optional(found->second);

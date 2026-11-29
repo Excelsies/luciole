@@ -174,18 +174,23 @@ namespace luciole {
     m_badgeText = snapshot.message;
     m_badgeProblem = snapshot.status == PreviewStatus::Error;
     showStatusBadge(m_badge, m_badgeText, m_badgeProblem, m_textSize);
-    const float keyWidth = std::min(kLongestKey, cardWidth * kKeyShare);
+    const float size = m_textSize * m_scale;
+    const bool stacked = detailsRowStacks(cardWidth, size);
+    const float keyWidth = stacked ? cardWidth : std::min(kLongestKey, cardWidth * kKeyShare);
     std::size_t count = 0;
     // Bounded by the snapshot's facts and kMaxFacts.
     const auto put = [&](const MetadataField& field) {
       const auto& fact = m_facts[count++];
       fact.key->setText(field.label);
-      fact.key->setMinWidth(keyWidth);
+      // A row too narrow for a name and a value side by side puts the value under the name, wrapping as it must.
+      fact.row->setDirection(stacked ? FlexDirection::Vertical : FlexDirection::Horizontal);
+      fact.key->setMinWidth(stacked ? 0.0F : keyWidth);
       fact.key->setMaxWidth(keyWidth);
       fact.value->setText(field.value);
-      fact.value->setMaxLines(field.singleLine ? 1 : kValueLines);
-      fact.value->setEllipsize(field.singleLine ? TextEllipsize::Middle : TextEllipsize::End);
-      fact.value->setMaxWidth(std::max(1.0F, cardWidth - keyWidth - Style::spaceSm));
+      const bool oneLine = field.singleLine && !stacked;
+      fact.value->setMaxLines(oneLine ? 1 : kValueLines);
+      fact.value->setEllipsize(oneLine ? TextEllipsize::Middle : TextEllipsize::End);
+      fact.value->setMaxWidth(std::max(1.0F, stacked ? cardWidth : cardWidth - keyWidth - Style::spaceSm));
       show(*fact.row, true);
     };
     for (const auto& field : snapshot.metadata) {

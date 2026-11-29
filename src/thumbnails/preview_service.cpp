@@ -312,7 +312,7 @@ void luciole::PreviewService::show(
       && colors == m_state->colors;
   if (unchanged
       && (pixels == m_state->pixels
-          || (pixels < m_state->pixels && !m_state->view.imageUpgradeFailed)
+          || (pixels < m_state->pixels && !m_state->view.imageUpgradeFailed && !largeSheets)
           || (entry->contentType
               && (luciole::contentTypeIsText(*entry->contentType)
                   || luciole::isKeyContentType(*entry->contentType))))) {

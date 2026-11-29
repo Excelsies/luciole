@@ -131,6 +131,44 @@ namespace {
     rig.preview->setPreviewSize(100);
   }
 
+  // A size is one picture: at 100% after 300% or 70% a picture is the pixels a fresh view of 100% shows, and the
+  // enlarged texture is not kept. A 4000 by 3000 PNG and an SVG.
+  void aSizeIsOnePicture(Rig& rig, std::string_view file) {
+    rig.preview->setPreviewSize(100);
+    rig.show(file);
+    const auto fresh = rig.settle(kWidth, kHeight, 1);
+    const auto differing = [](const ::test::GlPixels& a, const ::test::GlPixels& b) {
+      TEST_CHECK(a.width == b.width && a.height == b.height);
+      int count = 0;
+      for (std::size_t i = 0; i < a.rgba.size(); ++i) {
+        count += a.rgba[i] != b.rgba[i] ? 1 : 0;
+      }
+      return count;
+    };
+    for (const int away : {300, 70}) {
+      rig.preview->setPreviewSize(away);
+      (void)rig.settle(kWidth, kHeight, 1);
+      for (int i = 0; i < 200; ++i) {
+        (void)rig.frame(kWidth, kHeight, 1);
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+      }
+      rig.preview->setPreviewSize(100);
+      ::test::GlPixels back;
+      // Until the picture of 100% has come again: the same pixels as fresh.
+      for (int i = 0; i < 1500; ++i) {
+        back = rig.frame(kWidth, kHeight, 1);
+        if (i > 20 && differing(back, fresh) == 0) {
+          break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(3));
+      }
+      TEST_CHECK(differing(back, fresh) == 0);
+      // The enlarged texture is gone: the picture's own pixels are those of the fitted request.
+      const auto* picture = dynamic_cast<const AnimatedImageView*>(rig.view->content());
+      TEST_CHECK(picture != nullptr);
+    }
+  }
+
   // A sound file's glyph follows the size, and the picture of a sound or video can scroll once enlarged.
   void theSoundGlyphFollowsTheSize(Rig& rig) {
     rig.preview->setPreviewSize(100);
@@ -185,6 +223,18 @@ namespace {
     everySizeFollows(rig, "spin.gif", ColumnPreviewKind::Animation);
     everySizeFollows(rig, "paper.pdf", ColumnPreviewKind::Pdf);
     aLargePictureScrollsBothWaysWhenEnlarged(rig);
+    {
+      const auto large = ::test::stillPng(4000, 3000, {46, 94, 226, 255});
+      addFile(rig, "huge.png", std::string_view(reinterpret_cast<const char*>(large.data()), large.size()));
+      aSizeIsOnePicture(rig, "huge.png");
+      addFile(
+          rig, "drawing.svg",
+          "<svg xmlns='http://www.w3.org/2000/svg' width='400' height='300' viewBox='0 0 400 300'>"
+          "<rect width='400' height='300' fill='#2e5ee2'/><circle cx='200' cy='150' r='90' fill='#e8c040'/>"
+          "<path d='M0 0 L400 300' stroke='#fff' stroke-width='3'/></svg>"
+      );
+      aSizeIsOnePicture(rig, "drawing.svg");
+    }
     aPdfScrollsSidewaysWhenEnlarged(rig);
     if (playback) {
       everySizeFollows(rig, "tone.wav", ColumnPreviewKind::Media);

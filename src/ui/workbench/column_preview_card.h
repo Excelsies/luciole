@@ -35,4 +35,8 @@ namespace luciole {
   };
 
   std::unique_ptr<PageCard> makePageCard(float paddingH);
+
+  // Whether a Details row of text `textSize` in a card `width` wide stacks its value under its name: a name and a
+  // value do not fit one row once the text is larger than about a fourteenth of the card.
+  inline bool detailsRowStacks(float width, float textSize) { return width < 14.0F * textSize; }
 } // namespace luciole

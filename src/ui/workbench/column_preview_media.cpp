@@ -57,7 +57,7 @@ namespace luciole {
         m_media->setTextSize(textSize);
         m_media->setPreviewScale(scale);
         m_scale = scale;
-        if (sizeClass(wantedPixels()) > sizeClass(m_asked)) {
+        if (sizeClass(wantedPixels()) != sizeClass(m_asked)) {
           askPoster();
         }
       }

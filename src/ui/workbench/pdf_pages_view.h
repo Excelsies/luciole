@@ -76,6 +76,8 @@ namespace luciole {
     // Pages that hold a picture, in order, and the bytes of those pictures.
     std::vector<std::size_t> residentPages() const;
     std::size_t textureBytes() const noexcept;
+    // The pixel size of a page's picture; zeros while it has none.
+    std::pair<int, int> pictureSize(std::size_t page) const;
     std::size_t rendering() const noexcept { return m_feed.rendering(); }
     // Renders started since the view was made, cancelled ones included.
     std::uint64_t rendersStarted() const noexcept { return m_feed.started(); }

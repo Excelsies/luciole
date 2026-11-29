@@ -6,6 +6,7 @@
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
+#include "ui/workbench/column_preview_card.h"
 
 #include <algorithm>
 #include <cmath>
@@ -93,11 +94,13 @@ namespace luciole {
     m_card->setMaxWidth(width);
     // The card's own padding and outline come off the width of what it holds.
     const float inner = std::max(1.0F, width - (2 * Style::spaceMd) - (2 * Style::borderWidth));
-    const float keyWidth = std::min(kLongestKey, inner * kKeyShare);
+    const bool stacked = detailsRowStacks(inner, m_textSize);
+    const float keyWidth = stacked ? inner : std::min(kLongestKey, inner * kKeyShare);
     for (const auto& fact : m_facts) {
-      fact.key->setMinWidth(keyWidth);
+      fact.row->setDirection(stacked ? FlexDirection::Vertical : FlexDirection::Horizontal);
+      fact.key->setMinWidth(stacked ? 0.0F : keyWidth);
       fact.key->setMaxWidth(keyWidth);
-      fact.value->setMaxWidth(std::max(1.0F, inner - keyWidth - Style::spaceSm));
+      fact.value->setMaxWidth(std::max(1.0F, stacked ? inner : inner - keyWidth - Style::spaceSm));
     }
     return m_card->measure(renderer, LayoutConstraints::available(width, 1e6F)).height;
   }

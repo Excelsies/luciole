@@ -286,6 +286,46 @@ namespace {
     }
   }
 
+  // At every size in a narrow pane the Details card is readable: no name or value is cut, a row too narrow for both
+  // stacks the value under its name, and at 100% in a normal pane the rows stay side by side.
+  void detailsReadAtEverySize(::test::SceneCapture& capture, luciole::FileIconCache& icons) {
+    ColumnPreviewPage page(icons);
+    page.setTextSize(slotTextSize());
+    for (const int percent : {70, 100, 300}) {
+      for (const int width : {240, 260, 460}) {
+        page.setScale(static_cast<float>(percent) / 100);
+        auto snapshot = pdfSnapshot();
+        snapshot.metadata.push_back({.label = "Family", .value = "A long family name of a font"});
+        page.sync(snapshot, static_cast<float>(width));
+        (void)capture.capture(page, width, kHeight, 1);
+        Shown shown;
+        shown.collect(page);
+        for (const auto* label : shown.labels) {
+          const std::string text(label->text());
+          const bool name = text == "Format" || text == "Pages" || text == "Location" || text == "Family";
+          if (name) {
+            // A name has the room for its whole text on one line.
+            TEST_CHECK(label->width() + 0.6F >= capture.textWidth(text, label->fontSize()));
+          }
+        }
+        // Side by side only while the card has room: the same test the page applies.
+        const auto* format = shown.find("Format");
+        TEST_CHECK(format != nullptr && format->parent() != nullptr);
+        const bool stacked = format->parent()->height() > format->height() * 1.5F;
+        TEST_CHECK(
+            stacked
+            == luciole::detailsRowStacks(static_cast<float>(width) - 16 - 11 - 24 - 2, page.textSize() * page.scale())
+        );
+        if (percent == 100 && width >= 260) {
+          TEST_CHECK(!stacked);
+        }
+        if (percent == 300 && width == 240) {
+          TEST_CHECK(stacked);
+        }
+      }
+    }
+  }
+
   // More facts than rows: the first ones show and the view does not grow past its slot.
   void manyFacts(::test::SceneCapture& capture, luciole::FileIconCache& icons) {
     ColumnPreviewPage page(icons);
@@ -477,6 +517,7 @@ int main() {
   }
   followsTheTextSize(*capture, icons);
   followsTheScale(*capture, icons);
+  detailsReadAtEverySize(*capture, icons);
   statusBadges(*capture, icons);
   badgeMatchesTheSidePreview(*capture, icons);
   pageCardMatchesTheSidePreview(*capture, icons);
