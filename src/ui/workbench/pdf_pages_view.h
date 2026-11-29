@@ -88,6 +88,8 @@ namespace luciole {
     std::size_t tileBytes() const noexcept { return m_tiles.bytes(); }
     int tileSide(std::size_t page) const { return m_tiles.sideOf(page); }
     std::size_t failedTiles() const noexcept { return m_tiles.failedCount(); }
+    // Tile failures written to the log since the view was made, one for each time a tile failed.
+    std::size_t tileFailuresLogged() const noexcept { return m_tileFailures; }
     // The pixel size of a page's picture; zeros while it has none.
     std::pair<int, int> pictureSize(std::size_t page) const;
     std::size_t rendering() const noexcept { return m_feed.rendering(); }
@@ -148,6 +150,7 @@ namespace luciole {
     std::map<std::size_t, PdfFailure> m_failed;
     std::vector<std::size_t> m_wanted;
     PdfTileStore m_tiles;
+    std::size_t m_tileFailures = 0;
     std::vector<PdfTileStore::Key> m_tilesWanted;
     std::vector<Slot> m_slots;
     std::size_t m_slotsShown = 0;

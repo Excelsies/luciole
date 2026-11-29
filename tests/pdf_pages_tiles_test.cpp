@@ -129,6 +129,7 @@ namespace {
     std::unique_ptr<PdfPagesView> view;
     int width;
     float scale;
+    int height = kHeight;
 
     Rig(::test::SceneCapture& rig, const fs::path& path, const std::string& bytes, int paneWidth, float outputScale)
         : capture(rig), file(path), width(paneWidth), scale(outputScale) {
@@ -147,7 +148,7 @@ namespace {
       }
       TimerManager::instance().tick();
       view->update();
-      return capture.capture(*view, width, kHeight, scale);
+      return capture.capture(*view, width, height, scale);
     }
 
     template <typename Done>::test::GlPixels until(Done&& done) {
@@ -317,6 +318,33 @@ namespace {
     TEST_CHECK(rig.view->residentPages().size() <= PdfPagesView::kMostTextures);
   }
 
+  // A view with room for more tiles than the plan keeps asks for exactly the ones it keeps, once: when every one has
+  // arrived nothing renders and no render starts, however long the view idles.
+  void anIdleViewAsksForNothing(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "idle.pdf", luciole::test::pdf::ruled(), 3800, 1.0F);
+    rig.height = 3000;
+    rig.view->setZoom(3.0F);
+    rig.frame();
+    // The middle of the page, so every tile the plan holds is whole.
+    rig.view->scrollTo(rig.view->maxScrollX() / 2, 0);
+    rig.until([&] {
+      return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->residentTiles() >= luciole::kMostPdfTiles;
+    });
+    std::println(
+        "idle view holds {} tiles, {} bytes, {} renders started", rig.view->residentTiles(), rig.view->tileBytes(),
+        rig.view->rendersStarted()
+    );
+    TEST_CHECK(rig.view->residentTiles() == luciole::kMostPdfTiles);
+    keepWithinBounds(rig);
+    const auto started = rig.view->rendersStarted();
+    for (int i = 0; i < 40; ++i) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    TEST_CHECK(rig.view->rendersStarted() == started && rig.view->rendering() == 0);
+    TEST_CHECK(rig.view->residentTiles() == luciole::kMostPdfTiles);
+  }
+
   // A long scroll at 300% keeps the tiles within their bounds, and a view that is hidden frees every one.
   void aLongScrollKeepsTheTilesBounded(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "scroll.pdf", luciole::test::pdf::ruled(8), 760, 1.0F);
@@ -391,6 +419,28 @@ namespace {
       std::this_thread::sleep_for(std::chrono::milliseconds(5));
     }
     TEST_CHECK(rig.view->rendersStarted() == started && rig.view->failedTiles() == failed);
+    // Each failure was written to the log once (counted, as the log is not read back here).
+    TEST_CHECK(rig.view->tileFailuresLogged() == failed);
+
+    // Scrolled away, the failed tiles are forgotten and the tiles now in view fail in their turn; none is asked twice.
+    rig.view->scrollTo(rig.view->scrollX(), rig.view->maxScrollY());
+    rig.until([&] { return rig.view->rendering() == 0 && rig.view->tileFailuresLogged() > failed; });
+    for (int i = 0; i < 10; ++i) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    const auto away = rig.view->tileFailuresLogged();
+    TEST_CHECK(rig.view->failedTiles() == away - failed);
+    const auto startedAway = rig.view->rendersStarted();
+    // Back where they were, they are asked for once more, and again not while they stay.
+    rig.view->scrollTo(rig.view->scrollX(), 0);
+    rig.until([&] { return rig.view->rendering() == 0 && rig.view->tileFailuresLogged() > away; });
+    for (int i = 0; i < 10; ++i) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    TEST_CHECK(rig.view->tileFailuresLogged() == away + failed && rig.view->failedTiles() == failed);
+    TEST_CHECK(rig.view->rendersStarted() == startedAway + failed);
   }
 } // namespace
 
@@ -407,6 +457,7 @@ int main() {
   theTilesAreSharperThanTheStretchedPage(*capture, folder.path(), 400, 2.0F);
   noSeamAtATileBoundary(*capture, folder.path(), 760, 1.0F);
   noSeamAtATileBoundary(*capture, folder.path(), 400, 2.0F);
+  anIdleViewAsksForNothing(*capture, folder.path());
   aLongScrollKeepsTheTilesBounded(*capture, folder.path());
   aZoomMidRenderDropsTheStaleTiles(*capture, folder.path());
   aFailedTileLeavesThePlaceholder(*capture, folder.path());

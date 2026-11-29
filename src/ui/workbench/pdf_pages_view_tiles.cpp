@@ -1,3 +1,4 @@
+#include "core/log.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/image_node.h"
@@ -10,6 +11,10 @@
 
 // The tiles of PdfPagesView: taking a rendered one in, and drawing the ones held over a page's picture.
 namespace luciole {
+  namespace {
+    const Logger kLog("pdf-tiles");
+  } // namespace
+
   bool PdfPagesView::takeTile(PdfPageFeed::Arrived& arrived) {
     const PdfTileStore::Key key{
         .page = arrived.page,
@@ -29,7 +34,14 @@ namespace luciole {
         return true;
       }
     }
-    m_tiles.fail(key); // the placeholder stays
+    // The placeholder stays; the failure is written once, and the mark holds while the tile is wanted.
+    const auto reason = arrived.image ? PdfFailure::Unreadable : arrived.image.error();
+    kLog.warn(
+        "tile {},{} of page {} at {} pixels could not be rendered (failure {})", key.column, key.row, key.page + 1,
+        key.side, static_cast<int>(reason)
+    );
+    ++m_tileFailures;
+    m_tiles.fail(key);
     return true;
   }
 

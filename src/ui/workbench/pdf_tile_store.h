@@ -40,9 +40,9 @@ namespace luciole {
     // Holds `texture` for `key`, in place of any before it.
     void put(const Key& key, const TextureHandle& texture, TextureManager& textures);
     void fail(const Key& key) { m_failed.insert(key); }
-    void clearFailed() { m_failed.clear(); }
-    // Frees every tile not in `wanted`, then the farthest until the count and the bytes are within bounds; `wanted`
-    // is ordered nearest first. True when a picture was freed.
+    // Forgets the failures of tiles not in `wanted`, so a tile that fails is asked for again only once it has left
+    // them and come back, never while it stays in. Frees every tile not in `wanted`, then the farthest until the count
+    // and the bytes are within bounds; `wanted` is ordered nearest first. True when a picture was freed.
     bool keep(const std::vector<Key>& wanted, TextureManager& textures);
     // Frees every tile and forgets the failures; `textures` is null when the pictures went with their context.
     void releaseAll(TextureManager* textures);

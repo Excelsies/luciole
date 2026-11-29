@@ -49,6 +49,9 @@ namespace luciole {
 
   bool PdfTileStore::keep(const std::vector<Key>& wanted, TextureManager& textures) {
     bool freed = false;
+    // A failure is forgotten once its tile is no longer wanted, so it is asked again only after leaving and coming
+    // back; bounded by the failures held.
+    std::erase_if(m_failed, [&](const Key& key) { return std::ranges::find(wanted, key) == wanted.end(); });
     // Bounded by the tiles held.
     for (auto it = m_tiles.begin(); it != m_tiles.end();) {
       if (std::ranges::find(wanted, it->first) == wanted.end()) {

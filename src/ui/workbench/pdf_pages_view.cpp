@@ -82,7 +82,6 @@ namespace luciole {
   void PdfPagesView::hold() {
     m_hold = true;
     m_failed.clear(); // a changed layout asks again, once
-    m_tiles.clearFailed();
     m_settle.start(kSettle, [this] {
       m_hold = false;
       needFrame();

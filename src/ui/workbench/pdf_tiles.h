@@ -6,11 +6,16 @@
 #include <vector>
 
 namespace luciole {
-  // Tiles kept for a document at once, and the most bytes of their pictures: a full tile is 513 pixels square, a
-  // little over 1 MiB of RGBA, so the bytes bound is the tighter, at 63 full tiles. Enough for a 4,000 by 2,400 pixel
-  // view and a tile of reach around it.
-  inline constexpr std::size_t kMostPdfTiles = 64;
+  // The most bytes of the pictures of the tiles a document holds, and the most tiles: as many full tiles, kPdfTileSide
+  // plus kPdfTileOverlap pixels square in RGBA, as the bytes hold, so the plan never asks for more than the store
+  // keeps. 63 full tiles, a little over 1 MiB each; enough for a 3,800 by 3,000 pixel view and a tile of reach around
+  // it.
   inline constexpr std::size_t kMostPdfTileBytes = 64U * 1024U * 1024U;
+  inline constexpr std::size_t kFullPdfTileBytes = static_cast<std::size_t>(kPdfTileSide + kPdfTileOverlap)
+      * static_cast<std::size_t>(kPdfTileSide + kPdfTileOverlap)
+      * 4U;
+  inline constexpr std::size_t kMostPdfTiles = kMostPdfTileBytes / kFullPdfTileBytes;
+  static_assert(kMostPdfTiles * kFullPdfTileBytes <= kMostPdfTileBytes && kMostPdfTiles > 0);
 
   // The tiles one page is cut into at a scale: the page's pixels, as the renderer makes them, in columns and rows of
   // kPdfTileSide.
