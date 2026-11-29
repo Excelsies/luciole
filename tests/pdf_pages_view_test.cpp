@@ -114,12 +114,16 @@ namespace {
       return dispatcher.pointerAxis(x, y, vertical ? 0 : 1, 0, 10.0 * notches, notches, 120 * notches, 0);
     }
 
-    // The pixel at the middle of page `page`'s box, which must be in view.
+    // The pixel at the middle of the part of page `page` that is in view.
     std::array<std::uint8_t, 4> middleOf(const ::test::GlPixels& pixels, std::size_t page) {
-      const float x = view->layout().pageLeft() - view->scrollX() + (view->layout().pageWidth() / 2);
-      const float y = view->layout().pageTop(page) - view->scrollY() + (view->layout().pageHeight(page) / 2);
-      TEST_CHECK(x >= 0 && y >= 0 && x < static_cast<float>(pixels.width) && y < static_cast<float>(pixels.height));
-      return pixels.at(static_cast<int>(x), static_cast<int>(y));
+      const float left = view->layout().pageLeft() - view->scrollX();
+      const float top = view->layout().pageTop(page) - view->scrollY();
+      const float x0 = std::max(left, 0.0F);
+      const float x1 = std::min(left + view->layout().pageWidth(), static_cast<float>(width));
+      const float y0 = std::max(top, 0.0F);
+      const float y1 = std::min(top + view->layout().pageHeight(page), static_cast<float>(height));
+      TEST_CHECK(x1 > x0 && y1 > y0);
+      return pixels.at(static_cast<int>((x0 + x1) / 2 * scale), static_cast<int>((y0 + y1) / 2 * scale));
     }
   };
 
@@ -283,6 +287,58 @@ namespace {
     TEST_CHECK(place.page == 2 && std::fabs(place.within - 0.5F) < 0.02F);
   }
 
+  // Every page's listing is wrong, so every page is corrected as it comes: that moves the pages but cancels and
+  // restarts nothing. Each page is rendered once, or twice when its corrected box needs a larger step of pixels.
+  void correctionsDoNotRestartRenders(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "churn.pdf", luciole::test::pdf::plain(12));
+    auto square = rig.info;
+    for (auto& shape : square.shapes) {
+      shape = {100, 100};
+    }
+    rig.view->setDocument(square, {});
+    rig.height = 500;
+    (void)rig.settle();
+    const auto resident = rig.view->residentPages().size();
+    TEST_CHECK(resident >= 2);
+    TEST_CHECK(rig.view->rendersStarted() <= resident + 2);
+  }
+
+  // Pages above 1,024 pixels really arrive: on an output of scale 2, and at 200% and 300% zoom at scale 1; their
+  // pictures are as large as asked, and the texture budget holds with such pictures resident.
+  void largePagesArrive(::test::SceneCapture& capture, const fs::path& folder) {
+    const std::size_t cap = PdfPagesView::kMostTextures * 2048U * 2048U * 4U;
+    struct Case {
+      float scale;
+      float zoom;
+    };
+    for (const auto [scale, zoom] : {Case{2.0F, 1.0F}, Case{1.0F, 2.0F}, Case{1.0F, 3.0F}, Case{2.0F, 3.0F}}) {
+      Rig rig(capture, folder / "large.pdf", luciole::test::pdf::plain(30));
+      rig.scale = scale;
+      rig.view->setZoom(zoom);
+      auto pixels = rig.settle();
+      TEST_CHECK(!rig.view->failure(0).has_value());
+      TEST_CHECK(std::ranges::contains(rig.view->residentPages(), 0));
+      // Most of an A4 page's width at this size: 1,024 pixels or more on the longer side.
+      const float longer = std::max(rig.view->layout().pageWidth(), rig.view->layout().pageHeight(0)) * scale;
+      TEST_CHECK(longer > 1024);
+      TEST_CHECK(rig.view->textureBytes() >= 1024U * 700U * 4U);
+      TEST_CHECK(distance(rig.middleOf(pixels, 0), shade(0)) < 8);
+      // Scroll through a few pages: the bound holds with the large pictures resident.
+      for (int step = 0; step < 12; ++step) {
+        rig.view->scrollTo(rig.view->scrollX(), rig.view->scrollY() + 700);
+        rig.frame();
+        TEST_CHECK(rig.view->residentPages().size() <= PdfPagesView::kMostTextures);
+        TEST_CHECK(rig.view->textureBytes() <= cap);
+      }
+      pixels = rig.settle();
+      TEST_CHECK(rig.view->textureBytes() >= 1024U * 700U * 4U);
+      TEST_CHECK(!rig.view->failure(rig.view->layout().placeAt(rig.view->scrollY()).page).has_value());
+      if (scale == 2.0F && zoom == 3.0F) {
+        keep(pixels, "large-scale2-zoom3");
+      }
+    }
+  }
+
   // The wheel scrolls up and down, and sideways with the other axis once zoomed; the bars follow.
   void theWheelAndTheBarsScroll(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "wheel.pdf", luciole::test::pdf::plain(12));
@@ -334,6 +390,8 @@ int main() {
   requestsWaitForTheLayoutToSettle(*capture, folder.path());
   aFailedPageSaysSo(*capture, folder.path());
   aWrongShapeIsCorrectedWithoutJumping(*capture, folder.path());
+  largePagesArrive(*capture, folder.path());
+  correctionsDoNotRestartRenders(*capture, folder.path());
   theWheelAndTheBarsScroll(*capture, folder.path());
   aHiddenViewHoldsNothing(*capture, folder.path());
   std::println("pdf-pages-view: all checks passed");

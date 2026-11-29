@@ -5,13 +5,18 @@
 #include "thumbnails/pdf_pages.h"
 
 #include <array>
+#include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <print>
 #include <string>
+#include <thread>
+#include <unistd.h>
+#include <vector>
 
 // The PDF reader behind the Workbench preview: the document's page count and shapes from pdfinfo, and one page at a
 // time from pdftoppm, both in the resource-limited provider process. Fixtures are real PDF files.
@@ -164,6 +169,135 @@ namespace {
     const auto last = luciole::renderPdfPage(source, 2100, 40, {});
     TEST_CHECK(last.has_value());
   }
+
+  // Pages as large as the preview asks for: 1,100 and 2,048 pixels on the longer side, with the right size and colors.
+  void largePagesRenderAtTheSideAsked(const luciole::test::TempFolder& folder) {
+    const auto source = write(
+        folder, "large.pdf",
+        luciole::test::pdf::document(
+            {{.width = 200, .height = 300, .rgb = {255, 0, 0}}, {.width = 300, .height = 200, .rgb = {0, 255, 0}}}
+        )
+    );
+    const auto mid = luciole::renderPdfPage(source, 1, 1100, {});
+    TEST_CHECK(mid.has_value());
+    TEST_CHECK(
+        mid->height == 1100 && mid->width >= 733 && mid->width <= 734 && (middle(*mid) == std::array{255, 0, 0})
+    );
+    const auto top = luciole::renderPdfPage(source, 2, luciole::kMaxPdfPageSide, {});
+    TEST_CHECK(top.has_value());
+    TEST_CHECK(top->width == 2048 && top->height >= 1365 && top->height <= 1366);
+    TEST_CHECK((middle(*top) == std::array{0, 255, 0}));
+    // Near the far corner the page is still filled.
+    const auto corner = ((static_cast<std::size_t>(top->height - 8) * static_cast<std::size_t>(top->width))
+                         + static_cast<std::size_t>(top->width - 8))
+        * 4;
+    TEST_CHECK(top->rgba[corner] == 0 && top->rgba[corner + 1] == 255 && top->rgba[corner + 2] == 0);
+  }
+
+  // A page of random pixels makes a PNG over 8 MiB at the largest side; it still comes.
+  void aNoisyPageBeyondTheThumbnailCacheLimitComes(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "noisy.pdf", luciole::test::pdf::noisy(1448, 2048));
+    const auto page = luciole::renderPdfPage(source, 1, luciole::kMaxPdfPageSide, {});
+    TEST_CHECK(page.has_value());
+    TEST_CHECK(page->height == 2048 && page->width >= 1447 && page->width <= 1449);
+    TEST_CHECK(page->rgba.size() == static_cast<std::size_t>(page->width) * 2048U * 4U);
+  }
+
+  // A document encrypted with an empty user password opens and renders like any other.
+  void anOwnerLockedDocumentOpens(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "owner.pdf", luciole::test::pdf::ownerLocked());
+    const auto info = luciole::readPdfInfo(source, {});
+    TEST_CHECK(info.has_value() && info->pages == 1);
+    const auto page = luciole::renderPdfPage(source, 1, 200, {});
+    TEST_CHECK(page.has_value() && (middle(*page) == std::array{255, 0, 0}));
+  }
+
+  // Direct children of this process, found through /proc by their parent.
+  std::vector<int> childrenOfThisProcess() {
+    std::vector<int> found;
+    for (const auto& entry : fs::directory_iterator("/proc")) {
+      const auto name = entry.path().filename().string();
+      if (name.find_first_not_of("0123456789") != std::string::npos) {
+        continue;
+      }
+      std::ifstream stat(entry.path() / "stat");
+      std::string line;
+      std::getline(stat, line);
+      const auto close = line.rfind(')');
+      if (close == std::string::npos) {
+        continue;
+      }
+      char state = 0;
+      int parent = 0;
+      if (std::sscanf(line.c_str() + close + 2, "%c %d", &state, &parent) == 2
+          && parent == ::getpid()
+          && state != 'Z') {
+        found.push_back(std::stoi(name));
+      }
+    }
+    return found;
+  }
+
+  // A render cancelled while its helper runs stops the helper: no child of this process is left.
+  void aCancelledRenderLeavesNoHelper(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "slow.pdf", luciole::test::pdf::noisy(3000, 4200));
+    const luciole::CancelToken token;
+    std::optional<std::expected<LoadedImageFile, PdfFailure>> result;
+    std::thread worker([&] { result = luciole::renderPdfPage(source, 1, luciole::kMaxPdfPageSide, token); });
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
+    while (childrenOfThisProcess().empty() && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(!childrenOfThisProcess().empty());
+    token.cancel();
+    worker.join();
+    TEST_CHECK(result && !result->has_value() && result->error() == PdfFailure::Cancelled);
+    const auto gone = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+    while (!childrenOfThisProcess().empty() && std::chrono::steady_clock::now() < gone) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+    TEST_CHECK(childrenOfThisProcess().empty());
+  }
+
+  // Text from a hostile or odd pdfinfo.
+  void hostileInfoTextIsHandled() {
+    using luciole::parsePdfInfo;
+    // Sizes that are not finite or not usable refuse the text; huge ones are kept as they are.
+    TEST_CHECK(!parsePdfInfo("Pages: 1\nPage 1 size: nan x 10 pts\n"));
+    TEST_CHECK(!parsePdfInfo("Pages: 1\nPage 1 size: inf x 10 pts\n"));
+    TEST_CHECK(!parsePdfInfo("Pages: 1\nPage 1 size: 10 x 0 pts\n"));
+    const auto huge = parsePdfInfo("Pages: 1\nPage 1 size: 1e30 x 1e-30 pts\n");
+    TEST_CHECK(!huge || (std::isfinite(huge->shapes[0].width) && std::isfinite(huge->shapes[0].height)));
+    // A turn that is not a quarter turn leaves the shape; -90 is a quarter turn.
+    auto turned = parsePdfInfo(
+        "Pages: 2\nPage 1 size: 100 x 200 pts\nPage 1 rot: 45\nPage 2 size: 100 x 200 pts\nPage 2 rot: -90\n"
+    );
+    TEST_CHECK(turned && turned->shapes[0].width == 100 && turned->shapes[1].width == 200);
+    // A page past the limit and a page 0 are ignored; pages out of order land where they belong.
+    const auto stray = parsePdfInfo(
+        "Pages: 2\nPage 5000 size: 7 x 7 pts\nPage 0 size: 7 x 7 pts\nPage 2 size: 30 x 40 pts\nPage 1 size: 10 x 20 "
+        "pts\n"
+    );
+    TEST_CHECK(stray && stray->shapes.size() == 2 && stray->shapes[0].width == 10 && stray->shapes[1].width == 30);
+    // The last count wins; a count that is not a number refuses.
+    const auto repeated = parsePdfInfo("Pages: 9\nPages: 2\nPage 1 size: 10 x 20 pts\n");
+    TEST_CHECK(repeated && repeated->pages == 2 && repeated->shapes.size() == 2);
+    TEST_CHECK(!parsePdfInfo("Pages: 2\nPages: x\nPage 1 size: 10 x 20 pts\n"));
+    // Pages without a size line take the one before; without the first, nothing.
+    TEST_CHECK(!parsePdfInfo("Pages: 3\nPage 2 size: 10 x 20 pts\n"));
+    const auto gaps = parsePdfInfo("Pages: 4\nPage 1 size: 10 x 20 pts\nPage 3 size: 30 x 40 pts\n");
+    TEST_CHECK(gaps && gaps->shapes[1].width == 10 && gaps->shapes[2].width == 30 && gaps->shapes[3].width == 30);
+    // A count past size_t refuses; a negative one too.
+    TEST_CHECK(!parsePdfInfo("Pages: 99999999999999999999999\nPage 1 size: 1 x 1 pts\n"));
+    TEST_CHECK(!parsePdfInfo("Pages: -3\nPage 1 size: 1 x 1 pts\n"));
+    // Text as large as the output limit, mostly noise, parses in bounded time and keeps its answer.
+    std::string big = "Pages: 2\nPage 1 size: 10 x 20 pts\n";
+    while (big.size() < 1024U * 1024U) {
+      big += "Page 7 rot: 0 junk junk junk junk junk junk junk junk\n";
+    }
+    const auto atLimit = parsePdfInfo(big);
+    TEST_CHECK(atLimit && atLimit->pages == 2);
+  }
 } // namespace
 
 int main() {
@@ -180,6 +314,11 @@ int main() {
   eachPageIsRenderedAloneAtTheSideAsked(folder);
   aPageThatIsNotThereFails(folder);
   aLongDocumentKeepsItsRealCountAndLaysOutTheFirstPages(folder);
+  largePagesRenderAtTheSideAsked(folder);
+  aNoisyPageBeyondTheThumbnailCacheLimitComes(folder);
+  anOwnerLockedDocumentOpens(folder);
+  aCancelledRenderLeavesNoHelper(folder);
+  hostileInfoTextIsHandled();
   std::println("pdf-pages: all checks passed");
   return 0;
 }

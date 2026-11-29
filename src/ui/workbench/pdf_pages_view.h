@@ -77,6 +77,8 @@ namespace luciole {
     std::vector<std::size_t> residentPages() const;
     std::size_t textureBytes() const noexcept;
     std::size_t rendering() const noexcept { return m_feed.rendering(); }
+    // Renders started since the view was made, cancelled ones included.
+    std::uint64_t rendersStarted() const noexcept { return m_feed.started(); }
     // The reason a page shows a sentence in its box in place of its picture.
     std::optional<PdfFailure> failure(std::size_t page) const;
     // The page's frame while it is in the viewport's reach, else none.
@@ -108,7 +110,8 @@ namespace luciole {
       Label* note = nullptr;
       std::size_t page = 0;
     };
-    template <typename Change> void reflow(Change&& change);
+    // Applies `change`, keeping the place at the top; a change that asks the pages again holds the requests.
+    template <typename Change> void reflow(Change&& change, bool holdsRequests = true);
     void hold();
     void needFrame();
     void clampScroll();

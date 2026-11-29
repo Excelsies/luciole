@@ -3,6 +3,7 @@
 #include "ui/workbench/pdf_page_layout.h"
 
 #include <cmath>
+#include <limits>
 #include <print>
 #include <vector>
 
@@ -118,9 +119,37 @@ namespace {
     const auto window = layout.visible(0, 1e6F);
     TEST_CHECK(window.last - window.first == PdfPageLayout::kMostInBand);
   }
+  // Shapes at the edge of the float range, zero and not numbers never make an infinite or empty box: the ratio of a
+  // page stays between 1/1000 and 1000, so the 360 pixel pages are between 0.36 and 360,000 high.
+  void extremeShapesStayInRange() {
+    PdfPageLayout layout({.side = 20, .gap = 10, .edge = 10});
+    const float inf = std::numeric_limits<float>::infinity();
+    const float nan = std::numeric_limits<float>::quiet_NaN();
+    layout.setShapes({{1e-30F, 1e30F}, {1e30F, 1e-30F}, {0, 0}, {nan, 5}, {5, inf}, {-3, 4}, {100, 100}});
+    layout.setWidth(400);
+    TEST_CHECK(near(layout.pageHeight(0), 360000) && near(layout.pageHeight(1), 0.36F));
+    for (std::size_t page = 2; page < 7; ++page) {
+      TEST_CHECK(near(layout.pageHeight(page), 360)); // a shape that is not usable counts as square
+    }
+    TEST_CHECK(std::isfinite(layout.height()) && layout.height() > 0);
+    TEST_CHECK(std::isfinite(layout.pageTop(6)));
+    // Corrections clamp the same way and ignore what is not a number.
+    TEST_CHECK(layout.correct(6, 1e30F) && near(layout.pageHeight(6), 360000));
+    TEST_CHECK(layout.correct(6, 1e-30F) && near(layout.pageHeight(6), 0.36F));
+    TEST_CHECK(!layout.correct(6, nan) && !layout.correct(6, inf) && !layout.correct(6, -1) && !layout.correct(6, 0));
+    TEST_CHECK(near(layout.pageHeight(6), 0.36F));
+    // A place anywhere in such a document is found and inverted.
+    const auto place = layout.placeAt(layout.height() / 2);
+    TEST_CHECK(std::isfinite(layout.yOf(place)));
+    // Zoom and width at their extremes stay finite.
+    layout.setZoom(4);
+    layout.setWidth(1e7F);
+    TEST_CHECK(std::isfinite(layout.height()) && std::isfinite(layout.contentWidth()));
+  }
 } // namespace
 
 int main() {
+  extremeShapesStayInRange();
   pagesFitTheWidthOneUnderAnother();
   aLargerZoomWidensTheContent();
   aSmallerZoomCentersThePages();

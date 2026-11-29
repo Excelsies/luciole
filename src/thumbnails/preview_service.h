@@ -22,7 +22,12 @@ namespace luciole {
   public:
     explicit PreviewService(ThumbnailService& thumbnails);
     ~PreviewService();
-    void show(std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {});
+    // `pixels` is the longer side wanted. Pictures are made at that size up to the preview limit; a font sheet only
+    // when `largeSheets` is set, which the Workbench's zoomable page does, and otherwise at most 1,024 pixels.
+    void show(
+        std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared = {},
+        bool largeSheets = false
+    );
     void clear();
     void thumbnailsChanged();
     void setChangedCallback(std::function<void()> callback);

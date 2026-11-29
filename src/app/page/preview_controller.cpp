@@ -73,7 +73,7 @@ void PreviewController::sync() {
       ? luciole::columnImageLayout(sourceWidth, sourceHeight, size.first, renderer.renderScale(), m_target->scale)
             .pixels
       : luciole::previewImagePixels(sourceWidth, sourceHeight, size.first, size.second, renderer.renderScale(), quick);
-  m_preview.show(entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared);
+  m_preview.show(entry ? std::optional(*entry) : std::nullopt, pixelSide, prepared, target);
 }
 
 void PreviewController::setTarget(std::optional<PreviewTarget> target) {

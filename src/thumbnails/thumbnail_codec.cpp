@@ -58,12 +58,12 @@ namespace {
 } // namespace
 
 std::expected<luciole::ThumbnailPng, std::string>
-luciole::readThumbnailPng(std::span<const std::uint8_t> bytes, int maxSide) {
+luciole::readThumbnailPng(std::span<const std::uint8_t> bytes, int maxSide, const ThumbnailPngLimits& limits) {
   constexpr std::array<std::uint8_t, 8> signature{137, 80, 78, 71, 13, 10, 26, 10};
   if (maxSide < 1
-      || maxSide > 1024
+      || maxSide > limits.maxSide
       || bytes.size() < 45
-      || bytes.size() > 8U * 1024U * 1024U
+      || bytes.size() > limits.maxBytes
       || !std::ranges::equal(bytes.first(8), signature)) {
     return std::unexpected("invalid thumbnail PNG");
   }

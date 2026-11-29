@@ -19,6 +19,9 @@ namespace luciole {
   public:
     // The most pages one band of the content holds; more tiny pages than this in a band are left out.
     static constexpr std::size_t kMostInBand = 32;
+    // A page's height over width is kept between these, so no box is empty or infinite.
+    static constexpr float kMinRatio = 1e-3F;
+    static constexpr float kMaxRatio = 1e3F;
 
     explicit PdfPageLayout(PdfPageSpacing spacing);
 

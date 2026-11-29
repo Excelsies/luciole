@@ -11,7 +11,16 @@ namespace luciole {
     m_ratios.reserve(shapes.size());
     // Bounded by the shapes, which a reader keeps to kMaxPdfPages.
     for (const auto& shape : shapes) {
-      m_ratios.push_back(shape.width > 0 && shape.height > 0 ? shape.height / shape.width : 1.0F);
+      const float ratio = shape.height / shape.width;
+      m_ratios.push_back(
+          std::isfinite(shape.width)
+                  && std::isfinite(shape.height)
+                  && shape.width > 0
+                  && shape.height > 0
+                  && !std::isnan(ratio)
+              ? std::clamp(ratio, kMinRatio, kMaxRatio)
+              : 1.0F
+      );
     }
     arrange();
   }
@@ -38,10 +47,11 @@ namespace luciole {
     if (page >= m_ratios.size() || !std::isfinite(ratio) || ratio <= 0) {
       return false;
     }
-    if (std::fabs(ratio - m_ratios[page]) < slack * m_ratios[page]) {
+    const float clamped = std::clamp(ratio, kMinRatio, kMaxRatio);
+    if (std::fabs(clamped - m_ratios[page]) < slack * m_ratios[page]) {
       return false;
     }
-    m_ratios[page] = ratio;
+    m_ratios[page] = clamped;
     arrange();
     return true;
   }

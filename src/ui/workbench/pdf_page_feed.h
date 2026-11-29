@@ -45,6 +45,8 @@ namespace luciole {
     // The pages that came since the last call.
     std::vector<Arrived> take();
     std::size_t rendering() const noexcept { return m_running.size(); }
+    // Renders started since construction, cancelled ones included.
+    std::uint64_t started() const noexcept { return m_serial; }
 
   private:
     struct Job {

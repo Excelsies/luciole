@@ -289,12 +289,12 @@ void luciole::PreviewService::clear() {
   m_state->resetSelection();
 }
 void luciole::PreviewService::show(
-    std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared
+    std::optional<DirectoryEntry> entry, int pixels, std::shared_ptr<const FileIconImage> prepared, bool largeSheets
 ) {
-  // Pictures and font sheets are made at the size asked, up to the preview limit.
+  // Pictures are made at the size asked, up to the preview limit; font sheets only for the zoomable page.
   const bool sized = entry
       && entry->contentType
-      && (entry->contentType->starts_with("image/") || isFontContentType(*entry->contentType));
+      && (entry->contentType->starts_with("image/") || (largeSheets && isFontContentType(*entry->contentType)));
   pixels = ThumbnailService::pixelSizeClass(pixels, sized ? ThumbnailPurpose::Preview : ThumbnailPurpose::Thumbnail);
   if (!entry) {
     if (m_state->view.entry) {

@@ -110,7 +110,7 @@ namespace luciole {
     markLayoutDirty();
   }
 
-  template <typename Change> void PdfPagesView::reflow(Change&& change) {
+  template <typename Change> void PdfPagesView::reflow(Change&& change, bool holdsRequests) {
     const auto place = m_layout.placeAt(m_scrollY);
     const float across = m_layout.contentWidth() > 0 ? (m_scrollX + (m_viewWidth / 2)) / m_layout.contentWidth() : 0.5F;
     if (!change()) {
@@ -119,7 +119,9 @@ namespace luciole {
     m_scrollY = m_layout.yOf(place);
     m_scrollX = (across * m_layout.contentWidth()) - (m_viewWidth / 2);
     clampScroll();
-    hold();
+    if (holdsRequests) {
+      hold();
+    }
     markLayoutDirty();
     needFrame();
   }
@@ -240,7 +242,8 @@ namespace luciole {
       // A page of another shape than its listing says takes its real one.
       const float slack = std::max(0.005F, 1.5F / static_cast<float>(std::min(image.width, image.height)));
       const float ratio = static_cast<float>(image.height) / static_cast<float>(image.width);
-      reflow([&] { return m_layout.correct(arrived.page, ratio, slack); });
+      // A page's real shape moves the boxes, not what is being rendered: running renders and failures stand.
+      reflow([&] { return m_layout.correct(arrived.page, ratio, slack); }, false);
     }
     return changed;
   }

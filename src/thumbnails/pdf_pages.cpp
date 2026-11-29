@@ -101,8 +101,10 @@ namespace luciole {
       return input;
     }
 
-    // Whether the places an encryption dictionary is named name one: the reason pdfinfo refuses a file that is not
-    // damaged, which it says only on its error stream.
+    // Whether the first 4 KiB or the last 64 KiB of the file name an encryption dictionary: the reason pdfinfo refuses
+    // a file that is not damaged, which it says only on its error stream. Two limits: a damaged file that mentions
+    // /Encrypt in those ranges reads as locked, and an encrypted one whose trailer lies more than 64 KiB from the end
+    // reads as damaged.
     bool namesEncryption(int input, off_t size) {
       const auto has = [&](off_t at, std::size_t count) {
         std::string bytes(count, '\0');
@@ -272,9 +274,14 @@ namespace luciole {
       return std::unexpected(PdfFailure::Unreadable);
     }
     const auto bytes = readThumbnailFile(scratch.path / "page.png", kPageBytes);
-    auto decoded = bytes ? readThumbnailPng(*bytes, side)
+    auto decoded = bytes ? readThumbnailPng(*bytes, side, {.maxSide = kMaxPdfPageSide, .maxBytes = kPageBytes})
                          : std::expected<ThumbnailPng, std::string>(std::unexpected("no page output"));
-    if (!decoded) {
+    // The page is as large as asked and no larger: the picture a texture is made of.
+    if (!decoded
+        || decoded->image.width < 1
+        || decoded->image.height < 1
+        || decoded->image.width > side
+        || decoded->image.height > side) {
       return std::unexpected(PdfFailure::Unreadable);
     }
     return std::move(decoded->image);
