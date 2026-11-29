@@ -188,6 +188,8 @@ namespace luciole {
     return format && (format->matches != nullptr || unknownType(contentType));
   }
 
+  bool formatNoticePrecedesArchive(std::string_view fileName) { return formats::lowerExtension(fileName) == "blend"; }
+
   std::optional<PreviewNotice>
   confirmedFormatNotice(std::string_view fileName, std::string_view head, std::string_view contentType) {
     const auto format = named(fileName);

@@ -16,6 +16,7 @@
 #include <cstdint>
 #include <functional>
 #include <print>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -42,11 +43,15 @@ namespace {
   }
 
   // Frames until `done` holds; fails after 10 seconds.
-  void until(Rig& rig, const std::function<bool()>& done) {
+  void
+  until(Rig& rig, const std::function<bool()>& done, std::source_location where = std::source_location::current()) {
     const auto deadline = Clock::now() + std::chrono::seconds(10);
     while (!done() && Clock::now() < deadline) {
       (void)rig.frame(kWidth, kHeight, 1);
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    if (!done()) {
+      std::println(stderr, "no result for the wait at line {}", where.line());
     }
     TEST_CHECK(done());
     (void)rig.frame(kWidth, kHeight, 1);
@@ -121,6 +126,8 @@ namespace {
         {"r.step", "ISO-10303-21;\nHEADER;\n"},
         {"r.amf", "<?xml version=\"1.0\"?><amf>"},
         {"r.blend", "BLENDER-v300"},
+        {"rz.blend", std::string_view("\x28\xB5\x2F\xFD\x24\x40\x01\x00", 8)},
+        {"rg.blend", std::string_view("\x1F\x8B\x08\x00\x00\x00\x00\x00", 8)},
     };
     for (const auto& [name, bytes] : real) {
       addFile(rig, name, bytes);
@@ -156,6 +163,23 @@ namespace {
     }
     TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Failed);
     TEST_CHECK(view.message() == "This file could not be previewed.");
+  }
+
+  // A picture loader that refuses a file named as a format with a notice of its own says that notice: the system
+  // sniffs an AV1 stream of Open Bitstream Units as a Targa picture.
+  void aPictureThatFailsKeepsTheNoticeOfItsName(Rig& rig) {
+    addFile(
+        rig, "stream.obu",
+        std::string(
+            "\x12\x00\x0A\x0A\x00\x00\x00\x03\xB4\xFF\x73\x6B\xE4\x01\x32\xD3\x0A\x14\x00\x21\xD0\x30\x20\x85"
+            "\x1C\x40\x15\xD0\xDD\x6D\x5A\x8F\x01\x1F\xA4\x95\xFA\xCB\xC4\x7D",
+            40
+        )
+    );
+    rig.show("stream.obu");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->message() == "This is an AV1 video stream, which this build cannot play.");
+    TEST_CHECK(badge(rig) == "Unsupported");
   }
 
   // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.
@@ -341,6 +365,7 @@ int main() {
   formatsKnownByNameSayWhat(rig);
   namesNeedTheirBytes(rig);
   aFallbackThatCannotStartIsSaid(rig);
+  aPictureThatFailsKeepsTheNoticeOfItsName(rig);
   zipBasedFormatsFollowTheArchiveSwitch(rig);
   namedVideoHasAPoster(rig);
   illustratorAndPostScript(rig);

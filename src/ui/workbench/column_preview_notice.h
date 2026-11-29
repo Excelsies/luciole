@@ -28,6 +28,11 @@ namespace luciole {
   // the system does not know the type (empty or application/octet-stream).
   bool formatNoticeMayApply(std::string_view fileName, std::string_view contentType);
 
+  // Whether the name is of a format that is saved compressed, so that its first bytes make the system call it an
+  // archive: the notice is checked before the archive listing, and the file is listed when its bytes are not the
+  // format's.
+  bool formatNoticePrecedesArchive(std::string_view fileName);
+
   // The notice for a file whose name says a format and whose first `head` bytes confirm it: they carry the format's
   // signature, or the format has none and the type is unknown. None when they do not, so the file is what it was
   // before the notice existed.

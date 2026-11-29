@@ -72,7 +72,10 @@ namespace {
     number.remove_prefix(std::min(number.find_first_not_of(" 0"), number.size()));
     return number == "1";
   }
-  bool blender(Head head) { return starts(head, "BLENDER"); }
+  // Blender saves compressed by default: a Zstandard frame, or a gzip stream in older files, holds the signature.
+  bool blender(Head head) {
+    return starts(head, "BLENDER") || starts(head, "\x28\xB5\x2F\xFD") || starts(head, "\x1F\x8B");
+  }
   bool alembic(Head head) { return starts(head, "Ogawa") || starts(head, "\x89HDF\r\n\x1a\n"); }
   // The chunk id of a 3D Studio file is "MM"; its length field then has a zero byte.
   bool studio(Head head) { return head.size() >= 6 && starts(head, "MM") && head.substr(2, 4).contains('\0'); }

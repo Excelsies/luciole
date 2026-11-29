@@ -72,12 +72,17 @@ namespace {
       Row{"cube.off", "text/plain", Kind::Notice, Kind::Notice},
       Row{"part.step", "model/step", Kind::Notice, Kind::Notice},
       Row{"scene.blend", "application/x-blender", Kind::Notice, Kind::Notice},
+      // Blender saves compressed, which the system may call an archive: the bytes decide, and else it is listed.
+      Row{"scene.blend", "application/gzip", Kind::Notice, Kind::Notice},
+      Row{"scene.blend", "application/zstd", Kind::Notice, Kind::Notice},
       Row{"paint.kra", "application/x-krita", Kind::Notice, Kind::Notice},
       Row{"sky.fits", "application/fits", Kind::Notice, Kind::Notice},
       Row{"image.miff", "text/plain", Kind::Notice, Kind::Notice},
       Row{"image.pam", "text/plain", Kind::Notice, Kind::Notice},
       // The name decides only where the type does not say something else.
       Row{"notes.rm", "text/plain", Kind::Text, Kind::Text},
+      Row{"a.sf", "text/plain", Kind::Text, Kind::Text},
+      Row{"todo.caf", "text/plain", Kind::Text, Kind::Text},
       Row{"clip.mp4", "application/pdf", Kind::Pdf, Kind::Pdf},
       Row{"x.asf", "application/zip", Kind::Archive, Kind::Archive},
       Row{"clip.mxf", "application/mxf", Kind::Media, Kind::Still},

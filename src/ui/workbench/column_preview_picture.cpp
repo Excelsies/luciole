@@ -109,7 +109,12 @@ namespace luciole {
         if (!m_failure || m_image == nullptr) {
           return;
         }
-        const auto notice = noticeFor(*std::exchange(m_failure, std::nullopt));
+        const auto failure = *std::exchange(m_failure, std::nullopt);
+        // A file the picture loader refuses but whose name says another format says that format's notice.
+        const auto named = failure == ImageFailure::Unreadable || failure == ImageFailure::Unsupported
+            ? unsupportedFormatNotice(m_entry.name)
+            : std::nullopt;
+        const auto notice = named ? *named : noticeFor(failure);
         m_image->onStateChanged = {};
         m_image->setShown(false);
         m_image = nullptr;

@@ -136,6 +136,9 @@ namespace luciole {
       if (meshFormat(*name)) {
         return ColumnPreviewKind::Mesh;
       }
+      if (notices && formatNoticePrecedesArchive(*name) && formatNoticeMayApply(*name, contentType)) {
+        return ColumnPreviewKind::Notice;
+      }
       if (opensAsArchive(file, contentType, openAsArchive)) {
         return ColumnPreviewKind::Archive;
       }
