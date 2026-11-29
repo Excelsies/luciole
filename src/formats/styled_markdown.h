@@ -4,6 +4,7 @@
 #include "formats/styled_text.h"
 
 #include <cstddef>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -28,6 +29,10 @@ namespace luciole::formats::styled {
   // limit. Swatches follow the kind.
   void
   addCodeLines(Builder& builder, StyledBlock& block, std::string_view text, const FileKind& kind, TextSyntax syntax);
+
+  // The text as styled text keeps it: invalid UTF-8 becomes U+FFFD and ASCII control characters other than tab and
+  // line breaks become their Control Pictures symbols.
+  std::string cleanedText(std::string_view text);
 
   // Adds the blocks of Markdown text.
   void addMarkdown(Builder& builder, std::string_view text);

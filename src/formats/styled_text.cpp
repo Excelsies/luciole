@@ -310,6 +310,8 @@ namespace luciole::formats {
   } // namespace
 
   namespace styled {
+    std::string cleanedText(std::string_view text) { return cleanText(text); }
+
     void appendRun(std::vector<StyledRun>& runs, std::string_view text, StyleRole role, bool italic, bool bold) {
       if (text.empty()) {
         return;
