@@ -155,6 +155,7 @@ private:
 
   void togglePlay();
   void preflight();
+  void judgeDecoders();
   void checkChanged();
   void dropChecker();
   void onKey(const InputArea::KeyData& key);
@@ -270,6 +271,7 @@ private:
   std::unique_ptr<luciole::MediaPlayer> m_checker; // the player of that open, until it settles
   Timer m_checkDone;
   Timer m_checkLimit;         // frees the check player with no verdict after the probe's time limit
+  std::string m_pictureNote;  // the probe found no decoder for the picture while the sound has one
   bool m_checkWanted = false; // the probe left something the check player can find out
   bool m_playAsked = false;   // Play was asked for this path
   bool m_posterPending = false;

@@ -26,6 +26,11 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
       m_factsFailed = true;
       m_checkWanted = true;
       preflight();
+      // Both reads ran out of time: the file is one nothing could read in all that while, and the preview says so
+      // instead of waiting on it, unless Play was asked.
+      if (m_preflight && !m_playAsked && onUnplayable) {
+        onUnplayable(std::string(luciole::MediaProbe::kTookTooLong));
+      }
     }
     refreshControls();
     return;
@@ -36,11 +41,32 @@ void MediaView::factsArrived(std::optional<luciole::MediaFacts> facts) {
     m_facts = *facts;
   }
   m_checkWanted = !facts || (!facts->video && !facts->audio) || facts->seconds <= 0;
+  judgeDecoders();
   preflight();
   refreshControls(); // also clears "still reading" when the retry ends with nothing
   if (facts && onFactsChanged) {
     onFactsChanged();
   }
+}
+
+// What the probe's registry lookup says before anyone presses Play: when no stream of the file has a decoder installed
+// the whole-file sentence is the verdict, and no player is needed to find it; when only the picture has none while the
+// sound has, the file stays a player and the note about the picture shows.
+void MediaView::judgeDecoders() {
+  m_pictureNote.clear();
+  const bool noPicture = !m_facts.video || !m_facts.missingVideo.empty();
+  const bool noSound = !m_facts.audio || !m_facts.missingAudio.empty();
+  if (!m_facts.video && !m_facts.audio) {
+    return;
+  }
+  if (noPicture && noSound) {
+    m_checkWanted = false;
+    if (m_preflight && !m_playAsked && onUnplayable) {
+      onUnplayable(!m_facts.missingVideo.empty() ? m_facts.missingVideo : m_facts.missingAudio);
+    }
+    return;
+  }
+  m_pictureNote = m_facts.missingVideoNote;
 }
 
 // Opens the file in a silent player when the probe failed, timed out or found no stream or no length: the player says

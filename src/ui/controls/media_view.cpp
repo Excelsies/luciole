@@ -73,6 +73,8 @@ MediaView::MediaView(ColorRole surface, luciole::AudioOutput audio)
   m_notice = static_cast<Label*>(addChild(std::make_unique<Label>()));
   m_notice->setTextAlign(TextAlign::Center);
   m_notice->setColor(colorSpecFromRole(ColorRole::Error));
+  // The message and notes wrap onto as many lines as they need, in a row of their own above the controls.
+  m_message = static_cast<Label*>(addChild(std::make_unique<Label>()));
   m_stageArea = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
   m_stageArea->setFocusable(true);
   m_stageArea->setRetainsFocusOnPointerRelease(true);
@@ -97,8 +99,6 @@ MediaView::MediaView(ColorRole surface, luciole::AudioOutput audio)
   m_bar = static_cast<MediaPositionBar*>(controls->addChild(std::move(bar)));
   m_barKeys.adopt(m_bar->inputArea());
   m_total = static_cast<Label*>(controls->addChild(timeLabel()));
-  m_message = static_cast<Label*>(controls->addChild(std::make_unique<Label>()));
-  m_message->setMaxLines(1);
   m_visual->addButtons(*controls, m_barKeys);
   m_loopButton = addButton("repeat-off", [this] {
     setLoop(!m_looping);
@@ -141,6 +141,7 @@ void MediaView::setSource(const std::string& path) {
   m_factsRetried = false;
   m_preflighted = false;
   m_playAsked = false;
+  m_pictureNote.clear();
   setPoster(nullptr);
   readFacts();
   refreshControls();
@@ -199,7 +200,13 @@ void MediaView::doLayout(Renderer& renderer) {
   m_renderer = &renderer;
   const float w = width();
   const float controls = m_controls->participatesInLayout() ? m_controls->maxHeight() : 0;
-  const float stage = std::max(0.0F, height() - controls);
+  float message = 0;
+  if (m_message->visible()) {
+    m_message->setMaxWidth(std::max(0.0F, w - 2 * Style::spaceXs));
+    m_message->measure(renderer);
+    message = m_message->height();
+  }
+  const float stage = std::max(0.0F, height() - controls - message);
   const auto [boxWidth, boxHeight] = placePicture(renderer, w, stage);
   m_stageArea->setPosition(0, 0);
   m_stageArea->setFrameSize(w, stage);
@@ -209,9 +216,12 @@ void MediaView::doLayout(Renderer& renderer) {
     m_notice->measure(renderer);
     m_notice->setPosition(std::round((w - m_notice->width()) / 2), std::round((stage - m_notice->height()) / 2));
   }
+  if (message > 0) {
+    m_message->setPosition(Style::spaceXs, stage);
+  }
   if (controls > 0) {
     fitTimes(renderer, w);
-    m_controls->arrange(renderer, {0, stage, w, controls});
+    m_controls->arrange(renderer, {0, stage + message, w, controls});
     m_barKeys.fit();
   }
   // The frames are decoded for the box at the scale, no more than a preview picture is.
@@ -360,26 +370,33 @@ void MediaView::refreshMessage(bool failed) {
   const bool seeking = m_seekShown && !failed;
   const bool reading = m_factsRetried && !m_factsRead && !failed;
   const bool unread = m_factsFailed && !failed;
-  // The sound plays but a video stream has no decoder: say so beside the time.
-  const bool pictureMissing = m_player
-      && !failed
+  // The sound plays but a video stream has no decoder: say so beside the time, from the probe's registry lookup until
+  // the player has its own words for it.
+  const bool playerNote = m_player
       && m_facts.video
       && !m_player->hasVideo()
       && m_player->state() != MediaState::Loading
       && !m_player->missingPicture().empty();
+  const bool probeNote = !m_pictureNote.empty() && !(m_player && m_player->hasVideo());
+  const bool pictureMissing = !failed && (playerNote || probeNote);
   const auto text = failed ? m_player->error()
       : unread             ? std::string(kUnread)
       : reading            ? std::string(kReading)
       : seeking            ? std::string(kSeeking)
       : silent             ? std::string(kNoSoundDevice)
-      : pictureMissing     ? m_player->missingPicture()
+      : pictureMissing     ? (playerNote ? m_player->missingPicture() : m_pictureNote)
                            : std::string{};
+  const bool messageShown = failed || silent || seeking || reading || unread || pictureMissing;
+  bool changed = m_message->visible() != messageShown;
   if (m_message->text() != text) {
     m_message->setText(text);
     m_message->setColor(colorSpecFromRole(failed ? ColorRole::Error : ColorRole::OnSurfaceVariant));
-    m_message->setFlexGrow(failed ? 1 : 0);
+    changed = true;
   }
-  showIn(*m_message, failed || silent || seeking || reading || unread || pictureMissing);
+  showIn(*m_message, messageShown);
+  if (changed) {
+    markLayoutDirty();
+  }
   showIn(*m_mute, !silent);
 }
 
