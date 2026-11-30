@@ -18,7 +18,9 @@ The menu also offers what fits the file:
 - **Compress…** creates the archive next to the file.
 - A program, script or application launcher you may run offers **Run as a Program**, and **Run in Terminal** for programs and scripts. It runs from the folder the file is in.
 
-In the [Workbench view](workbench.md), each item stands for its file there too: the preview, the column ahead of a folder item, Open and editing in the preview work on that file, and a saved edit goes to the file where it lives, and Recent is listed again so the item shows the file's new size and date; it keeps its selection, and the file may move in the list with its new date. Workbench measures nothing in Recent.
+In the [Workbench view](workbench.md), each item stands for its file there too: the preview, the column ahead of a folder item, Open and editing in the preview work on that file, and a saved edit goes to the file where it lives. Recent is then listed again, so the item shows the file's new size and date; it keeps its selection, and the file may move in the list with its new date. Workbench measures nothing in Recent.
+
+Recent does not watch the files it lists. After another program changes a file, press **F5** to list Recent again.
 
 Recent only lists files, so actions that would change the folder, such as Rename, Cut, Paste, New Folder, Move to Trash or Scripts, are not offered there.
 
