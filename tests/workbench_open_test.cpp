@@ -40,6 +40,7 @@ namespace {
     std::vector<std::string> browsed;
     bool refuse = false; // the archive browser is refused, as while a file job runs
     luciole::ArchiveContainerSet openAsArchive;
+    bool browseArchives = true;
 
     luciole::WorkbenchOpenHooks hooks() {
       return {
@@ -50,7 +51,8 @@ namespace {
                 browsed.push_back(*archive.location.basename());
                 return !refuse;
               },
-          .openAsArchive = openAsArchive
+          .openAsArchive = openAsArchive,
+          .browseArchives = browseArchives
       };
     }
   };
@@ -144,6 +146,24 @@ namespace {
     TEST_CHECK(luciole::ActionRegistry::browseArchiveState(false, facts).enabled);
   }
 
+  // With Browse Archives off every archive is launched, a switched-on container and a plain archive alike; the menu
+  // still offers the browser.
+  void browseArchivesOffLaunchesEveryArchive(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    Opened opened;
+    opened.openAsArchive.set(*luciole::archiveContainerByName("jar"));
+    opened.browseArchives = false;
+    for (const char* name : {"pack.zip", "pack.tar", "tool.jar"}) {
+      open(rig, folder, name, false, opened);
+    }
+    TEST_CHECK(opened.browsed.empty());
+    TEST_CHECK(opened.launched == (std::vector<std::string>{"pack.zip", "pack.tar", "tool.jar"}));
+    TEST_CHECK(opened.visited == opened.launched);
+    const auto facts = luciole::archiveFactsFor(folder.at("pack.zip"), {});
+    TEST_CHECK(luciole::ActionRegistry::browseArchiveState(false, facts).enabled);
+  }
+
   // A refused or failed archive browser records no visit; a launch does.
   void aRefusedOpenIsNoVisit(::test::SceneCapture& capture) {
     const Folder folder;
@@ -190,6 +210,7 @@ int main() {
   aColumnAheadAndAShapeOpenTheSameWay(*capture);
   aTarBrowsesAndOddFilesAreLaunched(*capture);
   aContainerFollowsItsSetting(*capture);
+  browseArchivesOffLaunchesEveryArchive(*capture);
   aRefusedOpenIsNoVisit(*capture);
   aMissingFileIsLaunched(*capture);
   runningJobsRefuseTheBrowser();

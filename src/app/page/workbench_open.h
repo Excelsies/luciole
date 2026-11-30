@@ -17,6 +17,8 @@ namespace luciole {
     std::function<bool(const ArchiveFacts&)> browseArchive;
     // The archive container types that open in the archive browser; none by default.
     ArchiveContainerSet openAsArchive = {}; // NOLINT(readability-redundant-member-init): callers omit it
+    // Off, no file opens in the archive browser: Browse Archives in Luciole, which overrides `openAsArchive`.
+    bool browseArchives = true;
   };
 
   // The facts Open decides on for `location`: from the row of the first of `models` that lists it, the page's listing
@@ -24,8 +26,8 @@ namespace luciole {
   ArchiveFacts archiveFactsFor(const Location& location, std::span<const DirectoryModel* const> models);
 
   // Opens a file of the Workbench as Open does in the other views: one browsable archive shows the archive browser,
-  // outside a file chooser; any other file goes to its program. The visit is recorded once the open goes ahead: a
-  // refused archive browser, or one that does not start, records none.
+  // outside a file chooser and while hooks.browseArchives is set; any other file goes to its program. The visit is
+  // recorded once the open goes ahead: a refused archive browser, or one that does not start, records none.
   void openWorkbenchFile(
       const Location& location, std::span<const DirectoryModel* const> models, bool chooser,
       const WorkbenchOpenHooks& hooks

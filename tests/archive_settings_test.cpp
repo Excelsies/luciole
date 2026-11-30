@@ -250,6 +250,26 @@ namespace {
     return true;
   }
 
+  // The page says its switches do nothing while Browse Archives in Luciole is off, and only then.
+  void aHintSaysWhenTheSwitchesHaveNoEffect(Rig& rig) {
+    constexpr std::string_view hint = "These switches have no effect while Browse Archives in Luciole is off.";
+    luciole::BrowserSettings settings;
+    rig.dialog->sync(settings, settings, false, "");
+    (void)rig.frame();
+    auto* label = labelWithText(*rig.dialog, hint);
+    TEST_CHECK(label != nullptr && !shown(label));
+    settings.browseArchives = false;
+    rig.dialog->sync(settings, luciole::BrowserSettings{}, false, "");
+    (void)rig.frame();
+    TEST_CHECK(shown(label));
+    // The switches keep their values and stay usable, so a choice made now holds once Browse Archives is on again.
+    TEST_CHECK(rowToggle(*rig.dialog, "Python Wheel (.whl)")->checked());
+    settings.browseArchives = true;
+    rig.dialog->sync(settings, luciole::BrowserSettings{}, false, "");
+    (void)rig.frame();
+    TEST_CHECK(!shown(label));
+  }
+
   void typeInSearch(Rig& rig, const std::string& text) {
     auto* search = find<Input>(*rig.dialog, [](Input&) { return true; });
     TEST_CHECK(search != nullptr);
@@ -304,6 +324,7 @@ int main() {
     everyTypeHasASwitchUnderItsFamily(rig);
     aSwitchSavesTheWholeList(rig);
     switchingEveryTypeOffOverridesANonEmptyBase(rig);
+    aHintSaysWhenTheSwitchesHaveNoEffect(rig);
     searchFindsTheSettingsOfTheForkPages(rig);
   }
   std::println("archive-settings: all checks passed");

@@ -907,6 +907,37 @@ namespace {
     TEST_CHECK(R::openAction(jarOn, request) == A::Open && !R::state(A::ExtractHere, jarOn, request).enabled);
   }
 
+  // Browse Archives off sends every archive to the default application, whatever the per-type switches say; the menu
+  // entries stay.
+  void testBrowseArchivesSwitch() {
+    luciole::DirectoryModel model;
+    auto data = snapshot();
+    test::editEntries(data, [&](auto& entries) {
+      entries.push_back(entry(7, "app.jar"));
+      entries.push_back(entry(8, "lib.whl"));
+      entries.back().contentType = "application/zip";
+      entries.push_back(entry(9, "real.zip"));
+      entries.back().contentType = "application/zip";
+    });
+    model.applySnapshot(data);
+    luciole::ArchiveContainerSet containers;
+    containers.set(*luciole::archiveContainerByName("jar"));
+    containers.set(*luciole::archiveContainerByName("whl"));
+    luciole::ActionContext on{.model = model, .context = 1, .query = {}, .pinned = {}};
+    on.openAsArchive = containers;
+    luciole::ActionContext off = on;
+    off.browseArchives = false;
+    for (const luciole::EntryId id : {luciole::EntryId{7}, luciole::EntryId{8}, luciole::EntryId{9}}) {
+      model.select(id);
+      const auto request = R::capture(on);
+      TEST_CHECK(R::openAction(on, request) == A::BrowseArchive);
+      TEST_CHECK(R::openAction(off, request) == A::Open);
+      for (const auto action : {A::BrowseArchive, A::ExtractHere, A::ExtractTo}) {
+        TEST_CHECK(R::state(action, off, request).enabled);
+      }
+    }
+  }
+
   void testBatchArchiveActions() {
     luciole::DirectoryModel model;
     auto data = snapshot();
@@ -1499,6 +1530,7 @@ int main() {
     testTerminalActions();
     testArchiveActions();
     testArchiveContainerActions();
+    testBrowseArchivesSwitch();
     testBatchArchiveActions();
     testSplitArchiveActions();
     testCompressedArchiveActions();

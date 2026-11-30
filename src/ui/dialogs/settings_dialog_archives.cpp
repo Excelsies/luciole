@@ -18,6 +18,16 @@ void SettingsDialog::addArchiveContainers() {
            .maxLines = 3}
       )
   );
+  Label* off = nullptr;
+  m_pages.back()->addChild(
+      ui::label(
+          {.out = &off,
+           .text = "These switches have no effect while Browse Archives in Luciole is off.",
+           .fontSize = Style::fontSizeCaption,
+           .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+           .maxLines = 2}
+      )
+  );
   for (std::size_t family = 0; family < luciole::kArchiveFamilyCount; ++family) {
     const auto kind = static_cast<luciole::ArchiveFamily>(family);
     card(std::string(luciole::archiveFamilyLabel(kind)));
@@ -51,7 +61,9 @@ void SettingsDialog::addArchiveContainers() {
       m_section->addChild(std::move(line));
     }
   }
-  m_rows[P::OpenAsArchive.id()] = [this, toggles] {
+  m_rows[P::OpenAsArchive.id()] = [this, toggles, off] {
+    off->setVisible(!m_current.browseArchives);
+    off->setParticipatesInLayout(!m_current.browseArchives);
     for (std::size_t index = 0; index < toggles->size(); ++index) {
       (*toggles)[index]->setCheckedImmediate(m_current.openAsArchive.test(index));
     }
