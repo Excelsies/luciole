@@ -25,9 +25,9 @@ from images import png_colors, png_pixel, png_size
 
 # The default theme's fill of a selected row in List view.
 SELECTED = (88, 85, 82)
-# Window positions of the note-1.txt and note-2.txt rows in the fixture at 1400x900.
-NOTE_1 = (450, 277)
-NOTE_2 = (450, 307)
+# Window positions of the note-1.txt and note-2.txt rows in the fixture at 1400x900, rows 42 pixels apart.
+NOTE_1 = (450, 339)
+NOTE_2 = (450, 381)
 HELPER_NAME = "window-check-in"
 
 
