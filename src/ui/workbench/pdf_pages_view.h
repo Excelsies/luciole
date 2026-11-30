@@ -16,6 +16,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -90,8 +91,11 @@ namespace luciole {
     std::size_t tileBytes() const noexcept { return m_tiles.bytes(); }
     int tileSide(std::size_t page) const { return m_tiles.sideOf(page); }
     std::size_t failedTiles() const noexcept { return m_tiles.failedCount(); }
-    // Tile failures written to the log since the view was made, one for each time a tile failed.
+    // Tile failures since the view was made, one for each time a tile failed; the log has one line for a page and
+    // reason.
     std::size_t tileFailuresLogged() const noexcept { return m_tileFailures; }
+    // Log lines written for failed tiles since the document was set.
+    std::size_t tileFailureLines() const noexcept { return m_tileFailureLogged.size(); }
     // The pixel size of a page's picture; zeros while it has none.
     std::pair<int, int> pictureSize(std::size_t page) const;
     std::size_t rendering() const noexcept { return m_feed.rendering(); }
@@ -99,6 +103,8 @@ namespace luciole {
     std::uint64_t rendersStarted() const noexcept { return m_feed.started(); }
     // The reason a page shows a sentence in its box in place of its picture.
     std::optional<PdfFailure> failure(std::size_t page) const;
+    // The sentence in the box of page `page`, or empty when it shows none.
+    std::string noteOf(std::size_t page) const;
     // The page's frame while it is in the viewport's reach, else none.
     const PreviewFrame* frameOf(std::size_t page) const;
     // Requests wait for the layout to settle.
@@ -154,6 +160,10 @@ namespace luciole {
     std::map<std::size_t, PdfFailure> m_failed;
     // The longest side a page's picture is asked at once a larger one ran out of time; kept until the document changes.
     std::map<std::size_t, int> m_sideCap;
+    // Time-outs of each page's picture so far; a page is drawn smaller after the first two, then says so.
+    std::map<std::size_t, int> m_timeouts;
+    // The page and reason of each tile failure written to the log.
+    std::set<std::pair<std::size_t, PdfFailure>> m_tileFailureLogged;
     std::vector<std::size_t> m_wanted;
     PdfTileStore m_tiles;
     std::size_t m_tileFailures = 0;

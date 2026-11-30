@@ -2,17 +2,39 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "render/scene/image_node.h"
+#include "ui/controls/label.h"
 #include "ui/controls/preview_frame.h"
 #include "ui/workbench/pdf_pages_view.h"
 #include "ui/workbench/pdf_tiles.h"
 
 #include <algorithm>
 #include <cmath>
+#include <string>
 
 // The tiles of PdfPagesView: taking a rendered one in, and drawing the ones held over a page's picture.
 namespace luciole {
   namespace {
     const Logger kLog("pdf-tiles");
+    // The most times a page's picture is asked again at half the size after it ran out of time.
+    constexpr int kMostHalvings = 2;
+
+    std::string_view reasonIn(PdfFailure reason) {
+      switch (reason) {
+      case PdfFailure::TimedOut:
+        return "timed out";
+      case PdfFailure::Changed:
+        return "the file changed";
+      case PdfFailure::TooLarge:
+        return "too large";
+      case PdfFailure::Encrypted:
+        return "needs a password";
+      case PdfFailure::Cancelled:
+        return "cancelled";
+      case PdfFailure::Unreadable:
+        break;
+      }
+      return "unreadable";
+    }
   } // namespace
 
   bool PdfPagesView::takeTile(PdfPageFeed::Arrived& arrived) {
@@ -36,10 +58,9 @@ namespace luciole {
     }
     // The placeholder stays; the failure is written once, and the mark holds while the tile is wanted.
     const auto reason = arrived.image ? PdfFailure::Unreadable : arrived.image.error();
-    kLog.warn(
-        "tile {},{} of page {} at {} pixels could not be rendered (failure {})", key.column, key.row, key.page + 1,
-        key.side, static_cast<int>(reason)
-    );
+    if (m_tileFailureLogged.emplace(key.page, reason).second) {
+      kLog.warn("tiles of page {} at {} pixels could not be rendered: {}", key.page + 1, key.side, reasonIn(reason));
+    }
     ++m_tileFailures;
     m_tiles.fail(key);
     return true;
@@ -47,11 +68,21 @@ namespace luciole {
 
   void PdfPagesView::noteFailure(const PdfPageFeed::Arrived& arrived) {
     const auto reason = arrived.image.error();
-    if (reason == PdfFailure::TimedOut && arrived.side > kSmallestSide) {
+    if (reason == PdfFailure::TimedOut && arrived.side > kSmallestSide && ++m_timeouts[arrived.page] <= kMostHalvings) {
       m_sideCap[arrived.page] = std::max(kSmallestSide, arrived.side / 2);
+      kLog.warn("page {} timed out at {} pixels, drawn at {}", arrived.page + 1, arrived.side, m_sideCap[arrived.page]);
       return; // asked again at the smaller size by the next frame
     }
     m_failed[arrived.page] = reason;
+  }
+
+  std::string PdfPagesView::noteOf(std::size_t page) const {
+    for (std::size_t i = 0; i < m_slotsShown; ++i) {
+      if (m_slots[i].page == page && m_slots[i].note->visible()) {
+        return m_slots[i].note->text();
+      }
+    }
+    return {};
   }
 
   std::optional<std::pair<float, float>>

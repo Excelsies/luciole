@@ -407,6 +407,17 @@ namespace {
     TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) != nullptr && !failed(rig));
     TEST_CHECK(rig.view->message().empty() && badge(rig).empty());
   }
+
+  // A PDF whose first read runs out of time says so, with its own badge.
+  void aPdfThatTakesTooLongToReadSaysSo(Rig& rig) {
+    addFile(rig, "slow.pdf", luciole::test::pdf::plain(2));
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
+    rig.show("slow.pdf");
+    until(rig, [&] { return failed(rig); });
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    TEST_CHECK(rig.view->message() == "This PDF took too long to read.");
+    TEST_CHECK(badge(rig) == "Too slow" && rig.view->content() == nullptr);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -436,6 +447,7 @@ int main(int argc, char** argv) {
   wideTextNamesItsEncoding(rig);
   emptyFilesAreEmpty(rig);
   unplayableMediaSaysWhy(rig);
+  aPdfThatTakesTooLongToReadSaysSo(rig);
   std::println("column-preview-notice: all checks passed");
   return 0;
 }

@@ -420,7 +420,7 @@ namespace {
     }
     TEST_CHECK(rig.view->rendersStarted() == started && rig.view->failedTiles() == failed);
     // Each failure was written to the log once (counted, as the log is not read back here).
-    TEST_CHECK(rig.view->tileFailuresLogged() == failed);
+    TEST_CHECK(rig.view->tileFailuresLogged() == failed && rig.view->tileFailureLines() == 1);
 
     // Scrolled away, the failed tiles are forgotten and the tiles now in view fail in their turn; none is asked twice.
     rig.view->scrollTo(rig.view->scrollX(), rig.view->maxScrollY());

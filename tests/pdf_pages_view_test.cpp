@@ -267,6 +267,42 @@ namespace {
     keep(pixels, "failed-page");
   }
 
+  // A page of 6000 by 6000 points shows its content, not the empty box, at 100%, 200% and 300%.
+  void aHugePageShowsItsContentAtEverySize(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(
+        capture, folder / "huge.pdf",
+        luciole::test::pdf::document({{.width = 6000, .height = 6000, .rgb = {200, 40, 40}}})
+    );
+    rig.width = 1200;
+    for (const float zoom : {1.0F, 2.0F, 3.0F}) {
+      rig.view->setZoom(zoom);
+      const auto pixels = rig.until([&] {
+        return !rig.view->holding()
+            && rig.view->rendering() == 0
+            && std::ranges::contains(rig.view->residentPages(), std::size_t{0});
+      });
+      TEST_CHECK(!rig.view->failure(0).has_value());
+      TEST_CHECK(distance(pixels.at(60, 60), {200, 40, 40}) < 30);
+    }
+  }
+
+  // A page whose render keeps running out of time is asked three times, at the full size and at two halvings, and then
+  // says so in its box.
+  void aPageThatKeepsTimingOutIsAskedThreeTimes(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "never.pdf", luciole::test::pdf::ruled());
+    rig.width = 1200;
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
+    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    TEST_CHECK(rig.view->failure(0) == luciole::PdfFailure::TimedOut);
+    for (int i = 0; i < 10; ++i) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    TEST_CHECK(rig.view->rendersStarted() == 3);
+    TEST_CHECK(rig.view->noteOf(0) == "This page took too long to draw.");
+  }
+
   // A listing that is wrong about a page's shape is corrected by the render, and the page at the top stays put.
   void aWrongShapeIsCorrectedWithoutJumping(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "shape.pdf", luciole::test::pdf::plain(6));
@@ -426,6 +462,8 @@ int main() {
   zoomKeepsThePlace(*capture, folder.path());
   requestsWaitForTheLayoutToSettle(*capture, folder.path());
   aFailedPageSaysSo(*capture, folder.path());
+  aHugePageShowsItsContentAtEverySize(*capture, folder.path());
+  aPageThatKeepsTimingOutIsAskedThreeTimes(*capture, folder.path());
   aWrongShapeIsCorrectedWithoutJumping(*capture, folder.path());
   veryTallPagesArrive(*capture, folder.path());
   largePagesArrive(*capture, folder.path());
