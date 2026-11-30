@@ -101,43 +101,6 @@ namespace luciole::test::pdf {
     return out;
   }
 
-  // One square page of `side` points drawn with `shapes` small filled curves of pseudo-random colors and places: a
-  // page that takes the renderer seconds, more at a larger size.
-  inline std::string busy(int side, int shapes) {
-    std::string content;
-    std::uint64_t state = 12345;
-    const auto next = [&](double span) {
-      state = (state * 6364136223846793005ULL) + 1442695040888963407ULL;
-      return static_cast<double>(state >> 33) / static_cast<double>(1ULL << 31) * span;
-    };
-    for (int i = 0; i < shapes; ++i) {
-      const double x = next(side);
-      const double y = next(side);
-      content += std::format(
-          "{:.2f} {:.2f} {:.2f} rg {:.1f} {:.1f} m {:.1f} {:.1f} {:.1f} {:.1f} {:.1f} {:.1f} c f\n", next(1), next(1),
-          next(1), x, y, x + next(600) - 300, y + next(600) - 300, x + next(600) - 300, y + next(600) - 300,
-          x + next(600) - 300, y + next(600) - 300
-      );
-    }
-    std::string out = "%PDF-1.4\n";
-    std::vector<std::size_t> offsets;
-    const auto object = [&](std::size_t number, const std::string& body) {
-      offsets.push_back(out.size());
-      out += std::format("{} 0 obj\n{}\nendobj\n", number, body);
-    };
-    object(1, "<< /Type /Catalog /Pages 2 0 R >>");
-    object(2, "<< /Type /Pages /Kids [3 0 R] /Count 1 >>");
-    object(3, std::format("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {0} {0}] /Contents 4 0 R >>", side));
-    object(4, std::format("<< /Length {} >>\nstream\n{}\nendstream", content.size(), content));
-    const std::size_t table = out.size();
-    out += std::format("xref\n0 {}\n0000000000 65535 f \n", offsets.size() + 1);
-    for (const auto offset : offsets) {
-      out += std::format("{:010} 00000 n \n", offset);
-    }
-    out += std::format("trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{}\n%%EOF\n", offsets.size() + 1, table);
-    return out;
-  }
-
   // The first half of a good file: its tail, with the cross reference table, is missing.
   inline std::string damaged() { return document({{.width = 200, .height = 200, .rgb = {1, 2, 3}}}).substr(0, 150); }
 

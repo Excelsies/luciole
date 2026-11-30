@@ -444,10 +444,10 @@ namespace {
     TEST_CHECK(rig.view->rendersStarted() == startedAway + failed);
   }
 
-  // A page that takes the renderer longer than its limit at the full page cap still shows its content at 300%: its
-  // picture is made at a smaller size and stretched, and the tiles come over it.
-  void aBusyHugePageShowsItsContentAt300(::test::SceneCapture& capture, const fs::path& folder) {
-    Rig rig(capture, folder / "busy.pdf", luciole::test::pdf::busy(6000, 240000), 760, 1.0F);
+  // Whole-page renders over 1,024 pixels time out (a stand-in sleeps): at 300% the page keeps its picture and tiles.
+  void aPageThatTimesOutAtTheFullSizeShowsItsContentAt300(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "busy.pdf", luciole::test::pdf::ruled(), 760, 1.0F);
+    const luciole::test::SlowPdfTools slow(1024, 2000);
     rig.view->setZoom(3.0F);
     const auto pixels = rig.until([&] {
       return !rig.view->holding()
@@ -458,9 +458,9 @@ namespace {
     TEST_CHECK(!rig.view->failure(0).has_value());
     const auto origin = rig.origin(0);
     const auto region = insideView(rig, origin);
-    const auto box = bytesOf(palette.surfaceContainerHigh);
     for (const auto& [x, y] : {std::pair{20, 20}, {region.width - 20, 20}, {20, region.height - 20}}) {
-      TEST_CHECK(distance(pixels.at(origin.first + region.x + x, origin.second + region.y + y), box) > 30);
+      const auto got = pixels.at(origin.first + region.x + x, origin.second + region.y + y);
+      TEST_CHECK(distance(got, bytesOf(palette.surfaceContainerHigh)) > 30);
     }
   }
 
@@ -493,7 +493,7 @@ int main() {
   aLongScrollKeepsTheTilesBounded(*capture, folder.path());
   aZoomMidRenderDropsTheStaleTiles(*capture, folder.path());
   aFailedTileLeavesThePlaceholder(*capture, folder.path());
-  aBusyHugePageShowsItsContentAt300(*capture, folder.path());
+  aPageThatTimesOutAtTheFullSizeShowsItsContentAt300(*capture, folder.path());
   aPageThatNeverRendersSaysSo(*capture, folder.path());
   std::println("pdf-pages-tiles: all checks passed");
   return 0;
