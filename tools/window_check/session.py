@@ -129,7 +129,7 @@ class Session:
         env = self.compositor.client_env()
         # A headless seat has no keyboard until a virtual one arrives, so the helper connects before the app.
         self.helper = InputHelper(env, self.watch)
-        self.bus = start_bus(self.bus_environment(), self.app_profile, self.hidden)
+        self.bus = start_bus(self.bus_environment(), self.app_profile, self.hidden, self.options.folder)
         self._wait_for(lambda: is_socket(self.profile.runtime / "bus"), 5, "the private session bus did not start")
         self.launch_app(env)
 

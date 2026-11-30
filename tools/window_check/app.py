@@ -17,9 +17,11 @@ APP_VARIABLES = {"LUCIOLE_ASSETS_DIR": str(ASSETS)}
 TAIL_BYTES = 64 << 10
 
 
-def start_bus(env: Mapping[str, str], profile: Profile, hidden: list[Path]) -> subprocess.Popen:
+def start_bus(env: Mapping[str, str], profile: Profile, hidden: list[Path], folder: Path) -> subprocess.Popen:
+    """The private bus in a sandbox; the folder to open is bound read-only into it, as in the app's, because the
+    services it starts (gvfsd-recent among them) list only files they can see."""
     command = sandbox_command(["dbus-daemon", "--session", "--nofork", "--nopidfile", "--nosyslog",
-                               f"--address={env['DBUS_SESSION_BUS_ADDRESS']}"], profile.writable(), [], hidden)
+                               f"--address={env['DBUS_SESSION_BUS_ADDRESS']}"], profile.writable(), [folder], hidden)
     return subprocess.Popen(command, env=dict(env), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
                             stdin=subprocess.DEVNULL, cwd=profile.home, start_new_session=True,
                             preexec_fn=kill_with_parent())
