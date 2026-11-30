@@ -1,4 +1,5 @@
 #include "app/page/workbench_session.h"
+#include "fs/recent_files.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/table_view.h"
 
@@ -39,19 +40,18 @@ namespace {
     Location at(const std::string& relative) const { return Location::fromPath((files.folder / relative).native()); }
   };
 
-  DirectoryEntry recentItem(const Folder& folder, const Item& item, EntryId id) {
-    const auto path = folder.files.folder / item.relative;
+  DirectoryEntry recentItem(const fs::path& path, bool folder, EntryId id) {
     struct stat info{};
     TEST_CHECK(::stat(path.c_str(), &info) == 0);
     DirectoryEntry entry{
         .id = id,
         .place = Location::fromUri(std::format("recent:///r{}", id)),
         .name = std::format("r{}", id),
-        .type = item.folder ? luciole::FileType::Directory : luciole::FileType::Regular,
-        .size = item.folder ? std::nullopt : std::optional(static_cast<std::uint64_t>(info.st_size)),
+        .type = folder ? luciole::FileType::Directory : luciole::FileType::Regular,
+        .size = folder ? std::nullopt : std::optional(static_cast<std::uint64_t>(info.st_size)),
         .modifiedSeconds = static_cast<std::uint64_t>(info.st_mtim.tv_sec),
     };
-    if (!item.folder) {
+    if (!folder) {
       const luciole::GString guessed(g_content_type_guess(path.filename().c_str(), nullptr, 0, nullptr));
       const luciole::GString mime(guessed ? g_content_type_get_mime_type(guessed.get()) : nullptr);
       entry.contentType = std::string(mime ? mime.get() : "");
@@ -60,8 +60,12 @@ namespace {
     return entry;
   }
 
+  DirectoryEntry recentItem(const Folder& folder, const Item& item, EntryId id) {
+    return recentItem(folder.files.folder / item.relative, item.folder, id);
+  }
+
   // The page's list now shows Recent with `items`, numbered from `first`: what a listing of the provider publishes.
-  void listRecent(Rig& rig, const Folder& folder, const std::vector<Item>& items, EntryId first) {
+  void listRecent(Rig& rig, std::vector<DirectoryEntry> entries) {
     luciole::DirectorySnapshot data{
         .generation = rig.browser.model().snapshot().generation + 1,
         .location = Location::recent(),
@@ -70,12 +74,16 @@ namespace {
         .error = {},
         .monitorError = {}
     };
+    data.entries = std::move(entries);
+    rig.browser.model().applySnapshot(std::move(data));
+  }
+
+  void listRecent(Rig& rig, const Folder& folder, const std::vector<Item>& items, EntryId first) {
     std::vector<DirectoryEntry> entries;
     for (std::size_t i = 0; i < items.size(); ++i) {
       entries.push_back(recentItem(folder, items[i], first + i));
     }
-    data.entries = std::move(entries);
-    rig.browser.model().applySnapshot(std::move(data));
+    listRecent(rig, std::move(entries));
   }
 
   const std::vector<Item> kItems{{"report.txt"}, {"data.csv"}, {"sub", true}, {"other.txt"}};
@@ -224,6 +232,54 @@ namespace {
     rig.answerNo();
     TEST_CHECK(resumed == 1 && folder.files.read("report.txt") == "1hello\n");
   }
+
+  // The files the shared recent list holds at `list`, as the provider lists them: one item for each file URI.
+  std::vector<DirectoryEntry> itemsOf(const fs::path& list, EntryId first) {
+    const std::unique_ptr<GBookmarkFile, decltype(&g_bookmark_file_free)> bookmarks(
+        g_bookmark_file_new(), g_bookmark_file_free
+    );
+    TEST_CHECK(g_bookmark_file_load_from_file(bookmarks.get(), list.c_str(), nullptr));
+    gsize count = 0;
+    const std::unique_ptr<gchar*, decltype(&g_strfreev)> uris(
+        g_bookmark_file_get_uris(bookmarks.get(), &count), g_strfreev
+    );
+    std::vector<DirectoryEntry> entries;
+    for (gsize i = 0; i < count; ++i) {
+      const luciole::GString path(g_filename_from_uri(uris.get()[i], nullptr, nullptr));
+      TEST_CHECK(path != nullptr);
+      entries.push_back(recentItem(path.get(), false, first + i));
+    }
+    return entries;
+  }
+
+  // A file the shared recent list was told of, through the real RecentFiles over a private list file: the Workbench
+  // lists it, previews it as the file, and an edit saved from there changes the file on disk. The user's real recent
+  // list is never read or written. A file listed twice is found at its first row.
+  void aRecordedFileIsTheWorkbenchsFile(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.idle);
+    const auto list = folder.files.temp.path() / "recently-used.xbel";
+    {
+      luciole::RecentFiles recent(list);
+      recent.recordUse(folder.at("report.txt"), "text/plain");
+      rig.frames([&] { return !recent.busy(); });
+    }
+    TEST_CHECK(fs::exists(list));
+    auto entries = itemsOf(list, 10);
+    TEST_CHECK(
+        entries.size() == 1 && entries[0].recentTarget() && *entries[0].recentTarget() == folder.at("report.txt")
+    );
+    // The same file under a second item: the first row answers for it.
+    auto twice = entries;
+    twice.push_back(recentItem(folder.files.folder / "report.txt", false, 11));
+    listRecent(rig, twice);
+    TEST_CHECK(luciole::rowOf(rig.browser.model(), folder.at("report.txt")) == std::optional<EntryId>(10));
+    listRecent(rig, entries);
+    editText(rig, 10, "report.txt");
+    rig.type("Z");
+    rig.saveKeys();
+    TEST_CHECK(folder.files.read("report.txt") == "Zhello\n");
+  }
 } // namespace
 
 int main() {
@@ -239,6 +295,7 @@ int main() {
   aTextFileIsEditedAndSaved(*capture);
   aTableIsEditedAndSaved(*capture);
   leavingAnEditedItemAsks(*capture);
+  aRecordedFileIsTheWorkbenchsFile(*capture);
   std::println("workbench-recent: all checks passed");
   return 0;
 }
