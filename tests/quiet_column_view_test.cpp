@@ -628,6 +628,8 @@ namespace {
     rig.shares[listed.id("b.txt")] = std::numeric_limits<double>::quiet_NaN();
     rig.shares[listed.id("file.txt")] = 0;
     rig.show(listed.content());
+    // As tall as the bars of the operations list: 6 logical pixels.
+    TEST_CHECK(rowNamed(*rig.view, "nested")->barHeight() == 6.0F);
     TEST_CHECK(rowNamed(*rig.view, "nested")->share() == 0.5F);
     TEST_CHECK(rowNamed(*rig.view, "other")->share() == 1.0F); // clamped
     TEST_CHECK(!rowNamed(*rig.view, "b.txt")->share().has_value());

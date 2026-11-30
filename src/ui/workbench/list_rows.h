@@ -62,6 +62,8 @@ namespace luciole {
     void setIconSize(float size);
     // The bar's fill; none while the bar is hidden.
     std::optional<float> share() const noexcept;
+    // The bar's height in logical pixels.
+    float barHeight() const noexcept;
 
   protected:
     void doLayout(Renderer& renderer) override;
