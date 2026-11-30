@@ -12,6 +12,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
+#include <filesystem>
 #include <functional>
 #include <print>
 #include <source_location>
@@ -133,6 +134,51 @@ namespace {
     until(rig, [&] { return failed(rig); });
     TEST_CHECK(rig.view->message() == "This is a PostScript document, which this build cannot show.");
   }
+
+  // A notice asks for no frame while the service has not told which helpers exist; the answer reaches the load through
+  // the service's callback alone, and the sentence shows without any other input.
+  void aWaitingNoticeAsksForNoFrameUntilTheServiceAnswers(Rig& rig) {
+    addFile(rig, "waiting.dfpwm", "bytes");
+    luciole::ColumnPreviewRequest request;
+    for (const auto id : rig.browser.model().rows()) {
+      if (rig.browser.model().entry(id)->name == "waiting.dfpwm") {
+        request.entry = *rig.browser.model().entry(id);
+      }
+    }
+    TEST_CHECK(request.entry.name == "waiting.dfpwm");
+    request.kind = luciole::ColumnPreviewKind::Notice;
+    // A format known by name alone is decided at once, before the service has told anything.
+    request.entry.contentType = "application/octet-stream";
+    const std::string type(request.entry.contentType.value_or(""));
+    luciole::ThumbnailService service; // its discovery of helpers has not finished
+    int asked = 0;
+    int askedBeforeTheAnswer = 0;
+    const auto ask = [&] {
+      ++asked;
+      askedBeforeTheAnswer += service.installedThumbnailer(type).has_value() ? 0 : 1;
+    };
+    service.setChangedCallback(ask);
+    luciole::ColumnPreviewView view;
+    const auto load = luciole::startColumnPreviewLoad(
+        view, request, luciole::WorkbenchPreviewWorkers{.text = &rig.text, .thumbnails = &service}, ask
+    );
+    TEST_CHECK(load != nullptr);
+    // Only a frame that was asked for is drawn, as in the application.
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (load->status() != luciole::ColumnPreviewStatus::Failed && Clock::now() < deadline) {
+      Rig::pump();
+      if (asked > 0) {
+        asked = 0;
+        load->update();
+        service.endFrame();
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Failed);
+    TEST_CHECK(view.message() == "This is a DFPWM sound file, which this build cannot play.");
+    TEST_CHECK(askedBeforeTheAnswer == 0);
+  }
+
 } // namespace
 
 int main() {
@@ -157,6 +203,7 @@ int main() {
   aFailingHelperKeepsTheSentence(rig);
   aStalledHelperShowsLoadingThenTheSentence(rig);
   noHelperKeepsTheSentence(rig);
+  aWaitingNoticeAsksForNoFrameUntilTheServiceAnswers(rig);
   std::println("column-preview-helper: all checks passed");
   return 0;
 }

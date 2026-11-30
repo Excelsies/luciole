@@ -165,7 +165,8 @@ namespace luciole {
         } else {
           startInner(m_request.fallback);
         }
-        if (m_frameNeeded) {
+        // A notice waiting for the helpers' answer asks for no frame: the service calls back when it is known.
+        if (m_frameNeeded && !m_waitingForHelpers) {
           m_frameNeeded();
         }
       }
