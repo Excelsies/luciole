@@ -1,5 +1,6 @@
 #include "core/log.h"
 #include "installed_helpers.h"
+#include "system_data_dirs.h"
 #include "thumbnail_cache_rig.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_service.h"
@@ -189,6 +190,7 @@ int main(int argc, char** argv) {
   }
   initLogLevelFromEnvironment();
   Folder folder;
+  luciole::test::noSystemData(folder.root);
   if (!sandboxWorks()) {
     std::println("skipped: Bubblewrap isolation unavailable, so no installed thumbnailer runs");
     return kSkipExitCode;
