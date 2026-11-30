@@ -76,13 +76,18 @@ namespace luciole {
     m_failed[arrived.page] = reason;
   }
 
-  std::string PdfPagesView::noteOf(std::size_t page) const {
+  const Label* PdfPagesView::noteLabelOf(std::size_t page) const {
     for (std::size_t i = 0; i < m_slotsShown; ++i) {
       if (m_slots[i].page == page && m_slots[i].note->visible()) {
-        return m_slots[i].note->text();
+        return m_slots[i].note;
       }
     }
-    return {};
+    return nullptr;
+  }
+
+  std::string PdfPagesView::noteOf(std::size_t page) const {
+    const auto* note = noteLabelOf(page);
+    return note != nullptr ? note->text() : std::string();
   }
 
   std::optional<std::pair<float, float>>

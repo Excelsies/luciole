@@ -8,6 +8,7 @@
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "thumbnails/pdf_pages.h"
+#include "ui/controls/label.h"
 #include "ui/controls/preview_frame.h"
 #include "ui/controls/scrollbar.h"
 #include "ui/palette.h"
@@ -286,11 +287,29 @@ namespace {
     }
   }
 
+  // At 300% in panes of 590, 2,000 and 3,000 pixels a page box ends up with its picture or a sentence, never neither.
+  void aPageBoxNeverStaysEmpty(::test::SceneCapture& capture, const fs::path& folder) {
+    const auto bytes = luciole::test::pdf::document({{.width = 6000, .height = 6000, .rgb = {200, 40, 40}}});
+    for (const int pane : {590, 2000, 3000}) {
+      Rig rig(capture, folder / std::format("never-empty-{}.pdf", pane), bytes);
+      rig.width = pane;
+      rig.view->setZoom(3.0F);
+      const auto pixels = rig.until([&] {
+        return !rig.view->holding()
+            && rig.view->rendering() == 0
+            && (rig.view->failure(0).has_value() || std::ranges::contains(rig.view->residentPages(), std::size_t{0}));
+      });
+      TEST_CHECK(!rig.view->failure(0).has_value());
+      TEST_CHECK(distance(pixels.at(60, 60), {200, 40, 40}) < 30);
+    }
+  }
+
   // A page whose render keeps running out of time is asked three times, at the full size and at two halvings, and then
   // says so in its box.
   void aPageThatKeepsTimingOutIsAskedThreeTimes(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "never.pdf", luciole::test::pdf::ruled());
     rig.width = 1200;
+    rig.height = 300;
     ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
     rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
     ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
@@ -301,6 +320,9 @@ namespace {
     }
     TEST_CHECK(rig.view->rendersStarted() == 3);
     TEST_CHECK(rig.view->noteOf(0) == "This page took too long to draw.");
+    // The sentence is in the part of the box that is in view, not at the middle of a box taller than the view.
+    const auto* note = rig.view->noteLabelOf(0);
+    TEST_CHECK(note != nullptr && note->y() >= 0 && note->y() + note->height() <= static_cast<float>(rig.height));
   }
 
   // A listing that is wrong about a page's shape is corrected by the render, and the page at the top stays put.
@@ -464,6 +486,7 @@ int main() {
   aFailedPageSaysSo(*capture, folder.path());
   aHugePageShowsItsContentAtEverySize(*capture, folder.path());
   aPageThatKeepsTimingOutIsAskedThreeTimes(*capture, folder.path());
+  aPageBoxNeverStaysEmpty(*capture, folder.path());
   aWrongShapeIsCorrectedWithoutJumping(*capture, folder.path());
   veryTallPagesArrive(*capture, folder.path());
   largePagesArrive(*capture, folder.path());

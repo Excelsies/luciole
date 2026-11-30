@@ -455,12 +455,17 @@ namespace luciole {
         place.note->setVisible(true);
         place.note->setFontSize(m_textSize);
         place.note->setText(sentenceFor(*failed));
-        place.note->setMaxWidth(std::max(1.0F, pageWidth - (2 * Style::spaceSm)));
+        // In the part of the box that is in view: a box taller or wider than the view has its middle out of it.
+        const float inLeft = std::max(left, 0.0F);
+        const float inTop = std::max(top, 0.0F);
+        const float inWidth = std::max(1.0F, std::min(left + pageWidth, m_viewWidth) - inLeft);
+        const float inHeight = std::max(1.0F, std::min(top + pageHeight, m_viewHeight) - inTop);
+        place.note->setMaxWidth(std::max(1.0F, inWidth - (2 * Style::spaceSm)));
         place.note->measure(renderer);
         place.note->arrange(
             renderer,
-            {left + std::round((pageWidth - place.note->width()) / 2),
-             top + std::round((pageHeight - place.note->height()) / 2), place.note->width(), place.note->height()}
+            {inLeft + std::round((inWidth - place.note->width()) / 2),
+             inTop + std::round((inHeight - place.note->height()) / 2), place.note->width(), place.note->height()}
         );
       }
     }

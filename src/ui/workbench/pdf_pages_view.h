@@ -105,6 +105,7 @@ namespace luciole {
     std::optional<PdfFailure> failure(std::size_t page) const;
     // The sentence in the box of page `page`, or empty when it shows none.
     std::string noteOf(std::size_t page) const;
+    const Label* noteLabelOf(std::size_t page) const;
     // The page's frame while it is in the viewport's reach, else none.
     const PreviewFrame* frameOf(std::size_t page) const;
     // Requests wait for the layout to settle.
