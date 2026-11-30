@@ -100,7 +100,8 @@ namespace luciole {
     // The file a Recent item stands for: opening, copying, dragging and choosing use it, while removing the item only
     // forgets it. Null outside Recent.
     const Location* recentTarget() const;
-    // This Recent item as an entry for its file, keeping its facts; call only when recentTarget() is set.
+    // This Recent item as an entry for its file, keeping its facts but not its identity; call only when recentTarget()
+    // is set.
     DirectoryEntry atRecentTarget() const;
     // Folder-like provider shortcuts navigate to their destination, retaining their own listing identity.
     bool isFolderLink() const;

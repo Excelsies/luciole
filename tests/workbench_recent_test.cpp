@@ -1,12 +1,15 @@
 #include "app/page/workbench_session.h"
 #include "fs/recent_files.h"
 #include "preview_edit_rig.h"
+#include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/table_view.h"
 
 #include <filesystem>
 #include <format>
 #include <glib.h>
+#include <span>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -57,6 +60,14 @@ namespace {
       const luciole::GString mime(guessed ? g_content_type_get_mime_type(guessed.get()) : nullptr);
       entry.contentType = std::string(mime ? mime.get() : "");
     }
+    // The provider names the file by its own filesystem: "recent:", with the file's own number.
+    entry.setIdentity(
+        luciole::FileIdentity{
+            .filesystem = "recent:",
+            .file =
+                std::format("l{}:{}", static_cast<std::uint64_t>(info.st_dev), static_cast<std::uint64_t>(info.st_ino))
+        }
+    );
     entry.setShortcutTarget(Location::fromPath(path.native()));
     return entry;
   }
@@ -283,9 +294,35 @@ namespace {
     rig.saveKeys();
     TEST_CHECK(folder.files.read("report.txt") == "Zhello\n");
   }
+
+  // A still picture in Recent shows as it does in its own folder, not as a read error.
+  void aPictureInRecentShows(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.idle);
+    const auto path = folder.files.write("pic.png", "");
+    ::test::GlPixels pixels{.width = 8, .height = 8, .rgba = std::vector<std::uint8_t>(8 * 8 * 4, 200)};
+    TEST_CHECK(::test::writePng(pixels, path));
+    listRecent(rig, {recentItem(path, false, 10)});
+    choose(rig, 10);
+    rig.frame();
+    rig.skew += luciole::WorkbenchPreview::kDwell;
+    rig.frames([&] {
+      const auto* load = rig.preview->load();
+      return rig.slot().messageShown() || (load != nullptr && load->status() == luciole::ColumnPreviewStatus::Shown);
+    });
+    TEST_CHECK(!rig.slot().messageShown());
+    TEST_CHECK(rig.preview->load() != nullptr && rig.preview->load()->status() == luciole::ColumnPreviewStatus::Shown);
+  }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  const std::vector<std::string_view> args(argv + 1, argv + argc);
+  if (!args.empty() && args.front() == "--thumbnail-worker") {
+    return luciole::runThumbnailWorker(std::span(args).subspan(1)); // the decoder helper of a picture
+  }
+  if (!args.empty()) {
+    return 2; // never run the checks again from a helper call this test does not serve
+  }
   std::string reason;
   const auto capture = ::test::SceneCapture::create(reason);
   if (!capture) {
@@ -299,6 +336,7 @@ int main() {
   aTableIsEditedAndSaved(*capture);
   leavingAnEditedItemAsks(*capture);
   aRecordedFileIsTheWorkbenchsFile(*capture);
+  aPictureInRecentShows(*capture);
   std::println("workbench-recent: all checks passed");
   return 0;
 }

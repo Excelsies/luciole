@@ -83,6 +83,7 @@ luciole::DirectoryEntry luciole::DirectoryEntry::atRecentTarget() const {
   file.name = target->basename().value_or(name);
   file.setShortcutTarget(std::nullopt);
   file.setParentDisplayName({});
+  file.setIdentity(std::nullopt); // the item's identity names it in the provider's filesystem, not the file in its own
   return file;
 }
 luciole::Location luciole::DirectoryEntry::navigationLocation() const {

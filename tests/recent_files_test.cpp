@@ -160,6 +160,10 @@ namespace {
     TEST_CHECK(item.location().isRecent() && item.recentTarget() && *item.recentTarget() == file);
     const auto standIn = item.atRecentTarget();
     TEST_CHECK(standIn.location() == file && !standIn.recentTarget() && standIn.name == "report.pdf");
+    // The provider's identity of the item is not the file's.
+    auto identified = item;
+    identified.setIdentity(luciole::FileIdentity{.filesystem = "recent:", .file = "l51:7"});
+    TEST_CHECK(identified.identity() && !identified.atRecentTarget().identity());
     const auto folder = luciole::Location::fromPath("/tmp/elsewhere");
     TEST_CHECK(recentItem("3c4d", folder, true).navigationLocation() == folder);
     // Elsewhere a target is a provider shortcut's, not a Recent file.
