@@ -640,7 +640,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
         nullptr
     ));
     auto requestOptions = options;
-    if (item.purpose == ThumbnailPurpose::Preview) {
+    if (item.purpose == ThumbnailPurpose::Preview && !item.installedOnly) {
       requestOptions.policy = ThumbnailPolicy::All;
     }
     g_task_set_task_data(
@@ -734,7 +734,9 @@ std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::request
   auto& state = *m_state;
   const auto mime = thumbnailContentType(source);
   const auto location = source.location();
-  const auto policy = purpose == ThumbnailPurpose::Preview ? ThumbnailPolicy::All : state.options.policy;
+  // A preview ignores the browsing policy, except where a third-party helper would run: that follows it.
+  const auto policy =
+      purpose == ThumbnailPurpose::Preview && !installedOnly ? ThumbnailPolicy::All : state.options.policy;
   const bool builtin = !installedOnly && mime && hasBuiltinDecoder(*mime, purpose);
   if (policy == ThumbnailPolicy::Never
       || state.clearing

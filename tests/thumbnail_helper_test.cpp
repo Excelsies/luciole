@@ -188,9 +188,7 @@ namespace {
     const auto listed = ready(service, pump, broken, 128, ThumbnailPurpose::Thumbnail);
     TEST_CHECK(listed->pixels && listed->pixels->width == 30 && listed->pixels->height == 40);
     luciole::ThumbnailStore store;
-    pump.until([&] {
-      return store.read(broken.location().uri(), 128, *broken.modifiedSeconds, broken.size).has_value();
-    });
+    pump.until([&] { return store.read(broken.location().uri(), 128, *broken.modifiedSeconds, broken.size).has_value(); });
     for (const int pixels : {128, 64}) {
       luciole::ThumbnailService fresh;
       const auto previewed = ready(fresh, pump, broken, pixels, ThumbnailPurpose::Preview);
@@ -200,6 +198,7 @@ namespace {
     luciole::ThumbnailService fresh;
     TEST_CHECK(ready(fresh, pump, broken, 128, ThumbnailPurpose::Thumbnail)->pixels != nullptr);
   }
+
   // A helper's picture of a notice type is kept in the cache and served again: the helper is not run a second time.
   void aHelperPictureOfANoticeTypeIsServedFromTheCache(const Folder& folder, Pump& pump) {
     writeFile(folder.root / "sample.notice", "bytes");
@@ -209,15 +208,27 @@ namespace {
       luciole::ThumbnailService service;
       const auto first = ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true);
       TEST_CHECK(first->pixels && first->pixels->width == 32 && first->pixels->height == 16);
-      pump.until([&] {
-        return store.read(entry.location().uri(), 256, *entry.modifiedSeconds, entry.size).has_value();
-      });
+      pump.until([&] { return store.read(entry.location().uri(), 256, *entry.modifiedSeconds, entry.size).has_value(); });
     }
     // The helper now fails whenever it is run, so a picture can only come from the cache.
     writeFile(folder.root / "data" / "helper-programs" / "notice-helper", "#!/bin/sh\nexit 1\n", 0755);
     luciole::ThumbnailService service;
     const auto again = ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true);
     TEST_CHECK(again->pixels && again->pixels->width == 32 && again->pixels->height == 16);
+  }
+
+  // With thumbnails set to Never no installed helper runs, not even for a preview of a type only a helper reads.
+  void noHelperRunsWhenThumbnailsAreOff(const Folder& folder, Pump& pump) {
+    writeFile(folder.root / "off.ok", "bytes");
+    const auto entry = typed(folder, pump, "off.ok", kOk);
+    luciole::ThumbnailService service;
+    TEST_CHECK(ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true)->pixels != nullptr);
+    luciole::ThumbnailService off;
+    off.setOptions({.policy = luciole::ThumbnailPolicy::Never});
+    TEST_CHECK(!off.request(entry, 256, true, ThumbnailPurpose::Preview, true));
+    // A decoder still reads a preview, as before.
+    writeFile(folder.root / "off.png", "not a picture at all, only a name");
+    TEST_CHECK(off.request(typed(folder, pump, "off.png", "image/png"), 256, true, ThumbnailPurpose::Preview));
   }
 } // namespace
 
@@ -254,6 +265,7 @@ int main(int argc, char** argv) {
   aFontFollowsItsHelperInLists(folder, pump);
   aHelperPictureInTheCacheNeverAnswersAPreview(folder, pump);
   aHelperPictureOfANoticeTypeIsServedFromTheCache(folder, pump);
+  noHelperRunsWhenThumbnailsAreOff(folder, pump);
   std::println("thumbnail-helper: all checks passed");
   return 0;
 }
