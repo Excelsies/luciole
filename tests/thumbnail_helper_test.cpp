@@ -188,7 +188,9 @@ namespace {
     const auto listed = ready(service, pump, broken, 128, ThumbnailPurpose::Thumbnail);
     TEST_CHECK(listed->pixels && listed->pixels->width == 30 && listed->pixels->height == 40);
     luciole::ThumbnailStore store;
-    pump.until([&] { return store.read(broken.location().uri(), 128, *broken.modifiedSeconds, broken.size).has_value(); });
+    pump.until([&] {
+      return store.read(broken.location().uri(), 128, *broken.modifiedSeconds, broken.size).has_value();
+    });
     for (const int pixels : {128, 64}) {
       luciole::ThumbnailService fresh;
       const auto previewed = ready(fresh, pump, broken, pixels, ThumbnailPurpose::Preview);
@@ -208,7 +210,9 @@ namespace {
       luciole::ThumbnailService service;
       const auto first = ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true);
       TEST_CHECK(first->pixels && first->pixels->width == 32 && first->pixels->height == 16);
-      pump.until([&] { return store.read(entry.location().uri(), 256, *entry.modifiedSeconds, entry.size).has_value(); });
+      pump.until([&] {
+        return store.read(entry.location().uri(), 256, *entry.modifiedSeconds, entry.size).has_value();
+      });
     }
     // The helper now fails whenever it is run, so a picture can only come from the cache.
     writeFile(folder.root / "data" / "helper-programs" / "notice-helper", "#!/bin/sh\nexit 1\n", 0755);
@@ -218,17 +222,38 @@ namespace {
   }
 
   // With thumbnails set to Never no installed helper runs, not even for a preview of a type only a helper reads.
-  void noHelperRunsWhenThumbnailsAreOff(const Folder& folder, Pump& pump) {
+  void noHelperRunsWhenThumbnailsAreOff(const Folder& folder, Pump& pump, bool sandbox) {
     writeFile(folder.root / "off.ok", "bytes");
     const auto entry = typed(folder, pump, "off.ok", kOk);
-    luciole::ThumbnailService service;
-    TEST_CHECK(ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true)->pixels != nullptr);
+    if (sandbox) { // the same request with thumbnails on makes a picture
+      luciole::ThumbnailService service;
+      TEST_CHECK(ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true)->pixels != nullptr);
+    }
     luciole::ThumbnailService off;
     off.setOptions({.policy = luciole::ThumbnailPolicy::Never});
     TEST_CHECK(!off.request(entry, 256, true, ThumbnailPurpose::Preview, true));
     // A decoder still reads a preview, as before.
     writeFile(folder.root / "off.png", "not a picture at all, only a name");
     TEST_CHECK(off.request(typed(folder, pump, "off.png", "image/png"), 256, true, ThumbnailPurpose::Preview));
+  }
+
+  // Without Bubblewrap a registered helper cannot run: the list keeps the type icon (no picture) and a preview of a
+  // type only a helper reads is a failure.
+  void aMissingSandboxMakesNoPicture(const Folder& folder, Pump& pump) {
+    const std::string path = std::getenv("PATH") != nullptr ? std::getenv("PATH") : "";
+    const auto empty = folder.root / "no-programs";
+    fs::create_directories(empty);
+    TEST_CHECK(::setenv("PATH", empty.c_str(), 1) == 0);
+    luciole::ThumbnailService service;
+    pump.until([&] { return service.installedThumbnailer(kOk).has_value(); });
+    TEST_CHECK(::setenv("PATH", path.c_str(), 1) == 0);
+    TEST_CHECK(service.installedThumbnailer(kOk) == std::optional(true));
+    writeFile(folder.root / "nosandbox.ok", "bytes");
+    const auto entry = typed(folder, pump, "nosandbox.ok", kOk);
+    for (const auto purpose : {ThumbnailPurpose::Thumbnail, ThumbnailPurpose::Preview}) {
+      const auto shown = ready(service, pump, entry, 128, purpose, purpose == ThumbnailPurpose::Preview);
+      TEST_CHECK(!shown->pixels);
+    }
   }
 } // namespace
 
@@ -243,10 +268,8 @@ int main(int argc, char** argv) {
   initLogLevelFromEnvironment();
   Folder folder;
   luciole::test::noSystemData(folder.root);
-  if (!sandboxWorks()) {
-    std::println("skipped: Bubblewrap isolation unavailable, so no installed thumbnailer runs");
-    return kSkipExitCode;
-  }
+  // The cases that run a helper need Bubblewrap; the rest run everywhere.
+  const bool sandbox = sandboxWorks();
   fs::create_directories(folder.root / "cache"); // the shared cache is made below it, one level at a time
   const auto data = folder.root / "data";
   install(data, "png-helper", "image/png", picture(20, 10));
@@ -258,14 +281,19 @@ int main(int argc, char** argv) {
   install(data, "pdf-helper", "application/pdf", picture(30, 40));
   install(data, "notice-helper", kNotice, picture(32, 16));
   Pump pump;
+  discoveryIsAnswered(pump);
+  noHelperRunsWhenThumbnailsAreOff(folder, pump, sandbox);
+  aMissingSandboxMakesNoPicture(folder, pump);
+  if (!sandbox) {
+    std::println("skipped: Bubblewrap isolation unavailable, so the cases that run a helper did not run");
+    return kSkipExitCode;
+  }
   aPreviewNeverFallsBackToAHelper(folder, pump);
   aStalledHelperIsAskedAgainOnceSoon(folder, pump);
-  discoveryIsAnswered(pump);
   aHelperMakesTheHelperOnlyPreview(folder, pump);
   aFontFollowsItsHelperInLists(folder, pump);
   aHelperPictureInTheCacheNeverAnswersAPreview(folder, pump);
   aHelperPictureOfANoticeTypeIsServedFromTheCache(folder, pump);
-  noHelperRunsWhenThumbnailsAreOff(folder, pump);
   std::println("thumbnail-helper: all checks passed");
   return 0;
 }

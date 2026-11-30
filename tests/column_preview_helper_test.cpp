@@ -179,6 +179,39 @@ namespace {
     TEST_CHECK(askedBeforeTheAnswer == 0);
   }
 
+  // With thumbnails set to Never no helper runs, so the sentence of the format shows.
+  void noHelperPictureWhenThumbnailsAreOff(Rig& rig) {
+    addFile(rig, "paint-off.kra", kKra);
+    rig.thumbnails.setOptions({.policy = luciole::ThumbnailPolicy::Never});
+    rig.show("paint-off.kra");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->content() == nullptr && !rig.view->message().empty());
+    TEST_CHECK(std::string(rig.view->statusBadge().label->text()) == "Unsupported");
+    rig.thumbnails.setOptions({});
+  }
+
+  // A missing Bubblewrap leaves the sentence: the helper is registered but cannot be run.
+  void
+  aMissingSandboxLeavesTheSentence(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    const std::string path = std::getenv("PATH") != nullptr ? std::getenv("PATH") : "";
+    const auto empty = files.home() / "no-programs";
+    std::filesystem::create_directories(empty);
+    TEST_CHECK(::setenv("PATH", empty.c_str(), 1) == 0);
+    Rig rig(capture, files);
+    const auto type = helpers::mimeOf("paint.kra", kKra);
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (!rig.thumbnails.installedThumbnailer(type).has_value() && Clock::now() < deadline) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(::setenv("PATH", path.c_str(), 1) == 0);
+    TEST_CHECK(rig.thumbnails.installedThumbnailer(type) == std::optional(true));
+    addFile(rig, "paint-nosandbox.kra", kKra);
+    rig.show("paint-nosandbox.kra");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->content() == nullptr && !rig.view->message().empty());
+    TEST_CHECK(std::string(rig.view->statusBadge().label->text()) == "Unsupported");
+  }
 } // namespace
 
 int main() {
@@ -188,22 +221,30 @@ int main() {
     std::println("skipped: {}", reason);
     return ::test::kSkipExitCode;
   }
-  if (!helpers::sandboxWorks()) {
-    std::println("skipped: Bubblewrap isolation unavailable, so no installed thumbnailer runs");
-    return ::test::kSkipExitCode;
-  }
   setPalette(luciole::test::tiles::testPalette());
   const luciole::test::preview::PreviewFiles files;
   const auto data = files.home();
   helpers::install(data, "kra-helper", helpers::mimeOf("paint.kra", kKra), helpers::picture(64, 32));
   helpers::install(data, "fbx-helper", helpers::mimeOf("scene.fbx", kFbx), "exit 1\n");
   helpers::install(data, "swf-helper", helpers::mimeOf("movie.swf", kSwf), "sleep 30\n");
-  Rig rig(*capture, files);
-  aHelperPictureReplacesTheSentence(rig);
-  aFailingHelperKeepsTheSentence(rig);
-  aStalledHelperShowsLoadingThenTheSentence(rig);
-  noHelperKeepsTheSentence(rig);
-  aWaitingNoticeAsksForNoFrameUntilTheServiceAnswers(rig);
+  // The cases that run a helper need Bubblewrap; the rest run everywhere.
+  const bool sandbox = helpers::sandboxWorks();
+  {
+    Rig rig(*capture, files);
+    noHelperKeepsTheSentence(rig);
+    aWaitingNoticeAsksForNoFrameUntilTheServiceAnswers(rig);
+    if (sandbox) {
+      aHelperPictureReplacesTheSentence(rig);
+      aFailingHelperKeepsTheSentence(rig);
+      aStalledHelperShowsLoadingThenTheSentence(rig);
+      noHelperPictureWhenThumbnailsAreOff(rig);
+    }
+  }
+  aMissingSandboxLeavesTheSentence(*capture, files);
+  if (!sandbox) {
+    std::println("skipped: Bubblewrap isolation unavailable, so the cases that run a helper did not run");
+    return ::test::kSkipExitCode;
+  }
   std::println("column-preview-helper: all checks passed");
   return 0;
 }
