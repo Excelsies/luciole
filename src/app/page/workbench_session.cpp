@@ -36,6 +36,12 @@ namespace luciole {
       return a.x == b.x && a.y == b.y && a.width == b.width && a.height == b.height;
     }
 
+    // What the Workbench names an entry by: a Recent item's file, else the entry's own place.
+    WorkbenchEntry workbenchEntry(const DirectoryEntry& entry) {
+      const auto* file = entry.recentTarget();
+      return {.location = file != nullptr ? *file : entry.location(), .folder = entry.type == FileType::Directory};
+    }
+
     // The bottom padding of the file pane (BrowserPage::prepareFrame()), which lies under the status tab already.
     constexpr float kPaneBottomPadding = Style::spaceSm;
 
@@ -67,14 +73,6 @@ namespace luciole {
   DirectoryEntry fileEntry(const DirectoryEntry& entry) {
     return entry.recentTarget() != nullptr ? entry.atRecentTarget() : entry;
   }
-
-  namespace {
-    // What the Workbench names an entry by: a Recent item's file, else the entry's own place.
-    WorkbenchEntry workbenchEntry(const DirectoryEntry& entry) {
-      const auto* file = entry.recentTarget();
-      return {.location = file != nullptr ? *file : entry.location(), .folder = entry.type == FileType::Directory};
-    }
-  } // namespace
 
   WorkbenchFeed workbenchFeed(const BrowserController& browser) {
     const auto& model = browser.model();

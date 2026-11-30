@@ -191,7 +191,7 @@ namespace luciole {
       ThumbnailService* m_thumbnails;
       int m_slotPixels;
       float m_scale;
-      bool m_installed; // an installed thumbnailer's picture: the size shown is not the file's
+      bool m_installed; // an installed thumbnailer's picture: it carries no pixel size of the file, so none is stated
       int m_asked = 0;  // the size the still was last asked for; 0 while the file plays or before
       std::shared_ptr<const FileIconImage> m_pending;
       std::shared_ptr<const FileIconImage> m_shownStill;
