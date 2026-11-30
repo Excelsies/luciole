@@ -31,7 +31,8 @@ namespace {
   constexpr std::array<float, kQuietColumns> kIconOpacity{1.0F, 0.8F, 0.65F};
   constexpr std::array<float, kQuietColumns> kBarOpacity{0.85F, 0.65F, 0.5F};
   constexpr float kRowPadding = 6;
-  // The height and track of the bars of the operations list (operations_view.cpp), which the share bars follow.
+  // The height and track of the bars of the operations list (src/ui/controls/operations_view.cpp), which the share bars
+  // follow.
   constexpr float kBarHeight = 6;
   constexpr float kLeadWidth = 2;
   constexpr float kMinShare = 0.06F; // a positive share stays visible

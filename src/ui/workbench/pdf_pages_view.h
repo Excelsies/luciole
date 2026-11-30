@@ -48,7 +48,8 @@ namespace luciole {
   class PdfPagesView final : public Node {
   public:
     // Pictures kept at once. At the largest page, 2048 pixels on its longer side, a picture holds at most
-    // 2048 * 2048 * 4 bytes, 16 MiB, and an A4 page 1448 * 2048 * 4, 11.3 MiB; so at most 96 MiB, about 68 MiB of A4.
+    // 2048 * 2048 * 4 bytes, 16 MiB, and an A4 page 1448 * 2048 * 4, 11.3 MiB; with the renderer's two pixels of
+    // rounding about 96 MiB at most, about 68 MiB of A4.
     static constexpr std::size_t kMostTextures = 6;
     // The smallest longer side a page's picture is asked at.
     static constexpr int kSmallestSide = 128;
@@ -105,6 +106,7 @@ namespace luciole {
     std::optional<PdfFailure> failure(std::size_t page) const;
     // The sentence in the box of page `page`, or empty when it shows none.
     std::string noteOf(std::size_t page) const;
+    // The label of that sentence, for its place; none when the page shows no sentence.
     const Label* noteLabelOf(std::size_t page) const;
     // The page's frame while it is in the viewport's reach, else none.
     const PreviewFrame* frameOf(std::size_t page) const;
