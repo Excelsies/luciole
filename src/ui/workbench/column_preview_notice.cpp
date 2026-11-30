@@ -171,7 +171,7 @@ namespace luciole {
       }
 
       // The file is a format this build cannot show: an installed thumbnailer's picture when one is registered for its
-      // type, else the sentence. The preview waits, loading, until the service knows which; it asks once a frame.
+      // type, else the sentence. The preview waits, loading, until the service knows which; update() asks again.
       void settle() {
         const auto helper =
             m_workers.thumbnails != nullptr ? m_workers.thumbnails->installedThumbnailer(m_type) : std::optional(false);
@@ -184,7 +184,8 @@ namespace luciole {
         } else {
           fail(m_notice.sentence, m_notice.badge);
         }
-        if (m_frameNeeded) {
+        // While it waits no frame is asked for: the service calls back once the answer is known.
+        if (helper && m_frameNeeded) {
           m_frameNeeded();
         }
       }
