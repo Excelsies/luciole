@@ -1,4 +1,5 @@
 #include "fs/gio_interop.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/metadata_probe.h"
@@ -476,6 +477,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder temporary("luciole-metadata-test");
   const fs::path& root = temporary.path();
   ::setenv("XDG_CACHE_HOME", (root / "cache").c_str(), 1);
+  luciole::test::noSystemData(root);
   parserChecks();
   imageChecks(root);
   launcherChecks(root);

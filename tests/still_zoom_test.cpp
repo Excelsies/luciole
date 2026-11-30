@@ -1,5 +1,6 @@
 #include "font_fixture.h"
 #include "scene_capture.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -149,6 +150,7 @@ int main(int argc, char** argv) {
   }
   setPalette(luciole::test::tiles::testPalette());
   const luciole::test::TempFolder folder("still-zoom");
+  luciole::test::noSystemData(folder.path());
   const auto fonts = luciole::test::fonts::findFonts("still-zoom");
   const auto truetype = fonts.find("TrueType");
   if (truetype == fonts.end()) {

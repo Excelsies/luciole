@@ -2,6 +2,7 @@
 
 #include "animation_files.h"
 #include "pdf_fixture.h"
+#include "system_data_dirs.h"
 #include "table_fixture.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -200,6 +201,7 @@ namespace luciole::test::preview {
       for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}) {
         g_setenv(variable, (m_base / "home").c_str(), TRUE);
       }
+      luciole::test::noSystemData(m_base);
       m_folder = m_base / "files";
       fs::create_directories(m_folder / "folder");
       writeFile(m_folder / "style.css", cssText());

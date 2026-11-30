@@ -46,6 +46,7 @@ test_table = [
   {'name': 'thumbnail-retention', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90,
     'env': gio_env},
   {'name': 'thumbnail-cache-media', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 180, 'env': gio_env},
+  {'name': 'thumbnail-helper', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'thumbnail-cache', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'raster-fit', 'deps': [imaging_dep], 'env': gio_env},
   {'name': 'raster-decode-formats', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},

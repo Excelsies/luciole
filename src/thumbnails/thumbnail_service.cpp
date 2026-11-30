@@ -198,7 +198,11 @@ namespace {
     if (builtin && (mime.starts_with("image/") || !insideCache)) {
       decoded = renderThumbnailProvider(file.get(), mime, side, options, cancel, purpose, variant);
     }
-    if (!decoded && !insideCache && !videoPreview && !g_cancellable_is_cancelled(cancel)) {
+    // A preview keeps the built-in decoder's picture and failure; only a type with no decoder asks a helper.
+    if (!decoded
+        && !insideCache
+        && (!builtin || purpose != ThumbnailPurpose::Preview)
+        && !g_cancellable_is_cancelled(cancel)) {
       auto installed = thumbnailers.render(file.get(), systemType, source.name, side, cancel);
       if (installed || !builtin) {
         decoded = std::move(installed);

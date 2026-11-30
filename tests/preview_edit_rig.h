@@ -13,6 +13,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -66,6 +67,7 @@ namespace luciole::test::edit {
       for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}) {
         g_setenv(variable, home.c_str(), TRUE);
       }
+      noSystemData(temp.path());
     }
 
     fs::path write(const std::string& name, std::string_view bytes, mode_t mode = 0644) const {

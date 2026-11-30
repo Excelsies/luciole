@@ -1,6 +1,7 @@
 #include "core/log.h"
 #include "font_fixture.h"
 #include "fs/gio_interop.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/font_preview.h"
@@ -510,6 +511,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder directory("luciole-preview-test");
   const std::filesystem::path& root = directory.path();
   g_setenv("XDG_CACHE_HOME", (root / "cache").c_str(), true);
+  luciole::test::noSystemData(root);
   int status = 0;
   try {
     checks(root);

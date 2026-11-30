@@ -1,6 +1,7 @@
 #include "font_fixture.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/font_facts.h"
@@ -260,6 +261,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder temporary("luciole-font-preview");
   const fs::path& root = temporary.path();
   ::setenv("XDG_CACHE_HOME", (root / "cache").c_str(), 1);
+  luciole::test::noSystemData(root);
   const auto [woff, woff2] = webFonts(kSuite, root, truetype->second);
   const auto woffSheet = luciole::renderFontSheet(woff, 300, kColors);
   TEST_CHECK(woffSheet.has_value());

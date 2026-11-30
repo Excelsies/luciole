@@ -1,6 +1,7 @@
 #include "thumbnails/installed_thumbnailers.h"
 
 #include "fs/gio_ptr.h"
+#include "imaging/image_failure.h"
 #include "imaging/png_decoder.h"
 #include "render/core/image_resize.h"
 #include "thumbnails/provider_process.h"
@@ -236,6 +237,10 @@ std::expected<LoadedImageFile, std::string> luciole::InstalledThumbnailers::rend
   if (auto result =
           runProviderProcess(sandboxCommand(m_sandbox, *command, input, directory), sourceFd, cancel, kOutputLimit, 1);
       !result) {
+    // A helper that took too long says nothing of the file, as a decoder that did.
+    if (result.error() == kProviderTimedOut) {
+      return std::unexpected(imageFailureMessage(ImageFailure::TimedOut, result.error()));
+    }
     return std::unexpected(result.error());
   }
   const auto bytes = readThumbnailFile(directory / kResult, kOutputLimit);

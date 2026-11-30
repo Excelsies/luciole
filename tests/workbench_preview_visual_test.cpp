@@ -10,6 +10,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
 #include "silent_sound_output.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/file_icon_cache.h"
@@ -236,6 +237,7 @@ namespace {
 int main() {
   const luciole::test::TempFolder gstreamer("luciole-preview-visual-gst");
   test::audio::useSilentSystemOutput(gstreamer.path());
+  luciole::test::noSystemData(gstreamer.path());
   if (!luciole::MediaPlayer::available()) {
     std::println("skipped: playback not built");
     return ::test::kSkipExitCode;
