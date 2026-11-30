@@ -13,7 +13,8 @@
 
 // The Workbench in Recent: each item stands for a file kept elsewhere, and everything the Workbench does with an
 // item (the feed, the preview, the columns ahead, opening and editing) is done to that file. The list holds items
-// built as the Recent provider lists them, over private files; the real recent list is never read or written.
+// built by the test the way the Recent provider is expected to list them, over private files; the real recent list is
+// never read or written.
 namespace {
   using namespace luciole::test::edit;
   using luciole::DirectoryEntry;
@@ -64,7 +65,8 @@ namespace {
     return recentItem(folder.files.folder / item.relative, item.folder, id);
   }
 
-  // The page's list now shows Recent with `items`, numbered from `first`: what a listing of the provider publishes.
+  // The page's list now shows Recent with `items`, numbered from `first`: the way a listing of the provider is expected
+  // to publish them.
   void listRecent(Rig& rig, std::vector<DirectoryEntry> entries) {
     luciole::DirectorySnapshot data{
         .generation = rig.browser.model().snapshot().generation + 1,
@@ -233,7 +235,8 @@ namespace {
     TEST_CHECK(resumed == 1 && folder.files.read("report.txt") == "1hello\n");
   }
 
-  // The files the shared recent list holds at `list`, as the provider lists them: one item for each file URI.
+  // The files the shared recent list holds at `list`, built from the file addresses the way the provider is expected to
+  // list them: one item for each.
   std::vector<DirectoryEntry> itemsOf(const fs::path& list, EntryId first) {
     const std::unique_ptr<GBookmarkFile, decltype(&g_bookmark_file_free)> bookmarks(
         g_bookmark_file_new(), g_bookmark_file_free
