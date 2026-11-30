@@ -640,7 +640,11 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
         nullptr
     ));
     auto requestOptions = options;
-    if (item.purpose == ThumbnailPurpose::Preview && !item.installedOnly) {
+    const auto mime = thumbnailContentType(item.source);
+    if (item.purpose == ThumbnailPurpose::Preview
+        && !item.installedOnly
+        && mime
+        && hasBuiltinDecoder(*mime, item.purpose)) {
       requestOptions.policy = ThumbnailPolicy::All;
     }
     g_task_set_task_data(
@@ -734,10 +738,9 @@ std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::request
   auto& state = *m_state;
   const auto mime = thumbnailContentType(source);
   const auto location = source.location();
-  // A preview ignores the browsing policy, except where a third-party helper would run: that follows it.
-  const auto policy =
-      purpose == ThumbnailPurpose::Preview && !installedOnly ? ThumbnailPolicy::All : state.options.policy;
   const bool builtin = !installedOnly && mime && hasBuiltinDecoder(*mime, purpose);
+  // A preview a built-in decoder makes ignores the browsing policy; an installed helper always follows it.
+  const auto policy = purpose == ThumbnailPurpose::Preview && builtin ? ThumbnailPolicy::All : state.options.policy;
   if (policy == ThumbnailPolicy::Never
       || state.clearing
       || !mime

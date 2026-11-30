@@ -190,6 +190,35 @@ namespace {
     rig.thumbnails.setOptions({});
   }
 
+  // With thumbnails set to Never a picture load of a type only a helper reads shows no helper picture.
+  void noHelperPictureInAPictureLoadWhenThumbnailsAreOff(Rig& rig) {
+    addFile(rig, "paint-load.kra", kKra);
+    luciole::ColumnPreviewRequest request;
+    for (const auto id : rig.browser.model().rows()) {
+      if (rig.browser.model().entry(id)->name == "paint-load.kra") {
+        request.entry = *rig.browser.model().entry(id);
+      }
+    }
+    TEST_CHECK(request.entry.name == "paint-load.kra");
+    request.kind = luciole::ColumnPreviewKind::Picture;
+    rig.thumbnails.setOptions({.policy = luciole::ThumbnailPolicy::Never});
+    luciole::ColumnPreviewView view;
+    const auto load = luciole::startColumnPreviewLoad(
+        view, request, luciole::WorkbenchPreviewWorkers{.text = &rig.text, .thumbnails = &rig.thumbnails}, [] {}
+    );
+    TEST_CHECK(load != nullptr);
+    const auto deadline = Clock::now() + std::chrono::seconds(3);
+    while (load->status() == luciole::ColumnPreviewStatus::Loading && Clock::now() < deadline) {
+      Rig::pump();
+      load->update();
+      rig.thumbnails.endFrame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    // The file goes back to the page's own preview, as before the merge, not to a helper's picture.
+    TEST_CHECK(load->status() == luciole::ColumnPreviewStatus::Still);
+    rig.thumbnails.setOptions({});
+  }
+
   // A missing Bubblewrap leaves the sentence: the helper is registered but cannot be run.
   void
   aMissingSandboxLeavesTheSentence(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
@@ -238,6 +267,7 @@ int main() {
       aFailingHelperKeepsTheSentence(rig);
       aStalledHelperShowsLoadingThenTheSentence(rig);
       noHelperPictureWhenThumbnailsAreOff(rig);
+      noHelperPictureInAPictureLoadWhenThumbnailsAreOff(rig);
     }
   }
   aMissingSandboxLeavesTheSentence(*capture, files);

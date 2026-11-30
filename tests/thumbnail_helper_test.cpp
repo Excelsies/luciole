@@ -231,6 +231,9 @@ namespace {
     luciole::ThumbnailService off;
     off.setOptions({.policy = luciole::ThumbnailPolicy::Never});
     TEST_CHECK(!off.request(entry, 256, true, ThumbnailPurpose::Preview, true));
+    // A helper obeys the policy whatever the purpose: a type with no built-in decoder is refused as a preview too.
+    TEST_CHECK(!off.request(entry, 256, true, ThumbnailPurpose::Preview));
+    TEST_CHECK(!off.request(entry, 128, true, ThumbnailPurpose::Thumbnail));
     // A decoder still reads a preview, as before.
     writeFile(folder.root / "off.png", "not a picture at all, only a name");
     TEST_CHECK(off.request(typed(folder, pump, "off.png", "image/png"), 256, true, ThumbnailPurpose::Preview));
