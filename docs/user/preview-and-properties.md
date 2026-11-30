@@ -28,7 +28,7 @@ Luciole reuses valid shared thumbnails first, then tries its built-in providers 
 
 ## Preview fonts
 
-A TrueType, OpenType, collection, WOFF or WOFF2 font shows its family and style and a sample at several sizes drawn with its own glyphs, in a script the font covers; symbol and icon fonts show a grid of their glyphs. Its details list the version, format, glyph count, faces, variable axes, whether it is monospaced or has color glyphs, and the scripts it covers. WOFF2 fonts need a FreeType built with WOFF2 support. Font previews follow the Image/PDF size limit, up to 256 MiB. Previewing a font does not install it.
+A TrueType, OpenType, collection, WOFF or WOFF2 font shows its family and style and a sample at several sizes drawn with its own glyphs, in a script the font covers; symbol and icon fonts show a grid of their glyphs. Its details list the version, format, glyph count, faces, variable axes, whether it is monospaced or has color glyphs, and the scripts it covers. WOFF2 fonts need a FreeType built with WOFF2 support. Font previews follow the Thumbnail Source Size Limit, up to 256 MiB. Previewing a font does not install it.
 
 ## Preview text and desktop entries
 
