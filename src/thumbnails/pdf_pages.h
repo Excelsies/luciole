@@ -47,6 +47,7 @@ namespace luciole {
     Unreadable, // damaged, not a PDF, or a page that is not there
     Encrypted,  // it asks for a password
     TooLarge,   // past the preview size limit
+    TimedOut,   // the renderer used up its time or processor limit, which says nothing of the file
     Changed,    // the file is not the one listed any more
     Cancelled,
   };

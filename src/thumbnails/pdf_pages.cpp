@@ -232,6 +232,9 @@ namespace luciole {
       return std::unexpected(PdfFailure::Changed);
     }
     if (!run) {
+      if (run.error() == kProviderTimedOut) {
+        return std::unexpected(PdfFailure::TimedOut);
+      }
       return std::unexpected(namesEncryption(input->get(), size) ? PdfFailure::Encrypted : PdfFailure::Unreadable);
     }
     const auto bytes = readThumbnailFile(output, kInfoBytes);
@@ -273,7 +276,7 @@ namespace luciole {
         return std::unexpected(PdfFailure::Changed);
       }
       if (!run) {
-        return std::unexpected(PdfFailure::Unreadable);
+        return std::unexpected(run.error() == kProviderTimedOut ? PdfFailure::TimedOut : PdfFailure::Unreadable);
       }
       const auto bytes = readThumbnailFile(scratch.path / "page.png", kPageBytes);
       auto decoded = bytes ? readThumbnailPng(

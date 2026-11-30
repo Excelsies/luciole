@@ -97,6 +97,9 @@ namespace luciole {
         case PdfFailure::Changed:
           fail("This file changed. Select it again.", "File changed");
           break;
+        case PdfFailure::TimedOut:
+          fail("This PDF took too long to read.", "Too slow");
+          break;
         case PdfFailure::Unreadable:
           fail("This PDF could not be read.", "Damaged");
           break;

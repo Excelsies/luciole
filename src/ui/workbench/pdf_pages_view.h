@@ -49,6 +49,8 @@ namespace luciole {
     // Pictures kept at once. At the largest page, 2048 pixels on its longer side, a picture holds at most
     // 2048 * 2048 * 4 bytes, 16 MiB, and an A4 page 1448 * 2048 * 4, 11.3 MiB; so at most 96 MiB, about 68 MiB of A4.
     static constexpr std::size_t kMostTextures = 6;
+    // The smallest longer side a page's picture is asked at.
+    static constexpr int kSmallestSide = 128;
     static constexpr std::chrono::milliseconds kSettle{150};
 
     explicit PdfPagesView(PdfSource source);
@@ -140,6 +142,8 @@ namespace luciole {
     Slot& slot(std::size_t index);
     // Draws the tiles held for `page` over its picture; the corner of its box, on a device pixel, or none.
     bool takeTile(PdfPageFeed::Arrived& arrived);
+    // A page's picture that failed: one that ran out of time is asked again at half the size, down to the smallest.
+    void noteFailure(const PdfPageFeed::Arrived& arrived);
     std::optional<std::pair<float, float>> placeTiles(Slot& place, std::size_t page, float left, float top);
     void placeSlots(Renderer& renderer);
     void layoutBars(Renderer& renderer);
@@ -148,6 +152,8 @@ namespace luciole {
     PdfPageFeed m_feed;
     std::map<std::size_t, Resident> m_resident;
     std::map<std::size_t, PdfFailure> m_failed;
+    // The longest side a page's picture is asked at once a larger one ran out of time; kept until the document changes.
+    std::map<std::size_t, int> m_sideCap;
     std::vector<std::size_t> m_wanted;
     PdfTileStore m_tiles;
     std::size_t m_tileFailures = 0;

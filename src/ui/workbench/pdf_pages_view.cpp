@@ -26,7 +26,6 @@ namespace luciole {
   namespace {
     // Sides asked of the provider come in steps, so a small zoom step does not render every page again.
     constexpr int kSideStep = 128;
-    constexpr int kSmallestSide = 128;
     constexpr float kDetailsGap = Style::spaceSm;
 
     PdfPageSpacing spacing() {
@@ -34,7 +33,14 @@ namespace luciole {
     }
 
     std::string_view sentenceFor(PdfFailure failure) {
-      return failure == PdfFailure::Changed ? "This file changed. Select it again." : "This page could not be shown.";
+      switch (failure) {
+      case PdfFailure::Changed:
+        return "This file changed. Select it again.";
+      case PdfFailure::TimedOut:
+        return "This page took too long to draw.";
+      default:
+        return "This page could not be shown.";
+      }
     }
 
     RoundedRectStyle boxStyle() {
@@ -91,6 +97,7 @@ namespace luciole {
   void PdfPagesView::setDocument(const PdfInfo& info, const std::vector<std::pair<std::string, std::string>>& facts) {
     releaseAll();
     m_failed.clear();
+    m_sideCap.clear();
     m_wanted.clear();
     m_layout.setShapes(info.shapes);
     m_card.setFacts(facts);
@@ -176,7 +183,9 @@ namespace luciole {
     const float scale = m_renderer != nullptr ? m_renderer->renderScale() : 1.0F;
     const float longer = std::max(m_layout.pageWidth(), m_layout.pageHeight(page)) * std::max(0.01F, scale);
     const int raw = static_cast<int>(std::ceil(std::min(longer, static_cast<float>(kMaxPdfPageSide))));
-    return std::clamp(((raw + kSideStep - 1) / kSideStep) * kSideStep, kSmallestSide, kMaxPdfPageSide);
+    const auto cap = m_sideCap.find(page);
+    const int side = std::clamp(((raw + kSideStep - 1) / kSideStep) * kSideStep, kSmallestSide, kMaxPdfPageSide);
+    return cap == m_sideCap.end() ? side : std::min(side, cap->second);
   }
 
   // The pages to render, most wanted first: of those in or half a viewport from the viewport, the nearest to its
@@ -256,7 +265,7 @@ namespace luciole {
       }
       changed = true;
       if (!arrived.image) {
-        m_failed[arrived.page] = arrived.image.error();
+        noteFailure(arrived);
         continue;
       }
       const auto& image = *arrived.image;

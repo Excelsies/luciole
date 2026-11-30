@@ -45,6 +45,15 @@ namespace luciole {
     return true;
   }
 
+  void PdfPagesView::noteFailure(const PdfPageFeed::Arrived& arrived) {
+    const auto reason = arrived.image.error();
+    if (reason == PdfFailure::TimedOut && arrived.side > kSmallestSide) {
+      m_sideCap[arrived.page] = std::max(kSmallestSide, arrived.side / 2);
+      return; // asked again at the smaller size by the next frame
+    }
+    m_failed[arrived.page] = reason;
+  }
+
   std::optional<std::pair<float, float>>
   PdfPagesView::placeTiles(Slot& place, std::size_t page, float left, float top) {
     const float scale = std::max(0.01F, m_renderer->renderScale());

@@ -126,6 +126,19 @@ namespace {
     TEST_CHECK(luciole::renderPdfPage(source, 1, 100, token).error() == PdfFailure::Cancelled);
   }
 
+  // A helper that runs out of time says so, not that the file is damaged.
+  void aRenderThatRunsOutOfTimeIsTold(const luciole::test::TempFolder& folder) {
+    const auto source = write(folder, "slow.pdf", luciole::test::pdf::plain(2));
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
+    const auto info = luciole::readPdfInfo(source, {});
+    const auto page = luciole::renderPdfPage(source, 1, 100, {});
+    const auto tile = luciole::renderPdfTile(source, 1, 5000, {.x = 0, .y = 0, .width = 100, .height = 100}, {});
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    TEST_CHECK(!info.has_value() && info.error() == PdfFailure::TimedOut);
+    TEST_CHECK(!page.has_value() && page.error() == PdfFailure::TimedOut);
+    TEST_CHECK(!tile.has_value() && tile.error() == PdfFailure::TimedOut);
+  }
+
   // The pixel at the middle of a rendered page, as red, green and blue.
   std::array<int, 3> middle(const LoadedImageFile& image) {
     const auto at = (static_cast<std::size_t>(image.height / 2) * static_cast<std::size_t>(image.width)
@@ -383,6 +396,7 @@ int main() {
   aDamagedDocumentIsUnreadable(folder);
   aLargeDocumentAndAChangedOneAreRefused(folder);
   aCancelledReadDoesNotRun(folder);
+  aRenderThatRunsOutOfTimeIsTold(folder);
   eachPageIsRenderedAloneAtTheSideAsked(folder);
   aPageThatIsNotThereFails(folder);
   aLongDocumentKeepsItsRealCountAndLaysOutTheFirstPages(folder);

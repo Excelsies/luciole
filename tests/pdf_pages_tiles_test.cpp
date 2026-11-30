@@ -442,6 +442,55 @@ namespace {
     TEST_CHECK(rig.view->tileFailuresLogged() == away + failed && rig.view->failedTiles() == failed);
     TEST_CHECK(rig.view->rendersStarted() == startedAway + failed);
   }
+
+  // A page of 6000 by 6000 points shows its content at every size of the size control, not the empty box.
+  void aHugePageShowsItsContentAtEverySize(::test::SceneCapture& capture, const fs::path& folder) {
+    const auto bytes = luciole::test::pdf::document({{.width = 6000, .height = 6000, .rgb = {200, 40, 40}}});
+    Rig rig(capture, folder / "huge.pdf", bytes, 760, 1.0F);
+    for (const float zoom : {1.0F, 2.0F, 3.0F}) {
+      rig.view->setZoom(zoom);
+      const auto pixels = rig.until([&] {
+        return !rig.view->holding()
+            && rig.view->rendering() == 0
+            && std::ranges::contains(rig.view->residentPages(), 0U);
+      });
+      const auto origin = rig.origin(0);
+      const auto region = insideView(rig, origin);
+      const auto got = pixels.at(origin.first + region.x + 20, origin.second + region.y + 20);
+      std::println("zoom {}: pixel {} {} {}, tile side {}", zoom, got[0], got[1], got[2], rig.view->tileSide(0));
+      TEST_CHECK(distance(got, {200, 40, 40}) < 30);
+    }
+  }
+
+  // A page that takes the renderer longer than its limit at the full page cap still shows its content at 300%: its
+  // picture is made at a smaller size and stretched, and the tiles come over it.
+  void aBusyHugePageShowsItsContentAt300(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "busy.pdf", luciole::test::pdf::busy(6000, 240000), 760, 1.0F);
+    rig.view->setZoom(3.0F);
+    const auto pixels = rig.until([&] {
+      return !rig.view->holding()
+          && rig.view->rendering() == 0
+          && std::ranges::contains(rig.view->residentPages(), 0U)
+          && rig.view->residentTiles() > 0;
+    });
+    TEST_CHECK(!rig.view->failure(0).has_value());
+    const auto origin = rig.origin(0);
+    const auto region = insideView(rig, origin);
+    const auto box = bytesOf(palette.surfaceContainerHigh);
+    for (const auto& [x, y] : {std::pair{20, 20}, {region.width - 20, 20}, {20, region.height - 20}}) {
+      TEST_CHECK(distance(pixels.at(origin.first + region.x + x, origin.second + region.y + y), box) > 30);
+    }
+  }
+
+  // A page that cannot be drawn at any size says so in its box, not a silent one.
+  void aPageThatNeverRendersSaysSo(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "never.pdf", luciole::test::pdf::ruled(), 760, 1.0F);
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
+    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    TEST_CHECK(*rig.view->failure(0) == luciole::PdfFailure::TimedOut);
+    TEST_CHECK(!std::ranges::contains(rig.view->residentPages(), 0U));
+  }
 } // namespace
 
 int main() {
@@ -461,6 +510,9 @@ int main() {
   aLongScrollKeepsTheTilesBounded(*capture, folder.path());
   aZoomMidRenderDropsTheStaleTiles(*capture, folder.path());
   aFailedTileLeavesThePlaceholder(*capture, folder.path());
+  aHugePageShowsItsContentAtEverySize(*capture, folder.path());
+  aBusyHugePageShowsItsContentAt300(*capture, folder.path());
+  aPageThatNeverRendersSaysSo(*capture, folder.path());
   std::println("pdf-pages-tiles: all checks passed");
   return 0;
 }
