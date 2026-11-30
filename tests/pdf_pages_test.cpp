@@ -175,6 +175,18 @@ namespace {
     TEST_CHECK(luciole::renderPdfPage(source, 1, luciole::kMaxPdfPageSide + 1, {}).error() == PdfFailure::Unreadable);
   }
 
+  // The renderer rounds the other side of a square 6000 point page at 1,792 pixels up to 1,793: the page still comes.
+  void aPageTheRendererRoundsUpStillComes(const luciole::test::TempFolder& folder) {
+    const auto source = write(
+        folder, "round.pdf", luciole::test::pdf::document({{.width = 6000, .height = 6000, .rgb = {200, 40, 40}}})
+    );
+    for (const int side : {1792, 1800}) {
+      const auto page = luciole::renderPdfPage(source, 1, side, {});
+      TEST_CHECK(page.has_value());
+      TEST_CHECK(page && page->height >= side && page->height <= side + 2 && page->width <= side + 2);
+    }
+  }
+
   void aLongDocumentKeepsItsRealCountAndLaysOutTheFirstPages(const luciole::test::TempFolder& folder) {
     const auto source = write(folder, "long.pdf", luciole::test::pdf::plain(2100));
     const auto info = luciole::readPdfInfo(source, {});
@@ -399,6 +411,7 @@ int main() {
   aRenderThatRunsOutOfTimeIsTold(folder);
   eachPageIsRenderedAloneAtTheSideAsked(folder);
   aPageThatIsNotThereFails(folder);
+  aPageTheRendererRoundsUpStillComes(folder);
   aLongDocumentKeepsItsRealCountAndLaysOutTheFirstPages(folder);
   largePagesRenderAtTheSideAsked(folder);
   aTileIsTheSameRegionOfTheWholePage(folder);

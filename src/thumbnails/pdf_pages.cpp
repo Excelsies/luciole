@@ -24,6 +24,8 @@ namespace luciole {
     // pdfinfo writes about 70 bytes a page.
     constexpr std::uint64_t kInfoBytes = 1024ULL * 1024;
     constexpr std::uint64_t kPageBytes = 16ULL * 1024 * 1024;
+    // Pixels a page's picture may be larger than the side asked, for the renderer's rounding.
+    constexpr int kRenderSlack = 2;
     constexpr auto kInfoTime = std::chrono::seconds(15);
     constexpr auto kPageTime = std::chrono::seconds(10);
     // Where an encryption dictionary is named: the trailer at the end, or the first one of a linearized file.
@@ -301,7 +303,8 @@ namespace luciole {
     if (page == 0 || side < 1 || side > kMaxPdfPageSide) {
       return std::unexpected(PdfFailure::Unreadable);
     }
-    return runPage(source, page, side, {}, side, side, token);
+    // The renderer rounds the shorter side up, and a square page can come one pixel over the side asked.
+    return runPage(source, page, side, {}, side + kRenderSlack, side + kRenderSlack, token);
   }
 
   std::expected<LoadedImageFile, PdfFailure> renderPdfTile(
