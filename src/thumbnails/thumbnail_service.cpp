@@ -183,6 +183,7 @@ namespace {
                 || cached->text.at("X-Luciole::VideoVersion") != kVideoThumbnailVersion);
         // A picture cached before its own size was kept with it is decoded again for a preview, which states that size.
         const bool oldPicture = mime.starts_with("image/")
+            && !helperMade
             && !mime.starts_with("image/svg")
             && purpose == ThumbnailPurpose::Preview
             && cached->text.contains("Software")

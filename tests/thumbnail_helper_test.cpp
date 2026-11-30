@@ -34,6 +34,7 @@ namespace {
   constexpr auto kOk = "application/x-luciole-helper-ok";
   constexpr auto kFail = "application/x-luciole-helper-fail";
   constexpr auto kSlow = "application/x-luciole-helper-slow";
+  constexpr auto kNotice = "image/x-luciole-helper-notice";
 
   // Asks the way a view does each frame until the image is ready; the service is told the frame ended.
   std::shared_ptr<const luciole::FileIconImage> ready(
@@ -199,6 +200,25 @@ namespace {
     luciole::ThumbnailService fresh;
     TEST_CHECK(ready(fresh, pump, broken, 128, ThumbnailPurpose::Thumbnail)->pixels != nullptr);
   }
+  // A helper's picture of a notice type is kept in the cache and served again: the helper is not run a second time.
+  void aHelperPictureOfANoticeTypeIsServedFromTheCache(const Folder& folder, Pump& pump) {
+    writeFile(folder.root / "sample.notice", "bytes");
+    const auto entry = typed(folder, pump, "sample.notice", kNotice);
+    luciole::ThumbnailStore store;
+    {
+      luciole::ThumbnailService service;
+      const auto first = ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true);
+      TEST_CHECK(first->pixels && first->pixels->width == 32 && first->pixels->height == 16);
+      pump.until([&] {
+        return store.read(entry.location().uri(), 256, *entry.modifiedSeconds, entry.size).has_value();
+      });
+    }
+    // The helper now fails whenever it is run, so a picture can only come from the cache.
+    writeFile(folder.root / "data" / "helper-programs" / "notice-helper", "#!/bin/sh\nexit 1\n", 0755);
+    luciole::ThumbnailService service;
+    const auto again = ready(service, pump, entry, 256, ThumbnailPurpose::Preview, true);
+    TEST_CHECK(again->pixels && again->pixels->width == 32 && again->pixels->height == 16);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -225,6 +245,7 @@ int main(int argc, char** argv) {
   install(data, "fits-helper", "image/fits", picture(24, 12));
   install(data, "font-helper", "font/ttf", picture(48, 24));
   install(data, "pdf-helper", "application/pdf", picture(30, 40));
+  install(data, "notice-helper", kNotice, picture(32, 16));
   Pump pump;
   aPreviewNeverFallsBackToAHelper(folder, pump);
   aStalledHelperIsAskedAgainOnceSoon(folder, pump);
@@ -232,6 +253,7 @@ int main(int argc, char** argv) {
   aHelperMakesTheHelperOnlyPreview(folder, pump);
   aFontFollowsItsHelperInLists(folder, pump);
   aHelperPictureInTheCacheNeverAnswersAPreview(folder, pump);
+  aHelperPictureOfANoticeTypeIsServedFromTheCache(folder, pump);
   std::println("thumbnail-helper: all checks passed");
   return 0;
 }
