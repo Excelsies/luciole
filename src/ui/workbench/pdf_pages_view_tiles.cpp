@@ -73,6 +73,7 @@ namespace luciole {
       kLog.warn("page {} timed out at {} pixels, drawn at {}", arrived.page + 1, arrived.side, m_sideCap[arrived.page]);
       return; // asked again at the smaller size by the next frame
     }
+    kLog.warn("page {} at {} pixels could not be rendered: {}", arrived.page + 1, arrived.side, reasonIn(reason));
     m_failed[arrived.page] = reason;
   }
 
