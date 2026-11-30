@@ -1,6 +1,7 @@
 #include "core/timer_manager.h"
 #include "fs/cancel_token.h"
 #include "pdf_fixture.h"
+#include "pdf_pages_view_rig.h"
 #include "png_writer.h"
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
@@ -36,8 +37,9 @@ namespace {
   using luciole::test::tiles::distance;
   using Clock = std::chrono::steady_clock;
 
-  constexpr int kWidth = 400;
-  constexpr int kHeight = 500;
+  using luciole::test::pdfview::kHeight;
+  using luciole::test::pdfview::kWidth;
+  using luciole::test::pdfview::Rig;
   // The pages' side margin: the preview's shadow room.
   constexpr float kSide = 12;
 
@@ -45,88 +47,6 @@ namespace {
   std::array<std::uint8_t, 4> shade(std::size_t page) {
     return {static_cast<std::uint8_t>((page % 200) + 40), 90, 160, 255};
   }
-
-  struct Rig {
-    ::test::SceneCapture& capture;
-    luciole::PdfSource source;
-    luciole::PdfInfo info;
-    std::unique_ptr<PdfPagesView> view;
-    InputDispatcher dispatcher;
-    int width = kWidth;
-    int height = kHeight;
-    float scale = 1;
-    std::size_t framesAsked = 0;
-    std::uint32_t serial = 0;
-
-    Rig(::test::SceneCapture& rig, const fs::path& file, const std::string& bytes) : capture(rig) {
-      std::ofstream(file, std::ios::binary) << bytes;
-      source = {.path = file.string(), .size = fs::file_size(file), .modified = std::nullopt};
-      auto read = luciole::readPdfInfo(source, luciole::CancelToken{});
-      TEST_CHECK(read.has_value());
-      info = std::move(*read);
-      view = std::make_unique<PdfPagesView>(source);
-      view->onFrameNeeded = [this] { ++framesAsked; };
-      view->setTextSize(12);
-      view->setDocument(
-          info, {{"Pages", std::to_string(info.pages)}, {"Page size", info.pageSize}, {"Location", "/x"}}
-      );
-      dispatcher.setSceneRoot(view.get());
-    }
-
-    ::test::GlPixels frame() {
-      while (g_main_context_iteration(nullptr, FALSE) != FALSE) {
-      }
-      TimerManager::instance().tick();
-      view->update();
-      return capture.capture(*view, width, height, scale);
-    }
-
-    // Frames until `done` holds; fails after ten seconds.
-    template <typename Done>::test::GlPixels until(Done&& done) {
-      const auto deadline = Clock::now() + std::chrono::seconds(10);
-      for (;;) {
-        auto pixels = frame();
-        if (done()) {
-          return pixels;
-        }
-        TEST_CHECK(Clock::now() < deadline);
-        std::this_thread::sleep_for(std::chrono::milliseconds(2));
-      }
-    }
-
-    // Frames until the pages in view have their pictures and nothing is rendering or waiting.
-    ::test::GlPixels settle() {
-      return until([&] {
-        if (view->holding() || view->rendering() > 0) {
-          return false;
-        }
-        const auto window = view->layout().visible(view->scrollY(), view->scrollY() + static_cast<float>(height));
-        for (auto page = window.first; page < window.last; ++page) {
-          if (!view->failure(page) && !std::ranges::contains(view->residentPages(), page)) {
-            return false;
-          }
-        }
-        return true;
-      });
-    }
-
-    bool wheel(float x, float y, bool vertical, int notches) {
-      dispatcher.pointerEnter(x, y, ++serial);
-      return dispatcher.pointerAxis(x, y, vertical ? 0 : 1, 0, 10.0 * notches, notches, 120 * notches, 0);
-    }
-
-    // The pixel at the middle of the part of page `page` that is in view.
-    std::array<std::uint8_t, 4> middleOf(const ::test::GlPixels& pixels, std::size_t page) {
-      const float left = view->layout().pageLeft() - view->scrollX();
-      const float top = view->layout().pageTop(page) - view->scrollY();
-      const float x0 = std::max(left, 0.0F);
-      const float x1 = std::min(left + view->layout().pageWidth(), static_cast<float>(width));
-      const float y0 = std::max(top, 0.0F);
-      const float y1 = std::min(top + view->layout().pageHeight(page), static_cast<float>(height));
-      TEST_CHECK(x1 > x0 && y1 > y0);
-      return pixels.at(static_cast<int>((x0 + x1) / 2 * scale), static_cast<int>((y0 + y1) / 2 * scale));
-    }
-  };
 
   void keep(const ::test::GlPixels& pixels, std::string_view name) {
     const char* dir = std::getenv("LUCIOLE_CAPTURE_DIR");
@@ -325,6 +245,28 @@ namespace {
     TEST_CHECK(note != nullptr && note->y() >= 0 && note->y() + note->height() <= static_cast<float>(rig.height));
   }
 
+  // The sentence of a failed page lies inside its own box, also when only a sliver of the page is in view.
+  void aSentenceStaysInsideItsPageBox(::test::SceneCapture& capture, const fs::path& folder) {
+    Rig rig(capture, folder / "sliver.pdf", luciole::test::pdf::ruled(2));
+    rig.width = 1200;
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
+    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    const auto& layout = rig.view->layout();
+    const float page = layout.pageHeight(0);
+    // From a sliver of 5 pixels at the bottom of page 0 to 5 pixels at its top.
+    for (const float shown : {5.0F, 12.0F, page - 5}) {
+      rig.view->scrollTo(0, layout.pageTop(0) + page - shown);
+      rig.frame();
+      const auto* note = rig.view->noteLabelOf(0);
+      TEST_CHECK(note != nullptr);
+      const float top = layout.pageTop(0) - rig.view->scrollY();
+      const float left = layout.pageLeft() - rig.view->scrollX();
+      TEST_CHECK(note->y() >= top && note->y() + note->height() <= top + page);
+      TEST_CHECK(note->x() >= left && note->x() + note->width() <= left + layout.pageWidth());
+    }
+  }
+
   // A listing that is wrong about a page's shape is corrected by the render, and the page at the top stays put.
   void aWrongShapeIsCorrectedWithoutJumping(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "shape.pdf", luciole::test::pdf::plain(6));
@@ -487,6 +429,7 @@ int main() {
   aHugePageShowsItsContentAtEverySize(*capture, folder.path());
   aPageThatKeepsTimingOutIsAskedThreeTimes(*capture, folder.path());
   aPageBoxNeverStaysEmpty(*capture, folder.path());
+  aSentenceStaysInsideItsPageBox(*capture, folder.path());
   aWrongShapeIsCorrectedWithoutJumping(*capture, folder.path());
   veryTallPagesArrive(*capture, folder.path());
   largePagesArrive(*capture, folder.path());

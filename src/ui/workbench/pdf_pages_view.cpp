@@ -462,10 +462,14 @@ namespace luciole {
         const float inHeight = std::max(1.0F, std::min(top + pageHeight, m_viewHeight) - inTop);
         place.note->setMaxWidth(std::max(1.0F, inWidth - (2 * Style::spaceSm)));
         place.note->measure(renderer);
+        // ...but never outside the box itself: a sliver in view is smaller than the sentence.
+        const float noteX = inLeft + std::round((inWidth - place.note->width()) / 2);
+        const float noteY = inTop + std::round((inHeight - place.note->height()) / 2);
         place.note->arrange(
             renderer,
-            {inLeft + std::round((inWidth - place.note->width()) / 2),
-             inTop + std::round((inHeight - place.note->height()) / 2), place.note->width(), place.note->height()}
+            {std::clamp(noteX, left, std::max(left, left + pageWidth - place.note->width())),
+             std::clamp(noteY, top, std::max(top, top + pageHeight - place.note->height())), place.note->width(),
+             place.note->height()}
         );
       }
     }
