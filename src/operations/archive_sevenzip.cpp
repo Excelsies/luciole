@@ -1,6 +1,7 @@
 #include "operations/archive_sevenzip.h"
 
 #include "fs/gio_interop.h"
+#include "operations/archive_messages.h"
 #include "operations/archive_provider_process.h"
 
 #include <charconv>
@@ -33,9 +34,7 @@ namespace {
         return found.get();
       }
     }
-    throwFileError(
-        FileErrorKind::Unavailable, "Encrypted 7z and RAR archives need the 7-Zip command (7zz or 7z) installed."
-    );
+    throwFileError(FileErrorKind::Unavailable, std::string(kSevenZipNeeded));
   }
 
   struct Run {

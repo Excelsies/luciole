@@ -1,5 +1,7 @@
 #include "operations/archive_rar_input.h"
 
+#include "operations/archive_messages.h"
+
 #include <algorithm>
 #include <array>
 #include <cstdio>
@@ -9,9 +11,7 @@ namespace {
   [[noreturn]] void invalid() {
     throwFileError(FileErrorKind::InvalidArgument, "RAR archive has an invalid or truncated header.");
   }
-  [[noreturn]] void multipart() {
-    throwFileError(FileErrorKind::Unsupported, "Multipart RAR archives are not supported yet.");
-  }
+  [[noreturn]] void multipart() { throwFileError(FileErrorKind::Unsupported, std::string(kMultipartRar)); }
   unsigned little16(std::span<const unsigned char> bytes, std::size_t position) {
     return bytes[position] | (static_cast<unsigned>(bytes[position + 1]) << 8);
   }

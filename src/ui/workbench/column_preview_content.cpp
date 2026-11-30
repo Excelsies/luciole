@@ -3,6 +3,7 @@
 #include "formats/file_kind.h"
 #include "fs/archive_container.h"
 #include "fs/gio_ptr.h"
+#include "operations/archive_messages.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/font_facts.h"
@@ -54,8 +55,8 @@ namespace luciole {
     constexpr auto kArchiveUnreadable = "This archive could not be read."sv;
     // Parts of the reader's sentences that say the archive is past a bound.
     constexpr auto kTooLarge = std::array{"limit"sv, "too many"sv, "too large"sv, "paths are too deep"sv};
-    // How the reader's sentences that name what an archive needs begin.
-    constexpr auto kArchiveNeeds = std::array{"Encrypted 7z archives need "sv, "Multipart RAR "sv, "Encrypted RAR "sv};
+    // The reader's sentences that name what an archive needs.
+    constexpr auto kArchiveNeeds = std::array{kSevenZipNeeded, kMultipartRar};
 
     bool listed(std::span<const std::string_view> types, std::string_view type) {
       return std::ranges::find(types, type) != types.end();
@@ -289,7 +290,7 @@ namespace luciole {
     switch (error.kind) {
     case FileErrorKind::Unsupported:
     case FileErrorKind::Unavailable:
-      if (error.message.starts_with(kArchiveNeeds[0])) {
+      if (error.message.starts_with(kSevenZipNeeded)) {
         return "Needs a tool";
       }
       if (std::ranges::any_of(kArchiveNeeds, [&](std::string_view head) { return error.message.starts_with(head); })) {
