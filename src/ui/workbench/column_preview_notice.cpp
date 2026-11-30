@@ -4,6 +4,7 @@
 #include "fs/cancel_token.h"
 #include "fs/user_file_save.h"
 #include "thumbnails/mesh_preview.h"
+#include "thumbnails/thumbnail_service.h"
 #include "ui/workbench/column_preview_view.h"
 
 #include <algorithm>
@@ -116,12 +117,22 @@ namespace luciole {
       NoticeLoad& operator=(NoticeLoad&&) = delete;
 
       void update() override {
+        if (m_waitingForHelpers) {
+          settle();
+        }
         if (m_inner) {
           m_inner->update();
           m_status = m_inner->status();
           m_facts = m_inner->facts();
           m_showsText = m_inner->showsText();
           m_showsTable = m_inner->showsTable();
+          // The helper's picture did not come: the sentence says what the file is.
+          if (m_helperPicture && (m_status == ColumnPreviewStatus::Failed || m_status == ColumnPreviewStatus::Still)) {
+            m_inner.reset();
+            m_helperPicture = false;
+            m_facts = {};
+            fail(m_notice.sentence, m_notice.badge);
+          }
         }
       }
       void setSize(float textSize, float scale) override {
@@ -146,11 +157,32 @@ namespace luciole {
         if (formats::lowerExtension(m_request.entry.name) == "ai" && head.starts_with("%PDF")) {
           startInner(ColumnPreviewKind::Pdf);
         } else if (const auto notice = confirmedFormatNotice(m_request.entry.name, head, type)) {
-          fail(notice->sentence, notice->badge);
+          m_notice = *notice;
+          m_type = type;
+          settle();
         } else if (m_request.fallback == ColumnPreviewKind::Still) {
           m_status = ColumnPreviewStatus::Still;
         } else {
           startInner(m_request.fallback);
+        }
+        if (m_frameNeeded) {
+          m_frameNeeded();
+        }
+      }
+
+      // The file is a format this build cannot show: an installed thumbnailer's picture when one is registered for its
+      // type, else the sentence. The preview waits, loading, until the service knows which; it asks once a frame.
+      void settle() {
+        const auto helper =
+            m_workers.thumbnails != nullptr ? m_workers.thumbnails->installedThumbnailer(m_type) : std::optional(false);
+        m_waitingForHelpers = !helper.has_value();
+        if (!helper) {
+          m_status = ColumnPreviewStatus::Loading;
+        } else if (*helper) {
+          m_helperPicture = true;
+          startInner(ColumnPreviewKind::Picture);
+        } else {
+          fail(m_notice.sentence, m_notice.badge);
         }
         if (m_frameNeeded) {
           m_frameNeeded();
@@ -162,6 +194,7 @@ namespace luciole {
       void startInner(ColumnPreviewKind kind) {
         auto request = m_request;
         request.kind = kind;
+        request.installedOnly = m_helperPicture;
         try {
           m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
           m_status = ColumnPreviewStatus::Loading;
@@ -175,6 +208,10 @@ namespace luciole {
       std::function<void()> m_frameNeeded;
       CancelToken m_token;
       std::unique_ptr<ColumnPreviewLoad> m_inner;
+      PreviewNotice m_notice;
+      std::string m_type;
+      bool m_waitingForHelpers = false;
+      bool m_helperPicture = false;
     };
   } // namespace
 

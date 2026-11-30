@@ -23,6 +23,8 @@ namespace luciole {
     // target's kind by.
     bool playback = false;
     ArchiveContainerSet openAsArchive = {};
+    // A Picture no built-in decoder reads: only an installed thumbnailer makes it, so no size of the file is stated.
+    bool installedOnly = false;
     // The link this entry is the target of, for the Details a PDF shows.
     std::optional<Location> linkedFrom = std::nullopt;
     float textSize = 12;    // the header's; the content's is this times `scale`

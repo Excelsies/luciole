@@ -26,7 +26,7 @@ namespace luciole {
           std::function<void()> frameNeeded
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_entry(request.entry), m_thumbnails(thumbnails),
-            m_slotPixels(request.posterPixels), m_scale(request.scale),
+            m_slotPixels(request.posterPixels), m_scale(request.scale), m_installed(request.installedOnly),
             m_vector(request.entry.contentType.value_or("").starts_with("image/svg")) {
         auto made = std::make_unique<AnimatedImageView>(kColumnPreviewSurface);
         m_image = made.get();
@@ -92,7 +92,7 @@ namespace luciole {
           return;
         }
         m_asked = wantedPixels();
-        m_pending = m_thumbnails->request(m_entry, m_asked, true, ThumbnailPurpose::Preview);
+        m_pending = m_thumbnails->request(m_entry, m_asked, true, ThumbnailPurpose::Preview, m_installed);
         if (!m_pending) {
           unreadable(); // refused, as for a file without a modification time or while the cache is cleared
           return;
@@ -180,7 +180,7 @@ namespace luciole {
         m_image->setStill(arrived->pixels);
         m_shownStill = arrived;
         // A vector picture is drawn at the size asked for, which is not a size of its own.
-        if (const auto [width, height] = m_image->sourceSize(); width > 0 && height > 0 && !m_vector) {
+        if (const auto [width, height] = m_image->sourceSize(); width > 0 && height > 0 && !m_vector && !m_installed) {
           m_facts.pixels = std::pair(width, height);
         }
         m_status = ColumnPreviewStatus::Shown;
@@ -191,7 +191,8 @@ namespace luciole {
       ThumbnailService* m_thumbnails;
       int m_slotPixels;
       float m_scale;
-      int m_asked = 0; // the size the still was last asked for; 0 while the file plays or before
+      bool m_installed; // an installed thumbnailer's picture: the size shown is not the file's
+      int m_asked = 0;  // the size the still was last asked for; 0 while the file plays or before
       std::shared_ptr<const FileIconImage> m_pending;
       std::shared_ptr<const FileIconImage> m_shownStill;
       AnimatedImageView* m_image = nullptr; // null once the sentence has taken its place

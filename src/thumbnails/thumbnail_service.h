@@ -34,11 +34,16 @@ namespace luciole {
     ThumbnailService(const ThumbnailService&) = delete;
     ThumbnailService& operator=(const ThumbnailService&) = delete;
     // Preview requests decode images up to kMaxPreviewImageSide, ignore the browsing policy, and take the next free
-    // decoder ahead of thumbnails.
+    // decoder ahead of thumbnails. A preview never asks an installed thumbnailer after a built-in decoder failed;
+    // `installedOnly` says no built-in decoder reads this file, so only an installed thumbnailer is asked, in a
+    // preview too, and the request is refused when none is registered for the file's type.
     std::shared_ptr<const FileIconImage> request(
         const DirectoryEntry& source, int pixels, bool visible = true,
-        ThumbnailPurpose purpose = ThumbnailPurpose::Thumbnail
+        ThumbnailPurpose purpose = ThumbnailPurpose::Thumbnail, bool installedOnly = false
     );
+    // Whether an installed thumbnailer is registered for the system type `contentType`; empty until the discovery of
+    // them has finished, which then calls the changed callback.
+    std::optional<bool> installedThumbnailer(const std::string& contentType) const;
     static int pixelSizeClass(int pixels, ThumbnailPurpose purpose);
     // The largest ready image of `source` at any size and purpose.
     std::shared_ptr<const FileIconImage> prepared(const DirectoryEntry& source);

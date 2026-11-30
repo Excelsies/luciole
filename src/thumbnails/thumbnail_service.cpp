@@ -35,15 +35,16 @@ namespace {
     return revision ? revision->text() : std::string();
   }
   // Purpose is part of the identity: previews accept no smaller foreign thumbnail and take clean video frames.
-  // So are the theme colors a font sheet is drawn in.
-  std::string cacheKey(const luciole::DirectoryEntry& source, int side, luciole::ThumbnailPurpose purpose) {
+  // So are the theme colors a font sheet is drawn in, and whether only an installed thumbnailer is asked.
+  std::string
+  cacheKey(const luciole::DirectoryEntry& source, int side, luciole::ThumbnailPurpose purpose, bool installedOnly) {
     const auto identity = source.identity();
     return std::format(
-        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", source.location().uri(), source.etag().value_or(""),
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", source.location().uri(), source.etag().value_or(""),
         source.modifiedSeconds.value_or(0), source.size.value_or(0), revisionText(source.contentRevision),
         identity ? identity->filesystem : "", identity ? identity->file : "", side,
         purpose == luciole::ThumbnailPurpose::Preview ? "preview" : "thumbnail",
-        luciole::fontSheetVariant(source.contentType.value_or(""))
+        luciole::fontSheetVariant(source.contentType.value_or("")), installedOnly ? "installed" : ""
     );
   }
 
@@ -94,13 +95,14 @@ namespace {
   LoadResult load(
       const luciole::DirectoryEntry& source, int side, const luciole::ThumbnailOptions& options,
       const luciole::ThumbnailService::NetworkFilesystemCheck& networkFilesystem, GCancellable* cancel, bool generate,
-      luciole::ThumbnailPurpose purpose, std::string_view variant, const luciole::InstalledThumbnailers& thumbnailers
+      luciole::ThumbnailPurpose purpose, std::string_view variant, bool installedOnly,
+      const luciole::InstalledThumbnailers& thumbnailers
   ) {
     using namespace luciole;
     LoadResult result;
     const std::string mime(thumbnailContentType(source).value_or(""));
     const std::string systemType(source.contentType.value_or(""));
-    const bool builtin = hasBuiltinDecoder(mime, purpose);
+    const bool builtin = !installedOnly && hasBuiltinDecoder(mime, purpose);
     if (!builtin && !thumbnailers.contains(systemType)) {
       return result;
     }
@@ -162,8 +164,8 @@ namespace {
     const auto relative = std::filesystem::path(*native).lexically_relative(store.root());
     const bool insideCache = !relative.empty() && *relative.begin() != "..";
     const bool videoPreview = mime.starts_with("video/") && purpose == luciole::ThumbnailPurpose::Preview;
-    // Theme-colored font sheets never enter or come from the shared cache.
-    const bool uncached = videoPreview || isFontContentType(mime);
+    // Theme-colored font sheets never enter or come from the shared cache; a helper's picture of a font does.
+    const bool uncached = videoPreview || (isFontContentType(mime) && purpose == ThumbnailPurpose::Preview);
     if (!generate && !insideCache && side <= 1024 && !uncached) {
       if (auto cached = store.read(
               location.uri(), side, static_cast<std::uint64_t>(before.st_mtim.tv_sec),
@@ -264,6 +266,8 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
     ThumbnailPurpose purpose = ThumbnailPurpose::Thumbnail;
     // Theme colors of a font sheet, fixed when the item is created.
     std::string variant;
+    // No built-in decoder reads this file: only an installed thumbnailer is asked.
+    bool installedOnly = false;
     bool visible = false, failed = false;
     Stage stage = Stage::ProbeQueued;
     std::chrono::steady_clock::time_point retry;
@@ -281,6 +285,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
     bool generate;
     ThumbnailPurpose purpose;
     std::string variant;
+    bool installedOnly;
   };
   struct Result {
     LoadResult loaded;
@@ -631,7 +636,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
         task.get(),
         new Request{
             shared_from_this(), next->first, item.source, requestOptions, thumbnailers, epoch, item.serial, item.side,
-            generate, item.purpose, item.variant
+            generate, item.purpose, item.variant, item.installedOnly
         },
         [](gpointer data) { delete static_cast<Request*>(data); }
     );
@@ -641,7 +646,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
       try {
         result->loaded = load(
             request.source, request.side, request.options, request.owner->networkFilesystem, cancel, request.generate,
-            request.purpose, request.variant, *request.thumbnailers
+            request.purpose, request.variant, request.installedOnly, *request.thumbnailers
         );
       } catch (const std::exception& error) {
         result->error = error.what();
@@ -712,22 +717,18 @@ luciole::InternedText luciole::thumbnailContentType(const DirectoryEntry& source
   return type;
 }
 
-std::shared_ptr<const luciole::FileIconImage>
-luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, bool visible, ThumbnailPurpose purpose) {
+std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::request(
+    const DirectoryEntry& source, int pixels, bool visible, ThumbnailPurpose purpose, bool installedOnly
+) {
   auto& state = *m_state;
   const auto mime = thumbnailContentType(source);
   const auto location = source.location();
   const auto policy = purpose == ThumbnailPurpose::Preview ? ThumbnailPolicy::All : state.options.policy;
-  // Font sheets are previews only; browsing keeps the type icon.
-  const bool font = mime && isFontContentType(*mime);
+  const bool builtin = !installedOnly && mime && hasBuiltinDecoder(*mime, purpose);
   if (policy == ThumbnailPolicy::Never
       || state.clearing
       || !mime
-      || (!font
-          && !hasBuiltinProvider(*mime)
-          && state.thumbnailers
-          && !state.thumbnailers->contains(std::string(source.contentType.value_or(""))))
-      || (font && purpose != ThumbnailPurpose::Preview)
+      || (!builtin && state.thumbnailers && !state.thumbnailers->contains(std::string(source.contentType.value_or(""))))
       || source.type != luciole::FileType::Regular
       || source.symlink
       || !source.modifiedSeconds
@@ -735,10 +736,11 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
       || (policy == ThumbnailPolicy::Local && !location.nativePath())) {
     return {};
   }
-  // Pictures and font sheets are drawn at the size asked, up to the preview limit; the rest are made at thumbnail
-  // sizes.
-  const int side = pixelSizeClass(pixels, mime->starts_with("image/") || font ? purpose : ThumbnailPurpose::Thumbnail);
-  const auto key = cacheKey(source, side, purpose);
+  // Pictures, font sheets and a helper's pictures are drawn at the size asked, up to the preview limit; the rest are
+  // made at thumbnail sizes.
+  const bool sized = mime->starts_with("image/") || isFontContentType(*mime) || !builtin;
+  const int side = pixelSizeClass(pixels, sized ? purpose : ThumbnailPurpose::Thumbnail);
+  const auto key = cacheKey(source, side, purpose, installedOnly);
   auto found = state.cache.find(key);
   unsigned timeouts = 0;
   if (found != state.cache.end() && found->second.failed && std::chrono::steady_clock::now() >= found->second.retry) {
@@ -757,6 +759,7 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
     item.bytes = bytes;
     item.side = side;
     item.purpose = purpose;
+    item.installedOnly = installedOnly;
     item.variant = fontSheetVariant(*mime);
     item.timeouts = timeouts;
     found = state.cache.emplace(key, std::move(item)).first;
@@ -770,6 +773,10 @@ luciole::ThumbnailService::request(const DirectoryEntry& source, int pixels, boo
     state.schedule();
   }
   return found->second.image;
+}
+std::optional<bool> luciole::ThumbnailService::installedThumbnailer(const std::string& contentType) const {
+  const auto& registry = m_state->thumbnailers;
+  return registry ? std::optional(registry->contains(contentType)) : std::nullopt;
 }
 bool luciole::ThumbnailService::touch(const std::shared_ptr<const FileIconImage>& image, bool visible) {
   const auto found = m_state->leases.find(image.get());
@@ -791,7 +798,7 @@ std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::prepare
   }
   for (const int side : {kMaxPreviewImageSide, 1024, 512, 256, 128}) {
     for (const auto purpose : {ThumbnailPurpose::Preview, ThumbnailPurpose::Thumbnail}) {
-      const auto found = m_state->cache.find(cacheKey(source, side, purpose));
+      const auto found = m_state->cache.find(cacheKey(source, side, purpose, false));
       if (found != m_state->cache.end()
           && found->second.image->pixels
           && found->second.source.type == source.type

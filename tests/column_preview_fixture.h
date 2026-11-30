@@ -292,6 +292,8 @@ namespace luciole::test::preview {
     PreviewFiles& operator=(PreviewFiles&&) = delete;
 
     const fs::path& folder() const noexcept { return m_folder; }
+    // The private user data folder, where a test installs its own thumbnailers.
+    fs::path home() const { return m_base / "home"; }
 
   private:
     static std::string sheetRows() {

@@ -1,4 +1,5 @@
 #include "core/log.h"
+#include "installed_helpers.h"
 #include "thumbnail_cache_rig.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_service.h"
@@ -12,6 +13,7 @@
 #include <gio/gio.h>
 #include <glib.h>
 #include <memory>
+#include <optional>
 #include <print>
 #include <span>
 #include <string>
@@ -25,67 +27,21 @@
 namespace {
   using namespace luciole::test::thumbcache;
   using luciole::ThumbnailPurpose;
+  using namespace luciole::test::helpers;
 
   constexpr int kSkipExitCode = 77;
   constexpr auto kOk = "application/x-luciole-helper-ok";
   constexpr auto kFail = "application/x-luciole-helper-fail";
   constexpr auto kSlow = "application/x-luciole-helper-slow";
 
-  std::string pngBase64(int width, int height) {
-    LoadedImageFile image{
-        .rgba = std::vector<std::uint8_t>(static_cast<std::size_t>(width) * height * 4, 180),
-        .width = width,
-        .height = height
-    };
-    const auto bytes = luciole::writeThumbnailPng({.image = image, .text = {}});
-    TEST_CHECK(bytes.has_value());
-    const luciole::GString encoded(g_base64_encode(bytes->data(), bytes->size()));
-    return encoded.get();
-  }
-
-  void writeFile(const fs::path& path, const std::string& text, mode_t mode = 0644) {
-    std::ofstream(path, std::ios::binary | std::ios::trunc) << text;
-    TEST_CHECK(::chmod(path.c_str(), mode) == 0);
-  }
-
-  // A helper program that writes the picture it carries, fails, or never ends, registered for `mime`.
-  void install(const fs::path& data, const std::string& name, const std::string& mime, const std::string& body) {
-    const auto programs = data / "helper-programs";
-    fs::create_directories(programs);
-    fs::create_directories(data / "thumbnailers");
-    const auto program = programs / name;
-    writeFile(program, "#!/bin/sh\n" + body, 0755);
-    writeFile(
-        data / "thumbnailers" / (name + ".thumbnailer"),
-        std::format("[Thumbnailer Entry]\nTryExec={0}\nExec={0} %o %i\nMimeType={1};\n", program.native(), mime)
-    );
-  }
-
-  std::string picture(int width, int height) {
-    return "base64 -d > \"$1\" <<'EOF'\n" + pngBase64(width, height) + "\nEOF\n";
-  }
-
-  bool sandboxWorks() {
-    const luciole::GString sandbox(g_find_program_in_path("bwrap"));
-    const luciole::GString shell(g_find_program_in_path("sh"));
-    const luciole::GioPtr<GSubprocess> probe(
-        sandbox && shell ? g_subprocess_new(
-                               G_SUBPROCESS_FLAGS_STDERR_SILENCE, nullptr, sandbox.get(), "--unshare-all", "--ro-bind",
-                               "/", "/", "--", shell.get(), "-c", "exit 0", nullptr
-                           )
-                         : nullptr
-    );
-    return probe && g_subprocess_wait_check(probe.get(), nullptr, nullptr);
-  }
-
   // Asks the way a view does each frame until the image is ready; the service is told the frame ended.
   std::shared_ptr<const luciole::FileIconImage> ready(
       luciole::ThumbnailService& service, Pump& pump, const luciole::DirectoryEntry& entry, int pixels,
-      ThumbnailPurpose purpose
+      ThumbnailPurpose purpose, bool installed = false
   ) {
     std::shared_ptr<const luciole::FileIconImage> held;
     pump.until([&] {
-      held = service.request(entry, pixels, true, purpose);
+      held = service.request(entry, pixels, true, purpose, installed);
       service.endFrame();
       return held && held->ready;
     });
@@ -162,6 +118,65 @@ namespace {
     }
     ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
   }
+
+  // Whether a helper is registered for a type is answered once the discovery of them has finished, and the service's
+  // callback is told then.
+  void discoveryIsAnswered(Pump& pump) {
+    luciole::ThumbnailService service;
+    int told = 0;
+    service.setChangedCallback([&] { ++told; });
+    pump.until([&] { return service.installedThumbnailer(kOk).has_value(); });
+    TEST_CHECK(service.installedThumbnailer(kOk) == std::optional(true));
+    TEST_CHECK(service.installedThumbnailer("application/x-luciole-no-helper") == std::optional(false));
+    TEST_CHECK(told >= 1);
+  }
+
+  // A type with no built-in decoder gets a preview from its helper: its picture, a failure, or a time-out, and a type
+  // a decoder reads is asked of its decoder alone unless the caller says no decoder reads the file.
+  void aHelperMakesTheHelperOnlyPreview(const Folder& folder, Pump& pump) {
+    writeFile(folder.root / "sample.ok", "bytes");
+    writeFile(folder.root / "sample.fail", "bytes");
+    writeFile(folder.root / "sample.slow", "bytes");
+    writeFile(folder.root / "sample.fits", "SIMPLE  =                    T");
+    luciole::ThumbnailService service;
+    const auto picture = ready(service, pump, typed(folder, pump, "sample.ok", kOk), 256, ThumbnailPurpose::Preview);
+    TEST_CHECK(picture->pixels && picture->pixels->width == 64 && picture->pixels->height == 32);
+    const auto failed = ready(service, pump, typed(folder, pump, "sample.fail", kFail), 256, ThumbnailPurpose::Preview);
+    TEST_CHECK(!failed->pixels && failed->failure == luciole::ImageFailure::Unreadable);
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "300", 1);
+    const auto slow = ready(service, pump, typed(folder, pump, "sample.slow", kSlow), 256, ThumbnailPurpose::Preview);
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    TEST_CHECK(!slow->pixels && slow->failure == luciole::ImageFailure::TimedOut);
+    // A type the system calls a picture: its decoder alone, until the caller says none reads this file.
+    const auto fits = typed(folder, pump, "sample.fits", "image/fits");
+    TEST_CHECK(!ready(service, pump, fits, 256, ThumbnailPurpose::Preview)->pixels);
+    const auto helped = ready(service, pump, fits, 256, ThumbnailPurpose::Preview, true);
+    TEST_CHECK(helped->pixels && helped->pixels->width == 24 && helped->pixels->height == 12);
+    // A type with no helper registered is not asked for at all.
+    TEST_CHECK(!service.request(
+        typed(folder, pump, "sample.ok", "application/x-luciole-no-helper"), 256, true, ThumbnailPurpose::Preview, true
+    ));
+  }
+
+  // A font gets a list thumbnail from a font thumbnailer, kept in the shared cache; the Workbench's preview of it
+  // stays the font sheet, never a helper's picture.
+  void aFontFollowsItsHelperInLists(const Folder& folder, Pump& pump) {
+    writeFile(folder.root / "face.ttf", "not a font, only a name\n");
+    writeFile(folder.root / "face.otf", "not a font, only a name\n");
+    luciole::ThumbnailService service;
+    const auto listed = typed(folder, pump, "face.ttf", "font/ttf");
+    const auto shown = ready(service, pump, listed, 128, ThumbnailPurpose::Thumbnail);
+    TEST_CHECK(shown->pixels && shown->pixels->width == 48 && shown->pixels->height == 24);
+    luciole::ThumbnailStore store;
+    pump.until([&] {
+      return store.read(listed.location().uri(), 128, *listed.modifiedSeconds, listed.size).has_value();
+    });
+    TEST_CHECK(!ready(service, pump, listed, 128, ThumbnailPurpose::Preview)->pixels);
+    // No font thumbnailer for this type: the list keeps the type icon, and nothing is asked.
+    const auto plain = typed(folder, pump, "face.otf", "font/otf");
+    TEST_CHECK(!service.request(plain, 128, true, ThumbnailPurpose::Thumbnail));
+    TEST_CHECK(ready(service, pump, plain, 128, ThumbnailPurpose::Preview) != nullptr);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -178,14 +193,20 @@ int main(int argc, char** argv) {
     std::println("skipped: Bubblewrap isolation unavailable, so no installed thumbnailer runs");
     return kSkipExitCode;
   }
+  fs::create_directories(folder.root / "cache"); // the shared cache is made below it, one level at a time
   const auto data = folder.root / "data";
   install(data, "png-helper", "image/png", picture(20, 10));
   install(data, "ok-helper", kOk, picture(64, 32));
   install(data, "fail-helper", kFail, "exit 1\n");
   install(data, "slow-helper", kSlow, "sleep 30\n");
+  install(data, "fits-helper", "image/fits", picture(24, 12));
+  install(data, "font-helper", "font/ttf", picture(48, 24));
   Pump pump;
   aPreviewNeverFallsBackToAHelper(folder, pump);
   aStalledHelperIsAskedAgainOnceSoon(folder, pump);
+  discoveryIsAnswered(pump);
+  aHelperMakesTheHelperOnlyPreview(folder, pump);
+  aFontFollowsItsHelperInLists(folder, pump);
   std::println("thumbnail-helper: all checks passed");
   return 0;
 }
