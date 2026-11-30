@@ -6,14 +6,16 @@
 
 #include <functional>
 #include <span>
+#include <string>
 
 namespace luciole {
   // What the Workbench does to open a file. `visited` records the visit; `launch` hands the file to its program;
-  // `browseArchive` shows the archive browser, after the same refusal Browse Archive gives, and says whether it
-  // started. All are required.
+  // `used` tells the shared recent list of a regular file just launched, with its type; `browseArchive` shows the
+  // archive browser, after the same refusal Browse Archive gives, and says whether it started. All are required.
   struct WorkbenchOpenHooks {
     std::function<void(const Location&)> visited;
     std::function<void(const Location&)> launch;
+    std::function<void(const Location&, const std::string&)> used;
     std::function<bool(const ArchiveFacts&)> browseArchive;
     // The archive container types that open in the archive browser; none by default.
     ArchiveContainerSet openAsArchive = {}; // NOLINT(readability-redundant-member-init): callers omit it

@@ -142,6 +142,9 @@ BrowserPage::BrowserPage(
       m_workbench(
           *this, m_menuController, m_previewController, m_listAdapter, m_icons, m_visits, m_preferences,
           {.launch = [this](const luciole::Location& location) { m_launcher.open(location); },
+           .used = [this](
+                       const luciole::Location& file, const std::string& type
+                   ) { m_recentController.recordUse(file, type); },
            .browseArchive =
                [this](const luciole::ArchiveFacts& archive) {
                  const auto state = luciole::ActionRegistry::browseArchiveState(operationsBusy(), archive);

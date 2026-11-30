@@ -36,8 +36,9 @@ namespace luciole {
     for (const auto* model : models) {
       if (const auto id = rowOf(*model, location)) {
         if (const auto* entry = model->entry(*id)) {
-          auto facts = ActionRegistry::archiveFacts(*entry);
-          facts.readable = entryAccess(*entry).read; // a local listing may not have checked yet
+          const auto file = fileEntry(*entry);
+          auto facts = ActionRegistry::archiveFacts(file);
+          facts.readable = entryAccess(file).read; // a local listing may not have checked yet
           if (facts.mime.empty()) {
             facts.mime = factsOfFile(location).mime; // its type is not read yet
           }
@@ -52,7 +53,7 @@ namespace luciole {
       const Location& location, std::span<const DirectoryModel* const> models, bool chooser,
       const WorkbenchOpenHooks& hooks
   ) {
-    if (!hooks.visited || !hooks.launch || !hooks.browseArchive) {
+    if (!hooks.visited || !hooks.launch || !hooks.used || !hooks.browseArchive) {
       throw std::invalid_argument("Opening a Workbench file needs every hook.");
     }
     const auto facts = archiveFactsFor(location, models);
@@ -63,6 +64,10 @@ namespace luciole {
       return;
     }
     hooks.launch(location);
+    // The recent list holds regular files, not links, and nothing that is not there.
+    if (facts.type == FileType::Regular && !facts.symlink) {
+      hooks.used(location, facts.mime);
+    }
     hooks.visited(location);
   }
 } // namespace luciole

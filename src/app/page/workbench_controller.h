@@ -17,6 +17,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 #include <utility>
 
 namespace luciole {
@@ -50,6 +51,8 @@ public:
   // tell whether one of its text fields has focus. All are required.
   struct Hooks {
     std::function<void(const luciole::Location&)> launch;
+    // Tells the shared recent list of a regular file just launched, with its type.
+    std::function<void(const luciole::Location&, const std::string&)> used;
     std::function<bool(const luciole::ArchiveFacts&)> browseArchive;
     std::function<std::uint32_t()> modifiers;
     std::function<bool()> editing;

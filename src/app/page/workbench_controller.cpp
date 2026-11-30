@@ -476,6 +476,7 @@ void WorkbenchController::openFile(const luciole::Location& location) {
       location, models, m_page.choosing(),
       {.visited = [this](const luciole::Location& visited) { recordVisit(visited); },
        .launch = m_hooks.launch,
+       .used = m_hooks.used,
        .browseArchive = m_hooks.browseArchive,
        .openAsArchive = m_settings.openAsArchive,
        .browseArchives = m_settings.browseArchives}

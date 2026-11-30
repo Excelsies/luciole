@@ -64,6 +64,18 @@ namespace luciole {
     }
   } // namespace
 
+  DirectoryEntry fileEntry(const DirectoryEntry& entry) {
+    return entry.recentTarget() != nullptr ? entry.atRecentTarget() : entry;
+  }
+
+  namespace {
+    // What the Workbench names an entry by: a Recent item's file, else the entry's own place.
+    WorkbenchEntry workbenchEntry(const DirectoryEntry& entry) {
+      const auto* file = entry.recentTarget();
+      return {.location = file != nullptr ? *file : entry.location(), .folder = entry.type == FileType::Directory};
+    }
+  } // namespace
+
   WorkbenchFeed workbenchFeed(const BrowserController& browser) {
     const auto& model = browser.model();
     WorkbenchFeed feed{
@@ -75,7 +87,7 @@ namespace luciole {
     };
     if (const auto focused = model.selection().focused) {
       if (const auto* entry = model.entry(*focused)) {
-        feed.cursor = WorkbenchEntry{.location = entry->location(), .folder = entry->type == FileType::Directory};
+        feed.cursor = workbenchEntry(*entry);
       }
     }
     return feed;
@@ -89,7 +101,13 @@ namespace luciole {
     // Names first: resolving a location costs far more than comparing one.
     for (const auto id : model.rows()) {
       const auto* entry = model.entry(id);
-      if (entry != nullptr && entry->name == *name && entry->location() == location) {
+      if (entry == nullptr) {
+        continue;
+      }
+      // A Recent item answers to its file and to its own address.
+      const auto* file = entry->recentTarget();
+      if ((file != nullptr && file->basename() == name && *file == location)
+          || (entry->name == *name && entry->location() == location)) {
         return id;
       }
     }
@@ -117,7 +135,7 @@ namespace luciole {
     if (entry == nullptr) {
       return std::nullopt;
     }
-    return WorkbenchEntry{.location = entry->location(), .folder = entry->type == FileType::Directory};
+    return workbenchEntry(*entry);
   }
 
   std::optional<PreviewedEntry>
@@ -134,7 +152,7 @@ namespace luciole {
     if (!id) {
       return std::nullopt;
     }
-    return PreviewedEntry{.entry = *model->entry(*id), .typeLabel = std::string(model->typeLabel(*id))};
+    return PreviewedEntry{.entry = fileEntry(*model->entry(*id)), .typeLabel = std::string(model->typeLabel(*id))};
   }
 
   std::vector<ContextMenuControlEntry> moreMenuEntries(const WorkbenchMoreRequest& request) {

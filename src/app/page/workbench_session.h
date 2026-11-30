@@ -32,17 +32,23 @@ namespace luciole {
     bool showBackups = true;
   };
 
-  // The folder `browser` lists, the entry under its cursor and its listing options.
+  // The file `entry` stands for: a Recent item as an entry for its file, keeping the item's facts; any other entry as
+  // it is.
+  DirectoryEntry fileEntry(const DirectoryEntry& entry);
+
+  // The folder `browser` lists, the entry under its cursor and its listing options. A Recent item is named by its
+  // file.
   WorkbenchFeed workbenchFeed(const BrowserController& browser);
 
-  // The row of `model` that lists `location`; none when it lists no such entry.
+  // The row of `model` that lists `location`, or for a Recent item the file it stands for; none when it lists no such
+  // entry.
   std::optional<EntryId> rowOf(const DirectoryModel& model, const Location& location);
 
   // When `model` has no cursor and lists `file`, the cursor goes to the file and it joins the selection, as after a
   // save that replaced the file and took the cursor away with its old entry. True when the cursor moved.
   bool restoreCursor(DirectoryModel& model, const Location& file);
 
-  // The entry of `model` that `list` shows at scene point `x`, `y`; none beside its rows.
+  // The entry of `model` that `list` shows at scene point `x`, `y`, named as the feed names it; none beside its rows.
   std::optional<WorkbenchEntry> listEntryAt(const DirectoryModel& model, const VirtualGridView& list, float x, float y);
 
   struct PreviewedEntry {
@@ -50,8 +56,8 @@ namespace luciole {
     std::string typeLabel;
   };
 
-  // The entry `preview` names: a row of `list` for slot 0, else a row of the column ahead before its slot. None while
-  // that listing does not hold it.
+  // The entry `preview` names: a row of `list` for slot 0, else a row of the column ahead before its slot; a Recent
+  // item as the file it stands for. None while that listing does not hold it.
   std::optional<PreviewedEntry>
   previewedEntry(const LookaheadColumns& lookahead, const DirectoryModel& list, const LookaheadPreview& preview);
 

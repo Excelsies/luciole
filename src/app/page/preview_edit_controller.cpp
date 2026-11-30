@@ -120,7 +120,9 @@ namespace luciole {
     if (!m_listed || m_session) {
       return;
     }
-    if (model.snapshot().location != m_listed->folder()) {
+    // Recent lists files kept in other folders: its items are this file's listing.
+    const auto& listing = model.snapshot().location;
+    if (listing != m_listed->folder() && !(listing && listing->isRecent())) {
       m_listed.reset(); // another folder: the file is not this list's
       return;
     }

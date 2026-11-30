@@ -18,6 +18,8 @@ The menu also offers what fits the file:
 - **Compress…** creates the archive next to the file.
 - A program, script or application launcher you may run offers **Run as a Program**, and **Run in Terminal** for programs and scripts. It runs from the folder the file is in.
 
+In the [Workbench view](workbench.md), each item stands for its file there too: the preview, the column ahead of a folder item, Open and editing in the preview work on that file, and a saved edit goes to the file where it lives. Workbench measures nothing in Recent.
+
 Recent only lists files, so actions that would change the folder, such as Rename, Cut, Paste, New Folder, Move to Trash or Scripts, are not offered there.
 
 ## Remove or clear
@@ -26,7 +28,7 @@ Recent only lists files, so actions that would change the folder, such as Rename
 
 ## What Luciole records
 
-Files you open from Luciole, and files you pick in its Open dialog, are added to the list, as GTK applications do. Only local files are recorded. To stop this, turn off **Settings → Appearance → Sidebar → Remember Opened Files**; what is already on the list stays.
+Files you open from Luciole, by any way the Workbench has of opening one as well, and files you pick in its Open dialog, are added to the list, as GTK applications do. Only local files are recorded. To stop this, turn off **Settings → Appearance → Sidebar → Remember Opened Files**; what is already on the list stays.
 
 ## Show or hide Recent
 

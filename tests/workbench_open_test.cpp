@@ -1,4 +1,5 @@
 #include "app/page/workbench_open.h"
+#include "fs/recent_files.h"
 #include "preview_edit_rig.h"
 
 #include <filesystem>
@@ -38,7 +39,8 @@ namespace {
     std::vector<std::string> visited;
     std::vector<std::string> launched;
     std::vector<std::string> browsed;
-    bool refuse = false; // the archive browser is refused, as while a file job runs
+    std::vector<std::string> used; // the files and types the recent list was told of
+    bool refuse = false;           // the archive browser is refused, as while a file job runs
     luciole::ArchiveContainerSet openAsArchive;
     bool browseArchives = true;
 
@@ -46,6 +48,8 @@ namespace {
       return {
           .visited = [this](const Location& file) { visited.push_back(*file.basename()); },
           .launch = [this](const Location& file) { launched.push_back(*file.basename()); },
+          .used =
+              [this](const Location& file, const std::string& type) { used.push_back(*file.basename() + " " + type); },
           .browseArchive =
               [this](const ArchiveFacts& archive) {
                 browsed.push_back(*archive.location.basename());
@@ -164,6 +168,35 @@ namespace {
     TEST_CHECK(luciole::ActionRegistry::browseArchiveState(false, facts).enabled);
   }
 
+  // A launched file is used: the shared recent list is told of a regular file, never of a link, a browsed archive or a
+  // file that is not there, and the list a real RecentFiles writes holds it.
+  void aLaunchedFileIsUsed(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    Opened opened;
+    open(rig, folder, "note.txt", false, opened);
+    open(rig, folder, "tool.jar", false, opened);
+    open(rig, folder, "link.zip", false, opened);
+    open(rig, folder, "gone.zip", false, opened);
+    open(rig, folder, "pack.zip", false, opened); // browsed, not launched
+    TEST_CHECK(opened.launched == (std::vector<std::string>{"note.txt", "tool.jar", "link.zip", "gone.zip"}));
+    TEST_CHECK(opened.used.size() == 2 && opened.used[0] == "note.txt text/plain");
+    TEST_CHECK(opened.used[1].starts_with("tool.jar ") && opened.used[1].size() > std::string_view("tool.jar ").size());
+    const auto list = folder.files.temp.path() / "recently-used.xbel";
+    luciole::RecentFiles recent(list);
+    luciole::WorkbenchOpenHooks hooks = opened.hooks();
+    hooks.used = [&](const Location& file, const std::string& type) { recent.recordUse(file, type); };
+    luciole::openWorkbenchFile(folder.at("note.txt"), modelsOf(rig), false, hooks);
+    rig.until([&] { return !recent.busy(); });
+    TEST_CHECK(fs::exists(list));
+    const std::unique_ptr<GBookmarkFile, decltype(&g_bookmark_file_free)> bookmarks(
+        g_bookmark_file_new(), g_bookmark_file_free
+    );
+    TEST_CHECK(g_bookmark_file_load_from_file(bookmarks.get(), list.c_str(), nullptr));
+    TEST_CHECK(g_bookmark_file_has_item(bookmarks.get(), folder.at("note.txt").uri().c_str()));
+    TEST_CHECK(g_bookmark_file_get_size(bookmarks.get()) == 1);
+  }
+
   // A refused or failed archive browser records no visit; a launch does.
   void aRefusedOpenIsNoVisit(::test::SceneCapture& capture) {
     const Folder folder;
@@ -211,6 +244,7 @@ int main() {
   aTarBrowsesAndOddFilesAreLaunched(*capture);
   aContainerFollowsItsSetting(*capture);
   browseArchivesOffLaunchesEveryArchive(*capture);
+  aLaunchedFileIsUsed(*capture);
   aRefusedOpenIsNoVisit(*capture);
   aMissingFileIsLaunched(*capture);
   runningJobsRefuseTheBrowser();
