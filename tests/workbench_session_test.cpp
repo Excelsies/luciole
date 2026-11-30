@@ -5,6 +5,7 @@
 #include "metrics_renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/file_icon_cache.h"
@@ -446,6 +447,7 @@ namespace {
 } // namespace
 
 int main() {
+  luciole::test::noSystemData();
   paneMovesIntoTheViewAndBack();
   feedReadsTheBrowser();
   cursorSteersTheModelsNotTheBrowser();

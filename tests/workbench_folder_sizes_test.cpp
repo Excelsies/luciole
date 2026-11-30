@@ -1,5 +1,6 @@
 #include "app/page/workbench_folder_sizes.h"
 #include "browser/browser_controller.h"
+#include "system_data_dirs.h"
 #include "test_check.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/browser/file_view.h"
@@ -55,6 +56,7 @@ namespace {
 } // namespace
 
 int main() {
+  luciole::test::noSystemData();
   refreshBindsOnlyStaleRows();
   return 0;
 }

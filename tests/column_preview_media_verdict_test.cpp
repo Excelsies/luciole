@@ -2,6 +2,7 @@
 #include "column_preview_rig.h"
 #include "fs/gio_ptr.h"
 #include "scene_capture.h"
+#include "system_data_dirs.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -181,6 +182,7 @@ namespace {
 } // namespace
 
 int main() {
+  luciole::test::noSystemData(); // before GStreamer asks GLib for the user data folder
   gst_init(nullptr, nullptr);
   const bool ffmpegThere = hasFfmpeg();
   const bool utVideoCases = ffmpegThere && !hasUtVideoDecoder();

@@ -4,6 +4,7 @@
 #include "png_writer.h"
 #include "scene_capture.h"
 #include "status_tab_stand_in.h"
+#include "system_data_dirs.h"
 #include "system_text_scale.h"
 #include "text_clear.h"
 #include "text_tile_view_rig.h"
@@ -414,6 +415,7 @@ namespace {
 } // namespace
 
 int main() {
+  luciole::test::noSystemData();
   std::string reason;
   const auto capture = ::test::SceneCapture::create(reason);
   if (!capture) {
