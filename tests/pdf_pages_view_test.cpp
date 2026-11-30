@@ -5,6 +5,7 @@
 #include "png_writer.h"
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
+#include "slow_pdf_tools.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -230,9 +231,10 @@ namespace {
     Rig rig(capture, folder / "never.pdf", luciole::test::pdf::ruled());
     rig.width = 1200;
     rig.height = 300;
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
-    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    {
+      const luciole::test::SlowPdfTools slow({"pdftoppm"}, 300);
+      rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    }
     TEST_CHECK(rig.view->failure(0) == luciole::PdfFailure::TimedOut);
     for (int i = 0; i < 10; ++i) {
       rig.frame();
@@ -249,9 +251,10 @@ namespace {
   void aSentenceStaysInsideItsPageBox(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "sliver.pdf", luciole::test::pdf::ruled(2));
     rig.width = 1200;
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
-    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    {
+      const luciole::test::SlowPdfTools slow({"pdftoppm"}, 300);
+      rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    }
     const auto& layout = rig.view->layout();
     const float page = layout.pageHeight(0);
     // From a sliver of 5 pixels at the bottom of page 0 to 5 pixels at its top.

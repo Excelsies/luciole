@@ -1,5 +1,6 @@
 #include "fs/cancel_token.h"
 #include "pdf_fixture.h"
+#include "slow_pdf_tools.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/pdf_pages.h"
@@ -129,11 +130,15 @@ namespace {
   // A helper that runs out of time says so, not that the file is damaged.
   void aRenderThatRunsOutOfTimeIsTold(const luciole::test::TempFolder& folder) {
     const auto source = write(folder, "slow.pdf", luciole::test::pdf::plain(2));
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
-    const auto info = luciole::readPdfInfo(source, {});
-    const auto page = luciole::renderPdfPage(source, 1, 100, {});
-    const auto tile = luciole::renderPdfTile(source, 1, 5000, {.x = 0, .y = 0, .width = 100, .height = 100}, {});
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    std::expected<luciole::PdfInfo, PdfFailure> info = std::unexpected(PdfFailure::Cancelled);
+    std::expected<LoadedImageFile, PdfFailure> page = std::unexpected(PdfFailure::Cancelled);
+    std::expected<LoadedImageFile, PdfFailure> tile = std::unexpected(PdfFailure::Cancelled);
+    {
+      const luciole::test::SlowPdfTools slow({"pdfinfo", "pdftoppm"}, 300);
+      info = luciole::readPdfInfo(source, {});
+      page = luciole::renderPdfPage(source, 1, 100, {});
+      tile = luciole::renderPdfTile(source, 1, 5000, {.x = 0, .y = 0, .width = 100, .height = 100}, {});
+    }
     TEST_CHECK(!info.has_value() && info.error() == PdfFailure::TimedOut);
     TEST_CHECK(!page.has_value() && page.error() == PdfFailure::TimedOut);
     TEST_CHECK(!tile.has_value() && tile.error() == PdfFailure::TimedOut);

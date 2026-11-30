@@ -3,6 +3,7 @@
 #include "pdf_fixture.h"
 #include "png_writer.h"
 #include "scene_capture.h"
+#include "slow_pdf_tools.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
@@ -466,9 +467,10 @@ namespace {
   // A page that cannot be drawn at any size says so in its box, not a silent one.
   void aPageThatNeverRendersSaysSo(::test::SceneCapture& capture, const fs::path& folder) {
     Rig rig(capture, folder / "never.pdf", luciole::test::pdf::ruled(), 760, 1.0F);
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
-    rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    {
+      const luciole::test::SlowPdfTools slow({"pdftoppm"}, 300);
+      rig.until([&] { return !rig.view->holding() && rig.view->rendering() == 0 && rig.view->failure(0).has_value(); });
+    }
     TEST_CHECK(*rig.view->failure(0) == luciole::PdfFailure::TimedOut);
     TEST_CHECK(!std::ranges::contains(rig.view->residentPages(), 0U));
   }

@@ -2,6 +2,7 @@
 #include "column_preview_rig.h"
 #include "media/media_player.h"
 #include "scene_capture.h"
+#include "slow_pdf_tools.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "thumbnails/thumbnail_worker.h"
@@ -411,10 +412,11 @@ namespace {
   // A PDF whose first read runs out of time says so, with its own badge.
   void aPdfThatTakesTooLongToReadSaysSo(Rig& rig) {
     addFile(rig, "slow.pdf", luciole::test::pdf::plain(2));
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "1", 1);
-    rig.show("slow.pdf");
-    until(rig, [&] { return failed(rig); });
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
+    {
+      const luciole::test::SlowPdfTools slow({"pdfinfo"}, 300);
+      rig.show("slow.pdf");
+      until(rig, [&] { return failed(rig); });
+    }
     TEST_CHECK(rig.view->message() == "This PDF took too long to read.");
     TEST_CHECK(badge(rig) == "Too slow" && rig.view->content() == nullptr);
   }
