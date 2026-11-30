@@ -178,6 +178,27 @@ namespace {
     TEST_CHECK(!service.request(plain, 128, true, ThumbnailPurpose::Thumbnail));
     TEST_CHECK(ready(service, pump, plain, 128, ThumbnailPurpose::Preview) != nullptr);
   }
+
+  // The disk cache holds a helper's list picture as the helper's: a preview of a type a decoder reads never takes it.
+  void aHelperPictureInTheCacheNeverAnswersAPreview(const Folder& folder, Pump& pump) {
+    writeFile(folder.root / "broken.pdf", "not a document at all, only a name");
+    const auto broken = typed(folder, pump, "broken.pdf", "application/pdf");
+    luciole::ThumbnailService service;
+    const auto listed = ready(service, pump, broken, 128, ThumbnailPurpose::Thumbnail);
+    TEST_CHECK(listed->pixels && listed->pixels->width == 30 && listed->pixels->height == 40);
+    luciole::ThumbnailStore store;
+    pump.until([&] {
+      return store.read(broken.location().uri(), 128, *broken.modifiedSeconds, broken.size).has_value();
+    });
+    for (const int pixels : {128, 64}) {
+      luciole::ThumbnailService fresh;
+      const auto previewed = ready(fresh, pump, broken, pixels, ThumbnailPurpose::Preview);
+      TEST_CHECK(!previewed->pixels);
+    }
+    // The list takes it from the cache the same way.
+    luciole::ThumbnailService fresh;
+    TEST_CHECK(ready(fresh, pump, broken, 128, ThumbnailPurpose::Thumbnail)->pixels != nullptr);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -203,12 +224,14 @@ int main(int argc, char** argv) {
   install(data, "slow-helper", kSlow, "sleep 30\n");
   install(data, "fits-helper", "image/fits", picture(24, 12));
   install(data, "font-helper", "font/ttf", picture(48, 24));
+  install(data, "pdf-helper", "application/pdf", picture(30, 40));
   Pump pump;
   aPreviewNeverFallsBackToAHelper(folder, pump);
   aStalledHelperIsAskedAgainOnceSoon(folder, pump);
   discoveryIsAnswered(pump);
   aHelperMakesTheHelperOnlyPreview(folder, pump);
   aFontFollowsItsHelperInLists(folder, pump);
+  aHelperPictureInTheCacheNeverAnswersAPreview(folder, pump);
   std::println("thumbnail-helper: all checks passed");
   return 0;
 }

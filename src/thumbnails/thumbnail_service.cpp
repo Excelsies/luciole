@@ -92,6 +92,8 @@ namespace {
     return hasBuiltinProvider(mime)
         || (purpose == luciole::ThumbnailPurpose::Preview && luciole::isFontContentType(mime));
   }
+  // Marks a cached picture an installed thumbnailer made.
+  constexpr const char* kHelperKey = "X-Luciole::Helper";
   LoadResult load(
       const luciole::DirectoryEntry& source, int side, const luciole::ThumbnailOptions& options,
       const luciole::ThumbnailService::NetworkFilesystemCheck& networkFilesystem, GCancellable* cancel, bool generate,
@@ -171,6 +173,9 @@ namespace {
               location.uri(), side, static_cast<std::uint64_t>(before.st_mtim.tv_sec),
               static_cast<std::uint64_t>(before.st_size), sourceStamp, purpose == ThumbnailPurpose::Thumbnail
           )) {
+        // A helper's picture answers a browsing request, or one no decoder reads; never a preview a decoder reads.
+        const bool helperMade = cached->text.contains(kHelperKey);
+        const bool helperForPreview = helperMade && builtin && purpose == ThumbnailPurpose::Preview;
         const bool oldVideo = mime.starts_with("video/")
             && cached->text.contains("Software")
             && cached->text.at("Software") == "Luciole"
@@ -183,7 +188,7 @@ namespace {
             && cached->text.contains("Software")
             && cached->text.at("Software") == "Luciole"
             && !cached->text.contains("Thumb::Image::Width");
-        if (!oldVideo && !oldPicture) {
+        if (!oldVideo && !oldPicture && !helperForPreview) {
           struct stat after{};
           if (::fstat(file.get(), &after) == 0 && stamp(after) == sourceStamp && !g_cancellable_is_cancelled(cancel)) {
             result.image.pixels = std::make_shared<const LoadedImageFile>(std::move(cached->image));
@@ -197,6 +202,7 @@ namespace {
       return result;
     }
     std::expected<LoadedImageFile, std::string> decoded = std::unexpected("no thumbnail decoder");
+    bool fromHelper = false;
     if (builtin && (mime.starts_with("image/") || !insideCache)) {
       decoded = renderThumbnailProvider(file.get(), mime, side, options, cancel, purpose, variant);
     }
@@ -207,6 +213,7 @@ namespace {
         && !g_cancellable_is_cancelled(cancel)) {
       auto installed = thumbnailers.render(file.get(), systemType, source.name, side, cancel);
       if (installed || !builtin) {
+        fromHelper = installed.has_value();
         decoded = std::move(installed);
       }
     }
@@ -237,6 +244,9 @@ namespace {
               {"Software", "Luciole"}
           }
       };
+      if (fromHelper) {
+        cached.text[kHelperKey] = "1";
+      }
       if (mime.starts_with("video/")) {
         cached.text["X-Luciole::VideoVersion"] = kVideoThumbnailVersion;
       }
