@@ -477,7 +477,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder temporary("luciole-metadata-test");
   const fs::path& root = temporary.path();
   ::setenv("XDG_CACHE_HOME", (root / "cache").c_str(), 1);
-  luciole::test::noSystemData(root);
+  luciole::test::noSystemData();
   parserChecks();
   imageChecks(root);
   launcherChecks(root);

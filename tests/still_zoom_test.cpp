@@ -150,7 +150,7 @@ int main(int argc, char** argv) {
   }
   setPalette(luciole::test::tiles::testPalette());
   const luciole::test::TempFolder folder("still-zoom");
-  luciole::test::noSystemData(folder.path());
+  luciole::test::noSystemData();
   const auto fonts = luciole::test::fonts::findFonts("still-zoom");
   const auto truetype = fonts.find("TrueType");
   if (truetype == fonts.end()) {

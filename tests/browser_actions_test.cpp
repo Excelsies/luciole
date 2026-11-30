@@ -6,6 +6,7 @@
 #include "fs/archive_container.h"
 #include "fs/archive_type.h"
 #include "fs/gio_interop.h"
+#include "system_data_dirs.h"
 #include "test_check.h"
 #include "ui/browser/action_shortcuts.h"
 #include "ui/browser/file_view.h"
@@ -1519,6 +1520,7 @@ namespace {
 
 } // namespace
 int main() {
+  luciole::test::noSystemData();
   try {
     testActionTable();
     testAdministratorActions();

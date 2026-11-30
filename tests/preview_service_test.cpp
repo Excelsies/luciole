@@ -511,7 +511,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder directory("luciole-preview-test");
   const std::filesystem::path& root = directory.path();
   g_setenv("XDG_CACHE_HOME", (root / "cache").c_str(), true);
-  luciole::test::noSystemData(root);
+  luciole::test::noSystemData();
   int status = 0;
   try {
     checks(root);

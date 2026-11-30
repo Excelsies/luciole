@@ -67,7 +67,7 @@ namespace luciole::test::edit {
       for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"}) {
         g_setenv(variable, home.c_str(), TRUE);
       }
-      noSystemData(temp.path());
+      noSystemData();
     }
 
     fs::path write(const std::string& name, std::string_view bytes, mode_t mode = 0644) const {

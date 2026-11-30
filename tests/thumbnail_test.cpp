@@ -66,7 +66,7 @@ namespace {
       ::setenv("XDG_CACHE_HOME", (root / "cache").c_str(), 1);
       ::setenv("XDG_CONFIG_HOME", (root / "config").c_str(), 1);
       ::setenv("XDG_DATA_HOME", (root / "data").c_str(), 1);
-      luciole::test::noSystemData(root);
+      luciole::test::noSystemData();
       ::setenv("DBUS_SESSION_BUS_ADDRESS", "unix:path=/luciole-thumbnail-test-no-session", 1);
       ::setenv("DBUS_SYSTEM_BUS_ADDRESS", "unix:path=/luciole-thumbnail-test-no-system", 1);
     }

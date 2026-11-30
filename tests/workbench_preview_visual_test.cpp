@@ -237,7 +237,7 @@ namespace {
 int main() {
   const luciole::test::TempFolder gstreamer("luciole-preview-visual-gst");
   test::audio::useSilentSystemOutput(gstreamer.path());
-  luciole::test::noSystemData(gstreamer.path());
+  luciole::test::noSystemData();
   if (!luciole::MediaPlayer::available()) {
     std::println("skipped: playback not built");
     return ::test::kSkipExitCode;

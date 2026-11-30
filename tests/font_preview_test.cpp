@@ -261,7 +261,7 @@ int main(int argc, char** argv) {
   const luciole::test::TempFolder temporary("luciole-font-preview");
   const fs::path& root = temporary.path();
   ::setenv("XDG_CACHE_HOME", (root / "cache").c_str(), 1);
-  luciole::test::noSystemData(root);
+  luciole::test::noSystemData();
   const auto [woff, woff2] = webFonts(kSuite, root, truetype->second);
   const auto woffSheet = luciole::renderFontSheet(woff, 300, kColors);
   TEST_CHECK(woffSheet.has_value());

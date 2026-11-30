@@ -1,4 +1,3 @@
-#include "system_data_dirs.h"
 #include "thumbnail_cache_rig.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_service.h"
@@ -44,7 +43,6 @@ namespace {
   // however often the view draws it.
   void aStalledHelperIsNotAskedEverySecond() {
     Folder folder;
-    luciole::test::noSystemData(folder.root); // a helper installed here would be asked after the decoder's time-out
     Pump pump;
     writePicture(folder.root / "stalled.png");
     const auto log = folder.root / "helper-starts";
