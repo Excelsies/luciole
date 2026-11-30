@@ -41,6 +41,12 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
               page.requestSync();
             }
           },
+      .saved =
+          [&page](const luciole::Location& file) {
+            if (luciole::listsRecentFile(page.browser().model(), file)) {
+              page.browser().refresh();
+            }
+          },
       .mayAsk = [&page] { return page.active() && page.popupAvailable() && page.popupSurface() == nullptr; },
       .ask =
           [&page, shown](luciole::PreviewEditController::Question question) {

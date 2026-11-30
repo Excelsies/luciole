@@ -63,6 +63,8 @@ namespace luciole {
       // The listing listed `file` anew after a save replaced it: the list's cursor, gone with the old entry, goes back
       // to it.
       std::function<void(const Location& file)> reveal;
+      // A save wrote `file`: a listing that cannot watch its files, as Recent, lists it anew.
+      std::function<void(const Location& file)> saved;
       // Whether the question can be shown now, showing it (true when it is shown), a failed save's sentence in the
       // shown question, and closing it.
       std::function<bool()> mayAsk;

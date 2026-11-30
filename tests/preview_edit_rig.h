@@ -135,7 +135,8 @@ namespace luciole::test::edit {
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
-    int reveals = 0; // cursors the editor had to put back; none while the model keeps the cursor on a replaced file
+    int refreshes = 0; // listings the page would list anew after a save: Recent's, which does not watch its files
+    int reveals = 0;   // cursors the editor had to put back; none while the model keeps the cursor on a replaced file
     int width = kWidth;
     int height = kHeight;
     WorkbenchChoices choices;      // what the view is told each frame
@@ -167,6 +168,12 @@ namespace luciole::test::edit {
               [this](const Location& file) {
                 if (restoreCursor(listModel(), file)) {
                   ++reveals;
+                }
+              },
+          .saved =
+              [this](const Location& file) {
+                if (listsRecentFile(listModel(), file)) {
+                  ++refreshes;
                 }
               },
           .mayAsk = [this] { return mayAsk; },

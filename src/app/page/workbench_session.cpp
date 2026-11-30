@@ -112,6 +112,11 @@ namespace luciole {
     return std::nullopt;
   }
 
+  bool listsRecentFile(const DirectoryModel& model, const Location& file) {
+    const auto& folder = model.snapshot().location;
+    return folder && folder->isRecent() && rowOf(model, file).has_value();
+  }
+
   bool restoreCursor(DirectoryModel& model, const Location& file) {
     if (model.selection().focused) {
       return false;

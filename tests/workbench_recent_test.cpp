@@ -295,6 +295,20 @@ namespace {
     TEST_CHECK(folder.files.read("report.txt") == "Zhello\n");
   }
 
+  // Recent does not watch its files: a save of one lists Recent anew, so the item shows the file as saved.
+  void aSavedItemIsListedAnew(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.idle);
+    listRecent(rig, folder, kItems, 10);
+    TEST_CHECK(luciole::listsRecentFile(rig.browser.model(), folder.at("report.txt")));
+    TEST_CHECK(!luciole::listsRecentFile(rig.browser.model(), folder.at("missing.txt")));
+    editText(rig, 10, "report.txt");
+    TEST_CHECK(rig.refreshes == 0);
+    rig.type("Z");
+    rig.saveKeys();
+    TEST_CHECK(folder.files.read("report.txt") == "Zhello\n" && rig.refreshes == 1);
+  }
+
   // A still picture in Recent shows as it does in its own folder, not as a read error.
   void aPictureInRecentShows(::test::SceneCapture& capture) {
     const Folder folder;
@@ -337,6 +351,7 @@ int main(int argc, char** argv) {
   leavingAnEditedItemAsks(*capture);
   aRecordedFileIsTheWorkbenchsFile(*capture);
   aPictureInRecentShows(*capture);
+  aSavedItemIsListedAnew(*capture);
   std::println("workbench-recent: all checks passed");
   return 0;
 }
