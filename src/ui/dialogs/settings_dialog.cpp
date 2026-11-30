@@ -128,7 +128,7 @@ SettingsDialog::SettingsDialog(
            .text = "Reset All Settings",
            .glyph = "restore",
            .controlHeight = Style::controlHeightSm,
-           .variant = ButtonVariant::Ghost,
+           .variant = ButtonVariant::Default,
            .onClick = [this] { onResetClicked(); }}
       )
   );
@@ -193,8 +193,8 @@ SettingsDialog::SettingsDialog(
       "All locations can generate thumbnails on mounted shares. Unmounted locations use cached thumbnails."
   );
   addNumber(
-      P::ThumbnailMaxFileMib, "Image/PDF Size Limit", {1, 1024}, "MiB",
-      "Larger images and PDFs get no thumbnail; video and audio are not limited"
+      P::ThumbnailMaxFileMib, "Thumbnail Source Size Limit", {1, 1024}, "MiB",
+      "Larger files get no thumbnail; video and audio are not limited"
   );
   card("Cache");
   addNumber(
@@ -249,9 +249,14 @@ void SettingsDialog::addGeneralPage() {
        {"Move Here", luciole::DropAction::Move}},
       "Without a modifier key"
   );
+  addBool(P::AlwaysShowFullPath, "Always Show Full Path", "Use an editable path in the location bar");
   addBool(
       P::SingleClickLocationEdit, "Single-Click Location Bar to Edit",
-      "Otherwise double-click the current folder or empty space"
+      "With breadcrumbs shown, click the current folder or empty space once to edit"
+  );
+  addBool(
+      P::BrowseArchives, "Browse Archives in Luciole",
+      "Otherwise Open uses the default application; Browse Archive stays in the context menu"
   );
   card("Tabs and Windows");
   addBool(P::SwitchToNewTab, "Switch to New Folder Tabs", "Otherwise keep browsing the current tab");
@@ -305,6 +310,8 @@ void SettingsDialog::addAppearancePage(bool compositorSupportsSSD) {
   addBool(P::SidebarTree, "Show Folder Tree", "Browse folders as an expandable tree");
   addBool(P::ShowDrives, "Show Drives", "Drives, removable devices and network shares");
   addBool(P::ShowNetwork, "Show Network", "An entry for browsing network locations");
+  addBool(P::ShowRecent, "Show Recent", "The files you used last, in any application");
+  addBool(P::RememberRecent, "Remember Opened Files", "Add files opened or picked here to the shared recent list");
   addNumber(
       P::SidebarWidth, "Sidebar Width", widths(luciole::kMinSidebarWidth, luciole::kMaxSidebarWidth), "px",
       "Width of the docked sidebar"
@@ -907,7 +914,7 @@ void SettingsDialog::disarmReset() {
     return;
   }
   m_reset->setText("Reset All Settings");
-  m_reset->setVariant(ButtonVariant::Ghost);
+  m_reset->setVariant(ButtonVariant::Default);
 }
 void SettingsDialog::reveal(const Node* node) {
   m_navigationScroll->requestScrollIntoView(node);

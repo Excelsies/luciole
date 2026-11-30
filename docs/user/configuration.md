@@ -27,6 +27,7 @@ preview_width = 320
 activation_mode = "double_click"
 typing_mode = "search"
 drop_action = "menu"
+browse_archives = true
 switch_to_new_tab = true
 confirm_permanent_deletion = true
 confirm_drive_removal = true
@@ -93,7 +94,9 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `activation_mode` | `"double_click"` | `"single_click"`, `"double_click"` |
 | `typing_mode` | `"search"` | `"search"` searches filenames recursively; `"filter"` filters the current folder only; `"typeahead"` selects names |
 | `drop_action` | `"menu"` | Drop without a modifier: `"menu"` opens a menu at the pointer, `"copy"` copies, `"move"` moves. `Ctrl`, `Shift` and `Alt` take priority; Trash, items from Trash and non-native folders keep fixed behavior |
-| `single_click_location_edit` | `false` | Edit the path with a single click on the current breadcrumb or unused space instead of a double-click |
+| `always_show_full_path` | `false` | Show the current folder's absolute path or location URI in an editable field. Applies live |
+| `single_click_location_edit` | `false` | When breadcrumbs are shown, edit the path with a single click on the current breadcrumb or unused space |
+| `browse_archives` | `true` | Open browses supported archives in Luciole; `false` opens them in the default application. **Browse Archive** stays in the context menu |
 | `confirm_permanent_deletion` | `true` | Ask before permanently deleting, including `Shift+Delete` and selections in Trash; Empty Trash always asks |
 | `confirm_drive_removal` | `true` | Ask before Safely Remove, Eject or Unmount from the sidebar or its context menu |
 | `show_permanent_deletion` | `false` | Show Delete Permanently in context menus outside Trash; `Shift+Delete` and Trash actions work either way |
@@ -112,6 +115,8 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `sidebar_tree` | `false` | Sidebar folder tree |
 | `show_drives` | `true` | Show drives, removable devices and network shares in the sidebar |
 | `show_network` | `true` | Show Network in the sidebar |
+| `show_recent` | `true` | Show Recent in the sidebar when the system can list recent files. See [Recent](recent.md) |
+| `remember_recent` | `true` | Add files opened or picked in Luciole to the shared recent files list |
 | `expandable_folders` | `false` | Expand folders within List view |
 | `show_preview` | `true` | Show the side preview when space permits |
 | `chooser_show_preview` | `false` | Show the side preview in file picker windows; toggling it there changes only this key |
@@ -190,7 +195,7 @@ Workbench writes these keys itself: a size when you let go of its divider, a col
 | Key | Default | Accepted values |
 | --- | --- | --- |
 | `thumbnail_policy` | `"local"` | `"never"`, `"local"`, `"all"` |
-| `thumbnail_max_file_mib` | `64` | Image/PDF source limit, integer `1` through `1024`; does not limit video or audio files |
+| `thumbnail_max_file_mib` | `64` | Thumbnail source limit, integer `1` through `1024`; does not limit video or audio files |
 | `thumbnail_cache_mib` | `1024` | Integer `16` through `8192`; bounds the whole shared cache, oldest thumbnails pruned first |
 
 `"local"` skips network shares and FUSE mounts without a local disk, such as rclone, sshfs and gocryptfs. To get thumbnails on mounted shares such as `/mnt/media`, choose **Settings → Thumbnails → Show Thumbnails → All Locations**. Locations without a filesystem path stay cache-only; Luciole never downloads whole remote files for thumbnails.
@@ -205,6 +210,7 @@ The size limit applies to image and PDF sources only. There is no pixel limit: t
 - **Visit counts:** `$XDG_STATE_HOME/luciole/visits/`, default `~/.local/state/luciole/visits/`, as private files readable only by you. Each location keeps how many times it was entered or opened and when last. A folder counts once it has loaded; a folder that fails to open, a refresh, a duplicated tab or split pane, a new tab or window showing the current folder, and the tabs restored by `restore_last_window` do not count. Locations are spread over 32 files of at most 625 locations each, so at most 20,000 are kept; when a file is full, its least recently visited locations are forgotten. Locations with passwords, queries or fragments are never recorded. A damaged visit file is reported as a warning and its counts start again from zero. A visit file in a format this version of Luciole does not read is left for the version that wrote it, and its locations are not counted here. A visit file larger than 256 KiB or replaced by a link is reported as a warning on every write and left as it is until you remove it while Luciole is closed. Set `browser.record_visits = false` to stop recording; delete the folder while Luciole is closed to forget every count.
 - **Thumbnails:** the shared `$XDG_CACHE_HOME/thumbnails/` cache, default `~/.cache/thumbnails/`.
 - **Custom actions:** the [scripts directory](scripts.md).
+- **Recent files:** the shared `$XDG_DATA_HOME/recently-used.xbel`, default `~/.local/share/recently-used.xbel`. Luciole adds opened files and edits it when you remove or clear items. See [Recent](recent.md).
 - **Palette:** an optional `colors.toml` beside the settings files, written by Noctalia's [Luciole template](https://docs.noctalia.dev/noctalia/templates/official/luciole/). With `color_scheme = "auto"` and no `colors.toml`, Luciole follows the desktop's GTK 4 colors: it reads `$XDG_CONFIG_HOME/gtk-4.0/gtk.css` and the local files it pulls in with `@import`, where theming tools such as Noctalia's GTK template publish their colors, so no setup is needed. The colors are usable when `window_bg_color`, `window_fg_color` and `accent_bg_color` are all defined, the first two without transparency, as `@define-color` names or `--name` variables; the card, popover, sidebar and header bar colors, `border_color`, the active toggle, error and destructive colors are used too, and every other role is derived from them, with light or dark taken from the colors themselves. See [Packaging](../../PACKAGING.md#configuration-and-writable-data) for ownership and installation.
 
 Pinned folders are shared with GTK applications and file dialogs, and Luciole refuses to edit a read-only or symlinked bookmarks file.

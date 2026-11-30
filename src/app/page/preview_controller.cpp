@@ -42,14 +42,17 @@ void PreviewController::sync() {
     m_preview.clear();
     return;
   }
-  const luciole::DirectoryEntry* entry = nullptr;
+  const luciole::DirectoryEntry* item = nullptr;
   if (target) {
-    entry = &m_target->entry;
+    item = &m_target->entry;
   } else {
     auto& model = m_page.browser().model();
     const auto selected = model.selectedIds();
-    entry = selected.size() == 1 && model.selectionAvailable() ? model.entry(selected.front()) : nullptr;
+    item = selected.size() == 1 && model.selectionAvailable() ? model.entry(selected.front()) : nullptr;
   }
+  // A Recent item previews the file it stands for.
+  const auto file = item && item->recentTarget() ? std::optional(item->atRecentTarget()) : std::nullopt;
+  const auto* entry = file ? &*file : item;
   if (entry && (entry->metadataPending || entry->metadataFailed)) {
     m_preview.clear();
     return;

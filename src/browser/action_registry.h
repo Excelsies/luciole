@@ -77,6 +77,8 @@ namespace luciole {
     UnpinCurrent,
     ReloadPins,
     EmptyTrash,
+    RemoveFromRecent,
+    ClearRecent,
     SelectAll,
     InvertSelection,
     SelectPattern,
@@ -125,6 +127,8 @@ namespace luciole {
     bool canBack = false, canForward = false, canUp = false;
     bool operationsBusy = false;
     bool pinsEditable = false, pinsBusy = false, canEmptyTrash = false;
+    // The shared recent list is not being rewritten.
+    bool canEditRecent = true;
     std::function<bool(const Location&)> pinned;
     ViewMode viewMode = ViewMode::List;
     bool showSidebar = true;
@@ -135,12 +139,16 @@ namespace luciole {
     bool terminalAvailable = false;
     bool canUndo = false, canRedo = false;
     bool chooser = false;
+    bool browseArchives = true;
     bool singleSelection = false;
     // Per-folder views are on, and the current folder has its own sort or view mode.
     bool folderViews = false, folderViewCustomized = false;
     // The archive container types that Open shows in the archive browser.
     ArchiveContainerSet openAsArchive = {}; // NOLINT(readability-redundant-member-init): callers omit it
   };
+  // Actions Recent offers: browsing, and those that work on each listed item's file or edit the list. The rest would
+  // act on the list as if it were a folder.
+  bool recentAction(BrowserAction action);
   // Actions a file chooser window offers: browsing, selection and New Folder. Everything else would act on files or
   // leave the chooser.
   bool chooserAction(BrowserAction action);
@@ -194,8 +202,9 @@ namespace luciole {
     static ActionRequest capture(const ActionContext& context);
     static bool current(const ActionContext& context, const ActionRequest& request, ActionScope scope);
     static ActionState state(BrowserAction action, const ActionContext& context, const ActionRequest& request);
-    // The action Open performs: Browse Archive for one archive Open browses, otherwise Open. Running jobs do not change
-    // the choice; state() still refuses Browse Archive meanwhile.
+    // The action Open performs: Browse Archive for one archive Open browses (browseArchives on and its type in
+    // openAsArchive), otherwise Open. Running jobs do not change the choice; state() still refuses Browse Archive
+    // meanwhile.
     static BrowserAction openAction(const ActionContext& context, const ActionRequest& request);
     static ArchiveFacts archiveFacts(const DirectoryEntry& entry);
     // One readable native regular file that Browse Archive and Extract accept: an archive or an archive container.

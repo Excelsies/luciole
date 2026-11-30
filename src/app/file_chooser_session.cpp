@@ -320,9 +320,11 @@ std::unique_ptr<Node> FileChooserSession::attach(
            .configure = plain}
       )
   );
-  footer->addChild(ui::button({.text = "Cancel", .variant = ButtonVariant::Ghost, .minWidth = 80.0F, .onClick = [this] {
-                                 cancel();
-                               }}));
+  footer->addChild(
+      ui::button({.text = "Cancel", .variant = ButtonVariant::Default, .minWidth = 80.0F, .onClick = [this] {
+                    cancel();
+                  }})
+  );
   const std::string action = !m_request.acceptLabel.empty() ? m_request.acceptLabel
       : saving()                                            ? "Save"
       : m_request.directory                                 ? "Select"
@@ -703,6 +705,9 @@ void FileChooserSession::apply(const luciole::ChooserDecision& decision) {
     }
     result.choices = m_choices;
     kLog.debug("accepting {} item(s)", result.uris.size());
+    if (!mode().directory) {
+      m_page->rememberChosen(decision.locations);
+    }
     if (auto folder = m_page->location()) {
       // Remembered for chooser_start_folder = "last"; a lost write only costs the next picker's start folder.
       luciole::runJob<bool>(

@@ -14,6 +14,7 @@
 #include "config/visit_service.h"
 #include "core/timer_manager.h"
 #include "imaging/text_tile_service.h"
+#include "fs/recent_files.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/pane_divider_focus.h"
 #include "ui/palette.h"
@@ -237,6 +238,7 @@ private:
   luciole::TextTileService m_textTiles;
   // Folder measures every Workbench page reads; pages must go before it.
   luciole::WorkbenchServices m_workbench;
+  luciole::RecentFiles m_recentFiles;
   std::vector<luciole::SavedWindow> m_savedWindows;
   std::optional<std::vector<luciole::SavedWindow>> m_pendingWindows;
   luciole::DriveMonitor m_drives;

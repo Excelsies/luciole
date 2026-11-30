@@ -79,12 +79,15 @@ Choose **Regex** to replace every match of an ECMAScript regular expression. In 
 
 ## File Operations popover
 
-The toolbar **File Operations** button shows the number of active jobs, with a thin bar along its bottom edge while every running job's progress is known. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole: progress, bytes transferred, transfer speed, file counts, remaining time and the item being worked on, pending decisions and results. A copy from a local folder, phone or camera measures its sources first, so a large folder starts with a total that keeps growing while the measurement runs and only then transfers. A move that stays on the same drive renames the folder instead of copying it, and a job whose size cannot be measured, such as creating links or working in a remote location, keeps an indeterminate bar until it finishes. Jobs cannot be paused.
+The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item.
+
+Running rows show their actions as icons; hover one for its name.
 
 - **Cancel** stops remaining work; finished effects remain. Closing the popover does not cancel.
+- **Pause** parks a local copy or move at its next chunk, item or measurement boundary; **Resume** continues the same job. Data already handed to the filesystem still lands. Remote jobs, link creation and history replay have no pause point. A paused job can still be cancelled.
 - **Review** returns to the page waiting for your decision.
-- **Details** shows the job's progress and every measured field, plus the report once the job has one; **Copy Report** copies it. A finished transfer also shows how long it took.
+- **Details** appears on a finished job that failed, ended partially or was cancelled, and shows every measured field and the per-item report; **Copy Report** copies it. A job that finished cleanly shows how long it took on its row instead.
 - **Retry Failed** appears while retry information lasts and skips finished items.
-- **Clear Finished** drops results; the latest 12 are kept until then or until you quit.
+- **Clear**, in the popover header, drops the finished results right away; the latest 12 are kept until then or until you quit.
 
 The popover closes when the window is resized.

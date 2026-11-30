@@ -116,6 +116,7 @@ In addition to linked-library runtime packages, ship or recommend the following 
 | `ffmpegthumbnailer` | Recommended for shared video-thumbnail filmstrips; executable/runtime closure only, no development headers. |
 | GStreamer plugins | With playback built: gst-plugins-base for `playbin`, `parsebin`, `videoconvertscale`, `appsink` and `capsfilter`, plus the demuxers and decoders for the formats the package supports and an audio output (PipeWire or PulseAudio). A file whose plugins are missing ends in the player's error state. |
 | `pdftoppm`, `pdfinfo` | PDF support, usually from Poppler utilities. |
+| `bwrap` (Bubblewrap) | Optional sandbox for installed XDG `.thumbnailer` helpers. Requires working namespace isolation. |
 | `7zz`, `7z` or `7za` | Encrypted 7z input; searched in that order. `LUCIOLE_7Z` can select an absolute executable path. |
 | `xdg-terminal-exec` | Recommended for automatic terminal selection; configured commands and supported terminals can also be used directly. |
 
