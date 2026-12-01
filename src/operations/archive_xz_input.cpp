@@ -20,8 +20,8 @@ namespace {
           FileErrorKind::Unsupported,
           sentence(
               kind, "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
-              "operations.archive-lzma-input.lzma-archive-exceeds-decoder-memory-limit",
-              "operations.archive-lzma-input.lzip-archive-exceeds-decoder-memory-limit"
+              "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
+              "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit"
           )
       );
     }
@@ -30,8 +30,8 @@ namespace {
           FileErrorKind::Unsupported,
           sentence(
               kind, "operations.archive-xz-input.xz-archive-uses-unsupported-compression-or",
-              "operations.archive-lzma-input.lzma-archive-uses-unsupported-compression-or",
-              "operations.archive-lzma-input.lzip-archive-uses-unsupported-compression-or"
+              "operations.archive-lzma-header.lzma-archive-uses-unsupported-compression-or",
+              "operations.archive-lzma-header.lzip-archive-uses-unsupported-compression-or"
           )
       );
     }
@@ -40,8 +40,8 @@ namespace {
           FileErrorKind::Other,
           sentence(
               kind, "operations.archive-xz-input.could-not-allocate-memory-for-xz",
-              "operations.archive-lzma-input.could-not-allocate-memory-for-lzma",
-              "operations.archive-lzma-input.could-not-allocate-memory-for-lzip"
+              "operations.archive-lzma-header.could-not-allocate-memory-for-lzma",
+              "operations.archive-lzma-header.could-not-allocate-memory-for-lzip"
           )
       );
     }
@@ -49,8 +49,8 @@ namespace {
         FileErrorKind::InvalidArgument,
         sentence(
             kind, "operations.archive-xz-input.xz-archive-is-corrupt-or-truncated",
-            "operations.archive-lzma-input.lzma-archive-is-corrupt-or-truncated",
-            "operations.archive-lzma-input.lzip-archive-is-corrupt-or-truncated"
+            "operations.archive-lzma-header.lzma-archive-is-corrupt-or-truncated",
+            "operations.archive-lzma-header.lzip-archive-is-corrupt-or-truncated"
         )
     );
   }

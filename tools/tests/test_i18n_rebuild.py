@@ -50,6 +50,19 @@ class Build(unittest.TestCase):
         with self.assertRaisesRegex(rebuild.RebuildError, "needs a group and an object"):
             rebuild.build(rebuild.canonical(UPSTREAM), rebuild.canonical({"loose": "text"}))
 
+    def test_a_fork_group_that_is_an_entry_upstream_is_refused(self):
+        with self.assertRaisesRegex(rebuild.RebuildError, "common is an entry upstream"):
+            rebuild.build(rebuild.canonical({"common": "Name"}), rebuild.canonical({"common": {"view": {"a": "b"}}}))
+
+    def test_a_fork_object_without_entries_is_refused(self):
+        for empty in ({}, "text"):
+            with self.assertRaisesRegex(rebuild.RebuildError, "must hold entries"):
+                rebuild.build(rebuild.canonical(UPSTREAM), rebuild.canonical({"workbench": {"view": empty}}))
+
+    def test_a_ref_that_looks_like_an_option_is_refused_before_git_runs(self):
+        with self.assertRaisesRegex(rebuild.RebuildError, "not a git ref"):
+            rebuild.upstream_catalog(Path("/nonexistent"), "--output=x")
+
     def test_an_upstream_file_that_is_not_canonical_is_refused(self):
         with self.assertRaisesRegex(rebuild.RebuildError, "not in canonical form"):
             rebuild.build(json.dumps(UPSTREAM), rebuild.canonical(FORK))

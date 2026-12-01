@@ -98,7 +98,11 @@ def build(upstream_text: str, fork_text: str) -> str:
 
 
 def upstream_catalog(root: Path, ref: str) -> str:
-    done = subprocess.run(["git", "-C", str(root), "show", f"{ref}:{CATALOG}"], capture_output=True, text=True)
+    if ref.startswith("-"):
+        raise RebuildError(f"{ref!r} is not a git ref")
+    done = subprocess.run(
+        ["git", "-C", str(root), "show", f"{ref}:{CATALOG}"], capture_output=True, text=True, encoding="utf-8"
+    )
     if done.returncode != 0:
         raise RebuildError(f"cannot read {CATALOG} at {ref}: {done.stderr.strip()}")
     return done.stdout

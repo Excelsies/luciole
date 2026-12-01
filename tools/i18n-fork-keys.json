@@ -1,6 +1,6 @@
 {
   "operations": {
-    "archive-lzma-input": {
+    "archive-lzma-header": {
       "could-not-allocate-memory-for-lzip": "Could not allocate memory for the Lzip decoder.",
       "could-not-allocate-memory-for-lzma": "Could not allocate memory for the LZMA decoder.",
       "lzip-archive-exceeds-decoder-memory-limit": "Lzip archive exceeds the decoder memory limit.",

@@ -1159,7 +1159,7 @@
       "split-zip-parts-start-at-001": "Split ZIP parts start at 001.",
       "this-provider-requires-one-ordinary-archive": "This provider requires one ordinary archive file."
     },
-    "archive-lzma-input": {
+    "archive-lzma-header": {
       "could-not-allocate-memory-for-lzip": "Could not allocate memory for the Lzip decoder.",
       "could-not-allocate-memory-for-lzma": "Could not allocate memory for the LZMA decoder.",
       "lzip-archive-exceeds-decoder-memory-limit": "Lzip archive exceeds the decoder memory limit.",
