@@ -79,6 +79,9 @@ namespace {
   // The page's list now shows Recent with `items`, numbered from `first`: the way a listing of the provider is expected
   // to publish them.
   void listRecent(Rig& rig, std::vector<DirectoryEntry> entries) {
+    // The rig's own listing is of another folder: stopped, it publishes no more (a late answer to the metadata the
+    // model asks for would replace the items listed here).
+    rig.browser.stop();
     luciole::DirectorySnapshot data{
         .generation = rig.browser.model().snapshot().generation + 1,
         .location = Location::recent(),

@@ -36,6 +36,7 @@
 #include <memory>
 #include <optional>
 #include <print>
+#include <source_location>
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
@@ -287,13 +288,14 @@ namespace luciole::test::edit {
     }
 
     // Frames until `done`, for at most ten seconds.
-    void frames(const std::function<bool()>& done) {
+    void frames(const std::function<bool()>& done, std::source_location caller = std::source_location::current()) {
       const auto start = Clock::now();
       while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
         frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
       if (!done()) {
+        std::println("the wait at line {} did not finish", caller.line());
         report();
       }
       TEST_CHECK(done());
@@ -320,8 +322,11 @@ namespace luciole::test::edit {
           preview->load() != nullptr
       );
       std::println(
-          "cursor {}, target {}, rows {}, generation {}", workbenchFeed(browser).cursor.has_value(),
-          session->state().target().has_value(), browser.model().rows().size(), browser.model().snapshot().generation
+          "cursor {}, target {}, rows {}, generation {}, folder {}, status {}",
+          workbenchFeed(browser).cursor.has_value(), session->state().target().has_value(),
+          browser.model().rows().size(), browser.model().snapshot().generation,
+          browser.model().snapshot().location ? browser.model().snapshot().location->uri() : std::string("none"),
+          static_cast<int>(browser.model().snapshot().status)
       );
     }
 
