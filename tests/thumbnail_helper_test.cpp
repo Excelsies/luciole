@@ -103,21 +103,22 @@ namespace {
     writeFile(folder.root / "failing.bin", "bytes");
     const auto stalled = typed(folder, pump, "stalled.bin", kSlow);
     const auto failing = typed(folder, pump, "failing.bin", kFail);
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "300", 1);
     {
+      ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "300", 1);
       luciole::ThumbnailService service;
       const auto first = ready(service, pump, stalled, 128, ThumbnailPurpose::Thumbnail);
       TEST_CHECK(!first->pixels && first->failure == luciole::ImageFailure::TimedOut);
       // The first image, and the one made when it is asked again a second after it failed; not a third in four seconds.
       TEST_CHECK(imagesOver(service, pump, stalled, 4) == 2);
     }
+    // A helper that fails is not given the short limit: a slow start would end it as a time-out instead.
+    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
     {
       luciole::ThumbnailService service;
       const auto first = ready(service, pump, failing, 128, ThumbnailPurpose::Thumbnail);
       TEST_CHECK(!first->pixels && first->failure == luciole::ImageFailure::Unreadable);
       TEST_CHECK(imagesOver(service, pump, failing, 3) == 1); // asked again only after thirty seconds
     }
-    ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
   }
 
   // Whether a helper is registered for a type is answered once the discovery of them has finished, and the service's

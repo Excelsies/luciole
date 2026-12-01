@@ -39,6 +39,11 @@ namespace {
     return static_cast<std::size_t>(std::count(std::istreambuf_iterator<char>(stream), {}, '\n'));
   }
 
+  // The wall-clock limit of the stalled helper, which also covers its start-up, and the one second the service waits
+  // before it asks again after the first time-out. The limit leaves a helper that is slow to start room to log.
+  constexpr auto kLimit = 1000ms;
+  constexpr auto kFastRetry = 1s;
+
   // A picture whose helper never makes its limit is asked again once soon, then at the pace of any other failure,
   // however often the view draws it.
   void aStalledHelperIsNotAskedEverySecond() {
@@ -47,19 +52,28 @@ namespace {
     writePicture(folder.root / "stalled.png");
     const auto log = folder.root / "helper-starts";
     ::setenv("LUCIOLE_TEST_HELPER_LOG", log.c_str(), 1);
-    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", "300", 1);
+    ::setenv("LUCIOLE_PROVIDER_TIMEOUT_MS", std::to_string(kLimit.count()).c_str(), 1);
     const auto found = entryNamed(folder, pump, "stalled.png");
     {
       luciole::ThumbnailService service;
-      const auto end = std::chrono::steady_clock::now() + 5s;
       std::shared_ptr<const luciole::FileIconImage> held;
-      pump.until([&] {
+      const auto frame = [&] {
         held = service.request(found, 128);
         service.endFrame();
+      };
+      // The first start, and the one fast retry: waited for as long as the machine takes to make both.
+      pump.until([&] {
+        frame();
+        return helperStarts(log) >= 2;
+      });
+      // A helper asked again at the fast pace would start a third time one limit and one retry after the second.
+      const auto end = std::chrono::steady_clock::now() + kLimit + kFastRetry + 1s;
+      pump.until([&] {
+        frame();
         return std::chrono::steady_clock::now() >= end;
       });
     }
-    // The first start, and the one fast retry. The service is gone before the variables are, so no worker reads them.
+    // The service is gone before the variables are, so no worker reads them.
     TEST_CHECK(helperStarts(log) == 2);
     ::unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
     ::unsetenv("LUCIOLE_TEST_HELPER_LOG");
