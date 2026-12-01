@@ -8,6 +8,7 @@
 
 void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   using P = luciole::BrowserPreference;
+  // Choices first, then the switches, then the audio visualizer with the visual it depends on.
   card("Workbench");
   addChoice(
       P::WorkbenchInstrument, "Instrument",
@@ -23,7 +24,6 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
        {"Ladder", luciole::WorkbenchRibbon::Ladder}},
       "The levels above the folder"
   );
-  addBool(P::WorkbenchStrips, "Ancestor Strips", "Narrow bands beside the list, one per folder above");
   addChoice(
       P::WorkbenchSizeBy, "Size by",
       {{"Size", luciole::WorkbenchMeasure::Bytes},
@@ -53,12 +53,7 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
        {"Hide If Narrow", luciole::WorkbenchPreviewPlace::HiddenWhenNarrow}},
       "Where a file's preview is shown"
   );
-  addBool(P::WorkbenchAudioVisualizer, "Audio Visualizer", "A sound file in the preview shows a visual while it plays");
-  Choices<luciole::AudioVisualKind> visuals;
-  for (const auto kind : luciole::kAudioVisualKinds) {
-    visuals.emplace_back(std::string(luciole::audioVisualLabel(kind)), kind);
-  }
-  addChoice(P::WorkbenchAudioVisual, "Visual", visuals, "What a sound file shows while it plays");
+  addBool(P::WorkbenchStrips, "Ancestor Strips", "Narrow bands beside the list, one per folder above");
   addBool(P::RecordVisits, "Record Visits", "How often and how recently folders are entered and files opened");
   const std::string title = "Recorded Visits";
   const std::string subtitle = "Forgets every saved and unsaved visit count";
@@ -78,4 +73,10 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   );
   addSearchRow(row.get(), title, subtitle);
   m_section->addChild(std::move(row));
+  addBool(P::WorkbenchAudioVisualizer, "Audio Visualizer", "A sound file in the preview shows a visual while it plays");
+  Choices<luciole::AudioVisualKind> visuals;
+  for (const auto kind : luciole::kAudioVisualKinds) {
+    visuals.emplace_back(std::string(luciole::audioVisualLabel(kind)), kind);
+  }
+  addChoice(P::WorkbenchAudioVisual, "Visual", visuals, "What a sound file shows while it plays");
 }
