@@ -69,7 +69,7 @@ def start_app(binary, folder, env, profile, hidden, log):
     run_folder = profile.root
     profile_folder(run_folder).mkdir(parents=True, exist_ok=True)
     inner = sandbox_command(wrapped_command(binary, CONFIG["start"], run_folder, CONFIG["mode"]),
-                            [*profile.writable(), folder], [binary, ASSETS], hidden)
+                            [*profile.writable(), folder], [binary, *ASSETS], hidden)
     # A scope without swap: the kernel would otherwise page the app out on this machine, which hides its memory.
     # systemd-run needs the caller's session to reach the user manager, so the private environment goes through env.
     command = ["systemd-run", "--user", "--scope", "--quiet", "--collect", "-p", "MemorySwapMax=0", "--",

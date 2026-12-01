@@ -11,9 +11,12 @@ from isolation import Profile
 from processes import descendants, kill_with_parent, signal_all
 from sandbox import sandbox_command
 
-ASSETS = REPO / "lib" / "assets"
+APP_ASSETS = REPO / "assets"
+LIBRARY_ASSETS = REPO / "lib" / "assets"
+# The folders bound read-only beside the binary: the catalogs and the library's fonts and icons.
+ASSETS = (APP_ASSETS, LIBRARY_ASSETS)
 # Variables the tool gives the app beyond the private client environment.
-APP_VARIABLES = {"LUCIOLE_ASSETS_DIR": str(ASSETS)}
+APP_VARIABLES = {"LUCIOLE_APP_ASSETS_DIR": str(APP_ASSETS), "LUCIOLE_LIBRARY_ASSETS_DIR": str(LIBRARY_ASSETS)}
 TAIL_BYTES = 64 << 10
 
 
@@ -30,7 +33,7 @@ def start_bus(env: Mapping[str, str], profile: Profile, hidden: list[Path], fold
 def start_app(binary: Path, folder: Path, env: Mapping[str, str], profile: Profile, hidden: list[Path],
               log: Path) -> subprocess.Popen:
     """bwrap running the binary on the folder; the app sees the folder, its profile and its assets only."""
-    command = sandbox_command([str(binary), str(folder)], [*profile.writable(), folder], [binary, ASSETS], hidden)
+    command = sandbox_command([str(binary), str(folder)], [*profile.writable(), folder], [binary, *ASSETS], hidden)
     with open(log, "wb") as output:
         return subprocess.Popen(command, env=dict(env), stdout=output,
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=profile.home,

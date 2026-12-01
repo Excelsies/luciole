@@ -57,8 +57,8 @@ class RefusedOptions(unittest.TestCase):
             self.assert_invalid(self.plain_run("--env", word), "--env refuses")
 
     def test_an_env_name_the_tool_sets_is_an_invalid_option(self):
-        self.assert_invalid(self.plain_run("--env", "GST_DEBUG=2", "--env", "LUCIOLE_ASSETS_DIR=/x"),
-                            "the tool sets LUCIOLE_ASSETS_DIR")
+        self.assert_invalid(self.plain_run("--env", "GST_DEBUG=2", "--env", "LUCIOLE_APP_ASSETS_DIR=/x"),
+                            "the tool sets LUCIOLE_APP_ASSETS_DIR")
 
     def test_a_profile_outside_the_checkout_is_an_invalid_option(self):
         self.assert_invalid(self.plain_run("--profile", str(self.root / "profile")), "must lie inside")

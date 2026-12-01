@@ -10,7 +10,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from isolation import IsolationError  # noqa: E402
 from run_options import PROFILE_MARK, app_environment, guard_profile  # noqa: E402
 
-RESERVED = {"HOME", "PATH", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY", "LUCIOLE_ASSETS_DIR"}
+RESERVED = {"HOME", "PATH", "XDG_RUNTIME_DIR", "WAYLAND_DISPLAY",
+            "LUCIOLE_APP_ASSETS_DIR", "LUCIOLE_LIBRARY_ASSETS_DIR"}
 
 
 class AppEnvironment(unittest.TestCase):
@@ -42,7 +43,8 @@ class AppEnvironment(unittest.TestCase):
             self.assert_refused(f"{name}=x", "only GST_*, LUCIOLE_* and G_MESSAGES_DEBUG")
 
     def test_a_name_the_tool_sets_is_refused(self):
-        self.assert_refused("LUCIOLE_ASSETS_DIR=/elsewhere", "the tool sets LUCIOLE_ASSETS_DIR")
+        self.assert_refused("LUCIOLE_APP_ASSETS_DIR=/elsewhere", "the tool sets LUCIOLE_APP_ASSETS_DIR")
+        self.assert_refused("LUCIOLE_LIBRARY_ASSETS_DIR=/elsewhere", "the tool sets LUCIOLE_LIBRARY_ASSETS_DIR")
 
     def test_a_word_without_a_value_or_name_is_refused(self):
         self.assert_refused("GST_DEBUG", "NAME=VALUE")

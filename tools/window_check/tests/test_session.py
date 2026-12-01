@@ -111,10 +111,11 @@ class AddedEnvironment(unittest.TestCase):
         env = session.app_environment()
         self.assertEqual(env["GST_DEBUG"], "2")
         self.assertEqual(env["XDG_RUNTIME_DIR"], str(session.profile.runtime))
-        self.assertTrue(env["LUCIOLE_ASSETS_DIR"].endswith("lib/assets"))
+        self.assertTrue(env["LUCIOLE_APP_ASSETS_DIR"].endswith("/assets"))
+        self.assertTrue(env["LUCIOLE_LIBRARY_ASSETS_DIR"].endswith("lib/assets"))
 
     def test_an_added_variable_never_replaces_one_the_tool_sets(self):
-        for name in ("LUCIOLE_ASSETS_DIR", "HOME", "WAYLAND_DISPLAY"):
+        for name in ("LUCIOLE_APP_ASSETS_DIR", "LUCIOLE_LIBRARY_ASSETS_DIR", "HOME", "WAYLAND_DISPLAY"):
             session = self.session({name: "/elsewhere"})
             with self.assertRaises(IsolationError, msg=name):
                 session.app_environment()
