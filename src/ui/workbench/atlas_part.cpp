@@ -4,12 +4,12 @@
 #include "core/input/key_symbols.h"
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
-#include "i18n/i18n.h"
 #include "render/animation/motion_service.h"
 #include "ui/workbench/atlas_animation.h"
 #include "ui/workbench/atlas_keys.h"
 #include "ui/workbench/atlas_layout_job.h"
 #include "ui/workbench/atlas_picture.h"
+#include "ui/workbench/atlas_texts.h"
 #include "ui/workbench/entry_tooltip.h"
 #include "workbench/atlas_camera.h"
 #include "workbench/atlas_hud.h"
@@ -39,9 +39,6 @@ namespace luciole {
     constexpr double kNearFlightMs = 380;
     constexpr double kRecenterMs = 300;
     constexpr double kFarFadeMs = 260;
-    constexpr std::array<const char*, 3> kButtonTipKeys{
-        "ui.atlas-part.zoom-in", "ui.atlas-part.zoom-out", "ui.atlas-part.recenter"
-    };
 
     bool sameMarks(const workbench::ShapeMarks& left, const workbench::ShapeMarks& right) {
       return left.hovered == right.hovered && left.linked == right.linked && left.cursor == right.cursor;
@@ -216,8 +213,8 @@ namespace luciole {
         if (role == SceneRole::Chip && m_tree != nullptr && workbench::hasNode(*m_tree, id.node)) {
           return workbench::hudPath(*m_tree, id.node);
         }
-        if (role == SceneRole::Button && (id.role & 0xFFU) < kButtonTipKeys.size()) {
-          return i18n::tr(kButtonTipKeys[id.role & 0xFFU]);
+        if (role == SceneRole::Button && (id.role & 0xFFU) < kAtlasButtonCount) {
+          return atlasButtonTip(id.role & 0xFFU);
         }
         // The circles move under a still pointer while the camera does, so an entry says nothing until it rests.
         if (m_tree == nullptr || moving() || m_dragging) {

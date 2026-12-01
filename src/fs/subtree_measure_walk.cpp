@@ -1,6 +1,7 @@
 #include "fs/subtree_measure_walk.h"
 
 #include "fs/hard_links.h"
+#include "fs/measure_totals.h"
 #include "fs/native_listing.h"
 #include "fs/posix_fd.h"
 #include "i18n/i18n.h"
@@ -27,6 +28,11 @@ namespace {
   using luciole::kNoMeasureRecord;
   using luciole::MeasureFile;
   using luciole::MeasureTotals;
+  using luciole::measure_totals::add;
+  using luciole::measure_totals::addBelow;
+  using luciole::measure_totals::blockBytes;
+  using luciole::measure_totals::larger;
+  using luciole::measure_totals::totalsOf;
 
   constexpr std::uint64_t kCheckEvery = 64;
   // Keeps record indices below kNoMeasureRecord: a record needs at least one examined entry.
@@ -34,45 +40,12 @@ namespace {
   constexpr unsigned kStatxMask =
       STATX_TYPE | STATX_MODE | STATX_NLINK | STATX_INO | STATX_SIZE | STATX_BLOCKS | STATX_MTIME;
 
-  std::uint64_t add(std::uint64_t a, std::uint64_t b) {
-    return a > std::numeric_limits<std::uint64_t>::max() - b ? std::numeric_limits<std::uint64_t>::max() : a + b;
-  }
-
-  std::uint64_t blockBytes(std::uint64_t blocks) {
-    constexpr std::uint64_t kBlock = 512;
-    return blocks > std::numeric_limits<std::uint64_t>::max() / kBlock ? std::numeric_limits<std::uint64_t>::max()
-                                                                       : blocks * kBlock;
-  }
-
-  // Adds what lies below; direct items stay with their own directory.
-  void addBelow(MeasureTotals& into, const MeasureTotals& from) {
-    into.apparentBytes = add(into.apparentBytes, from.apparentBytes);
-    into.allocatedBytes = add(into.allocatedBytes, from.allocatedBytes);
-    into.files = add(into.files, from.files);
-    into.newest = std::max(into.newest, from.newest);
-  }
-
   luciole::DirectoryStamp stampOf(const struct stat& info) {
     return {info.st_dev,          info.st_ino,         info.st_mtim.tv_sec,
             info.st_mtim.tv_nsec, info.st_ctim.tv_sec, info.st_ctim.tv_nsec};
   }
 
   luciole::MeasureTable failure(luciole::FileError error) { return {.records = {}, .error = std::move(error)}; }
-
-  // What a file adds to the totals of the folders above it.
-  MeasureTotals totalsOf(const MeasureFile& file) {
-    return {
-        .apparentBytes = file.apparentBytes,
-        .allocatedBytes = file.allocatedBytes,
-        .files = file.repeatedLink ? 0U : 1U,
-        .newest = file.modified
-    };
-  }
-
-  // More bytes first, then by name.
-  bool larger(const MeasureFile& a, const MeasureFile& b) {
-    return a.apparentBytes != b.apparentBytes ? a.apparentBytes > b.apparentBytes : a.name < b.name;
-  }
 
   enum class Stop : std::uint8_t { None, Limit, Cancelled };
 

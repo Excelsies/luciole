@@ -77,10 +77,10 @@ User-visible text lives in `assets/translations/en.json` and is looked up with `
 
 Each directory under `src/` builds as one static library in `meson.build` (`ui/browser`, `ui/controls`, `ui/dialogs`, and `ui/workbench` together form `ui`), and its dependencies list only the modules it may include. A module includes only these:
 
-- `model`: plain option and enum types; nothing from `src/` or `lib/`.
-- `workbench`: the measured tree and the Workbench layout math (weights, shares, colors, geometry); `model` and the standard library only.
-- `formats`: file format readers, parsers and printers for previews; `model` and the standard library only.
-- `editing`: the editor's text, table and save-question models; `formats` and the standard library only.
+- `model`: plain option and enum types; nothing from `src/` or `lib/`. Text it names is a catalog key in a table field (`labelKey`), looked up by the code that shows it.
+- `workbench`: the measured tree and the Workbench layout math (weights, shares, colors, geometry), and the sentences its scenes and tooltips show; `model`, `lib/i18n` and the standard library only.
+- `formats`: file format readers, parsers and printers for previews; `model` and the standard library only. It holds no sentence the user reads: a reader's diagnostics are internal causes, and what a preview says about a file is chosen by the caller.
+- `editing`: the editor's text, table and save-question models; `formats`, `lib/i18n` and the standard library only.
 - `fs`: GIO file access, locations, atomic writes, transfer result types; `lib/i18n` for user-visible text; no other module.
 - `event_loop`: poll sources for the main loop; `lib/core`.
 - `config`: settings and state; `model`, `fs`, `lib/i18n`.
@@ -90,11 +90,11 @@ Each directory under `src/` builds as one static library in `meson.build` (`ui/b
 - `system`: icon themes and desktop entries; `lib`.
 - `thumbnails`: thumbnail cache, workers, previews, and the file icon cache; `imaging`, `system`, `fs`, `model`, `formats`, `lib`.
 - `clipboard` (Wayland clipboard and drag and drop payloads) and `platform` (launchers, desktop integration): `fs`, `lib`.
-- `media`: video and audio playback; the standard library, GStreamer and the Bink 2 decoder in `subprojects/libbink2` only. That folder is a pinned third-party copy: it is not formatted, linted or edited like our code, and every change to it is listed in its README and noted at the top of the file changed. Its public header `media/media_player.h` names no GStreamer type. The `media` build option picks the sources: the GStreamer player when GStreamer is found, otherwise a player that reports playback is not available, so callers build the same either way.
+- `media`: video and audio playback; `lib/i18n`, the standard library, GStreamer and the Bink 2 decoder in `subprojects/libbink2` only. That folder is a pinned third-party copy: it is not formatted, linted or edited like our code, and every change to it is listed in its README and noted at the top of the file changed. Its public header `media/media_player.h` names no GStreamer type. The `media` build option picks the sources: the GStreamer player when GStreamer is found, otherwise a player that reports playback is not available, so callers build the same either way.
 - `ui`: views and controls; any module above. `ui/controls` may include `browser/`, never the reverse.
 - `app`: everything. Its internal `app-jobs` static library contains OperationHub and the activity snapshot adapter, depending only on `browser` and `operations`, so lifecycle tests can link it without window orchestration. Its internal `app-workbench` static library contains the Workbench session a page mounts, depending only on `ui` and `browser`, so its tests can link it without a window. Its internal `app-close` static library contains CloseGate, which asks pages with unsaved changes before a close, depending on nothing, so its test links without a window.
 
-All modules share the `src/` include root, so Meson cannot reject an include of a forbidden `src/` module; review catches those. `model`, `workbench`, `formats`, `editing`, and `media` do not depend on `noctalia_ui_dep`, so any `lib/` include there fails to compile. `fs`, `config`, `browser`, and `operations` link it only for `i18n/i18n.h`; review rejects any other `lib/` include there.
+All modules share the `src/` include root, so Meson cannot reject an include of a forbidden `src/` module; review catches those. `model` and `formats` do not depend on `noctalia_ui_dep`, so any `lib/` include there fails to compile. `workbench`, `editing`, `media`, `fs`, `config`, `browser`, and `operations` link it only for `i18n/i18n.h`; review rejects any other `lib/` include there.
 
 GIO file types stay behind `fs/`: public headers outside `fs/`, `thumbnails/`, and `imaging/` never mention `GFile`, `GFileInfo`, `GFileType`, or `GCancellable`. `browser`, `config`, `ui`, and `app` use the typed `fs/` API (`Location`, `FileType`, `CancelToken`, `runJob`, `fs/file_query.h`). Modules that drive GIO themselves (`operations`, `thumbnails`, `imaging`, `platform`, `clipboard`) reach it through `fs/gio_interop.h` in their `.cpp` files.
 
