@@ -272,9 +272,10 @@ void WorkbenchController::select(const luciole::WorkbenchEntryRequest& request) 
   auto& browser = m_page.browser();
   auto& model = browser.model();
   if (const auto id = luciole::rowOf(model, request.location); id && model.select(*id)) {
-    const auto found = std::ranges::find(model.rows(), *id);
-    if (auto* list = m_page.fileList(); list != nullptr && found != model.rows().end()) {
-      list->scrollToIndex(static_cast<std::size_t>(found - model.rows().begin()));
+    if (auto* list = m_page.fileList(); list != nullptr) {
+      if (const auto index = luciole::rowIndexOf(model, request.location)) {
+        list->scrollToIndex(*index);
+      }
     }
     m_page.requestSync();
     return;

@@ -122,6 +122,28 @@ namespace luciole {
                                        : std::optional(static_cast<std::size_t>(found - model.rows().begin()));
   }
 
+  void PendingScroll::record(const DirectoryModel& model, Location file) {
+    const auto& snapshot = model.snapshot();
+    m_target = Target{.file = std::move(file), .folder = snapshot.location, .generation = snapshot.generation};
+  }
+
+  std::optional<std::size_t> PendingScroll::take(const DirectoryModel& model) {
+    if (!m_target) {
+      return std::nullopt;
+    }
+    const auto& snapshot = model.snapshot();
+    if (snapshot.location != m_target->folder) {
+      m_target.reset();
+      return std::nullopt;
+    }
+    if (snapshot.status == DirectoryStatus::Loading || snapshot.generation == m_target->generation) {
+      return std::nullopt;
+    }
+    const auto index = rowIndexOf(model, m_target->file);
+    m_target.reset();
+    return index;
+  }
+
   bool listsRecentFile(const DirectoryModel& model, const Location& file) {
     const auto& folder = model.snapshot().location;
     return folder && folder->isRecent() && rowOf(model, file).has_value();

@@ -32,6 +32,7 @@
 #include "app/page/transfer_controller.h"
 #include "app/page/trash_controller.h"
 #include "app/page/workbench_controller.h"
+#include "app/page/workbench_session.h"
 #include "app/window_move_gesture.h"
 #include "app/workspace_command.h"
 #include "app/workspace_layout.h"
@@ -357,7 +358,6 @@ private:
   // Frame: prepareFrame() syncs the page and its controllers, then layoutFrame() lays them out.
   void syncBrowser();
   void revealPendingTargets();
-  void scrollToPendingFile();
   void prepareFrame(bool, bool layout);
   void layoutFrame(Renderer& renderer);
   LayoutRect statusArea() const;
@@ -437,8 +437,7 @@ private:
   luciole::FileLauncher m_launcher;
   std::vector<luciole::Location> m_revealTargets;
   std::optional<std::uint64_t> m_revealScannedGeneration;
-  // A file the list scrolls to once a listing newer than the one named by the generation is ready.
-  std::optional<std::pair<luciole::Location, std::uint64_t>> m_scrollTarget;
+  luciole::PendingScroll m_pendingScroll;
   std::vector<std::uint32_t> m_swallowedInlineButtons;
   bool m_revealProperties = false;
   float m_pointerX = 0;

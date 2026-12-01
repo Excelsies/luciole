@@ -2102,21 +2102,7 @@ void BrowserPage::revealOnReload(std::vector<luciole::Location> targets) {
 }
 
 void BrowserPage::scrollToOnReload(luciole::Location file) {
-  m_scrollTarget.emplace(std::move(file), browser().model().snapshot().generation);
-}
-
-void BrowserPage::scrollToPendingFile() {
-  const auto& model = browser().model();
-  const auto& snapshot = model.snapshot();
-  if (!m_scrollTarget
-      || snapshot.generation == m_scrollTarget->second
-      || snapshot.status == luciole::DirectoryStatus::Loading) {
-    return;
-  }
-  if (const auto index = luciole::rowIndexOf(model, m_scrollTarget->first)) {
-    m_list->scrollToIndex(*index);
-  }
-  m_scrollTarget.reset();
+  m_pendingScroll.record(browser().model(), std::move(file));
 }
 
 void BrowserPage::leaveFolder() {
@@ -2838,7 +2824,9 @@ void BrowserPage::syncBrowser() {
   }
   m_batchRename.revealRenamed(*m_list);
   revealPendingTargets();
-  scrollToPendingFile();
+  if (const auto index = m_pendingScroll.take(model)) {
+    m_list->scrollToIndex(*index);
+  }
 }
 
 void BrowserPage::revealPendingTargets() {

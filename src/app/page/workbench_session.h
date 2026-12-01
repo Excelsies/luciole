@@ -48,6 +48,27 @@ namespace luciole {
   // lists no such entry.
   std::optional<std::size_t> rowIndexOf(const DirectoryModel& model, const Location& location);
 
+  // A scroll the list owes a file once its folder is listed anew: after a save the listing is fetched again and the
+  // rows may come back in another order, so the position is read from the listing that follows, never the current one.
+  class PendingScroll {
+  public:
+    // Asks for `file` once a listing of the folder `model` lists now, newer than the current one, is ready. Replaces
+    // an earlier request.
+    void record(const DirectoryModel& model, Location file);
+    // The position of the file among the rows when that listing is ready, once; none while it is loading or not yet
+    // there, none (and the request dropped) when the model lists another folder or no longer holds the file.
+    std::optional<std::size_t> take(const DirectoryModel& model);
+    bool pending() const { return m_target.has_value(); }
+
+  private:
+    struct Target {
+      Location file;
+      std::optional<Location> folder;
+      std::uint64_t generation = 0;
+    };
+    std::optional<Target> m_target;
+  };
+
   // Whether `model` lists Recent and holds `file`, which it lists as an item: a listing that does not watch the file,
   // so what it lists of the file stays as it was until the page lists it anew.
   bool listsRecentFile(const DirectoryModel& model, const Location& file);

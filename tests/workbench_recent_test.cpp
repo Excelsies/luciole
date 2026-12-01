@@ -333,6 +333,77 @@ namespace {
     TEST_CHECK(!rig.slot().messageShown());
     TEST_CHECK(rig.preview->load() != nullptr && rig.preview->load()->status() == luciole::ColumnPreviewStatus::Shown);
   }
+
+  // The folder `folder` lists `names` as plain entries, as a listing of that folder publishes them.
+  void
+  listFolder(Rig& rig, const Folder& folder, const std::vector<std::string>& names, luciole::DirectoryStatus status) {
+    luciole::DirectorySnapshot data{
+        .generation = rig.browser.model().snapshot().generation + 1,
+        .location = folder.at(""),
+        .status = status,
+        .entries = {},
+        .error = {},
+        .monitorError = {}
+    };
+    std::vector<DirectoryEntry> entries;
+    EntryId id = 100;
+    for (const auto& name : names) {
+      entries.push_back(
+          {.id = id++,
+           .place = folder.at(name),
+           .name = name,
+           .type = luciole::FileType::Regular,
+           .size = 1,
+           .modifiedSeconds = 1}
+      );
+    }
+    data.entries = std::move(entries);
+    rig.browser.model().applySnapshot(std::move(data));
+  }
+
+  // The scroll that follows a save waits for the next listing of the folder it was asked in, once.
+  void aPendingScrollFollowsItsFolder(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.idle);
+    auto& model = rig.browser.model();
+    luciole::PendingScroll scroll;
+    TEST_CHECK(!scroll.take(model));
+    listRecent(rig, folder, kItems, 10);
+    // Nothing is due in the listing it was recorded in.
+    scroll.record(model, folder.at("data.csv"));
+    TEST_CHECK(!scroll.take(model) && scroll.pending());
+    // A listing that is still loading keeps it.
+    listRecent(rig, folder, kItems, 20);
+    luciole::DirectorySnapshot loading{
+        .generation = model.snapshot().generation + 1,
+        .location = Location::recent(),
+        .status = luciole::DirectoryStatus::Loading,
+        .entries = {},
+        .error = {},
+        .monitorError = {}
+    };
+    model.applySnapshot(std::move(loading));
+    TEST_CHECK(!scroll.take(model) && scroll.pending());
+    // The next ready listing of Recent gives the row's position once; the folders sort first, then r20, r21, r23.
+    listRecent(rig, folder, kItems, 30);
+    TEST_CHECK(scroll.take(model) == std::optional<std::size_t>(2));
+    TEST_CHECK(!scroll.pending() && !scroll.take(model));
+    // A second record replaces the first.
+    scroll.record(model, folder.at("report.txt"));
+    scroll.record(model, folder.at("other.txt"));
+    listRecent(rig, folder, kItems, 40);
+    TEST_CHECK(scroll.take(model) == std::optional<std::size_t>(3));
+    // The file's own folder, opened before Recent was listed again, drops it and scrolls nothing.
+    scroll.record(model, folder.at("report.txt"));
+    listFolder(rig, folder, {"report.txt", "other.txt"}, luciole::DirectoryStatus::Ready);
+    TEST_CHECK(!scroll.take(model) && !scroll.pending());
+    listRecent(rig, folder, kItems, 50);
+    TEST_CHECK(!scroll.take(model));
+    // A row the listing no longer holds yields nothing and clears the target.
+    scroll.record(model, folder.at("missing.txt"));
+    listRecent(rig, folder, kItems, 60);
+    TEST_CHECK(!scroll.take(model) && !scroll.pending());
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -358,6 +429,7 @@ int main(int argc, char** argv) {
   aRecordedFileIsTheWorkbenchsFile(*capture);
   aPictureInRecentShows(*capture);
   aSavedItemIsListedAnew(*capture);
+  aPendingScrollFollowsItsFolder(*capture);
   std::println("workbench-recent: all checks passed");
   return 0;
 }
