@@ -22,7 +22,7 @@ namespace luciole {
     // Where the build plays video and audio, and which archive containers open as archives: what a Link decides its
     // target's kind by.
     bool playback = false;
-    ArchiveContainerSet openAsArchive = {};
+    ArchiveContainerSet openAsArchive = {}; // NOLINT(readability-redundant-member-init): designated initializers.
     // A Picture no built-in decoder reads: only an installed thumbnailer makes it, so no size of the file is stated.
     bool installedOnly = false;
     // The link this entry is the target of, for the Details a PDF shows.
@@ -83,7 +83,7 @@ namespace luciole {
     ColumnPreviewLoad(ColumnPreviewView& view, std::function<void()> frameNeeded);
 
     // Fails with `message` shown in place of the content and `badge`, a short label, in the view's header.
-    void fail(std::string message, std::string_view badge);
+    void fail(std::string message, std::string_view label);
     // The short label in the view's header; empty clears it. The load's end clears it too.
     void badge(std::string_view label);
     void needFrame() const;
