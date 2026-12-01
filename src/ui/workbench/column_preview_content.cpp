@@ -77,14 +77,14 @@ namespace luciole {
         "operations.archive-support.archive-paths-are-too-deep",
         "operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container",
         "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
-        "operations.archive-lzma-input.lzma-archive-exceeds-decoder-memory-limit",
-        "operations.archive-lzma-input.lzip-archive-exceeds-decoder-memory-limit",
+        "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
+        "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit",
     };
-    // Parts of the reader's sentences that are not in the catalog yet and say the archive is past a bound.
+    // The words that mark a bound in the fork's archive sentences, which are English literals outside the catalog.
     constexpr auto kTooLarge = std::array{"limit"sv, "too many"sv, "too large"sv, "paths are too deep"sv};
 
     bool beyondLimit(const FileError& error) {
-      return std::ranges::any_of(kLimitKeys, [&](const char* key) { return error.message == i18n::tr(key); })
+      return archiveLimitSentence(error.message)
           || std::ranges::any_of(kTooLarge, [&](std::string_view part) { return error.message.contains(part); });
     }
 
@@ -160,6 +160,12 @@ namespace luciole {
       return entry.kind != ArchiveEntryKind::Directory || entry.mode != ArchiveEntry{}.mode;
     }
   } // namespace
+
+  std::span<const char* const> archiveLimitKeys() { return kLimitKeys; }
+
+  bool archiveLimitSentence(std::string_view message) {
+    return std::ranges::any_of(kLimitKeys, [&](const char* key) { return message == i18n::tr(key); });
+  }
 
   namespace {
     ColumnPreviewKind kindOf(

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -92,6 +93,11 @@ namespace luciole {
   // what the archive needs (the 7-Zip command, or a multipart or encrypted RAR), "This archive is too large to
   // list." for a limit, and otherwise what went wrong by kind, in the words of the other previews.
   std::string archiveRefusal(const FileError& error);
+
+  // The catalog keys of the reader's sentences that say an archive is past a bound, and whether `message` is one of
+  // those sentences in the language in use.
+  std::span<const char* const> archiveLimitKeys();
+  bool archiveLimitSentence(std::string_view message);
 
   // The short label the preview's header shows for what archiveRefusal says in a sentence, in the words of the side
   // preview's status badge: "Too large", "Needs a tool", "Unsupported", "Read error", "Missing part", "No access",

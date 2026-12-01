@@ -2,6 +2,7 @@
 #include "fs/archive_type.h"
 #include "fs/file_error.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 #include "imaging/text_document_loader.h"
 #include "operations/archive_service.h"
 #include "test_check.h"
@@ -332,6 +333,14 @@ namespace {
     // The reader's own sentences, where they name what the archive needs.
     TEST_CHECK(said(FileErrorKind::Unavailable, std::string(kSevenZipNeeded)) == kSevenZipNeeded);
     TEST_CHECK(said(FileErrorKind::Unsupported, std::string(kMultipartRar)) == kMultipartRar);
+    // The catalog sentences of the reader that name a bound are recognized by their keys alone, whatever words they
+    // use.
+    TEST_CHECK(luciole::archiveLimitKeys().size() == 24);
+    for (const char* key : luciole::archiveLimitKeys()) {
+      TEST_CHECK(!i18n::tr(key).starts_with("!!") && luciole::archiveLimitSentence(i18n::tr(key)));
+    }
+    TEST_CHECK(!luciole::archiveLimitSentence("Archive has an empty file name."));
+    TEST_CHECK(!luciole::archiveLimitSentence(i18n::tr("operations.archive-reader.archive-has-empty-file-name")));
     // A limit says the archive is too large.
     constexpr std::string_view kTooLarge = "This archive is too large to list.";
     TEST_CHECK(said(FileErrorKind::Unsupported, "Archive has too many entries.") == kTooLarge);
