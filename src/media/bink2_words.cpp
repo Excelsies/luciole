@@ -43,19 +43,19 @@ namespace luciole::media::bink2 {
       return std::string(refusal);
     }
     const auto parts = split(refusal);
-    if (parts.size() % 2 == 0 || parts.size() > 1 + (2 * kMostValues)) {
-      return std::string(refusal);
-    }
+    // Only whole name and value pairs count: a refusal cut inside a name or a value says what it can, and the
+    // placeholders it cannot fill stay visible as {name}.
+    const std::size_t pairs = std::min((parts.size() - 1) / 2, kMostValues);
     const std::string key(parts[0]);
     const auto value = [&](std::size_t pair) {
       return std::pair{parts[1 + (2 * pair)], std::string(parts[2 + (2 * pair)])};
     };
-    switch (parts.size()) {
-    case 1:
+    switch (pairs) {
+    case 0:
       return i18n::tr(key);
-    case 3:
+    case 1:
       return i18n::tr(key, value(0).first, value(0).second);
-    case 5:
+    case 2:
       return i18n::tr(key, value(0).first, value(0).second, value(1).first, value(1).second);
     default:
       return i18n::tr(

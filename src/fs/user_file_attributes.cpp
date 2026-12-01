@@ -5,9 +5,10 @@
 #include <algorithm>
 #include <cerrno>
 #include <expected>
-#include <format>
 #include <functional>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <sys/types.h>
 #include <sys/xattr.h>
 #include <vector>

@@ -568,6 +568,7 @@ if media_playback
     {'name': 'bink2-demux', 'deps': [media_dep, event_loop_dep], 'timeout': 600},
     {'name': 'bink2-poster', 'deps': [thumbnails_dep, media_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
     {'name': 'bink2-refusal', 'deps': [media_dep, event_loop_dep], 'timeout': 60},
+    {'name': 'bink2-words', 'deps': [media_dep], 'timeout': 30},
     {'name': 'bink2-sound', 'deps': [media_dep, event_loop_dep], 'timeout': 240},
     {'name': 'bink2-facts', 'deps': [thumbnails_dep, media_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
     {'name': 'bink2-reference', 'deps': [media_dep], 'timeout': 120},

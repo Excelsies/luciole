@@ -9,6 +9,7 @@ namespace luciole {
     constexpr std::array<const char*, kAtlasButtonCount> kKeys{
         "ui.atlas-part.zoom-in", "ui.atlas-part.zoom-out", "ui.atlas-part.recenter"
     };
-    return index < kKeys.size() ? i18n::tr(kKeys[index]) : std::string{};
+    // The caller checks the index against kAtlasButtonCount; a wrong one throws.
+    return i18n::tr(kKeys.at(index));
   }
 } // namespace luciole

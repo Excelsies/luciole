@@ -21,7 +21,6 @@
 #include <system_error>
 #include <unistd.h>
 #include <utility>
-#include <vector>
 
 namespace {
   using luciole::Fd;
