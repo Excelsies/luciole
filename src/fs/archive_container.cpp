@@ -4,7 +4,6 @@
 #include "fs/archive_type.h"
 #include "fs/filename.h"
 #include "fs/gio_ptr.h"
-#include "i18n/i18n.h"
 
 #include <algorithm>
 
@@ -74,5 +73,6 @@ std::string luciole::archiveExtractFolderName(const Location& location) {
   }
   // The suffix matched case-insensitively, so it is the last name.size() + 1 bytes of the file name.
   std::string stem = name->substr(0, name->size() - kArchiveContainerTypes[*type].name.size() - 1);
-  return stem.empty() || filenameProblem(stem) ? i18n::tr("fs.archive-type.archive") : stem;
+  // A folder created on disk is named the same whatever the UI language.
+  return stem.empty() || filenameProblem(stem) ? "Archive" : stem; // check-i18n:ignore-line
 }
