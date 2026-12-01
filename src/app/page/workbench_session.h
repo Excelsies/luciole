@@ -44,6 +44,10 @@ namespace luciole {
   // entry.
   std::optional<EntryId> rowOf(const DirectoryModel& model, const Location& location);
 
+  // The position of the row `rowOf` finds among `model`'s rows, which is where the list shows it; none when `model`
+  // lists no such entry.
+  std::optional<std::size_t> rowIndexOf(const DirectoryModel& model, const Location& location);
+
   // Whether `model` lists Recent and holds `file`, which it lists as an item: a listing that does not watch the file,
   // so what it lists of the file stays as it was until the page lists it anew.
   bool listsRecentFile(const DirectoryModel& model, const Location& file);

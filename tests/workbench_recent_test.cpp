@@ -150,6 +150,12 @@ namespace {
     TEST_CHECK(!model.selection().focused);
     TEST_CHECK(luciole::restoreCursor(model, folder.at("data.csv")));
     TEST_CHECK(model.selection().focused == std::optional<EntryId>(31) && model.selection().selected.contains(31));
+    // The list scrolls to an item by its position among the rows: folders first, then by name (r30, r31, r33).
+    TEST_CHECK(luciole::rowIndexOf(model, folder.at("sub")) == std::optional<std::size_t>(0));
+    TEST_CHECK(luciole::rowIndexOf(model, folder.at("report.txt")) == std::optional<std::size_t>(1));
+    TEST_CHECK(luciole::rowIndexOf(model, folder.at("data.csv")) == std::optional<std::size_t>(2));
+    TEST_CHECK(luciole::rowIndexOf(model, Location::fromUri("recent:///r33")) == std::optional<std::size_t>(3));
+    TEST_CHECK(!luciole::rowIndexOf(model, folder.at("missing.txt")));
   }
 
   // A file item previews as the file shows, a folder item lists the folder ahead, and neither is measured.

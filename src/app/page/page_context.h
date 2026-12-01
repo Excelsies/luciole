@@ -110,6 +110,8 @@ public:
   virtual void setActionMessage(std::string message) = 0;
   // Selects `targets` once the current folder reloads.
   virtual void revealOnReload(std::vector<luciole::Location> targets) = 0;
+  // Scrolls the list to `file` once the current folder reloads, leaving the selection as it is.
+  virtual void scrollToOnReload(luciole::Location file) = 0;
   // The file jobs this page starts and owns.
   virtual PageJobs& jobs() = 0;
   // Cancels a file or place drag in progress.

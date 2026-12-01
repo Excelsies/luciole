@@ -1,6 +1,7 @@
 #include "app/page/browser_page.h"
 
 #include "app/page/preview_edit_keys.h"
+#include "app/page/workbench_session.h"
 #include "app/startup_trace.h"
 #include "browser/action_registry.h"
 #include "browser/browser_controller.h"
@@ -2100,6 +2101,24 @@ void BrowserPage::revealOnReload(std::vector<luciole::Location> targets) {
   m_revealScannedGeneration.reset();
 }
 
+void BrowserPage::scrollToOnReload(luciole::Location file) {
+  m_scrollTarget.emplace(std::move(file), browser().model().snapshot().generation);
+}
+
+void BrowserPage::scrollToPendingFile() {
+  const auto& model = browser().model();
+  const auto& snapshot = model.snapshot();
+  if (!m_scrollTarget
+      || snapshot.generation == m_scrollTarget->second
+      || snapshot.status == luciole::DirectoryStatus::Loading) {
+    return;
+  }
+  if (const auto index = luciole::rowIndexOf(model, m_scrollTarget->first)) {
+    m_list->scrollToIndex(*index);
+  }
+  m_scrollTarget.reset();
+}
+
 void BrowserPage::leaveFolder() {
   if (m_miller.enabled() && m_miller.focused() > 0) {
     focusMiller(m_miller.focused() - 1);
@@ -2819,6 +2838,7 @@ void BrowserPage::syncBrowser() {
   }
   m_batchRename.revealRenamed(*m_list);
   revealPendingTargets();
+  scrollToPendingFile();
 }
 
 void BrowserPage::revealPendingTargets() {

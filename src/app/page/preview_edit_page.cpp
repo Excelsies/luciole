@@ -44,6 +44,7 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
       .saved =
           [&page](const luciole::Location& file) {
             if (luciole::listsRecentFile(page.browser().model(), file)) {
+              page.scrollToOnReload(file);
               page.browser().refresh();
             }
           },

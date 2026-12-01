@@ -112,6 +112,16 @@ namespace luciole {
     return std::nullopt;
   }
 
+  std::optional<std::size_t> rowIndexOf(const DirectoryModel& model, const Location& location) {
+    const auto id = rowOf(model, location);
+    if (!id) {
+      return std::nullopt;
+    }
+    const auto found = std::ranges::find(model.rows(), *id);
+    return found == model.rows().end() ? std::nullopt
+                                       : std::optional(static_cast<std::size_t>(found - model.rows().begin()));
+  }
+
   bool listsRecentFile(const DirectoryModel& model, const Location& file) {
     const auto& folder = model.snapshot().location;
     return folder && folder->isRecent() && rowOf(model, file).has_value();

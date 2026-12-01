@@ -260,6 +260,7 @@ private:
   void actionError(std::string message) override;
   void setActionMessage(std::string message) override;
   void revealOnReload(std::vector<luciole::Location> targets) override;
+  void scrollToOnReload(luciole::Location file) override;
   void restorePlaceFocus(luciole::Location location) override;
 
   bool targetsCurrent(const std::vector<luciole::DirectoryEntry>& targets) override;
@@ -356,6 +357,7 @@ private:
   // Frame: prepareFrame() syncs the page and its controllers, then layoutFrame() lays them out.
   void syncBrowser();
   void revealPendingTargets();
+  void scrollToPendingFile();
   void prepareFrame(bool, bool layout);
   void layoutFrame(Renderer& renderer);
   LayoutRect statusArea() const;
@@ -435,6 +437,8 @@ private:
   luciole::FileLauncher m_launcher;
   std::vector<luciole::Location> m_revealTargets;
   std::optional<std::uint64_t> m_revealScannedGeneration;
+  // A file the list scrolls to once a listing newer than the one named by the generation is ready.
+  std::optional<std::pair<luciole::Location, std::uint64_t>> m_scrollTarget;
   std::vector<std::uint32_t> m_swallowedInlineButtons;
   bool m_revealProperties = false;
   float m_pointerX = 0;
