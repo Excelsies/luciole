@@ -18,7 +18,7 @@ NameDialog::NameDialog(
       ui::input(
           {.out = &m_input,
            .value = value,
-           .placeholder = "Name",
+           .placeholder = i18n::tr("common.name"),
            .onChange = [this](const std::string&) { showError({}); },
            .onSubmit = [this](const std::string&) { this->submit(); }}
       )
@@ -43,7 +43,7 @@ NameDialog::NameDialog(
           {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
           ui::button(
               {.out = &m_cancel,
-               .text = "Cancel",
+               .text = i18n::tr("common.cancel"),
                .variant = ButtonVariant::Default,
                .minWidth = 80.0F,
                .onClick = std::move(cancel)}
@@ -65,7 +65,7 @@ void NameDialog::setSaving(bool saving) {
   m_input->setEnabled(!saving);
   m_save->setEnabled(!saving);
   m_save->setText(saving ? m_busyAction : m_action);
-  m_cancel->setText(saving ? "Close" : "Cancel");
+  m_cancel->setText(saving ? i18n::tr("common.close") : i18n::tr("common.cancel"));
 }
 
 void NameDialog::showError(const std::string& error) {

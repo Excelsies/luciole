@@ -202,6 +202,10 @@ Workbench writes these keys itself: a size when you let go of its divider, a col
 
 The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
 
+## Language
+
+Luciole shows its text in the language named by `LC_ALL`, `LC_MESSAGES` or `LANG`, the first one set. Text without a translation in that language shows in English.
+
 ## Other writable data
 
 - **Pinned folders:** `$XDG_CONFIG_HOME/gtk-3.0/bookmarks`, default `~/.config/gtk-3.0/bookmarks`. Each line holds a URI and an optional label. See [Pin a folder](sidebar.md#pin-a-folder).

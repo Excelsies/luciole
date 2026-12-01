@@ -5,6 +5,7 @@
 #include "app/page/sidebar_controller.h"
 #include "config/settings.h"
 #include "fs/drive_monitor.h"
+#include "i18n/i18n.h"
 #include "ui/browser/places_sidebar.h"
 #include "ui/builders.h"
 #include "ui/dialogs/dialog_chrome.h"
@@ -12,12 +13,32 @@
 #include "wayland/popup_surface.h"
 
 #include <algorithm>
-#include <cctype>
-#include <format>
 #include <string>
 #include <unistd.h>
 #include <utility>
 #include <vector>
+
+namespace {
+  // One full sentence per removal kind and cause, so translations never splice a verb into a sentence.
+  std::string
+  driveRemovalError(luciole::DriveRemoval removal, const luciole::DriveRemoveResult& result, const std::string& users) {
+    using enum luciole::DriveRemoval;
+    if (!result.busy) {
+      return removal == Eject ? i18n::tr("app.sidebar-controller.could-not-eject-drive", "error", result.error)
+          : removal == PowerOff
+          ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive", "error", result.error)
+          : i18n::tr("app.sidebar-controller.could-not-unmount-drive", "error", result.error);
+    }
+    if (users.empty()) {
+      return removal == Eject   ? i18n::tr("app.sidebar-controller.could-not-eject-drive-files")
+          : removal == PowerOff ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive-files")
+                                : i18n::tr("app.sidebar-controller.could-not-unmount-drive-files");
+    }
+    return removal == Eject   ? i18n::tr("app.sidebar-controller.could-not-eject-drive-it", "users", users)
+        : removal == PowerOff ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive-it", "users", users)
+                              : i18n::tr("app.sidebar-controller.could-not-unmount-drive-it", "users", users);
+  }
+} // namespace
 
 // Removing a drive from the sidebar: the removal is confirmed, unsaved edits of its files are asked about, then the
 // panes leave it, the removal is prepared and the drive is unmounted, ejected or powered off.
@@ -45,17 +66,22 @@ void SidebarController::removeDrive(const std::string& key) {
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
-          std::format("{} “{}”?", luciole::driveRemovalLabel(drive->removal), drive->label), "player-eject", dismiss,
-          &title
+          i18n::tr(
+              "app.sidebar-controller.remove-drive-title", "action", luciole::driveRemovalLabel(drive->removal), "name",
+              drive->label
+          ),
+          "player-eject", dismiss, &title
       ),
       ui::label(
-          {.text = "Files on this drive will no longer be available.",
+          {.text = i18n::tr("app.sidebar-controller.files-on-this-drive-will-no"),
            .maxWidth = m_page.dialogWidth(DialogWidth::Small) - 24.0F,
            .maxLines = 4}
       ),
       ui::row(
           {.justify = FlexJustify::End, .gap = Style::spaceSm},
-          ui::button({.out = &cancel, .text = "Cancel", .variant = ButtonVariant::Default, .onClick = dismiss}),
+          ui::button(
+              {.out = &cancel, .text = i18n::tr("common.cancel"), .variant = ButtonVariant::Default, .onClick = dismiss}
+          ),
           ui::button(
               {.text = std::string(luciole::driveRemovalLabel(drive->removal)),
                .variant = ButtonVariant::Primary,
@@ -90,21 +116,20 @@ void SidebarController::beginDriveRemoval(const luciole::Drive& selected) {
       || drive->root != selected.root
       || drive->removal != selected.removal
       || drive->label != selected.label) {
-    m_page.actionError("This drive changed or is no longer available. Try again.");
+    m_page.actionError(i18n::tr("app.sidebar-controller.this-drive-changed-or-is-no"));
     return;
   }
   const auto key = selected.key;
   const auto root = *drive->root;
-  auto verb = std::string(luciole::driveRemovalLabel(drive->removal));
-  std::ranges::transform(verb, verb.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  const auto removal = drive->removal;
   m_removingDrive = true;
   // Unsaved edits of the drive's files are asked about first, while a Save can still reach the drive.
   m_page.jobs().leaveDriveThen(
       root,
-      [this, key, root, verb = std::move(verb), lifetime = std::weak_ptr(m_lifetime)] mutable {
+      [this, key, root, removal, lifetime = std::weak_ptr(m_lifetime)] {
         if (!lifetime.expired()) {
           m_page.jobs().leaveDrive(root);
-          removeDriveWithoutAsking(key, root, std::move(verb));
+          removeDriveWithoutAsking(key, root, removal);
         }
       },
       [this, lifetime = std::weak_ptr(m_lifetime)](luciole::CloseGate::Abandon reason) {
@@ -121,12 +146,16 @@ void SidebarController::beginDriveRemoval(const luciole::Drive& selected) {
 }
 
 void SidebarController::removeDriveWithoutAsking(
-    const std::string& key, const luciole::Location& root, std::string verb
+    const std::string& key, const luciole::Location& root, luciole::DriveRemoval removal
 ) {
   removeDriveAfterPreparation(
       [this, root, lifetime = std::weak_ptr(m_lifetime)](auto done) {
         if (lifetime.expired()) {
-          done(luciole::FileError{luciole::FileErrorKind::Cancelled, "Drive removal cancelled."});
+          done(
+              luciole::FileError{
+                  luciole::FileErrorKind::Cancelled, i18n::tr("app.sidebar-controller.drive-removal-cancelled")
+              }
+          );
           return;
         }
         m_page.jobs().prepareDriveRemoval(root, std::move(done));
@@ -136,17 +165,17 @@ void SidebarController::removeDriveWithoutAsking(
       },
       [this, key, root, lifetime = std::weak_ptr(m_lifetime)](auto done) {
         if (lifetime.expired()) {
-          done({.error = "Drive removal cancelled.", .busy = false, .blockers = {}});
+          done({.error = i18n::tr("app.sidebar-controller.drive-removal-cancelled"), .busy = false, .blockers = {}});
           return;
         }
         const auto* current = m_drives.find(key);
         if (!current || current->root != root) {
-          done({.error = "This drive can no longer be removed.", .busy = false, .blockers = {}});
+          done({.error = i18n::tr("app.sidebar-controller.this-drive-can-no-longer"), .busy = false, .blockers = {}});
           return;
         }
         m_drives.remove(key, std::move(done));
       },
-      [this, verb = std::move(verb), lifetime = std::weak_ptr(m_lifetime)](luciole::DriveRemoveResult result) {
+      [this, removal, lifetime = std::weak_ptr(m_lifetime)](const luciole::DriveRemoveResult& result) {
         if (lifetime.expired()) {
           return;
         }
@@ -155,7 +184,7 @@ void SidebarController::removeDriveWithoutAsking(
           return;
         }
         if (!result.busy) {
-          m_page.actionError(std::format("Could not {} the drive: {}", verb, result.error));
+          m_page.actionError(driveRemovalError(removal, result, {}));
           return;
         }
         // Name who keeps it busy; for this process, its running file jobs say more than its name.
@@ -174,14 +203,16 @@ void SidebarController::removeDriveWithoutAsking(
         std::ranges::sort(users);
         users.erase(std::ranges::unique(users).begin(), users.end());
         std::string names;
-        for (std::size_t i = 0; i < users.size(); ++i) {
-          names += i == 0 ? "" : (i + 1 == users.size() ? " and " : ", ");
+        for (std::size_t i = 0; i + 1 < users.size(); ++i) {
+          names += i == 0 ? "" : ", ";
           names += users[i];
         }
-        m_page.actionError(
-            names.empty() ? std::format("Could not {} the drive: files on it are still open.", verb)
-                          : std::format("Could not {} the drive: it is in use by {}.", verb, names)
-        );
+        if (users.size() > 1) {
+          names = i18n::tr("app.sidebar-controller.names-and-last", "names", names, "last", users.back());
+        } else if (!users.empty()) {
+          names = users.front();
+        }
+        m_page.actionError(driveRemovalError(removal, result, names));
       }
   );
 }

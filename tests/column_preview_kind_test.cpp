@@ -3,7 +3,6 @@
 #include "fs/file_error.h"
 #include "fs/location.h"
 #include "imaging/text_document_loader.h"
-#include "operations/archive_messages.h"
 #include "operations/archive_service.h"
 #include "test_check.h"
 #include "ui/workbench/column_preview_content.h"
@@ -20,6 +19,9 @@
 #include <vector>
 
 namespace {
+  constexpr std::string_view kSevenZipNeeded =
+      "Encrypted 7z and RAR archives need the 7-Zip command (7zz or 7z) installed.";
+  constexpr std::string_view kMultipartRar = "Multipart RAR archives are not supported yet.";
   using luciole::ColumnPreviewFacts;
   using luciole::ColumnPreviewKind;
   using luciole::Location;
@@ -328,8 +330,8 @@ namespace {
       return luciole::archiveRefusal({.kind = kind, .message = std::move(message)});
     };
     // The reader's own sentences, where they name what the archive needs.
-    TEST_CHECK(said(FileErrorKind::Unavailable, std::string(luciole::kSevenZipNeeded)) == luciole::kSevenZipNeeded);
-    TEST_CHECK(said(FileErrorKind::Unsupported, std::string(luciole::kMultipartRar)) == luciole::kMultipartRar);
+    TEST_CHECK(said(FileErrorKind::Unavailable, std::string(kSevenZipNeeded)) == kSevenZipNeeded);
+    TEST_CHECK(said(FileErrorKind::Unsupported, std::string(kMultipartRar)) == kMultipartRar);
     // A limit says the archive is too large.
     constexpr std::string_view kTooLarge = "This archive is too large to list.";
     TEST_CHECK(said(FileErrorKind::Unsupported, "Archive has too many entries.") == kTooLarge);
@@ -364,8 +366,8 @@ namespace {
     };
     TEST_CHECK(archive(FileErrorKind::Unsupported, "Archive has too many entries.") == "Too large");
     TEST_CHECK(archive(FileErrorKind::Unsupported, "Archive paths are too deep.") == "Too large");
-    TEST_CHECK(archive(FileErrorKind::Unavailable, std::string(luciole::kSevenZipNeeded)) == "Needs a tool");
-    TEST_CHECK(archive(FileErrorKind::Unsupported, std::string(luciole::kMultipartRar)) == "Unsupported");
+    TEST_CHECK(archive(FileErrorKind::Unavailable, std::string(kSevenZipNeeded)) == "Needs a tool");
+    TEST_CHECK(archive(FileErrorKind::Unsupported, std::string(kMultipartRar)) == "Unsupported");
     TEST_CHECK(archive(FileErrorKind::Other, "Input/output error") == "Read error");
     TEST_CHECK(archive(FileErrorKind::Unsupported, "") == "Read error");
     TEST_CHECK(archive(FileErrorKind::Missing, {}) == "Missing part");

@@ -3,7 +3,7 @@
 #include "formats/file_kind.h"
 #include "fs/archive_container.h"
 #include "fs/gio_ptr.h"
-#include "operations/archive_messages.h"
+#include "i18n/i18n.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/font_facts.h"
@@ -53,10 +53,52 @@ namespace luciole {
     constexpr auto kSeparator = " · "sv;
 
     constexpr auto kArchiveUnreadable = "This archive could not be read."sv;
-    // Parts of the reader's sentences that say the archive is past a bound.
+    // The reader's catalog sentences that say the archive is past a bound.
+    constexpr auto kLimitKeys = std::array{
+        "operations.archive-input.archive-exceeded-its-input-work-limit",
+        "operations.archive-input.archive-exceeds-seekable-input-size-limit",
+        "operations.archive-input.archive-is-empty-special-or-exceeds",
+        "operations.archive-provider-process.archive-provider-output-exceeds-its-limit",
+        "operations.archive-rar-input.rar-has-too-many-trailing-headers",
+        "operations.archive-rar-input.rar-member-headers-exceed-metadata-limit",
+        "operations.archive-rar-input.rar-trailing-headers-exceed-metadata-limit",
+        "operations.archive-reader.archive-contents-exceed-metadata-limit",
+        "operations.archive-reader.archive-data-exceeds-its-output-limit",
+        "operations.archive-reader.archive-exceeds-its-expanded-size-limit",
+        "operations.archive-reader.archive-file-size-is-inconsistent-or",
+        "operations.archive-reader.archive-hard-links-exceed-expanded-size",
+        "operations.archive-reader.compressed-archive-exceeds-its-decoded-container",
+        "operations.archive-sevenzip.7-zip-command-could-not-extract",
+        "operations.archive-sevenzip.7z-catalog-exceeds-its-metadata-limit",
+        "operations.archive-sevenzip.archive-contents-exceed-metadata-limit",
+        "operations.archive-support.archive-exceeds-expanded-size-limit",
+        "operations.archive-support.archive-has-too-many-entries",
+        "operations.archive-support.archive-operation-exceeded-its-time-limit",
+        "operations.archive-support.archive-paths-are-too-deep",
+        "operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container",
+        "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
+        "operations.archive-lzma-input.lzma-archive-exceeds-decoder-memory-limit",
+        "operations.archive-lzma-input.lzip-archive-exceeds-decoder-memory-limit",
+    };
+    // Parts of the reader's sentences that are not in the catalog yet and say the archive is past a bound.
     constexpr auto kTooLarge = std::array{"limit"sv, "too many"sv, "too large"sv, "paths are too deep"sv};
+
+    bool beyondLimit(const FileError& error) {
+      return std::ranges::any_of(kLimitKeys, [&](const char* key) { return error.message == i18n::tr(key); })
+          || std::ranges::any_of(kTooLarge, [&](std::string_view part) { return error.message.contains(part); });
+    }
+
     // The reader's sentences that name what an archive needs.
-    constexpr auto kArchiveNeeds = std::array{kSevenZipNeeded, kMultipartRar};
+    bool needsSevenZip(const FileError& error) {
+      return error.message.starts_with(i18n::tr("operations.archive-sevenzip.encrypted-7z-and-rar-archives-need"));
+    }
+
+    bool needsOther(const FileError& error) {
+      return needsSevenZip(error)
+          || error.message.starts_with(
+              i18n::tr("operations.archive-rar-input.multipart-rar-archives-are-not-supported")
+          );
+    }
 
     bool listed(std::span<const std::string_view> types, std::string_view type) {
       return std::ranges::find(types, type) != types.end();
@@ -265,10 +307,10 @@ namespace luciole {
     switch (error.kind) {
     case FileErrorKind::Unsupported:
     case FileErrorKind::Unavailable:
-      if (std::ranges::any_of(kArchiveNeeds, [&](std::string_view head) { return error.message.starts_with(head); })) {
+      if (needsOther(error)) {
         return error.message;
       }
-      if (std::ranges::any_of(kTooLarge, [&](std::string_view part) { return error.message.contains(part); })) {
+      if (beyondLimit(error)) {
         return "This archive is too large to list.";
       }
       return std::string(kArchiveUnreadable);
@@ -290,13 +332,13 @@ namespace luciole {
     switch (error.kind) {
     case FileErrorKind::Unsupported:
     case FileErrorKind::Unavailable:
-      if (error.message.starts_with(kSevenZipNeeded)) {
+      if (needsSevenZip(error)) {
         return "Needs a tool";
       }
-      if (std::ranges::any_of(kArchiveNeeds, [&](std::string_view head) { return error.message.starts_with(head); })) {
+      if (needsOther(error)) {
         return "Unsupported";
       }
-      if (std::ranges::any_of(kTooLarge, [&](std::string_view part) { return error.message.contains(part); })) {
+      if (beyondLimit(error)) {
         return "Too large";
       }
       return "Read error";

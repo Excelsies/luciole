@@ -232,36 +232,45 @@ std::expected<luciole::FontFacts, std::string> luciole::readFontFacts(std::span<
 }
 
 luciole::MetadataFields luciole::fontFactFields(const FontFacts& facts) {
+  // This runs in the metadata worker, which has no catalog: labels, and the two yes or no values, are keys that
+  // imageFields() in metadata_probe.cpp translates.
   MetadataFields fields;
   for (const auto& [label, value] :
-       {std::pair{"Family", facts.family}, std::pair{"Style", facts.style}, std::pair{"Full name", facts.fullName}}) {
+       {std::pair{"thumbnails.font-facts.family", facts.family}, std::pair{"thumbnails.font-facts.style", facts.style},
+        std::pair{"thumbnails.font-facts.full-name", facts.fullName}}) {
     if (!value.empty()) {
       fields.push_back({label, value});
     }
   }
   if (facts.version > 0) {
-    fields.push_back({"Version", std::format("{:.3f}", static_cast<double>(facts.version) / 65536.0)});
+    fields.push_back(
+        {"thumbnails.font-facts.version", std::format("{:.3f}", static_cast<double>(facts.version) / 65536.0)}
+    );
   }
   if (!facts.outlines.empty()) {
-    fields.push_back({"Format", formatName(facts)});
+    fields.push_back({"thumbnails.metadata-worker.format", formatName(facts)});
   }
-  fields.push_back({"Glyphs", std::to_string(facts.glyphs)});
-  fields.push_back({"Faces", std::to_string(facts.faces)});
+  fields.push_back({"thumbnails.font-facts.glyphs", std::to_string(facts.glyphs)});
+  fields.push_back({"thumbnails.font-facts.faces", std::to_string(facts.faces)});
   std::string axes;
   for (const auto& axis : facts.axes) {
     axes += std::format("{}{} {:g}–{:g}", axes.empty() ? "" : ", ", axis.tag, axis.minimum, axis.maximum);
   }
   if (!axes.empty()) {
-    fields.push_back({"Axes", axes});
+    fields.push_back({"thumbnails.font-facts.axes", axes});
   }
-  fields.push_back({"Monospaced", facts.monospace ? "Yes" : "No"});
-  fields.push_back({"Color glyphs", facts.color ? "Yes" : "No"});
+  fields.push_back(
+      {"thumbnails.font-facts.monospaced", facts.monospace ? "thumbnails.font-facts.yes" : "thumbnails.font-facts.no"}
+  );
+  fields.push_back(
+      {"thumbnails.font-facts.color-glyphs", facts.color ? "thumbnails.font-facts.yes" : "thumbnails.font-facts.no"}
+  );
   std::string scripts;
   for (const auto name : facts.scripts) {
     scripts += std::format("{}{}", scripts.empty() ? "" : ", ", name);
   }
   if (!scripts.empty()) {
-    fields.push_back({"Scripts", scripts});
+    fields.push_back({"thumbnails.font-facts.scripts", scripts});
   }
   return fields;
 }

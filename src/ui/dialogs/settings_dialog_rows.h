@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/settings.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/select.h"
 #include "ui/dialogs/settings_dialog.h"
@@ -14,8 +15,9 @@
 #include <vector>
 
 // The row builders of SettingsDialog, shared by the pages and the Workbench card.
-// Like Noctalia's settings rows: every row is at least one control tall, so toggle, slider, dropdown and stepper
-// rows share one height whatever their control measures; descriptions grow a row past it.
+// Like Noctalia's settings rows: a row with a description is at least one control tall, so toggle, slider, dropdown
+// and stepper rows share one height whatever their control measures; descriptions grow a row past it. Rows without a
+// description stay compact.
 namespace settings_rows {
   inline constexpr float kRowPaddingV = 2.0F;
 
@@ -47,7 +49,7 @@ void SettingsDialog::addRow(
       {.align = FlexAlign::Center,
        .gap = 8.0F,
        .paddingV = settings_rows::kRowPaddingV,
-       .minHeight = Style::controlHeight},
+       .minHeight = subtitle.empty() ? 0.0F : Style::controlHeight},
       std::move(copy), std::move(control)
   );
   addSearchRow(row.get(), title, subtitle);
@@ -87,6 +89,6 @@ template <class T> void SettingsDialog::send(luciole::PreferenceKey<T> key, std:
   }
   luciole::preferenceValue(m_current, key) = value.value_or(luciole::preferenceValue(m_inherited, key));
   m_rows.at(key.id())();
-  setStatus("Saving…", false);
+  setStatus(i18n::tr("common.saving"), false);
   m_change(value ? luciole::OverrideEdit(key, *value) : luciole::OverrideEdit(key, std::nullopt));
 }

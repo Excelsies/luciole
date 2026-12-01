@@ -1,6 +1,7 @@
 #include "ui/controls/folder_totals_view.h"
 
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/label.h"
@@ -20,7 +21,7 @@ FolderTotalsView::FolderTotalsView(
       ui::row(
           {.align = FlexAlign::Center, .gap = Style::spaceSm},
           ui::label(
-              {.text = "Contents",
+              {.text = i18n::tr("ui.folder-totals-view.contents"),
                .fontSize = Style::fontSizeTitle,
                .fontWeight = FontWeight::Bold,
                .color = colorSpecFromRole(ColorRole::OnSurface),
@@ -28,10 +29,10 @@ FolderTotalsView::FolderTotalsView(
           ),
           ui::button(
               {.out = &m_stop,
-               .text = "Stop",
+               .text = i18n::tr("ui.folder-totals-view.stop"),
                .controlHeight = Style::controlHeightSm,
                .variant = ButtonVariant::Default,
-               .tooltip = "Stop calculating folder contents",
+               .tooltip = i18n::tr("ui.folder-totals-view.stop-calculating-folder-contents"),
                .onClick = [this, requestSync] {
                  m_service.cancel();
                  requestSync();
@@ -42,7 +43,7 @@ FolderTotalsView::FolderTotalsView(
   addChild(
       ui::label(
           {.out = &m_status,
-           .text = "Calculating…",
+           .text = i18n::tr("ui.folder-totals-view.calculating"),
            .fontSize = Style::fontSizeCaption,
            .maxLines = 3,
            .configure = literal}
@@ -67,25 +68,25 @@ FolderTotalsView::FolderTotalsView(
 
 std::string folderTotalsSizeText(const luciole::FolderTotalsSnapshot& value) {
   if (value.overflow) {
-    return "Size overflow";
+    return i18n::tr("ui.folder-totals-view.size-overflow");
   }
   if (value.bytes == 0 && value.partial()) {
-    return "Size unknown";
+    return i18n::tr("ui.folder-totals-view.size-unknown");
   }
   const luciole::GString size(g_format_size_full(value.bytes, G_FORMAT_SIZE_IEC_UNITS));
-  return value.bytes < 1024 ? std::string(size.get()) : std::format("{} ({} bytes)", size.get(), value.bytes);
+  return value.bytes < 1024 ? std::string(size.get())
+                            : i18n::tr("ui.folder-totals-view.size-bytes", "size", size.get(), "bytes", value.bytes);
 }
 
 std::string folderTotalsCountsText(const luciole::FolderTotalsSnapshot& value) {
-  std::string counts = std::format(
-      "{} {} · {} {}", value.files, value.files == 1 ? "file" : "files", value.folders,
-      value.folders == 1 ? "folder" : "folders"
-  );
+  std::string counts = i18n::trp("ui.folder-totals-view.files", value.files)
+      + " · "
+      + i18n::trp("ui.folder-totals-view.folders", value.folders);
   if (value.links) {
-    counts += std::format(" · {} {}", value.links, value.links == 1 ? "link" : "links");
+    counts += " · " + i18n::trp("ui.folder-totals-view.links", value.links);
   }
   if (value.other) {
-    counts += std::format(" · {} other", value.other);
+    counts += " · " + i18n::trp("ui.folder-totals-view.other", value.other);
   }
   return counts;
 }
@@ -93,24 +94,25 @@ std::string folderTotalsCountsText(const luciole::FolderTotalsSnapshot& value) {
 void FolderTotalsView::sync(float width) {
   const auto& value = m_service.snapshot();
   const bool running = m_service.busy();
-  const char* phase = running                                ? (value.cancelRequested ? "Stopping…" : "Calculating…")
-      : value.phase == luciole::FolderTotalsPhase::Cancelled ? "Stopped · partial result"
-      : value.partial()                                      ? "Partial result"
-                                                             : "Calculated";
-  m_status->setText(std::format("{} · {}", phase, folderTotalsSizeText(value)));
+  const char* phase = running
+      ? (value.cancelRequested ? "ui.folder-totals-view.stopping" : "ui.folder-totals-view.calculating")
+      : value.phase == luciole::FolderTotalsPhase::Cancelled ? "ui.folder-totals-view.stopped-partial-result"
+      : value.partial()                                      ? "ui.folder-totals-view.partial-result"
+                                                             : "ui.folder-totals-view.calculated";
+  m_status->setText(std::format("{} · {}", i18n::tr(phase), folderTotalsSizeText(value)));
   m_counts->setText(folderTotalsCountsText(value));
-  std::string note = "Includes hidden items and subfolders. Links are not followed.";
+  std::string note = i18n::tr("ui.folder-totals-view.includes-hidden-items-and-subfolders");
   if (value.unavailable) {
-    note += std::format("\n{} unreadable, missing or repeated folders/items.", value.unavailable);
+    note += "\n" + i18n::tr("ui.folder-totals-view.unreadable-missing-or-repeated", "count", value.unavailable);
   }
   if (value.unsupported) {
-    note += std::format("\n{} non-native or Trash items could not be calculated.", value.unsupported);
+    note += "\n" + i18n::tr("ui.folder-totals-view.non-native-or-trash-items", "count", value.unsupported);
   }
   if (value.changed) {
-    note += "\nItems changed during inspection; totals may be outdated.";
+    note += "\n" + i18n::tr("ui.folder-totals-view.items-changed-during-inspection");
   }
   if (value.limited) {
-    note += "\nInspection limit reached; some contents were not counted.";
+    note += "\n" + i18n::tr("ui.folder-totals-view.inspection-limit-reached");
   }
   if (!value.error.empty()) {
     note += "\n" + value.error;

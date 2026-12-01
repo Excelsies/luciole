@@ -77,7 +77,6 @@ build_config = configuration_data()
 build_config.set_quoted('LUCIOLE_VERSION', meson.project_version())
 build_config.set_quoted('LUCIOLE_BUILD_TYPE', get_option('buildtype'))
 build_config.set_quoted('LUCIOLE_COMPILER', cpp.get_id() + ' ' + cpp.version())
-build_config.set_quoted('LUCIOLE_INSTALL_ASSETSDIR', get_option('prefix') / get_option('datadir') / 'luciole/assets')
 build_info = configure_file(
   input: 'src/app/build_info.h.in',
   output: 'luciole_build_info.h',
@@ -119,8 +118,9 @@ src_inc = include_directories('src')
 
 # One static library per module. A module's dependencies list only the modules
 # its sources include, following the layering in CONTRIBUTING.md. Modules that
-# must not see lib/ (fs, model, config, browser, operations, workbench, formats, editing)
-# never depend on noctalia_ui_dep, so including a lib/ header from them fails to compile.
+# must not see lib/ (model, workbench, formats, editing) never depend on
+# noctalia_ui_dep, so including a lib/ header from them fails to compile;
+# fs, config, browser and operations depend on it only for i18n/i18n.h.
 model_dep = declare_dependency(include_directories: src_inc)
 
 workbench_lib = static_library('luciole-workbench',
@@ -324,9 +324,11 @@ fs_lib = static_library('luciole-fs',
     'src/fs/xdg_dirs.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml],
+  dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
 )
-fs_dep = declare_dependency(link_with: fs_lib, include_directories: src_inc, dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml])
+fs_dep = declare_dependency(link_with: fs_lib, include_directories: src_inc,
+  dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
+)
 
 config_lib = static_library('luciole-config',
   files(
@@ -342,10 +344,10 @@ config_lib = static_library('luciole-config',
     'src/config/visit_store.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [model_dep, fs_dep, tomlplusplus, xkbcommon],
+  dependencies: [model_dep, fs_dep, tomlplusplus, xkbcommon, noctalia_ui_dep],
 )
 config_dep = declare_dependency(link_with: config_lib, include_directories: src_inc,
-  dependencies: [model_dep, fs_dep, xkbcommon],
+  dependencies: [model_dep, fs_dep, xkbcommon, noctalia_ui_dep],
 )
 
 browser_lib = static_library('luciole-browser',
@@ -378,10 +380,10 @@ browser_lib = static_library('luciole-browser',
     'src/browser/workbench_state.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [model_dep, fs_dep, config_dep, workbench_dep],
+  dependencies: [model_dep, fs_dep, config_dep, workbench_dep, noctalia_ui_dep],
 )
 browser_dep = declare_dependency(link_with: browser_lib, include_directories: src_inc,
-  dependencies: [model_dep, fs_dep, config_dep, workbench_dep],
+  dependencies: [model_dep, fs_dep, config_dep, workbench_dep, noctalia_ui_dep],
 )
 
 libacl = dependency('libacl')
@@ -436,10 +438,10 @@ operations_lib = static_library('luciole-operations',
     'src/operations/trash_service.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [fs_dep, libacl, libarchive, liblzma, zlib, dependency('threads')],
+  dependencies: [fs_dep, libacl, libarchive, liblzma, zlib, dependency('threads'), noctalia_ui_dep],
 )
 operations_dep = declare_dependency(link_with: operations_lib, include_directories: src_inc,
-  dependencies: [fs_dep, libacl, libarchive, liblzma, zlib, dependency('threads')],
+  dependencies: [fs_dep, libacl, libarchive, liblzma, zlib, dependency('threads'), noctalia_ui_dep],
 )
 
 libpng = dependency('libpng')
@@ -877,6 +879,7 @@ endif
 
 install_data('LICENSE', 'docs/third-party-notices.md', install_dir: get_option('datadir') / 'licenses/luciole')
 install_subdir(noctalia_ui_assets_dir / 'fonts', install_dir: get_option('datadir') / 'luciole/assets')
+install_subdir('assets/translations', install_dir: get_option('datadir') / 'luciole/assets')
 install_data('assets/completions/luciole.bash',
   install_dir: get_option('datadir') / 'bash-completion/completions',
   rename: 'luciole',

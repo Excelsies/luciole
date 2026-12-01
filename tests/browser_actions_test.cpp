@@ -205,13 +205,13 @@ namespace {
     c.clipboardHasFiles = false;
     c.clipboardHasImage = true;
     const auto image = R::state(A::PasteFiles, c, R::capture(c));
-    TEST_CHECK(!image.enabled && image.reason.contains("Images"));
+    TEST_CHECK(!image.enabled && image.reasonKey == "browser.action-registry.images-can-only-be-pasted-into");
     c.clipboardHasFiles = true;
     data.location = luciole::Location::fromUri("mtp://Pixel_10/");
     ++data.generation;
     model.applySnapshot(data);
     const auto top = R::state(A::PasteFiles, c, R::capture(c));
-    TEST_CHECK(!top.enabled && top.reason.contains("storage"));
+    TEST_CHECK(!top.enabled && top.reasonKey == "browser.action-registry.open-storage-on-phone-first");
     data.location = luciole::Location::fromUri("gphoto2://Canon_EOS/store_00010001/DCIM");
     ++data.generation;
     model.applySnapshot(data);
@@ -586,7 +586,7 @@ namespace {
     model.applySnapshot(data);
     luciole::ActionContext context{.model = model, .context = 35, .query = {}, .canEmptyTrash = true, .pinned = {}};
     const auto state = [&] { return R::state(A::EmptyTrash, context, R::capture(context)); };
-    TEST_CHECK(!state().enabled && state().reason == "Trash is already empty.");
+    TEST_CHECK(!state().enabled && state().reasonKey == "browser.action-registry.trash-is-already-empty");
     auto hidden = entry(1, ".hidden");
     hidden.place = luciole::Location::trash().child(hidden.name);
     hidden.hidden = true;
@@ -1169,7 +1169,7 @@ namespace {
     c.operationsBusy = true;
     const auto busy = R::state(A::Rename, c, request);
     TEST_CHECK(!R::state(A::NewDocument, c, request).enabled);
-    TEST_CHECK(!busy.enabled && !busy.reason.empty() && R::state(A::Properties, c, request).enabled);
+    TEST_CHECK(!busy.enabled && !busy.reasonKey.empty() && R::state(A::Properties, c, request).enabled);
     c.operationsBusy = false;
     data.metadata.filesystem.readOnly = true;
     ++data.generation;
@@ -1298,13 +1298,13 @@ namespace {
     luciole::ActionContext context{.model = model, .context = 7, .query = {}, .pinned = {}, .chooser = true};
     const auto request = R::capture(context);
     const auto trash = R::state(A::Trash, context, request);
-    TEST_CHECK(!trash.enabled && trash.reason == "Not available while choosing files.");
+    TEST_CHECK(!trash.enabled && trash.reasonKey == "browser.action-registry.not-available-while-choosing-files");
     TEST_CHECK(R::state(A::Open, context, request).enabled);
     TEST_CHECK(R::state(A::SelectAll, context, request).enabled);
     TEST_CHECK(luciole::chooserAction(A::CopyUri) && !luciole::chooserAction(A::Miller));
     context.singleSelection = true;
     const auto all = R::state(A::SelectAll, context, request);
-    TEST_CHECK(!all.enabled && all.reason == "Only one item can be chosen.");
+    TEST_CHECK(!all.enabled && all.reasonKey == "browser.action-registry.only-one-item-can-be-chosen");
     TEST_CHECK(!R::state(A::InvertSelection, context, request).enabled);
     TEST_CHECK(!R::state(A::SelectPattern, context, request).enabled);
     TEST_CHECK(R::state(A::ClearSelection, context, request).enabled);
@@ -1371,7 +1371,7 @@ namespace {
     model.applySnapshot(snapshot());
     luciole::ActionContext context{.model = model, .query = {}, .pinned = {}, .viewMode = luciole::ViewMode::Workbench};
     const auto request = R::capture(context);
-    TEST_CHECK(R::definition(A::Workbench).label == "Workbench View");
+    TEST_CHECK(R::definition(A::Workbench).labelKey == "workbench.keybinds.workbench-view");
     TEST_CHECK(R::state(A::Workbench, context, request).checked == 1);
     TEST_CHECK(R::state(A::List, context, request).checked == 0);
     TEST_CHECK(R::state(A::Miller, context, request).checked == 0);
@@ -1392,7 +1392,7 @@ namespace {
       TEST_CHECK(&R::definition(action) == &R::definitions()[index]);
       TEST_CHECK(R::fromMenuId(R::menuId(action)) == action);
     }
-    TEST_CHECK(R::definition(A::MenuBack).label == "Back");
+    TEST_CHECK(R::definition(A::MenuBack).labelKey == "common.back");
     TEST_CHECK(!R::fromMenuId(-1));
     TEST_CHECK(!R::fromMenuId(static_cast<int>(luciole::kBrowserActionCount)));
     TEST_CHECK(!R::fromMenuId(9000));

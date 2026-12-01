@@ -121,9 +121,19 @@ namespace {
       const auto found = std::ranges::find(rows, label, &luciole::MetadataField::label);
       return found == rows.end() ? std::string() : found->value;
     };
-    TEST_CHECK(row("Family") == facts->family && row("Glyphs") == std::to_string(glyphs));
-    TEST_CHECK(row("Faces") == std::to_string(faces.size()) && row("Axes").empty() == !variable);
-    TEST_CHECK(row("Monospaced") == (facts->monospace ? "Yes" : "No") && !row("Format").empty());
+    TEST_CHECK(
+        row("thumbnails.font-facts.family") == facts->family
+        && row("thumbnails.font-facts.glyphs") == std::to_string(glyphs)
+    );
+    TEST_CHECK(
+        row("thumbnails.font-facts.faces") == std::to_string(faces.size())
+        && row("thumbnails.font-facts.axes").empty() == !variable
+    );
+    TEST_CHECK(
+        row("thumbnails.font-facts.monospaced")
+            == (facts->monospace ? "thumbnails.font-facts.yes" : "thumbnails.font-facts.no")
+        && !row("thumbnails.metadata-worker.format").empty()
+    );
     return *facts;
   }
 

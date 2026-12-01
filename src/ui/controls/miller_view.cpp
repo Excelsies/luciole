@@ -4,6 +4,7 @@
 #include "core/input/key_symbols.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 #include "ui/browser/file_view_metrics.h"
 #include "ui/builders.h"
 
@@ -204,8 +205,9 @@ void MillerView::synchronize() {
         )
     );
     grid->scrollView().setReserveScrollbarGutter(true);
-    grid->scrollView().setViewportPaddingH(4);
+    grid->scrollView().setViewportPaddingH(0);
     grid->scrollView().setViewportPaddingV(4);
+    grid->setContentInsetH(luciole::fileListInset(true));
     grid->focusArea()->setRetainsFocusOnPointerRelease(true);
     grid->focusArea()->setTextInputClient(textInputClient);
     grid->focusArea()->setOnFocusGain([this, id] {
@@ -229,7 +231,7 @@ void MillerView::synchronize() {
     handle->setZIndex(5);
     handle->setFocusable(true);
     handle->setTabStop(true);
-    handle->setTooltip("Resize column; Left/Right adjusts, Home resets");
+    handle->setTooltip(i18n::tr("ui.miller-view.resize-column-left-right-adjusts-home"));
     handle->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE);
     handle->setOnPress([this, id](const InputArea::PointerData& data) {
       const auto index = indexOf(id);
@@ -462,11 +464,11 @@ void MillerView::doLayout(Renderer& renderer) {
     const bool loading =
         snapshot.status == luciole::DirectoryStatus::Loading || snapshot.status == luciole::DirectoryStatus::Idle;
     view.notice->setText(
-        loading              ? (network ? "Finding network locations…" : "Loading…")
+        loading              ? i18n::tr(network ? "ui.miller-view.finding-network-locations" : "ui.miller-view.loading")
             : snapshot.error ? snapshot.error->message
-            : network        ? "No network locations found"
-            : deviceRoot     ? "Device locked or transfer disabled"
-                             : "This folder is empty"
+            : network        ? i18n::tr("ui.miller-view.no-network-locations-found")
+            : deviceRoot     ? i18n::tr("ui.miller-view.device-locked-or-transfer-disabled")
+                             : i18n::tr("ui.miller-view.this-folder-is-empty")
     );
     view.notice->setVisible(empty);
     if (empty) {

@@ -1,0 +1,45 @@
+{
+  "operations": {
+    "archive-lzma-input": {
+      "could-not-allocate-memory-for-lzip": "Could not allocate memory for the Lzip decoder.",
+      "could-not-allocate-memory-for-lzma": "Could not allocate memory for the LZMA decoder.",
+      "lzip-archive-exceeds-decoder-memory-limit": "Lzip archive exceeds the decoder memory limit.",
+      "lzip-archive-is-corrupt-or-truncated": "Lzip archive is corrupt or truncated.",
+      "lzip-archive-uses-unsupported-compression-or": "Lzip archive uses unsupported compression or integrity checks.",
+      "lzma-archive-exceeds-decoder-memory-limit": "LZMA archive exceeds the decoder memory limit.",
+      "lzma-archive-is-corrupt-or-truncated": "LZMA archive is corrupt or truncated.",
+      "lzma-archive-uses-unsupported-compression-or": "LZMA archive uses unsupported compression or integrity checks."
+    }
+  },
+  "thumbnails": {
+    "font-facts": {
+      "axes": "Axes",
+      "color-glyphs": "Color glyphs",
+      "faces": "Faces",
+      "family": "Family",
+      "full-name": "Full name",
+      "glyphs": "Glyphs",
+      "monospaced": "Monospaced",
+      "no": "No",
+      "scripts": "Scripts",
+      "style": "Style",
+      "version": "Version",
+      "yes": "Yes"
+    }
+  },
+  "workbench": {
+    "actions": {
+      "select-one-archive": "Select one archive.",
+      "workbench-previews-files-in-its-columns": "Workbench previews files in its columns."
+    },
+    "columns": {
+      "column-does-not-fit": "{label} (does not fit)"
+    },
+    "keybinds": {
+      "workbench-view": "Workbench View"
+    },
+    "view": {
+      "workbench-view": "Workbench view"
+    }
+  }
+}

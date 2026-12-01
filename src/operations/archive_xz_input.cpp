@@ -1,5 +1,6 @@
 #include "operations/archive_xz_input.h"
 
+#include "i18n/i18n.h"
 #include "operations/archive_lzma_header.h"
 
 #include <cstdio>
@@ -8,22 +9,50 @@
 
 namespace {
   using luciole::archive_work::LzmaContainer;
-  std::string containerName(LzmaContainer kind) {
-    return kind == LzmaContainer::Xz ? "XZ" : kind == LzmaContainer::Alone ? "LZMA" : "Lzip";
+  // The sentence for the container being read, one complete key per container.
+  std::string sentence(LzmaContainer kind, const char* xz, const char* lzma, const char* lzip) {
+    return i18n::tr(kind == LzmaContainer::Xz ? xz : kind == LzmaContainer::Alone ? lzma : lzip);
   }
   [[noreturn]] void decodeError(lzma_ret status, LzmaContainer kind) {
     using namespace luciole;
-    const auto name = containerName(kind);
     if (status == LZMA_MEMLIMIT_ERROR) {
-      throwFileError(FileErrorKind::Unsupported, name + " archive exceeds the decoder memory limit.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          sentence(
+              kind, "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
+              "operations.archive-lzma-input.lzma-archive-exceeds-decoder-memory-limit",
+              "operations.archive-lzma-input.lzip-archive-exceeds-decoder-memory-limit"
+          )
+      );
     }
     if (status == LZMA_OPTIONS_ERROR || status == LZMA_UNSUPPORTED_CHECK) {
-      throwFileError(FileErrorKind::Unsupported, name + " archive uses unsupported compression or integrity checks.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          sentence(
+              kind, "operations.archive-xz-input.xz-archive-uses-unsupported-compression-or",
+              "operations.archive-lzma-input.lzma-archive-uses-unsupported-compression-or",
+              "operations.archive-lzma-input.lzip-archive-uses-unsupported-compression-or"
+          )
+      );
     }
     if (status == LZMA_MEM_ERROR) {
-      throwFileError(FileErrorKind::Other, "Could not allocate memory for the " + name + " decoder.");
+      throwFileError(
+          FileErrorKind::Other,
+          sentence(
+              kind, "operations.archive-xz-input.could-not-allocate-memory-for-xz",
+              "operations.archive-lzma-input.could-not-allocate-memory-for-lzma",
+              "operations.archive-lzma-input.could-not-allocate-memory-for-lzip"
+          )
+      );
     }
-    throwFileError(FileErrorKind::InvalidArgument, name + " archive is corrupt or truncated.");
+    throwFileError(
+        FileErrorKind::InvalidArgument,
+        sentence(
+            kind, "operations.archive-xz-input.xz-archive-is-corrupt-or-truncated",
+            "operations.archive-lzma-input.lzma-archive-is-corrupt-or-truncated",
+            "operations.archive-lzma-input.lzip-archive-is-corrupt-or-truncated"
+        )
+    );
   }
   lzma_ret startDecoder(lzma_stream* stream, LzmaContainer kind) {
     constexpr auto unlimited = std::numeric_limits<std::uint64_t>::max();
@@ -85,7 +114,10 @@ std::size_t luciole::archive_work::XzInput::read(std::span<char> buffer) {
     const auto status = lzma_code(&m_stream, m_eof ? LZMA_FINISH : LZMA_RUN);
     const auto produced = before - m_stream.avail_out;
     if (produced > m_budget - m_decoded) {
-      throwFileError(FileErrorKind::Unsupported, "Compressed archive exceeds its decoded-container limit.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          i18n::tr("operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container")
+      );
     }
     m_decoded += produced;
     if (status == LZMA_STREAM_END && m_kind == LzmaContainer::Lzip && nextLzipMember()) {

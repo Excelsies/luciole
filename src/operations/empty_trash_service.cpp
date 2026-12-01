@@ -3,6 +3,7 @@
 #include "fs/background_job.h"
 #include "fs/gio_interop.h"
 #include "fs/system_mounts.h"
+#include "i18n/i18n.h"
 #include "operations/provider_item.h"
 #include "operations/transfer_copy.h"
 #include "operations/trash_item.h"
@@ -151,7 +152,8 @@ namespace {
     const auto count = ::readlink(("/proc/self/fd/" + std::to_string(fd)).c_str(), buffer.data(), buffer.size());
     if (count <= 0 || static_cast<std::size_t>(count) == buffer.size()) {
       luciole::throwFileError(
-          luciole::FileErrorKind::NotMounted, "Could not verify automount boundaries for the folder being deleted."
+          luciole::FileErrorKind::NotMounted,
+          i18n::tr("operations.empty-trash-service.could-not-verify-automount-boundaries-for")
       );
     }
     return {buffer.data(), static_cast<std::size_t>(count)};
@@ -165,7 +167,8 @@ namespace {
       const auto fd = directory(parent, name);
       if (!luciole::sameMount(fd.get(), root)) {
         luciole::throwFileError(
-            luciole::FileErrorKind::NotMounted, "Cannot permanently delete a folder containing a mount point."
+            luciole::FileErrorKind::NotMounted,
+            i18n::tr("operations.empty-trash-service.cannot-permanently-delete-folder-containing-mount")
         );
       }
       for (const auto& child : children(fd.get())) {
@@ -173,7 +176,7 @@ namespace {
       }
     }
     if (::unlinkat(parent, name.c_str(), folder ? AT_REMOVEDIR : 0) != 0) {
-      fail("Could not delete item");
+      fail("operations.empty-trash-service.could-not-delete-item");
     }
   }
 } // namespace
@@ -356,12 +359,17 @@ bool luciole::EmptyTrashService::prepareTargets(
           if (!(outsideTrash ? (location.isNative() || location.isAdmin()) && location.parent().has_value()
                              : isTopLevelTrashItem(location))
               || !seen.insert(location.uri()).second) {
-            throwFileError(FileErrorKind::InvalidArgument, "Select distinct items from a supported folder.");
+            throwFileError(
+                FileErrorKind::InvalidArgument,
+                i18n::tr("operations.empty-trash-service.select-distinct-items-from-supported-folder")
+            );
           }
           const auto current = queryTrashItem(location, token);
           const auto expected = readTrashItemIdentity(entry);
           if (expected != current.identity()) {
-            throwFileError(FileErrorKind::Changed, "The selected item changed. Select it again before deleting it.");
+            throwFileError(
+                FileErrorKind::Changed, i18n::tr("operations.empty-trash-service.selected-item-changed-select-it-again")
+            );
           }
           targets.push_back({location, entry.displayName(), expected});
         }
@@ -402,11 +410,17 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
           try {
             if (outsideTrash && target.location.isAdmin()) {
               if (target.identity != queryTrashItem(target.location, token).identity()) {
-                throwFileError(FileErrorKind::Changed, "The item changed after confirmation. Select it again.");
+                throwFileError(
+                    FileErrorKind::Changed,
+                    i18n::tr("operations.empty-trash-service.item-changed-after-confirmation-select-it")
+                );
               }
               const auto native = *target.location.unprivilegedLocation();
               if (const auto childMount = automountInside(native, configured)) {
-                throwFileError(FileErrorKind::NotMounted, "Cannot delete a folder containing an automount.");
+                throwFileError(
+                    FileErrorKind::NotMounted,
+                    i18n::tr("operations.empty-trash-service.cannot-delete-folder-containing-automount")
+                );
               }
               bool changed = false;
               try {
@@ -436,7 +450,7 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
               result.outcome = EmptyTrashOutcome::Failed;
               result.error = FileError{
                   .kind = FileErrorKind::Changed,
-                  .message = "The item changed after confirmation was prepared. Select it again before deleting it."
+                  .message = i18n::tr("operations.empty-trash-service.item-changed-after-confirmation-was-prepared")
               };
             } else {
               if (token.cancelled()) {
@@ -449,9 +463,9 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
                   if (const auto childMount = automountInside(pinnedLocation, configured)) {
                     throwFileError(
                         FileErrorKind::NotMounted,
-                        std::format(
-                            "Cannot permanently delete a folder containing the configured automount at {}.",
-                            childMount->path
+                        i18n::tr(
+                            "operations.empty-trash-service.cannot-permanently-delete-folder-containing-configured",
+                            "path", childMount->path
                         )
                     );
                   }
@@ -475,7 +489,10 @@ void luciole::EmptyTrashService::State::startEmpty(const std::shared_ptr<State>&
               } else {
                 result.error = error
                     ? fileError(*error)
-                    : FileError{.kind = FileErrorKind::Other, .message = "Could not confirm deletion."};
+                    : FileError{
+                          .kind = FileErrorKind::Other,
+                          .message = i18n::tr("operations.empty-trash-service.could-not-confirm-deletion")
+                      };
                 result.outcome = failedDelete(result.error->kind);
               }
             }

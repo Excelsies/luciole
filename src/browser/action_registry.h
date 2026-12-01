@@ -156,7 +156,7 @@ namespace luciole {
   std::vector<BrowserAction> itemMenuDeletionActions(bool inTrash, bool showPermanentDeletion);
   struct ActionState {
     bool enabled = true;
-    std::string_view reason;
+    std::string_view reasonKey;
     int checked = -1;
   };
   // What Open decides on for one file: whether it shows the archive browser. A page's listing row gives it with
@@ -173,7 +173,7 @@ namespace luciole {
   using ActionRule = ActionState (*)(const ActionContext& context, const ActionRequest& request);
   struct ActionDefinition {
     BrowserAction action;
-    std::string_view label;
+    std::string_view labelKey;
     std::string_view glyph;
     std::optional<KeybindCommand> keybind = std::nullopt;
     ActionScope scope = ActionScope::Global;

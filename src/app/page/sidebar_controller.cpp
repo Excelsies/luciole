@@ -19,6 +19,7 @@
 #include "fs/drive_monitor.h"
 #include "fs/file_metadata.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/animation_manager.h"
 #include "ui/browser/action_shortcuts.h"
@@ -30,7 +31,6 @@
 #include "wayland/toplevel_surface.h"
 
 #include <algorithm>
-#include <cctype>
 #include <cmath>
 #include <string>
 #include <unistd.h>
@@ -219,12 +219,12 @@ void SidebarController::configureCallbacks() {
 
 void SidebarController::openDrive(const std::string& key) {
   m_page.setActionMessage({});
-  m_page.browser().openDrive(m_drives, key, [this, lifetime = std::weak_ptr(m_lifetime)](std::string error) {
+  m_page.browser().openDrive(m_drives, key, [this, lifetime = std::weak_ptr(m_lifetime)](const std::string& error) {
     if (lifetime.expired()) {
       return;
     }
     if (!error.empty()) {
-      m_page.actionError(std::format("Could not mount the drive: {}", error));
+      m_page.actionError(i18n::tr("app.sidebar-controller.could-not-mount-drive", "error", error));
       return;
     }
     m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
@@ -238,7 +238,10 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
     return;
   }
   std::vector<ContextMenuControlEntry> entries{
-      {.id = 1, .label = drive->root || drive->activation ? "Open" : "Mount and Open", .glyph = "folder-open"}
+      {.id = 1,
+       .label = drive->root || drive->activation ? i18n::tr("common.open")
+                                                 : i18n::tr("app.sidebar-controller.mount-and-open"),
+       .glyph = "folder-open"}
   };
   if (drive->removal != luciole::DriveRemoval::None) {
     entries.push_back(
@@ -248,7 +251,7 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
   const bool canShowProperties = drive->root.has_value();
   if (canShowProperties) {
     entries.push_back({.label = "", .separator = true});
-    entries.push_back({.id = 3, .label = "Properties", .glyph = "info-circle"});
+    entries.push_back({.id = 3, .label = i18n::tr("common.properties"), .glyph = "info-circle"});
   }
   m_menus.showContextMenu(
       std::move(entries),
@@ -280,7 +283,8 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
 void SidebarController::pinFolders(std::vector<luciole::Bookmark> bookmarks, std::size_t before, bool belowSeparator) {
   if (!m_pins.add(std::move(bookmarks), before, belowSeparator)) {
     m_page.actionError(
-        m_pins.busy() ? "Pins are being saved. Try again shortly." : "Reload valid pins before editing them."
+        m_pins.busy() ? i18n::tr("app.sidebar-controller.pins-are-being-saved-try")
+                      : i18n::tr("app.sidebar-controller.reload-valid-pins-before-editing-them")
     );
   }
 }
@@ -299,7 +303,7 @@ std::unique_ptr<Node> SidebarController::buildResizeHandle() {
        .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE,
        .focusable = true,
        .tabStop = true,
-       .tooltip = "Resize Places; Left/Right adjusts, Home resets",
+       .tooltip = i18n::tr("app.sidebar-controller.resize-places-leftright-adjusts-home-resets"),
        .width = kHandleWidth,
        .onEnter = [this](const auto&) { m_page.surface().requestUpdate(); },
        .onLeave = [this] { m_page.surface().requestUpdate(); },
@@ -468,7 +472,10 @@ void SidebarController::layout() {
   m_sidebarPanel->setExcludeSubtreeFromTabOrder(!visible());
   m_toggle->setSelected(visible());
   m_toggle->setTooltip(
-      luciole::shortcutTooltip(visible() ? "Hide sidebar" : "Show sidebar", luciole::KeybindCommand::ToggleSidebar)
+      luciole::shortcutTooltip(
+          visible() ? i18n::tr("app.sidebar-controller.hide-sidebar") : i18n::tr("app.sidebar-controller.show-sidebar"),
+          luciole::KeybindCommand::ToggleSidebar
+      )
   );
   const float sidebarWidth = static_cast<float>(std::min(m_sidebarWidth, maximumWidth()));
   m_places->setMinWidth(sidebarWidth);

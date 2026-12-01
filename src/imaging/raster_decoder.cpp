@@ -137,7 +137,7 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     g_clear_error(&setupError);
     // GdkPixbuf lists fewer types than the glycin loaders read, and some under other names: those go to glycin.
     return unlisted && useGlycin ? decodeGlycinImage(bytes, target, maxPixels)
-                                 : std::unexpected("GdkPixbuf: " + message);
+                                 : std::unexpected("GdkPixbuf: " + message); // check-i18n:ignore-line
   }
   DecodeSize state{maxPixels};
   g_signal_connect(loader.get(), "size-prepared", G_CALLBACK(sizePrepared), &state);
@@ -183,7 +183,7 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     return std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "image exceeds source pixel limit"));
   }
   if (!ok || !pixbuf) {
-    auto detail = failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure;
+    auto detail = failure.empty() ? "GdkPixbuf returned no pixels" : "GdkPixbuf: " + failure; // check-i18n:ignore-line
     // A loader that says it is out of memory ran out of the memory it was given: that is the picture's size, though
     // some loaders say it before the picture's size is known. A loader process that dies with an i/o error on a picture
     // that takes more than half the budget did the same. Any other failure is damage.

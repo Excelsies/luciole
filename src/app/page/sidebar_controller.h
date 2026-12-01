@@ -9,6 +9,7 @@
 #include "render/scene/input_dispatcher.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <unordered_set>
@@ -16,6 +17,7 @@
 #include <vector>
 
 namespace luciole {
+  enum class DriveRemoval : std::uint8_t;
   class DriveMonitor;
   class PinService;
   class PlacesSidebar;
@@ -127,7 +129,7 @@ private:
   void removeDrive(const std::string& key);
   void beginDriveRemoval(const luciole::Drive& selected);
   // The part of removeDrive() after the unsaved edits were asked about: leaving, preparing and removing.
-  void removeDriveWithoutAsking(const std::string& key, const luciole::Location& root, std::string verb);
+  void removeDriveWithoutAsking(const std::string& key, const luciole::Location& root, luciole::DriveRemoval removal);
   void openDriveMenu(const std::string& key, float x, float y);
   // Recounts the trash for the trash place's empty or full icon.
   void refreshTrashAvailability();

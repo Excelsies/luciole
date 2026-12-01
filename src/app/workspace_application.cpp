@@ -13,6 +13,7 @@
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/motion_service.h"
 #include "render/render_context.h"
@@ -309,7 +310,8 @@ void WorkspaceApplication::open(const luciole::InstanceRequest& request) {
       host.surface.close();
     }
     throw std::runtime_error(
-        existing ? "Close a tab before opening another." : "Close a tab before opening another window."
+        existing ? "Close a tab before opening another."        // check-i18n:ignore-line
+                 : "Close a tab before opening another window." // check-i18n:ignore-line
     );
   }
   select(window, first);
@@ -1247,7 +1249,7 @@ void WorkspaceApplication::execute(
     const bool activate =
         command == WorkspaceCommand::NewTab || (command == WorkspaceCommand::OpenTab && page.options().switchToNewTab);
     if (!newTab(window, destination ? destination : page.location(), 0, activate, opening)) {
-      page.workspaceError("Close a tab before opening another.");
+      page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
     }
     break;
   }
@@ -1284,7 +1286,7 @@ void WorkspaceApplication::execute(
     // Single-window mode turns an explicit new window into a tab of the current one.
     if (m_defaults.singleWindow) {
       if (!newTab(window, destination ? destination : page.location())) {
-        page.workspaceError("Close a tab before opening another.");
+        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
       }
       break;
     }
@@ -1292,10 +1294,10 @@ void WorkspaceApplication::execute(
       const bool restored = !destination && restoreLastWindow(id);
       if (!restored && !newTab(id, destination ? destination : page.location(), 0, true, opening)) {
         m_hosts.at(id)->surface.close();
-        page.workspaceError("Close a tab before opening another window.");
+        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another-window"));
       }
     } else {
-      page.workspaceError("The eight-window limit has been reached.");
+      page.workspaceError(i18n::tr("app.workspace-application.eight-window-limit-has-been-reached"));
     }
     break;
   }
@@ -1351,7 +1353,7 @@ void WorkspaceApplication::execute(
     if (m_model.windows().at(window).secondary) {
       m_model.unsplit(window);
     } else if (!newPane(window, page.location(), source)) {
-      page.workspaceError("The browser-page limit has been reached.");
+      page.workspaceError(i18n::tr("app.workspace-application.browser-page-limit-has-been-reached"));
     }
     break;
   case WorkspaceCommand::SwitchArea:
@@ -1835,31 +1837,35 @@ void WorkspaceApplication::tabMenu(Host& host, luciole::TabId tab, float x, floa
   auto& page = *m_pages.at(m_model.windows().at(host.id).active);
   std::vector<ContextMenuControlEntry> entries{
       {.id = 0,
-       .label = "New Tab",
+       .label = i18n::tr("app.workspace-application.new-tab"),
        .glyph = "plus",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::NewTab)},
       {.id = 1,
-       .label = "Duplicate Tab",
+       .label = i18n::tr("app.workspace-application.duplicate-tab"),
        .glyph = "copy",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::DuplicateTab)},
       {.id = 2,
-       .label = "Close Tab",
+       .label = i18n::tr("app.workspace-application.close-tab"),
        .glyph = "x",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::CloseTab)},
       {.id = 3,
-       .label = "Reopen Closed Tab",
+       .label = i18n::tr("app.workspace-application.reopen-closed-tab"),
        .glyph = "history",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::ReopenTab)},
       {.label = "", .separator = true},
       {.id = 4,
-       .label = "Split View",
+       .label = i18n::tr("app.workspace-application.split-view"),
        .glyph = "columns",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::SplitView)},
-      {.id = 5, .label = "Swap Panes", .glyph = "arrows-cross"}
+      {.id = 5, .label = i18n::tr("app.workspace-application.swap-panes"), .glyph = "arrows-cross"}
   };
   if (!m_defaults.singleWindow) {
-    entries.push_back({.id = 6, .label = "Move Tab to New Window", .glyph = "device-desktop"});
-    entries.push_back({.id = 7, .label = "Move Tab to Next Window", .glyph = "arrow-right"});
+    entries.push_back(
+        {.id = 6, .label = i18n::tr("app.workspace-application.move-tab-to-new-window"), .glyph = "device-desktop"}
+    );
+    entries.push_back(
+        {.id = 7, .label = i18n::tr("app.workspace-application.move-tab-to-next-window"), .glyph = "arrow-right"}
+    );
   }
   const auto window = host.id;
   page.workspaceMenu(
@@ -1979,7 +1985,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .controlHeight = kTabCloseSize,
              .variant = ButtonVariant::Ghost,
              .customPalette = closeTabPalette(foreground),
-             .tooltip = "Close tab",
+             .tooltip = i18n::tr("app.workspace-application.close-tab-2"),
              .followsCloseButtons = true,
              .minWidth = kTabCloseSize,
              .maxWidth = kTabCloseSize,
@@ -1999,7 +2005,9 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .glyphSize = Style::baseGlyphSize,
            .controlHeight = Style::controlHeightSm,
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip("New tab", luciole::KeybindCommand::NewTab),
+           .tooltip = luciole::shortcutTooltip(
+               i18n::tr("app.workspace-application.new-tab-2"), luciole::KeybindCommand::NewTab
+           ),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::NewTab);
            }}
@@ -2022,7 +2030,9 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .controlHeight = Style::controlHeightSm,
            .selected = window.secondary.has_value(),
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip("Split view", luciole::KeybindCommand::SplitView),
+           .tooltip = luciole::shortcutTooltip(
+               i18n::tr("app.workspace-application.split-view-2"), luciole::KeybindCommand::SplitView
+           ),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::Split);
            }}
@@ -2035,7 +2045,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = "Minimize window",
+             .tooltip = i18n::tr("app.workspace-application.minimize-window"),
              .onClick = [&host] { host.surface.minimize(); }}
         )
     );
@@ -2045,7 +2055,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = "Toggle maximized",
+             .tooltip = i18n::tr("app.workspace-application.toggle-maximized"),
              .onClick = [&host] { host.surface.toggleMaximized(); }}
         )
     );
@@ -2055,7 +2065,9 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = luciole::shortcutTooltip("Close window", luciole::KeybindCommand::CloseWindow),
+             .tooltip = luciole::shortcutTooltip(
+                 i18n::tr("app.workspace-application.close-window"), luciole::KeybindCommand::CloseWindow
+             ),
              .onClick = [&host] { host.surface.close(); }}
         )
     );

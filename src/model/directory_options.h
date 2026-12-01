@@ -129,8 +129,9 @@ namespace luciole {
   inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnNames{
       "type", "size", "modified", "accessed", "created", "owner", "group", "permissions", "location"
   };
-  inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnLabels{
-      "Type", "Size", "Modified", "Accessed", "Created", "Owner", "Group", "Permissions", "Location"
+  inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnLabelKeys{
+      "common.type",  "common.size",  "common.modified",    "common.accessed", "common.created",
+      "common.owner", "common.group", "common.permissions", "common.location"
   };
   inline constexpr std::array<std::string_view, kDetailsColumnCount> kDetailsColumnGlyphs{
       "category", "scale", "pencil", "eye", "calendar-plus", "user", "users", "lock", "map-pin"
@@ -139,9 +140,9 @@ namespace luciole {
     const auto index = static_cast<std::size_t>(column);
     return index < kDetailsColumnNames.size() ? kDetailsColumnNames[index] : std::string_view{};
   }
-  inline std::string_view detailsColumnLabel(DetailsColumn column) {
+  inline std::string_view detailsColumnLabelKey(DetailsColumn column) {
     const auto index = static_cast<std::size_t>(column);
-    return index < kDetailsColumnLabels.size() ? kDetailsColumnLabels[index] : std::string_view{};
+    return index < kDetailsColumnLabelKeys.size() ? kDetailsColumnLabelKeys[index] : std::string_view{};
   }
   constexpr std::string_view detailsColumnGlyph(DetailsColumn column) {
     const auto index = static_cast<std::size_t>(column);
@@ -254,12 +255,13 @@ namespace luciole {
   inline SortField detailsColumnSort(DetailsColumn column) {
     return kColumnSortFields[static_cast<std::size_t>(column)];
   }
-  inline std::string_view sortFieldLabel(SortField field) {
+  inline std::string_view sortFieldLabelKey(SortField field) {
     if (field == SortField::Name) {
-      return "Name";
+      return "common.name";
     }
     const auto* const found = std::ranges::find(kColumnSortFields, field);
-    return found == kColumnSortFields.end() ? "Unknown" : kDetailsColumnLabels[found - kColumnSortFields.begin()];
+    return found == kColumnSortFields.end() ? "common.unknown"
+                                            : kDetailsColumnLabelKeys[found - kColumnSortFields.begin()];
   }
   constexpr std::string_view sortFieldGlyph(SortField field) {
     if (field == SortField::Name) {

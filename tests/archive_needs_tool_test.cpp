@@ -2,7 +2,6 @@
 #include "archive_sevenzip_fixtures.h"
 #include "event_loop/glib_poll_source.h"
 #include "fs/file_error.h"
-#include "operations/archive_messages.h"
 #include "operations/archive_service.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -27,6 +26,8 @@
 // "Needs a tool" for either, and a batch extraction fails each of them with it while the plain archive after them
 // still extracts.
 namespace {
+  constexpr std::string_view kSevenZipNeeded =
+      "Encrypted 7z and RAR archives need the 7-Zip command (7zz or 7z) installed.";
   namespace fs = std::filesystem;
 
   luciole::Location location(const fs::path& path) { return luciole::Location::fromPath(path.native()); }
@@ -61,8 +62,8 @@ namespace {
     wait(source, service);
     TEST_CHECK(service.error() && !service.catalog() && !service.passwordRequest());
     TEST_CHECK(service.error()->kind == luciole::FileErrorKind::Unavailable);
-    TEST_CHECK(service.error()->message == luciole::kSevenZipNeeded);
-    TEST_CHECK(luciole::archiveRefusal(*service.error()) == luciole::kSevenZipNeeded);
+    TEST_CHECK(service.error()->message == kSevenZipNeeded);
+    TEST_CHECK(luciole::archiveRefusal(*service.error()) == kSevenZipNeeded);
     TEST_CHECK(luciole::archiveBadge(*service.error()) == "Needs a tool");
   }
 } // namespace
@@ -102,7 +103,7 @@ int main() {
   for (const std::size_t index : {std::size_t{0}, std::size_t{1}}) {
     const auto& result = batch.results()[index];
     TEST_CHECK(result.outcome == luciole::TransferOutcome::Failed);
-    TEST_CHECK(result.error && result.error->message == luciole::kSevenZipNeeded);
+    TEST_CHECK(result.error && result.error->message == kSevenZipNeeded);
   }
   TEST_CHECK(batch.results()[2].outcome == luciole::TransferOutcome::Moved);
   TEST_CHECK(fs::exists(root / "output/c-plain/test.txt"));

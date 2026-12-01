@@ -2,6 +2,7 @@
 
 #include "fs/archive_container.h"
 #include "fs/background_job.h"
+#include "i18n/i18n.h"
 #include "operations/archive_input.h"
 #include "operations/archive_support.h"
 
@@ -16,7 +17,10 @@ namespace {
     std::error_code code;
     auto path = fs::weakly_canonical(*location.nativePath(), code);
     if (code) {
-      throwFileError(errnoError(code.value()).kind, "Could not inspect archive paths: " + code.message());
+      throwFileError(
+          errnoError(code.value()).kind,
+          i18n::tr("operations.archive-batch.could-not-inspect-archive-paths", "error", code.message())
+      );
     }
     return path;
   }
@@ -25,7 +29,10 @@ namespace {
   }
   std::optional<FileError> protectedSource(const fs::path& destination, const std::vector<fs::path>& sources) {
     if (std::ranges::any_of(sources, [&](const auto& source) { return contains(destination, source); })) {
-      return FileError{FileErrorKind::InvalidArgument, "The output folder would replace a selected source archive."};
+      return FileError{
+          FileErrorKind::InvalidArgument,
+          i18n::tr("operations.archive-batch.output-folder-would-replace-selected-source")
+      };
     }
     return {};
   }
@@ -144,9 +151,10 @@ void luciole::ArchiveBatch::advance() {
   if (m_stopping) {
     while (index < plan.tasks.size()) {
       const auto& task = plan.tasks[index++];
-      record(
-          outcome(task, TransferOutcome::Cancelled, FileError{FileErrorKind::Cancelled, "Archive batch cancelled."})
-      );
+      record(outcome(
+          task, TransferOutcome::Cancelled,
+          FileError{FileErrorKind::Cancelled, i18n::tr("operations.archive-batch.archive-batch-cancelled")}
+      ));
     }
   }
   if (index == plan.tasks.size()) {
@@ -172,9 +180,10 @@ void luciole::ArchiveBatch::advance() {
   m_active = true;
   if (!worker->extract(task.source, task.destination, {}, nullptr, task.stamp)) {
     m_active = false;
-    record(
-        outcome(task, TransferOutcome::Failed, FileError{FileErrorKind::Other, "Could not start archive extraction."})
-    );
+    record(outcome(
+        task, TransferOutcome::Failed,
+        FileError{FileErrorKind::Other, i18n::tr("operations.archive-batch.could-not-start-archive-extraction")}
+    ));
     ++index;
     schedule();
     notify();
