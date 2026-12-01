@@ -1,4 +1,5 @@
 #include "bink2_sample.h"
+#include "media/bink2_words.h"
 #include "media/gstreamer_runtime.h"
 #include "media/media_player.h"
 #include "media_clips.h"
@@ -23,21 +24,22 @@ namespace {
   using luciole::MediaPlayer;
   using luciole::MediaState;
   using luciole::media::bink2::Stream;
+  using luciole::media::bink2::words;
 
-  bool refusedBytes(const std::vector<std::uint8_t>& bytes, std::string_view words) {
+  bool refusedBytes(const std::vector<std::uint8_t>& bytes, std::string_view phrase) {
     const auto opened = Stream::open(memoryReader(bytes), bytes.size());
-    return !opened && opened.error().contains(words);
+    return !opened && words(opened.error()).contains(phrase);
   }
 
-  bool refused(const Container& container, std::string_view words) {
+  bool refused(const Container& container, std::string_view phrase) {
     const auto bytes = container.bytes();
     const auto opened = Stream::open(memoryReader(bytes), bytes.size());
     if (opened) {
-      std::println(stderr, "opened a container that must be refused: {}", words);
+      std::println(stderr, "opened a container that must be refused: {}", phrase);
       return false;
     }
-    if (!opened.error().contains(words)) {
-      std::println(stderr, "refusal '{}' does not say '{}'", opened.error(), words);
+    if (!words(opened.error()).contains(phrase)) {
+      std::println(stderr, "refusal '{}' does not say '{}'", words(opened.error()), phrase);
       return false;
     }
     return true;
@@ -52,15 +54,15 @@ namespace {
   void refusesWhatIsNotABink2File() {
     const std::vector<std::uint8_t> text(200, 'a');
     TEST_CHECK(!Stream::open(memoryReader(text), text.size()));
-    TEST_CHECK(Stream::open(memoryReader(text), text.size()).error().contains("not a Bink 2"));
+    TEST_CHECK(words(Stream::open(memoryReader(text), text.size()).error()).contains("not a Bink 2"));
     const std::vector<std::uint8_t> shorter(20, 'K');
-    TEST_CHECK(Stream::open(memoryReader(shorter), shorter.size()).error().contains("too short"));
+    TEST_CHECK(words(Stream::open(memoryReader(shorter), shorter.size()).error()).contains("too short"));
     auto bink1 = oneFrame();
     auto bytes = bink1.bytes();
     bytes[0] = 'B';
     bytes[1] = 'I';
     bytes[2] = 'K';
-    TEST_CHECK(Stream::open(memoryReader(bytes), bytes.size()).error().contains("not a Bink 2"));
+    TEST_CHECK(words(Stream::open(memoryReader(bytes), bytes.size()).error()).contains("not a Bink 2"));
   }
 
   void refusesHeadersThatCannotBePlayed() {
@@ -130,7 +132,7 @@ namespace {
     TEST_CHECK(refused(container, "shorter"));
     auto bytes = oneFrame().bytes();
     bytes.resize(50);
-    TEST_CHECK(Stream::open(memoryReader(bytes), bytes.size()).error().contains("shorter"));
+    TEST_CHECK(words(Stream::open(memoryReader(bytes), bytes.size()).error()).contains("shorter"));
   }
 
   void ratesAFrameThatIsNotPicturesAsDamaged() {
@@ -143,7 +145,7 @@ namespace {
     TEST_CHECK(stream.keyFrames() == std::vector<std::uint32_t>{0});
     Picture picture(stream.layout());
     const auto decoded = stream.decode(0, picture.planes, nullptr);
-    TEST_CHECK(!decoded && decoded.error().contains("Frame 0"));
+    TEST_CHECK(!decoded && words(decoded.error()).contains("Frame 0"));
     TEST_CHECK(!stream.decode(1, picture.planes, nullptr));
   }
 
@@ -232,7 +234,7 @@ namespace {
     if (!stopped) {
       std::println(stderr, "sparse open: {}", stopped.error());
     }
-    TEST_CHECK(!stopped && stopped.error().contains("stopped"));
+    TEST_CHECK(!stopped && words(stopped.error()).contains("stopped"));
     TEST_CHECK(std::chrono::steady_clock::now() - begin < std::chrono::seconds(2));
     // Through the element: going down while it opens returns within a bound.
     GstElement* pipeline = gst_pipeline_new(nullptr);

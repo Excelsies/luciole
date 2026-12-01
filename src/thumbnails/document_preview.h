@@ -37,7 +37,7 @@ namespace luciole {
   };
 
   // The sentence that says it, fit to show in place of the document.
-  std::string_view documentFailureMessage(DocumentFailure failure);
+  std::string documentFailureMessage(DocumentFailure failure);
 
   // The kind of document a file is, from its content type, then from its name: Word (.docx, .docm, .dotx, .dotm)
   // and OpenDocument text (.odt, .ott); none for other files, presentations and spreadsheets included.

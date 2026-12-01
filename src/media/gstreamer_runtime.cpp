@@ -1,5 +1,6 @@
 #include "media/gstreamer_runtime.h"
 
+#include "i18n/i18n.h"
 #include "media/bink2_demux.h"
 #include "media/decoder_threads.h"
 
@@ -8,7 +9,7 @@
 #include <sys/stat.h>
 
 namespace {
-  constexpr std::string_view kRegularOnly = "Only regular files are played.";
+  constexpr std::string_view kRegularOnlyKey = "media.gstreamer-runtime.only-regular-files-are-played";
 
   // Lowers every decoder whose class says it runs on a graphics device below automatic choice.
   void preferProcessorDecoders() {
@@ -16,7 +17,7 @@ namespace {
     for (GList* item = decoders; item != nullptr; item = item->next) {
       auto* factory = static_cast<GstElementFactory*>(item->data);
       const char* klass = gst_element_factory_get_metadata(factory, GST_ELEMENT_METADATA_KLASS);
-      if (klass != nullptr && std::string_view(klass).contains("Hardware")) {
+      if (klass != nullptr && std::string_view(klass).contains("Hardware")) { // check-i18n:ignore-line
         gst_plugin_feature_set_rank(GST_PLUGIN_FEATURE(factory), GST_RANK_NONE);
       }
     }
@@ -30,7 +31,7 @@ namespace {
     while (!klass.empty()) {
       const auto slash = klass.find('/');
       const auto part = klass.substr(0, slash);
-      if (part == "Network" || part == "Adaptive") {
+      if (part == "Network" || part == "Adaptive") { // check-i18n:ignore-line
         return true;
       }
       klass = slash == std::string_view::npos ? std::string_view{} : klass.substr(slash + 1);
@@ -40,8 +41,9 @@ namespace {
 
   // Ends `bin` with an error that says only local files are played.
   void postLocalOnly(GstBin* bin) {
-    GError* error =
-        g_error_new_literal(GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_NOT_AUTHORIZED, luciole::media::kLocalOnly.data());
+    GError* error = g_error_new_literal(
+        GST_RESOURCE_ERROR, GST_RESOURCE_ERROR_NOT_AUTHORIZED, i18n::tr(luciole::media::kLocalOnlyKey).c_str()
+    );
     (void)gst_element_post_message(GST_ELEMENT(bin), gst_message_new_error(GST_OBJECT(bin), error, nullptr));
     g_error_free(error);
   }
@@ -132,7 +134,9 @@ const std::string& luciole::media::startProblem() {
   static const std::string* const problem = new std::string([] {
     GError* error = nullptr;
     if (gst_init_check(nullptr, nullptr, &error) == FALSE) {
-      std::string text = std::format("GStreamer cannot start: {}", error != nullptr ? error->message : "");
+      std::string text = i18n::tr(
+          "media.gstreamer-runtime.gstreamer-cannot-start-reason", "reason", error != nullptr ? error->message : ""
+      );
       g_clear_error(&error);
       return text;
     }
@@ -142,7 +146,7 @@ const std::string& luciole::media::startProblem() {
     for (const char* name : {"playbin", "appsink", "videoconvertscale", "capsfilter", "fakesink", "identity"}) {
       GstElementFactory* factory = gst_element_factory_find(name);
       if (factory == nullptr) {
-        return std::format("GStreamer has no {} element.", name);
+        return i18n::tr("media.gstreamer-runtime.gstreamer-has-no-element", "name", name);
       }
       gst_object_unref(factory);
     }
@@ -155,9 +159,9 @@ const std::string& luciole::media::startProblem() {
 std::string luciole::media::fileProblem(const std::string& path) {
   struct stat status{};
   if (::stat(path.c_str(), &status) != 0) {
-    return std::format("The file cannot be read: {}.", g_strerror(errno));
+    return i18n::tr("media.gstreamer-runtime.the-file-cannot-be-read-reason", "reason", g_strerror(errno));
   }
-  return S_ISREG(status.st_mode) ? std::string{} : std::string(kRegularOnly);
+  return S_ISREG(status.st_mode) ? std::string{} : i18n::tr(kRegularOnlyKey);
 }
 
 void luciole::media::refuseNetwork(GstElement* bin) {

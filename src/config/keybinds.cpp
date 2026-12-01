@@ -213,7 +213,7 @@ namespace {
        KeybindScope::FileBrowser,
        "view_workbench",
        "workbench.keybinds.workbench-view",
-       {"Ctrl+4"}},
+       {"Ctrl+4"}}, // check-i18n:ignore-line
       {KeybindCommand::ToggleHidden,
        KeybindScope::FileBrowser,
        "toggle_hidden",

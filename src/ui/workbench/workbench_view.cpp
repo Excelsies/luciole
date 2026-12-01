@@ -1,6 +1,7 @@
 #include "ui/workbench/workbench_view.h"
 
 #include "browser/workbench_model.h"
+#include "i18n/i18n.h"
 #include "ui/workbench/instrument_view.h"
 #include "ui/workbench/jump_list_view.h"
 #include "ui/workbench/jump_pane.h"
@@ -422,7 +423,10 @@ namespace luciole {
     const bool titledPreview = m_columns->previewHome() == wb::PreviewHome::JumpAhead;
     if (moved || titledPreview != m_titledPreview) {
       m_titledPreview = titledPreview;
-      m_shell->setTitle(wb::Pane::Jump, titledPreview ? "Preview" : "Jump Ahead");
+      m_shell->setTitle(
+          wb::Pane::Jump,
+          titledPreview ? i18n::tr("browser.action-registry.preview") : i18n::tr("ui.pane-shell.pane-jump-ahead")
+      );
       m_shell->arrange(renderer, rect);
     }
   }

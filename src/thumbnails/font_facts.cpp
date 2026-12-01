@@ -108,14 +108,16 @@ namespace {
         : std::string();
   }
   std::string formatName(const luciole::FontFacts& facts) {
-    std::string outlines = facts.outlines.starts_with("CFF") ? "OpenType " + facts.outlines : facts.outlines;
+    // Format names are data, not sentences: they stay as the font world writes them.
+    std::string outlines =
+        facts.outlines.starts_with("CFF") ? "OpenType " + facts.outlines : facts.outlines; // check-i18n:ignore-line
     switch (facts.container) {
     case FontContainer::Collection:
-      return outlines + " collection";
+      return outlines + " collection"; // check-i18n:ignore-line
     case FontContainer::Woff:
-      return "WOFF, " + outlines;
+      return "WOFF, " + outlines; // check-i18n:ignore-line
     case FontContainer::Woff2:
-      return "WOFF2, " + outlines;
+      return "WOFF2, " + outlines; // check-i18n:ignore-line
     case FontContainer::Sfnt:
       break;
     }
@@ -137,7 +139,7 @@ std::uint64_t luciole::fontByteCap(int maxFileMiB) {
 
 std::expected<luciole::FontContainer, std::string> luciole::checkFontFile(std::span<const std::uint8_t> bytes) {
   if (bytes.size() < 4) {
-    return std::unexpected("This is not a font file.");
+    return std::unexpected("This is not a font file."); // check-i18n:ignore-line
   }
   const auto signature = bigEndian(bytes, 0, 4);
   std::optional<FontContainer> container;
@@ -153,10 +155,10 @@ std::expected<luciole::FontContainer, std::string> luciole::checkFontFile(std::s
     intact = woffIntact(bytes, *container == FontContainer::Woff2);
   }
   if (!container) {
-    return std::unexpected("This is not a font file.");
+    return std::unexpected("This is not a font file."); // check-i18n:ignore-line
   }
   if (!intact) {
-    return std::unexpected("The font file is truncated or damaged.");
+    return std::unexpected("The font file is truncated or damaged."); // check-i18n:ignore-line
   }
   return *container;
 }
@@ -168,7 +170,7 @@ std::expected<luciole::FontFacts, std::string> luciole::readFontFacts(std::span<
   }
   FT_Library rawLibrary = nullptr;
   if (FT_Init_FreeType(&rawLibrary) != 0) {
-    return std::unexpected("FreeType is unavailable.");
+    return std::unexpected("FreeType is unavailable."); // check-i18n:ignore-line
   }
   const std::unique_ptr<FT_LibraryRec_, LibraryDone> library(rawLibrary);
   FT_Face rawFace = nullptr;
@@ -176,8 +178,8 @@ std::expected<luciole::FontFacts, std::string> luciole::readFontFacts(std::span<
   if (opened != 0) {
     return std::unexpected(
         *container == FontContainer::Woff2 && opened == FT_Err_Unimplemented_Feature
-            ? "This FreeType build cannot read WOFF2 fonts."
-            : "The font file cannot be read."
+            ? "This FreeType build cannot read WOFF2 fonts." // check-i18n:ignore-line
+            : "The font file cannot be read."                // check-i18n:ignore-line
     );
   }
   const std::unique_ptr<FT_FaceRec_, FaceDone> face(rawFace);
@@ -185,7 +187,7 @@ std::expected<luciole::FontFacts, std::string> luciole::readFontFacts(std::span<
       FcFreeTypeQueryFace(face.get(), reinterpret_cast<const FcChar8*>(""), 0, nullptr), &FcPatternDestroy
   );
   if (!pattern) {
-    return std::unexpected("The font file cannot be read.");
+    return std::unexpected("The font file cannot be read."); // check-i18n:ignore-line
   }
   FontFacts facts{
       .container = *container,
@@ -267,7 +269,7 @@ luciole::MetadataFields luciole::fontFactFields(const FontFacts& facts) {
   );
   std::string scripts;
   for (const auto name : facts.scripts) {
-    scripts += std::format("{}{}", scripts.empty() ? "" : ", ", name);
+    scripts += std::format("{}{}", scripts.empty() ? "" : ",", name);
   }
   if (!scripts.empty()) {
     fields.push_back({"thumbnails.font-facts.scripts", scripts});

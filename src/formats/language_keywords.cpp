@@ -102,7 +102,8 @@ namespace luciole::formats {
 
     constexpr auto kRust = sorted(
         std::to_array<std::string_view>({
-            "Self",   "as",     "async",  "await", "break", "const",  "continue", "crate",  "dyn",
+            "Self",   "as",     "async",  "await", "break", "const",  "continue", // check-i18n:ignore-line
+            "crate",  "dyn",                                                      // check-i18n:ignore-line
             "else",   "enum",   "extern", "fn",    "for",   "if",     "impl",     "in",     "let",
             "loop",   "match",  "mod",    "move",  "mut",   "pub",    "ref",      "return", "self",
             "static", "struct", "super",  "trait", "type",  "unsafe", "use",      "where",  "while",
@@ -119,7 +120,7 @@ namespace luciole::formats {
 
     constexpr auto kSwift = sorted(
         std::to_array<std::string_view>({
-            "Self",      "actor",       "as",          "associatedtype",
+            "Self",      "actor",       "as",          "associatedtype", // check-i18n:ignore-line
             "async",     "await",       "break",       "case",
             "catch",     "class",       "continue",    "default",
             "defer",     "do",          "else",        "enum",

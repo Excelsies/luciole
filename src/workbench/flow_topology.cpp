@@ -1,5 +1,7 @@
 #include "workbench/flow_topology.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <format>
 #include <span>
@@ -359,9 +361,10 @@ namespace luciole::workbench {
     const auto& found = topology.records[record];
     switch (found.kind) {
     case FlowRecordKind::More:
-      return found.collapsed ? std::format("{} folders", found.count) : std::format("+{} more", found.count);
+      return found.collapsed ? i18n::tr("workbench.flow-topology.count-folders", "count", found.count)
+                             : i18n::tr("workbench.flow-topology.plus-count-more", "count", found.count);
     case FlowRecordKind::Files:
-      return "files";
+      return i18n::tr("workbench.flow-topology.files");
     case FlowRecordKind::Current:
     case FlowRecordKind::Folder:
       break;

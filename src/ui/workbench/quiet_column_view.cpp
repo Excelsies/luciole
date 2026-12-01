@@ -1,6 +1,7 @@
 #include "ui/workbench/quiet_column_view.h"
 
 #include "browser/location_presentation.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
@@ -43,18 +44,18 @@ namespace {
     return loading ? QuietNotice::Loading : QuietNotice::Empty;
   }
 
-  std::string_view noticeText(QuietNotice notice) {
+  std::string noticeText(QuietNotice notice) {
     switch (notice) {
     case QuietNotice::Loading:
-      return "Loading…";
+      return i18n::tr("ui.miller-view.loading");
     case QuietNotice::Empty:
-      return "This folder is empty";
+      return i18n::tr("ui.miller-view.this-folder-is-empty");
     case QuietNotice::Unreadable:
-      return "This folder could not be read";
+      return i18n::tr("ui.quiet-column-view.this-folder-could-not-be-read");
     case QuietNotice::Gone:
-      return "This folder no longer exists";
+      return i18n::tr("ui.quiet-column-view.this-folder-no-longer-exists");
     case QuietNotice::NoFolders:
-      return "No folders ahead";
+      return i18n::tr("ui.quiet-column-view.no-folders-ahead");
     case QuietNotice::None:
       break;
     }
@@ -175,7 +176,7 @@ luciole::QuietColumnView::QuietColumnView(
   setAlign(FlexAlign::Stretch);
   setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
   setClipChildren(true);
-  auto pin = paneHeaderButton("pin", "Pin this column", [this] {
+  auto pin = paneHeaderButton("pin", i18n::tr("ui.quiet-column-view.pin-this-column"), [this] {
     if (onPinControl) {
       onPinControl();
     }
@@ -368,7 +369,10 @@ void luciole::QuietColumnView::applyHeader() {
   show(*m_pin, folder.has_value());
   m_pin->setGlyph(m_content.columnPinned ? "pinned" : "pin");
   m_pin->setSelected(m_content.columnPinned);
-  m_pin->setTooltip(m_content.columnPinned ? "Unpin this column" : "Pin this column");
+  m_pin->setTooltip(
+      m_content.columnPinned ? i18n::tr("ui.quiet-column-view.unpin-this-column")
+                             : i18n::tr("ui.quiet-column-view.pin-this-column")
+  );
   m_pin->setGlyphSize(m_textSize);
   for (auto* label : {m_title, m_count, m_noticeLabel}) {
     label->setFontSize(m_textSize);

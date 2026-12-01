@@ -1,3 +1,4 @@
+#include "i18n/i18n.h"
 #include "media/media_player_state.h"
 
 luciole::MediaPlayer::MediaPlayer(AudioOutput audio) : m_state(std::make_unique<State>(audio)) {}
@@ -15,7 +16,7 @@ bool luciole::MediaPlayer::open(const std::string& path) {
       path.starts_with('/') && !path.contains('\0') ? g_filename_to_uri(path.c_str(), nullptr, nullptr) : nullptr;
   if (uri == nullptr) {
     s.state = MediaState::Error;
-    s.error = "Only absolute paths of local files are played.";
+    s.error = i18n::tr("media.media-player-gstreamer.only-absolute-paths-of-local-files-are");
     return false;
   }
   s.pipeline = std::make_shared<media::Pipeline>();

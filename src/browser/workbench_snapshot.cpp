@@ -3,6 +3,7 @@
 #include "browser/carried_sizes.h"
 #include "browser/entry_details.h"
 #include "browser/location_presentation.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <span>
@@ -469,7 +470,11 @@ luciole::unmeasuredSnapshot(const Location& location, const workbench::LayoutSet
       .jumpLocations = {},
       .shares = {},
       .total = 0,
-      .error = FileError{.kind = FileErrorKind::Unsupported, .message = "This location is not a local folder."},
+      .error =
+          FileError{
+              .kind = FileErrorKind::Unsupported,
+              .message = i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder")
+          },
       .notMeasured = true
   });
 }

@@ -132,7 +132,7 @@ namespace {
     Rig rig({.name = "Jump ahead", .collapsesDown = true});
     rig.header->setTitle("Jump ahead");
     rig.header->setCollapsed(true);
-    rig.header->setClosedReason("too short");
+    rig.header->setClosedReason(ClosedReason::TooShort);
     rig.layout(400);
     TEST_CHECK(rig.header->titleLabel()->text() == "Jump ahead (closed: too short)");
     TEST_CHECK(!rig.header->collapseButton()->enabled());
@@ -142,7 +142,7 @@ namespace {
     TEST_CHECK(rig.tabOrder().empty());
     rig.header->setTitle("Jump ahead now");
     TEST_CHECK(rig.header->titleLabel()->text() == "Jump ahead now (closed: too short)");
-    rig.header->setClosedReason("");
+    rig.header->setClosedReason(ClosedReason::None);
     TEST_CHECK(rig.header->titleLabel()->text() == "Jump ahead now");
     TEST_CHECK(rig.header->collapseButton()->enabled());
     TEST_CHECK(tooltipOf(rig.header->collapseButton()) == "Restore Jump ahead");
@@ -192,9 +192,11 @@ namespace {
 } // namespace
 
 void closedTitleFormat() {
-  TEST_CHECK(closedPaneTitle("Ribbon: Flame graph", "too narrow") == "Ribbon: Flame graph (closed: too narrow)");
-  TEST_CHECK(closedPaneTitle("Jump ahead", "") == "Jump ahead");
-  TEST_CHECK(closedPaneTitle("", "too short") == " (closed: too short)");
+  TEST_CHECK(
+      closedPaneTitle("Ribbon: Flame graph", ClosedReason::TooNarrow) == "Ribbon: Flame graph (closed: too narrow)"
+  );
+  TEST_CHECK(closedPaneTitle("Jump ahead", ClosedReason::None) == "Jump ahead");
+  TEST_CHECK(closedPaneTitle("", ClosedReason::TooShort) == " (closed: too short)");
 }
 
 int main() {

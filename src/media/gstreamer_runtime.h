@@ -7,9 +7,9 @@
 #include <string_view>
 
 namespace luciole::media {
-  inline constexpr std::string_view kCannotPlay = "The file cannot be played.";
-  inline constexpr std::string_view kLocalOnly = "Only local files are played.";
-  inline constexpr std::string_view kNoStreams = "This file has no playable streams.";
+  inline constexpr std::string_view kCannotPlayKey = "media.gstreamer-runtime.the-file-cannot-be-played";
+  inline constexpr std::string_view kLocalOnlyKey = "media.gstreamer-runtime.only-local-files-are-played";
+  inline constexpr std::string_view kNoStreamsKey = "media.gstreamer-runtime.file-has-no-playable-streams";
 
   // Why GStreamer cannot play; empty once it runs and has every element playback needs. The first call starts
   // GStreamer and keeps decoders that need a graphics device out of automatic choice, so a preview decodes on the

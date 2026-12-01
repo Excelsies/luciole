@@ -3,6 +3,7 @@
 #include "browser/location_presentation.h"
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
+#include "i18n/i18n.h"
 #include "thumbnails/pdf_pages.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/workbench/column_preview_view.h"
@@ -15,8 +16,8 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoading = "Loading…";
-    constexpr std::string_view kReadError = "Read error";
+    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
 
     using Info = std::expected<PdfInfo, PdfFailure>;
 
@@ -29,10 +30,10 @@ namespace luciole {
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_location(request.entry.location()),
             m_linkedFrom(request.linkedFrom), m_textSize(request.textSize * request.scale), m_zoom(request.scale) {
-        m_view.showMessage(std::string(kLoading));
+        m_view.showMessage(i18n::tr(kLoadingKey));
         const auto path = m_location.nativePath();
         if (!path) {
-          fail("Only local PDF files are shown page by page.", kReadError);
+          fail(i18n::tr("ui.column-preview-pdf.only-local-pdf-files-are-shown-page"), i18n::tr(kReadErrorKey));
           return;
         }
         m_source = {.path = *path, .size = request.entry.size, .modified = request.entry.modifiedSeconds};
@@ -77,7 +78,7 @@ namespace luciole {
     private:
       void arrived(JobResult<Info> info) {
         if (!info) {
-          fail("This PDF could not be read.", kReadError);
+          fail(i18n::tr("ui.column-preview-pdf.this-pdf-could-not-be-read"), i18n::tr(kReadErrorKey));
         } else if (!*info) {
           refuse(info->error());
         } else {
@@ -89,19 +90,34 @@ namespace luciole {
       void refuse(PdfFailure failure) {
         switch (failure) {
         case PdfFailure::Encrypted:
-          fail("This PDF asks for a password, so its pages are not shown.", "Password needed");
+          fail(
+              i18n::tr("ui.column-preview-pdf.this-pdf-asks-for-password-so-its"),
+              i18n::tr("ui.column-preview-content.password-needed")
+          );
           break;
         case PdfFailure::TooLarge:
-          fail("This PDF is larger than the size limit for previews.", "Too large");
+          fail(
+              i18n::tr("ui.column-preview-pdf.this-pdf-is-larger-than-size-limit"),
+              i18n::tr("ui.column-preview-content.too-large")
+          );
           break;
         case PdfFailure::Changed:
-          fail("This file changed. Select it again.", "File changed");
+          fail(
+              i18n::tr("ui.column-preview-pdf.this-file-changed-select-it-again"),
+              i18n::tr("thumbnails.preview-service.file-changed")
+          );
           break;
         case PdfFailure::TimedOut:
-          fail("This PDF took too long to read.", "Too slow");
+          fail(
+              i18n::tr("ui.column-preview-pdf.this-pdf-took-too-long-to-read"),
+              i18n::tr("ui.column-preview-pdf.too-slow")
+          );
           break;
         case PdfFailure::Unreadable:
-          fail("This PDF could not be read.", "Damaged");
+          fail(
+              i18n::tr("ui.column-preview-pdf.this-pdf-could-not-be-read"),
+              i18n::tr("ui.column-preview-content.damaged")
+          );
           break;
         case PdfFailure::Cancelled:
           break;
@@ -115,17 +131,18 @@ namespace luciole {
         m_pages->setTextSize(m_textSize);
         m_pages->setZoom(m_zoom);
         std::vector<std::pair<std::string, std::string>> details{
-            {"Pages", std::to_string(info.pages)}, {"Page size", info.pageSize}
+            {i18n::tr("thumbnails.metadata-parse.pages"), std::to_string(info.pages)},
+            {i18n::tr("thumbnails.metadata-parse.page-size"), info.pageSize}
         };
         // Of a link, the link's place, then what it leads to.
-        details.emplace_back("Location", locationEditText(m_linkedFrom.value_or(m_location)));
+        details.emplace_back(i18n::tr("common.location"), locationEditText(m_linkedFrom.value_or(m_location)));
         if (m_linkedFrom) {
-          details.emplace_back("Link target", locationEditText(m_location));
+          details.emplace_back(i18n::tr("ui.column-preview-pdf.link-target"), locationEditText(m_location));
         }
         m_pages->setDocument(info, details);
         m_view.setContent(std::move(made));
         m_facts.pages = info.pages;
-        badge(info.pages > info.shapes.size() ? "Truncated" : "");
+        badge(info.pages > info.shapes.size() ? i18n::tr("thumbnails.preview-service.truncated") : "");
         m_status = ColumnPreviewStatus::Shown;
       }
 

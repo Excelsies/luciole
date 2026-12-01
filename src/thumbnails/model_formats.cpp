@@ -20,7 +20,7 @@ namespace {
     return first == Head::npos ? Head{} : head.substr(first);
   }
 
-  bool fbx(Head head) { return starts(head, "Kaydara FBX Binary") || starts(head, "; FBX"); }
+  bool fbx(Head head) { return starts(head, "Kaydara FBX Binary") || starts(head, "; FBX"); } // check-i18n:ignore-line
   bool collada(Head head) { return has(head, "<COLLADA"); }
   bool zip(Head head) { return starts(head, "PK\x03\x04"); }
   bool usd(Head head) { return starts(head, "#usda") || starts(head, "PXR-USDC") || zip(head); }
@@ -46,7 +46,7 @@ namespace {
   // OFF file has next: vertices, faces and edges (and the dimension first for nOFF). "OFFICE" and "OFF the record" are
   // not one.
   bool off(Head head) {
-    const auto name = head.find_first_not_of("SCN4n");
+    const auto name = head.find_first_not_of("SCN4n"); // check-i18n:ignore-line
     if (name == Head::npos || !starts(head.substr(name), "OFF")) {
       return false;
     }
@@ -59,7 +59,8 @@ namespace {
   bool amf(Head head) { return has(head, "<amf"); }
   bool dxf(Head head) {
     const auto text = trimmed(head);
-    return starts(text, "AutoCAD Binary DXF") || (starts(text, "0") && starts(trimmed(text.substr(1)), "SECTION"));
+    return starts(text, "AutoCAD Binary DXF")                                 // check-i18n:ignore-line
+        || (starts(text, "0") && starts(trimmed(text.substr(1)), "SECTION")); // check-i18n:ignore-line
   }
   bool step(Head head) { return has(head.substr(0, 256), "ISO-10303-21"); }
   // The first line of an IGES file ends in the start-section letter S in column 73 and the sequence number 1, right
@@ -76,7 +77,9 @@ namespace {
   bool blender(Head head) {
     return starts(head, "BLENDER") || starts(head, "\x28\xB5\x2F\xFD") || starts(head, "\x1F\x8B");
   }
-  bool alembic(Head head) { return starts(head, "Ogawa") || starts(head, "\x89HDF\r\n\x1a\n"); }
+  bool alembic(Head head) {
+    return starts(head, "Ogawa") || starts(head, "\x89HDF\r\n\x1a\n"); // check-i18n:ignore-line
+  }
   // The chunk id of a 3D Studio file is "MM"; its length field then has a zero byte.
   bool studio(Head head) { return head.size() >= 6 && starts(head, "MM") && head.substr(2, 4).contains('\0'); }
   bool lightwave(Head head) { return head.size() >= 11 && starts(head, "FORM") && head.substr(8, 3) == "LWO"; }
@@ -88,25 +91,25 @@ namespace {
   };
   // Every 3D format the previews know by name. The readers are the first four rows.
   constexpr std::array kModelFormats{
-      ModelRow{"stl", {"an STL model", MeshFormat::Stl, nullptr}},
-      ModelRow{"obj", {"an OBJ model", MeshFormat::Obj, nullptr}},
-      ModelRow{"ply", {"a PLY model", MeshFormat::Ply, nullptr}},
-      ModelRow{"gltf glb", {"a glTF model", MeshFormat::Gltf, nullptr}},
-      ModelRow{"fbx", {"an FBX model", ModelRead{}, fbx}},
-      ModelRow{"dae", {"a COLLADA model", ModelRead{}, collada}},
-      ModelRow{"3mf", {"a 3MF model", ModelRead{}, zip}},
-      ModelRow{"usd usda usdc usdz", {"a USD scene", ModelRead{}, usd}},
-      ModelRow{"x3d x3db x3dv", {"an X3D model", ModelRead{}, x3d}},
-      ModelRow{"wrl vrml", {"a VRML model", ModelRead{}, vrml}},
-      ModelRow{"off", {"an OFF model", ModelRead{}, off}},
-      ModelRow{"amf", {"an AMF model", ModelRead{}, amf}},
-      ModelRow{"dxf", {"a DXF drawing", ModelRead{}, dxf}},
-      ModelRow{"step stp", {"a STEP model", ModelRead{}, step}},
-      ModelRow{"iges igs", {"an IGES model", ModelRead{}, iges}},
-      ModelRow{"blend", {"a Blender scene", ModelRead{}, blender}},
-      ModelRow{"abc", {"an Alembic scene", ModelRead{}, alembic}},
-      ModelRow{"3ds", {"a 3DS model", ModelRead{}, studio}},
-      ModelRow{"lwo", {"a LightWave model", ModelRead{}, lightwave}},
+      ModelRow{"stl", {"", MeshFormat::Stl, nullptr}},
+      ModelRow{"obj", {"", MeshFormat::Obj, nullptr}},
+      ModelRow{"ply", {"", MeshFormat::Ply, nullptr}},
+      ModelRow{"gltf glb", {"", MeshFormat::Gltf, nullptr}},
+      ModelRow{"fbx", {"thumbnails.model-formats.fbx-model", ModelRead{}, fbx}},
+      ModelRow{"dae", {"thumbnails.model-formats.collada-model", ModelRead{}, collada}},
+      ModelRow{"3mf", {"thumbnails.model-formats.3mf-model", ModelRead{}, zip}},
+      ModelRow{"usd usda usdc usdz", {"thumbnails.model-formats.usd-scene", ModelRead{}, usd}},
+      ModelRow{"x3d x3db x3dv", {"thumbnails.model-formats.x3d-model", ModelRead{}, x3d}},
+      ModelRow{"wrl vrml", {"thumbnails.model-formats.vrml-model", ModelRead{}, vrml}},
+      ModelRow{"off", {"thumbnails.model-formats.off-model", ModelRead{}, off}},
+      ModelRow{"amf", {"thumbnails.model-formats.amf-model", ModelRead{}, amf}},
+      ModelRow{"dxf", {"thumbnails.model-formats.dxf-drawing", ModelRead{}, dxf}},
+      ModelRow{"step stp", {"thumbnails.model-formats.step-model", ModelRead{}, step}},
+      ModelRow{"iges igs", {"thumbnails.model-formats.iges-model", ModelRead{}, iges}},
+      ModelRow{"blend", {"thumbnails.model-formats.blender-scene", ModelRead{}, blender}},
+      ModelRow{"abc", {"thumbnails.model-formats.alembic-scene", ModelRead{}, alembic}},
+      ModelRow{"3ds", {"thumbnails.model-formats.3ds-model", ModelRead{}, studio}},
+      ModelRow{"lwo", {"thumbnails.model-formats.lightwave-model", ModelRead{}, lightwave}},
   };
 } // namespace
 

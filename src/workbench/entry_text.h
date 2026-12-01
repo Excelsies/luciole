@@ -13,15 +13,15 @@ namespace luciole::workbench {
   // The facts of an entry in the words every tooltip uses. A size or count that is not final carries its state
   // ("at least 3.0 GiB", "measuring…").
   struct EntryFacts {
-    std::string name;                      // "/" for an unnamed top
-    std::string size;                      // bytes
-    std::string items;                     // a folder's item count; empty for a file
-    std::string files;                     // a folder's file count; empty for a file
-    std::string type;                      // a file's extension in capitals, or "file"; empty for a folder
-    std::string modified;                  // "modified 3 h ago"
-    std::string opens;                     // "5 opens"; empty when never opened
-    std::string share;                     // of its siblings, "about " before it when not final; empty if not asked
-    std::vector<std::string_view> reasons; // folderReasons
+    std::string name;                  // "/" for an unnamed top
+    std::string size;                  // bytes
+    std::string items;                 // a folder's item count; empty for a file
+    std::string files;                 // a folder's file count; empty for a file
+    std::string type;                  // a file's extension in capitals, or "file"; empty for a folder
+    std::string modified;              // "modified 3 h ago"
+    std::string opens;                 // "5 opens"; empty when never opened
+    std::string share;                 // of its siblings, "about " before it when not final; empty if not asked
+    std::vector<FolderReason> reasons; // folderReasons
     bool hidden = false;
     std::string notCounted; // notCountedText; empty unless the size is a lower bound
   };

@@ -10,6 +10,11 @@ namespace {
   using namespace luciole::workbench;
   using luciole::test::referenceTree;
 
+  // countedText with the item sentences: the one-or-many choice and the grouping, whatever the noun.
+  std::string counted(double count) {
+    return countedText(count, "workbench.format.count-item", "workbench.format.count-items");
+  }
+
   constexpr double kInfinity = std::numeric_limits<double>::infinity();
   constexpr double kNan = std::numeric_limits<double>::quiet_NaN();
   constexpr double kKilo = 1024.0;
@@ -59,17 +64,15 @@ namespace {
   }
 
   void testCountedText() {
-    TEST_CHECK(countedText(1, "result") == "1 result");
-    TEST_CHECK(countedText(0, "result") == "0 results");
-    TEST_CHECK(countedText(12345, "folder") == "12,345 folders");
-    TEST_CHECK(countedText(1, "item") == itemsText(1));
-    TEST_CHECK(
-        countedText(0.5, "item") == "1 item" && countedText(1.4, "item") == "1 item"
-    ); // singular follows the printed count
-    TEST_CHECK(countedText(1.5, "item") == "2 items");
+    TEST_CHECK(counted(1) == "1 item");
+    TEST_CHECK(counted(0) == "0 items");
+    TEST_CHECK(counted(12345) == "12,345 items");
+    TEST_CHECK(counted(1) == itemsText(1));
+    TEST_CHECK(counted(0.5) == "1 item" && counted(1.4) == "1 item"); // singular follows the printed count
+    TEST_CHECK(counted(1.5) == "2 items");
     // A count that is not a number has no text, not a unit with a space before it.
-    TEST_CHECK(countedText(kInfinity, "item").empty() && countedText(-kInfinity, "item").empty());
-    TEST_CHECK(countedText(std::numeric_limits<double>::quiet_NaN(), "item").empty());
+    TEST_CHECK(counted(kInfinity).empty() && counted(-kInfinity).empty());
+    TEST_CHECK(counted(std::numeric_limits<double>::quiet_NaN()).empty());
   }
 
   void testAgoText() {

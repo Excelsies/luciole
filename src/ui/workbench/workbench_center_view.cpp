@@ -1,6 +1,7 @@
 #include "ui/workbench/workbench_center_view.h"
 
 #include "browser/workbench_model.h"
+#include "i18n/i18n.h"
 #include "render/animation/motion_service.h"
 #include "ui/controls/pane_divider.h"
 #include "ui/style.h"
@@ -18,10 +19,10 @@ namespace luciole {
     namespace wb = workbench;
 
     constexpr std::int32_t kDividerZ = 60; // above the input area of a list's grid (50)
-    constexpr std::array<std::string_view, wb::kColumnsAhead> kDividerTips{
-        "Resize the first column ahead; Left/Right adjusts, Home or a double-click resets",
-        "Resize the second column ahead; Left/Right adjusts, Home or a double-click resets",
-        "Resize the third column ahead; Left/Right adjusts, Home or a double-click resets",
+    constexpr std::array<std::string_view, wb::kColumnsAhead> kDividerTipKeys{
+        "ui.workbench-center-view.resize-first-column",
+        "ui.workbench-center-view.resize-second-column",
+        "ui.workbench-center-view.resize-third-column",
     };
 
     // Owned nodes go before the dividers, so the dividers stay last and on top.
@@ -75,7 +76,7 @@ namespace luciole {
     auto divider = std::make_unique<PaneDivider>(PaneDividerAxis::Column);
     divider->setParticipatesInLayout(false);
     divider->setZIndex(kDividerZ);
-    divider->setTooltip(std::string(kDividerTips[column]));
+    divider->setTooltip(i18n::tr(kDividerTipKeys[column]));
     divider->setCallbacks({
         .preview = [this, column](float value) { dragTo(column, value, false); },
         .commit =

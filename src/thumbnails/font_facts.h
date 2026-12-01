@@ -43,7 +43,7 @@ namespace luciole {
     std::vector<FontAxis> axes;
     bool monospace = false;
     bool color = false;
-    std::vector<std::string_view> scripts;
+    std::vector<std::string_view> scripts; // catalog keys of the script names
   };
 
   // Parses an untrusted font held in memory; run it only in a resource-limited helper.

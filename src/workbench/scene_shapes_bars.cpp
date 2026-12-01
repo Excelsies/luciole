@@ -1,3 +1,4 @@
+#include "i18n/i18n.h"
 #include "workbench/format.h"
 #include "workbench/measure.h"
 #include "workbench/scene_shapes.h"
@@ -202,15 +203,17 @@ namespace luciole::workbench {
       const bool hint = box.height >= kFlameEmptyHintFrom;
       const double area = box.width * box.height;
       b.label(
-          folder, "No folders inside", box.x, hint ? middle - kFlameEmptyTitleAbove : middle, box.width,
-          p.onSurfaceVariant, area, LabelAlign::Center, kCaptionFont
+          folder, i18n::tr("workbench.scene-shapes-bars.no-folders-inside"), box.x,
+          hint ? middle - kFlameEmptyTitleAbove : middle, box.width, p.onSurfaceVariant, area, LabelAlign::Center,
+          kCaptionFont
       );
       if (!hint) {
         return;
       }
       if (auto* line = b.label(
-              folder, "The files are in the list below", box.x, middle + kFlameEmptyHintBelow, box.width,
-              p.onSurfaceVariant, area, LabelAlign::Center, kFlameEmptyHintFont
+              folder, i18n::tr("workbench.scene-shapes-bars.files-are-in-list-below"), box.x,
+              middle + kFlameEmptyHintBelow, box.width, p.onSurfaceVariant, area, LabelAlign::Center,
+              kFlameEmptyHintFont
           )) {
         line->color = tone(p.onSurfaceVariant, kFlameEmptyHint);
       }

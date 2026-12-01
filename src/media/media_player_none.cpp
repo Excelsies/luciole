@@ -1,3 +1,4 @@
+#include "i18n/i18n.h"
 #include "media/media_player.h"
 
 #include <algorithm>
@@ -22,7 +23,7 @@ bool luciole::MediaPlayer::stopsPending() noexcept { return false; }
 
 bool luciole::MediaPlayer::open(const std::string& /*path*/) {
   m_state->state = MediaState::Error;
-  m_state->error = "Playback is not available in this build.";
+  m_state->error = i18n::tr("media.media-player-none.playback-is-not-available-in-this-build");
   return false;
 }
 

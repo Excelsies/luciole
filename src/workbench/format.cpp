@@ -1,5 +1,6 @@
 #include "workbench/format.h"
 
+#include "i18n/i18n.h"
 #include "workbench/rounding.h"
 
 #include <algorithm>
@@ -13,21 +14,24 @@
 namespace luciole::workbench {
   namespace {
     constexpr std::string_view kEllipsis = "…";
-    constexpr std::array<std::string_view, 6> kSizeUnits{"KiB", "MiB", "GiB", "TiB", "PiB", "EiB"};
+    constexpr std::array<std::string_view, 6> kSizeUnits{"KiB", "MiB", "GiB",  // check-i18n:ignore-line
+                                                         "TiB", "PiB", "EiB"}; // check-i18n:ignore-line
     constexpr double kLargestSize = 18446744073709551616.0; // 2^64, the largest byte count the list writes
     constexpr std::string_view kUnitSpace = "\u00A0";       // no-break space between a number and its unit
 
     struct AgeStep {
       double limit;
-      std::string_view unit;
+      std::string_view agoKey; // the catalog key of "{count} min ago" and its kin
       double divisor;
     };
     constexpr std::array<AgeStep, 5> kAgeSteps{{
-        {.limit = 3600.0, .unit = "min", .divisor = 60.0},
-        {.limit = 86400.0, .unit = "h", .divisor = 3600.0},
-        {.limit = 86400.0 * 30.0, .unit = "d", .divisor = 86400.0},
-        {.limit = 86400.0 * 365.0, .unit = "mo", .divisor = 86400.0 * 30.0},
-        {.limit = std::numeric_limits<double>::infinity(), .unit = "y", .divisor = 86400.0 * 365.0},
+        {.limit = 3600.0, .agoKey = "workbench.format.minutes-ago", .divisor = 60.0},
+        {.limit = 86400.0, .agoKey = "workbench.format.hours-ago", .divisor = 3600.0},
+        {.limit = 86400.0 * 30.0, .agoKey = "workbench.format.days-ago", .divisor = 86400.0},
+        {.limit = 86400.0 * 365.0, .agoKey = "workbench.format.months-ago", .divisor = 86400.0 * 30.0},
+        {.limit = std::numeric_limits<double>::infinity(),
+         .agoKey = "workbench.format.years-ago",
+         .divisor = 86400.0 * 365.0},
     }};
 
     // Byte offsets where code points start; a stray continuation byte stays with the code point before it.
@@ -56,7 +60,10 @@ namespace luciole::workbench {
     }
     const double whole = std::min(roundHalfUp(bytes), kLargestSize);
     if (whole < 1024.0) {
-      return std::format("{:.0f} {}", whole, whole == 1.0 ? "byte" : "bytes");
+      return i18n::tr(
+          whole == 1.0 ? "workbench.format.count-byte" : "workbench.format.count-bytes", "count",
+          std::format("{:.0f}", whole)
+      );
     }
     // The largest unit the count reaches, divided once so the decimal rounds as the list's does.
     double factor = 1024.0;
@@ -85,29 +92,31 @@ namespace luciole::workbench {
     return text;
   }
 
-  std::string countedText(double count, std::string_view singular) {
+  std::string countedText(double count, std::string_view oneKey, std::string_view manyKey) {
     if (!std::isfinite(count)) {
       return {};
     }
     const bool one = roundHalfUp(count) == 1.0;
-    return std::format("{} {}{}", countText(count), singular, one ? "" : "s");
+    return i18n::tr(one ? oneKey : manyKey, "count", countText(count));
   }
 
-  std::string itemsText(double count) { return countedText(count, "item"); }
+  std::string itemsText(double count) {
+    return countedText(count, "workbench.format.count-item", "workbench.format.count-items");
+  }
 
   std::string agoText(double seconds) {
     if (!std::isfinite(seconds)) {
       return {};
     }
     if (seconds < 0.0) {
-      return "in the future";
+      return i18n::tr("workbench.format.in-the-future");
     }
     if (seconds < 60.0) {
-      return "just now";
+      return i18n::tr("workbench.format.just-now");
     }
     for (const auto& step : kAgeSteps) {
       if (seconds < step.limit) {
-        return std::format("{:.0f} {} ago", std::floor(seconds / step.divisor), step.unit);
+        return i18n::tr(step.agoKey, "count", std::format("{:.0f}", std::floor(seconds / step.divisor)));
       }
     }
     return {};

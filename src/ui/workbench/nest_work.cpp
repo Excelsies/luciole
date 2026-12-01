@@ -2,6 +2,7 @@
 
 #include "fs/background_job.h"
 #include "fs/file_error.h"
+#include "i18n/i18n.h"
 #include "workbench/flame_row.h"
 
 #include <cstddef>
@@ -208,7 +209,7 @@ namespace luciole {
           // Each folder is sorted once; a newer snapshot stops the work between folders.
           for (const auto folder : workbench::missingNestSources(*job.scene, sources)) {
             if (token.cancelled()) {
-              throwFileError(FileErrorKind::Cancelled, "Cancelled.");
+              throwFileError(FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
             }
             sources.emplace(folder, workbench::nestTextureSource(*job.tree, job.settings, folder, job.palette));
           }

@@ -2,6 +2,7 @@
 
 #include "formats/hex_dump.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "ui/palette.h"
 
 #include <algorithm>
@@ -20,12 +21,15 @@ namespace luciole::text_tile_view {
 
     std::string cutWords(const TextDocument& source) {
       if (source.document && source.document->linesCapped) {
-        return std::format("Showing the first {} lines", formats::kStyledTextLines);
+        return i18n::tr("ui.text-tile-view-style.showing-the-first-count-lines", "count", formats::kStyledTextLines);
       }
       if (source.identity) {
-        return std::format("Showing the first {} of {}", sizeText(source.facts.bytes), sizeText(source.identity->size));
+        return i18n::tr(
+            "ui.text-tile-view-style.showing-the-first-size-of-total", "size", sizeText(source.facts.bytes), "total",
+            sizeText(source.identity->size)
+        );
       }
-      return std::format("Showing the first {}", sizeText(source.facts.bytes));
+      return i18n::tr("ui.text-tile-view-style.showing-the-first-size", "size", sizeText(source.facts.bytes));
     }
   } // namespace
 
@@ -69,30 +73,34 @@ namespace luciole::text_tile_view {
   std::pair<std::string, bool> wordsOf(const TextDocument& source) {
     switch (source.state) {
     case TextDocumentState::Shown:
-      return {isEmptyText(source.facts) ? "Empty file" : "", false};
+      return {isEmptyText(source.facts) ? i18n::tr("ui.text-tile-view-style.empty-file") : "", false};
     case TextDocumentState::Cut:
       return {cutWords(source), true};
     case TextDocumentState::NotText:
       if (source.facts.bytes == 0) {
-        return {"Empty file", false};
+        return {i18n::tr("ui.text-tile-view-style.empty-file"), false};
       }
       return {
-          source.facts.cut
-              ? std::format("Not UTF-8 text: showing the first {} as hex", sizeText(formats::kHexDumpBytes))
-              : std::string("Not UTF-8 text: showing it as hex"),
+          source.facts.cut ? i18n::tr(
+                                 "ui.text-tile-view-style.not-utf-8-text-showing-the-first-size-as-hex", "size",
+                                 sizeText(formats::kHexDumpBytes)
+                             )
+                           : i18n::tr("ui.text-tile-view-style.not-utf-8-text-showing-it-as-hex"),
           true
       };
     case TextDocumentState::PrivateKey:
-      return {"This file holds a private key, so it is not shown.", false};
+      return {i18n::tr("thumbnails.document-preview.this-file-holds-private-key-so-it"), false};
     case TextDocumentState::Container:
-      return {"This is a binary certificate or key container, so it is not shown.", false};
+      return {i18n::tr("ui.text-tile-view-style.this-is-binary-certificate-or-key-container"), false};
     case TextDocumentState::Unreadable:
       return {
-          source.message.empty() ? "This file could not be read." : "This file could not be read: " + source.message,
+          source.message.empty()
+              ? i18n::tr("thumbnails.table-loader.this-file-could-not-be-read")
+              : i18n::tr("ui.text-tile-view-style.this-file-could-not-be-read-reason", "reason", source.message),
           false
       };
     case TextDocumentState::Changed:
-      return {"This file changed while it was read.", false};
+      return {i18n::tr("ui.text-tile-view-style.this-file-changed-while-it-was-read"), false};
     case TextDocumentState::Cancelled:
       break;
     }

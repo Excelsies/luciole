@@ -12,12 +12,15 @@ namespace luciole::formats::tokenize {
   namespace {
     constexpr std::string_view kSingles = ",[]{}()=;";
     constexpr std::size_t kMaxKeywordBytes = 32;
-    constexpr std::array<std::string_view, 11> kYamlLiterals{"true", "false", "null", "yes",   "no",  "on",
-                                                             "off",  "~",     "True", "False", "None"};
+    constexpr std::array<std::string_view, 11> kYamlLiterals{
+        "true", "false", "null", "yes", "no", "on", "off", "~", "True", "False", "None" // check-i18n:ignore-line
+    };
     constexpr std::array<std::string_view, 4> kTomlLiterals{"true", "false", "inf", "nan"};
     constexpr std::array<std::string_view, 6> kIniLiterals{"true", "false", "yes", "no", "on", "off"};
-    constexpr std::array<std::string_view, 9> kCodeLiterals{"true", "false", "null", "nil",      "None",
-                                                            "True", "False", "NULL", "undefined"};
+    constexpr std::array<std::string_view, 9> kCodeLiterals{"true",     "false", "null",
+                                                            "nil",      "None",          // check-i18n:ignore-line
+                                                            "True",     "False", "NULL", // check-i18n:ignore-line
+                                                            "undefined"};                // check-i18n:ignore-line
 
     std::span<const std::string_view> literals(Family family) {
       switch (family) {

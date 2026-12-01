@@ -335,7 +335,7 @@ namespace {
     TEST_CHECK(said(FileErrorKind::Unsupported, std::string(kMultipartRar)) == kMultipartRar);
     // The catalog sentences of the reader that name a bound are recognized by their keys alone, whatever words they
     // use.
-    TEST_CHECK(luciole::archiveLimitKeys().size() == 24);
+    TEST_CHECK(luciole::archiveLimitKeys().size() == 25);
     for (const char* key : luciole::archiveLimitKeys()) {
       TEST_CHECK(!i18n::tr(key).starts_with("!!") && luciole::archiveLimitSentence(i18n::tr(key)));
     }
@@ -355,6 +355,9 @@ namespace {
     TEST_CHECK(said(FileErrorKind::Unavailable, "The 7-Zip command path must be absolute.") == kUnreadable);
     TEST_CHECK(said(FileErrorKind::Unsupported, "Archive data exceeds its expected size.") == kUnreadable);
     TEST_CHECK(said(FileErrorKind::Unsupported, "Archive hard-link chain is too deep.") == kUnreadable);
+    // A sentence is a bound by its key, never by the words it holds.
+    TEST_CHECK(said(FileErrorKind::Unsupported, "Something exceeds a limit.") == kUnreadable);
+    TEST_CHECK(said(FileErrorKind::Unsupported, "Too many cooks, too large a pot.") == kUnreadable);
     TEST_CHECK(said(FileErrorKind::Unsupported, "") == kUnreadable);
     TEST_CHECK(said(FileErrorKind::Other, "Input/output error") == kUnreadable);
     // Other kinds say what happened in the same voice.

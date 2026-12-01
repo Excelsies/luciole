@@ -7,6 +7,7 @@
 #include "fs/gio_interop.h"
 #include "fs/gio_ptr.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/thumbnail_store.h"
 
@@ -36,36 +37,37 @@ namespace {
   constexpr std::uint32_t kSkippedShift = 8;
   constexpr std::uint32_t kSkippedCount = 7;
   constexpr std::uint32_t kKnownFlags = kHasNormals | kTruncated | (((1U << kSkippedCount) - 1U) << kSkippedShift);
-  constexpr std::string_view kUnreadable = "This model could not be read.";
-  constexpr std::string_view kTooLarge = "This model is too large to preview.";
+  constexpr std::string_view kUnreadableKey = "thumbnails.mesh-preview.this-model-could-not-be-read";
+  constexpr std::string_view kTooLargeKey = "thumbnails.mesh-preview.this-model-is-too-large-to-preview";
   // The helper's answer when a glTF file's outside buffer could not be read.
-  constexpr std::string_view kMissingBuffer = "This model needs a file beside it that could not be read.";
+  constexpr std::string_view kMissingBufferKey = "thumbnails.mesh-preview.this-model-needs-a-file-beside-it";
 
   struct FormatName {
     luciole::MeshFormat format;
     std::string_view token;
-    std::string_view model; // the model the format holds, with its article
+    std::string_view damagedKey; // the sentence for a file that is damaged or not of this format
   };
   constexpr std::array<FormatName, 4> kFormatNames{{
-      {luciole::MeshFormat::Stl, "stl", "an STL model"},
-      {luciole::MeshFormat::Obj, "obj", "an OBJ model"},
-      {luciole::MeshFormat::Ply, "ply", "a PLY model"},
-      {luciole::MeshFormat::Gltf, "gltf", "a glTF model"},
+      {luciole::MeshFormat::Stl, "stl", "thumbnails.mesh-preview.damaged-or-not-stl"},
+      {luciole::MeshFormat::Obj, "obj", "thumbnails.mesh-preview.damaged-or-not-obj"},
+      {luciole::MeshFormat::Ply, "ply", "thumbnails.mesh-preview.damaged-or-not-ply"},
+      {luciole::MeshFormat::Gltf, "gltf", "thumbnails.mesh-preview.damaged-or-not-gltf"},
   }};
 
   // The sentence for a reader's refusal, whose own words name a limit, the glTF version or a detail of the format.
   std::string refusalOf(luciole::MeshFormat format, std::string_view reason) {
-    if (reason == kMissingBuffer) {
-      return std::string(kMissingBuffer);
+    // The helper names this refusal by its key: it never loads the catalog.
+    if (reason == kMissingBufferKey) {
+      return i18n::tr(kMissingBufferKey);
     }
     if (reason.contains("too many") || reason.contains("the limit") || reason.contains("nested too deeply")) {
-      return std::string(kTooLarge);
+      return i18n::tr(kTooLargeKey);
     }
     if (reason == "not a glTF 2.0 file") {
-      return "This file is not a glTF 2.0 model, the only glTF version Luciole reads.";
+      return i18n::tr("thumbnails.mesh-preview.not-a-gltf-2-0-model");
     }
     const auto* const name = std::ranges::find(kFormatNames, format, &FormatName::format);
-    return std::format("This file is damaged or is not {}.", name->model);
+    return i18n::tr(name->damagedKey);
   }
 
   std::array<bool*, kSkippedCount> skippedFields(luciole::formats::SkippedParts& parts) {
@@ -312,20 +314,20 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
     if (text.empty() || bytes.size() > kMaxErrorBytes || !std::ranges::all_of(text, [](std::uint8_t c) {
           return c >= 32 && c <= 126;
         })) {
-      return std::unexpected(std::string(kUnreadable));
+      return std::unexpected(i18n::tr(kUnreadableKey));
     }
     return std::unexpected(std::string(text.begin(), text.end()));
   }
   const Reader read(bytes);
   if (bytes.size() < kHeaderBytes || !startsWith(bytes, kResultMagic) || (read.u32(4) & ~kKnownFlags) != 0) {
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   const std::uint32_t flags = read.u32(4);
   const bool hasNormals = (flags & kHasNormals) != 0;
   const std::size_t vertexCount = read.u32(8);
   const std::size_t indexCount = read.u32(12);
   if (vertexCount > limits.maxVertices || indexCount % 3 != 0 || indexCount / 3 > limits.maxTriangles) {
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   const auto vertexBytes = mesh_io::checkedMul(vertexCount, hasNormals ? 24 : 12);
   const auto indexBytes = mesh_io::checkedMul(indexCount, 4);
@@ -334,7 +336,7 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   const auto low = read.vec(16);
   const auto high = read.vec(28);
   if (!total || *total != bytes.size() || !low || !high || low->x > high->x || low->y > high->y || low->z > high->z) {
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   Mesh mesh;
   const auto fields = skippedFields(mesh.skipped);
@@ -343,7 +345,8 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   }
   if (indexCount == 0) {
     return std::unexpected(
-        std::string(mesh.skipped.compressed ? luciole::kMeshCompressed : "This model has no triangles to show.")
+        mesh.skipped.compressed ? i18n::tr(luciole::kMeshCompressedKey)
+                                : i18n::tr("thumbnails.mesh-preview.this-model-has-no-triangles-to-show")
     );
   }
   const auto withinReach = [](const Vec3& v) {
@@ -352,7 +355,7 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
         && std::abs(v.z) <= kMaxMeshCoordinate;
   };
   if (!withinReach(*low) || !withinReach(*high)) {
-    return std::unexpected(std::string(kTooLarge));
+    return std::unexpected(i18n::tr(kTooLargeKey));
   }
   mesh.bounds = {.min = *low, .max = *high};
   mesh.truncated = (flags & kTruncated) != 0;
@@ -363,7 +366,7 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   for (Vec3& position : mesh.positions) {
     const auto p = read.vec(offset);
     if (!p || !inside(*p, mesh.bounds)) {
-      return std::unexpected(std::string(kUnreadable));
+      return std::unexpected(i18n::tr(kUnreadableKey));
     }
     position = *p;
     offset += 12;
@@ -371,7 +374,7 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   for (Vec3& normal : mesh.normals) {
     const auto n = read.vec(offset);
     if (!n) {
-      return std::unexpected(std::string(kUnreadable));
+      return std::unexpected(i18n::tr(kUnreadableKey));
     }
     normal = *n;
     offset += 12;
@@ -379,7 +382,7 @@ luciole::readMeshWorkerResult(std::span<const std::uint8_t> bytes, const formats
   for (std::uint32_t& index : mesh.indices) {
     index = read.u32(offset);
     if (index >= vertexCount) {
-      return std::unexpected(std::string(kUnreadable));
+      return std::unexpected(i18n::tr(kUnreadableKey));
     }
     offset += 4;
   }
@@ -420,7 +423,7 @@ int luciole::runMeshPreviewWorker(std::span<const std::string_view> arguments) {
     FolderBuffers buffers(arguments[2], maxBytes - static_cast<std::uint64_t>(info.st_size));
     Mesh mesh = readMesh(name->format, *bytes, buffers);
     if (!mesh.error.empty() && buffers.missed()) {
-      mesh.error = kMissingBuffer;
+      mesh.error = kMissingBufferKey;
     }
     return writeAnswer(arguments[3], encodeMeshResult(mesh)) && mesh.error.empty() ? 0 : 1;
   } catch (const std::exception&) {
@@ -431,24 +434,26 @@ int luciole::runMeshPreviewWorker(std::span<const std::string_view> arguments) {
 luciole::MeshPreview luciole::loadMeshPreview(const Location& location, const CancelToken& token) {
   const auto path = location.nativePath();
   if (!path) {
-    return std::unexpected("Only local files are shown as models.");
+    return std::unexpected(i18n::tr("thumbnails.mesh-preview.only-local-files-are-shown-as-models"));
   }
   const std::filesystem::path file(*path);
   const auto format = meshFormat(file.filename().string());
   if (!format) {
-    return std::unexpected("This file is not a model format Luciole reads.");
+    return std::unexpected(i18n::tr("thumbnails.mesh-preview.this-file-is-not-model-format-luciole"));
   }
   const Fd input(::open(file.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK));
   struct stat info{};
   if (!input.valid() || ::fstat(input.get(), &info) < 0 || !S_ISREG(info.st_mode)) {
-    return std::unexpected("This model cannot be opened.");
+    return std::unexpected(i18n::tr("thumbnails.mesh-preview.this-model-cannot-be-opened"));
   }
   if (info.st_size <= 0 || static_cast<std::uint64_t>(info.st_size) > kMaxMeshSourceBytes) {
-    return std::unexpected(info.st_size <= 0 ? std::string("This model file is empty.") : std::string(kTooLarge));
+    return std::unexpected(
+        info.st_size <= 0 ? i18n::tr("thumbnails.mesh-preview.this-model-file-is-empty") : i18n::tr(kTooLargeKey)
+    );
   }
   const GString temporary(g_dir_make_tmp("luciole-mesh-XXXXXX", nullptr));
   if (!temporary) {
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   struct Cleanup {
     std::filesystem::path path;
@@ -463,7 +468,7 @@ luciole::MeshPreview luciole::loadMeshPreview(const Location& location, const Ca
       gioCancellable(token), answerLimit(), 1
   );
   if (token.cancelled()) {
-    return std::unexpected("Reading was cancelled.");
+    return std::unexpected(i18n::tr("thumbnails.document-preview.reading-was-cancelled"));
   }
   if (!run) {
     // A reader's refusal leaves an error answer; a helper stopped by its limits leaves none.
@@ -471,11 +476,11 @@ luciole::MeshPreview luciole::loadMeshPreview(const Location& location, const Ca
     if (report && startsWith(*report, kErrorMagic)) {
       return std::unexpected(refusalOf(*format, readMeshWorkerResult(*report, kMeshPreviewLimits).error()));
     }
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   const auto answer = readThumbnailFile(output, answerLimit());
   if (!answer) {
-    return std::unexpected(std::string(kUnreadable));
+    return std::unexpected(i18n::tr(kUnreadableKey));
   }
   auto geometry = readMeshWorkerResult(*answer, kMeshPreviewLimits);
   if (!geometry) {

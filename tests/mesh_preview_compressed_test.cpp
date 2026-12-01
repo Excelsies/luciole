@@ -1,5 +1,6 @@
 #include "fs/cancel_token.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/mesh_preview.h"
@@ -29,8 +30,8 @@ namespace {
         R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"extensions":)"
         R"({"KHR_draco_mesh_compression":{"bufferView":0,"attributes":{"POSITION":0}}}}]}]})"
     );
-    TEST_CHECK(!draco && draco.error() == luciole::kMeshCompressed);
-    TEST_CHECK(luciole::kMeshCompressed.contains("Draco"));
+    TEST_CHECK(!draco && draco.error() == i18n::tr(luciole::kMeshCompressedKey));
+    TEST_CHECK(i18n::tr(luciole::kMeshCompressedKey).contains("Draco"));
     // A model with no geometry at all keeps its own sentence.
     const auto empty =
         load(folder, "empty.gltf", R"({"asset":{"version":"2.0"},"scenes":[{"nodes":[0]}],"nodes":[{}]})");
@@ -49,7 +50,9 @@ namespace {
       const auto format = luciole::modelFormat(name);
       TEST_CHECK(format && !format->reader && !luciole::meshFormat(name));
     }
-    TEST_CHECK(luciole::modelFormat("a.FBX")->model == "an FBX model");
+    TEST_CHECK(
+        i18n::tr(luciole::modelFormat("a.FBX")->noticeKey) == "This is an FBX model, which this build cannot show."
+    );
     TEST_CHECK(!luciole::modelFormat("notes.txt") && !luciole::modelFormat("fbx") && !luciole::modelFormat(".fbx"));
   }
 } // namespace

@@ -30,8 +30,8 @@ void luciole::media::tracePlayback(const PlaybackStats& stats) {
   // must not throw, so a formatting failure drops the line.
   try {
     const std::string line = std::format(
-        "luciole-trace {} playback delivered={} taken={} replaced={} missed={}\n", nanoseconds, stats.delivered.load(),
-        stats.taken.load(), stats.replaced.load(), stats.missed.load()
+        "luciole-trace {} playback delivered={} taken={} replaced={} missed={}\n", // check-i18n:ignore-line
+        nanoseconds, stats.delivered.load(), stats.taken.load(), stats.replaced.load(), stats.missed.load()
     );
     (void)std::fputs(line.c_str(), stderr);
   } catch (const std::exception&) {

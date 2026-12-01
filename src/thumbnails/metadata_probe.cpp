@@ -17,6 +17,7 @@
 #include <filesystem>
 #include <format>
 #include <nlohmann/json.hpp>
+#include <ranges>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -208,6 +209,12 @@ namespace {
           || label == "thumbnails.font-facts.monospaced"
           || label == "thumbnails.font-facts.color-glyphs") {
         text = i18n::tr(value);
+      } else if (label == "thumbnails.font-facts.scripts") {
+        // Script keys joined by commas.
+        text.clear();
+        for (const auto part : std::views::split(std::string_view(value), ',')) {
+          text += (text.empty() ? "" : ", ") + i18n::tr(std::string_view(part));
+        }
       } else if (label == "thumbnails.metadata-worker.bit-depth") {
         text = i18n::tr("thumbnails.metadata-probe.bit-depth", "value", value);
       }

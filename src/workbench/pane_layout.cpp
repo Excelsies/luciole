@@ -91,7 +91,9 @@ namespace luciole::workbench {
       if (!value || (std::isfinite(*value) && *value >= 0 && *value <= kSavedSizeMax)) {
         return value;
       }
-      problems.push_back(std::format("{} must be a number from 0 to {}, got {}", name, kSavedSizeMax, *value));
+      problems.push_back(
+          std::format("{} must be a number from 0 to {}, got {}", name, kSavedSizeMax, *value) // check-i18n:ignore-line
+      );
       return std::nullopt;
     }
 
@@ -108,8 +110,8 @@ namespace luciole::workbench {
       }
       problems.push_back(
           std::format(
-              "columnWidths must each be from {} to {}, got {}, {} and {}", kColumnMin, kColumnMax, widths[0],
-              widths[1], widths[2]
+              "columnWidths must each be from {} to {}, got {}, {} and {}", kColumnMin, // check-i18n:ignore-line
+              kColumnMax, widths[0], widths[1], widths[2]
           )
       );
       return std::nullopt;
@@ -309,7 +311,7 @@ namespace luciole::workbench {
     clean.collapsed = state.collapsed;
     clean.expanded = state.expanded && !state.collapsed.instrument; // an expanded pane is open
     for (std::size_t kind = 0; kind < kRibbonKindCount; ++kind) {
-      const auto name = std::format("ribbonHeights.{}", kRibbonNames[kind]);
+      const auto name = std::format("ribbonHeights.{}", kRibbonNames[kind]); // check-i18n:ignore-line
       clean.ribbonHeights[kind] = sizeField(state.ribbonHeights[kind], name, out.problems);
     }
     clean.columnWidths = columnsField(state.columnWidths, out.problems);

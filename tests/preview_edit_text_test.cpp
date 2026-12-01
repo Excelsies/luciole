@@ -2,6 +2,7 @@
 #include "editing/text_buffer.h"
 #include "formats/text_facts.h"
 #include "fs/user_file_save.h"
+#include "i18n/i18n.h"
 #include "temp_folder.h"
 #include "test_check.h"
 

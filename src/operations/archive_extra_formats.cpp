@@ -1,6 +1,7 @@
 #include "operations/archive_extra_formats.h"
 
 #include "fs/archive_extra_types.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <archive.h>
@@ -46,7 +47,10 @@ namespace {
   bool maybeNameTable(std::string_view header) { return header.starts_with("//"); }
 
   [[noreturn]] void malformedHeader() {
-    throwFileError(FileErrorKind::InvalidArgument, "The ar archive has a malformed member header.");
+    throwFileError(
+        FileErrorKind::InvalidArgument,
+        i18n::tr("operations.archive-extra-formats.ar-archive-has-malformed-member-header")
+    );
   }
 
   // The size field as ar writes it: decimal digits, then spaces. libarchive also accepts leading spaces, NUL and
@@ -91,13 +95,15 @@ namespace {
       }
       const auto size = memberSize(view);
       if (maybeNameTable(view) && size > tableLimit) {
-        throwFileError(FileErrorKind::Unsupported, "The ar archive's long-name table is too large.");
+        throwFileError(
+            FileErrorKind::Unsupported, i18n::tr("operations.archive-extra-formats.ar-long-name-table-too-large")
+        );
       }
       position += kArHeaderBytes + size + (size % 2);
     }
     input.seek(0, SEEK_SET);
     if (seen == bound) {
-      throwFileError(FileErrorKind::Unsupported, "Archive has too many entries.");
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-has-too-many-entries"));
     }
   }
 
@@ -111,10 +117,13 @@ namespace {
     Inflater() {
       const auto status = inflateInit2(&stream, kGzipWindowBits);
       if (status == Z_MEM_ERROR) {
-        throwFileError(FileErrorKind::Other, "Could not allocate memory for the gzip decoder.");
+        throwFileError(
+            FileErrorKind::Other,
+            i18n::tr("operations.archive-extra-formats.could-not-allocate-memory-for-gzip-decoder")
+        );
       }
       if (status != Z_OK) {
-        throwFileError(FileErrorKind::Other, "Could not start the gzip decoder.");
+        throwFileError(FileErrorKind::Other, i18n::tr("operations.archive-extra-formats.could-not-start-gzip-decoder"));
       }
     }
     ~Inflater() { inflateEnd(&stream); }
@@ -125,12 +134,17 @@ namespace {
   // A failure in the header of a member after the first is data past the end; anywhere else the stream is damaged.
   [[noreturn]] void gzipFailed(std::size_t members, const z_stream& stream, bool truncated) {
     if (members > 0 && stream.total_in < kGzipHeaderBytes) {
-      throwFileError(FileErrorKind::InvalidArgument, "The gzip file has data after its end.");
+      throwFileError(
+          FileErrorKind::InvalidArgument, i18n::tr("operations.archive-extra-formats.gzip-file-has-data-after-its-end")
+      );
     }
     throwFileError(
         FileErrorKind::InvalidArgument,
-        truncated ? "The gzip file is truncated."
-                  : std::string("The gzip file is corrupt (") + (stream.msg ? stream.msg : "inflate failed") + ")."
+        truncated ? i18n::tr("operations.archive-extra-formats.gzip-file-is-truncated")
+                  : i18n::tr(
+                        "operations.archive-extra-formats.the-gzip-file-is-corrupt-reason", "reason",
+                        stream.msg ? stream.msg : "inflate failed"
+                    )
     );
   }
 } // namespace
@@ -151,7 +165,10 @@ void luciole::archive_work::requireGzipTrailers(struct archive* reader, const Lo
       continue;
     }
     if (i != own) {
-      throwFileError(FileErrorKind::Unsupported, "A gzip stream inside another compression cannot be verified.");
+      throwFileError(
+          FileErrorKind::Unsupported,
+          i18n::tr("operations.archive-extra-formats.gzip-stream-inside-another-compression-cannot-be")
+      );
     }
     gzip = true;
   }
@@ -196,11 +213,17 @@ void luciole::archive_work::requireGzipTrailers(struct archive* reader, const Lo
       const auto status = inflate(&stream, Z_NO_FLUSH);
       const auto produced = out.size() - stream.avail_out;
       if (produced > budget - total) {
-        throwFileError(FileErrorKind::Unsupported, "Compressed archive exceeds its decoded-container limit.");
+        throwFileError(
+            FileErrorKind::Unsupported,
+            i18n::tr("operations.archive-reader.compressed-archive-exceeds-its-decoded-container")
+        );
       }
       total += produced;
       if (status == Z_MEM_ERROR) {
-        throwFileError(FileErrorKind::Other, "Could not allocate memory for the gzip decoder.");
+        throwFileError(
+            FileErrorKind::Other,
+            i18n::tr("operations.archive-extra-formats.could-not-allocate-memory-for-gzip-decoder")
+        );
       }
       if ((status != Z_OK && status != Z_STREAM_END) || (stream.avail_in == before && produced == 0)) {
         gzipFailed(members, stream, false);
@@ -210,7 +233,9 @@ void luciole::archive_work::requireGzipTrailers(struct archive* reader, const Lo
         ++members;
         open = false;
         if (inflateReset(&stream) != Z_OK) {
-          throwFileError(FileErrorKind::Other, "Could not continue the gzip decoder.");
+          throwFileError(
+              FileErrorKind::Other, i18n::tr("operations.archive-extra-formats.could-not-continue-gzip-decoder")
+          );
         }
       }
     }
@@ -250,7 +275,7 @@ int luciole::archive_work::nextHeader(struct archive* reader, struct archive_ent
     }
     work.check();
     if (skipped >= work.limits.maxEntries) {
-      throwFileError(FileErrorKind::Unsupported, "Archive has too many entries.");
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-has-too-many-entries"));
     }
   }
 }
@@ -260,7 +285,10 @@ void luciole::archive_work::requireArchiveEnd(struct archive* reader, Input& inp
     return;
   }
   if (archive_filter_bytes(reader, -1) != input.seek(0, SEEK_END)) {
-    throwFileError(FileErrorKind::InvalidArgument, "The ar archive has a truncated trailing header.");
+    throwFileError(
+        FileErrorKind::InvalidArgument,
+        i18n::tr("operations.archive-extra-formats.ar-archive-has-truncated-trailing-header")
+    );
   }
 }
 
@@ -281,7 +309,7 @@ void luciole::archive_work::requireHardlinkData(
       && entries[found->second].size == static_cast<std::uint64_t>(size);
   if (!same) {
     throwFileError(
-        FileErrorKind::Unsupported, "Archive hard link carries data that its target does not hold; not supported."
+        FileErrorKind::Unsupported, i18n::tr("operations.archive-extra-formats.archive-hard-link-carries-data-that-its")
     );
   }
 }

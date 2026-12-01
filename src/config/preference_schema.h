@@ -363,6 +363,6 @@ namespace luciole::preference_schema {
   }
 
   template <class T> std::string preferenceKey(const Descriptor<T>& descriptor) {
-    return std::format("browser.{}", descriptor.key);
+    return std::format("browser.{}", descriptor.key); // check-i18n:ignore-line
   }
 } // namespace luciole::preference_schema

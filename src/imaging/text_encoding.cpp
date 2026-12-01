@@ -1,5 +1,7 @@
 #include "imaging/text_encoding.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <array>
 
@@ -59,13 +61,13 @@ namespace luciole {
     case TextEncoding::Utf8:
       return "UTF-8";
     case TextEncoding::Utf16Le:
-      return "UTF-16 LE";
+      return "UTF-16 LE"; // check-i18n:ignore-line
     case TextEncoding::Utf16Be:
-      return "UTF-16 BE";
+      return "UTF-16 BE"; // check-i18n:ignore-line
     case TextEncoding::Utf32Le:
-      return "UTF-32 LE";
+      return "UTF-32 LE"; // check-i18n:ignore-line
     case TextEncoding::Utf32Be:
-      return "UTF-32 BE";
+      return "UTF-32 BE"; // check-i18n:ignore-line
     }
     return "UTF-8";
   }
@@ -127,7 +129,7 @@ namespace luciole {
     bytes.remove_prefix(std::min(wide.markBytes, bytes.size()));
     if (bytes.size() % size != 0) {
       if (!cut && !lenient) {
-        return std::unexpected("The text ends inside a character.");
+        return std::unexpected(i18n::tr("imaging.text-encoding.text-ends-inside-character"));
       }
       bytes.remove_suffix(bytes.size() % size);
     }
@@ -146,7 +148,7 @@ namespace luciole {
     for (std::size_t at = 0; at < count; ++at) {
       std::uint32_t point = unit(at);
       if (point == 0) {
-        return std::unexpected("The text holds a NUL character.");
+        return std::unexpected(i18n::tr("imaging.text-encoding.text-holds-nul-character"));
       }
       bool bad = false;
       if (pairs) {
@@ -164,12 +166,12 @@ namespace luciole {
         bad = point > kLastPoint || highSurrogate(point) || lowSurrogate(point);
       }
       if (bad && !lenient) {
-        return std::unexpected("The text is not valid UTF-16 or UTF-32.");
+        return std::unexpected(i18n::tr("imaging.text-encoding.text-is-not-valid-utf-16-or"));
       }
       // With a mark the encoding is known, so up to 1 + units / kStrayShare stray units are tolerated as damage.
       strays += bad ? 1 : 0;
       if (strays > 1 + count / kStrayShare) {
-        return std::unexpected("The text is not valid UTF-16 or UTF-32.");
+        return std::unexpected(i18n::tr("imaging.text-encoding.text-is-not-valid-utf-16-or"));
       }
       appendUtf8(out, bad ? kReplacement : point);
     }

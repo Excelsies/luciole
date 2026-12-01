@@ -1,6 +1,7 @@
 #include "ui/controls/text_tile_view.h"
 
 #include "formats/hex_dump.h"
+#include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "ui/controls/box.h"
 #include "ui/controls/label.h"
@@ -115,7 +116,7 @@ void TextTileView::reset() {
 
 void TextTileView::showLoading() {
   show(luciole::TextDocument{});
-  m_words = "Loading…";
+  m_words = i18n::tr("ui.miller-view.loading");
 }
 
 void TextTileView::show(const luciole::TextDocument& document) {
@@ -251,7 +252,7 @@ void TextTileView::laidOut(std::uint64_t revision, std::expected<luciole::TextTi
   if (!geometry) {
     m_failed = true;
     m_tiles->clear();
-    m_words = "This text could not be drawn.";
+    m_words = i18n::tr("ui.text-tile-view.this-text-could-not-be-drawn");
     m_caption = false;
     markLayoutDirty();
     return;
@@ -335,7 +336,7 @@ void TextTileView::swapWhenCovered() {
   m_scrollY = scrollYFor(m_target);
   m_shown = m_target;
   if (!m_caption && m_shown.geometry.truncated) {
-    m_words = "Preview truncated";
+    m_words = i18n::tr("ui.text-tile-view.preview-truncated");
     m_caption = true;
   }
   for (const auto index : visibleTiles) {

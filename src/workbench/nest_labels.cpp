@@ -1,5 +1,6 @@
 #include "workbench/nest_labels.h"
 
+#include "i18n/i18n.h"
 #include "workbench/format.h"
 #include "workbench/measure.h"
 
@@ -140,7 +141,7 @@ namespace luciole::workbench {
     const auto number = "+" + countText(static_cast<double>(count));
     const bool twoLines = rect.h >= 46;
     return {
-        .text = number + " more",
+        .text = i18n::tr("workbench.nest-labels.plus-count-more", "count", countText(static_cast<double>(count))),
         .shortText = number,
         .maxWidth = rect.w - 8,
         .center = {.x = rect.x + rect.w / 2, .y = rect.y + rect.h / 2 - (twoLines ? 8 : 0)},

@@ -102,7 +102,9 @@ namespace luciole {
   std::expected<TextTile, std::string> TextTileLayout::renderTile(std::size_t index) {
     const auto& state = *m_state;
     if (index >= tileCount()) {
-      return std::unexpected(std::format("tile {} is past the layout's {} tiles", index, tileCount()));
+      return std::unexpected(
+          std::format("tile {} is past the layout's {} tiles", index, tileCount()) // check-i18n:ignore-line
+      );
     }
     TextTile tile;
     tile.top = static_cast<int>(index) * kTextTileHeight;

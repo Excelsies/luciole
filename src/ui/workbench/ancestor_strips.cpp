@@ -1,6 +1,7 @@
 #include "ui/workbench/ancestor_strips.h"
 
 #include "core/input/key_symbols.h"
+#include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
@@ -36,8 +37,7 @@ namespace luciole {
     constexpr float kBottomPadding = 24;
     constexpr float kFaceGap = 10;
     constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2; // names read from top to bottom
-    constexpr std::string_view kEdgeTip =
-        "Resize the ancestor strips; Left/Right adjusts, Home or a double-click resets";
+    constexpr std::string_view kEdgeTipKey = "ui.ancestor-strips.resize-the-ancestor-strips";
 
     // The face of a band by its level.
     std::optional<Face> faceOf(const wb::Strip& strip) {
@@ -196,7 +196,8 @@ namespace luciole {
     }
     slot.name->setVisible(face.has_value());
     if (face) {
-      const auto stackName = merged == 1 ? std::string{"1 level"} : std::format("{} levels", merged);
+      const auto stackName = merged == 1 ? i18n::tr("ui.ancestor-strips.one-level")
+                                         : i18n::tr("ui.ancestor-strips.count-levels", "count", merged);
       (void)slot.name->setText(stack ? stackName : m_ancestors[slot.ancestor].name);
       slot.name->setFontSize(face->font);
     }
@@ -320,7 +321,7 @@ namespace luciole {
     auto divider = std::make_unique<PaneDivider>(PaneDividerAxis::Column);
     divider->setParticipatesInLayout(false);
     divider->setZIndex(zIndex);
-    divider->setTooltip(std::string(kEdgeTip));
+    divider->setTooltip(i18n::tr(kEdgeTipKey));
     divider->setCallbacks({
         .preview = [this](float value) { resize(value, false); },
         .commit = [this](float value) { resize(value, true); },

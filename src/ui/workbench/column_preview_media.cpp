@@ -1,5 +1,6 @@
 #include "ui/workbench/column_preview_media.h"
 
+#include "i18n/i18n.h"
 #include "model/thumbnail_options.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/media_view.h"
@@ -95,7 +96,7 @@ namespace luciole {
         const auto reason = std::exchange(m_unplayable, {});
         release();
         m_poster.reset();
-        fail(reason, "Cannot play");
+        fail(reason, i18n::tr("ui.column-preview-content.cannot-play"));
         needFrame();
       }
 

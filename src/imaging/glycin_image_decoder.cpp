@@ -1,6 +1,7 @@
 #include "imaging/glycin_image_decoder.h"
 
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 #include "imaging/image_failure.h"
 #include "imaging/raster_decoder.h"
 
@@ -70,14 +71,14 @@ namespace luciole {
         || static_cast<std::uint64_t>(frameWidth) * frameHeight > maxPixels
         || stride < frameWidth * 4U
         || size < static_cast<gsize>(stride) * (frameHeight - 1U) + frameWidth * 4U) {
-      return std::unexpected("A frame is malformed.");
+      return std::unexpected(i18n::tr("imaging.animation-frames.frame-is-malformed"));
     }
     const GioPtr<GdkPixbuf> pixbuf(gdk_pixbuf_new_from_bytes(
         pixels, GDK_COLORSPACE_RGB, TRUE, 8, static_cast<int>(frameWidth), static_cast<int>(frameHeight),
         static_cast<int>(stride)
     ));
     if (pixbuf == nullptr) {
-      return std::unexpected("A frame is malformed.");
+      return std::unexpected(i18n::tr("imaging.animation-frames.frame-is-malformed"));
     }
     auto fitted = fitRasterPixels(pixbuf.get(), target, maxPixels);
     if (fitted) {

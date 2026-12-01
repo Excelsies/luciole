@@ -1,5 +1,6 @@
 #include "workbench/iris_scene.h"
 
+#include "i18n/i18n.h"
 #include "workbench/format.h"
 
 #include <algorithm>
@@ -141,7 +142,9 @@ namespace luciole::workbench::iris {
       row.nameWidth =
           dial.compact ? width - 8 - kCompactMetricWidth - 2 * 8 - 14 : width - 8 - 18 - kMetricWidth - 3 * 8 - 22;
       if (sector.kind == SectorKind::More) {
-        row.name = std::format("+{} more", countText(static_cast<double>(sector.merged.size())));
+        row.name = i18n::tr(
+            "workbench.iris-scene.plus-count-more", "count", countText(static_cast<double>(sector.merged.size()))
+        );
       } else {
         row.name = tree.nodes[sector.node].name;
         row.metric = measureLabel(tree, sector.node, input.settings.sizeBy);
@@ -290,37 +293,40 @@ namespace luciole::workbench::iris {
     }
     const auto& node = tree.nodes[folder];
     if (node.partial) {
-      return "Loading…";
+      return i18n::tr("workbench.iris-scene.loading");
     }
     switch (folderState(node)) {
     case FolderState::NotMeasured:
-      return "Not measured here";
+      return i18n::tr("workbench.iris-scene.not-measured-here");
     case FolderState::Unreadable:
-      return "This folder could not be read";
+      return i18n::tr("workbench.iris-scene.folder-could-not-be-read");
     case FolderState::OtherFilesystem:
-      return "On another filesystem, not scanned";
+      return i18n::tr("workbench.iris-scene.on-another-filesystem-not-scanned");
     case FolderState::NotExpanded:
-      return std::format("Not expanded in this snapshot: {}", itemsLabel(tree, folder));
+      return i18n::tr("workbench.iris-scene.not-expanded-in-this-snapshot-items", "items", itemsLabel(tree, folder));
     case FolderState::Listed:
       break;
     }
     const auto all = children(tree, folder);
     if (node.items > 0 && all.empty()) {
-      return std::format("Not listed yet: {}", itemsLabel(tree, folder));
+      return i18n::tr("workbench.iris-scene.not-listed-yet-items", "items", itemsLabel(tree, folder));
     }
     if (!filter.empty()) {
-      return std::format("Nothing matches \u201C{}\u201D", middleEllipsis(filter, kFilterNoteChars));
+      return i18n::tr(
+          "workbench.iris-scene.nothing-matches-filter", "filter", middleEllipsis(filter, kFilterNoteChars)
+      );
     }
     const auto hidden = static_cast<std::size_t>(std::ranges::count_if(all, [&tree](NodeId id) {
       return hasNode(tree, id) && tree.nodes[id].hidden;
     }));
     if (hidden > 0) {
-      return std::format(
-          "Only {} hidden {} (Ctrl+H shows them)", countText(static_cast<double>(hidden)),
-          hidden == 1 ? "entry" : "entries"
+      return i18n::tr(
+          hidden == 1 ? "workbench.iris-scene.only-count-hidden-entry"
+                      : "workbench.iris-scene.only-count-hidden-entries",
+          "count", countText(static_cast<double>(hidden))
       );
     }
-    return "This folder is empty";
+    return i18n::tr("workbench.iris-scene.folder-is-empty");
   }
 
   std::size_t compactArcCount(const ring::Dial& dial) {

@@ -1,5 +1,6 @@
 #include "ui/workbench/pdf_details_card.h"
 
+#include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "ui/builders.h"
 #include "ui/controls/card_style.h"
@@ -33,7 +34,7 @@ namespace luciole {
         0,
         ui::label(
             {.out = &m_heading,
-             .text = "Details",
+             .text = i18n::tr("common.details"),
              .fontWeight = FontWeight::SemiBold,
              .color = colorSpecFromRole(ColorRole::OnSurface),
              .maxLines = 1}

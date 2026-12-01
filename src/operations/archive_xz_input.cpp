@@ -83,7 +83,7 @@ luciole::archive_work::XzInput::XzInput(Input& input, Work& work)
     : m_input(input), m_work(work), m_budget(decodedContainerBudget(work.limits)) {
   const auto kind = peek(input);
   if (!kind) {
-    throwFileError(FileErrorKind::Other, "The input is not an XZ, LZMA or lzip stream.");
+    throwFileError(FileErrorKind::Other, i18n::tr("operations.archive-lzma-header.input-is-not-xz-lzma-or-lzip"));
   }
   m_kind = *kind;
   const auto status = startDecoder(&m_stream, m_kind);
@@ -124,13 +124,18 @@ std::size_t luciole::archive_work::XzInput::read(std::span<char> buffer) {
       continue;
     }
     if (status == LZMA_FORMAT_ERROR && m_laterMember) {
-      throwFileError(FileErrorKind::InvalidArgument, "Lzip archive has data after its end.");
+      throwFileError(
+          FileErrorKind::InvalidArgument, i18n::tr("operations.archive-lzma-header.lzip-archive-has-data-after-its-end")
+      );
     }
     if (status == LZMA_STREAM_END) {
       m_finished = true;
       // LZMA-alone cannot be concatenated, so anything after its end is not part of the archive.
       if (m_kind == LzmaContainer::Alone && (m_stream.avail_in != 0 || (!m_eof && m_input.read(m_encoded) != 0))) {
-        throwFileError(FileErrorKind::InvalidArgument, "LZMA archive has data after its end.");
+        throwFileError(
+            FileErrorKind::InvalidArgument,
+            i18n::tr("operations.archive-lzma-header.lzma-archive-has-data-after-its-end")
+        );
       }
     } else if (status != LZMA_OK) {
       decodeError(status, m_kind);

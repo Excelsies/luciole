@@ -26,7 +26,7 @@ namespace luciole::formats::tokenize {
         "rename to",
         "copy from",
         "copy to",
-        "Binary files"
+        "Binary files" // check-i18n:ignore-line
     };
 
     std::size_t yamlSeparator(std::string_view rest) {

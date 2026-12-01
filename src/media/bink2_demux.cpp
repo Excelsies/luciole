@@ -1,5 +1,6 @@
 #include "media/bink2_demux.h"
 
+#include "i18n/i18n.h"
 #include "media/bink2_demux_state.h"
 #include "media/bink2_stream.h"
 
@@ -36,8 +37,8 @@ namespace {
     if (!pull) {
       gst_element_message_full(
           GST_ELEMENT(parent), GST_MESSAGE_ERROR, GST_STREAM_ERROR, GST_STREAM_ERROR_WRONG_TYPE,
-          g_strdup("A Bink 2 video can only be played from a seekable local file."), nullptr, __FILE__, "activateSink",
-          __LINE__
+          g_strdup(i18n::tr("media.bink2-demux.video-only-from-a-seekable-local-file").c_str()), nullptr, __FILE__,
+          "activateSink", __LINE__
       );
       return FALSE;
     }
@@ -110,7 +111,7 @@ namespace {
   }
 
   gboolean initPlugin(GstPlugin* plugin) {
-    GST_DEBUG_CATEGORY_INIT(bink2Debug, "luciole-bink2", 0, "Bink 2 demuxer");
+    GST_DEBUG_CATEGORY_INIT(bink2Debug, "luciole-bink2", 0, "Bink 2 demuxer"); // check-i18n:ignore-line
     GstCaps* caps = gst_static_caps_get(&sinkTemplate.static_caps);
     const bool typefinder =
         gst_type_find_register(
@@ -131,7 +132,9 @@ static void luciole_bink2_demux_class_init(LucioleBink2DemuxClass* klass) {
   gst_element_class_add_static_pad_template(element, &videoTemplate);
   gst_element_class_add_static_pad_template(element, &soundTemplate);
   gst_element_class_set_static_metadata(
-      element, "Bink 2 decoder", "Codec/Demuxer", "Decodes the video and sound of a Bink 2 file", "Luciole"
+      element, "Bink 2 decoder", "Codec/Demuxer",     // check-i18n:ignore-line
+      "Decodes the video and sound of a Bink 2 file", // check-i18n:ignore-line
+      "Luciole"                                       // check-i18n:ignore-line
   );
 }
 
@@ -146,10 +149,13 @@ static void luciole_bink2_demux_init(LucioleBink2Demux* self) {
 const std::string& luciole::media::bink2::registerElements() {
   static const std::string problem = [] {
     const gboolean done = gst_plugin_register_static(
-        GST_VERSION_MAJOR, GST_VERSION_MINOR, "luciole-bink2", "Bink 2 video and sound", initPlugin, "1.0", "LGPL",
+        GST_VERSION_MAJOR, GST_VERSION_MINOR, "luciole-bink2", "Bink 2 video and sound", // check-i18n:ignore-line
+        initPlugin,
+        "1.0",  // check-i18n:ignore-line
+        "LGPL", // check-i18n:ignore-line
         "luciole", "luciole", "https://github.com/noctalia-dev/luciole"
     );
-    return done != FALSE ? std::string{} : std::string("GStreamer did not take the Bink 2 elements.");
+    return done != FALSE ? std::string{} : i18n::tr("media.bink2-demux.gstreamer-did-not-take-the-elements");
   }();
   return problem;
 }

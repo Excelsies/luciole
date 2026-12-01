@@ -1,4 +1,5 @@
 #include "font_fixture.h"
+#include "i18n/i18n.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "thumbnails/font_facts.h"
@@ -59,14 +60,25 @@ namespace {
   bool covered(const FcCharSet* set, std::u32string_view text) {
     return !text.empty() && std::ranges::all_of(text, [&](char32_t c) { return FcCharSetHasChar(set, c); });
   }
+  // The script names as the user reads them: fontScripts and the facts hold catalog keys.
+  std::vector<std::string> scriptNames(const std::vector<std::string_view>& keys) {
+    std::vector<std::string> names;
+    for (const auto key : keys) {
+      names.push_back(i18n::tr(key));
+    }
+    return names;
+  }
+  bool hasScript(const std::vector<std::string_view>& keys, const std::string& name) {
+    return std::ranges::contains(scriptNames(keys), name);
+  }
   void sampleChecks() {
     const auto ascii = charset({{0x20, 0x7E}});
-    TEST_CHECK((luciole::fontScripts(ascii.get()) == std::vector<std::string_view>{"Latin"}));
+    TEST_CHECK((scriptNames(luciole::fontScripts(ascii.get())) == std::vector<std::string>{"Latin"}));
     const auto latin = luciole::fontSample(ascii.get(), false);
     TEST_CHECK(!latin.grid && latin.text == U"The wizard quickly jinxed the gnomes before they vaporized.");
     TEST_CHECK(luciole::fontSample(ascii.get(), true).grid);
     const auto greek = charset({{0x20, 0x20}, {0x391, 0x3A1}, {0x3A3, 0x3A9}, {0x3B1, 0x3C9}});
-    TEST_CHECK((luciole::fontScripts(greek.get()) == std::vector<std::string_view>{"Greek"}));
+    TEST_CHECK((scriptNames(luciole::fontScripts(greek.get())) == std::vector<std::string>{"Greek"}));
     const auto greekSample = luciole::fontSample(greek.get(), false);
     TEST_CHECK(!greekSample.grid && covered(greek.get(), greekSample.text));
     TEST_CHECK(std::ranges::none_of(greekSample.text, [](char32_t c) { return c < 0x80 && c != ' '; }));
@@ -111,7 +123,7 @@ namespace {
       const auto langs = split(field[9], '|');
       for (const auto& [lang, name] :
            {std::pair{"en", "Latin"}, {"ru", "Cyrillic"}, {"el", "Greek"}, {"ar", "Arabic"}, {"he", "Hebrew"}}) {
-        TEST_CHECK(!std::ranges::contains(langs, lang) || std::ranges::contains(facts->scripts, name));
+        TEST_CHECK(!std::ranges::contains(langs, lang) || hasScript(facts->scripts, name));
       }
     }
     TEST_CHECK(!first && facts->faces == static_cast<std::int64_t>(faces.size()));
@@ -156,8 +168,8 @@ int main() {
   for (const auto& [kind, path] : fonts) {
     const auto facts = factsMatchScan(kind, path, maxpGlyphs(readBytes(path)));
     const bool colored = kind.starts_with("color");
-    TEST_CHECK(colored || kind == "non-Latin" || kind == "symbol" || std::ranges::contains(facts.scripts, "Latin"));
-    TEST_CHECK(kind != "non-Latin" || (!facts.scripts.empty() && !std::ranges::contains(facts.scripts, "Latin")));
+    TEST_CHECK(colored || kind == "non-Latin" || kind == "symbol" || hasScript(facts.scripts, "Latin"));
+    TEST_CHECK(kind != "non-Latin" || (!facts.scripts.empty() && !hasScript(facts.scripts, "Latin")));
     TEST_CHECK(kind != "symbol" || facts.scripts.empty());
     TEST_CHECK(!colored || facts.color);
   }

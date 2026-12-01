@@ -28,9 +28,10 @@ namespace luciole {
   // The helper's answer, big-endian: "NSR1", the sheet count and each name as a u32 length and bytes, the sheet
   // index, a flag byte (1: truncated, 2: rows cut, 4: columns cut), the first source row and column, the row and
   // column counts, the count of cells that follow, and each cell as row, column, kind byte and text with a u32
-  // length. Empty Text cells are left out. A failure is "NSE1" and a u32 length and a short printable message.
+  // length. Empty Text cells are left out. A failure is "NSE1" and a u32 length and the catalog key of its sentence:
+  // the helper never loads the catalog, and the caller says the sentence.
   std::string encodeSheetGrid(const formats::TableGrid& grid);
-  std::string encodeSheetError(std::string_view message);
+  std::string encodeSheetError(std::string_view key);
   // Reads an answer, checking every count, length, index and order against the grid limits before it is used. A
   // failure that says the workbook is too large or the sheet does not exist gives that sentence; any other failure,
   // and anything malformed, oversized or with bytes left over, says the spreadsheet could not be read.

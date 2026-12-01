@@ -1,6 +1,7 @@
 #include "bink2_worker.h"
 #include "fs/gio_ptr.h"
 #include "media/bink2_poster.h"
+#include "media/bink2_words.h"
 #include "media/media_player.h"
 #include "temp_folder.h"
 #include "thumbnails/thumbnail_provider.h"
@@ -62,7 +63,7 @@ namespace {
   std::string refusal(const fs::path& folder, const fs::path& path) {
     const auto result = runWorker(folder, path, 256);
     TEST_CHECK(!result.started && !result.failure.empty());
-    return result.failure;
+    return luciole::media::bink2::words(result.failure);
   }
 
   void refuses(const fs::path& folder) {
@@ -85,12 +86,12 @@ namespace {
     luciole::GioPtr<GCancellable> cancel(g_cancellable_new());
     const auto thumbnail = luciole::renderThumbnailProvider(fd, "video/vnd.radgamettools.bink", 128, {}, cancel.get());
     ::close(fd);
-    TEST_CHECK(!thumbnail && thumbnail.error().contains("Frame 0"));
+    TEST_CHECK(!thumbnail && luciole::media::bink2::words(thumbnail.error()).contains("Frame 0"));
     // Only a file that starts with the signature goes to the helper: other video goes to the FFmpeg path.
     const int other = openFile(folder / "text.bik");
     const auto notBink = luciole::renderThumbnailProvider(other, "video/mp4", 128, {}, cancel.get());
     ::close(other);
-    TEST_CHECK(!notBink && !notBink.error().contains("not a Bink 2"));
+    TEST_CHECK(!notBink && !luciole::media::bink2::words(notBink.error()).contains("not a Bink 2"));
     std::println("a damaged file: {}", thumbnail.error());
   }
 

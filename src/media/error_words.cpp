@@ -1,5 +1,6 @@
 #include "media/error_words.h"
 
+#include "i18n/i18n.h"
 #include "media/bink2_demux.h"
 #include "media/gstreamer_runtime.h"
 
@@ -11,16 +12,16 @@ namespace luciole::media {
       switch (code) {
       case GST_STREAM_ERROR_TYPE_NOT_FOUND:
       case GST_STREAM_ERROR_WRONG_TYPE:
-        return "This file is not a media file this build recognizes, or it is damaged.";
+        return i18n::tr("media.error-words.this-file-is-not-media-file-this");
       case GST_STREAM_ERROR_CODEC_NOT_FOUND:
-        return "This file uses a format this build cannot decode.";
+        return i18n::tr("media.error-words.this-file-uses-format-this-build-cannot");
       case GST_STREAM_ERROR_DECODE:
       case GST_STREAM_ERROR_DEMUX:
       case GST_STREAM_ERROR_FORMAT:
       case GST_STREAM_ERROR_FAILED:
-        return "This file is damaged, or none of its streams can be played.";
+        return i18n::tr("media.error-words.this-file-is-damaged-or-none-of");
       default:
-        return std::string(kCannotPlay);
+        return i18n::tr(kCannotPlayKey);
       }
     }
 
@@ -31,18 +32,18 @@ namespace luciole::media {
       case GST_RESOURCE_ERROR_READ:
       case GST_RESOURCE_ERROR_SEEK:
       case GST_RESOURCE_ERROR_BUSY:
-        return "This file could not be read.";
+        return i18n::tr("media.error-words.this-file-could-not-be-read");
       case GST_RESOURCE_ERROR_NOT_AUTHORIZED:
         // The refusal of a network source carries its own sentence; any other source refusing access is a file the
         // user may not read.
-        return error.message != nullptr && kLocalOnly == error.message
-            ? std::string(kLocalOnly)
-            : "This file could not be opened: you do not have permission to read it.";
+        return error.message != nullptr && i18n::tr(kLocalOnlyKey) == error.message
+            ? i18n::tr(kLocalOnlyKey)
+            : i18n::tr("media.error-words.this-file-could-not-be-opened-you");
       case GST_RESOURCE_ERROR_OPEN_WRITE:
       case GST_RESOURCE_ERROR_NO_SPACE_LEFT:
-        return "The sound or video output could not be used.";
+        return i18n::tr("media.error-words.sound-or-video-output-could-not-be");
       default:
-        return std::string(kCannotPlay);
+        return i18n::tr(kCannotPlayKey);
       }
     }
   } // namespace
@@ -60,7 +61,7 @@ namespace luciole::media {
 
   std::string playbackErrorWords(const GError* error, const GstObject* source) {
     if (error == nullptr) {
-      return std::string(kCannotPlay);
+      return i18n::tr(kCannotPlayKey);
     }
     if (ownElement(source) && error->message != nullptr) {
       return error->message;
@@ -73,8 +74,8 @@ namespace luciole::media {
       return resourceWords(*error);
     }
     if (error->domain == GST_CORE_ERROR && error->code == GST_CORE_ERROR_MISSING_PLUGIN) {
-      return "This file needs a decoder that is not installed.";
+      return i18n::tr("media.error-words.this-file-needs-decoder-that-is-not");
     }
-    return std::string(kCannotPlay);
+    return i18n::tr(kCannotPlayKey);
   }
 } // namespace luciole::media

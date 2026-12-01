@@ -198,10 +198,11 @@ printf '%s\n' "${COMPREPLY[@]}"
         result = self.invoke_helper("--sheet-preview-worker", "xlsx", "0", input_path=notes)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertTrue(result.stdout.startswith(b"NSE1"))
-        self.assertIn(b"This spreadsheet could not be read.", result.stdout)
+        # The helper has no catalog: its answer names the sentence by its key.
+        self.assertIn(b"thumbnails.sheet-preview.this-spreadsheet-could-not-be-read", result.stdout)
         result = self.invoke_helper("--sheet-preview-worker", "xlsx", "3", input_path=book)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn(b"This sheet does not exist.", result.stdout)
+        self.assertIn(b"thumbnails.sheet-preview.this-sheet-does-not-exist", result.stdout)
         # Malformed calls and a missing descriptor answer nothing.
         for args, input_path in (
             (("--sheet-preview-worker",), book),

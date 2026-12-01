@@ -1,5 +1,6 @@
 #include "ui/workbench/pdf_pages_view.h"
 
+#include "i18n/i18n.h"
 #include "render/core/render_styles.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
@@ -32,14 +33,14 @@ namespace luciole {
       return {.side = kPreviewImageInset, .gap = kPreviewImageInset, .edge = kPreviewImageInset};
     }
 
-    std::string_view sentenceFor(PdfFailure failure) {
+    std::string sentenceFor(PdfFailure failure) {
       switch (failure) {
       case PdfFailure::Changed:
-        return "This file changed. Select it again.";
+        return i18n::tr("ui.pdf-pages-view.this-file-changed-select-it-again");
       case PdfFailure::TimedOut:
-        return "This page took too long to draw.";
+        return i18n::tr("ui.pdf-pages-view.this-page-took-too-long-to-draw");
       default:
-        return "This page could not be shown.";
+        return i18n::tr("ui.pdf-pages-view.this-page-could-not-be-shown");
       }
     }
 

@@ -14,7 +14,7 @@ namespace luciole::private_key_detail {
       "-----BEGIN PGP PRIVATE KEY BLOCK-----"sv,
       "-----BEGIN PGP SECRET KEY BLOCK-----"sv,
       "---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----"sv,
-      "PuTTY-User-Key-File-"sv,
+      "PuTTY-User-Key-File-"sv, // check-i18n:ignore-line
       "AGE-SECRET-KEY-1"sv,
       "AGE-SECRET-KEY-PQ-1"sv
   };
@@ -33,7 +33,7 @@ namespace luciole::private_key_detail {
   };
   inline constexpr auto kPemBegin = "-----BEGIN "sv;
   // "-----BEGIN" in base64, which starts every base64-encoded PEM file.
-  inline constexpr auto kBase64PemBegin = "LS0tLS1CRUdJTi"sv;
+  inline constexpr auto kBase64PemBegin = "LS0tLS1CRUdJTi"sv; // check-i18n:ignore-line
   // Digits decoded at each kBase64PemBegin: 96 bytes, more than any PEM BEGIN line.
   inline constexpr std::size_t kBase64Digits = 128;
   inline constexpr std::array kWireGuardKeys{"privatekey"sv, "presharedkey"sv};
@@ -82,7 +82,7 @@ namespace luciole::private_key_detail {
   // "-----BEGIN " with "PRIVATE KEY-----" later on the same line.
   inline bool pemPrivateKeyLine(std::string_view line) {
     const auto opening = line.find(kPemBegin);
-    const auto closing = line.rfind("PRIVATE KEY-----");
+    const auto closing = line.rfind("PRIVATE KEY-----"); // check-i18n:ignore-line
     return opening != std::string_view::npos
         && closing != std::string_view::npos
         && closing >= opening + kPemBegin.size();

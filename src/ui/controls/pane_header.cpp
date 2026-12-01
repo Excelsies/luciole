@@ -1,5 +1,6 @@
 #include "ui/controls/pane_header.h"
 
+#include "i18n/i18n.h"
 #include "ui/controls/button.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -35,8 +36,44 @@ paneHeaderButton(std::string_view glyph, std::string_view tooltip, std::function
   return button;
 }
 
-std::string closedPaneTitle(std::string_view title, std::string_view reason) {
-  return reason.empty() ? std::string(title) : std::format("{} (closed: {})", title, reason);
+namespace {
+  const char* titleKey(ClosedReason reason) {
+    switch (reason) {
+    case ClosedReason::TooShort:
+      return "ui.pane-header.title-closed-too-short";
+    case ClosedReason::TooNarrow:
+      return "ui.pane-header.title-closed-too-narrow";
+    case ClosedReason::TooShortAndNarrow:
+      return "ui.pane-header.title-closed-too-short-and-narrow";
+    case ClosedReason::TooSmall:
+    case ClosedReason::None:
+      break;
+    }
+    return "ui.pane-header.title-closed-too-small";
+  }
+
+  const char* tooltipKey(ClosedReason reason) {
+    switch (reason) {
+    case ClosedReason::TooShort:
+      return "ui.pane-header.tooltip-closed-too-short";
+    case ClosedReason::TooNarrow:
+      return "ui.pane-header.tooltip-closed-too-narrow";
+    case ClosedReason::TooShortAndNarrow:
+      return "ui.pane-header.tooltip-closed-too-short-and-narrow";
+    case ClosedReason::TooSmall:
+    case ClosedReason::None:
+      break;
+    }
+    return "ui.pane-header.tooltip-closed-too-small";
+  }
+} // namespace
+
+std::string closedPaneTooltip(std::string_view name, ClosedReason reason) {
+  return i18n::tr(tooltipKey(reason), "name", name);
+}
+
+std::string closedPaneTitle(std::string_view title, ClosedReason reason) {
+  return reason == ClosedReason::None ? std::string(title) : i18n::tr(titleKey(reason), "title", title);
 }
 
 PaneHeader::PaneHeader(PaneHeaderOptions options) : m_options(std::move(options)) {
@@ -108,7 +145,7 @@ void PaneHeader::setExpanded(bool expanded) {
   }
 }
 
-void PaneHeader::setClosedReason(std::string_view reason) {
+void PaneHeader::setClosedReason(ClosedReason reason) {
   if (reason != m_reason) {
     m_reason = reason;
     refresh();
@@ -121,22 +158,23 @@ void PaneHeader::setOnExpand(std::function<void()> callback) { m_onExpand = std:
 
 void PaneHeader::refresh() {
   const auto& name = m_options.name;
-  const bool forced = !m_reason.empty();
+  const bool forced = m_reason != ClosedReason::None;
   m_titleLabel->setText(closedPaneTitle(m_title, m_reason));
   // a pane at the top folds up; one at the bottom folds down
   const bool pointsUp = m_collapsed == m_options.collapsesDown;
   m_collapse->setGlyph(pointsUp ? "chevron-up" : "chevron-down");
   m_collapse->setEnabled(!forced);
   m_collapse->setTooltip(
-      forced            ? std::format("{}: closed, the window is {}", name, m_reason)
-          : m_collapsed ? std::format("Restore {}", name)
-                        : std::format("Collapse {}", name)
+      forced            ? closedPaneTooltip(name, m_reason)
+          : m_collapsed ? i18n::tr("ui.pane-header.restore-name", "name", name)
+                        : i18n::tr("ui.pane-header.collapse-name", "name", name)
   );
   show(*m_collapse, !m_expanded || m_expand == nullptr);
   if (m_expand != nullptr) {
     m_expand->setGlyph(m_expanded ? "arrows-minimize" : "arrows-maximize");
     m_expand->setTooltip(
-        m_expanded ? std::format("Return {} to its pane", name) : std::format("Expand {} to the whole view", name)
+        m_expanded ? i18n::tr("ui.pane-header.return-name-to-its-pane", "name", name)
+                   : i18n::tr("ui.pane-header.expand-name-to-the-whole-view", "name", name)
     );
     show(*m_expand, !m_collapsed);
   }

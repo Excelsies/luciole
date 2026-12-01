@@ -1,5 +1,6 @@
 #pragma once
 
+#include "i18n/i18n.h"
 #include "media/audio_tap.h"
 #include "media/error_words.h"
 #include "media/gstreamer_pipeline.h"
@@ -14,16 +15,16 @@
 #include <utility>
 
 namespace luciole::media {
-  using luciole::media::kCannotPlay;
+  using luciole::media::kCannotPlayKey;
 
-  inline constexpr std::string_view kNoSoundDevice = "This file cannot be played: no sound device was found.";
+  inline constexpr std::string_view kNoSoundDeviceKey = "media.media-player-state.no-sound-device";
   // A position this close to the length of the file counts as its end: about one audio buffer.
   inline constexpr double kEndTolerance = 0.02;
 } // namespace luciole::media
 
-using luciole::media::kCannotPlay;
+using luciole::media::kCannotPlayKey;
 using luciole::media::kEndTolerance;
-using luciole::media::kNoSoundDevice;
+using luciole::media::kNoSoundDeviceKey;
 
 // The player's state on the main context; the pipeline does the work elsewhere.
 struct luciole::MediaPlayer::State {
@@ -249,7 +250,7 @@ struct luciole::MediaPlayer::State {
         closePipeline();
         soundMissing = true;
         state = MediaState::Error;
-        error = kNoSoundDevice;
+        error = i18n::tr(kNoSoundDeviceKey);
         notify();
         return;
       }

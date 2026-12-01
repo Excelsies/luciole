@@ -1,6 +1,7 @@
 #include "ui/controls/table_view.h"
 
 #include "core/input/key_modifiers.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -48,23 +49,27 @@ namespace luciole {
       return kHead + ((rows - 1 - kHead) * (index - kHead) / (kSampleRows - 1 - kHead));
     }
 
-    std::string counted(std::size_t count, std::string_view noun) {
-      return std::format("{} {}{}", workbench::countText(static_cast<double>(count)), noun, count == 1 ? "" : "s");
+    // "1 row", "2,000 rows": one complete sentence for one and another for many, the digits grouped.
+    std::string counted(std::size_t count, const char* oneKey, const char* manyKey) {
+      return i18n::tr(count == 1 ? oneKey : manyKey, "count", workbench::countText(static_cast<double>(count)));
     }
 
     std::string noticeOf(const formats::TableGrid& table) {
       if (table.rowCount == 0 || table.columnCount == 0) {
-        return "This table is empty.";
+        return i18n::tr("ui.table-view.this-table-is-empty");
       }
-      const std::string rows = counted(table.rowCount, "row");
-      const std::string columns = counted(table.columnCount, "column");
+      const std::string rows =
+          counted(table.rowCount, "ui.column-preview-content.count-row", "ui.column-preview-content.count-rows");
+      const std::string columns = counted(
+          table.columnCount, "ui.column-preview-content.count-column", "ui.column-preview-content.count-columns"
+      );
       if (table.rowsCut && table.columnsCut) {
-        return std::format("Showing the first {} and {}", rows, columns);
+        return i18n::tr("ui.table-view.showing-the-first-rows-and-columns", "rows", rows, "columns", columns);
       }
       if (table.rowsCut || table.columnsCut) {
-        return std::format("Showing the first {}", table.rowsCut ? rows : columns);
+        return i18n::tr("ui.table-view.showing-the-first-part", "part", table.rowsCut ? rows : columns);
       }
-      return table.truncated ? "Some of this table is not shown." : std::string{};
+      return table.truncated ? i18n::tr("ui.table-view.some-of-this-table-is-not-shown") : std::string{};
     }
   } // namespace
 

@@ -101,7 +101,7 @@ namespace {
         for (const auto byte : nonce) {
           value = (value << 8U) | byte;
         }
-        auto name = std::format(".luciole-save-{:016x}", value);
+        auto name = std::format(".luciole-save-{:016x}", value); // check-i18n:ignore-line
         const int flags = O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW | O_NOCTTY;
         const int fd = ::openat(m_folder, name.c_str(), flags, 0600);
         if (fd >= 0) {

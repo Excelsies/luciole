@@ -31,7 +31,7 @@ namespace {
     const char* klass =
         factory != nullptr ? gst_element_factory_get_metadata(factory, GST_ELEMENT_METADATA_KLASS) : nullptr;
     const std::string_view text = klass != nullptr ? klass : "";
-    return text.contains("Decoder") && text.contains("Video");
+    return text.contains("Decoder") && text.contains("Video"); // check-i18n:ignore-line
   }
 
   // Streaming thread, before the decoder sees the caps: sets the threads the stream needs.

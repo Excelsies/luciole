@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/controls/flex.h"
+#include "ui/controls/pane_header.h"
 #include "workbench/pane_layout.h"
 
 #include <array>
@@ -69,10 +70,11 @@ namespace luciole {
     };
     enum class TitleForm : std::uint8_t { Whole, Bare, Name };
     struct Title {
-      std::string text;        // as the owner set it
-      std::string_view reason; // why the view closed the pane; empty while it is not closed by force
-      std::string whole;       // the text and the reason
-      float room = -1;         // the label width `form` was chosen for; below zero to choose again
+      std::string name;                         // the pane's own name
+      std::string text;                         // as the owner set it
+      ClosedReason reason = ClosedReason::None; // why the view closed the pane
+      std::string whole;                        // the text and the reason
+      float room = -1;                          // the label width `form` was chosen for; below zero to choose again
       TitleForm form = TitleForm::Whole;
     };
 
@@ -98,7 +100,7 @@ namespace luciole {
     std::array<Title, 3> m_titles; // of the panes with a header
     std::array<PaneDivider*, 3> m_dividers{};
     std::array<Button*, 2> m_railButtons{};
-    std::array<std::string_view, 2> m_railReasons{}; // what the rail buttons say, empty while not forced
+    std::array<ClosedReason, 2> m_railReasons{}; // what the rail buttons say, None while not forced
     Flex* m_rail = nullptr;
     workbench::PaneState m_state;
     workbench::PartLimits m_limits;

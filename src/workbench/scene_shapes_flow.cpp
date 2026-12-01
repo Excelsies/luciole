@@ -1,3 +1,4 @@
+#include "i18n/i18n.h"
 #include "workbench/flame_row.h"
 #include "workbench/flow_topology.h"
 #include "workbench/nest_labels.h"
@@ -35,22 +36,37 @@ namespace luciole::workbench {
     constexpr double kNoteIconTone = 0.45; // onSurfaceVariant
 
     struct FlowNote {
-      std::string_view title;
-      std::string_view hint;
+      std::string title;
+      std::string hint;
     };
 
     FlowNote flowNote(FlowEmpty empty) {
       switch (empty) {
       case FlowEmpty::Empty:
-        return {.title = "This folder is empty", .hint = "There is nothing to chart"};
+        return {
+            .title = i18n::tr("workbench.scene-shapes-flow.this-folder-is-empty"),
+            .hint = i18n::tr("workbench.scene-shapes-flow.there-is-nothing-to-chart")
+        };
       case FlowEmpty::NoFolders:
-        return {.title = "No subfolders here", .hint = "Its files are in the list below"};
+        return {
+            .title = i18n::tr("workbench.scene-shapes-flow.no-subfolders-here"),
+            .hint = i18n::tr("workbench.scene-shapes-flow.its-files-are-in-list-below")
+        };
       case FlowEmpty::NotExpanded:
-        return {.title = "Not expanded in this snapshot", .hint = "Its totals are known, its contents are not"};
+        return {
+            .title = i18n::tr("workbench.scene-shapes-flow.not-expanded-in-this-snapshot"),
+            .hint = i18n::tr("workbench.scene-shapes-flow.its-totals-are-known-its-contents-are")
+        };
       case FlowEmpty::Unreadable:
-        return {.title = "This folder could not be read", .hint = "The list shows what is known"};
+        return {
+            .title = i18n::tr("workbench.scene-shapes-flow.this-folder-could-not-be-read"),
+            .hint = i18n::tr("workbench.scene-shapes-flow.list-shows-what-is-known")
+        };
       case FlowEmpty::NotMeasured:
-        return {.title = "Not measured here", .hint = "This location is not a local folder."};
+        return {
+            .title = i18n::tr("workbench.scene-shapes-flow.not-measured-here"),
+            .hint = i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder")
+        };
       case FlowEmpty::None:
         break;
       }

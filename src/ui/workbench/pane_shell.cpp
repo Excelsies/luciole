@@ -1,5 +1,6 @@
 #include "ui/workbench/pane_shell.h"
 
+#include "i18n/i18n.h"
 #include "ui/controls/button.h"
 #include "ui/controls/label.h"
 #include "ui/controls/pane_divider.h"
@@ -19,12 +20,14 @@ namespace luciole {
     namespace wb = workbench;
 
     constexpr std::int32_t kDividerZ = 60; // above the input area of a list's grid (50)
-    constexpr std::array<std::string_view, 3> kPaneNames{"Instrument", "Jump Ahead", "Ribbon"};
-    constexpr std::array<std::string_view, 2> kRailTips{"Show the instrument", "Show Jump ahead"};
-    constexpr std::array<std::string_view, 3> kDividerTips{
-        "Resize the left column; Left/Right adjusts, Home or a double-click resets",
-        "Resize the instrument; Up/Down adjusts, Home or a double-click resets",
-        "Resize the ribbon; Up/Down adjusts, Home or a double-click resets",
+    constexpr std::array<std::string_view, 3> kPaneNameKeys{
+        "ui.pane-shell.pane-instrument", "ui.pane-shell.pane-jump-ahead", "ui.pane-shell.pane-ribbon"
+    };
+    constexpr std::array<std::string_view, 2> kRailTipKeys{
+        "ui.pane-shell.rail-show-the-instrument", "ui.pane-shell.rail-show-jump-ahead"
+    };
+    constexpr std::array<std::string_view, 3> kDividerTipKeys{
+        "ui.pane-shell.resize-left-column", "ui.pane-shell.resize-instrument", "ui.pane-shell.resize-ribbon"
     };
 
     // Enumerators index the arrays above; an out-of-range value reads the last entry.
@@ -32,20 +35,20 @@ namespace luciole {
       return std::min(static_cast<std::size_t>(value), count - 1);
     }
 
-    std::string_view reasonText(bool forced, wb::ForcedReason why) {
+    ClosedReason closedReason(bool forced, wb::ForcedReason why) {
       if (!forced) {
-        return {};
+        return ClosedReason::None;
       }
       switch (why) {
       case wb::ForcedReason::Short:
-        return "too short";
+        return ClosedReason::TooShort;
       case wb::ForcedReason::Narrow:
-        return "too narrow";
+        return ClosedReason::TooNarrow;
       case wb::ForcedReason::ShortAndNarrow:
-        return "too short and narrow";
+        return ClosedReason::TooShortAndNarrow;
       case wb::ForcedReason::None:
       default:
-        return "too small";
+        return ClosedReason::TooSmall;
       }
     }
   } // namespace
@@ -59,17 +62,18 @@ namespace luciole {
       root->setClipChildren(true);
       auto& slot = m_slots[i];
       slot.root = addChild(std::move(root));
-      if (i >= kPaneNames.size()) {
+      if (i >= kPaneNameKeys.size()) {
         continue; // the center has no header
       }
       const auto pane = static_cast<wb::Pane>(i);
       auto header = std::make_unique<PaneHeader>(PaneHeaderOptions{
-          .name = std::string(kPaneNames[i]),
+          .name = i18n::tr(kPaneNameKeys[i]),
           .expandable = pane == wb::Pane::Instrument,
           .collapsesDown = pane == wb::Pane::Jump,
       });
-      header->setTitle(kPaneNames[i]);
-      m_titles[i].text = kPaneNames[i];
+      m_titles[i].name = i18n::tr(kPaneNameKeys[i]);
+      header->setTitle(m_titles[i].name);
+      m_titles[i].text = m_titles[i].name;
       composeTitle(i);
       header->setOnCollapse([this, pane] { commit(wb::togglePane(m_state, pane)); });
       if (pane == wb::Pane::Instrument) {
@@ -96,9 +100,10 @@ namespace luciole {
     const std::array<std::string_view, 2> glyphs{"chart-treemap", "arrow-right"}; // Nest, then Jump ahead
     for (std::size_t i = 0; i < m_railButtons.size(); ++i) {
       const auto pane = static_cast<wb::Pane>(i);
-      m_railButtons[i] = static_cast<Button*>(m_rail->addChild(paneHeaderButton(glyphs[i], kRailTips[i], [this, pane] {
-        commit(wb::togglePane(m_state, pane));
-      })));
+      m_railButtons[i] =
+          static_cast<Button*>(m_rail->addChild(paneHeaderButton(glyphs[i], i18n::tr(kRailTipKeys[i]), [this, pane] {
+            commit(wb::togglePane(m_state, pane));
+          })));
     }
   }
 
@@ -108,7 +113,7 @@ namespace luciole {
         std::make_unique<PaneDivider>(id == wb::DividerId::Left ? PaneDividerAxis::Column : PaneDividerAxis::Row);
     divider->setParticipatesInLayout(false);
     divider->setZIndex(kDividerZ);
-    divider->setTooltip(std::string(kDividerTips[index]));
+    divider->setTooltip(i18n::tr(kDividerTipKeys[index]));
     divider->setCallbacks({
         .preview = [this, id](float value) { dragTo(id, value, false); },
         .commit = [this, id](float value) { dragTo(id, value, true); },
@@ -156,7 +161,7 @@ namespace luciole {
   }
 
   void PaneShell::setTitle(wb::Pane pane, std::string_view title) {
-    const auto index = indexOf(pane, kPaneNames.size());
+    const auto index = indexOf(pane, kPaneNameKeys.size());
     auto& entry = m_titles[index];
     if (entry.text == title) {
       return;
@@ -178,7 +183,7 @@ namespace luciole {
     case TitleForm::Bare:
       return entry.text;
     case TitleForm::Name:
-      return kPaneNames[index];
+      return entry.name;
     case TitleForm::Whole:
     default:
       return entry.whole;
@@ -215,7 +220,7 @@ namespace luciole {
 
   Node* PaneShell::content(PaneRegion region) const { return m_slots[indexOf(region, m_slots.size())].content; }
 
-  PaneHeader& PaneShell::header(wb::Pane pane) const { return *m_slots[indexOf(pane, kPaneNames.size())].header; }
+  PaneHeader& PaneShell::header(wb::Pane pane) const { return *m_slots[indexOf(pane, kPaneNameKeys.size())].header; }
 
   PaneDivider& PaneShell::divider(wb::DividerId id) const { return *m_dividers[indexOf(id, m_dividers.size())]; }
 
@@ -345,9 +350,9 @@ namespace luciole {
     const std::array<bool, 3> collapsed{layout.collapsed.instrument, layout.collapsed.jump, layout.collapsed.ribbon};
     const std::array<bool, 3> forced{layout.forced.instrument, layout.forced.jump, layout.forced.ribbon};
     const std::array<wb::ForcedReason, 3> why{layout.why.instrument, layout.why.jump, layout.why.ribbon};
-    for (std::size_t i = 0; i < kPaneNames.size(); ++i) {
+    for (std::size_t i = 0; i < kPaneNameKeys.size(); ++i) {
       auto& header = *m_slots[i].header;
-      const auto reason = reasonText(forced[i], why[i]);
+      const auto reason = closedReason(forced[i], why[i]);
       header.setCollapsed(collapsed[i]);
       header.setClosedReason(reason);
       if (reason != m_titles[i].reason) {
@@ -357,16 +362,15 @@ namespace luciole {
     }
     m_slots[0].header->setExpanded(layout.expanded);
     for (std::size_t i = 0; i < m_railButtons.size(); ++i) {
-      const auto reason = reasonText(forced[i], why[i]);
+      const auto reason = closedReason(forced[i], why[i]);
       if (reason == m_railReasons[i]) {
         continue;
       }
       m_railReasons[i] = reason;
       auto& button = *m_railButtons[i];
-      button.setEnabled(reason.empty());
+      button.setEnabled(reason == ClosedReason::None);
       button.setTooltip(
-          reason.empty() ? std::string(kRailTips[i])
-                         : std::format("{}: closed, the window is {}", kPaneNames[i], reason)
+          reason == ClosedReason::None ? i18n::tr(kRailTipKeys[i]) : closedPaneTooltip(m_titles[i].name, reason)
       );
     }
   }

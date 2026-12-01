@@ -29,15 +29,15 @@ namespace luciole::formats {
         }
       }
       const auto column = codePoints(text.substr(lineStart, pos - lineStart), std::string_view::npos) + 1;
-      return std::format("{} at line {}, column {}", what, line, column);
+      return std::format("{} at line {}, column {}", what, line, column); // check-i18n:ignore-line
     }
 
     std::string unexpectedAt(std::string_view text, std::size_t pos) {
       const auto byte = static_cast<unsigned char>(text[pos]);
       if (byte > 0x20 && byte < 0x7F) {
-        return problemAt(text, pos, std::format("unexpected character '{}'", text[pos]));
+        return problemAt(text, pos, std::format("unexpected character '{}'", text[pos])); // check-i18n:ignore-line
       }
-      return problemAt(text, pos, std::format("unexpected byte 0x{:02X}", byte));
+      return problemAt(text, pos, std::format("unexpected byte 0x{:02X}", byte)); // check-i18n:ignore-line
     }
 
     using JsonEnd = std::expected<std::size_t, std::string>;
@@ -217,7 +217,7 @@ namespace luciole::formats {
       return std::string{"unexpected end of input"};
     }
     if (deepest > kMaxJsonDepth) {
-      return std::format("nested deeper than {} levels", kMaxJsonDepth);
+      return std::format("nested deeper than {} levels", kMaxJsonDepth); // check-i18n:ignore-line
     }
     return std::nullopt;
   }

@@ -1,5 +1,6 @@
 #include "ui/controls/table_edit_bar.h"
 
+#include "i18n/i18n.h"
 #include "ui/controls/button.h"
 #include "ui/controls/table_view_cell.h"
 #include "ui/style.h"
@@ -12,16 +13,16 @@ namespace luciole {
   namespace {
     struct EditFace {
       std::string_view glyph;
-      std::string_view tooltip;
+      std::string_view tooltipKey;
     };
 
     constexpr std::array<EditFace, kTableEditCount> kFaces{{
-        {.glyph = "row-insert-bottom", .tooltip = "Insert row below"},
-        {.glyph = "row-remove", .tooltip = "Delete row"},
-        {.glyph = "column-insert-right", .tooltip = "Insert column to the right"},
-        {.glyph = "column-remove", .tooltip = "Delete column"},
-        {.glyph = "arrow-back-up", .tooltip = "Undo"},
-        {.glyph = "arrow-forward-up", .tooltip = "Redo"},
+        {.glyph = "row-insert-bottom", .tooltipKey = "ui.table-edit-bar.insert-row-below"},
+        {.glyph = "row-remove", .tooltipKey = "ui.table-edit-bar.delete-row"},
+        {.glyph = "column-insert-right", .tooltipKey = "ui.table-edit-bar.insert-column-to-right"},
+        {.glyph = "column-remove", .tooltipKey = "ui.table-edit-bar.delete-column"},
+        {.glyph = "arrow-back-up", .tooltipKey = "common.undo"},
+        {.glyph = "arrow-forward-up", .tooltipKey = "common.redo"},
     }};
   } // namespace
 
@@ -33,7 +34,7 @@ namespace luciole {
       auto button = std::make_unique<Button>();
       button->setVariant(ButtonVariant::Ghost);
       button->setGlyph(kFaces[index].glyph);
-      button->setTooltip(kFaces[index].tooltip);
+      button->setTooltip(i18n::tr(kFaces[index].tooltipKey));
       button->setOnClick([this, index] {
         if (m_buttons[index]->enabled() && onRequest) {
           onRequest(static_cast<TableEdit>(index));

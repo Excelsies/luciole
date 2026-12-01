@@ -23,9 +23,9 @@ namespace luciole::workbench {
   // Rounded, with comma thousands separators. Empty for non-finite values.
   std::string countText(double count);
 
-  // The count as countText writes it and the noun in the plural unless the printed count is 1: "1 result", "2,000
-  // folders".
-  std::string countedText(double count, std::string_view singular);
+  // The count as countText writes it in the sentence `oneKey` names when the rounded count is 1 and in `manyKey`
+  // otherwise, each a catalog key whose text holds {count}: "1 item", "2,000 items".
+  std::string countedText(double count, std::string_view oneKey, std::string_view manyKey);
 
   // "1 item", "2,000 items".
   std::string itemsText(double count);

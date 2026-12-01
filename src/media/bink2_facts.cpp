@@ -48,9 +48,10 @@ int luciole::media::runBink2FactsWorker(std::span<const std::string_view> argume
   const std::uint32_t tracks = le32(&head[40]);
   const double seconds = static_cast<double>(frames) * denominator / numerator;
   std::string json = std::format(
-      "{{\"format\":{{\"format_long_name\":\"Bink 2\",\"duration\":\"{:.6f}\"}},\"streams\":["
-      "{{\"codec_type\":\"video\",\"codec_name\":\"Bink 2\",\"width\":{},\"height\":{},\"avg_frame_rate\":\"{}/{}\","
-      "\"nb_frames\":\"{}\"}}",
+      "{{\"format\":{{\"format_long_name\":\"Bink 2\",\"duration\":\"{:.6f}\"}},\"streams\":[" // check-i18n:ignore-line
+      "{{\"codec_type\":\"video\",\"codec_name\":\"Bink "
+      "2\",\"width\":{},\"height\":{},\"avg_frame_rate\":\"{}/{}\"," // check-i18n:ignore-line
+      "\"nb_frames\":\"{}\"}}",                                      // check-i18n:ignore-line
       seconds, width, height, numerator, denominator, frames
   );
   const std::size_t tables = 44 + (head[3] >= 'i' ? 4U : 0U);
@@ -60,9 +61,10 @@ int luciole::media::runBink2FactsWorker(std::span<const std::string_view> argume
     const std::uint8_t* description = &head[tables + 4ULL * tracks + 4ULL * track];
     const std::uint32_t rate = le32(description) & 0xFFFFFFU;
     const int channels = (description[3] & 0x20U) != 0 ? 2 : 1;
-    const char* codec = (description[3] & 0x10U) != 0 ? "Bink Audio 2 (DCT)" : "Bink Audio 2 (RDFT)";
+    const char* codec =
+        (description[3] & 0x10U) != 0 ? "Bink Audio 2 (DCT)" : "Bink Audio 2 (RDFT)"; // check-i18n:ignore-line
     json += std::format(
-        ",{{\"codec_type\":\"audio\",\"codec_name\":\"{}\",\"sample_rate\":\"{}\",\"channels\":{},"
+        ",{{\"codec_type\":\"audio\",\"codec_name\":\"{}\",\"sample_rate\":\"{}\",\"channels\":{}," // check-i18n:ignore-line
         "\"bits_per_sample\":16}}",
         codec, rate, channels
     );

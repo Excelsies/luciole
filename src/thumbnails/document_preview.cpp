@@ -6,6 +6,7 @@
 #include "formats/styled_markdown.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/zip_members.h"
 
@@ -32,7 +33,9 @@ namespace {
   // The first bytes of an OLE compound file, which holds a password-protected Word document.
   constexpr std::array<unsigned char, 8> kCompoundFile{0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1};
   // The directory name of the stream that holds an encrypted package, in UTF-16LE.
-  constexpr std::string_view kEncryptedPackage{"E\0n\0c\0r\0y\0p\0t\0e\0d\0P\0a\0c\0k\0a\0g\0e\0", 32};
+  constexpr std::string_view kEncryptedPackage{
+      "E\0n\0c\0r\0y\0p\0t\0e\0d\0P\0a\0c\0k\0a\0g\0e\0", 32 // check-i18n:ignore-line
+  };
   // Bits of the answer's flag byte.
   constexpr std::uint8_t kBytesCapped = 1;
   constexpr std::uint8_t kLinesCapped = 2;
@@ -360,24 +363,24 @@ namespace {
   }};
 } // namespace
 
-std::string_view luciole::documentFailureMessage(DocumentFailure failure) {
+std::string luciole::documentFailureMessage(DocumentFailure failure) {
   switch (failure) {
   case DocumentFailure::Unreadable:
     break;
   case DocumentFailure::TooLarge:
-    return "This document is too large to preview.";
+    return i18n::tr("thumbnails.document-preview.this-document-is-too-large-to-preview");
   case DocumentFailure::Protected:
-    return "This document is password protected, so its text is not shown.";
+    return i18n::tr("thumbnails.document-preview.this-document-is-password-protected-so-its");
   case DocumentFailure::Empty:
-    return "This document file is empty.";
+    return i18n::tr("thumbnails.document-preview.this-document-file-is-empty");
   case DocumentFailure::PrivateKey:
-    return "This file holds a private key, so it is not shown.";
+    return i18n::tr("thumbnails.document-preview.this-file-holds-private-key-so-it");
   case DocumentFailure::NotLocal:
-    return "Only local files are shown as documents.";
+    return i18n::tr("thumbnails.document-preview.only-local-files-are-shown-as-documents");
   case DocumentFailure::Cancelled:
-    return "Reading was cancelled.";
+    return i18n::tr("thumbnails.document-preview.reading-was-cancelled");
   }
-  return "This document could not be read.";
+  return i18n::tr("thumbnails.document-preview.this-document-could-not-be-read");
 }
 
 std::optional<luciole::DocumentFormat> luciole::documentFormat(std::string_view name, std::string_view contentType) {

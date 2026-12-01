@@ -5,6 +5,7 @@
 #include "formats/file_kind.h"
 #include "fs/background_job.h"
 #include "fs/user_file_save.h"
+#include "i18n/i18n.h"
 #include "model/private_key.h"
 #include "thumbnails/sheet_preview.h"
 
@@ -16,7 +17,7 @@ namespace {
   using luciole::TableResult;
   using luciole::formats::TableGrid;
 
-  constexpr std::string_view kNotLocal = "Only local files are shown as tables.";
+  constexpr std::string_view kNotLocalKey = "thumbnails.table-loader.only-local-files-are-shown-as-tables";
   using Done = std::move_only_function<void(TableResult)>;
 
   struct TypeSource {
@@ -46,15 +47,15 @@ namespace {
     using luciole::FileErrorKind;
     switch (error.kind) {
     case FileErrorKind::Cancelled:
-      return "Reading was cancelled.";
+      return i18n::tr("thumbnails.document-preview.reading-was-cancelled");
     case FileErrorKind::Missing:
-      return "This file no longer exists.";
+      return i18n::tr("thumbnails.table-loader.this-file-no-longer-exists");
     case FileErrorKind::Denied:
-      return "This file could not be read: permission denied.";
+      return i18n::tr("thumbnails.table-loader.this-file-could-not-be-read-permission");
     case FileErrorKind::Unsupported:
-      return std::string(kNotLocal);
+      return i18n::tr(kNotLocalKey);
     default:
-      return "This file could not be read.";
+      return i18n::tr("thumbnails.table-loader.this-file-could-not-be-read");
     }
   }
 
@@ -92,7 +93,7 @@ namespace {
               token,
               [content = std::move(*read), tabs] -> TableResult {
                 if (luciole::containsPrivateKey(content.bytes)) {
-                  return std::unexpected("This file holds a private key, so it is not shown.");
+                  return std::unexpected(i18n::tr("thumbnails.document-preview.this-file-holds-private-key-so-it"));
                 }
                 const auto dialect = luciole::delimitedDialect(content.bytes, tabs);
                 return std::make_shared<const TableGrid>(
@@ -179,11 +180,11 @@ void luciole::startTableLoad(
       token,
       [source, request = std::move(request), token] -> TableResult {
         if (!source) {
-          return std::unexpected("This file is not a table.");
+          return std::unexpected(i18n::tr("thumbnails.table-loader.this-file-is-not-table"));
         }
         const auto path = request.location.isNative() ? request.location.nativePath() : std::nullopt;
         if (!path) {
-          return std::unexpected(std::string(kNotLocal));
+          return std::unexpected(i18n::tr(kNotLocalKey));
         }
         const auto format = source == TableSource::Ods ? SheetFormat::Ods : SheetFormat::Xlsx;
         auto grid = readSheetPreview(*path, format, request.sheetIndex, token);
@@ -195,7 +196,7 @@ void luciole::startTableLoad(
         if (holdsKey(grid->text)
             || std::ranges::any_of(grid->columnNames, holdsKey)
             || std::ranges::any_of(grid->sheetNames, holdsKey)) {
-          return std::unexpected("This file holds a private key, so it is not shown.");
+          return std::unexpected(i18n::tr("thumbnails.document-preview.this-file-holds-private-key-so-it"));
         }
         return std::make_shared<const formats::TableGrid>(std::move(*grid));
       },

@@ -1,5 +1,6 @@
 #include "media/gstreamer_pipeline.h"
 
+#include "i18n/i18n.h"
 #include "media/bink2_demux.h"
 #include "media/gstreamer_runtime.h"
 #include "media/missing_plugin.h"
@@ -57,7 +58,7 @@ namespace {
     ) {
       if (const auto failed = pipeline->listener.failure) {
         failed(
-            pipeline->missing.empty() ? std::string(luciole::media::kNoStreams) : std::exchange(pipeline->missing, {})
+            pipeline->missing.empty() ? i18n::tr(luciole::media::kNoStreamsKey) : std::exchange(pipeline->missing, {})
         );
       }
       return G_SOURCE_CONTINUE;
@@ -169,7 +170,7 @@ namespace {
     if (target != pipeline->asked) {
       pipeline->asked = target;
       if (gst_element_set_state(element, target) == GST_STATE_CHANGE_FAILURE) {
-        fail(pipeline, luciole::media::kCannotPlay);
+        fail(pipeline, i18n::tr(luciole::media::kCannotPlayKey));
       }
     }
     // After the state change: a resize and a pause together reach here with the pause only just asked, and no message
@@ -226,7 +227,7 @@ namespace {
     GstPad* soundPad = nullptr;
     GstElement* playbin = makePlaybin(pipeline, filter, soundPad);
     if (playbin == nullptr) {
-      fail(pipeline, luciole::media::kCannotPlay);
+      fail(pipeline, i18n::tr(luciole::media::kCannotPlayKey));
       return;
     }
     GstBus* bus = gst_element_get_bus(playbin);

@@ -1,5 +1,6 @@
 #include "workbench/entry_text.h"
 
+#include "i18n/i18n.h"
 #include "workbench/color.h"
 #include "workbench/format.h"
 #include "workbench/not_counted.h"
@@ -14,10 +15,12 @@ namespace luciole::workbench {
     std::string typeOf(const std::string& name) {
       auto type = fileExtension(name);
       std::ranges::transform(type, type.begin(), [](char c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; });
-      return type.empty() ? "file" : type;
+      return type.empty() ? i18n::tr("workbench.entry-text.file") : type;
     }
 
-    bool tellsState(std::string_view text) { return text == kMeasuringLabel || text == kNotMeasuredLabel; }
+    bool tellsState(std::string_view text) {
+      return text == i18n::tr(kMeasuringKey) || text == i18n::tr(kNotMeasuredKey);
+    }
   } // namespace
 
   EntryFacts entryFacts(const Tree& tree, NodeId id, const LayoutSettings* settings) {
@@ -31,7 +34,7 @@ namespace luciole::workbench {
         .items = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Items) : std::string{},
         .files = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Files) : std::string{},
         .type = node.folder ? std::string{} : typeOf(node.name),
-        .modified = "modified " + agoText(age(tree, id)),
+        .modified = i18n::tr("workbench.entry-text.modified-ago", "ago", agoText(age(tree, id))),
         .opens = measureValue(tree, id, WorkbenchMeasure::Visits) > 0 ? measureLabel(tree, id, WorkbenchMeasure::Visits)
                                                                       : std::string{},
         .share = {},
@@ -45,8 +48,8 @@ namespace luciole::workbench {
     }
     // The sentence names the folders on another filesystem and the unreadable ones, so their tags would repeat it.
     if (!facts.notCounted.empty()) {
-      std::erase_if(facts.reasons, [](std::string_view reason) {
-        return reason == kOtherFilesystemLabel || reason == kUnreadableLabel;
+      std::erase_if(facts.reasons, [](FolderReason reason) {
+        return reason == FolderReason::OtherFilesystem || reason == FolderReason::Unreadable;
       });
     }
     return facts;
@@ -73,10 +76,10 @@ namespace luciole::workbench {
     add(facts.modified);
     add(facts.opens);
     for (const auto reason : facts.reasons) {
-      add(reason);
+      add(folderReasonText(reason));
     }
     if (facts.hidden) {
-      add("hidden");
+      add(i18n::tr("workbench.entry-text.hidden"));
     }
     std::string text = facts.name + "\n" + line;
     if (!facts.notCounted.empty()) {
@@ -99,9 +102,9 @@ namespace luciole::workbench {
     if (state != MeasureState::LowerBound) {
       return {};
     }
-    return std::format(
-        "{} more entries\n{}\n{}", countText(static_cast<double>(held)), stateText(state, bytes, sizeText(bytes)),
-        notCountedText(tree, nodes)
+    return i18n::tr(
+        "workbench.entry-text.more-entries-state-not-counted", "count", countText(static_cast<double>(held)), "state",
+        stateText(state, bytes, sizeText(bytes)), "notCounted", notCountedText(tree, nodes)
     );
   }
 } // namespace luciole::workbench

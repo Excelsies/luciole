@@ -111,10 +111,11 @@ namespace {
       }
     }
     TEST_CHECK(
-        decodeSheetResult(encodeSheetError("This sheet does not exist.")).error() == "This sheet does not exist."
+        decodeSheetResult(encodeSheetError("thumbnails.sheet-preview.this-sheet-does-not-exist")).error()
+        == "This sheet does not exist."
     );
     TEST_CHECK(
-        decodeSheetResult(encodeSheetError("This spreadsheet is too large to preview.")).error()
+        decodeSheetResult(encodeSheetError("thumbnails.sheet-preview.this-spreadsheet-is-too-large-to-preview")).error()
         == "This spreadsheet is too large to preview."
     );
     // Only the helper's own sentences are shown; any other words read as a spreadsheet that could not be read.

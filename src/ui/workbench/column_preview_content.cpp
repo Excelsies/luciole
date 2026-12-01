@@ -52,7 +52,7 @@ namespace luciole {
 
     constexpr auto kSeparator = " · "sv;
 
-    constexpr auto kArchiveUnreadable = "This archive could not be read."sv;
+    constexpr auto kArchiveUnreadableKey = "ui.column-preview-content.this-archive-could-not-be-read";
     // The reader's catalog sentences that say the archive is past a bound.
     constexpr auto kLimitKeys = std::array{
         "operations.archive-input.archive-exceeded-its-input-work-limit",
@@ -79,14 +79,10 @@ namespace luciole {
         "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
         "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
         "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit",
+        "operations.archive-extra-formats.ar-long-name-table-too-large",
     };
-    // The words that mark a bound in the fork's archive sentences, which are English literals outside the catalog.
-    constexpr auto kTooLarge = std::array{"limit"sv, "too many"sv, "too large"sv, "paths are too deep"sv};
 
-    bool beyondLimit(const FileError& error) {
-      return archiveLimitSentence(error.message)
-          || std::ranges::any_of(kTooLarge, [&](std::string_view part) { return error.message.contains(part); });
-    }
+    bool beyondLimit(const FileError& error) { return archiveLimitSentence(error.message); }
 
     // The reader's sentences that name what an archive needs.
     bool needsSevenZip(const FileError& error) {
@@ -123,8 +119,9 @@ namespace luciole {
       return type.starts_with("video/") || type.starts_with("audio/") || namedMedia(type, name) != NamedMedia::None;
     }
 
-    std::string counted(std::size_t count, std::string_view one, std::string_view many) {
-      return std::format("{} {}", workbench::countText(static_cast<double>(count)), count == 1 ? one : many);
+    // "1 line", "2,000 lines": one complete sentence for one and another for many, the digits grouped.
+    std::string counted(std::size_t count, const char* oneKey, const char* manyKey) {
+      return i18n::tr(count == 1 ? oneKey : manyKey, "count", workbench::countText(static_cast<double>(count)));
     }
 
     // Local time as the side preview writes it; empty past what GLib's calendar holds.
@@ -246,18 +243,28 @@ namespace luciole {
       parts.push_back(dateText(*facts.modified));
     }
     if (facts.lines) {
-      parts.push_back(counted(*facts.lines, "line", "lines"));
+      parts.push_back(
+          counted(*facts.lines, "ui.column-preview-content.count-line", "ui.column-preview-content.count-lines")
+      );
     }
     if (facts.cells) {
       parts.push_back(
-          counted(facts.cells->first, "row", "rows") + ", " + counted(facts.cells->second, "column", "columns")
+          counted(facts.cells->first, "ui.column-preview-content.count-row", "ui.column-preview-content.count-rows")
+          + ", "
+          + counted(
+              facts.cells->second, "ui.column-preview-content.count-column", "ui.column-preview-content.count-columns"
+          )
       );
     }
     if (facts.entries) {
-      parts.push_back(counted(*facts.entries, "entry", "entries"));
+      parts.push_back(
+          counted(*facts.entries, "ui.column-preview-content.count-entry", "ui.column-preview-content.count-entries")
+      );
     }
     if (facts.pages) {
-      parts.push_back(counted(*facts.pages, "page", "pages"));
+      parts.push_back(
+          counted(*facts.pages, "ui.column-preview-content.count-page", "ui.column-preview-content.count-pages")
+      );
     }
     if (facts.pixels && facts.pixels->first > 0 && facts.pixels->second > 0) {
       parts.push_back(std::format("{} × {}", facts.pixels->first, facts.pixels->second));
@@ -266,7 +273,9 @@ namespace luciole {
       parts.push_back(durationText(*facts.seconds));
     }
     if (facts.triangles) {
-      parts.push_back(counted(*facts.triangles, "triangle", "triangles"));
+      parts.push_back(counted(
+          *facts.triangles, "ui.column-preview-content.count-triangle", "ui.column-preview-content.count-triangles"
+      ));
     }
     std::string line;
     for (const auto& part : parts) {
@@ -305,7 +314,7 @@ namespace luciole {
       ++row;
     }
     auto grid = builder.finish();
-    grid.columnNames = {"Name", "Size"};
+    grid.columnNames = {i18n::tr("common.name"), i18n::tr("common.size")};
     return grid;
   }
 
@@ -317,20 +326,20 @@ namespace luciole {
         return error.message;
       }
       if (beyondLimit(error)) {
-        return "This archive is too large to list.";
+        return i18n::tr("ui.column-preview-content.archive-too-large-to-list");
       }
-      return std::string(kArchiveUnreadable);
+      return i18n::tr(kArchiveUnreadableKey);
     case FileErrorKind::Missing:
-      return "This archive, or a part of it, is missing.";
+      return i18n::tr("ui.column-preview-content.this-archive-or-part-of-it-is");
     case FileErrorKind::Denied:
-      return "This archive cannot be opened.";
+      return i18n::tr("ui.column-preview-content.this-archive-cannot-be-opened");
     case FileErrorKind::Changed:
-      return "This archive changed while it was read.";
+      return i18n::tr("ui.column-preview-content.this-archive-changed-while-it-was-read");
     case FileErrorKind::InvalidArgument:
     case FileErrorKind::NameTooLong:
-      return "This archive is damaged, so its entries are not listed.";
+      return i18n::tr("ui.column-preview-content.this-archive-is-damaged-so-its-entries");
     default:
-      return std::string(kArchiveUnreadable);
+      return i18n::tr(kArchiveUnreadableKey);
     }
   }
 
@@ -339,45 +348,46 @@ namespace luciole {
     case FileErrorKind::Unsupported:
     case FileErrorKind::Unavailable:
       if (needsSevenZip(error)) {
-        return "Needs a tool";
+        return i18n::tr("ui.column-preview-content.needs-a-tool");
       }
       if (needsOther(error)) {
-        return "Unsupported";
+        return i18n::tr("ui.column-preview-content.unsupported");
       }
       if (beyondLimit(error)) {
-        return "Too large";
+        return i18n::tr("ui.column-preview-content.too-large");
       }
-      return "Read error";
+      return i18n::tr("thumbnails.preview-service.read-error");
     case FileErrorKind::Missing:
-      return "Missing part";
+      return i18n::tr("ui.column-preview-content.missing-part");
     case FileErrorKind::Denied:
-      return "No access";
+      return i18n::tr("ui.column-preview-content.no-access");
     case FileErrorKind::Changed:
-      return "File changed";
+      return i18n::tr("thumbnails.preview-service.file-changed");
     case FileErrorKind::InvalidArgument:
     case FileErrorKind::NameTooLong:
-      return "Damaged";
+      return i18n::tr("ui.column-preview-content.damaged");
     default:
-      return "Read error";
+      return i18n::tr("thumbnails.preview-service.read-error");
     }
   }
 
   std::string textBadge(const TextDocument& document) {
     switch (document.state) {
     case TextDocumentState::Shown:
-      return isEmptyText(document.facts) ? "Empty" : "";
+      return isEmptyText(document.facts) ? i18n::tr("thumbnails.preview-service.empty") : "";
     case TextDocumentState::Cut:
-      return "Truncated";
+      return i18n::tr("thumbnails.preview-service.truncated");
     case TextDocumentState::NotText:
-      return document.facts.bytes == 0 ? "Empty" : "Not UTF-8 text";
+      return document.facts.bytes == 0 ? i18n::tr("thumbnails.preview-service.empty")
+                                       : i18n::tr("thumbnails.preview-service.not-utf-8-text");
     case TextDocumentState::PrivateKey:
-      return "Private key";
+      return i18n::tr("ui.column-preview-content.private-key");
     case TextDocumentState::Container:
-      return "Key container";
+      return i18n::tr("ui.column-preview-content.key-container");
     case TextDocumentState::Unreadable:
-      return "Read error";
+      return i18n::tr("thumbnails.preview-service.read-error");
     case TextDocumentState::Changed:
-      return "File changed";
+      return i18n::tr("thumbnails.preview-service.file-changed");
     case TextDocumentState::Cancelled:
       break;
     }
@@ -386,40 +396,43 @@ namespace luciole {
 
   std::string tableBadge(const formats::TableGrid& table) {
     if (table.rowCount == 0 || table.columnCount == 0) {
-      return "Empty";
+      return i18n::tr("thumbnails.preview-service.empty");
     }
-    return table.rowsCut || table.columnsCut || table.truncated ? "Truncated" : "";
+    return table.rowsCut || table.columnsCut || table.truncated ? i18n::tr("thumbnails.preview-service.truncated") : "";
   }
 
   std::string documentBadge(const formats::StyledDocument& document) {
     if (document.blocks.empty()) {
-      return "Empty";
+      return i18n::tr("thumbnails.preview-service.empty");
     }
-    return document.truncated() ? "Truncated" : "";
+    return document.truncated() ? i18n::tr("thumbnails.preview-service.truncated") : "";
   }
 
   std::string documentFailureBadge(DocumentFailure failure) {
     switch (failure) {
     case DocumentFailure::TooLarge:
-      return "Too large";
+      return i18n::tr("ui.column-preview-content.too-large");
     case DocumentFailure::Protected:
-      return "Password needed";
+      return i18n::tr("ui.column-preview-content.password-needed");
     case DocumentFailure::Empty:
-      return "Empty";
+      return i18n::tr("thumbnails.preview-service.empty");
     case DocumentFailure::PrivateKey:
-      return "Private key";
+      return i18n::tr("ui.column-preview-content.private-key");
     case DocumentFailure::Cancelled:
       return "";
     case DocumentFailure::Unreadable:
     case DocumentFailure::NotLocal:
       break;
     }
-    return "Read error";
+    return i18n::tr("thumbnails.preview-service.read-error");
   }
 
   bool isProblemBadge(std::string_view badge) {
-    constexpr auto kProblems =
-        std::array{"Read error"sv, "Damaged"sv, "No access"sv, "Missing part"sv, "Cannot play"sv};
-    return listed(kProblems, badge);
+    constexpr auto kProblems = std::array{
+        "thumbnails.preview-service.read-error", "ui.column-preview-content.damaged",
+        "ui.column-preview-content.no-access",   "ui.column-preview-content.missing-part",
+        "ui.column-preview-content.cannot-play",
+    };
+    return std::ranges::any_of(kProblems, [&](const char* key) { return badge == i18n::tr(key); });
   }
 } // namespace luciole

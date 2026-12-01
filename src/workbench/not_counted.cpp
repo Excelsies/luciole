@@ -1,5 +1,6 @@
 #include "workbench/not_counted.h"
 
+#include "i18n/i18n.h"
 #include "workbench/measure.h"
 
 #include <algorithm>
@@ -12,12 +13,6 @@
 namespace luciole::workbench {
   namespace {
     constexpr std::size_t kNamed = 3; // folders named before "and N more"
-    constexpr std::string_view kLead = "Not counted: ";
-    constexpr std::string_view kGeneral = "some folders below were not counted in full";
-    // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
-    constexpr std::string_view kAbove =
-        "Not counted: measuring this folder stopped at a limit, at another filesystem or at a folder that cannot be "
-        "read.";
 
     struct Found {
       std::vector<std::string_view> mounts; // on another filesystem
@@ -28,15 +23,20 @@ namespace luciole::workbench {
 
     // "a", "a, b, c and 2 more"; with `joined`, "a and b" and "a, b and c" for a list of three or fewer.
     std::string namesOf(const std::vector<std::string_view>& names, bool joined) {
-      std::string out;
       const auto shown = std::min(names.size(), kNamed);
+      const bool joinLast = joined && shown > 1 && names.size() == shown;
+      std::string out;
       for (std::size_t i = 0; i < shown; ++i) {
-        const bool last = joined && i + 1 == shown && names.size() == shown;
-        out += i == 0 ? "" : (last ? " and " : ", ");
+        if (joinLast && i + 1 == shown) {
+          out =
+              i18n::tr("workbench.not-counted.names-and-last", "head", out, "last", names[i].empty() ? "/" : names[i]);
+          break;
+        }
+        out += i == 0 ? "" : ", ";
         out += names[i].empty() ? "/" : names[i];
       }
       if (names.size() > shown) {
-        out += std::format(" and {} more", names.size() - shown);
+        out = i18n::tr("workbench.not-counted.names-and-count-more", "names", out, "count", names.size() - shown);
       }
       return out;
     }
@@ -87,29 +87,30 @@ namespace luciole::workbench {
       if (!found.capped) {
         if (!found.mounts.empty()) {
           parts.push_back(
-              std::format(
-                  "{} {} on another filesystem", namesOf(found.mounts, true), found.mounts.size() == 1 ? "is" : "are"
+              i18n::tr(
+                  found.mounts.size() == 1 ? "workbench.not-counted.mounts-one" : "workbench.not-counted.mounts-many",
+                  "names", namesOf(found.mounts, true)
               )
           );
         }
         if (!found.locked.empty()) {
           parts.push_back(
-              std::format(
-                  "{} unreadable {} ({})", found.locked.size(), found.locked.size() == 1 ? "folder" : "folders",
-                  namesOf(found.locked, false)
+              i18n::tr(
+                  found.locked.size() == 1 ? "workbench.not-counted.locked-one" : "workbench.not-counted.locked-many",
+                  "count", found.locked.size(), "names", namesOf(found.locked, false)
               )
           );
         }
       }
       if (found.unplaced || found.capped || parts.empty()) {
-        parts.emplace_back(kGeneral);
+        parts.emplace_back(i18n::tr("workbench.not-counted.general"));
       }
-      std::string out(kLead);
+      std::string joined;
       for (std::size_t i = 0; i < parts.size(); ++i) {
-        out += i == 0 ? "" : "; ";
-        out += parts[i];
+        joined += i == 0 ? "" : "; ";
+        joined += parts[i];
       }
-      return out + ".";
+      return i18n::tr("workbench.not-counted.lead", "parts", joined);
     }
   } // namespace
 
@@ -128,7 +129,8 @@ namespace luciole::workbench {
       }
       any = true;
       if (std::ranges::contains(tree.ancestors, id)) {
-        return std::string(kAbove);
+        // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
+        return i18n::tr("workbench.not-counted.above");
       }
       walk(tree, id, cap, visited, found);
       if (found.capped) {

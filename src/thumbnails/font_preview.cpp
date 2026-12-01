@@ -80,17 +80,19 @@ namespace {
     const luciole::Fd input(::open(file.c_str(), O_RDONLY | O_CLOEXEC));
     struct stat info{};
     if (!input.valid() || ::fstat(input.get(), &info) < 0 || !S_ISREG(info.st_mode)) {
-      return std::unexpected("The font file cannot be opened.");
+      return std::unexpected("The font file cannot be opened."); // check-i18n:ignore-line
     }
     if (info.st_size <= 0 || static_cast<std::uint64_t>(info.st_size) > kMaxFontFileBytes) {
-      return std::unexpected(info.st_size <= 0 ? "The font file is empty." : "The font file is too large.");
+      return std::unexpected(
+          info.st_size <= 0 ? "The font file is empty." : "The font file is too large." // check-i18n:ignore-line
+      );
     }
     std::vector<std::uint8_t> bytes(static_cast<std::size_t>(info.st_size));
     std::size_t offset = 0;
     while (offset < bytes.size()) {
       const auto count = ::pread(input.get(), bytes.data() + offset, bytes.size() - offset, static_cast<off_t>(offset));
       if (count <= 0) {
-        return std::unexpected("The font file cannot be read.");
+        return std::unexpected("The font file cannot be read."); // check-i18n:ignore-line
       }
       offset += static_cast<std::size_t>(count);
     }
@@ -187,11 +189,11 @@ namespace {
     FcBool symbol = FcFalse;
     (void)FcPatternGetBool(faces.front(), FC_SYMBOL, 0, &symbol);
     if (FcPatternGetCharSet(faces.front(), FC_CHARSET, 0, &coverage) != FcResultMatch) {
-      return std::unexpected("The font has no character map.");
+      return std::unexpected("The font has no character map."); // check-i18n:ignore-line
     }
     const auto sample = luciole::fontSample(coverage, symbol != FcFalse);
     if (sample.text.empty()) {
-      return std::unexpected("The font has no characters to show.");
+      return std::unexpected("The font has no characters to show."); // check-i18n:ignore-line
     }
     const auto name = [](FcPattern* face) {
       FcChar8* family = nullptr;
@@ -302,21 +304,21 @@ luciole::renderFontSheet(const std::filesystem::path& file, int side, FontSheetC
   // Only this file's faces are visible to the sample, and nothing reaches the process-wide configuration.
   const ConfigPtr config(FcConfigCreate(), &FcConfigDestroy);
   if (!config || !FcConfigAppFontAddFile(config.get(), reinterpret_cast<const FcChar8*>(file.c_str()))) {
-    return std::unexpected("The font file cannot be read.");
+    return std::unexpected("The font file cannot be read."); // check-i18n:ignore-line
   }
   releaseStrikeSizes(config.get());
   const auto faces = sheetFaces(config.get());
   if (faces.empty()) {
-    return std::unexpected("The font file cannot be read.");
+    return std::unexpected("The font file cannot be read."); // check-i18n:ignore-line
   }
   const GioPtr<PangoFontMap> map(pango_cairo_font_map_new_for_font_type(CAIRO_FONT_TYPE_FT));
   if (!map) {
-    return std::unexpected("Font rendering is unavailable.");
+    return std::unexpected("Font rendering is unavailable."); // check-i18n:ignore-line
   }
   pango_fc_font_map_set_config(PANGO_FC_FONT_MAP(map.get()), config.get());
   const SurfacePtr surface(cairo_image_surface_create(CAIRO_FORMAT_ARGB32, side, side), &cairo_surface_destroy);
   const CairoPtr cairo(cairo_create(surface.get()), &cairo_destroy);
-  std::expected<int, std::string> height = std::unexpected("Font rendering is unavailable.");
+  std::expected<int, std::string> height = std::unexpected("Font rendering is unavailable."); // check-i18n:ignore-line
   if (cairo_status(cairo.get()) == CAIRO_STATUS_SUCCESS) {
     const GioPtr<PangoContext> context(pango_font_map_create_context(map.get()));
     const std::unique_ptr<cairo_font_options_t, decltype(&cairo_font_options_destroy)> options(
@@ -340,7 +342,7 @@ luciole::renderFontSheet(const std::filesystem::path& file, int side, FontSheetC
     return std::unexpected(height.error());
   }
   if (cairo_status(cairo.get()) != CAIRO_STATUS_SUCCESS) {
-    return std::unexpected("Font rendering failed.");
+    return std::unexpected("Font rendering failed."); // check-i18n:ignore-line
   }
   return straightRgba(surface.get(), side, *height);
 }

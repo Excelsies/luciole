@@ -1,6 +1,7 @@
 #include "ui/controls/media_view.h"
 
 #include "core/input/key_symbols.h"
+#include "i18n/i18n.h"
 #include "model/thumbnail_options.h"
 #include "render/core/renderer.h"
 #include "render/scene/image_node.h"
@@ -24,10 +25,10 @@ namespace {
 
   // The least width the position bar keeps beside the time labels.
   constexpr float kMinBarWidth = 24;
-  constexpr std::string_view kNoSoundDevice = "No sound device was found.";
-  constexpr std::string_view kSeeking = "Seeking...";
-  constexpr std::string_view kReading = "Still reading the file...";
-  constexpr std::string_view kUnread = "The details of this file took too long to read.";
+  constexpr std::string_view kNoSoundDeviceKey = "ui.media-view.no-sound-device-was-found";
+  constexpr std::string_view kSeekingKey = "ui.media-view.seeking";
+  constexpr std::string_view kReadingKey = "ui.media-view.still-reading-the-file";
+  constexpr std::string_view kUnreadKey = "ui.media-view.details-took-too-long-to-read";
 
   // 0:05, 12:34 or 1:02:03; "--:--" while unknown.
   std::string clockText(double seconds) {
@@ -314,11 +315,13 @@ void MediaView::refreshControls() {
   refreshMessage(failed && !soundFailed);
   refreshNotice(soundFailed);
   m_play->setGlyph(m_playRequested ? "media-pause" : "media-play");
-  m_play->setTooltip(m_playRequested ? "Pause" : "Play");
+  m_play->setTooltip(m_playRequested ? i18n::tr("ui.media-view.pause") : i18n::tr("ui.media-view.play"));
   m_loopButton->setGlyph(m_looping ? "repeat" : "repeat-off");
-  m_loopButton->setTooltip(m_looping ? "Turn off looping" : "Turn on looping");
+  m_loopButton->setTooltip(
+      m_looping ? i18n::tr("ui.media-view.turn-off-looping") : i18n::tr("ui.media-view.turn-on-looping")
+  );
   m_mute->setGlyph(m_muted ? "volume-mute" : "volume-high");
-  m_mute->setTooltip(m_muted ? "Unmute" : "Mute");
+  m_mute->setTooltip(m_muted ? i18n::tr("ui.media-view.unmute") : i18n::tr("ui.media-view.mute"));
   const double duration = m_player && m_player->duration() > 0 ? m_player->duration() : m_facts.seconds;
   const auto total = duration > 0 ? clockText(duration) : clockText(-1);
   if (m_total->text() != total) {
@@ -380,10 +383,10 @@ void MediaView::refreshMessage(bool failed) {
   const bool probeNote = !m_pictureNote.empty() && !(m_player && m_player->hasVideo());
   const bool pictureMissing = !failed && (playerNote || probeNote);
   const auto text = failed ? m_player->error()
-      : unread             ? std::string(kUnread)
-      : reading            ? std::string(kReading)
-      : seeking            ? std::string(kSeeking)
-      : silent             ? std::string(kNoSoundDevice)
+      : unread             ? i18n::tr(kUnreadKey)
+      : reading            ? i18n::tr(kReadingKey)
+      : seeking            ? i18n::tr(kSeekingKey)
+      : silent             ? i18n::tr(kNoSoundDeviceKey)
       : pictureMissing     ? (playerNote ? m_player->missingPicture() : m_pictureNote)
                            : std::string{};
   const bool messageShown = failed || silent || seeking || reading || unread || pictureMissing;

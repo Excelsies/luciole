@@ -1,5 +1,6 @@
 #include "ui/workbench/workbench_chrome.h"
 
+#include "i18n/i18n.h"
 #include "ui/controls/box.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -22,11 +23,16 @@ namespace luciole {
     namespace wb = workbench;
 
     constexpr std::size_t kKinds = 3;
-    constexpr std::array<std::string_view, kKinds> kInstrumentNames{"Nest", "Iris", "Atlas"};
+    constexpr std::array<std::string_view, kKinds> kInstrumentNameKeys{
+        "ui.settings-dialog-workbench.nest", "ui.settings-dialog-workbench.iris", "ui.settings-dialog-workbench.atlas"
+    };
     constexpr std::array<std::string_view, kKinds> kInstrumentGlyphs{"chart-treemap", "chart-donut", "chart-bubble"};
-    constexpr std::array<std::string_view, kKinds> kRibbonNames{"Flame Graph", "Flow", "Ladder"};
+    constexpr std::array<std::string_view, kKinds> kRibbonNameKeys{
+        "ui.settings-dialog-workbench.flame-graph", "ui.settings-dialog-workbench.flow",
+        "ui.settings-dialog-workbench.ladder"
+    };
     constexpr std::array<std::string_view, kKinds> kRibbonGlyphs{"flame", "chart-sankey", "stairs"};
-    constexpr std::string_view kResetTip = "Reset layout: sizes, collapsed panes and column widths";
+    constexpr std::string_view kResetTipKey = "ui.workbench-chrome.reset-layout";
     // A switch as tall as the header's buttons, with glyphs of their size.
     constexpr float kSwitchHeight = 20;
     constexpr float kSwitchScale = kSwitchHeight / Style::controlHeightSm;
@@ -65,7 +71,7 @@ namespace luciole {
 
     // The switch and Reset layout, placed in `header`; returns the switch.
     Segmented* fill(
-        PaneHeader& header, std::span<const std::string_view> names, std::span<const std::string_view> glyphs,
+        PaneHeader& header, std::span<const std::string_view> nameKeys, std::span<const std::string_view> glyphs,
         Button*& reset, const std::function<void()>& resetLayout
     ) {
       auto controls = std::make_unique<Flex>();
@@ -76,12 +82,13 @@ namespace luciole {
       choice->setCompact(true);
       choice->setScale(kSwitchScale);
       choice->setFontSize(kSwitchGlyph / kSwitchScale);
-      for (std::size_t i = 0; i < names.size() && i < glyphs.size(); ++i) {
+      for (std::size_t i = 0; i < nameKeys.size() && i < glyphs.size(); ++i) {
         choice->addOption({}, glyphs[i]);
-        choice->setOptionTooltip(i, names[i]);
+        choice->setOptionTooltip(i, i18n::tr(nameKeys[i]));
       }
       auto* added = static_cast<Segmented*>(controls->addChild(std::move(choice)));
-      reset = static_cast<Button*>(controls->addChild(paneHeaderButton("restore", kResetTip, resetLayout)));
+      reset =
+          static_cast<Button*>(controls->addChild(paneHeaderButton("restore", i18n::tr(kResetTipKey), resetLayout)));
       (void)header.setControls(std::move(controls));
       return added;
     }
@@ -108,8 +115,8 @@ namespace luciole {
 
   WorkbenchHeaders::WorkbenchHeaders(PaneShell& shell, const std::function<void()>& resetLayout) : m_shell(shell) {
     m_instrument =
-        fill(shell.header(wb::Pane::Instrument), kInstrumentNames, kInstrumentGlyphs, m_resets[0], resetLayout);
-    m_ribbon = fill(shell.header(wb::Pane::Ribbon), kRibbonNames, kRibbonGlyphs, m_resets[1], resetLayout);
+        fill(shell.header(wb::Pane::Instrument), kInstrumentNameKeys, kInstrumentGlyphs, m_resets[0], resetLayout);
+    m_ribbon = fill(shell.header(wb::Pane::Ribbon), kRibbonNameKeys, kRibbonGlyphs, m_resets[1], resetLayout);
     m_instrument->setOnChange([this](std::size_t index) {
       if (!m_showing && onInstrument) {
         onInstrument(static_cast<WorkbenchInstrument>(indexOf(index)));
@@ -127,8 +134,13 @@ namespace luciole {
   void WorkbenchHeaders::show(WorkbenchInstrument instrument, WorkbenchRibbon ribbon) {
     const auto shownInstrument = indexOf(static_cast<std::size_t>(instrument));
     const auto shownRibbon = indexOf(static_cast<std::size_t>(ribbon));
-    m_shell.setTitle(wb::Pane::Instrument, std::format("Instrument: {}", kInstrumentNames[shownInstrument]));
-    m_shell.setTitle(wb::Pane::Ribbon, std::format("Ribbon: {}", kRibbonNames[shownRibbon]));
+    m_shell.setTitle(
+        wb::Pane::Instrument,
+        i18n::tr("ui.workbench-chrome.instrument-name", "name", i18n::tr(kInstrumentNameKeys[shownInstrument]))
+    );
+    m_shell.setTitle(
+        wb::Pane::Ribbon, i18n::tr("ui.workbench-chrome.ribbon-name", "name", i18n::tr(kRibbonNameKeys[shownRibbon]))
+    );
     m_showing = true;
     m_instrument->setSelectedIndex(shownInstrument);
     m_ribbon->setSelectedIndex(shownRibbon);

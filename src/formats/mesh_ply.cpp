@@ -294,7 +294,7 @@ namespace luciole::formats {
           propertyIndex(element, "nx", false), propertyIndex(element, "ny", false), propertyIndex(element, "nz", false)
       };
       if (std::ranges::contains(xyz, kNone)) {
-        return std::unexpected("PLY vertices have no x, y and z");
+        return std::unexpected("PLY vertices have no x, y and z"); // check-i18n:ignore-line
       }
       const bool normals = !std::ranges::contains(nxyz, kNone);
       std::vector<double> scalars(element.properties.size());
@@ -322,7 +322,7 @@ namespace luciole::formats {
       std::size_t listIndex = propertyIndex(element, "vertex_indices", true);
       listIndex = listIndex == kNone ? propertyIndex(element, "vertex_index", true) : listIndex;
       if (listIndex == kNone) {
-        return std::unexpected("PLY faces have no vertex_indices list");
+        return std::unexpected("PLY faces have no vertex_indices list"); // check-i18n:ignore-line
       }
       std::vector<double> scalars(element.properties.size());
       std::vector<double> items;

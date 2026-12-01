@@ -1,5 +1,6 @@
 #include "ui/workbench/column_preview_view.h"
 
+#include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -29,11 +30,11 @@ namespace luciole {
     constexpr float kSizeWidthPerText = 3.2F; // the step's width in text sizes: "300%" fits
     constexpr int kNoticeLines = 3;
     constexpr int kLinkLines = 3; // of a link's path or sentence
-    constexpr auto kLinkBadge = "Link";
-    constexpr auto kEnableTooltip = "Edit this file here";
-    constexpr auto kSmaller = "Smaller";
-    constexpr auto kLarger = "Larger";
-    constexpr auto kReset = "Back to 100%";
+    constexpr auto kLinkBadgeKey = "fs.file-metadata.link";
+    constexpr auto kEnableTooltipKey = "ui.column-preview-view.edit-this-file-here";
+    constexpr auto kSmallerKey = "ui.column-preview-view.smaller";
+    constexpr auto kLargerKey = "ui.column-preview-view.larger";
+    constexpr auto kResetKey = "ui.column-preview-view.back-to-100";
 
     // Holds the view's parts and stands behind every control in them: where no control takes a press, this takes it,
     // and a press on an area that does not ask for the keyboard leaves it where it was.
@@ -136,7 +137,7 @@ namespace luciole {
                 {.out = &m_editRow, .align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::button(
                     {.out = &m_enable,
-                     .text = "Enable Editing",
+                     .text = i18n::tr("ui.column-preview-view.enable-editing"),
                      .variant = ButtonVariant::Default,
                      .paddingH = Style::spaceSm,
                      .onClick =
@@ -148,7 +149,7 @@ namespace luciole {
                 ),
                 ui::button(
                     {.out = &m_save,
-                     .text = "Save",
+                     .text = i18n::tr("app.create-controller.save"),
                      .variant = ButtonVariant::Primary,
                      .paddingH = Style::spaceSm,
                      .onClick =
@@ -160,7 +161,7 @@ namespace luciole {
                 ),
                 ui::button(
                     {.out = &m_stop,
-                     .text = "Stop Editing",
+                     .text = i18n::tr("ui.column-preview-view.stop-editing"),
                      .variant = ButtonVariant::Default,
                      .paddingH = Style::spaceSm,
                      .onClick =
@@ -172,7 +173,7 @@ namespace luciole {
                 ),
                 ui::label(
                     {.out = &m_unsaved,
-                     .text = "Unsaved changes",
+                     .text = i18n::tr("ui.column-preview-view.unsaved-changes"),
                      .color = quiet,
                      .maxLines = 1,
                      .ellipsize = TextEllipsize::End,
@@ -250,7 +251,7 @@ namespace luciole {
     );
     auto open = ui::button(
         {.out = &m_open,
-         .text = "Open",
+         .text = i18n::tr("common.open"),
          .variant = ButtonVariant::Default,
          .paddingH = Style::spaceSm,
          .onClick = [this] {
@@ -290,8 +291,8 @@ namespace luciole {
 
   void ColumnPreviewView::showBadge() {
     const auto shown = !m_linked ? m_badgeText
-        : m_badgeText.empty()    ? std::string(kLinkBadge)
-                                 : std::format("{} · {}", kLinkBadge, m_badgeText);
+        : m_badgeText.empty()    ? i18n::tr(kLinkBadgeKey)
+                                 : std::format("{} · {}", i18n::tr(kLinkBadgeKey), m_badgeText);
     showStatusBadge(m_badge, shown, m_badgeProblem, m_textSize);
   }
 
@@ -396,9 +397,9 @@ namespace luciole {
     m_messageLabel->setFontSize(messageSize()); // a sentence follows the size control as the content does
     m_size->setText(std::format("{}%", m_previewSize));
     const std::array controls{
-        std::tuple(m_smaller, m_previewSize != kPreviewSizes.front(), kSmaller),
-        std::tuple(m_size, true, kReset),
-        std::tuple(m_larger, m_previewSize != kPreviewSizes.back(), kLarger),
+        std::tuple(m_smaller, m_previewSize != kPreviewSizes.front(), i18n::tr(kSmallerKey)),
+        std::tuple(m_size, true, i18n::tr(kResetKey)),
+        std::tuple(m_larger, m_previewSize != kPreviewSizes.back(), i18n::tr(kLargerKey)),
     };
     for (const auto& [button, usable, tooltip] : controls) {
       button->setEnabled(m_sizeAvailable && usable);
@@ -457,7 +458,7 @@ namespace luciole {
     show(*m_notice, m_bar.shown && !m_bar.notice.empty());
     m_notice->setText(m_bar.notice);
     m_enable->setEnabled(m_bar.enableAvailable);
-    m_enable->setTooltip(m_bar.enableAvailable ? std::string_view(kEnableTooltip) : std::string_view(m_bar.reason));
+    m_enable->setTooltip(m_bar.enableAvailable ? i18n::tr(kEnableTooltipKey) : std::string(m_bar.reason));
     // Disabled for a reason, the button keeps its pointer area so its tooltip can say why; a click does nothing.
     if (!m_bar.enableAvailable && !m_bar.reason.empty()) {
       m_enable->inputArea()->setEnabled(true);

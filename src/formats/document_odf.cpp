@@ -224,10 +224,10 @@ namespace luciole::formats {
       std::uint8_t titleLevel(std::string_view name) const {
         std::string current(name);
         for (std::size_t step = 0; step < kMaxBasedOn && !current.empty(); ++step) {
-          if (current == "Title") {
+          if (current == "Title") { // check-i18n:ignore-line
             return 1;
           }
-          if (current == "Subtitle") {
+          if (current == "Subtitle") { // check-i18n:ignore-line
             return 2;
           }
           const auto found = m_styles.find(styleKey("paragraph", current));

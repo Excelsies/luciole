@@ -6,7 +6,8 @@
 #include <vector>
 
 namespace luciole {
-  // Names of the scripts whose letters the coverage holds at least half of, in a fixed order starting with Latin.
+  // Catalog keys of the names of the scripts whose letters the coverage holds at least half of, in a fixed order
+  // starting with Latin.
   std::vector<std::string_view> fontScripts(const FcCharSet* coverage);
 
   struct FontSample {

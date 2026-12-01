@@ -1,6 +1,7 @@
 #include "ui/workbench/jump_list_view.h"
 
 #include "core/input/key_symbols.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -46,14 +47,14 @@ namespace {
     return std::min(cursor, rows.size() - 1);
   }
 
-  std::string_view noticeText(JumpNotice notice) {
+  std::string noticeText(JumpNotice notice) {
     switch (notice) {
     case JumpNotice::Empty:
-      return "Nothing two levels down";
+      return i18n::tr("ui.jump-list-view.nothing-two-levels-down");
     case JumpNotice::Measuring:
-      return "Measuring…";
+      return i18n::tr("ui.jump-list-view.measuring");
     case JumpNotice::NotMeasured:
-      return "Not measured here";
+      return i18n::tr("ui.jump-list-view.not-measured-here");
     case JumpNotice::None:
       break;
     }
@@ -236,7 +237,7 @@ void luciole::JumpListView::setContent(JumpListContent content, std::uint64_t se
                                : JumpNotice::Empty;
   m_noticeLabel->setText(noticeText(m_notice));
   if (m_notice == JumpNotice::NotMeasured) {
-    m_noticeLabel->setTooltip("This location is not a local folder.");
+    m_noticeLabel->setTooltip(i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder"));
   } else {
     m_noticeLabel->clearTooltip();
   }

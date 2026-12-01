@@ -4,6 +4,7 @@
 #include "fs/cancel_token.h"
 #include "fs/file_metadata.h"
 #include "fs/link_resolve.h"
+#include "i18n/i18n.h"
 #include "ui/workbench/column_preview_view.h"
 
 #include <optional>
@@ -13,12 +14,12 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoading = "Loading…";
-    constexpr std::string_view kMissing = "The target of this link is missing.";
-    constexpr std::string_view kLoop = "This link points back to itself, so it has no target.";
-    constexpr std::string_view kUnreachable = "The target of this link could not be reached.";
-    constexpr std::string_view kChanged = "This link's target changed while it was read. Select it again.";
-    constexpr std::string_view kReadError = "Read error";
+    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kMissingKey = "ui.column-preview-link.target-of-this-link-is-missing";
+    constexpr std::string_view kLoopKey = "ui.column-preview-link.link-points-back-to-itself";
+    constexpr std::string_view kUnreachableKey = "ui.column-preview-link.target-of-this-link-could-not-be-reached";
+    constexpr std::string_view kChangedKey = "ui.column-preview-link.links-target-changed-while-it-was-read";
+    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
 
     class LinkLoad final : public ColumnPreviewLoad {
     public:
@@ -28,7 +29,7 @@ namespace luciole {
       )
           : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_workers(workers),
             m_frameNeeded(std::move(frameNeeded)), m_textSize(request.textSize), m_scale(request.scale) {
-        m_view.showMessage(std::string(kLoading));
+        m_view.showMessage(i18n::tr(kLoadingKey));
         runJob<ResolvedLink>(
             m_token, [link = request.entry.location(), token = m_token] { return resolveLink(link, token); },
             [this, alive = lifetime()](JobResult<ResolvedLink> resolved) {
@@ -79,7 +80,7 @@ namespace luciole {
       void arrived(JobResult<ResolvedLink> resolved) {
         if (!resolved) {
           if (resolved.error().kind != FileErrorKind::Cancelled) {
-            ended(kUnreachable);
+            ended(i18n::tr(kUnreachableKey));
           }
           return;
         }
@@ -92,13 +93,13 @@ namespace luciole {
           m_status = ColumnPreviewStatus::Still;
           break;
         case LinkEnd::Missing:
-          ended(kMissing);
+          ended(i18n::tr(kMissingKey));
           return;
         case LinkEnd::Loop:
-          ended(kLoop);
+          ended(i18n::tr(kLoopKey));
           return;
         case LinkEnd::Unreachable:
-          ended(kUnreachable);
+          ended(i18n::tr(kUnreachableKey));
           return;
         }
         needFrame();
@@ -134,7 +135,7 @@ namespace luciole {
         try {
           m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
         } catch (const std::invalid_argument&) {
-          fail("This file could not be previewed.", kReadError);
+          fail(i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr(kReadErrorKey));
         }
         needFrame();
       }
@@ -159,7 +160,7 @@ namespace luciole {
                 }
               } else {
                 m_inner.reset();
-                fail(std::string(kChanged), "File changed");
+                fail(i18n::tr(kChangedKey), i18n::tr("thumbnails.preview-service.file-changed"));
               }
               needFrame();
             }

@@ -29,7 +29,7 @@ namespace luciole::formats {
           ok = m_pos == m_text.size() || fail("unexpected text after the JSON value");
         }
         if (!ok) {
-          return std::unexpected(std::format("{} at byte {}", m_error, m_pos));
+          return std::unexpected(std::format("{} at byte {}", m_error, m_pos)); // check-i18n:ignore-line
         }
         return root;
       }
@@ -357,7 +357,9 @@ namespace luciole::formats {
     }
     const std::optional<std::size_t> number = wholeNumber(value);
     if (!number) {
-      return std::unexpected(std::format("the member \"{}\" is missing or not a whole number", key));
+      return std::unexpected(
+          std::format("the member \"{}\" is missing or not a whole number", key) // check-i18n:ignore-line
+      );
     }
     return *number;
   }

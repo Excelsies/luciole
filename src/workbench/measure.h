@@ -62,20 +62,21 @@ namespace luciole::workbench {
   inline constexpr std::string_view kFactsDot = "  ·  ";
 
   // What a label says of a value of zero that is not final: still being measured, or never measured.
-  inline constexpr std::string_view kMeasuringLabel = "measuring…";
-  inline constexpr std::string_view kNotMeasuredLabel = "not measured";
-  // Goes before a lower bound above zero.
-  inline constexpr std::string_view kAtLeastPrefix = "at least ";
-  // Stands for kAtLeastPrefix where a label is too tight for it.
-  inline constexpr std::string_view kAtLeastShortPrefix = "≥ ";
+  // Catalog keys of what a label says of a value of zero that is not final.
+  inline constexpr std::string_view kMeasuringKey = "workbench.measure.measuring";
+  inline constexpr std::string_view kNotMeasuredKey = "workbench.measure.not-measured";
+  // The keys of "at least {text}" before a lower bound above zero, and of "≥ {text}" where a label is too tight for
+  // it.
+  inline constexpr std::string_view kAtLeastKey = "workbench.measure.at-least-text";
+  inline constexpr std::string_view kAtLeastShortKey = "workbench.measure.at-least-short-text";
   enum class PrefixForm : std::uint8_t { Long, Short };
-  // Goes before a share that is not final.
-  inline constexpr std::string_view kAboutPrefix = "about ";
+  // The key of "about {text}", before a share that is not final.
+  inline constexpr std::string_view kAboutKey = "workbench.measure.about-text";
 
-  // Why a folder's entries are not all known, in the words every tooltip uses.
-  inline constexpr std::string_view kOtherFilesystemLabel = "on another filesystem";
-  inline constexpr std::string_view kNotExpandedLabel = "not expanded";
-  inline constexpr std::string_view kUnreadableLabel = "unreadable";
+  // Why a folder's entries are not all known.
+  enum class FolderReason : std::uint8_t { OtherFilesystem, NotExpanded, Unreadable };
+  // The words every tooltip uses for a reason.
+  std::string folderReasonText(FolderReason reason);
 
   // Measuring when the node is partial, else a lower bound when it is one, else done.
   MeasureState measureState(const Node& node);
@@ -90,15 +91,15 @@ namespace luciole::workbench {
   // `text` with "about " before it unless the state is done; empty text stays empty.
   std::string approximateText(MeasureState state, std::string_view text);
 
-  // `text` as written for a value: unchanged when done or measuring with a value above zero, kMeasuringLabel for a
-  // zero still being measured, kNotMeasuredLabel for a zero lower bound, "at least " before `text` for a lower bound
-  // above zero; the short form writes kAtLeastShortPrefix there.
+  // `text` as written for a value: unchanged when done or measuring with a value above zero, "measuring…" for a zero
+  // still being measured, "not measured" for a zero lower bound, "at least {text}" for a lower bound above zero; the
+  // short form writes "≥ {text}" there.
   std::string stateText(MeasureState state, double value, std::string_view text, PrefixForm form = PrefixForm::Long);
 
   // The reasons a folder's entries or size are not known: another filesystem, not expanded, unreadable, in that
   // order, for the flags the node has. "Not expanded" is left out when the size already reads measuring or not
   // measured, which tells it. Empty for a file and a listed folder; none for an unknown id.
-  std::vector<std::string_view> folderReasons(const Tree& tree, NodeId id);
+  std::vector<FolderReason> folderReasons(const Tree& tree, NodeId id);
 
   // "600 B", "5 opens", "2 items", "3 files", "33 min ago"; an en dash for item or file counts of a file. A folder's
   // size, item count or file count goes through stateText with the state of its node, and `form` is passed on.

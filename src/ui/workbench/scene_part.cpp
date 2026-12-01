@@ -1,6 +1,7 @@
 #include "ui/workbench/scene_part.h"
 
 #include "core/input/key_symbols.h"
+#include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "ui/controls/shape_labels.h"
 #include "workbench/iris_scene.h"
@@ -212,13 +213,13 @@ namespace luciole {
 
   std::string folderNote(const workbench::Tree& tree, const workbench::LayoutSettings& settings) {
     if (!workbench::hasNode(tree, tree.root)) {
-      return "Loading…";
+      return i18n::tr("ui.miller-view.loading");
     }
     const auto visible = std::ranges::count_if(workbench::children(tree, tree.root), [&](NodeId id) {
       return workbench::hasNode(tree, id) && workbench::visibleEntry(tree.nodes[id], settings.showHidden);
     });
     if (visible == 0 && tree.nodes[tree.root].partial) {
-      return "Loading…";
+      return i18n::tr("ui.miller-view.loading");
     }
     return workbench::iris::hubNote(tree, tree.root, static_cast<std::size_t>(visible), {});
   }

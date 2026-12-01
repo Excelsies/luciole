@@ -20,7 +20,9 @@ namespace luciole {
 
   // A 3D format known by its file name's extension.
   struct ModelFormat {
-    std::string_view model;           // what the file is, with its article: "an FBX model"
+    // The catalog key of the sentence "This is an FBX model, which this build cannot show." a preview gives for a
+    // format with no reader; empty for a format that has one.
+    std::string_view noticeKey;
     std::optional<MeshFormat> reader; // none while this build has no reader for it
     // Whether the first bytes of a file are this format's: a name alone may be a text file's. Null for a format
     // read by a reader, which says by itself.
@@ -35,9 +37,9 @@ namespace luciole {
   // The reader for a file name's extension, in any case: .stl, .obj, .ply, .gltf and .glb; none for any other.
   std::optional<MeshFormat> meshFormat(std::string_view fileName);
 
-  // What a model whose geometry is all Draco or meshopt compressed says: nothing is drawn, and this is why.
-  inline constexpr std::string_view kMeshCompressed =
-      "This model uses Draco or meshopt compression, which this build does not read.";
+  // The catalog key of what a model whose geometry is all Draco or meshopt compressed says: nothing is drawn, and why.
+  inline constexpr std::string_view kMeshCompressedKey =
+      "thumbnails.mesh-preview.this-model-uses-draco-or-meshopt-compression";
 
   // Bytes the helper reads for one preview: the file and, for glTF, its outside buffers together.
   inline constexpr std::uint64_t kMaxMeshSourceBytes = 256ULL * 1024U * 1024U;

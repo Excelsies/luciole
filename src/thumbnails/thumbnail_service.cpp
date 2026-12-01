@@ -177,8 +177,8 @@ namespace {
         const bool helperMade = cached->text.contains(kHelperKey);
         const bool helperForPreview = helperMade && builtin && purpose == ThumbnailPurpose::Preview;
         const bool oldVideo = mime.starts_with("video/")
-            && cached->text.contains("Software")
-            && cached->text.at("Software") == "Luciole"
+            && cached->text.contains("Software")        // check-i18n:ignore-line
+            && cached->text.at("Software") == "Luciole" // check-i18n:ignore-line
             && (!cached->text.contains("X-Luciole::VideoVersion")
                 || cached->text.at("X-Luciole::VideoVersion") != kVideoThumbnailVersion);
         // A picture cached before its own size was kept with it is decoded again for a preview, which states that size.
@@ -186,8 +186,8 @@ namespace {
             && !helperMade
             && !mime.starts_with("image/svg")
             && purpose == ThumbnailPurpose::Preview
-            && cached->text.contains("Software")
-            && cached->text.at("Software") == "Luciole"
+            && cached->text.contains("Software")        // check-i18n:ignore-line
+            && cached->text.at("Software") == "Luciole" // check-i18n:ignore-line
             && !cached->text.contains("Thumb::Image::Width");
         if (!oldVideo && !oldPicture && !helperForPreview) {
           struct stat after{};
@@ -242,7 +242,7 @@ namespace {
               {"Thumb::MTime", std::to_string(before.st_mtim.tv_sec)},
               {"Thumb::Size", std::to_string(before.st_size)},
               {"X-Luciole::Stamp", sourceStamp},
-              {"Software", "Luciole"}
+              {"Software", "Luciole"} // check-i18n:ignore-line
           }
       };
       if (fromHelper) {

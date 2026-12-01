@@ -115,13 +115,13 @@ namespace luciole::formats {
       std::vector<Relationship> relationships;
       auto visited = visitSheetXml(bytes, member, [&](const XmlEvent& event, std::size_t) -> SheetStep {
         if (event.kind != XmlEventKind::StartElement
-            || !hasLocalName(event.name, "Relationship")
-            || attributeValue(event.attributes, "TargetMode") == "External") {
+            || !hasLocalName(event.name, "Relationship")                       // check-i18n:ignore-line
+            || attributeValue(event.attributes, "TargetMode") == "External") { // check-i18n:ignore-line
           return true;
         }
-        const auto id = attributeValue(event.attributes, "Id");
-        const auto type = attributeValue(event.attributes, "Type");
-        const auto target = attributeValue(event.attributes, "Target");
+        const auto id = attributeValue(event.attributes, "Id");         // check-i18n:ignore-line
+        const auto type = attributeValue(event.attributes, "Type");     // check-i18n:ignore-line
+        const auto target = attributeValue(event.attributes, "Target"); // check-i18n:ignore-line
         if (!id || !type || !target) {
           return sheetFailure(SheetErrorKind::BadValue, member);
         }

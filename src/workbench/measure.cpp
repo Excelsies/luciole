@@ -1,5 +1,6 @@
 #include "workbench/measure.h"
 
+#include "i18n/i18n.h"
 #include "workbench/format.h"
 
 #include <algorithm>
@@ -115,10 +116,6 @@ namespace luciole::workbench {
       return siblingTotal(std::move(visible));
     }
 
-    std::string countLabel(double value, std::string_view one, std::string_view many) {
-      const auto text = countText(value);
-      return text + ' ' + std::string(text == "1" ? one : many);
-    }
   } // namespace
 
   double measureValue(const Tree& tree, NodeId id, WorkbenchMeasure measure) {
@@ -250,8 +247,7 @@ namespace luciole::workbench {
   }
 
   std::string approximateText(MeasureState state, std::string_view text) {
-    return state == MeasureState::Done || text.empty() ? std::string(text)
-                                                       : std::string(kAboutPrefix) + std::string(text);
+    return state == MeasureState::Done || text.empty() ? std::string(text) : i18n::tr(kAboutKey, "text", text);
   }
 
   std::string stateText(MeasureState state, double value, std::string_view text, PrefixForm form) {
@@ -260,34 +256,46 @@ namespace luciole::workbench {
       break;
     case MeasureState::Measuring:
       if (value == 0.0) {
-        return std::string(kMeasuringLabel);
+        return i18n::tr(kMeasuringKey);
       }
       break;
     case MeasureState::LowerBound:
       if (value == 0.0) {
-        return std::string(kNotMeasuredLabel);
+        return i18n::tr(kNotMeasuredKey);
       }
-      return std::string(form == PrefixForm::Short ? kAtLeastShortPrefix : kAtLeastPrefix) + std::string(text);
+      return i18n::tr(form == PrefixForm::Short ? kAtLeastShortKey : kAtLeastKey, "text", text);
     }
     return std::string(text);
   }
 
-  std::vector<std::string_view> folderReasons(const Tree& tree, NodeId id) {
+  std::string folderReasonText(FolderReason reason) {
+    switch (reason) {
+    case FolderReason::OtherFilesystem:
+      return i18n::tr("workbench.measure.reason-on-another-filesystem");
+    case FolderReason::NotExpanded:
+      return i18n::tr("workbench.measure.reason-not-expanded");
+    case FolderReason::Unreadable:
+      break;
+    }
+    return i18n::tr("workbench.measure.reason-unreadable");
+  }
+
+  std::vector<FolderReason> folderReasons(const Tree& tree, NodeId id) {
     if (!hasNode(tree, id)) {
       return {};
     }
     const auto& node = tree.nodes[id];
     const auto size = measureLabel(tree, id, WorkbenchMeasure::Bytes);
-    const bool sizeTold = size == kMeasuringLabel || size == kNotMeasuredLabel;
-    std::vector<std::string_view> reasons;
+    const bool sizeTold = size == i18n::tr(kMeasuringKey) || size == i18n::tr(kNotMeasuredKey);
+    std::vector<FolderReason> reasons;
     if (node.otherFilesystem) {
-      reasons.push_back(kOtherFilesystemLabel);
+      reasons.push_back(FolderReason::OtherFilesystem);
     }
     if (node.truncated && !sizeTold) {
-      reasons.push_back(kNotExpandedLabel);
+      reasons.push_back(FolderReason::NotExpanded);
     }
     if (node.unreadable) {
-      reasons.push_back(kUnreadableLabel);
+      reasons.push_back(FolderReason::Unreadable);
     }
     return reasons;
   }
@@ -305,11 +313,20 @@ namespace luciole::workbench {
     };
     switch (measure) {
     case WorkbenchMeasure::Visits:
-      return countLabel(measureValue(tree, id, measure), "open", "opens");
+      return countedText(
+          measureValue(tree, id, measure), "workbench.measure.count-open", "workbench.measure.count-opens"
+      );
     case WorkbenchMeasure::Items:
-      return folder ? counted(measure, countLabel(measureValue(tree, id, measure), "item", "items")) : "–";
+      return folder ? counted(measure, itemsText(measureValue(tree, id, measure))) : "–";
     case WorkbenchMeasure::Files:
-      return folder ? counted(measure, countLabel(measureValue(tree, id, measure), "file", "files")) : "–";
+      return folder
+          ? counted(
+                measure,
+                countedText(
+                    measureValue(tree, id, measure), "workbench.measure.count-file", "workbench.measure.count-files"
+                )
+            )
+          : "–";
     case WorkbenchMeasure::Modified:
       return agoText(age(tree, id));
     case WorkbenchMeasure::Bytes:

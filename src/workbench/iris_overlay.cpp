@@ -1,5 +1,6 @@
 #include "workbench/iris_overlay.h"
 
+#include "i18n/i18n.h"
 #include "workbench/format.h"
 #include "workbench/measure.h"
 
@@ -160,7 +161,7 @@ namespace luciole::workbench::iris {
     // `room` cannot hold the count and its words, which are never cut.
     std::string
     foldedText(std::size_t levels, std::string_view name, double room, double size, const TextMeasure& measure) {
-      const auto count = std::format("⋯ {} more levels", levels);
+      const auto count = i18n::tr("workbench.iris-overlay.count-more-levels", "count", levels);
       if (measure.width(count, size) > room) {
         return {};
       }

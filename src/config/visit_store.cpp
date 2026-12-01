@@ -50,7 +50,9 @@ namespace {
       if (version && *version != 1) {
         return {
             .line = 1,
-            .message = std::format("written in visit format {}, which this version does not read", *version),
+            .message = std::format(
+                "written in visit format {}, which this version does not read", *version // check-i18n:ignore-line
+            ),
             .otherVersion = true,
         };
       }
@@ -211,7 +213,7 @@ bool luciole::VisitStore::validDirectory() const {
 }
 
 std::filesystem::path luciole::VisitStore::partPath(std::size_t part) const {
-  return m_directory / std::format("{:02}.tsv", part);
+  return m_directory / std::format("{:02}.tsv", part); // check-i18n:ignore-line
 }
 
 void luciole::VisitStore::load() {
@@ -225,7 +227,9 @@ void luciole::VisitStore::load() {
     const auto path = partPath(part);
     const auto text = readPrivateTextFile(path);
     if (!text) {
-      m_issues.push_back(issue(path, std::format("{}; its visits start empty", text.error())));
+      m_issues.push_back(
+          issue(path, std::format("{}; its visits start empty", text.error())) // check-i18n:ignore-line
+      );
       continue;
     }
     if (!*text) {
@@ -236,8 +240,9 @@ void luciole::VisitStore::load() {
       const auto& damage = parsed.error();
       m_issues.push_back(issue(
           path,
-          damage.otherVersion ? std::format("visit file {}; its visits read as empty", damage.message)
-                              : std::format("damaged visit file: {}; its visits start empty", damage.message),
+          damage.otherVersion
+              ? std::format("visit file {}; its visits read as empty", damage.message)         // check-i18n:ignore-line
+              : std::format("damaged visit file: {}; its visits start empty", damage.message), // check-i18n:ignore-line
           damage.line
       ));
       continue;
@@ -257,10 +262,14 @@ luciole::VisitStore::update(std::size_t part, std::string_view failure, const st
           if (auto parsed = parsePart(*current, part)) {
             base = std::move(*parsed);
           } else if (parsed.error().otherVersion) {
-            return std::unexpected(std::format("visit file {}; it is left unchanged", parsed.error().message));
+            return std::unexpected(
+                std::format("visit file {}; it is left unchanged", parsed.error().message) // check-i18n:ignore-line
+            );
           } else {
             m_issues.push_back(issue(
-                path, std::format("replaced a damaged visit file: {}", parsed.error().message), parsed.error().line
+                path,
+                std::format("replaced a damaged visit file: {}", parsed.error().message), // check-i18n:ignore-line
+                parsed.error().line
             ));
           }
         }
@@ -297,7 +306,7 @@ luciole::AtomicWriteState luciole::VisitStore::add(std::span<const VisitRecord> 
     }
     if (problem) {
       // The URI itself stays out of the issue: it may hold credentials.
-      m_issues.push_back(issue(m_directory, std::format("refused a visit: {}", *problem)));
+      m_issues.push_back(issue(m_directory, std::format("refused a visit: {}", *problem))); // check-i18n:ignore-line
       return AtomicWriteState::NotCommitted;
     }
     merge(changes[partOf(record.uri)][record.uri], record.visit);

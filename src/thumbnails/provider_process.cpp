@@ -96,7 +96,9 @@ namespace {
     const std::string_view text(shorter);
     const auto parsed = std::from_chars(text.data(), text.data() + text.size(), milliseconds);
     if (parsed.ec != std::errc{} || parsed.ptr != text.data() + text.size() || milliseconds <= 0) {
-      return std::unexpected("LUCIOLE_PROVIDER_TIMEOUT_MS is not a positive number of milliseconds");
+      return std::unexpected(
+          "LUCIOLE_PROVIDER_TIMEOUT_MS is not a positive number of milliseconds" // check-i18n:ignore-line
+      );
     }
     return std::min(timeout, std::chrono::milliseconds(milliseconds));
   }

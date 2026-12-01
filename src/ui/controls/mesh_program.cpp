@@ -284,7 +284,7 @@ void MeshProgram::ensureInitialized() {
     destroy();
     throw std::runtime_error("failed to query mesh shader locations");
   }
-  m_uintIndices = hasExtension("GL_OES_element_index_uint");
+  m_uintIndices = hasExtension("GL_OES_element_index_uint"); // check-i18n:ignore-line
   GLint textureSide = 0;
   GLint renderbufferSide = 0;
   glGetIntegerv(GL_MAX_TEXTURE_SIZE, &textureSide);

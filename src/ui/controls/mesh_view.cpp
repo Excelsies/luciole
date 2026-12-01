@@ -2,6 +2,7 @@
 
 #include "cursor-shape-v1-client-protocol.h"
 #include "formats/mesh.h"
+#include "i18n/i18n.h"
 #include "render/backend/render_backend.h"
 #include "render/core/renderer.h"
 #include "ui/controls/button.h"
@@ -98,7 +99,9 @@ MeshCamera meshCamera(const MeshGeometry& geometry, const MeshOrbit& orbit, floa
 MeshView::MeshView()
     : m_area(static_cast<InputArea*>(addChild(std::make_unique<InputArea>()))),
       m_reset(
-          static_cast<Button*>(addChild(paneHeaderButton("focus-centered", "Reset view", [this] { resetOrbit(); })))
+          static_cast<Button*>(addChild(paneHeaderButton("focus-centered", i18n::tr("ui.mesh-view.reset-view"), [this] {
+            resetOrbit();
+          })))
       ) {
   setClipChildren(true);
   m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT}));

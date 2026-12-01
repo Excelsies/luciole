@@ -2,6 +2,7 @@
 
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
+#include "i18n/i18n.h"
 #include "imaging/text_document_loader.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_loader.h"
@@ -26,12 +27,12 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoading = "Loading…";
-    constexpr std::string_view kArchiveUnreadable = "This archive could not be read.";
-    constexpr std::string_view kModelUnreadable = "This model could not be read.";
-    constexpr std::string_view kModelKind = "3D model";
-    constexpr std::string_view kReadError = "Read error";
-    constexpr std::string_view kNoText = "This document has no text.";
+    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kArchiveUnreadableKey = "ui.column-preview-content.this-archive-could-not-be-read";
+    constexpr std::string_view kModelUnreadableKey = "ui.column-preview-loads.this-model-could-not-be-read";
+    constexpr std::string_view kModelKindKey = "ui.column-preview-loads.3d-model";
+    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
+    constexpr std::string_view kNoTextKey = "ui.column-preview-loads.this-document-has-no-text";
 
     // Bounds of a preview, which loads on its own as the cursor rests on a file; extraction has none.
     constexpr ArchiveLimits kArchiveLimits{
@@ -126,7 +127,7 @@ namespace luciole {
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_service(service),
             m_textSize(request.textSize * request.scale) {
-        m_view.showMessage(std::string(kLoading));
+        m_view.showMessage(i18n::tr(kLoadingKey));
         startDocumentLoad(
             {.location = request.entry.location(),
              .name = request.entry.name,
@@ -173,7 +174,7 @@ namespace luciole {
         }
         const auto& document = **result;
         if (document.blocks.empty()) {
-          m_view.showMessage(std::string(kNoText));
+          m_view.showMessage(i18n::tr(kNoTextKey));
         } else {
           auto tiles = std::make_unique<TextTileView>(m_service);
           m_tiles = tiles.get();
@@ -226,7 +227,7 @@ namespace luciole {
     protected:
       GridLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_textSize(request.textSize * request.scale) {
-        m_view.showMessage(std::string(kLoading));
+        m_view.showMessage(i18n::tr(kLoadingKey));
       }
 
       TableView& table() {
@@ -290,10 +291,15 @@ namespace luciole {
           m_status = ColumnPreviewStatus::Shown;
           m_showsTable = true;
         } else if (hasTable()) {
-          table().setMessage(result ? std::string("This table could not be read.") : result.error());
-          badge(kReadError);
+          table().setMessage(
+              result ? i18n::tr("ui.column-preview-loads.this-table-could-not-be-read") : result.error()
+          );
+          badge(i18n::tr(kReadErrorKey));
         } else {
-          fail(result ? std::string("This table could not be read.") : result.error(), kReadError);
+          fail(
+              result ? i18n::tr("ui.column-preview-loads.this-table-could-not-be-read") : result.error(),
+              i18n::tr(kReadErrorKey)
+          );
         }
         needFrame();
       }
@@ -314,7 +320,7 @@ namespace luciole {
         });
         if (!m_service->inspect(request.entry.location())) {
           m_service.reset();
-          fail(std::string(kArchiveUnreadable), kReadError);
+          fail(i18n::tr(kArchiveUnreadableKey), i18n::tr(kReadErrorKey));
         }
       }
       ~ArchiveLoad() override { m_token.cancel(); }
@@ -335,7 +341,10 @@ namespace luciole {
       void read() {
         if (m_service->phase() == ArchivePhase::WaitingPassword) {
           m_service.reset();
-          fail("This archive asks for a password, so its entries are not listed.", "Password needed");
+          fail(
+              i18n::tr("ui.column-preview-loads.this-archive-asks-for-password-so-its"),
+              i18n::tr("ui.column-preview-content.password-needed")
+          );
           return;
         }
         if (m_service->busy()) {
@@ -346,8 +355,8 @@ namespace luciole {
         m_service.reset();
         if (!catalog) {
           fail(
-              error ? archiveRefusal(*error) : std::string(kArchiveUnreadable),
-              error ? archiveBadge(*error) : kReadError
+              error ? archiveRefusal(*error) : i18n::tr(kArchiveUnreadableKey),
+              error ? archiveBadge(*error) : i18n::tr(kReadErrorKey)
           );
           return;
         }
@@ -358,10 +367,10 @@ namespace luciole {
                 return;
               }
               if (!listing) {
-                fail(std::string(kArchiveUnreadable), kReadError);
+                fail(i18n::tr(kArchiveUnreadableKey), i18n::tr(kReadErrorKey));
               } else {
                 m_facts.entries = listing->members;
-                badge(listing->members == 0 ? "Empty" : "");
+                badge(listing->members == 0 ? i18n::tr("thumbnails.preview-service.empty") : "");
                 table().setTable(std::make_shared<const formats::TableGrid>(std::move(listing->grid)));
                 m_status = ColumnPreviewStatus::Shown;
               }
@@ -380,7 +389,7 @@ namespace luciole {
     public:
       MeshLoad(ColumnPreviewView& view, const ColumnPreviewRequest& request, std::function<void()> frameNeeded)
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_scale(request.scale) {
-        m_view.showMessage(std::string(kLoading));
+        m_view.showMessage(i18n::tr(kLoadingKey));
         runJob<MeshPreview>(
             m_token,
             [location = request.entry.location(), token = m_token] { return loadMeshPreview(location, token); },
@@ -407,9 +416,13 @@ namespace luciole {
     private:
       void arrived(JobResult<MeshPreview> mesh) {
         if (!mesh) {
-          fail(std::string(kModelUnreadable), kReadError);
+          fail(i18n::tr(kModelUnreadableKey), i18n::tr(kReadErrorKey));
         } else if (!*mesh) {
-          fail(mesh->error(), mesh->error() == kMeshCompressed ? "Unsupported" : kReadError);
+          fail(
+              mesh->error(),
+              mesh->error() == i18n::tr(kMeshCompressedKey) ? i18n::tr("ui.column-preview-content.unsupported")
+                                                            : i18n::tr(kReadErrorKey)
+          );
         } else {
           auto made = std::make_unique<MeshView>();
           m_mesh = made.get();
@@ -417,7 +430,7 @@ namespace luciole {
           made->setPreviewScale(m_scale);
           m_facts.triangles = (**mesh)->triangleCount();
           m_view.setContent(std::move(made));
-          m_view.setKind(kModelKind);
+          m_view.setKind(i18n::tr(kModelKindKey));
           m_status = ColumnPreviewStatus::Shown;
         }
         needFrame();

@@ -2,6 +2,7 @@
 
 #include "browser/location_presentation.h"
 #include "fs/file_icon_source.h"
+#include "i18n/i18n.h"
 #include "ui/browser/file_icon.h"
 #include "ui/builders.h"
 #include "ui/controls/animated_image_view.h"
@@ -72,7 +73,7 @@ namespace luciole {
             {.align = FlexAlign::Center, .gap = Style::spaceSm},
             ui::label(
                 {.out = &m_details,
-                 .text = "Details",
+                 .text = i18n::tr("common.details"),
                  .fontWeight = FontWeight::SemiBold,
                  .color = colorSpecFromRole(ColorRole::OnSurface),
                  .maxLines = 1,
@@ -202,7 +203,7 @@ namespace luciole {
       }
     }
     if (entry) {
-      put({.label = "Location", .value = locationEditText(entry->location()), .singleLine = true});
+      put({.label = i18n::tr("common.location"), .value = locationEditText(entry->location()), .singleLine = true});
     }
     for (std::size_t i = count; i < m_facts.size(); ++i) {
       show(*m_facts[i].row, false);

@@ -4,6 +4,7 @@
 #include "formats/sheet_xlsx.h"
 #include "fs/gio_interop.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/zip_members.h"
 
@@ -25,18 +26,18 @@ namespace {
   constexpr std::string_view kResultMagic = "NSR1";
   constexpr std::string_view kErrorMagic = "NSE1";
   constexpr std::size_t kMaxMessageBytes = 256;
-  constexpr std::string_view kUnreadable = "This spreadsheet could not be read.";
-  constexpr std::string_view kTooLarge = "This spreadsheet is too large to preview.";
-  constexpr std::string_view kEmpty = "This spreadsheet file is empty.";
-  constexpr std::string_view kNoSheet = "This sheet does not exist.";
-  constexpr std::string_view kCancelled = "Reading was cancelled.";
+  constexpr std::string_view kUnreadableKey = "thumbnails.sheet-preview.this-spreadsheet-could-not-be-read";
+  constexpr std::string_view kTooLargeKey = "thumbnails.sheet-preview.this-spreadsheet-is-too-large-to-preview";
+  constexpr std::string_view kEmptyKey = "thumbnails.sheet-preview.this-spreadsheet-file-is-empty";
+  constexpr std::string_view kNoSheetKey = "thumbnails.sheet-preview.this-sheet-does-not-exist";
+  constexpr std::string_view kCancelledKey = "thumbnails.document-preview.reading-was-cancelled";
   // Bits of the answer's flag byte.
   constexpr std::uint8_t kTruncatedFlag = 1;
   constexpr std::uint8_t kRowsCutFlag = 2;
   constexpr std::uint8_t kColumnsCutFlag = 4;
   constexpr std::uint8_t kAllFlags = kTruncatedFlag | kRowsCutFlag | kColumnsCutFlag;
 
-  std::unexpected<std::string> failure(std::string_view message) { return std::unexpected(std::string(message)); }
+  std::unexpected<std::string> failure(std::string_view key) { return std::unexpected(i18n::tr(key)); }
 
   // Up to 15 significant digits, so binary fractions such as 0.1 + 0.2 read as written.
   std::string numberText(double value) { return value == 0 ? "0" : std::format("{:.15g}", value); }
@@ -259,11 +260,11 @@ namespace {
                                                           : luciole::formats::readXlsx(reader, sheetIndex);
     if (failed) {
       const bool damaged = failed == ZipMemberError::Unreadable || failed == ZipMemberError::DuplicateName;
-      return luciole::encodeSheetError(damaged ? kUnreadable : kTooLarge);
+      return luciole::encodeSheetError(damaged ? kUnreadableKey : kTooLargeKey);
     }
     if (!book) {
       return luciole::encodeSheetError(
-          book.error().kind == luciole::formats::SheetErrorKind::SheetIndex ? kNoSheet : kUnreadable
+          book.error().kind == luciole::formats::SheetErrorKind::SheetIndex ? kNoSheetKey : kUnreadableKey
       );
     }
     return luciole::encodeSheetGrid(luciole::sheetGrid(*book));
@@ -346,15 +347,15 @@ std::expected<luciole::formats::TableGrid, std::string> luciole::decodeSheetResu
   AnswerReader reader(bytes.substr(std::min<std::size_t>(bytes.size(), 4)));
   if (bytes.starts_with(kErrorMagic)) {
     const auto message = reader.text(kMaxMessageBytes);
-    const bool known = message && (*message == kTooLarge || *message == kNoSheet);
-    return failure(known && reader.empty() ? *message : kUnreadable);
+    const bool known = message && (*message == kTooLargeKey || *message == kNoSheetKey);
+    return failure(known && reader.empty() ? *message : kUnreadableKey);
   }
   if (!bytes.starts_with(kResultMagic)) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   auto grid = readResult(reader);
   if (!grid) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   return std::move(*grid);
 }
@@ -394,40 +395,40 @@ std::expected<luciole::formats::TableGrid, std::string> luciole::readSheetPrevie
     const std::filesystem::path& path, SheetFormat format, std::size_t sheetIndex, const CancelToken& token
 ) {
   if (token.cancelled()) {
-    return failure(kCancelled);
+    return failure(kCancelledKey);
   }
   const Fd input(::open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY));
   struct stat info{};
   if (!input.valid() || ::fstat(input.get(), &info) < 0 || !S_ISREG(info.st_mode) || info.st_size < 0) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   if (info.st_size == 0) {
-    return failure(kEmpty);
+    return failure(kEmptyKey);
   }
   if (std::cmp_greater(info.st_size, kMaxSheetFileBytes)) {
-    return failure(kTooLarge);
+    return failure(kTooLargeKey);
   }
   const Fd output(::memfd_create("luciole-sheet", MFD_CLOEXEC));
   if (!output.valid()) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   const auto ran = runProviderProcess(
       sheetPreviewArguments(format, sheetIndex), input.get(), gioCancellable(token), kMaxSheetResultBytes, 1,
       output.get()
   );
   if (token.cancelled()) {
-    return failure(kCancelled);
+    return failure(kCancelledKey);
   }
   struct stat answer{};
   if (!ran || ::fstat(output.get(), &answer) < 0) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   if (answer.st_size <= 0 || std::cmp_greater(answer.st_size, kMaxSheetResultBytes)) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   const auto bytes = readAll(output.get(), static_cast<std::size_t>(answer.st_size));
   if (!bytes) {
-    return failure(kUnreadable);
+    return failure(kUnreadableKey);
   }
   return decodeSheetResult(*bytes);
 }

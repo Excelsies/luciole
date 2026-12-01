@@ -153,11 +153,11 @@ namespace luciole {
     bool refused = false;
     // Bounded by the lines of the text; a page past kMaxPdfPages keeps no shape.
     eachLine(text, [&](std::string_view line) {
-      if (const auto count = valueOf(line, "Pages:"); !count.empty()) {
+      if (const auto count = valueOf(line, "Pages:"); !count.empty()) { // check-i18n:ignore-line
         pages = number<std::size_t>(count);
         return;
       }
-      if (!line.starts_with("Page ")) {
+      if (!line.starts_with("Page ")) { // check-i18n:ignore-line
         return;
       }
       const auto size = line.find(" size:");

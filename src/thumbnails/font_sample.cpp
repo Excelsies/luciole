@@ -12,26 +12,26 @@ namespace {
   };
   // Letters that identify a script, and the language whose Pango sample sentence shows it.
   struct Script {
-    std::string_view name;
+    std::string_view nameKey; // the catalog key of the script's name
     std::string_view language;
     std::array<Range, 2> letters;
   };
   constexpr std::array<Script, 15> kScripts{{
-      {.name = "Latin", .language = "en", .letters = {{{0x41, 0x5A}, {0x61, 0x7A}}}},
-      {.name = "Greek", .language = "el", .letters = {{{0x391, 0x3A9}, {0x3B1, 0x3C9}}}},
-      {.name = "Cyrillic", .language = "ru", .letters = {{{0x410, 0x44F}, {}}}},
-      {.name = "Armenian", .language = "hy", .letters = {{{0x531, 0x556}, {0x561, 0x586}}}},
-      {.name = "Hebrew", .language = "he", .letters = {{{0x5D0, 0x5EA}, {}}}},
-      {.name = "Arabic", .language = "ar", .letters = {{{0x621, 0x64A}, {}}}},
-      {.name = "Devanagari", .language = "hi", .letters = {{{0x905, 0x939}, {}}}},
-      {.name = "Bengali", .language = "bn", .letters = {{{0x985, 0x9B9}, {}}}},
-      {.name = "Tamil", .language = "ta", .letters = {{{0xB85, 0xBB9}, {}}}},
-      {.name = "Thai", .language = "th", .letters = {{{0xE01, 0xE2E}, {}}}},
-      {.name = "Georgian", .language = "ka", .letters = {{{0x10D0, 0x10FA}, {}}}},
-      {.name = "Ethiopic", .language = "am", .letters = {{{0x1200, 0x135A}, {}}}},
-      {.name = "Kana", .language = "ja", .letters = {{{0x3041, 0x3096}, {0x30A1, 0x30FA}}}},
-      {.name = "Hangul", .language = "ko", .letters = {{{0xAC00, 0xD7A3}, {}}}},
-      {.name = "Han", .language = "zh-cn", .letters = {{{0x4E00, 0x9FFF}, {}}}},
+      {.nameKey = "thumbnails.font-sample.latin", .language = "en", .letters = {{{0x41, 0x5A}, {0x61, 0x7A}}}},
+      {.nameKey = "thumbnails.font-sample.greek", .language = "el", .letters = {{{0x391, 0x3A9}, {0x3B1, 0x3C9}}}},
+      {.nameKey = "thumbnails.font-sample.cyrillic", .language = "ru", .letters = {{{0x410, 0x44F}, {}}}},
+      {.nameKey = "thumbnails.font-sample.armenian", .language = "hy", .letters = {{{0x531, 0x556}, {0x561, 0x586}}}},
+      {.nameKey = "thumbnails.font-sample.hebrew", .language = "he", .letters = {{{0x5D0, 0x5EA}, {}}}},
+      {.nameKey = "thumbnails.font-sample.arabic", .language = "ar", .letters = {{{0x621, 0x64A}, {}}}},
+      {.nameKey = "thumbnails.font-sample.devanagari", .language = "hi", .letters = {{{0x905, 0x939}, {}}}},
+      {.nameKey = "thumbnails.font-sample.bengali", .language = "bn", .letters = {{{0x985, 0x9B9}, {}}}},
+      {.nameKey = "thumbnails.font-sample.tamil", .language = "ta", .letters = {{{0xB85, 0xBB9}, {}}}},
+      {.nameKey = "thumbnails.font-sample.thai", .language = "th", .letters = {{{0xE01, 0xE2E}, {}}}},
+      {.nameKey = "thumbnails.font-sample.georgian", .language = "ka", .letters = {{{0x10D0, 0x10FA}, {}}}},
+      {.nameKey = "thumbnails.font-sample.ethiopic", .language = "am", .letters = {{{0x1200, 0x135A}, {}}}},
+      {.nameKey = "thumbnails.font-sample.kana", .language = "ja", .letters = {{{0x3041, 0x3096}, {0x30A1, 0x30FA}}}},
+      {.nameKey = "thumbnails.font-sample.hangul", .language = "ko", .letters = {{{0xAC00, 0xD7A3}, {}}}},
+      {.nameKey = "thumbnails.font-sample.han", .language = "zh-cn", .letters = {{{0x4E00, 0x9FFF}, {}}}},
   }};
   constexpr std::size_t kMaxSampleCharacters = 48;
   constexpr std::size_t kMaxGridCharacters = 48;
@@ -112,7 +112,7 @@ std::vector<std::string_view> luciole::fontScripts(const FcCharSet* coverage) {
   std::vector<std::string_view> names;
   for (const auto& script : kScripts) {
     if (coverage && covers(coverage, script)) {
-      names.push_back(script.name);
+      names.push_back(script.nameKey);
     }
   }
   return names;

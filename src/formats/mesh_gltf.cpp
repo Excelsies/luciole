@@ -13,6 +13,11 @@
 
 namespace luciole::formats {
   namespace {
+    // glTF extension names, not text.
+    constexpr std::string_view kDraco = "KHR_draco_mesh_compression";   // check-i18n:ignore-line
+    constexpr std::string_view kMeshoptExt = "EXT_meshopt_compression"; // check-i18n:ignore-line
+    constexpr std::string_view kMeshoptKhr = "KHR_meshopt_compression"; // check-i18n:ignore-line
+
     using Status = std::expected<void, std::string>;
 
     constexpr std::size_t kTriangleMode = 4;
@@ -22,7 +27,9 @@ namespace luciole::formats {
     std::expected<const JsonValue*, std::string>
     rootItem(std::span<const JsonValue> items, std::string_view name, std::size_t index) {
       if (index >= items.size() || items[index].type != JsonType::Object) {
-        return std::unexpected(std::format("the glTF {} entry {} does not exist", name, index));
+        return std::unexpected(
+            std::format("the glTF {} entry {} does not exist", name, index) // check-i18n:ignore-line
+        );
       }
       return &items[index];
     }
@@ -189,7 +196,9 @@ namespace luciole::formats {
       const auto offset = wholeMember(value, "byteOffset", 0);
       const bool typed = type != nullptr && type->text == (components == 1 ? "SCALAR" : "VEC3");
       if (!typed || !componentType || componentSize(*componentType) == 0 || !count || *count == 0 || !offset) {
-        return std::unexpected(std::format("the glTF accessor {} has an invalid type, count or offset", index));
+        return std::unexpected(
+            std::format("the glTF accessor {} has an invalid type, count or offset", index) // check-i18n:ignore-line
+        );
       }
       const JsonValue* normalized = value.find("normalized");
       Accessor result{
@@ -225,7 +234,9 @@ namespace luciole::formats {
                             .and_then([&](std::size_t bytes) { return mesh_io::checkedAdd(bytes, *offset); })
                             .and_then([&](std::size_t bytes) { return mesh_io::checkedAdd(bytes, elementSize); });
       if (!viewEnd || *viewEnd > data->size() || !span || *span > *viewLength) {
-        return std::unexpected(std::format("the glTF accessor {} reaches past its buffer view or buffer", index));
+        return std::unexpected(
+            std::format("the glTF accessor {} reaches past its buffer view or buffer", index) // check-i18n:ignore-line
+        );
       }
       result.stride = *stride;
       result.bytes = data->substr(*viewOffset + *offset, *viewLength - *offset);
@@ -242,7 +253,7 @@ namespace luciole::formats {
       const JsonValue* positionMember = attributes == nullptr ? nullptr : attributes->find("POSITION");
       m_mesh.skipped.morphTargets = m_mesh.skipped.morphTargets || primitive.find("targets") != nullptr;
       m_mesh.skipped.materials = m_mesh.skipped.materials || primitive.find("material") != nullptr;
-      if (extensions != nullptr && extensions->find("KHR_draco_mesh_compression") != nullptr) {
+      if (extensions != nullptr && extensions->find(kDraco) != nullptr) {
         m_mesh.skipped.compressed = true;
         return std::optional<Draw>{};
       }
@@ -425,10 +436,8 @@ namespace luciole::formats {
       m_mesh.skipped.extensions = !arrayItems(m_root.find("extensionsUsed")).empty() || !arrayItems(required).empty();
       m_mesh.skipped.skins = !arrayItems(m_root.find("skins")).empty();
       m_mesh.skipped.materials = !arrayItems(m_root.find("materials")).empty();
-      m_mesh.skipped.compressed = holdsAnyString(
-          required, {"KHR_draco_mesh_compression", "EXT_meshopt_compression", "KHR_meshopt_compression"}
-      );
-      if (holdsAnyString(required, {"EXT_meshopt_compression", "KHR_meshopt_compression"})) {
+      m_mesh.skipped.compressed = holdsAnyString(required, {kDraco, kMeshoptExt, kMeshoptKhr});
+      if (holdsAnyString(required, {kMeshoptExt, kMeshoptKhr})) {
         return {}; // the buffers hold compressed data only
       }
       m_owned.resize(m_bufferItems.size());

@@ -1,5 +1,7 @@
 #include "media/missing_plugin.h"
 
+#include "i18n/i18n.h"
+
 #include <format>
 #include <string_view>
 
@@ -50,9 +52,9 @@ namespace luciole::media {
           if (!video) {
             return std::nullopt;
           }
-          return std::format("The picture is not shown: the {} is not installed.", description);
+          return i18n::tr("media.missing-plugin.picture-not-shown-description-missing", "description", description);
         }
-        return std::format("The {} is not installed, so this file cannot be played.", description);
+        return i18n::tr("media.missing-plugin.description-missing-cannot-be-played", "description", description);
       }
       GstCaps* caps = nullptr;
       gst_structure_get(&structure, "detail", GST_TYPE_CAPS, &caps, nullptr);
@@ -60,30 +62,39 @@ namespace luciole::media {
           caps != nullptr && gst_caps_get_size(caps) > 0 ? gst_caps_get_structure(caps, 0) : nullptr;
       const std::string_view media = first != nullptr ? gst_structure_get_name(first) : "";
       // "video/x-unknown-fourcc" is what some demuxers say of a codec they cannot tell video from audio for.
-      std::string kind = media.ends_with("-fourcc") ? "a"
-          : media.starts_with("video/")             ? "a video"
-          : media.starts_with("audio/")             ? "an audio"
-                                                    : "";
+      enum class Kind : std::uint8_t { Other, Plain, Video, Audio };
+      const Kind kind = media.ends_with("-fourcc") ? Kind::Plain
+          : media.starts_with("video/")            ? Kind::Video
+          : media.starts_with("audio/")            ? Kind::Audio
+                                                   : Kind::Other;
       const std::string code = first != nullptr ? codecCode(*first) : std::string();
       if (caps != nullptr) {
         gst_caps_unref(caps);
       }
       if (note) {
-        if (kind != "a video") {
+        if (kind != Kind::Video) {
           return std::nullopt;
         }
-        return std::format(
-            "The picture is not shown: this file uses a video format{} that this build cannot decode.",
-            code.empty() ? "" : std::format(" ({})", code)
-        );
+        return code.empty() ? i18n::tr("media.missing-plugin.picture-not-shown-video-format")
+                            : i18n::tr("media.missing-plugin.picture-not-shown-video-format-code", "code", code);
       }
-      if (kind.empty()) {
-        return "This file is not in a format this build can play.";
+      if (kind == Kind::Other) {
+        return i18n::tr("media.missing-plugin.not-in-a-format-this-build-can-play");
       }
-      return std::format(
-          "This file uses {} format{} that this build cannot decode.", kind,
-          code.empty() ? "" : std::format(" ({})", code)
-      );
+      const bool coded = !code.empty();
+      switch (kind) {
+      case Kind::Video:
+        return coded ? i18n::tr("media.missing-plugin.uses-a-video-format-code", "code", code)
+                     : i18n::tr("media.missing-plugin.uses-a-video-format");
+      case Kind::Audio:
+        return coded ? i18n::tr("media.missing-plugin.uses-an-audio-format-code", "code", code)
+                     : i18n::tr("media.missing-plugin.uses-an-audio-format");
+      case Kind::Plain:
+      case Kind::Other:
+        break;
+      }
+      return coded ? i18n::tr("media.missing-plugin.uses-a-format-code", "code", code)
+                   : i18n::tr("media.missing-plugin.uses-a-format");
     }
   } // namespace
 } // namespace luciole::media

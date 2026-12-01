@@ -23,9 +23,9 @@ namespace luciole::formats {
       return local == "drawing"
           || local == "pict"
           || local == "object"
-          || local == "Fallback"
+          || local == "Fallback" // check-i18n:ignore-line
           || local == "txbxContent"
-          || local.ends_with("PrChange");
+          || local.ends_with("PrChange"); // check-i18n:ignore-line
     }
 
     std::optional<std::size_t> countOf(std::string_view text) {
