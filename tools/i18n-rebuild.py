@@ -13,7 +13,8 @@ restricted to upstream's keys equals upstream's file byte for byte.
 Usage:
   python tools/i18n-rebuild.py                    # rebuild against upstream/main
   python tools/i18n-rebuild.py --upstream REF     # rebuild against another ref
-  python tools/i18n-rebuild.py --check            # fail when the catalog is not what a rebuild writes
+  python tools/i18n-rebuild.py --check            # fail when the catalog is not what a rebuild against the merged
+                                                  # upstream point (merge base of HEAD and upstream/main) writes
 
 No network: the ref is read with `git show`.
 """
@@ -29,6 +30,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 CATALOG = "assets/translations/en.json"
 FORK_KEYS = "tools/i18n-fork-keys.json"
+DEFAULT_REF = "upstream/main"
 
 
 class RebuildError(Exception):
@@ -108,7 +110,19 @@ def upstream_catalog(root: Path, ref: str) -> str:
     return done.stdout
 
 
-def run(root: Path, ref: str, check: bool) -> int:
+def merged_point(root: Path) -> str:
+    """The newest upstream commit HEAD contains: what the catalog was built against, whatever upstream did since."""
+    done = subprocess.run(
+        ["git", "-C", str(root), "merge-base", "HEAD", DEFAULT_REF], capture_output=True, text=True, encoding="utf-8"
+    )
+    if done.returncode != 0:
+        raise RebuildError(f"no merge base of HEAD and {DEFAULT_REF}: {done.stderr.strip()}")
+    return done.stdout.strip()
+
+
+def run(root: Path, ref: str | None, check: bool) -> int:
+    if ref is None:
+        ref = merged_point(root) if check else DEFAULT_REF
     wanted = build(upstream_catalog(root, ref), (root / FORK_KEYS).read_text(encoding="utf-8"))
     path = root / CATALOG
     if check:
@@ -122,7 +136,7 @@ def run(root: Path, ref: str, check: bool) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--upstream", default="upstream/main", help="git ref holding upstream's catalog")
+    parser.add_argument("--upstream", default=None, help="git ref holding upstream's catalog (default: upstream/main; with --check, the merge base of HEAD and upstream/main)")
     parser.add_argument("--check", action="store_true", help="write nothing; fail when the catalog differs")
     parser.add_argument("--root", type=Path, default=ROOT, help="repository to work in")
     args = parser.parse_args(argv)

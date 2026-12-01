@@ -123,6 +123,58 @@ class Repository(unittest.TestCase):
     def test_an_unknown_ref_fails(self):
         self.assertEqual(rebuild.main(["--root", str(self.root), "--upstream", "no-such-ref"]), 1)
 
+    def test_a_missing_catalog_file_makes_a_check_fail(self):
+        (self.root / rebuild.CATALOG).unlink()
+        self.assertEqual(rebuild.main(["--root", str(self.root), "--upstream", "upstream-copy", "--check"]), 1)
+
+
+class Defaults(unittest.TestCase):
+    """upstream/main moves on after a merge: a check follows the merged point, a rebuild the newest tip."""
+
+    NEWER = {**UPSTREAM, "app": {"about": {"title": "About", "close": "Close", "more": "More"}}}
+
+    def setUp(self):
+        self.folder = tempfile.TemporaryDirectory()
+        self.root = Path(self.folder.name)
+        (self.root / "assets/translations").mkdir(parents=True)
+        (self.root / "tools").mkdir()
+        (self.root / rebuild.CATALOG).write_text(rebuild.canonical(UPSTREAM), encoding="utf-8")
+        git(self.root, "init", "-q", "-b", "main")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "merged upstream point")
+        git(self.root, "branch", "upstream/main")
+        # The fork's own commit, then upstream moves ahead.
+        self.write(UPSTREAM)
+        (self.root / "fork.txt").write_text("work", encoding="utf-8")
+        git(self.root, "add", "-A")
+        git(self.root, "commit", "-q", "-m", "fork")
+        git(self.root, "checkout", "-q", "upstream/main")
+        (self.root / rebuild.CATALOG).write_text(rebuild.canonical(self.NEWER), encoding="utf-8")
+        git(self.root, "commit", "-q", "-am", "newer upstream")
+        git(self.root, "checkout", "-q", "main")
+
+    def write(self, upstream):
+        merged = rebuild.merge(upstream, FORK)
+        (self.root / rebuild.CATALOG).write_text(rebuild.canonical(merged), encoding="utf-8")
+        (self.root / rebuild.FORK_KEYS).write_text(rebuild.canonical(FORK), encoding="utf-8")
+
+    def tearDown(self):
+        self.folder.cleanup()
+
+    def test_a_check_without_a_ref_uses_the_merged_point_not_the_newest_tip(self):
+        self.assertEqual(rebuild.main(["--root", str(self.root), "--check"]), 0)
+        self.assertEqual(rebuild.main(["--root", str(self.root), "--upstream", "upstream/main", "--check"]), 1)
+
+    def test_a_rebuild_without_a_ref_writes_against_the_newest_tip(self):
+        self.assertEqual(rebuild.main(["--root", str(self.root)]), 0)
+        written = json.loads((self.root / rebuild.CATALOG).read_text(encoding="utf-8"))
+        self.assertEqual(written["app"]["about"]["more"], "More")
+
+    def test_a_check_without_a_merge_base_fails(self):
+        git(self.root, "checkout", "-q", "--orphan", "lonely")
+        git(self.root, "commit", "-q", "--allow-empty", "-m", "unrelated")
+        self.assertEqual(rebuild.main(["--root", str(self.root), "--check"]), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
