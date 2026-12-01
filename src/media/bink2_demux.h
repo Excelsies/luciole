@@ -11,7 +11,7 @@ namespace luciole::media::bink2 {
   inline constexpr int kPoolMaximum = 4;
 
   // Makes GStreamer know Bink 2 files: a typefinder for their signature and a demuxer that decodes them, both inside
-  // this process. Starts GStreamer's registry work once; later calls return the first call's result. Empty on
-  // success, else why it failed. Any thread, after GStreamer started.
-  const std::string& registerElements();
+  // this process. Starts GStreamer's registry work once; later calls return the first call's result: whether
+  // GStreamer took them. Any thread, after GStreamer started.
+  bool registerElements();
 } // namespace luciole::media::bink2

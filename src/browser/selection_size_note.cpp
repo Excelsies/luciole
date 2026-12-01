@@ -9,10 +9,8 @@ namespace luciole {
     if (summary.unknownSizes == 0) {
       return {};
     }
-    return i18n::tr(
-        summary.unknownSizes == 1 ? "browser.selection-size-note.not-counted-one"
-                                  : "browser.selection-size-note.not-counted-many",
-        "unknown", summary.unknownSizes, "files", summary.files
+    return i18n::trp(
+        "browser.selection-size-note.not-counted", static_cast<long>(summary.unknownSizes), "files", summary.files
     );
   }
 } // namespace luciole

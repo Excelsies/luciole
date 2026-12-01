@@ -53,8 +53,8 @@
   },
   "browser": {
     "selection-size-note": {
-      "not-counted-many": "Not counted: {unknown} of {files} selected files have no known size.",
-      "not-counted-one": "Not counted: {unknown} of {files} selected files has no known size."
+      "not-counted": "Not counted: {count} of {files} selected files has no known size.",
+      "not-counted-plural": "Not counted: {count} of {files} selected files have no known size."
     },
     "workbench-snapshot": {
       "this-location-is-not-local-folder": "This location is not a local folder."
@@ -435,8 +435,8 @@
   },
   "ui": {
     "ancestor-strips": {
-      "count-levels": "{count} levels",
-      "one-level": "1 level",
+      "levels": "{count} level",
+      "levels-plural": "{count} levels",
       "resize-the-ancestor-strips": "Resize the ancestor strips; Left/Right adjusts, Home or a double-click resets"
     },
     "atlas-part": {
@@ -758,10 +758,10 @@
       "above": "Not counted: measuring this folder stopped at a limit, at another filesystem or at a folder that cannot be read.",
       "general": "some folders below were not counted in full",
       "lead": "Not counted: {parts}.",
-      "locked-many": "{count} unreadable folders ({names})",
-      "locked-one": "{count} unreadable folder ({names})",
-      "mounts-many": "{names} are on another filesystem",
-      "mounts-one": "{names} is on another filesystem",
+      "locked": "{count} unreadable folder ({names})",
+      "locked-plural": "{count} unreadable folders ({names})",
+      "mounts": "{names} is on another filesystem",
+      "mounts-plural": "{names} are on another filesystem",
       "names-and-count-more": "{names} and {count} more",
       "names-and-last": "{head} and {last}"
     },

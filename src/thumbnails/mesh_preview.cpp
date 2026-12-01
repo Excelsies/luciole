@@ -484,6 +484,10 @@ luciole::MeshPreview luciole::loadMeshPreview(const Location& location, const Ca
   }
   auto geometry = readMeshWorkerResult(*answer, kMeshPreviewLimits);
   if (!geometry) {
+    // An error answer holds the reader's reason (or a key), as in a failed run; any other refusal is a sentence.
+    if (startsWith(*answer, kErrorMagic)) {
+      return std::unexpected(refusalOf(*format, geometry.error()));
+    }
     return std::unexpected(std::move(geometry.error()));
   }
   geometry->up = *format == MeshFormat::Stl ? MeshUp::Z : MeshUp::Y;

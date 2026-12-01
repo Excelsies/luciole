@@ -84,26 +84,35 @@ class ForkText(unittest.TestCase):
 
     def test_the_names_a_call_passes_are_the_fields_of_its_key(self):
         keys = flatten(json.loads((ROOT / "tools" / "i18n-fork-keys.json").read_text(encoding="utf-8")))
-        problems = []
+        problems, checked, skipped = [], 0, 0
         for path in sources(["src"]):
             text = path.read_text(encoding="utf-8")
             for match in CALL.finditer(text):
                 arguments = call_arguments(text, match.end())
                 key = re.fullmatch(r'"([^"]+)"', arguments[0]) if arguments else None
                 if not key or key.group(1) not in keys:
+                    skipped += 1  # not a fork key named by a literal: a table field, a variable or upstream's
                     continue
-                plural = text[match.start() : match.end()].startswith("i18n::trp")
+                plural = match.group(0).startswith("i18n::trp")
                 names = [re.fullmatch(r'"([^"]*)"', a) for a in arguments[(2 if plural else 1) :: 2]]
-                passed = {n.group(1) for n in names if n}
-                if plural:
-                    passed.add("count")
                 if any(n is None for n in names) or len(arguments) % 2 != (0 if plural else 1):
-                    # A name that is not a literal, or an odd argument list, cannot be read here.
+                    skipped += 1  # a name that is not a literal, or an odd argument list
                     continue
+                passed = {n.group(1) for n in names}
                 wanted = set(FIELD.findall(keys[key.group(1)]))
+                if plural:
+                    # trp supplies {count}, which a text need not show; the plural text has the same fields.
+                    passed.add("count")
+                    wanted.add("count")
+                    wanted |= set(FIELD.findall(keys.get(key.group(1) + "-plural", "")))
+                checked += 1
                 if passed != wanted:
                     line = text.count("\n", 0, match.start()) + 1
-                    problems.append(f"{path.relative_to(ROOT)}:{line}: {key.group(1)} wants {sorted(wanted)}, gets {sorted(passed)}")
+                    problems.append(
+                        f"{path.relative_to(ROOT)}:{line}: {key.group(1)} wants {sorted(wanted)}, gets {sorted(passed)}"
+                    )
+        print(f"placeholder check: {checked} calls checked, {skipped} skipped")
+        self.assertGreater(checked, 0, "no call was checked: the scan reads nothing")
         self.assertEqual(problems, [])
 
 

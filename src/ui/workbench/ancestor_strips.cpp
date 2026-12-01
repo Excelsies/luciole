@@ -196,8 +196,7 @@ namespace luciole {
     }
     slot.name->setVisible(face.has_value());
     if (face) {
-      const auto stackName = merged == 1 ? i18n::tr("ui.ancestor-strips.one-level")
-                                         : i18n::tr("ui.ancestor-strips.count-levels", "count", merged);
+      const auto stackName = i18n::trp("ui.ancestor-strips.levels", static_cast<long>(merged));
       (void)slot.name->setText(stack ? stackName : m_ancestors[slot.ancestor].name);
       slot.name->setFontSize(face->font);
     }

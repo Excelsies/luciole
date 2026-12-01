@@ -87,17 +87,17 @@ namespace luciole::workbench {
       if (!found.capped) {
         if (!found.mounts.empty()) {
           parts.push_back(
-              i18n::tr(
-                  found.mounts.size() == 1 ? "workbench.not-counted.mounts-one" : "workbench.not-counted.mounts-many",
-                  "names", namesOf(found.mounts, true)
+              i18n::trp(
+                  "workbench.not-counted.mounts", static_cast<long>(found.mounts.size()), "names",
+                  namesOf(found.mounts, true)
               )
           );
         }
         if (!found.locked.empty()) {
           parts.push_back(
-              i18n::tr(
-                  found.locked.size() == 1 ? "workbench.not-counted.locked-one" : "workbench.not-counted.locked-many",
-                  "count", found.locked.size(), "names", namesOf(found.locked, false)
+              i18n::trp(
+                  "workbench.not-counted.locked", static_cast<long>(found.locked.size()), "names",
+                  namesOf(found.locked, false)
               )
           );
         }

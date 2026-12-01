@@ -5,6 +5,7 @@
 #include "media/decoder_threads.h"
 
 #include <cerrno>
+#include <cstdint>
 #include <format>
 #include <sys/stat.h>
 
@@ -129,31 +130,55 @@ namespace {
   }
 } // namespace
 
-const std::string& luciole::media::startProblem() {
-  // Never freed, so a pipeline built while the process exits still reads it.
-  static const std::string* const problem = new std::string([] {
-    GError* error = nullptr;
-    if (gst_init_check(nullptr, nullptr, &error) == FALSE) {
-      std::string text = i18n::tr(
-          "media.gstreamer-runtime.gstreamer-cannot-start-reason", "reason", error != nullptr ? error->message : ""
-      );
-      g_clear_error(&error);
-      return text;
-    }
-    if (const auto& problem = bink2::registerElements(); !problem.empty()) {
-      return problem;
-    }
-    for (const char* name : {"playbin", "appsink", "videoconvertscale", "capsfilter", "fakesink", "identity"}) {
-      GstElementFactory* factory = gst_element_factory_find(name);
-      if (factory == nullptr) {
-        return i18n::tr("media.gstreamer-runtime.gstreamer-has-no-element", "name", name);
+namespace {
+  // Why GStreamer cannot start, kept as a cause and its detail: the sentence is made where it is shown, in the language
+  // in use then, not where the first call happened.
+  struct StartFailure {
+    enum class Cause : std::uint8_t { None, CannotStart, BinkElements, MissingElement };
+    Cause cause = Cause::None;
+    std::string detail;
+  };
+
+  const StartFailure& startFailure() {
+    // Never freed, so a pipeline built while the process exits still reads it.
+    static const StartFailure* const failure = new StartFailure([] {
+      using Cause = StartFailure::Cause;
+      GError* error = nullptr;
+      if (gst_init_check(nullptr, nullptr, &error) == FALSE) {
+        StartFailure failed{Cause::CannotStart, error != nullptr ? error->message : ""};
+        g_clear_error(&error);
+        return failed;
       }
-      gst_object_unref(factory);
-    }
-    preferProcessorDecoders();
-    return std::string{};
-  }());
-  return *problem;
+      if (!luciole::media::bink2::registerElements()) {
+        return StartFailure{Cause::BinkElements, {}};
+      }
+      for (const char* name : {"playbin", "appsink", "videoconvertscale", "capsfilter", "fakesink", "identity"}) {
+        GstElementFactory* factory = gst_element_factory_find(name);
+        if (factory == nullptr) {
+          return StartFailure{Cause::MissingElement, name};
+        }
+        gst_object_unref(factory);
+      }
+      preferProcessorDecoders();
+      return StartFailure{};
+    }());
+    return *failure;
+  }
+} // namespace
+
+std::string luciole::media::startProblem() {
+  const auto& failure = startFailure();
+  switch (failure.cause) {
+  case StartFailure::Cause::CannotStart:
+    return i18n::tr("media.gstreamer-runtime.gstreamer-cannot-start-reason", "reason", failure.detail);
+  case StartFailure::Cause::BinkElements:
+    return i18n::tr("media.bink2-demux.gstreamer-did-not-take-the-elements");
+  case StartFailure::Cause::MissingElement:
+    return i18n::tr("media.gstreamer-runtime.gstreamer-has-no-element", "name", failure.detail);
+  case StartFailure::Cause::None:
+    break;
+  }
+  return {};
 }
 
 std::string luciole::media::fileProblem(const std::string& path) {

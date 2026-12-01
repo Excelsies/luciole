@@ -146,8 +146,8 @@ static void luciole_bink2_demux_init(LucioleBink2Demux* self) {
   self->impl = new luciole::media::bink2::Demux(GST_ELEMENT(self), sink);
 }
 
-const std::string& luciole::media::bink2::registerElements() {
-  static const std::string problem = [] {
+bool luciole::media::bink2::registerElements() {
+  static const bool registered = [] {
     const gboolean done = gst_plugin_register_static(
         GST_VERSION_MAJOR, GST_VERSION_MINOR, "luciole-bink2", "Bink 2 video and sound", // check-i18n:ignore-line
         initPlugin,
@@ -155,7 +155,7 @@ const std::string& luciole::media::bink2::registerElements() {
         "LGPL", // check-i18n:ignore-line
         "luciole", "luciole", "https://github.com/noctalia-dev/luciole"
     );
-    return done != FALSE ? std::string{} : i18n::tr("media.bink2-demux.gstreamer-did-not-take-the-elements");
+    return done != FALSE;
   }();
-  return problem;
+  return registered;
 }
