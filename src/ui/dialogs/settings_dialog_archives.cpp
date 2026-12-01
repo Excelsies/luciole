@@ -51,7 +51,7 @@ void SettingsDialog::addArchiveContainers() {
           {.align = FlexAlign::Center,
            .gap = 8.0F,
            .paddingV = settings_rows::kRowPaddingV,
-           .minHeight = Style::controlHeight},
+           .minHeight = 0.0F}, // rows without a description stay compact
           ui::label(
               {.text = std::string(type.label), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
           ),
