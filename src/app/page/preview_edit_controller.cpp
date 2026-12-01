@@ -6,6 +6,7 @@
 #include "browser/directory_model.h"
 #include "core/deferred_call.h"
 #include "fs/location_within.h"
+#include "i18n/i18n.h"
 #include "render/scene/node.h"
 
 #include <stdexcept>
@@ -14,8 +15,7 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kChangedOnDisk =
-        "This file changed on disk while it was edited, so saving it is refused.";
+    constexpr std::string_view kChangedOnDiskKey = "app.preview-edit-controller.this-file-changed-on-disk-while-it";
   } // namespace
 
   PreviewEditController::PreviewEditController(Hooks hooks) : m_hooks(std::move(hooks)) {
@@ -325,7 +325,7 @@ namespace luciole {
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
     } else if (result.notice == editing::Notice::ChangedOnDisk) {
-      m_notice = std::string(kChangedOnDisk);
+      m_notice = i18n::tr(kChangedOnDiskKey);
     }
     if (result.startSave) {
       m_saveRevision = m_session->revision();

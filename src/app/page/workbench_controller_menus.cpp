@@ -3,6 +3,7 @@
 #include "app/page/workbench_controller.h"
 #include "app/page/workbench_session.h"
 #include "browser/browser_controller.h"
+#include "i18n/i18n.h"
 #include "ui/controls/context_menu.h"
 #include "ui/workbench/snapshot_places.h"
 
@@ -41,9 +42,11 @@ void WorkbenchController::contextMenu(const luciole::WorkbenchContextRequest& re
   if (!isFolder) {
     return;
   }
-  std::vector<ContextMenuControlEntry> entries{{.id = kMenuOpen, .label = "Open", .glyph = "folder-open"}};
+  std::vector<ContextMenuControlEntry> entries{
+      {.id = kMenuOpen, .label = i18n::tr("common.open"), .glyph = "folder-open"}
+  };
   if (*isFolder) {
-    entries.push_back({.id = kMenuOpenInNewTab, .label = "Open in New Tab", .glyph = "plus"});
+    entries.push_back({.id = kMenuOpenInNewTab, .label = i18n::tr("config.keybinds.open-in-new-tab"), .glyph = "plus"});
   }
   m_menus.showContextMenu(
       std::move(entries),

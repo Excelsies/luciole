@@ -2,11 +2,11 @@
 
 #include "formats/file_kind.h"
 #include "fs/background_job.h"
+#include "i18n/i18n.h"
 #include "imaging/text_encoding.h"
 #include "model/private_key.h"
 #include "ui/controls/code_editor_view.h"
 
-#include <format>
 #include <optional>
 #include <utility>
 
@@ -26,13 +26,13 @@ namespace luciole {
     std::string readRefusal(const FileError& error) {
       switch (error.kind) {
       case FileErrorKind::Unsupported:
-        return "Only regular files can be edited.";
+        return i18n::tr("app.preview-edit-text.only-regular-files-can-be-edited");
       case FileErrorKind::Changed:
-        return "The file changed while it was read.";
+        return i18n::tr("app.preview-edit-text.file-changed-while-it-was-read");
       case FileErrorKind::Cancelled:
-        return "Cancelled.";
+        return i18n::tr("common.cancelled-sentence");
       default:
-        return std::format("This file cannot be read: {}.", clause(error.message));
+        return i18n::tr("app.preview-edit-text.this-file-cannot-be-read-reason", "reason", clause(error.message));
       }
     }
 
@@ -45,15 +45,15 @@ namespace luciole {
       }
       switch (refused->status) {
       case Status::ReadOnlyFile:
-        return "This file is read-only.";
+        return i18n::tr("app.preview-edit-text.this-file-is-read-only");
       case Status::ReadOnlyFolder:
-        return "The folder of this file is read-only.";
+        return i18n::tr("app.preview-edit-text.folder-of-this-file-is-read-only");
       case Status::HardLinked:
-        return "This file has other hard links.";
+        return i18n::tr("app.preview-edit-text.this-file-has-other-hard-links");
       case Status::NotLocal:
-        return "Only local files can be edited.";
+        return i18n::tr("app.preview-edit-text.only-local-files-can-be-edited");
       case Status::NotRegularFile:
-        return "Only regular files can be edited.";
+        return i18n::tr("app.preview-edit-text.only-regular-files-can-be-edited");
       default:
         return std::nullopt;
       }
@@ -89,20 +89,23 @@ namespace luciole {
       return std::unexpected(readRefusal(read.error()));
     }
     if (read->truncated) {
-      return std::unexpected(std::string(kTooLargeToEdit));
+      return std::unexpected(i18n::tr(kTooLargeToEditKey));
     }
     if (containsPrivateKey(read->bytes)) {
-      return std::unexpected("This file holds a private key.");
+      return std::unexpected(i18n::tr("app.preview-edit-text.this-file-holds-private-key"));
     }
     // The loader shows such text converted; saving it would rewrite the file as UTF-8, so it is not offered.
     if (const auto wide = detectWideText(read->bytes)) {
       return std::unexpected(
-          std::format("This file is {} text, which cannot be edited.", textEncodingName(wide->encoding))
+          i18n::tr(
+              "app.preview-edit-text.this-file-is-encoding-text-which-cannot", "encoding",
+              textEncodingName(wide->encoding)
+          )
       );
     }
     const auto facts = formats::textFacts(read->bytes);
     if (!facts.validUtf8) {
-      return std::unexpected("This file is not UTF-8 text.");
+      return std::unexpected(i18n::tr("app.preview-edit-text.this-file-is-not-utf-8-text"));
     }
     auto buffer = editing::TextBuffer::create(formats::editorText(read->bytes));
     if (!buffer) {
@@ -125,9 +128,7 @@ namespace luciole {
   }
 
   std::string mixedEndingsNotice(formats::LineEnding ending) {
-    return std::format(
-        "This file mixes line endings. Saving writes {}, its most common one, throughout.", endingName(ending)
-    );
+    return i18n::tr("app.preview-edit-text.this-file-mixes-line-endings-saving-writes", "ending", endingName(ending));
   }
 
   std::string saveSentence(const UserFileSaveResult& result) {
@@ -135,31 +136,31 @@ namespace luciole {
     case Status::Saved:
       return {};
     case Status::SavedNotFlushed:
-      return "The file was saved, but it may not be on the disk yet.";
+      return i18n::tr("app.preview-edit-text.file-was-saved-but-it-may-not");
     case Status::ChangedOnDisk:
-      return "The file changed on disk since it was read, so it was not saved.";
+      return i18n::tr("app.preview-edit-text.file-changed-on-disk-since-it-was");
     case Status::ReadOnlyFile:
-      return "The file is read-only, so it was not saved.";
+      return i18n::tr("app.preview-edit-text.file-is-read-only-so-it-was");
     case Status::ReadOnlyFolder:
-      return "The folder is read-only, so the file was not saved.";
+      return i18n::tr("app.preview-edit-text.folder-is-read-only-so-file-was");
     case Status::HardLinked:
-      return "The file has other hard links, so it was not saved.";
+      return i18n::tr("app.preview-edit-text.file-has-other-hard-links-so-it");
     case Status::NotRegularFile:
-      return "Only regular files can be saved.";
+      return i18n::tr("app.preview-edit-text.only-regular-files-can-be-saved");
     case Status::OwnerNotKept:
-      return "The file's owner or permissions could not be kept, so it was not saved.";
+      return i18n::tr("app.preview-edit-text.file-s-owner-or-permissions-could-not");
     case Status::AttributesNotKept:
-      return "The file's extended attributes could not be kept, so it was not saved.";
+      return i18n::tr("app.preview-edit-text.file-s-extended-attributes-could-not-be");
     case Status::NoSpace:
-      return "There is no space left on the disk, so the file was not saved.";
+      return i18n::tr("app.preview-edit-text.there-is-no-space-left-on-disk");
     case Status::Cancelled:
-      return "The save was cancelled.";
+      return i18n::tr("app.preview-edit-text.save-was-cancelled");
     case Status::NotLocal:
-      return "Only local files can be saved.";
+      return i18n::tr("app.preview-edit-text.only-local-files-can-be-saved");
     case Status::Failed:
-      return std::format("The file was not saved: {}.", clause(result.message));
+      return i18n::tr("app.preview-edit-text.the-file-was-not-saved-reason", "reason", clause(result.message));
     }
-    return std::format("The file was not saved: {}.", clause(result.message));
+    return i18n::tr("app.preview-edit-text.the-file-was-not-saved-reason", "reason", clause(result.message));
   }
 
   TextEditSession::TextEditSession(EditableText text, std::string_view name)

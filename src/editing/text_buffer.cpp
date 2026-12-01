@@ -3,6 +3,7 @@
 #include "editing/text_motion.h"
 #include "formats/ascii.h"
 #include "formats/text_facts.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -35,20 +36,22 @@ namespace {
   // The reason `text` cannot be editor text, ignoring the line limit.
   std::optional<std::string> textRefusal(std::string_view text) {
     if (text.contains('\r')) {
-      return "The text contains a carriage return.";
+      return i18n::tr("editing.text-buffer.text-contains-carriage-return");
     }
     if (text.contains('\0')) {
-      return "The text contains a NUL byte.";
+      return i18n::tr("editing.text-buffer.text-contains-nul-byte");
     }
     if (!luciole::formats::textFacts(text).validUtf8) {
-      return "The text is not valid UTF-8.";
+      return i18n::tr("editing.text-buffer.text-is-not-valid-utf-8");
     }
     return std::nullopt;
   }
 
-  std::string lineTooLong(std::size_t line) { return std::format("Line {} is longer than 16 KiB.", line + 1); }
+  std::string lineTooLong(std::size_t line) {
+    return i18n::tr("editing.text-buffer.line-longer-than-16-kib", "line", line + 1);
+  }
 
-  constexpr std::string_view kNoSpaces = "The indent unit needs at least one space.";
+  constexpr std::string_view kNoSpacesKey = "editing.text-buffer.indent-unit-needs-a-space";
 
   std::string indentText(luciole::editing::IndentUnit unit) { return unit.tab ? "\t" : std::string(unit.spaces, ' '); }
 
@@ -73,7 +76,7 @@ namespace {
 
 std::expected<luciole::editing::TextBuffer, std::string> luciole::editing::TextBuffer::create(std::string_view text) {
   if (text.size() > kEditByteLimit) {
-    return std::unexpected("The text is larger than 1 MiB.");
+    return std::unexpected(i18n::tr("editing.text-buffer.text-is-larger-than-1-mib"));
   }
   if (auto reason = textRefusal(text)) {
     return std::unexpected(std::move(*reason));
@@ -154,7 +157,7 @@ luciole::editing::TextBuffer::refusal(TextPosition start, TextPosition end, std:
     removed += m_lines[line].size() + 1;
   }
   if (m_bytes - removed + text.size() > kEditByteLimit) {
-    return "The edit would make the text larger than 1 MiB.";
+    return i18n::tr("editing.text-buffer.edit-would-make-text-larger-than-1");
   }
   const auto tail = m_lines[end.line].size() - end.byte;
   std::size_t from = 0;
@@ -165,7 +168,7 @@ luciole::editing::TextBuffer::refusal(TextPosition start, TextPosition end, std:
     auto width = (last ? text.size() : lf) - from;
     width += (line == start.line ? start.byte : 0) + (last ? tail : 0);
     if (width > kEditLineBytes) {
-      return std::format("The edit would make line {} longer than 16 KiB.", line + 1);
+      return i18n::tr("editing.text-buffer.edit-makes-line-longer-than-16-kib", "line", line + 1);
     }
     if (last) {
       return std::nullopt;
@@ -237,10 +240,10 @@ luciole::editing::EditResult luciole::editing::TextBuffer::edit(
 
 luciole::editing::EditResult luciole::editing::TextBuffer::insertText(std::string_view text, std::uint64_t nowMs) {
   if (text.contains('\0')) {
-    return std::unexpected("The inserted text contains a NUL byte.");
+    return std::unexpected(i18n::tr("editing.text-buffer.inserted-text-contains-nul-byte"));
   }
   if (!formats::textFacts(text).validUtf8) {
-    return std::unexpected("The inserted text is not valid UTF-8.");
+    return std::unexpected(i18n::tr("editing.text-buffer.inserted-text-is-not-valid-utf-8"));
   }
   const auto clean = withLf(text);
   const bool typing =
@@ -291,7 +294,7 @@ luciole::editing::EditResult luciole::editing::TextBuffer::eraseForward(EraseUni
 
 luciole::editing::EditResult luciole::editing::TextBuffer::indent(IndentUnit unit, std::uint64_t nowMs) {
   if (!unit.tab && unit.spaces == 0) {
-    return std::unexpected(std::string(kNoSpaces));
+    return std::unexpected(i18n::tr(kNoSpacesKey));
   }
   if (m_selection.start().line != m_selection.end().line) {
     return shiftLines(unit, true, nowMs);
@@ -301,7 +304,7 @@ luciole::editing::EditResult luciole::editing::TextBuffer::indent(IndentUnit uni
 
 luciole::editing::EditResult luciole::editing::TextBuffer::outdent(IndentUnit unit, std::uint64_t nowMs) {
   if (!unit.tab && unit.spaces == 0) {
-    return std::unexpected(std::string(kNoSpaces));
+    return std::unexpected(i18n::tr(kNoSpacesKey));
   }
   if (!m_selection.empty()) {
     return shiftLines(unit, false, nowMs);

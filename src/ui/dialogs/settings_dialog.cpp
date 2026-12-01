@@ -224,7 +224,7 @@ SettingsDialog::SettingsDialog(
   addSearchRow(cachedRow.get(), cachedTitle, cachedSubtitle);
   m_section->addChild(std::move(cachedRow));
   addFilePickerPage();
-  section("Archive-Like Files", "file-zip");
+  section(i18n::tr("ui.settings-dialog-archives.archive-like-files"), "file-zip");
   addArchiveContainers();
   section(i18n::tr("ui.settings-dialog.keybinds"), "keyboard");
   addKeybinds();
@@ -401,7 +401,7 @@ void SettingsDialog::addViewsPage(std::function<void()> clearVisits) {
       {{i18n::tr("ui.settings-dialog.grid"), luciole::ViewMode::Grid},
        {i18n::tr("ui.settings-dialog.list"), luciole::ViewMode::List},
        {i18n::tr("ui.settings-dialog.columns"), luciole::ViewMode::Miller},
-       {"Workbench", luciole::ViewMode::Workbench}},
+       {i18n::tr("ui.settings-dialog-workbench.workbench"), luciole::ViewMode::Workbench}},
       i18n::tr("ui.settings-dialog.layout-for-browsing-folders")
   );
   addChoice(
@@ -1044,7 +1044,7 @@ void SettingsDialog::sync(
   const bool transient = !error.empty() || clearingThumbnails || clearingVisits || busy;
   const std::string text = !error.empty() ? error
       : clearingThumbnails                ? i18n::tr("ui.settings-dialog.clearing-cache")
-      : clearingVisits                    ? "Clearing visit history…"
+      : clearingVisits                    ? i18n::tr("ui.settings-dialog-workbench.clearing-visit-history")
       : busy                              ? i18n::tr("common.saving")
                                           : m_pendingStatus;
   setStatus(text, !error.empty() || (!transient && m_pendingStatusError));

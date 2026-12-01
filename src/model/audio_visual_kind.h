@@ -25,18 +25,20 @@ namespace luciole {
       AudioVisualKind::Orbit,        AudioVisualKind::Halo,    AudioVisualKind::Radar,
       AudioVisualKind::Eclipse,      AudioVisualKind::DarkSun, AudioVisualKind::Stargate,
   };
-  // The name shown to the user, in kind order.
-  inline constexpr std::array<std::string_view, kAudioVisualCount> kAudioVisualLabels{
-      "Cosmic Peanut", "Pulsar", "Bars", "Orbit", "Halo", "Radar", "Eclipse", "Dark Sun", "Stargate"
+  // The catalog key of the name shown to the user, in kind order.
+  inline constexpr std::array<std::string_view, kAudioVisualCount> kAudioVisualLabelKeys{
+      "model.audio-visual-kind.cosmic-peanut", "model.audio-visual-kind.pulsar",   "model.audio-visual-kind.bars",
+      "model.audio-visual-kind.orbit",         "model.audio-visual-kind.halo",     "model.audio-visual-kind.radar",
+      "model.audio-visual-kind.eclipse",       "model.audio-visual-kind.dark-sun", "model.audio-visual-kind.stargate"
   };
   // The word in the settings file, in kind order.
   inline constexpr std::array<std::string_view, kAudioVisualCount> kAudioVisualNames{
       "cosmic-peanut", "pulsar", "bars", "orbit", "halo", "radar", "eclipse", "dark-sun", "stargate"
   };
   // Empty for a value outside the enum.
-  constexpr std::string_view audioVisualLabel(AudioVisualKind kind) {
+  constexpr std::string_view audioVisualLabelKey(AudioVisualKind kind) {
     const auto index = static_cast<std::size_t>(kind);
-    return index < kAudioVisualLabels.size() ? kAudioVisualLabels[index] : std::string_view{};
+    return index < kAudioVisualLabelKeys.size() ? kAudioVisualLabelKeys[index] : std::string_view{};
   }
   constexpr std::string_view audioVisualName(AudioVisualKind kind) {
     const auto index = static_cast<std::size_t>(kind);

@@ -1,5 +1,7 @@
 #include "editing/table_session.h"
 
+#include "i18n/i18n.h"
+
 #include <algorithm>
 #include <array>
 #include <utility>
@@ -19,23 +21,23 @@ namespace luciole::editing {
       if (bytes.size() > kTableByteLimit) {
         return std::unexpected(refusal(
             TableRefusal::TooLarge,
-            opened ? "This file is larger than 1 MiB, the most that can be edited as a table."
-                   : "This change would make the file larger than 1 MiB, the most that can be edited."
+            opened ? i18n::tr("editing.table-session.file-larger-than-1-mib-table")
+                   : i18n::tr("editing.table-session.change-makes-file-larger-than-1-mib")
         ));
       }
       formats::Table table = formats::readTable(bytes, dialect);
       if (table.truncated) {
         return std::unexpected(refusal(
             TableRefusal::Truncated,
-            opened ? "This file has more rows, columns or cells than can be edited as a table."
-                   : "This change would give the table more rows, columns or cells than can be edited."
+            opened ? i18n::tr("editing.table-session.file-has-too-many-rows-columns-cells")
+                   : i18n::tr("editing.table-session.change-gives-table-too-many-rows-columns-cells")
         ));
       }
       if (table.unterminatedQuote) {
         return std::unexpected(refusal(
             TableRefusal::UnterminatedQuote,
-            opened ? "This file has a quote that is never closed, so it cannot be edited."
-                   : "This change would leave a quote that is never closed."
+            opened ? i18n::tr("editing.table-session.file-has-unclosed-quote-cannot-be-edited")
+                   : i18n::tr("editing.table-session.change-leaves-unclosed-quote")
         ));
       }
       return table;
@@ -44,15 +46,15 @@ namespace luciole::editing {
     TableError writerRefusal(formats::EditError error) {
       switch (error) {
       case formats::EditError::RowOutOfRange:
-        return refusal(TableRefusal::RowOutOfRange, "That row is not in the table.");
+        return refusal(TableRefusal::RowOutOfRange, i18n::tr("editing.table-session.row-not-in-table"));
       case formats::EditError::ColumnOutOfRange:
-        return refusal(TableRefusal::ColumnOutOfRange, "That column is not in the table.");
+        return refusal(TableRefusal::ColumnOutOfRange, i18n::tr("editing.table-session.column-not-in-table"));
       case formats::EditError::DuplicateCell:
-        return refusal(TableRefusal::DuplicateCell, "The same cell was changed twice in one edit.");
+        return refusal(TableRefusal::DuplicateCell, i18n::tr("editing.table-session.same-cell-changed-twice"));
       case formats::EditError::UnterminatedQuote:
         break;
       }
-      return refusal(TableRefusal::UnterminatedQuote, "This file has a quote that is never closed.");
+      return refusal(TableRefusal::UnterminatedQuote, i18n::tr("editing.table-session.file-has-unclosed-quote"));
     }
   } // namespace
 
@@ -110,7 +112,9 @@ namespace luciole::editing {
 
   std::expected<void, TableError> TableSession::deleteRow(std::size_t row) {
     if (row == 0 && rowCount() == 1) {
-      return std::unexpected(refusal(TableRefusal::LastRow, "The only row of a table cannot be deleted."));
+      return std::unexpected(
+          refusal(TableRefusal::LastRow, i18n::tr("editing.table-session.only-row-cannot-be-deleted"))
+      );
     }
     return commit(formats::deleteRow(bytes(), m_dialect, row));
   }
@@ -121,7 +125,9 @@ namespace luciole::editing {
 
   std::expected<void, TableError> TableSession::deleteColumn(std::size_t column) {
     if (column == 0 && columnCount() == 1) {
-      return std::unexpected(refusal(TableRefusal::LastColumn, "The only column of a table cannot be deleted."));
+      return std::unexpected(
+          refusal(TableRefusal::LastColumn, i18n::tr("editing.table-session.only-column-cannot-be-deleted"))
+      );
     }
     return commit(formats::deleteColumn(bytes(), m_dialect, column));
   }

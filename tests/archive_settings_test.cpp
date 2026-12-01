@@ -1,5 +1,6 @@
 #include "audio_visual_clips.h"
 #include "config/settings.h"
+#include "i18n/i18n.h"
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
 #include "test_check.h"
@@ -149,7 +150,9 @@ namespace {
     (void)rig.frame();
     for (std::size_t family = 0; family < luciole::kArchiveFamilyCount; ++family) {
       TEST_CHECK(
-          labelWithText(*rig.dialog, luciole::archiveFamilyLabel(static_cast<luciole::ArchiveFamily>(family)))
+          labelWithText(
+              *rig.dialog, i18n::tr(luciole::archiveFamilyLabelKey(static_cast<luciole::ArchiveFamily>(family)))
+          )
           != nullptr
       );
     }
@@ -157,7 +160,8 @@ namespace {
     auto* caption = labelWithText(
         *rig.dialog, "A type that is switched on opens in the archive browser instead of its default application."
     );
-    auto* first = labelWithText(*rig.dialog, luciole::archiveFamilyLabel(static_cast<luciole::ArchiveFamily>(0)));
+    auto* first =
+        labelWithText(*rig.dialog, i18n::tr(luciole::archiveFamilyLabelKey(static_cast<luciole::ArchiveFamily>(0))));
     TEST_CHECK(caption != nullptr && first != nullptr);
     if (caption != nullptr && first != nullptr) {
       rig.reveal(*caption);
@@ -170,7 +174,7 @@ namespace {
       TEST_CHECK(captionY + caption->height() <= firstY);
     }
     for (const auto& type : luciole::kArchiveContainerTypes) {
-      auto* toggle = rowToggle(*rig.dialog, type.label);
+      auto* toggle = rowToggle(*rig.dialog, i18n::tr(type.labelKey));
       TEST_CHECK(toggle != nullptr && toggle->checked() == type.browsesByDefault);
     }
   }

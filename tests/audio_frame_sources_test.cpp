@@ -1,4 +1,5 @@
 #include "audio_frame_sources.h"
+#include "i18n/i18n.h"
 #include "model/audio_visual_kind.h"
 #include "test_check.h"
 #include "workbench/audio_frame.h"
@@ -24,9 +25,9 @@ namespace {
 
   void kindsHaveTheirWords() {
     TEST_CHECK(luciole::kAudioVisualCount == 9);
-    TEST_CHECK(luciole::audioVisualLabel(AudioVisualKind::CosmicPeanut) == "Cosmic Peanut");
-    TEST_CHECK(luciole::audioVisualLabel(AudioVisualKind::DarkSun) == "Dark Sun");
-    TEST_CHECK(luciole::audioVisualLabel(AudioVisualKind::Stargate) == "Stargate");
+    TEST_CHECK(i18n::tr(luciole::audioVisualLabelKey(AudioVisualKind::CosmicPeanut)) == "Cosmic Peanut");
+    TEST_CHECK(i18n::tr(luciole::audioVisualLabelKey(AudioVisualKind::DarkSun)) == "Dark Sun");
+    TEST_CHECK(i18n::tr(luciole::audioVisualLabelKey(AudioVisualKind::Stargate)) == "Stargate");
     TEST_CHECK(luciole::audioVisualName(AudioVisualKind::CosmicPeanut) == "cosmic-peanut");
     TEST_CHECK(luciole::audioVisualName(AudioVisualKind::DarkSun) == "dark-sun");
     TEST_CHECK(luciole::audioVisualName(AudioVisualKind::Radar) == "radar");
@@ -42,7 +43,7 @@ namespace {
          {"", "Cosmic Peanut", "cosmic_peanut", "COSMIC-PEANUT", "bars ", " bars", "dark sun", "orbits", "bar"}) {
       TEST_CHECK(!luciole::audioVisualFromName(word).has_value());
     }
-    TEST_CHECK(luciole::audioVisualLabel(static_cast<AudioVisualKind>(9)).empty());
+    TEST_CHECK(luciole::audioVisualLabelKey(static_cast<AudioVisualKind>(9)).empty());
     TEST_CHECK(luciole::audioVisualName(static_cast<AudioVisualKind>(200)).empty());
   }
 

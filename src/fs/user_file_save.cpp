@@ -3,6 +3,9 @@
 #include "fs/background_job.h"
 #include "fs/open_path_guard.h"
 #include "fs/posix_fd.h"
+#include "fs/user_file_attributes.h"
+#include "fs/user_file_save_result.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <array>
@@ -15,7 +18,6 @@
 #include <string_view>
 #include <sys/random.h>
 #include <sys/stat.h>
-#include <sys/xattr.h>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -26,32 +28,18 @@ namespace {
   using luciole::UserFileIdentity;
   using luciole::UserFileSaveResult;
   using Status = luciole::UserFileSaveStatus;
+  using luciole::copyUserFileAttributes;
+  using luciole::user_file_save::failure;
+  using luciole::user_file_save::refusal;
+  using luciole::user_file_save::refuse;
+  using luciole::user_file_save::systemMessage;
 
   constexpr std::size_t kChunk = 1024 * 1024;
   // Small enough that a cancelled read of a file of a few hundred KiB stops before its end.
   constexpr std::size_t kReadChunk = std::size_t{64} * 1024;
-  // Retries of one call interrupted by a signal, and of a size query that raced a growing attribute list.
+  // Retries of one call interrupted by a signal.
   constexpr int kMaxRetries = 64;
   constexpr int kMaxNameAttempts = 32;
-
-  std::string systemMessage(int error) { return std::error_code(error, std::generic_category()).message(); }
-
-  UserFileSaveResult refuse(Status status, std::string message) {
-    return {.status = status, .identity = std::nullopt, .message = std::move(message)};
-  }
-
-  UserFileSaveResult failure(std::string_view operation, int error) {
-    const auto status = error == ENOSPC || error == EDQUOT ? Status::NoSpace : Status::Failed;
-    return refuse(status, std::format("{}: {}", operation, systemMessage(error)));
-  }
-
-  // A permission or read-only filesystem error becomes `denied`; any other error is a failure.
-  UserFileSaveResult refusal(Status denied, std::string_view operation, int error) {
-    if (error == EACCES || error == EPERM || error == EROFS) {
-      return refuse(denied, std::format("{}: {}", operation, systemMessage(error)));
-    }
-    return failure(operation, error);
-  }
 
   UserFileIdentity identityOf(const struct stat& info) {
     return {
@@ -90,66 +78,6 @@ namespace {
     return 0;
   }
 
-  // An attribute value or name list, asked for its size first and asked again when it grew meanwhile.
-  std::expected<std::string, int> attributeBytes(const std::function<ssize_t(char*, std::size_t)>& query) {
-    for (int attempt = 0; attempt < kMaxRetries; ++attempt) {
-      const auto size = query(nullptr, 0);
-      if (size <= 0) {
-        return size == 0 ? std::expected<std::string, int>(std::string()) : std::unexpected(errno);
-      }
-      std::string buffer(static_cast<std::size_t>(size), '\0');
-      const auto filled = query(buffer.data(), buffer.size());
-      if (filled >= 0 || errno != ERANGE) {
-        return filled >= 0 ? std::expected<std::string, int>(buffer.substr(0, static_cast<std::size_t>(filled)))
-                           : std::unexpected(errno);
-      }
-    }
-    return std::unexpected(ERANGE);
-  }
-
-  // Attribute names of an open file; an empty list when the filesystem has none.
-  std::expected<std::vector<std::string>, int> attributeNames(int fd) {
-    const auto list = attributeBytes([fd](char* buffer, std::size_t size) { return ::flistxattr(fd, buffer, size); });
-    if (!list) {
-      return list.error() == ENOTSUP ? std::expected<std::vector<std::string>, int>() : std::unexpected(list.error());
-    }
-    std::vector<std::string> names;
-    std::string_view rest = *list;
-    // Bounded by the list size: each pass consumes at least one byte.
-    while (!rest.empty()) {
-      const auto end = std::min(rest.find('\0'), rest.size());
-      if (end > 0) {
-        names.emplace_back(rest.substr(0, end));
-      }
-      rest.remove_prefix(std::min(end + 1, rest.size()));
-    }
-    return names;
-  }
-
-  // Makes the temporary file's extended attributes, access control lists included, equal to the original's.
-  std::optional<UserFileSaveResult> copyAttributes(int from, int to) {
-    const auto wanted = attributeNames(from);
-    const auto present = attributeNames(to);
-    if (!wanted || !present) {
-      return failure("Cannot list the extended attributes", wanted ? present.error() : wanted.error());
-    }
-    for (const auto& name : *present) {
-      if (!std::ranges::contains(*wanted, name) && ::fremovexattr(to, name.c_str()) != 0) {
-        return refuse(Status::AttributesNotKept, std::format("Cannot remove {}: {}", name, systemMessage(errno)));
-      }
-    }
-    for (const auto& name : *wanted) {
-      const auto value = attributeBytes([from, &name](char* buffer, std::size_t size) {
-        return ::fgetxattr(from, name.c_str(), buffer, size);
-      });
-      if (!value || ::fsetxattr(to, name.c_str(), value->data(), value->size(), 0) != 0) {
-        const int error = value ? errno : value.error();
-        return refuse(Status::AttributesNotKept, std::format("Cannot keep {}: {}", name, systemMessage(error)));
-      }
-    }
-    return std::nullopt;
-  }
-
   // A file in the target's folder that is removed again unless it was renamed over the target.
   class TemporaryFile {
   public:
@@ -167,7 +95,7 @@ namespace {
         std::array<std::uint8_t, 8> nonce{};
         const auto filled = retryInterrupted([&] { return ::getrandom(nonce.data(), nonce.size(), GRND_NONBLOCK); });
         if (filled != static_cast<ssize_t>(nonce.size())) {
-          return failure("Cannot choose a temporary name", filled < 0 ? errno : EIO);
+          return failure("fs.user-file-save.cannot-choose-temporary-name", filled < 0 ? errno : EIO);
         }
         std::uint64_t value = 0;
         for (const auto byte : nonce) {
@@ -182,10 +110,10 @@ namespace {
           return std::nullopt;
         }
         if (errno != EEXIST) {
-          return refusal(Status::ReadOnlyFolder, "Cannot create a file in the folder", errno);
+          return refusal(Status::ReadOnlyFolder, "fs.user-file-save.cannot-create-file-in-folder", errno);
         }
       }
-      return refuse(Status::Failed, "Cannot find a free temporary name in the folder.");
+      return refuse(Status::Failed, i18n::tr("fs.user-file-save.cannot-find-free-temporary-name-in-folder"));
     }
 
     int fd() const { return m_file.get(); }
@@ -220,32 +148,41 @@ namespace {
   // With no expected revision, any revision of the file is accepted.
   std::expected<Target, UserFileSaveResult>
   openTarget(const std::string& path, const std::optional<UserFileIdentity>& expected) {
-    const auto changed = [] { return refuse(Status::ChangedOnDisk, "The file changed on disk since it was read."); };
+    const auto changed = [] {
+      return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-since-it-was"));
+    };
     std::error_code error;
     const auto resolved = std::filesystem::canonical(path, error);
     if (error) {
       return std::unexpected(
-          error == std::errc::no_such_file_or_directory ? changed() : failure("Cannot resolve the file", error.value())
+          error == std::errc::no_such_file_or_directory
+              ? changed()
+              : failure("fs.user-file-save.cannot-resolve-file", error.value())
       );
     }
     Target target{.folder = Fd(), .name = resolved.filename().native(), .file = Fd()};
     if (target.name.empty()) {
-      return std::unexpected(refuse(Status::NotRegularFile, "Only regular files are saved."));
+      return std::unexpected(
+          refuse(Status::NotRegularFile, i18n::tr("fs.user-file-save.only-regular-files-are-saved"))
+      );
     }
     target.folder = Fd(::open(resolved.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
     if (!target.folder.valid()) {
-      return std::unexpected(failure("Cannot open the folder", errno));
+      return std::unexpected(failure("fs.user-file-save.cannot-open-folder", errno));
     }
     if (::fstatat(target.folder.get(), target.name.c_str(), &target.info, AT_SYMLINK_NOFOLLOW) != 0) {
-      return std::unexpected(errno == ENOENT ? changed() : failure("Cannot inspect the file", errno));
+      return std::unexpected(errno == ENOENT ? changed() : failure("fs.user-file-save.cannot-inspect-file", errno));
     }
     // A link here appeared after the path was resolved; it is refused like any other non-regular file.
     if (!S_ISREG(target.info.st_mode)) {
-      return std::unexpected(refuse(Status::NotRegularFile, "Only regular files are saved."));
+      return std::unexpected(
+          refuse(Status::NotRegularFile, i18n::tr("fs.user-file-save.only-regular-files-are-saved"))
+      );
     }
     if (target.info.st_nlink > 1) {
       return std::unexpected(refuse(
-          Status::HardLinked, std::format("The file has {} names; saving would separate them.", target.info.st_nlink)
+          Status::HardLinked,
+          i18n::tr("fs.user-file-save.the-file-has-count-names-saving-would", "count", target.info.st_nlink)
       ));
     }
     if (expected && !sameRevision(identityOf(target.info), *expected)) {
@@ -256,7 +193,7 @@ namespace {
     target.file = Fd(::openat(target.folder.get(), target.name.c_str(), flags));
     struct stat opened{};
     if (!target.file.valid() || ::fstat(target.file.get(), &opened) != 0) {
-      return std::unexpected(failure("Cannot open the file", errno));
+      return std::unexpected(failure("fs.user-file-save.cannot-open-file", errno));
     }
     if (expected && !sameRevision(identityOf(opened), *expected)) {
       return std::unexpected(changed());
@@ -267,19 +204,19 @@ namespace {
 
   std::optional<UserFileSaveResult> checkWritable(const Target& target) {
     if (::faccessat(target.folder.get(), ".", W_OK | X_OK, AT_EACCESS) != 0) {
-      return refusal(Status::ReadOnlyFolder, "The folder is read-only", errno);
+      return refusal(Status::ReadOnlyFolder, "fs.user-file-save.folder-is-read-only", errno);
     }
     if (::faccessat(target.folder.get(), target.name.c_str(), W_OK, AT_EACCESS) != 0) {
-      return refusal(Status::ReadOnlyFile, "The file is read-only", errno);
+      return refusal(Status::ReadOnlyFile, "fs.user-file-save.file-is-read-only", errno);
     }
     // The access check passes an append-only file, which the rename would still refuse.
     struct statx attributes{};
     if (::statx(target.file.get(), "", AT_EMPTY_PATH, 0, &attributes) != 0) {
-      return failure("Cannot inspect the file", errno);
+      return failure("fs.user-file-save.cannot-inspect-file", errno);
     }
     const std::uint64_t fixed = STATX_ATTR_APPEND | STATX_ATTR_IMMUTABLE;
     if ((attributes.stx_attributes & attributes.stx_attributes_mask & fixed) != 0) {
-      return refuse(Status::ReadOnlyFile, "The file is append-only or immutable.");
+      return refuse(Status::ReadOnlyFile, i18n::tr("fs.user-file-save.file-is-append-only-or-immutable"));
     }
     return std::nullopt;
   }
@@ -287,20 +224,20 @@ namespace {
   // Owner, group, attributes and mode, in that order: a change of owner clears set-ID bits and capabilities.
   std::optional<UserFileSaveResult> copyMetadata(const Target& target, int temporary) {
     if (::fchown(temporary, target.info.st_uid, target.info.st_gid) != 0) {
-      return refusal(Status::OwnerNotKept, "This user cannot keep the file's owner and group", errno);
+      return refusal(Status::OwnerNotKept, "fs.user-file-save.this-user-cannot-keep-file-s-owner", errno);
     }
-    if (auto refused = copyAttributes(target.file.get(), temporary)) {
+    if (auto refused = copyUserFileAttributes(target.file.get(), temporary)) {
       return refused;
     }
     const auto mode = target.info.st_mode & 07777;
     struct stat written{};
     if (::fchmod(temporary, mode) != 0 || ::fstat(temporary, &written) != 0) {
-      return failure("Cannot set the permissions", errno);
+      return failure("fs.user-file-save.cannot-set-permissions", errno);
     }
     if ((written.st_mode & 07777) != mode
         || written.st_uid != target.info.st_uid
         || written.st_gid != target.info.st_gid) {
-      return refuse(Status::OwnerNotKept, "This user cannot keep the file's permissions.");
+      return refuse(Status::OwnerNotKept, i18n::tr("fs.user-file-save.this-user-cannot-keep-file-s-permissions"));
     }
     return std::nullopt;
   }
@@ -316,29 +253,31 @@ namespace {
           || !S_ISREG(current.st_mode)
           || current.st_nlink != 1
           || identityOf(current) != expected) {
-        return refuse(Status::ChangedOnDisk, "The file changed on disk while it was being saved.");
+        return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-while-it-was"));
       }
       if (::renameat(target.folder.get(), temporary.name().c_str(), target.folder.get(), target.name.c_str()) != 0) {
-        return refusal(Status::ReadOnlyFolder, "Cannot replace the file", errno);
+        return refusal(Status::ReadOnlyFolder, "fs.user-file-save.cannot-replace-file", errno);
       }
     }
     temporary.keep();
     struct stat saved{};
     if (::fstat(temporary.fd(), &saved) != 0) {
-      return failure("The file was replaced but cannot be inspected", errno);
+      return failure("fs.user-file-save.file-was-replaced-but-cannot-be-inspected", errno);
     }
     UserFileSaveResult result{.status = Status::Saved, .identity = identityOf(saved), .message = {}};
     if (retryInterrupted([&] { return ::fsync(target.folder.get()); }) != 0) {
       result.status = Status::SavedNotFlushed;
-      result.message = std::format("The folder could not be flushed to disk: {}", systemMessage(errno));
+      result.message = i18n::tr("fs.user-file-save.the-folder-could-not-be-flushed-to", "reason", systemMessage(errno));
     } else if (temporary.close() != 0) {
       result.status = Status::SavedNotFlushed;
-      result.message = std::format("The saved file could not be closed: {}", systemMessage(errno));
+      result.message = i18n::tr("fs.user-file-save.the-saved-file-could-not-be-closed", "reason", systemMessage(errno));
     }
     return result;
   }
 
-  luciole::FileError cancelledError() { return {.kind = luciole::FileErrorKind::Cancelled, .message = "Cancelled."}; }
+  luciole::FileError cancelledError() {
+    return {.kind = luciole::FileErrorKind::Cancelled, .message = i18n::tr("common.cancelled-sentence")};
+  }
 
   luciole::FileError readError(luciole::FileErrorKind kind, std::string message) {
     return {.kind = kind, .message = std::move(message)};
@@ -352,7 +291,9 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
   }
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return std::unexpected(readError(FileErrorKind::Unsupported, "Only local files are read."));
+    return std::unexpected(
+        readError(FileErrorKind::Unsupported, i18n::tr("fs.user-file-save.only-local-files-are-read"))
+    );
   }
   const OpenPathGuard reading(*path);
   struct stat named{};
@@ -360,7 +301,9 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
     return std::unexpected(errnoError(errno));
   }
   if (!S_ISREG(named.st_mode)) {
-    return std::unexpected(readError(FileErrorKind::Unsupported, "Only regular files are read."));
+    return std::unexpected(
+        readError(FileErrorKind::Unsupported, i18n::tr("fs.user-file-save.only-regular-files-are-read"))
+    );
   }
   const Fd file(::open(path->c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY));
   struct stat before{};
@@ -368,7 +311,9 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
     return std::unexpected(errnoError(errno));
   }
   if (!S_ISREG(before.st_mode) || before.st_dev != named.st_dev || before.st_ino != named.st_ino) {
-    return std::unexpected(readError(FileErrorKind::Changed, "The file was replaced while opening."));
+    return std::unexpected(
+        readError(FileErrorKind::Changed, i18n::tr("fs.user-file-save.file-was-replaced-while-opening"))
+    );
   }
   UserFileContent content;
   content.bytes.reserve(std::min(limit, static_cast<std::size_t>(before.st_size)));
@@ -403,7 +348,9 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
   }
   content.identity = identityOf(after);
   if (content.identity != identityOf(before)) {
-    return std::unexpected(readError(FileErrorKind::Changed, "The file changed while it was read."));
+    return std::unexpected(
+        readError(FileErrorKind::Changed, i18n::tr("fs.user-file-save.file-changed-while-it-was-read"))
+    );
   }
   return content;
 }
@@ -412,11 +359,11 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     const Location& location, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
 ) {
   if (token.cancelled()) {
-    return refuse(Status::Cancelled, "Cancelled.");
+    return refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"));
   }
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return refuse(Status::NotLocal, "Only local files can be saved.");
+    return refuse(Status::NotLocal, i18n::tr("fs.user-file-save.only-local-files-can-be-saved"));
   }
   auto target = openTarget(*path, expected);
   if (!target) {
@@ -427,23 +374,24 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     return std::move(*refused);
   }
   if (!target->exact) {
-    return refuse(Status::ChangedOnDisk, "The file changed on disk since it was read.");
+    return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-since-it-was"));
   }
   TemporaryFile temporary(target->folder.get());
   if (auto refused = temporary.create()) {
     return std::move(*refused);
   }
   if (const int error = writeAll(temporary.fd(), bytes, token); error != 0) {
-    return error == ECANCELED ? refuse(Status::Cancelled, "Cancelled.") : failure("Cannot write the file", error);
+    return error == ECANCELED ? refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"))
+                              : failure("fs.user-file-save.cannot-write-file", error);
   }
   if (auto refused = copyMetadata(*target, temporary.fd())) {
     return std::move(*refused);
   }
   if (retryInterrupted([&] { return ::fsync(temporary.fd()); }) != 0) {
-    return failure("Cannot flush the file to disk", errno);
+    return failure("fs.user-file-save.cannot-flush-file-to-disk", errno);
   }
   if (token.cancelled()) {
-    return refuse(Status::Cancelled, "Cancelled.");
+    return refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"));
   }
   return replace(*target, temporary, expected);
 }
@@ -451,7 +399,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
 std::optional<luciole::UserFileSaveResult> luciole::userFileSaveRefusal(const Location& location) {
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return refuse(Status::NotLocal, "Only local files can be saved.");
+    return refuse(Status::NotLocal, i18n::tr("fs.user-file-save.only-local-files-can-be-saved"));
   }
   const auto target = openTarget(*path, std::nullopt);
   if (!target) {

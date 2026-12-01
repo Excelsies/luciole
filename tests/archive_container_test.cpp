@@ -3,6 +3,7 @@
 #include "fs/archive_container.h"
 #include "fs/archive_type.h"
 #include "fs/location.h"
+#include "i18n/i18n.h"
 #include "temp_folder.h"
 #include "test_check.h"
 #include "ui/workbench/column_preview_content.h"
@@ -65,13 +66,13 @@ namespace {
     for (const auto& type : luciole::kArchiveContainerTypes) {
       TEST_CHECK(std::ranges::contains(listed, type.name));
       TEST_CHECK(names.insert(type.name).second);
-      TEST_CHECK(!type.label.empty() && type.label.contains("(." + std::string(type.name) + ")"));
+      TEST_CHECK(i18n::tr(type.labelKey).contains("(." + std::string(type.name) + ")"));
       TEST_CHECK(type.mime.empty() || mimes.insert(type.mime).second); // a type has its own MIME type
     }
-    TEST_CHECK(luciole::archiveFamilyLabel(luciole::ArchiveFamily::Java) == "Java");
-    TEST_CHECK(luciole::archiveFamilyLabel(luciole::ArchiveFamily::OfficeOpenXml) == "Office Open XML");
+    TEST_CHECK(i18n::tr(luciole::archiveFamilyLabelKey(luciole::ArchiveFamily::Java)) == "Java");
+    TEST_CHECK(i18n::tr(luciole::archiveFamilyLabelKey(luciole::ArchiveFamily::OfficeOpenXml)) == "Office Open XML");
     const auto jar = luciole::archiveContainerByName("jar");
-    TEST_CHECK(jar && luciole::kArchiveContainerTypes[*jar].label == "Java Archive (.jar)");
+    TEST_CHECK(jar && i18n::tr(luciole::kArchiveContainerTypes[*jar].labelKey) == "Java Archive (.jar)");
     TEST_CHECK(jar && luciole::kArchiveContainerTypes[*jar].family == luciole::ArchiveFamily::Java);
     TEST_CHECK(
         !luciole::archiveContainerByName("zip")
@@ -117,10 +118,10 @@ namespace {
     const auto docs = read(fs::path(source) / "docs/user/archives.md");
     TEST_CHECK(!docs.empty());
     for (const auto& type : luciole::kArchiveContainerTypes) {
-      TEST_CHECK(docs.contains(type.label));
+      TEST_CHECK(docs.contains(i18n::tr(type.labelKey)));
     }
     for (std::size_t family = 0; family < luciole::kArchiveFamilyCount; ++family) {
-      const auto label = luciole::archiveFamilyLabel(static_cast<luciole::ArchiveFamily>(family));
+      const auto label = i18n::tr(luciole::archiveFamilyLabelKey(static_cast<luciole::ArchiveFamily>(family)));
       TEST_CHECK(docs.contains("- " + std::string(label) + ": "));
     }
     // The paragraph on Open names every type that browses by default.

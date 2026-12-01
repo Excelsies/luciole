@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_question.h"
 
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -22,7 +23,9 @@ namespace luciole {
     SaveQuestion question;
     question.root = ui::column(
         {.align = FlexAlign::Stretch},
-        dialogHeader(std::format("Save Changes to {}?", name), "device-floppy", std::move(close)),
+        dialogHeader(
+            i18n::tr("app.preview-edit-question.save-changes-to-name", "name", name), "device-floppy", std::move(close)
+        ),
         ui::label(
             {.out = &question.sentence,
              .color = colorSpecFromRole(ColorRole::Error),
@@ -31,9 +34,14 @@ namespace luciole {
         ),
         ui::row(
             {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
-            ui::button({.out = &question.no, .text = "No", .onClick = std::move(no)}),
             ui::button(
-                {.out = &question.save, .text = "Save", .variant = ButtonVariant::Primary, .onClick = std::move(save)}
+                {.out = &question.no, .text = i18n::tr("app.preview-edit-question.no"), .onClick = std::move(no)}
+            ),
+            ui::button(
+                {.out = &question.save,
+                 .text = i18n::tr("app.create-controller.save"),
+                 .variant = ButtonVariant::Primary,
+                 .onClick = std::move(save)}
             )
         )
     );

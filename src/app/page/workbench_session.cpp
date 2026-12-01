@@ -1,5 +1,6 @@
 #include "app/page/workbench_session.h"
 
+#include "i18n/i18n.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "ui/browser/action_shortcuts.h"
@@ -197,7 +198,10 @@ namespace luciole {
     std::vector<ContextMenuControlEntry> rows;
     rows.reserve(request.listed.size() + 2);
     rows.push_back({
-        .label = std::format("{} more in {}", count(request.count), workbench::middleEllipsis(folder, kFolderChars)),
+        .label = i18n::tr(
+            "app.workbench-session.count-more-in-folder", "count", count(request.count), "folder",
+            workbench::middleEllipsis(folder, kFolderChars)
+        ),
         .header = true,
     });
     for (std::size_t i = 0; i < request.listed.size(); ++i) {
@@ -211,7 +215,10 @@ namespace luciole {
     }
     if (request.count > request.listed.size()) {
       rows.push_back(
-          {.label = std::format("{} more not listed", count(request.count - request.listed.size())), .enabled = false}
+          {.label = i18n::tr(
+               "app.workbench-session.count-more-not-listed", "count", count(request.count - request.listed.size())
+           ),
+           .enabled = false}
       );
     }
     return rows;

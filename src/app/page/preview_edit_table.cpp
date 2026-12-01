@@ -7,6 +7,7 @@
 #include "editing/text_buffer.h"
 #include "fs/background_job.h"
 #include "fs/directory_entries.h"
+#include "i18n/i18n.h"
 #include "thumbnails/table_loader.h"
 #include "ui/controls/table_view.h"
 
@@ -15,18 +16,16 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kChangedWhileRead = "The file changed while it was read.";
-    constexpr std::string_view kUnreadable = "This file cannot be read.";
-    constexpr std::string_view kBeyondGrid =
-        "This table has more rows or columns than the preview shows, so it cannot be edited.";
-    constexpr std::string_view kNoRowsToEdit = "This table has no rows to edit.";
-    constexpr std::string_view kGridFull =
-        "This change would give the table more rows or columns than the preview shows.";
-    constexpr std::string_view kGridLost = "The table could not be shown after this change.";
+    constexpr std::string_view kChangedWhileReadKey = "app.preview-edit-table.file-changed-while-it-was-read";
+    constexpr std::string_view kUnreadableKey = "app.preview-edit-table.this-file-cannot-be-read";
+    constexpr std::string_view kBeyondGridKey = "app.preview-edit-table.this-table-has-more-rows-or-columns";
+    constexpr std::string_view kNoRowsToEditKey = "app.preview-edit-table.this-table-has-no-rows-to-edit";
+    constexpr std::string_view kGridFullKey = "app.preview-edit-table.this-change-would-give-table-more-rows";
+    constexpr std::string_view kGridLostKey = "app.preview-edit-table.table-could-not-be-shown-after-this";
     constexpr std::uint32_t kModifiers = KeyMod::Shift | KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super;
 
     std::string readSentence(const FileError& error) {
-      return std::string(error.kind == FileErrorKind::Cancelled ? std::string_view("Cancelled.") : kUnreadable);
+      return i18n::tr(error.kind == FileErrorKind::Cancelled ? "common.cancelled-sentence" : kUnreadableKey);
     }
 
     std::optional<std::string> refusal(const std::expected<void, editing::TableError>& result) {
@@ -66,7 +65,7 @@ namespace luciole {
       return std::unexpected(readSentence(read.error()));
     }
     if (read->truncated || read->identity != text->identity) {
-      return std::unexpected(std::string(kChangedWhileRead));
+      return std::unexpected(i18n::tr(kChangedWhileReadKey));
     }
     const auto dialect = delimitedDialect(read->bytes, tabs);
     auto session = editing::TableSession::open(std::move(read->bytes), dialect);
@@ -75,10 +74,10 @@ namespace luciole {
     }
     auto grid = delimitedGrid(session->bytes(), dialect);
     if (grid.truncated) {
-      return std::unexpected(std::string(kBeyondGrid));
+      return std::unexpected(i18n::tr(kBeyondGridKey));
     }
     if (grid.rowCount == 0 || grid.columnCount == 0) {
-      return std::unexpected(std::string(kNoRowsToEdit));
+      return std::unexpected(i18n::tr(kNoRowsToEditKey));
     }
     return EditableTable{
         .session = std::move(*session),
@@ -252,11 +251,11 @@ namespace luciole {
     const std::size_t columns = m_session.columnCount();
     switch (request.edit) {
     case TableEdit::InsertRowBelow:
-      return fitsGrid(rows + 1, columns) ? refusal(m_session.insertRow(row + 1)) : std::string(kGridFull);
+      return fitsGrid(rows + 1, columns) ? refusal(m_session.insertRow(row + 1)) : i18n::tr(kGridFullKey);
     case TableEdit::DeleteRow:
       return refusal(m_session.deleteRow(row));
     case TableEdit::InsertColumnRight:
-      return fitsGrid(rows, columns + 1) ? refusal(m_session.insertColumn(column + 1)) : std::string(kGridFull);
+      return fitsGrid(rows, columns + 1) ? refusal(m_session.insertColumn(column + 1)) : i18n::tr(kGridFullKey);
     case TableEdit::DeleteColumn:
       return refusal(m_session.deleteColumn(column));
     case TableEdit::Undo:
@@ -309,7 +308,7 @@ namespace luciole {
             return;
           }
           if (!grid) {
-            m_events.refused(std::string(kGridLost));
+            m_events.refused(i18n::tr(kGridLostKey));
             return;
           }
           if (!*grid) {
@@ -390,13 +389,13 @@ namespace luciole {
       const auto table = tableSource(entry->name, entry->contentType.value_or(""));
       if (entry->symlink || entry->type == FileType::Symlink) {
         m_offer->checked = true;
-        m_offer->reason = std::string(kLinkReadOnly);
+        m_offer->reason = i18n::tr(kLinkReadOnlyKey);
       } else if (table == TableSource::Xlsx || table == TableSource::Ods) {
         m_offer->checked = true;
-        m_offer->reason = std::string(kSpreadsheetReadOnly);
+        m_offer->reason = i18n::tr(kSpreadsheetReadOnlyKey);
       } else if (entry->size && *entry->size > editing::kEditByteLimit) {
         m_offer->checked = true;
-        m_offer->reason = std::string(kTooLargeToEdit);
+        m_offer->reason = i18n::tr(kTooLargeToEditKey);
       } else {
         // The same read and checks as enabling, so the button says why before it is pressed.
         m_probe = CancelToken{};

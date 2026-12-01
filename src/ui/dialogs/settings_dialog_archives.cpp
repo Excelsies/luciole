@@ -1,4 +1,5 @@
 #include "fs/archive_container_types.h"
+#include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/dialogs/settings_dialog.h"
 #include "ui/dialogs/settings_dialog_rows.h"
@@ -12,7 +13,7 @@ void SettingsDialog::addArchiveContainers() {
   auto toggles = std::make_shared<std::vector<Toggle*>>(luciole::kArchiveContainerCount, nullptr);
   m_pages.back()->addChild(
       ui::label(
-          {.text = "A type that is switched on opens in the archive browser instead of its default application.",
+          {.text = i18n::tr("ui.settings-dialog-archives.caption-types-open-in-archive-browser"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 3}
@@ -22,7 +23,7 @@ void SettingsDialog::addArchiveContainers() {
   m_pages.back()->addChild(
       ui::label(
           {.out = &off,
-           .text = "These switches have no effect while Browse Archives in Luciole is off.",
+           .text = i18n::tr("ui.settings-dialog-archives.caption-switches-need-browse-archives"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 2}
@@ -30,7 +31,7 @@ void SettingsDialog::addArchiveContainers() {
   );
   for (std::size_t family = 0; family < luciole::kArchiveFamilyCount; ++family) {
     const auto kind = static_cast<luciole::ArchiveFamily>(family);
-    card(std::string(luciole::archiveFamilyLabel(kind)));
+    card(i18n::tr(luciole::archiveFamilyLabelKey(kind)));
     for (std::size_t index = 0; index < luciole::kArchiveContainerCount; ++index) {
       const auto& type = luciole::kArchiveContainerTypes[index];
       if (type.family != kind) {
@@ -53,11 +54,11 @@ void SettingsDialog::addArchiveContainers() {
            .paddingV = settings_rows::kRowPaddingV,
            .minHeight = 0.0F}, // rows without a description stay compact
           ui::label(
-              {.text = std::string(type.label), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
+              {.text = i18n::tr(type.labelKey), .fontWeight = FontWeight::SemiBold, .maxLines = 2, .flexGrow = 1.0F}
           ),
           std::move(row)
       );
-      addSearchRow(line.get(), std::string(type.label), {});
+      addSearchRow(line.get(), i18n::tr(type.labelKey), {});
       m_section->addChild(std::move(line));
     }
   }

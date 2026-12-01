@@ -16,7 +16,7 @@
 class CodeEditorView;
 
 namespace luciole {
-  inline constexpr std::string_view kTooLargeToEdit = "Only part of this file fits here: it is larger than 1 MiB.";
+  inline constexpr std::string_view kTooLargeToEditKey = "app.preview-edit-text.only-part-of-this-file-fits";
 
   // A text file read whole for editing: its text, the facts that write it back, and the revision read.
   struct EditableText {

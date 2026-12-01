@@ -3,6 +3,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "core/timer_manager.h"
+#include "i18n/i18n.h"
 #include "media/media_player.h"
 #include "render/backend/render_backend.h"
 #include "render/core/render_styles.h"
@@ -18,7 +19,6 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
-#include <format>
 #include <optional>
 #include <span>
 #include <stdexcept>
@@ -224,10 +224,13 @@ void AudioVisualView::refreshButtons() {
   showIn(*m_toggle, m_soundOnly);
   showIn(*m_next, m_soundOnly);
   m_toggle->setGlyph(m_choice.on ? "ripple" : "ripple-off");
-  m_toggle->setTooltip(m_choice.on ? "Turn off the audio visualizer" : "Turn on the audio visualizer");
+  m_toggle->setTooltip(
+      m_choice.on ? i18n::tr("ui.audio-visual-view.turn-off-the-audio-visualizer")
+                  : i18n::tr("ui.audio-visual-view.turn-on-the-audio-visualizer")
+  );
   m_next->setEnabled(m_choice.on);
   m_next->setTooltip(
-      std::format("Visual: {} (click for the next, Shift-click for the previous)", audioVisualLabel(m_choice.kind))
+      i18n::tr("ui.audio-visual-view.visual-click-for-the-next", "name", i18n::tr(audioVisualLabelKey(m_choice.kind)))
   );
 }
 

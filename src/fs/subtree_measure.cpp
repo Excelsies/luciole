@@ -1,6 +1,7 @@
 #include "fs/subtree_measure.h"
 
 #include "fs/location_within.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <condition_variable>
@@ -44,9 +45,9 @@ namespace {
     bool stopping = false;
   };
 
-  luciole::MeasureTable failedTable(const char* message) {
+  luciole::MeasureTable failedTable(std::string message) {
     luciole::MeasureTable table;
-    table.error = luciole::FileError{.kind = luciole::FileErrorKind::Other, .message = message};
+    table.error = luciole::FileError{.kind = luciole::FileErrorKind::Other, .message = std::move(message)};
     return table;
   }
 
@@ -88,7 +89,7 @@ namespace {
         }
       });
     } catch (const std::exception&) {
-      result = failedTable("The folder could not be measured.");
+      result = failedTable(i18n::tr("fs.subtree-measure.folder-could-not-be-measured"));
     }
     {
       const std::scoped_lock lock(queue.mutex);

@@ -3,6 +3,7 @@
 #include "fs/hard_links.h"
 #include "fs/native_listing.h"
 #include "fs/posix_fd.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <cerrno>
@@ -103,7 +104,10 @@ namespace {
     luciole::MeasureTable run(const luciole::Location& root) {
       const auto path = root.isNative() && !root.isTrash() ? root.nativePath() : std::nullopt;
       if (!path) {
-        return failure({luciole::FileErrorKind::Unsupported, "Only local folders can be measured."});
+        return failure(
+            {luciole::FileErrorKind::Unsupported,
+             i18n::tr("fs.subtree-measure-walk.only-local-folders-can-be-measured")}
+        );
       }
       luciole::Fd fd(::open(path->c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
       struct stat info{};
@@ -112,7 +116,9 @@ namespace {
         return failure(luciole::errnoError(errno));
       }
       if (luciole::remoteFilesystem(filesystem)) {
-        return failure({luciole::FileErrorKind::Unsupported, "Remote folders are not measured."});
+        return failure(
+            {luciole::FileErrorKind::Unsupported, i18n::tr("fs.subtree-measure-walk.remote-folders-are-not-measured")}
+        );
       }
       m_rootDevice = info.st_dev;
       m_directories.insert(info.st_ino);

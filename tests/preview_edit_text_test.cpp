@@ -104,7 +104,7 @@ namespace {
       full[at] = '\n';
     }
     TEST_CHECK(read(fixture.write("full.txt", full)).has_value());
-    TEST_CHECK(refusal(fixture.write("over.txt", full + "b")) == luciole::kTooLargeToEdit);
+    TEST_CHECK(refusal(fixture.write("over.txt", full + "b")) == i18n::tr(luciole::kTooLargeToEditKey));
   }
 
   void testEachRefusalIsOneSentence() {

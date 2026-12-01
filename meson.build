@@ -118,9 +118,10 @@ src_inc = include_directories('src')
 
 # One static library per module. A module's dependencies list only the modules
 # its sources include, following the layering in CONTRIBUTING.md. Modules that
-# must not see lib/ (model, workbench, formats, editing) never depend on
-# noctalia_ui_dep, so including a lib/ header from them fails to compile;
-# fs, config, browser and operations depend on it only for i18n/i18n.h.
+# must not see lib/ (model, formats) never depend on noctalia_ui_dep, so
+# including a lib/ header from them fails to compile; the other modules
+# without view code (workbench, editing, media, fs, config, browser, operations)
+# depend on it only for i18n/i18n.h.
 model_dep = declare_dependency(include_directories: src_inc)
 
 workbench_lib = static_library('luciole-workbench',
@@ -194,9 +195,11 @@ workbench_lib = static_library('luciole-workbench',
     'src/workbench/treemap.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [model_dep],
+  dependencies: [model_dep, noctalia_ui_dep],
 )
-workbench_dep = declare_dependency(link_with: workbench_lib, include_directories: src_inc, dependencies: [model_dep])
+workbench_dep = declare_dependency(
+  link_with: workbench_lib, include_directories: src_inc, dependencies: [model_dep, noctalia_ui_dep],
+)
 
 formats_lib = static_library('luciole-formats',
   files(
@@ -253,9 +256,11 @@ editing_lib = static_library('luciole-editing',
     'src/editing/text_motion.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [formats_dep],
+  dependencies: [formats_dep, noctalia_ui_dep],
 )
-editing_dep = declare_dependency(link_with: editing_lib, include_directories: src_inc, dependencies: [formats_dep])
+editing_dep = declare_dependency(
+  link_with: editing_lib, include_directories: src_inc, dependencies: [formats_dep, noctalia_ui_dep],
+)
 
 event_loop_lib = static_library('luciole-event-loop',
   files('src/event_loop/glib_poll_source.cpp'),
@@ -320,6 +325,7 @@ fs_lib = static_library('luciole-fs',
     'src/fs/recent_files.cpp',
     'src/fs/trash_info.cpp',
     'src/fs/trash_availability.cpp',
+    'src/fs/user_file_attributes.cpp',
     'src/fs/user_file_save.cpp',
     'src/fs/xdg_dirs.cpp',
   ),
@@ -581,10 +587,10 @@ media_lib = static_library('luciole-media',
       'src/media/media_probe_gstreamer.cpp', 'src/media/missing_plugin.cpp', 'src/media/pipeline_thread.cpp', 'src/media/playback_stats.cpp')
     : files('src/media/bink2_poster_none.cpp', 'src/media/media_player_none.cpp', 'src/media/media_probe_none.cpp'),
   include_directories: src_inc,
-  dependencies: (media_playback ? gstreamer_deps : []) + bink2_deps,
+  dependencies: (media_playback ? gstreamer_deps : []) + bink2_deps + [noctalia_ui_dep],
 )
 media_dep = declare_dependency(link_with: media_lib, include_directories: src_inc,
-  dependencies: (media_playback ? gstreamer_deps : []) + bink2_deps,
+  dependencies: (media_playback ? gstreamer_deps : []) + bink2_deps + [noctalia_ui_dep],
 )
 
 ui_lib = static_library('luciole-ui',

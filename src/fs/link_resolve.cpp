@@ -3,6 +3,7 @@
 #include "fs/file_error.h"
 #include "fs/gio_interop.h"
 #include "fs/gio_ptr.h"
+#include "i18n/i18n.h"
 
 #include <cerrno>
 #include <cstdlib>
@@ -46,7 +47,7 @@ namespace luciole {
   ResolvedLink resolveLink(const Location& link, const CancelToken& token) {
     const auto path = link.isNative() ? link.nativePath() : std::nullopt;
     if (!path) {
-      throwFileError(FileErrorKind::InvalidArgument, "Only local links are resolved.");
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("fs.link-resolve.only-local-links-are-resolved"));
     }
     const std::unique_ptr<char, decltype(&std::free)> real(::realpath(path->c_str(), nullptr), &std::free);
     if (!real) {

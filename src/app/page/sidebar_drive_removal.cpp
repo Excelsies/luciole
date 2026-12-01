@@ -139,7 +139,7 @@ void SidebarController::beginDriveRemoval(const luciole::Drive& selected) {
         m_removingDrive = false;
         // A page that kept its changes has said why (its failed save, or the question was closed on purpose).
         if (reason == luciole::CloseGate::Abandon::Busy) {
-          m_page.actionError("Answer the open question first, then try again.");
+          m_page.actionError(i18n::tr("app.sidebar-drive-removal.answer-open-question-first"));
         }
       }
   );
@@ -194,7 +194,7 @@ void SidebarController::removeDriveWithoutAsking(
             const auto jobs = m_page.runningJobTitles();
             users.insert(users.end(), jobs.begin(), jobs.end());
             if (jobs.empty()) {
-              users.emplace_back("Luciole");
+              users.emplace_back("Luciole"); // check-i18n:ignore-line
             }
           } else {
             users.push_back(blocker.name);
