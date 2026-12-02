@@ -55,6 +55,11 @@ class WideFolder(unittest.TestCase):
     def test_the_real_profile_is_one_folder_of_300000(self):
         self.assertEqual(wf.PROFILES["wide300k"]["wide"], 300_000)
 
+    def test_the_smaller_profiles_hold_the_count_in_their_name(self):
+        for name, count in (("wide3k", 3_000), ("wide10k", 10_000), ("wide30k", 30_000), ("wide100k", 100_000)):
+            self.assertEqual(wf.PROFILES[name]["wide"], count)
+            self.assertEqual(wf.PROFILES[name]["entries"], count)
+
 
 if __name__ == "__main__":
     unittest.main()

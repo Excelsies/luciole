@@ -75,6 +75,7 @@ namespace {
     static luciole::MeasureServiceOptions options(std::uint64_t budget, std::function<void()> hold) {
       luciole::MeasureServiceOptions result;
       result.publishInterval = std::chrono::milliseconds(1);
+      result.walk.progressPace = 0;
       result.walk.entryBudget = budget;
       result.afterPartial = std::move(hold);
       return result;

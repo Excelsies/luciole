@@ -73,6 +73,7 @@ namespace {
   luciole::MeasureServiceOptions quickPublication() {
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
+    options.walk.progressPace = 0;
     return options;
   }
 

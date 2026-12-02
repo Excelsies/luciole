@@ -66,6 +66,7 @@ namespace {
     for (int run = 0; run < 4; ++run) {
       MeasureOptions options;
       options.progressInterval = std::chrono::milliseconds(0);
+      options.progressPace = 0;
       int calls = 0;
       bool thrown = false;
       bool caught = false;
@@ -114,6 +115,7 @@ namespace {
     }
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     int calls = 0;
     std::uint64_t seen = 0;
     const auto table =

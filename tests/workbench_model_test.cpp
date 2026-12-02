@@ -141,6 +141,7 @@ namespace {
   luciole::MeasureServiceOptions quickPublication(std::size_t workers = 2) {
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
+    options.walk.progressPace = 0;
     options.workers = workers;
     return options;
   }

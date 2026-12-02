@@ -121,6 +121,7 @@ namespace {
   template <typename Act> std::pair<MeasureTable, std::string> walkAndAct(const fs::path& root, const Act& act) {
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     std::string acted;
     auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
@@ -209,6 +210,7 @@ namespace {
     }
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     int listedWhole = 0;
     const auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
@@ -281,6 +283,7 @@ namespace {
     const auto root = folderPerBlock(base, "cancelled");
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     int calls = 0;
     const auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {

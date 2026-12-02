@@ -265,6 +265,7 @@ namespace {
     } gate;
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
+    options.walk.progressPace = 0;
     options.afterPartial = [&gate] {
       std::unique_lock lock(gate.mutex);
       ++gate.tables;
@@ -313,6 +314,7 @@ namespace {
     } gate;
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
+    options.walk.progressPace = 0;
     options.afterPartial = [&gate] {
       std::unique_lock lock(gate.mutex);
       const auto mine = ++gate.stored;

@@ -426,6 +426,7 @@ namespace {
     Gate gate;
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(0); // every finished folder publishes
+    options.walk.progressPace = 0;
     options.afterPartial = [&gate] { gate.hold(); };
     SubtreeMeasureService service(options);
     MeasureCache cache(service);

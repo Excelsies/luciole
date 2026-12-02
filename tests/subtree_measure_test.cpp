@@ -58,6 +58,7 @@ namespace {
   MeasureServiceOptions fastOptions(std::size_t workers = 2) {
     MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
+    options.walk.progressPace = 0;
     options.workers = workers;
     return options;
   }

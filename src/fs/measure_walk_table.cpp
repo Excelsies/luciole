@@ -57,6 +57,9 @@ namespace luciole::measure_walk {
   namespace {
     std::uint64_t minus(std::uint64_t a, std::uint64_t b) { return b > a ? 0 : a - b; }
 
+    // The entries of one worker a partial table reads under one hold of its mutex.
+    constexpr std::size_t kChunk = 256;
+
     // Every record's data, by record number.
     std::vector<Acc> gather(
         std::span<Worker* const> workers, const std::vector<Closed>& closed, const FileLists& lists,
@@ -64,19 +67,29 @@ namespace luciole::measure_walk {
     ) {
       std::vector<Acc> gathered(closed.size());
       for (auto* worker : workers) {
-        std::unique_lock lock(worker->mutex, std::defer_lock);
-        if (!final) {
-          lock.lock();
-        }
-        for (const auto& [index, acc] : worker->accs) {
-          if (index >= closed.size()) {
-            continue; // a record made after the list of records was taken
+        // A partial table reads a chunk at a time, so a thread is never held up for longer than one chunk. Each pass
+        // reads at least one entry and the entries are at most one per record, so the passes are bounded.
+        std::size_t at = 0;
+        bool more = true;
+        while (more) {
+          std::unique_lock lock(worker->mutex, std::defer_lock);
+          if (!final) {
+            lock.lock();
           }
-          const bool cached = !final && closed[index] == Closed::Exact && lists[index] != nullptr;
-          merge(gathered[index], acc, options.fileCap, !cached);
+          const auto end = final ? worker->accs.size() : std::min(worker->accs.size(), at + kChunk);
+          for (; at < end; ++at) {
+            const auto& [index, acc] = worker->accs[at];
+            if (index >= closed.size()) {
+              continue; // a record made after the list of records was taken
+            }
+            const bool cached = !final && closed[index] == Closed::Exact && lists[index] != nullptr;
+            merge(gathered[index], acc, options.fileCap, !cached);
+          }
+          more = at < worker->accs.size();
         }
         if (final) {
           worker->accs = {};
+          worker->slots = {};
         }
       }
       return gathered;

@@ -397,6 +397,7 @@ namespace {
   void cancellation(const fs::path& root) {
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     int calls = 0;
     const auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {
@@ -410,6 +411,7 @@ namespace {
   void growingPartials(const fs::path& root) {
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
     struct Seen {
       luciole::MeasureTotals totals;
       std::size_t records = 0;

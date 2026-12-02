@@ -60,6 +60,7 @@ namespace {
     static luciole::MeasureServiceOptions options(std::uint64_t budget, std::size_t workers) {
       luciole::MeasureServiceOptions result;
       result.publishInterval = std::chrono::milliseconds(1);
+      result.walk.progressPace = 0;
       result.workers = workers;
       result.walk.entryBudget = budget;
       return result;

@@ -249,7 +249,11 @@ namespace {
     // The accumulator of `record` on this thread; consecutive entries of one folder find it without a lookup.
     static Acc& accOf(Worker& worker, std::uint32_t record) {
       if (worker.last == nullptr || worker.lastRecord != record) {
-        worker.last = &worker.accs[record];
+        const auto [slot, fresh] = worker.slots.try_emplace(record, worker.accs.size());
+        if (fresh) {
+          worker.accs.push_back({.record = record, .acc = {}});
+        }
+        worker.last = &worker.accs[slot->second].acc;
         worker.lastRecord = record;
       }
       return *worker.last;
@@ -383,7 +387,8 @@ namespace {
       }
     }
 
-    // Builds a progress table when the interval has passed: after every kCheckEvery entries, or at once when `listed`.
+    // Builds a progress table when the interval and the pace have passed: checked after every kCheckEvery entries, or
+    // at once when `listed`.
     void tick(Worker& worker, bool listed = false) {
       if (!m_progressOn || (!listed && ++worker.sinceCheck < kCheckEvery)) {
         return;
@@ -400,8 +405,10 @@ namespace {
       if (!lock.owns_lock()) {
         return; // another thread is publishing
       }
-      m_nextProgress.store((now + m_options.progressInterval).time_since_epoch().count(), std::memory_order_relaxed);
       m_progress(snapshot(false));
+      const auto ended = std::chrono::steady_clock::now();
+      const auto due = std::max(now + m_options.progressInterval, ended + (ended - now) * m_options.progressPace);
+      m_nextProgress.store(due.time_since_epoch().count(), std::memory_order_relaxed);
     }
 
     // The table as the walk stands. A final one is built after the walk, a partial one from any thread.

@@ -123,11 +123,14 @@ namespace luciole {
     std::uint32_t maxDepth = 128; // deeper directories are counted as items but not entered
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::chrono::milliseconds progressInterval{100};
+    // A partial table costs time proportional to the records. The next one is handed out no sooner than this many times
+    // the cost of the last (building it and the callback) after it ended; 0 leaves only the interval.
+    std::uint32_t progressPace = 4;
     CancelToken cancel;
   };
 
-  // Receives a partial table on one of the walk's threads, at most once per progress interval and never by two
-  // threads at once.
+  // Receives a partial table on one of the walk's threads, at most once per progress interval, never sooner than the
+  // progress pace allows, and never by two threads at once.
   using MeasureProgress = std::function<void(MeasureTable)>;
 
   // Blocking; for a worker. Lists on ParallelTreeWalk's threads. Never follows a symlink below the root, never leaves

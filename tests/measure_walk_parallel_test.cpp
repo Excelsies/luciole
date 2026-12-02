@@ -254,6 +254,7 @@ namespace {
       for (int run = 0; run < 6; ++run) {
         MeasureOptions options;
         options.progressInterval = std::chrono::milliseconds(0);
+        options.progressPace = 0;
         std::atomic<int> calls = 0;
         const auto table = luciole::measureSubtree(location, options, [&](const MeasureTable&) {
           if (++calls == stopAt) {

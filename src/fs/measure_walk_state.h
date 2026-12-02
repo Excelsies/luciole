@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -68,12 +69,20 @@ namespace luciole::measure_walk {
     bool symlink = false;
   };
 
+  // One thread's data for one record.
+  struct RecordAcc {
+    std::uint32_t record = 0;
+    Acc acc;
+  };
+
   // A thread of the walk. Only that thread writes it. While a progress callback exists the thread holds `mutex`
-  // whenever it writes `accs`, so a snapshot can read them.
+  // whenever it writes `accs`, so a snapshot can read them, a chunk at a time: a deque only grows at its end, and
+  // `slots` is read by this thread alone.
   struct Worker : WalkThread {
     std::mutex mutex;
     bool listed = false; // in the walk's list of workers
-    std::unordered_map<std::uint32_t, Acc> accs;
+    std::deque<RecordAcc> accs;
+    std::unordered_map<std::uint32_t, std::size_t> slots; // record number to position in `accs`
     std::vector<LinkName> links;
     std::string linkText;
     std::uint32_t lastRecord = kNoMeasureRecord;
