@@ -90,7 +90,7 @@ namespace {
   constexpr float kDialogMargin = 32.0F;
   // The lib's default popup shadow, as on its context menus.
   constexpr ShadowStyle kDialogShadow{};
-  // Toolbar view switch segments in order; file picker windows show only the first two.
+  // Toolbar view switch segments in order; file picker windows show the first three.
   constexpr auto kViewSegments = std::to_array<std::pair<luciole::ViewMode, luciole::BrowserAction>>(
       {{luciole::ViewMode::Grid, luciole::BrowserAction::Grid},
        {luciole::ViewMode::List, luciole::BrowserAction::List},
@@ -3448,13 +3448,13 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
                       .glyph = "list",
                       .tooltip = luciole::shortcutTooltip(i18n::tr("app.browser-page.list-view"), Action::List)}
                  };
-                 // Column view and Workbench are unavailable while choosing files.
+                 views.push_back(
+                     {.label = "",
+                      .glyph = "columns-3",
+                      .tooltip = luciole::shortcutTooltip(i18n::tr("app.browser-page.column-view"), Action::Miller)}
+                 );
+                 // Workbench is unavailable while choosing files.
                  if (!choosing()) {
-                   views.push_back(
-                       {.label = "",
-                        .glyph = "columns-3",
-                        .tooltip = luciole::shortcutTooltip(i18n::tr("app.browser-page.column-view"), Action::Miller)}
-                   );
                    views.push_back(
                        {.label = "",
                         .glyph = "layout-dashboard",
