@@ -4,13 +4,18 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <functional>
+#include <optional>
 #include <poll.h>
 #include <print>
 #include <stdexcept>
 #include <string>
+#include <vector>
 
 namespace {
   namespace fs = std::filesystem;
