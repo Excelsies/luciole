@@ -19,6 +19,11 @@ executable('luciole-disk-usage-bench',
   include_directories: src_inc,
   dependencies: [fs_dep, gio],
 )
+executable('luciole-subtree-measure-bench',
+  'subtree_measure_bench.cpp',
+  include_directories: src_inc,
+  dependencies: [fs_dep, gio],
+)
 if media_playback
   executable('luciole-bink2-bench',
     'bink2_bench.cpp',
