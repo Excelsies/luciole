@@ -61,6 +61,7 @@ namespace luciole::test::edit {
     TempFolder temp{"luciole-preview-edit-test"};
     fs::path home = temp.path() / "home";
     fs::path folder = temp.path() / "files";
+    luciole::test::PrivateRuntimeDir runtimeDir{temp.path()};
 
     Files() {
       fs::create_directories(home);
@@ -69,7 +70,6 @@ namespace luciole::test::edit {
         g_setenv(variable, home.c_str(), TRUE);
       }
       noSystemData();
-      luciole::test::privateRuntimeDir(temp.path());
     }
 
     fs::path write(const std::string& name, std::string_view bytes, mode_t mode = 0644) const {

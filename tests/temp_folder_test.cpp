@@ -301,9 +301,30 @@ namespace {
     const TempFolder longest(std::string(TempFolder::kLongestPrefix, 'x'));
     TEST_CHECK(fs::is_directory(longest.path()));
   }
+
+  // The runtime folder variable points inside the folder while the scope lives, and returns to what it was.
+  void aRuntimeScopeRestoresTheVariable() {
+    for (const bool had : {true, false}) {
+      if (had) {
+        TEST_CHECK(::setenv("XDG_RUNTIME_DIR", "/previous-runtime", 1) == 0);
+      } else {
+        TEST_CHECK(::unsetenv("XDG_RUNTIME_DIR") == 0);
+      }
+      const luciole::test::TempFolder folder{"runtime-scope"};
+      {
+        const luciole::test::PrivateRuntimeDir scope(folder.path());
+        const char* inside = std::getenv("XDG_RUNTIME_DIR");
+        TEST_CHECK(inside != nullptr && std::string_view(inside) == (folder.path() / "runtime").native());
+        TEST_CHECK(std::filesystem::is_directory(folder.path() / "runtime"));
+      }
+      const char* after = std::getenv("XDG_RUNTIME_DIR");
+      TEST_CHECK(had ? after != nullptr && std::string_view(after) == "/previous-runtime" : after == nullptr);
+    }
+  }
 } // namespace
 
 int main() {
+  aRuntimeScopeRestoresTheVariable();
   aFolderGoesWithItsOwner();
   aFolderInAGivenParent();
   manyFoldersOneAfterAnother();

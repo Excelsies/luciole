@@ -35,7 +35,6 @@ namespace luciole::test {
       for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS"}) {
         g_setenv(variable, (base / "home").c_str(), TRUE);
       }
-      luciole::test::privateRuntimeDir(base);
     }
     Fixture(const Fixture&) = delete;
     Fixture& operator=(const Fixture&) = delete;
@@ -46,6 +45,7 @@ namespace luciole::test {
 
     luciole::test::TempFolder tempFolder{"luciole-workbench-session"};
     fs::path base = tempFolder.path();
+    luciole::test::PrivateRuntimeDir runtimeDir{base};
     fs::path root;
 
   private:

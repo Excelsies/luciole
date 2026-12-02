@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
@@ -23,18 +24,36 @@
 #include <unistd.h>
 
 namespace luciole::test {
-  // Points XDG_RUNTIME_DIR at a private folder inside `base`, so atomic writes keep their lock files out of the
-  // runtime folder of the user running the test.
-  inline void privateRuntimeDir(const std::filesystem::path& base) {
-    const auto runtime = base / "runtime";
-    std::error_code error;
-    std::filesystem::create_directories(runtime, error);
-    std::filesystem::permissions(
-        runtime, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, error
-    );
-    TEST_CHECK(!error);
-    TEST_CHECK(::setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1) == 0);
-  }
+  // Points XDG_RUNTIME_DIR at a private folder inside `base` for as long as it lives, so atomic writes keep their
+  // lock files out of the runtime folder of the user running the test. Declare it after the folder that holds `base`.
+  class PrivateRuntimeDir {
+  public:
+    explicit PrivateRuntimeDir(const std::filesystem::path& base) {
+      if (const char* previous = std::getenv("XDG_RUNTIME_DIR")) {
+        m_previous = previous;
+      }
+      const auto runtime = base / "runtime";
+      std::error_code error;
+      std::filesystem::create_directories(runtime, error);
+      std::filesystem::permissions(
+          runtime, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, error
+      );
+      TEST_CHECK(!error);
+      TEST_CHECK(::setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1) == 0);
+    }
+    ~PrivateRuntimeDir() {
+      if (m_previous) {
+        ::setenv("XDG_RUNTIME_DIR", m_previous->c_str(), 1);
+      } else {
+        ::unsetenv("XDG_RUNTIME_DIR");
+      }
+    }
+    PrivateRuntimeDir(const PrivateRuntimeDir&) = delete;
+    PrivateRuntimeDir& operator=(const PrivateRuntimeDir&) = delete;
+
+  private:
+    std::optional<std::string> m_previous;
+  };
 
   // A private folder (mode 0700) named <prefix>-XXXXXX, by default under the system temporary directory. It is
   // removed with everything in it when its owner is destroyed, and at exit when the process ends first: a failed
