@@ -60,7 +60,7 @@ namespace luciole {
     const Label& nameLabel() const noexcept { return *m_name; }
     // The icon's size, from quietIconSize(); a column's own size until set.
     void setIconSize(float size);
-    // Whether the background keeps the selection gutters' gap to the neighbouring rows, as the list's rows do.
+    // Whether the background keeps the selection gutters' gap to the neighboring rows, as the list's rows do.
     void setGutters(bool gutters);
     // The background's place inside the row, as laid out last.
     LayoutRect backgroundRect() const;
@@ -100,7 +100,7 @@ namespace luciole {
 
     // `cursor` draws the keyboard cursor's ring.
     void bind(const workbench::JumpRow& row, RowMarks marks, bool cursor);
-    // Whether the background keeps the selection gutters' gap to the neighbouring rows, as the list's rows do.
+    // Whether the background keeps the selection gutters' gap to the neighboring rows, as the list's rows do.
     void setGutters(bool gutters);
     // The background's place inside the row, as laid out last.
     LayoutRect backgroundRect() const;
