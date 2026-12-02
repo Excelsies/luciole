@@ -17,7 +17,7 @@ Use the toolbar or main menu to pick a view.
 
 ![List view with detail columns](assets/views-list.webp)
 
-`Ctrl+1` to `Ctrl+3` also work while typing in the search field or location bar. File picker windows offer Grid, List and Columns, not Workbench.
+`Ctrl+1` to `Ctrl+4` also work while typing in the search field or location bar. File picker windows offer Grid, List and Columns, not Workbench.
 
 Your choices become defaults for new pages; existing tabs and panes keep their own state. **Settings → Appearance → Reduce Animations** turns off fade-ins and other transitions.
 
@@ -61,7 +61,7 @@ Folders show their recursive size in the **Size** column, computed in the backgr
 
 In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk of the list's own: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. Workbench counts up to 2,000,000 entries in a folder, List and the preview as many as the Folder Size Limit allows, and a subfolder that is itself a mount point is not scanned in Workbench.
 
-Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. Sorting by **Size** in Workbench starts no walk: folders order by the size of their own entry, not by the sizes their cells show. In List, Grid and Columns, sorting by Size orders folders by their recursive size.
+Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. Sorting by **Size** in Workbench starts no walk: folders order by the size of their own entry, not by the sizes their cells show. In List, Grid and Columns with Calculate Folder Sizes on, sorting by Size orders folders by their recursive size.
 
 The numbers differ by tool, so the same folder can read three ways:
 
