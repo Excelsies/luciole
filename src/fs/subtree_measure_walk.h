@@ -96,6 +96,9 @@ namespace luciole {
     bool partial = false;               // handed out while the walk runs
     bool truncated = false;             // the budget, the deadline or the depth limit stopped the walk
     bool cancelled = false;
+    // Folders found renamed, replaced or modified while they were listed. A replaced folder is skipped without a
+    // trace, so while this is not zero every record is a lower bound.
+    std::uint64_t changed = 0;
     // The hard-linked files counted, so a later walk of another folder can leave out the ones counted here.
     std::shared_ptr<const HardLinks> hardLinks = nullptr;
     bool hardLinksOverflow = false; // more hard-linked files than the bound; later ones count at every name
