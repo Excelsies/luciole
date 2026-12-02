@@ -1,5 +1,7 @@
 #pragma once
 
+#include "fs/hard_links.h"
+#include "fs/measure_link_store.h"
 #include "fs/parallel_tree_walk.h"
 #include "fs/subtree_measure_walk.h"
 #include "fs/walk_completion.h"
@@ -58,19 +60,6 @@ namespace luciole::measure_walk {
   // Adds `from` into `into`. The files are copied only with `withFiles`.
   void merge(Acc& into, const Acc& from, std::uint32_t cap, bool withFiles);
 
-  // One name of a file with several names, kept until the walk ends because which name owns the bytes is settled
-  // then. `text` is the name's path below its record, components joined by '\0', stored in the thread's arena.
-  struct LinkName {
-    std::uint64_t inode = 0;
-    std::uint64_t apparentBytes = 0;
-    std::uint64_t allocatedBytes = 0;
-    std::int64_t modified = 0;
-    std::uint32_t textAt = 0;
-    std::uint32_t textLength = 0;
-    std::uint32_t record = 0;
-    bool symlink = false;
-  };
-
   // One thread's data for one record.
   struct RecordAcc {
     std::uint32_t record = 0;
@@ -85,8 +74,7 @@ namespace luciole::measure_walk {
     bool listed = false; // in the walk's list of workers
     std::deque<RecordAcc> accs;
     std::unordered_map<std::uint32_t, std::size_t> slots; // record number to position in `accs`
-    std::vector<LinkName> links;
-    std::string linkText;
+    LinkStore links; // the names of files with several names, kept until the walk ends
     std::uint32_t lastRecord = kNoMeasureRecord;
     Acc* last = nullptr;
     std::uint32_t sinceCheck = 0;
@@ -108,6 +96,25 @@ namespace luciole::measure_walk {
     bool tooDeep = false;
     bool final = false;
   };
+
+  // What settling the names of files with several names gives, by record number.
+  struct Settled {
+    std::vector<HardLinkEntry> owners; // one per file, sorted by inode
+    std::vector<bool> touched;         // records whose file list got a linked name
+    // Empty when the walk met no such name. `counted` has each linked file once in every record with a name of it
+    // below, itself included; `owned` has it at the record of its owning name only, before it is rolled up.
+    std::vector<MeasureTotals> counted;
+    std::vector<MeasureOwned> owned;
+  };
+
+  // Gives each file with several names to one owning name, adds it to the records as the totals and the owned sums
+  // say, and offers the names in a record's own folder to that record's file list. `rank` is each record's place in
+  // the final table's numbering, kNoMeasureRecord for a folder that vanished: the names of such a record are left out.
+  // The workers' names are freed as they are read.
+  Settled settleLinks(
+      std::span<RecordState* const> records, std::span<const std::uint32_t> rank, std::span<Worker* const> workers,
+      std::vector<Acc>& accs, std::uint32_t fileCap
+  );
 
   // The file lists of finished records, shared by every table built from the same walk. Index is the record number.
   using FileLists = std::vector<std::shared_ptr<const std::vector<MeasureFile>>>;

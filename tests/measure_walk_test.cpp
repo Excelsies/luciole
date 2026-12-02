@@ -1,8 +1,8 @@
-// What the measure walk says about a tree, beside the totals: which name owns a hard-linked file, partial tables, a
-// folder that vanished or was replaced, what an exact record is when the limit, a cancellation or a replaced folder
-// ends the walk early, an unreadable folder and other filesystems. Trees are generated in a private folder; the
-// walk's progress callback is the one place a test can act while the walk holds a folder it has met and not yet
-// opened.
+// What the measure walk says about a tree, beside the totals: which name owns a hard-linked file and what each folder
+// counts of it, partial tables, a folder that vanished or was replaced, what an exact record is when the limit, a
+// cancellation or a replaced folder ends the walk early, an unreadable folder and other filesystems. Trees are
+// generated in a private folder; the walk's progress callback is the one place a test can act while the walk holds a
+// folder it has met and not yet opened.
 #include "fs/subtree_measure_walk.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -106,8 +106,10 @@ namespace {
   }
 
   // root/a/m and root/a/deep1/deep2/deep3/z and root/b/x name one file; root/c/e and root/c/f another. The names are
-  // made in the order that would favor the wrong owner: the file is created under the path that sorts last.
-  void ownerIsTheFirstPath(const fs::path& base) {
+  // made in the order that would favor the wrong owner: the file is created under the path that sorts last. The
+  // record with the lowest number owns a file, so "a" owns the first, through its own name "m" and not the one below
+  // it.
+  void ownerIsTheLowestRecord(const fs::path& base) {
     const auto root = base / "owner";
     fs::create_directories(root / "a" / "deep1" / "deep2" / "deep3");
     fs::create_directories(root / "b");
@@ -122,16 +124,21 @@ namespace {
       checkShape(table);
       const auto& top = table.records[0];
       TEST_CHECK(top.totals.apparentBytes == 500 && top.totals.files == 2 && top.totals.items == 3);
-      // "a" and "deep1" lead "b": the owner is below a/deep1, four levels down and under no record of its own.
+      TEST_CHECK(top.owned.apparentBytes == 500 && top.owned.files == 2);
       const auto* a = child(table, 0, "a");
       const auto* b = child(table, 0, "b");
       const auto* c = child(table, 0, "c");
+      // "a" and "b" each count the file, as du does; only "a" owns it.
       TEST_CHECK(a != nullptr && a->totals.apparentBytes == 300 && a->totals.files == 1 && a->totals.items == 2);
-      TEST_CHECK(b != nullptr && b->totals.apparentBytes == 0 && b->totals.files == 0 && b->totals.items == 1);
-      TEST_CHECK(a->files->size() == 1 && a->files->front().name == "m" && a->files->front().repeatedLink);
+      TEST_CHECK(a->owned.apparentBytes == 300 && a->owned.files == 1);
+      TEST_CHECK(b != nullptr && b->totals.apparentBytes == 300 && b->totals.files == 1 && b->totals.items == 1);
+      TEST_CHECK(b->owned.apparentBytes == 0 && b->owned.files == 0);
+      TEST_CHECK(a->files->size() == 1 && a->files->front().name == "m" && !a->files->front().repeatedLink);
+      TEST_CHECK(a->files->front().apparentBytes == 300);
       TEST_CHECK(b->files->size() == 1 && b->files->front().repeatedLink && b->files->front().apparentBytes == 0);
       // In one folder the name that sorts first owns it.
       TEST_CHECK(c != nullptr && c->totals.apparentBytes == 200 && c->totals.files == 1);
+      TEST_CHECK(c->owned.apparentBytes == 200 && c->owned.files == 1);
       TEST_CHECK(c->files->size() == 2 && c->files->at(0).name == "e" && !c->files->at(0).repeatedLink);
       TEST_CHECK(c->files->at(0).apparentBytes == 200 && c->files->at(1).name == "f" && c->files->at(1).repeatedLink);
       TEST_CHECK(table.hardLinks->entries.size() == 2 && table.hardLinks->entries[0].inode != 0);
@@ -410,7 +417,7 @@ namespace {
 int main() {
   const luciole::test::TempFolder folder("measure-walk");
   const auto& base = folder.path();
-  ownerIsTheFirstPath(base);
+  ownerIsTheLowestRecord(base);
   settledChangeShowsInTimes(base);
   vanishedFolder(base);
   replacedFolder(base);

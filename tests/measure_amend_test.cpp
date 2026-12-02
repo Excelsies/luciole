@@ -200,8 +200,8 @@ namespace {
     return root;
   }
 
-  // A file linked into several folders the walk never entered counts once in the root, as one walk counts it, and the
-  // cells add up to the root.
+  // A file linked into several folders the walk never entered counts once in the root, as one walk counts it, and
+  // each folder shows it: the cells show more than the root, and the owned sums of the cells add up to the root's.
   void linksAcrossNeverEnteredFolders(const fs::path& base) {
     for (const bool nested : {false, true}) {
       const auto root = linked(base, nested ? "nested" : "direct", nested);
@@ -213,22 +213,63 @@ namespace {
       TEST_CHECK(amended != nullptr);
       const auto& top = amended->records[0];
       TEST_CHECK(top.totals.apparentBytes == 3 * 100 + 300 && top.totals.files == 3 + 1);
+      TEST_CHECK(top.owned.apparentBytes == 3 * 100 + 300 && top.owned.files == 3 + 1);
       std::uint64_t cells = 0;
       std::uint64_t files = 0;
+      std::uint64_t owned = 0;
+      std::uint64_t ownedFiles = 0;
       for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
-        cells += amended->records[c].totals.apparentBytes;
-        files += amended->records[c].totals.files;
-        // The folder that kept the bytes shows the file at full size, the others as a later name.
+        const auto& cell = amended->records[c];
+        TEST_CHECK(cell.totals.apparentBytes == 100 + 300 && cell.totals.files == 2);
+        cells += cell.totals.apparentBytes;
+        files += cell.totals.files;
+        owned += cell.owned.apparentBytes;
+        ownedFiles += cell.owned.files;
+        // The first folder amended owns the file and shows it at full size, the others as a later name.
+        const bool first = cell.name == "s0";
+        TEST_CHECK(cell.owned.apparentBytes == (first ? 400U : 100U) && cell.owned.files == (first ? 2U : 1U));
         if (!nested) {
-          for (const auto& file : *amended->records[c].files) {
-            TEST_CHECK(file.name != "lnk" || file.repeatedLink == (file.apparentBytes == 0));
-          }
+          const auto found = std::ranges::find(*cell.files, "lnk", &luciole::MeasureFile::name);
+          TEST_CHECK(found != cell.files->end());
+          TEST_CHECK(found->repeatedLink == !first && found->apparentBytes == (first ? 300U : 0U));
         }
       }
-      TEST_CHECK(cells == 600 && files == 4);
+      TEST_CHECK(cells == 1200 && files == 6);
+      TEST_CHECK(owned == 600 && ownedFiles == 4);
       TEST_CHECK(top.flags.truncated == false);
       // The same tree measured in one unbounded walk gives the same root.
       TEST_CHECK(measure(root).records[0].totals.apparentBytes == 600);
+    }
+  }
+
+  // Four folders, each with a file of its own and a name of one 300 byte file, and the root keeps one of them as a
+  // record and folds the other three; none is entered. Amending counts the file once at the root and in the
+  // remainder, and each folded folder's entry shows its full size.
+  void linksAcrossFoldedFolders(const fs::path& base) {
+    const auto root = base / "folded-links";
+    writeFile(root / "s0" / "lnk", 300);
+    for (int i = 0; i < 4; ++i) {
+      writeFile(root / std::format("s{}", i) / "own", 100);
+      if (i > 0) {
+        link(root / "s0" / "lnk", root / std::format("s{}", i) / "lnk");
+      }
+    }
+    MeasureOptions options;
+    options.entryBudget = 4;
+    options.childCap = 1;
+    const auto table = measure(root, options);
+    TEST_CHECK(table.records[0].otherDirectories.count == 3 && neverEnteredCount(table) == 1);
+    const auto amended = luciole::amendedTable(table, amendmentsFor(root, table));
+    TEST_CHECK(amended != nullptr);
+    const auto& top = amended->records[0];
+    TEST_CHECK(top.totals.apparentBytes == 700 && top.totals.files == 5);
+    TEST_CHECK(top.owned.apparentBytes == 700 && top.owned.files == 5);
+    const auto& kept = amended->records[top.firstChild];
+    TEST_CHECK(kept.name == "s0" && kept.totals.apparentBytes == 400 && kept.owned.apparentBytes == 400);
+    TEST_CHECK(top.otherDirectories.totals.apparentBytes == 300 && top.otherDirectories.totals.files == 3);
+    TEST_CHECK(kept.owned.apparentBytes + top.otherDirectories.totals.apparentBytes == top.owned.apparentBytes);
+    for (std::size_t i = 0; i < top.folded->entries.size(); ++i) {
+      TEST_CHECK(top.folded->entries[i].apparentBytes == 400);
     }
   }
 
@@ -241,8 +282,16 @@ namespace {
     TEST_CHECK(neverEnteredCount(table) == 2);
     const auto amended = luciole::amendedTable(table, amendmentsFor(root, table));
     TEST_CHECK(amended != nullptr);
-    TEST_CHECK(amended->records[0].totals.apparentBytes == 3 * 200 + 300);
-    TEST_CHECK(!amended->records[0].flags.truncated);
+    const auto& top = amended->records[0];
+    TEST_CHECK(top.totals.apparentBytes == 3 * 200 + 300 && top.owned.apparentBytes == 3 * 200 + 300);
+    // Every folder shows the file; the one the walk entered keeps it, and the folders amended after it do not own it.
+    std::uint64_t owned = 0;
+    for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
+      TEST_CHECK(amended->records[c].totals.apparentBytes == 200 + 300);
+      owned += amended->records[c].owned.apparentBytes;
+    }
+    TEST_CHECK(owned == top.owned.apparentBytes);
+    TEST_CHECK(!top.flags.truncated);
   }
 } // namespace
 
@@ -253,6 +302,7 @@ int main() {
   foldedChildren(scratch.path());
   nothingToAmend(scratch.path());
   linksAcrossNeverEnteredFolders(scratch.path());
+  linksAcrossFoldedFolders(scratch.path());
   linkToAnEnteredFolder(scratch.path());
   return 0;
 }

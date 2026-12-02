@@ -99,141 +99,22 @@ namespace luciole::measure_walk {
       return gathered;
     }
 
-    // Full path of a record from the root, components joined by '\0'; the root's is empty.
-    std::vector<std::string> recordPaths(std::span<RecordState* const> records) {
-      std::vector<std::string> paths(records.size());
-      for (std::size_t i = 1; i < records.size(); ++i) {
-        const auto& up = paths[records[i]->parent];
-        paths[i] = up.empty() ? records[i]->name : up + '\0' + records[i]->name;
-      }
-      return paths;
-    }
-
-    // The full path of one name of a linked file: its record's path, then the path below the record.
-    void
-    fullPath(const std::vector<std::string>& paths, const std::string& text, const LinkName& name, std::string& out) {
-      out = paths[name.record];
-      if (!out.empty()) {
-        out += '\0';
-      }
-      out.append(text, name.textAt, name.textLength);
-    }
-
-    struct Settled {
-      std::vector<HardLinkEntry> owners;
-      std::vector<bool> touched; // records whose file list got a linked name
-    };
-
-    // Gives each linked file's bytes to one of its names: the one whose full path sorts first, compared component
-    // by component in byte order. The same tree gives the same owner whichever thread reached a name first.
-    Settled settleLinks(
-        std::span<RecordState* const> records, std::span<Worker* const> workers, std::vector<Acc>& accs,
-        std::uint32_t fileCap
-    ) {
-      std::size_t count = 0;
-      std::size_t length = 0;
-      for (const auto* worker : workers) {
-        count += worker->links.size();
-        length += worker->linkText.size();
-      }
-      if (length >= std::numeric_limits<std::uint32_t>::max()) {
-        throw std::length_error("the names of linked files are too long to keep");
-      }
-      // Each thread's names move into one list and are freed at once, so only one copy is held at the end.
-      std::vector<LinkName> names;
-      names.reserve(count);
-      std::string text;
-      text.reserve(length);
-      for (auto* worker : workers) {
-        const auto base = static_cast<std::uint32_t>(text.size());
-        text += worker->linkText;
-        worker->linkText = {};
-        for (auto name : worker->links) {
-          name.textAt += base;
-          names.push_back(name);
-        }
-        worker->links = {};
-      }
-      // Sorted through compact (inode, number) pairs, so the names themselves never move.
-      std::vector<std::pair<std::uint64_t, std::uint32_t>> order;
-      order.reserve(names.size());
-      for (std::uint32_t i = 0; i < names.size(); ++i) {
-        order.emplace_back(names[i].inode, i);
-      }
-      std::ranges::sort(order);
-      Settled settled{.owners = {}, .touched = std::vector<bool>(records.size(), false)};
-      std::vector<std::string> paths;
-      std::string best;
-      std::string candidate;
-      // Each pass takes one group of names of one inode, so the passes are bounded by the number of names.
-      for (std::size_t first = 0; first < order.size();) {
-        std::size_t last = first + 1;
-        while (last < order.size() && order[last].first == order[first].first) {
-          ++last;
-        }
-        std::size_t owner = first;
-        if (last - first > 1) {
-          if (paths.empty()) {
-            paths = recordPaths(records);
-          }
-          fullPath(paths, text, names[order[first].second], best);
-          for (std::size_t k = first + 1; k < last; ++k) {
-            fullPath(paths, text, names[order[k].second], candidate);
-            if (candidate < best) {
-              best.swap(candidate);
-              owner = k;
-            }
-          }
-        }
-        for (std::size_t k = first; k < last; ++k) {
-          const auto& name = names[order[k].second];
-          const bool owns = k == owner;
-          auto& acc = accs[name.record];
-          const std::string_view path(text.data() + name.textAt, name.textLength);
-          const bool direct = path.find('\0') == std::string_view::npos;
-          if (owns) {
-            addBelow(
-                acc.below, {.apparentBytes = name.apparentBytes, .allocatedBytes = name.allocatedBytes, .files = 1}
-            );
-            settled.owners.push_back(
-                {.inode = name.inode,
-                 .apparentBytes = name.apparentBytes,
-                 .allocatedBytes = name.allocatedBytes,
-                 .direct = name.record == 0 && direct}
-            );
-          }
-          if (direct) {
-            offer(
-                acc,
-                {.name = std::string(path),
-                 .apparentBytes = owns ? name.apparentBytes : 0,
-                 .allocatedBytes = owns ? name.allocatedBytes : 0,
-                 .modified = name.modified,
-                 .hidden = path.starts_with('.'),
-                 .symlink = name.symlink,
-                 .repeatedLink = !owns,
-                 .inode = name.inode},
-                fileCap
-            );
-            settled.touched[name.record] = true;
-          }
-        }
-        first = last;
-      }
-      return settled;
-    }
-
     // Adds each record's totals to its parent's, from the highest record number down: a parent always has a lower
-    // number than its children, so each record is whole before it is added.
-    void rollUp(std::span<RecordState* const> records, std::vector<Acc>& accs) {
+    // number than its children, so each record is whole before it is added. `owned` is empty or has one entry per
+    // record.
+    void rollUp(std::span<RecordState* const> records, std::vector<Acc>& accs, std::vector<MeasureOwned>& owned) {
       for (std::size_t i = records.size(); i-- > 1;) {
         if (records[i]->gone.load(std::memory_order_relaxed)) {
           continue;
         }
-        auto& parent = accs[records[i]->parent];
-        addBelow(parent.below, accs[i].below);
-        parent.cut = parent.cut || accs[i].cut;
-        parent.linked = parent.linked || accs[i].linked;
+        const auto up = records[i]->parent;
+        addBelow(accs[up].below, accs[i].below);
+        accs[up].cut = accs[up].cut || accs[i].cut;
+        accs[up].linked = accs[up].linked || accs[i].linked;
+        if (!owned.empty()) {
+          owned[up].apparentBytes = add(owned[up].apparentBytes, owned[i].apparentBytes);
+          owned[up].files = add(owned[up].files, owned[i].files);
+        }
       }
     }
 
@@ -249,7 +130,7 @@ namespace luciole::measure_walk {
 
     // The record as the walk found it, before folding and numbering.
     MeasureRecord recordOf(
-        const RecordState& state, const Acc& acc, Closed closed, const WalkFacts& facts,
+        const RecordState& state, const Acc& acc, const MeasureOwned& owned, Closed closed, const WalkFacts& facts,
         std::shared_ptr<const std::vector<MeasureFile>> files
     ) {
       MeasureRecord record;
@@ -258,6 +139,7 @@ namespace luciole::measure_walk {
       record.depth = state.depth;
       record.totals = acc.below;
       record.totals.items = acc.items;
+      record.owned = owned;
       record.otherFiles = acc.rest;
       record.flags.hidden = state.parent != kNoMeasureRecord && state.name.starts_with('.');
       record.flags.otherFilesystem = state.otherFilesystem;
@@ -313,6 +195,36 @@ namespace luciole::measure_walk {
       return children;
     }
 
+    // Each record's place in the numbering of the table before any record is folded away, which orders the survivors
+    // as the final table does; kNoMeasureRecord for a record that vanished. Each pass numbers the children of one
+    // numbered record, so the passes are bounded by the records.
+    std::vector<std::uint32_t> ranksOf(const Children& children, std::size_t count) {
+      std::vector<std::uint32_t> rank(count, kNoMeasureRecord);
+      if (count == 0) {
+        return rank;
+      }
+      std::vector<std::uint32_t> order{0};
+      order.reserve(count);
+      rank[0] = 0;
+      for (std::size_t at = 0; at < order.size(); ++at) {
+        for (auto k = children.begin[order[at]]; k < children.begin[order[at] + 1]; ++k) {
+          rank[children.order[k]] = static_cast<std::uint32_t>(order.size());
+          order.push_back(children.order[k]);
+        }
+      }
+      return rank;
+    }
+
+    // Adds a folded folder to the remainder, which is a piece of a picture: its bytes and files are what the folder
+    // owns, its blocks and time what it holds. Its items are the folder's direct entries.
+    void addPiece(MeasureTotals& piece, const MeasureRecord& folded) {
+      piece.apparentBytes = add(piece.apparentBytes, folded.owned.apparentBytes);
+      piece.allocatedBytes = add(piece.allocatedBytes, folded.totals.allocatedBytes);
+      piece.files = add(piece.files, folded.owned.files);
+      piece.items = add(piece.items, folded.totals.items);
+      piece.newest = std::max(piece.newest, folded.totals.newest);
+    }
+
     // Keeps the largest `childCap` child records of `parent` and folds the rest into its remainder.
     void foldChildren(
         std::vector<MeasureRecord>& raw, std::span<const std::uint32_t> kids, std::uint32_t parent,
@@ -330,8 +242,7 @@ namespace luciole::measure_walk {
         const auto& folded = raw[bySize[i]];
         dropped[bySize[i]] = true;
         ++rest.count;
-        addBelow(rest.totals, folded.totals);
-        rest.totals.items = add(rest.totals.items, folded.totals.items);
+        addPiece(rest.totals, folded);
         if (named.size() < options.foldedCap) {
           named.push_back(bySize[i]);
         }
@@ -341,8 +252,7 @@ namespace luciole::measure_walk {
 
     // The kept records in breadth-first order, each record's children together and sorted by name.
     std::vector<MeasureRecord>
-    layout(std::vector<MeasureRecord>& raw, std::span<RecordState* const> records, const MeasureOptions& options) {
-      const auto children = childrenOf(records);
+    layout(std::vector<MeasureRecord>& raw, const Children& children, const MeasureOptions& options) {
       std::vector<bool> dropped(raw.size(), false);
       // Folding a record drops its children, and a child's own children are dropped when it is reached below.
       for (std::uint32_t parent = 0; parent < raw.size(); ++parent) {
@@ -394,9 +304,10 @@ namespace luciole::measure_walk {
     }
     lists.resize(records.size());
     auto accs = gather(records, workers, closed, lists, options, facts.final);
+    const auto children = childrenOf(records);
     Settled settled;
     if (facts.final) {
-      settled = settleLinks(records, workers, accs, options.fileCap);
+      settled = settleLinks(records, ranksOf(children, records.size()), workers, accs, options.fileCap);
     }
     MeasureTable table;
     for (auto& acc : accs) {
@@ -405,7 +316,18 @@ namespace luciole::measure_walk {
       acc.below.allocatedBytes = minus(acc.below.allocatedBytes, acc.goneAllocated);
       acc.items = minus(acc.items, acc.goneItems);
     }
-    rollUp(records, accs);
+    rollUp(records, accs, settled.owned);
+    // The files of a record's folders owned by one name count as they were found; the linked ones count at every
+    // record with a name below, and at the owner's records only in the owned sums.
+    std::vector<MeasureOwned> owned(accs.size());
+    for (std::size_t i = 0; i < accs.size(); ++i) {
+      owned[i] = {.apparentBytes = accs[i].below.apparentBytes, .files = accs[i].below.files};
+      if (!settled.owned.empty()) {
+        owned[i].apparentBytes = add(owned[i].apparentBytes, settled.owned[i].apparentBytes);
+        owned[i].files = add(owned[i].files, settled.owned[i].files);
+        addBelow(accs[i].below, settled.counted[i]);
+      }
+    }
     std::vector<MeasureRecord> raw(records.size());
     for (std::size_t i = 0; i < records.size(); ++i) {
       if (records[i]->gone.load(std::memory_order_relaxed)) {
@@ -421,12 +343,12 @@ namespace luciole::measure_walk {
           lists[i] = files;
         }
       }
-      raw[i] = recordOf(*records[i], accs[i], closed[i], facts, std::move(files));
+      raw[i] = recordOf(*records[i], accs[i], owned[i], closed[i], facts, std::move(files));
     }
     if (facts.entryFailures > 0) {
       table.unreadable = add(table.unreadable, 1);
     }
-    table.records = layout(raw, records, options);
+    table.records = layout(raw, children, options);
     table.entries = facts.entries;
     table.partial = !facts.final;
     table.truncated = facts.limited || facts.tooDeep;

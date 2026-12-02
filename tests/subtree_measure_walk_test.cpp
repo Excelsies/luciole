@@ -196,10 +196,12 @@ namespace {
     const auto& top = table.records[0];
     TEST_CHECK(top.totals.apparentBytes == 300 && top.totals.files == 1 && top.totals.items == 3);
     TEST_CHECK(table.hardLinks->entries.size() == 1 && table.hardLinks->entries[0].apparentBytes == 300);
+    // The folder with a name below it counts the file too, as du does; the owner is the root's own name that sorts
+    // first.
     const auto* sub = child(table, 0, "sub");
-    TEST_CHECK(sub != nullptr && sub->totals.items == 1 && sub->totals.files == 0 && sub->totals.apparentBytes == 0);
+    TEST_CHECK(sub != nullptr && sub->totals.items == 1 && sub->totals.files == 1 && sub->totals.apparentBytes == 300);
+    TEST_CHECK(sub->owned.files == 0 && sub->owned.apparentBytes == 0 && top.owned.apparentBytes == 300);
     TEST_CHECK(sub->files->size() == 1 && sub->files->front().apparentBytes == 0);
-    // The name whose path sorts first owns the bytes ("f" before "g" and "sub/h"), however the folder lists them.
     TEST_CHECK(top.files->size() == 2 && top.files->at(0).name == "f" && !top.files->at(0).repeatedLink);
     TEST_CHECK(top.files->at(1).name == "g" && top.files->at(1).repeatedLink && top.files->at(1).apparentBytes == 0);
   }

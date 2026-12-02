@@ -8,6 +8,7 @@
 namespace {
   using luciole::FoldedChildren;
   using luciole::MeasureAmendment;
+  using luciole::MeasureOwned;
   using luciole::MeasureTotals;
 
   std::uint64_t plus(std::uint64_t a, std::uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; }
@@ -19,6 +20,20 @@ namespace {
     total.allocatedBytes = plus(minus(total.allocatedBytes, was.allocatedBytes), now.allocatedBytes);
     total.files = plus(minus(total.files, was.files), now.files);
     total.newest = std::max(total.newest, now.newest);
+  }
+
+  // `owned` with a child's `was` replaced by `now`.
+  void replaceOwned(luciole::MeasureOwned& owned, const luciole::MeasureOwned& was, const luciole::MeasureOwned& now) {
+    owned.apparentBytes = plus(minus(owned.apparentBytes, was.apparentBytes), now.apparentBytes);
+    owned.files = plus(minus(owned.files, was.files), now.files);
+  }
+
+  // What a folder walked alone counts that the table it joins did not count already.
+  MeasureTotals without(MeasureTotals totals, const MeasureTotals& counted) {
+    totals.apparentBytes = minus(totals.apparentBytes, counted.apparentBytes);
+    totals.allocatedBytes = minus(totals.allocatedBytes, counted.allocatedBytes);
+    totals.files = minus(totals.files, counted.files);
+    return totals;
   }
 } // namespace
 
@@ -61,11 +76,14 @@ namespace {
     std::vector<luciole::HardLinkEntry> kept;
   };
 
-  // Takes out of the amendment the bytes of the files `counted` already has, and adds the others to `counted`. The
-  // folder's own list keeps those names with no bytes, as a name that does not own its file shows in one walk.
-  void leaveOutCounted(MeasureAmendment& amendment, std::optional<Counted>& made, const luciole::MeasureTable& table) {
+  // Adds to `counted` the files of the amendment it does not have, and returns the ones it has already, which the
+  // folder shows and the table above must not count twice. The folder's own list keeps those names with no bytes,
+  // as a name that does not own its file shows in one walk.
+  MeasureTotals
+  leaveOutCounted(MeasureAmendment& amendment, std::optional<Counted>& made, const luciole::MeasureTable& table) {
+    MeasureTotals again;
     if (!amendment.hardLinks || amendment.hardLinks->entries.empty()) {
-      return; // most batches name no linked file: the set is built when one does
+      return again; // most batches name no linked file: the set is built when one does
     }
     auto& counted = made ? *made : made.emplace(table);
     std::shared_ptr<std::vector<luciole::MeasureFile>> files;
@@ -76,10 +94,9 @@ namespace {
         counted.kept.push_back(entry);
         continue;
       }
-      auto& totals = amendment.totals;
-      totals.apparentBytes = minus(totals.apparentBytes, entry.apparentBytes);
-      totals.allocatedBytes = minus(totals.allocatedBytes, entry.allocatedBytes);
-      totals.files = minus(totals.files, 1);
+      again.apparentBytes = plus(again.apparentBytes, entry.apparentBytes);
+      again.allocatedBytes = plus(again.allocatedBytes, entry.allocatedBytes);
+      again.files = plus(again.files, 1);
       if (!entry.direct) {
         continue;
       }
@@ -103,6 +120,7 @@ namespace {
       std::ranges::sort(*files, larger);
       amendment.files = std::move(files);
     }
+    return again;
   }
 } // namespace
 
@@ -124,10 +142,15 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   std::optional<Counted> counted;
   for (auto amendment : amendments) {
     if (const auto found = never.find(amendment.name); found != never.end()) {
-      leaveOutCounted(amendment, counted, table);
+      const auto again = leaveOutCounted(amendment, counted, table);
       auto& record = out->records[found->second];
-      replace(root.totals, record.totals, amendment.totals);
+      // The folder shows everything it counts; the table above and its pictures take what they did not have.
+      const auto added = without(amendment.totals, again);
+      const MeasureOwned owns{.apparentBytes = added.apparentBytes, .files = added.files};
+      replace(root.totals, record.totals, added);
+      replaceOwned(root.owned, record.owned, owns);
       record.totals = amendment.totals;
+      record.owned = owns;
       record.flags.notEntered = false;
       record.flags.partial = false;
       record.flags.truncated = amendment.flags.truncated;
@@ -144,11 +167,13 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       if (shown == nullptr || (shown->flags & FoldedChildren::kNotEntered) == 0) {
         continue;
       }
-      leaveOutCounted(amendment, counted, table);
+      const auto again = leaveOutCounted(amendment, counted, table);
       auto& entry = list->entries[static_cast<std::size_t>(shown - list->entries.data())];
-      MeasureTotals was{.apparentBytes = entry.apparentBytes, .allocatedBytes = entry.allocatedBytes};
-      replace(root.totals, was, amendment.totals);
-      replace(root.otherDirectories.totals, was, amendment.totals);
+      const MeasureTotals was{.apparentBytes = entry.apparentBytes, .allocatedBytes = entry.allocatedBytes};
+      const auto added = without(amendment.totals, again);
+      replace(root.totals, was, added);
+      replaceOwned(root.owned, {}, {.apparentBytes = added.apparentBytes, .files = added.files});
+      replace(root.otherDirectories.totals, was, added);
       entry.apparentBytes = amendment.totals.apparentBytes;
       entry.allocatedBytes = amendment.totals.allocatedBytes;
       MeasureFlags flags;

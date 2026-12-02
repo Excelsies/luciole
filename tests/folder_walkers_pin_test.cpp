@@ -241,7 +241,7 @@ namespace {
     link(tree / "a.dat", tree / "a.2.dat");
     write(tree / "b.dat", 500);
     const u64 allocated = blocksOf({tree, tree / "a.dat", tree / "b.dat"});
-    // Workbench: the file counts once, at the name whose path sorts first. Totals: every name counts its full size (3 x
+    // Workbench: the file counts once in the folder. Totals: every name counts its full size (3 x
     // 10000 + 500). Disk Usage: allocated bytes once, but its file count has every name.
     expectRow(
         "one-folder links: Workbench", forkWalk(tree),
@@ -295,6 +295,34 @@ namespace {
         "sibling links, parent: Disk Usage", usageWalk(tree),
         Usage{.allocated = parentAllocated, .files = 6, .folders = 2, .nodes = 9}
     );
+  }
+
+  // One Workbench walk of a parent whose folders share a file: each folder counts it as du would, the parent counts it
+  // once, and the owned sums give it to `left`, whose record comes first.
+  void hardLinksInsideOneWalk(const fs::path& root) {
+    const auto tree = root / "links-one-walk";
+    const auto left = tree / "left";
+    const auto right = tree / "right";
+    fs::create_directories(left);
+    fs::create_directories(right);
+    write(left / "x.dat", 7000);
+    link(left / "x.dat", right / "x2.dat");
+    write(right / "only.dat", 200);
+    const auto table = luciole::measureSubtree(luciole::Location::fromPath(tree.native()), {});
+    TEST_CHECK(!table.error && table.records.size() == 3);
+    const auto& top = table.records[0];
+    const auto& leftRecord = table.records[top.firstChild];
+    const auto& rightRecord = table.records[top.firstChild + 1];
+    TEST_CHECK(leftRecord.name == "left" && rightRecord.name == "right");
+    TEST_CHECK(top.totals.apparentBytes == 7200 && top.totals.files == 2);
+    TEST_CHECK(top.totals.allocatedBytes == blocksOf({tree, left, right, left / "x.dat", right / "only.dat"}));
+    TEST_CHECK(leftRecord.totals.apparentBytes == 7000 && leftRecord.totals.files == 1);
+    TEST_CHECK(leftRecord.totals.allocatedBytes == blocksOf({left, left / "x.dat"}));
+    TEST_CHECK(rightRecord.totals.apparentBytes == 7200 && rightRecord.totals.files == 2);
+    TEST_CHECK(rightRecord.totals.allocatedBytes == blocksOf({right, right / "x2.dat", right / "only.dat"}));
+    TEST_CHECK(top.owned.apparentBytes == 7200 && top.owned.files == 2);
+    TEST_CHECK(leftRecord.owned.apparentBytes == 7000 && leftRecord.owned.files == 1);
+    TEST_CHECK(rightRecord.owned.apparentBytes == 200 && rightRecord.owned.files == 1);
   }
 
   void symbolicLinks(const fs::path& root) {
@@ -413,6 +441,7 @@ int main() {
   plainTree(folder.path());
   hardLinksInOneFolder(folder.path());
   hardLinksAcrossSiblings(folder.path());
+  hardLinksInsideOneWalk(folder.path());
   symbolicLinks(folder.path());
   specialFile(folder.path());
   const bool unreadableRan = unreadableFolder(folder.path());

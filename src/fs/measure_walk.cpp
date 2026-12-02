@@ -10,7 +10,6 @@
 #include <cerrno>
 #include <chrono>
 #include <fcntl.h>
-#include <limits>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -30,7 +29,6 @@ namespace {
   using luciole::measure_totals::blockBytes;
   using luciole::measure_walk::Acc;
   using luciole::measure_walk::Closed;
-  using luciole::measure_walk::LinkName;
   using luciole::measure_walk::RecordState;
   using luciole::measure_walk::Worker;
   namespace completion = luciole::walk_completion;
@@ -359,21 +357,18 @@ namespace {
       acc.below.newest = std::max(acc.below.newest, modified);
       if (value.st_nlink > 1) {
         acc.linked = true;
-        const std::string text = listed.path.empty() ? std::string(name) : listed.path + '\0' + std::string(name);
-        if (text.size() >= std::numeric_limits<std::uint32_t>::max() - worker.linkText.size()) {
-          throw std::length_error("the names of linked files are too long to keep");
+        const luciole::measure_walk::LinkName link{
+            .inode = value.st_ino,
+            .apparentBytes = apparent,
+            .allocatedBytes = allocated,
+            .record = listed.node,
+            .direct = luciole::measure_walk::kNoDirect
+        };
+        if (listed.path.empty()) {
+          worker.links.addDirect(link, name, modified, S_ISLNK(value.st_mode));
+        } else {
+          worker.links.add(link);
         }
-        worker.links.push_back(
-            {.inode = value.st_ino,
-             .apparentBytes = apparent,
-             .allocatedBytes = allocated,
-             .modified = modified,
-             .textAt = static_cast<std::uint32_t>(worker.linkText.size()),
-             .textLength = static_cast<std::uint32_t>(text.size()),
-             .record = listed.node,
-             .symlink = S_ISLNK(value.st_mode)}
-        );
-        worker.linkText += text;
         return;
       }
       acc.below.apparentBytes = add(acc.below.apparentBytes, apparent);

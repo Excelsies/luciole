@@ -29,9 +29,9 @@ namespace luciole {
     bool operator==(const DirectoryStamp&) const = default;
   };
 
-  // Everything below a directory. A hard-linked file adds its bytes and a file at one owning name only: the name whose
-  // full path sorts first, compared component by component in byte order. Sums saturate at the largest value instead of
-  // wrapping.
+  // Everything below a directory, counted as `du <folder>` counts it: a file with several names adds its bytes and one
+  // file to every folder that has at least one of its names below it, once to each, however many names lie there; a
+  // walk's root counts it once. Sums saturate at the largest value instead of wrapping.
   struct MeasureTotals {
     std::uint64_t apparentBytes = 0;  // sizes of the files and symlinks below
     std::uint64_t allocatedBytes = 0; // blocks of every entry below and of the directory itself
@@ -39,6 +39,17 @@ namespace luciole {
     std::uint64_t items = 0;          // direct entries
     std::int64_t newest = 0;          // newest modification below, the directory's own included, in seconds
     bool operator==(const MeasureTotals&) const = default;
+  };
+
+  // What views that divide area among folders use, so that the folders below a folder and its own files add up to the
+  // folder. A file with several names is given to one owning name and counts at the folders above that name only. The
+  // owner is the name in the record with the lowest number; inside one record, a name in the record's own folder
+  // before a name below it, and among those the first by name in byte order. Of several names below one record any one
+  // may own, which no total shows.
+  struct MeasureOwned {
+    std::uint64_t apparentBytes = 0;
+    std::uint64_t files = 0;
+    bool operator==(const MeasureOwned&) const = default;
   };
 
   struct MeasureFlags {
@@ -57,7 +68,7 @@ namespace luciole {
   struct MeasureFile {
     std::string name;                 // raw bytes
     std::uint64_t apparentBytes = 0;  // 0 for a name that does not own a hard-linked file
-    std::uint64_t allocatedBytes = 0; // 0 for a name that does not own a hard-linked file
+    std::uint64_t allocatedBytes = 0; // 0 for a name that does not own a hard-linked file; file lists feed pictures
     std::int64_t modified = 0;
     bool hidden = false;
     bool symlink = false;
@@ -65,7 +76,8 @@ namespace luciole {
     std::uint64_t inode = 0;   // of a file with more than one name, else 0
   };
 
-  // Entries folded into one piece: files beyond the file cap, or directories beyond the child cap.
+  // Entries folded into one piece of a picture: files beyond the file cap, or directories beyond the child cap. A file
+  // with several names counts at its owner only, so pieces add up as MeasureOwned does.
   struct MeasureRemainder {
     std::uint64_t count = 0;
     MeasureTotals totals; // items sums the direct entries of folded directories
@@ -79,6 +91,7 @@ namespace luciole {
     std::uint32_t depth = 0;
     DirectoryStamp stamp; // zero when the directory was never opened
     MeasureTotals totals;
+    MeasureOwned owned;
     MeasureFlags flags;
     // Largest first, then by name; at most the file cap. Null until the directory is listed, then shared by every
     // copy of the table.
