@@ -26,7 +26,9 @@ namespace luciole::measure_walk {
     std::string name;
     std::uint32_t parent = kNoMeasureRecord;
     std::uint32_t depth = 0;
-    DirectoryStamp stamp; // zero for a folder never entered
+    DirectoryStamp stamp;           // zero for a folder never entered
+    std::uint64_t ownAllocated = 0; // the folder's own blocks, as met; 0 for a folder on another filesystem
+    std::int64_t ownNewest = 0;     // the folder's own modification time; 0 for a folder on another filesystem
     bool otherFilesystem = false;
     bool tooDeep = false;
     std::atomic<bool> gone{false}; // vanished between listing and opening
@@ -89,8 +91,9 @@ namespace luciole::measure_walk {
     Acc* last = nullptr;
     std::uint32_t sinceCheck = 0;
     // The folders met in the folder this thread is listing, entered once its listing has ended, so every folder is
-    // met before any of its siblings is entered. `stashDevice` and `stashInode` name the folder they were met in.
-    std::vector<FolderTask> stash;
+    // met before any of its siblings is entered. All hold one pin of the listed folder; a folder with a record of its
+    // own is given its completion when it is entered. `stashDevice` and `stashInode` name the folder they were met in.
+    std::deque<FolderTask> stash;
     dev_t stashDevice = 0;
     ino_t stashInode = 0;
   };

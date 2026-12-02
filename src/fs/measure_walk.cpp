@@ -113,9 +113,6 @@ namespace {
       }
       track(m_main);
       const auto created = createRecord(root.basename().value_or("/"), kNoMeasureRecord, 0, info, false, false);
-      auto& own = accOf(m_main, created.index).below;
-      own.allocatedBytes = blockBytes(static_cast<std::uint64_t>(info.st_blocks));
-      own.newest = info.st_mtim.tv_sec;
       {
         auto done = std::make_shared<luciole::FolderDone>(nullptr, *this, *created.state);
         auto pinned = std::make_shared<const luciole::OpenFolder>(std::move(fd), info, nullptr);
@@ -239,6 +236,9 @@ namespace {
           if (m_walk.stopped()) {
             continue;
           }
+          if (task.path.empty()) {
+            attachCompletion(task);
+          }
           m_walk.schedule(worker, std::move(task));
           tick(worker, true); // a folder was listed
           enterStashed(worker);
@@ -270,6 +270,10 @@ namespace {
       state->stamp = stampOf(info);
       state->otherFilesystem = other;
       state->tooDeep = tooDeep;
+      if (!other) {
+        state->ownAllocated = blockBytes(static_cast<std::uint64_t>(info.st_blocks));
+        state->ownNewest = info.st_mtim.tv_sec;
+      }
       if (other || tooDeep) {
         state->close(Closed::Exact); // never entered, so nothing more will happen to it
       }
@@ -303,29 +307,48 @@ namespace {
         acc.cut = true;
         return std::nullopt;
       }
-      auto& own = (child.state != nullptr ? accOf(worker, child.index) : acc).below;
-      own.allocatedBytes = add(own.allocatedBytes, blockBytes(static_cast<std::uint64_t>(value.st_blocks)));
-      own.newest = std::max<std::int64_t>(own.newest, value.st_mtim.tv_sec);
+      if (child.state == nullptr) {
+        acc.below.allocatedBytes =
+            add(acc.below.allocatedBytes, blockBytes(static_cast<std::uint64_t>(value.st_blocks)));
+        acc.below.newest = std::max<std::int64_t>(acc.below.newest, value.st_mtim.tv_sec);
+      }
       if (tooDeep) {
         acc.cut = true;
         m_tooDeep.store(true, std::memory_order_relaxed);
         return std::nullopt;
       }
-      auto done = child.state != nullptr
-          ? std::make_shared<luciole::FolderDone>(completion::doneOf(listed), *this, *child.state)
-          : completion::doneOf(listed);
       std::string below;
       if (child.state == nullptr) {
         below = inRecord ? std::string(name) : listed.path + '\0' + std::string(name);
       }
       return FolderTask{
-          .parent = completion::pin(folder, std::move(done)),
+          .parent = stashPin(worker, listed, folder),
           .name = std::string(name),
           .baseline = value,
           .depth = depth,
           .path = std::move(below),
           .node = child.index
       };
+    }
+
+    // The pointer every folder met in one listing is stashed with: it pins the listed folder and holds that folder's
+    // completion. The stash only ever holds the folders of the listing in progress, so its last task has it.
+    static std::shared_ptr<const luciole::OpenFolder>
+    stashPin(const Worker& worker, const FolderTask& listed, const std::shared_ptr<const luciole::OpenFolder>& folder) {
+      return worker.stash.empty() ? completion::pin(folder, completion::doneOf(listed)) : worker.stash.back().parent;
+    }
+
+    // A folder with a record of its own finishes when everything below it has: it is given its completion when it is
+    // entered, below its parent's.
+    void attachCompletion(FolderTask& task) {
+      RecordState* state = nullptr;
+      {
+        const std::scoped_lock lock(m_recordsMutex);
+        state = m_states[task.node].get();
+      }
+      const auto& held = completion::heldBy(task.parent);
+      auto done = std::make_shared<luciole::FolderDone>(held.done, *this, *state);
+      task.parent = completion::pin(held.folder, std::move(done));
     }
 
     void addFile(Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value) {

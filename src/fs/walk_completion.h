@@ -65,14 +65,17 @@ namespace luciole {
       return {folder.get(), Pin{folder, std::move(done)}};
     }
 
-    // The FolderDone of the folder `listed` lists. A task built without pin(), or whose parent the engine replaced,
-    // is a bug: the walk stops with an exception.
-    inline const std::shared_ptr<FolderDone>& doneOf(const FolderTask& listed) {
-      const auto* held = std::get_deleter<Pin>(listed.parent);
+    // What a pointer made by pin() holds. A pointer built without pin(), or one the engine replaced, is a bug: the walk
+    // stops with an exception.
+    inline const Pin& heldBy(const std::shared_ptr<const OpenFolder>& pinned) {
+      const auto* held = std::get_deleter<Pin>(pinned);
       if (held == nullptr || !held->done) {
         throw std::logic_error("folder task without a completion");
       }
-      return held->done;
+      return *held;
     }
+
+    // The FolderDone of the folder `listed` lists.
+    inline const std::shared_ptr<FolderDone>& doneOf(const FolderTask& listed) { return heldBy(listed.parent).done; }
   } // namespace walk_completion
 } // namespace luciole

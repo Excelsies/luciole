@@ -62,10 +62,14 @@ namespace luciole::measure_walk {
 
     // Every record's data, by record number.
     std::vector<Acc> gather(
-        std::span<Worker* const> workers, const std::vector<Closed>& closed, const FileLists& lists,
-        const MeasureOptions& options, bool final
+        std::span<RecordState* const> records, std::span<Worker* const> workers, const std::vector<Closed>& closed,
+        const FileLists& lists, const MeasureOptions& options, bool final
     ) {
       std::vector<Acc> gathered(closed.size());
+      for (std::size_t i = 0; i < closed.size(); ++i) {
+        gathered[i].below.allocatedBytes = records[i]->ownAllocated;
+        gathered[i].below.newest = records[i]->ownNewest;
+      }
       for (auto* worker : workers) {
         // A partial table reads a chunk at a time, so a thread is never held up for longer than one chunk. Each pass
         // reads at least one entry and the entries are at most one per record, so the passes are bounded.
@@ -234,6 +238,10 @@ namespace luciole::measure_walk {
     }
 
     std::shared_ptr<const std::vector<MeasureFile>> sortedList(const Acc& acc) {
+      if (acc.largest.empty()) {
+        static const auto none = std::make_shared<const std::vector<MeasureFile>>();
+        return none; // one list for every folder without files
+      }
       auto files = acc.largest;
       std::ranges::sort(files, larger);
       return std::make_shared<const std::vector<MeasureFile>>(std::move(files));
@@ -385,7 +393,7 @@ namespace luciole::measure_walk {
       closed[0] = Closed::Open; // a table handed out while the walk runs is never complete
     }
     lists.resize(records.size());
-    auto accs = gather(workers, closed, lists, options, facts.final);
+    auto accs = gather(records, workers, closed, lists, options, facts.final);
     Settled settled;
     if (facts.final) {
       settled = settleLinks(records, workers, accs, options.fileCap);
