@@ -359,6 +359,7 @@ test_table = [
   {'name': 'program-launcher', 'deps': [platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'file-launcher', 'deps': [platform_dep, event_loop_dep], 'wrapper': files('file_launcher_test.py')},
   {'name': 'browser-controller', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'folder-size-sort', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'browser-entries', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'miller-columns', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'location-within', 'deps': [fs_dep]},

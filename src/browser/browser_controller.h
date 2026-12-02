@@ -126,6 +126,10 @@ namespace luciole {
     // Disabling drops queued walks and stops running ones; cached sizes stay.
     void setFolderSizeEnabled(bool enabled);
     bool folderSizeEnabled() const { return m_folderSizeEnabled; }
+    // Whether sorting by Size orders folders by their recursive totals (the default) or by the size of their own
+    // entry, as Workbench does, which measures folders itself. Switching re-sorts.
+    void setFolderTotalsSort(bool totals);
+    bool folderTotalsSort() const { return m_folderTotalsSort; }
     // Drops cached sizes and running walks so visible rows count again under the new limit.
     void setFolderSizeLimit(std::size_t items);
     std::size_t folderSizeLimit() const { return m_folderSizeLimit; }
@@ -184,6 +188,7 @@ namespace luciole {
     // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more
     // rows); arriving totals re-sort at most every 250 ms.
     void requestSortFolderSizes();
+    void applyFolderTotalsSort();
     void scheduleFolderSort();
     // Re-sorts by the current totals; like a publication, it keeps a pending viewport restore.
     void resortFolderSizes();
@@ -208,6 +213,7 @@ namespace luciole {
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
     std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     bool m_folderSizeEnabled = false;
+    bool m_folderTotalsSort = true;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;

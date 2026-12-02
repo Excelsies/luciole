@@ -312,7 +312,7 @@ void luciole::DirectoryModel::setMetadataRequestedCallback(
 }
 void luciole::DirectoryModel::setFolderSizeLookup(FolderSizeLookup lookup) { m_folderSizes = std::move(lookup); }
 void luciole::DirectoryModel::folderSizesChanged() {
-  if (m_sort.field != SortField::Size || !m_folderSizes) {
+  if (m_sort.field != SortField::Size) {
     return;
   }
   rebuildProjection();

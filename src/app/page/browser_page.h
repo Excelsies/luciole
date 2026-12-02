@@ -330,6 +330,8 @@ private:
   void setViewMode(luciole::ViewMode mode);
   void showViewMode(luciole::ViewMode mode) override;
   void applyViewMode();
+  // Whether the browser controller walks folder sizes and sorts folders by them follows the setting and the view mode.
+  void syncFolderSizes(bool calculateFolderSizes);
   float gridHeight() const;
   // Sets the default sort of every controller; folders with their own keep it.
   void applySort(luciole::SortOptions options);

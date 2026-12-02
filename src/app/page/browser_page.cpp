@@ -179,7 +179,7 @@ BrowserPage::BrowserPage(
   browser().setViewDefaults(settings.viewMode, settings.gridIconSize);
   m_browser.setFolderViews(m_folderViews);
   m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
-  m_browser.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+  syncFolderSizes(settings.calculateFolderSizes);
   m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   m_listIconSize = settings.listIconSize;
   m_millerIconSize = settings.millerIconSize;
@@ -265,7 +265,7 @@ BrowserPage::BrowserPage(
         [this] { m_dragDrop.cancelFileDrag(); }
     );
   }
-  m_listAdapter.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+  syncFolderSizes(settings.calculateFolderSizes);
   m_preview.setFolderTotals(settings.calculateFolderSizes);
   m_hub.attach(m_workspaceId, *this);
   setEditing(pageEditing(m_workbench.editor()));
@@ -2464,11 +2464,10 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     }
   }
   if (force || before.calculateFolderSizes != settings.calculateFolderSizes) {
-    m_listAdapter.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+    syncFolderSizes(settings.calculateFolderSizes);
     m_preview.setFolderTotals(settings.calculateFolderSizes);
-    m_browser.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
     for (const auto& column : m_miller.columns()) {
-      column->browser->setFolderSizeEnabled(settings.calculateFolderSizes);
+      column->browser->setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
     }
   }
   if (force || before.millerColumnWidth != settings.millerColumnWidth) {
@@ -2638,12 +2637,17 @@ void BrowserPage::setViewMode(luciole::ViewMode mode) {
   showViewMode(browser().viewport().mode);
 }
 
+void BrowserPage::syncFolderSizes(bool calculateFolderSizes) {
+  const bool walks = luciole::folderSizeWalks(calculateFolderSizes, m_viewMode);
+  m_listAdapter.setFolderSizeEnabled(walks);
+  m_browser.setFolderSizeEnabled(walks);
+  m_browser.setFolderTotalsSort(luciole::rowsMeasureFolders(m_viewMode));
+}
+
 void BrowserPage::applyViewMode() {
   m_listAdapter.onPointerCancel();
   m_gridAdapter.onPointerCancel();
-  const bool sizeWalks = luciole::folderSizeWalks(m_savedSettings.calculateFolderSizes, m_viewMode);
-  m_listAdapter.setFolderSizeEnabled(sizeWalks);
-  m_browser.setFolderSizeEnabled(sizeWalks);
+  syncFolderSizes(m_savedSettings.calculateFolderSizes);
   if (m_miller.enabled()) {
     m_regularList->setVisible(false);
     m_regularList->setParticipatesInLayout(false);
@@ -3032,6 +3036,8 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   }
   // Settings may change the view mode or restart columns, which the steps below apply in this same frame.
   m_settingsController.onFrame();
+  // Before columns start: each column controller copies its source's setting.
+  syncFolderSizes(m_savedSettings.calculateFolderSizes);
   if (std::exchange(m_restartMiller, false) && m_miller.enabled()) {
     m_renameController.commitOrCancelInline();
     m_browser.duplicateFrom(m_miller.active());

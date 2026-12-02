@@ -81,6 +81,8 @@ luciole::LookaheadColumns::Listing luciole::LookaheadColumns::take(const Locatio
     listing.browser = std::make_unique<BrowserController>(m_sort, m_showHidden, m_showBackups);
     // The list's grouping puts no headings in these columns.
     listing.browser->model().setGroupingEnabled(false);
+    // Workbench measures folders itself, so they sort by their own entry's size.
+    listing.browser->setFolderTotalsSort(false);
   }
   listing.browser->setChangedCallback([this] { notify(); });
   // A kept listing still holds its folder's visit, so opening it again refreshes it in place.
