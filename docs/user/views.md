@@ -17,7 +17,7 @@ Use the toolbar or main menu to pick a view.
 
 ![List view with detail columns](assets/views-list.webp)
 
-`Ctrl+1` to `Ctrl+4` also work while typing in the search field or location bar. File picker windows offer Grid, List and Columns, not Workbench.
+`Ctrl+1` to `Ctrl+3` also work while typing in the search field or location bar. `Ctrl+4` does nothing there, because the Workbench takes the focus and a path being typed would be lost; leave the field first. File picker windows offer Grid, List and Columns, not Workbench.
 
 Your choices become defaults for new pages; existing tabs and panes keep their own state. **Settings → Appearance → Reduce Animations** turns off fade-ins and other transitions.
 
