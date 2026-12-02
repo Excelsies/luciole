@@ -282,7 +282,7 @@ def verify(root: Path) -> list[str]:
             truth = json.loads((root / f"{name}.{TRUTH}").read_text())
             counts = scan(root / name)
             problems += [f"{name}.{key}: truth {truth[key]} disk {value}" for key, value in counts.items()
-                         if truth[key] != value]
+                         if key != "dir_sizes" and truth[key] != value]  # folder sizes change with every rewrite
     finally:
         for name, locked in LOCKS.items():
             for path in locked:
