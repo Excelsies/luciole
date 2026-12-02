@@ -40,7 +40,7 @@ namespace luciole {
     workbench::Tree tree;
     // Nodes standing for folded entries, ascending: one per folder for files beyond the file cap and one for
     // folders beyond the child cap. They have an empty name; items counts the folded entries and files the files
-    // below them, a later name of a hard-linked file left out.
+    // below them, a file with several names at its owner only.
     std::vector<workbench::NodeId> remainders;
     // The current folder's children that its table folded into a remainder, by name and size; null when none were.
     std::shared_ptr<const FoldedChildren> folded;

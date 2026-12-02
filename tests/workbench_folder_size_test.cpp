@@ -148,11 +148,14 @@ namespace {
     return result;
   }
 
-  // The folder `links` holds a 1000 byte file and a second name for it, `plain` one of 500 bytes. Workbench counts
-  // the linked file once; the List view's walk counts every name.
-  void hardLinkedFileCountsOnce(const fs::path& base) {
+  // The folder `links` holds a 1000 byte file and a second name for it, `share` a third name, `plain` one of 500 bytes.
+  // Each folder with a name shows the file at 1000, as du counts it, and the current folder counts it once; the area
+  // gives it to `links`, which comes first. The List view's walk of `links` adds the file at both of its names.
+  void hardLinkedFileCountsInEachFolder(const fs::path& base) {
     write(base / "links" / "a", 1000);
     fs::create_hard_link(base / "links" / "a", base / "links" / "b");
+    fs::create_directories(base / "share");
+    fs::create_hard_link(base / "links" / "a", base / "share" / "c");
     write(base / "plain" / "c", 500);
 
     luciole::WorkbenchServices services;
@@ -163,10 +166,15 @@ namespace {
     const auto snapshot = model.snapshot();
 
     const auto links = snapshot->node("links");
-    TEST_CHECK(links != luciole::workbench::kNoNode);
+    const auto share = snapshot->node("share");
+    TEST_CHECK(links != luciole::workbench::kNoNode && share != luciole::workbench::kNoNode);
     TEST_CHECK(snapshot->tree.nodes[links].bytes == 1000); // the instrument's number for the folder
+    TEST_CHECK(snapshot->tree.nodes[share].bytes == 1000);
     TEST_CHECK(snapshot->folderSizeText("links") == "1000 bytes");
+    TEST_CHECK(snapshot->folderSizeText("share") == "1000 bytes");
     TEST_CHECK(snapshot->folderSizeText("plain") == "500 bytes");
+    TEST_CHECK(snapshot->tree.nodes[snapshot->tree.root].bytes == 1500);
+    TEST_CHECK(snapshot->tree.nodes[links].sharedBytes == 0 && snapshot->tree.nodes[share].sharedBytes == 1000);
 
     // The List view's walk of the same folder adds the file at both of its names.
     const auto totals = luciole::walkFolderTotals({entryOf(base / "links")}, {}, [](const auto&) {});
@@ -381,7 +389,7 @@ int main() {
   textOfMeasuredNodes();
   textOfAFolderTheSnapshotDoesNotMeasure();
   textOfFoldedChildren();
-  hardLinkedFileCountsOnce(folder.path());
+  hardLinkedFileCountsInEachFolder(folder.path());
   everyCellOfAWideFolderFills(folder.path());
   cellsGrowWithoutBlinking(folder.path());
   reloadMeasuresAgain(folder.path());

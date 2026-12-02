@@ -15,6 +15,8 @@ namespace {
   struct Shown {
     double bytes = 0;
     double files = 0;
+    double sharedBytes = 0;
+    double sharedFiles = 0;
     double items = 0;
     double modified = 0;
     bool lowerBound = false;
@@ -27,14 +29,26 @@ namespace {
     }
     if (const auto id = previous.node(name); id != kNoNode) {
       const auto& node = previous.tree.nodes[id];
-      return Shown{node.bytes, node.files, node.items, node.modified, node.lowerBound || node.partial, true};
+      return Shown{
+          .bytes = node.bytes,
+          .files = node.files,
+          .sharedBytes = node.sharedBytes,
+          .sharedFiles = node.sharedFiles,
+          .items = node.items,
+          .modified = node.modified,
+          .lowerBound = node.lowerBound || node.partial,
+          .fromNode = true
+      };
     }
     const auto* entry = previous.folded ? previous.folded->find(name) : nullptr;
     if (entry == nullptr) {
       return std::nullopt;
     }
-    return Shown{static_cast<double>(entry->apparentBytes),        0,    0, 0,
-                 (entry->flags & FoldedChildren::kTruncated) != 0, false};
+    return Shown{
+        .bytes = static_cast<double>(entry->apparentBytes),
+        .lowerBound = (entry->flags & FoldedChildren::kTruncated) != 0,
+        .fromNode = false
+    };
   }
 
   double gain(double now, double was) { return now - was; }
@@ -48,6 +62,8 @@ void luciole::carryPreviousSizes(
   }
   double added = 0;
   double addedFiles = 0;
+  double addedSharedBytes = 0;
+  double addedSharedFiles = 0;
   bool carriedAny = false;
   bool notCarried = false;
   bool lower = false; // a row that is a lower bound
@@ -66,7 +82,11 @@ void luciole::carryPreviousSizes(
         lower = lower || shown->lowerBound;
         addedFiles += shown->fromNode ? gain(shown->files, node.files) : 0;
         added += gain(shown->bytes, node.bytes);
+        addedSharedBytes += gain(shown->sharedBytes, node.sharedBytes);
+        addedSharedFiles += shown->fromNode ? gain(shown->sharedFiles, node.sharedFiles) : 0;
         node.bytes = shown->bytes;
+        node.sharedBytes = shown->sharedBytes;
+        node.sharedFiles = shown->fromNode ? shown->sharedFiles : node.sharedFiles;
         node.files = shown->fromNode ? shown->files : node.files;
         node.items = shown->fromNode ? shown->items : node.items;
         node.modified = shown->fromNode ? std::max(node.modified, shown->modified) : node.modified;
@@ -108,6 +128,8 @@ void luciole::carryPreviousSizes(
   auto& top = tree.nodes[root];
   top.bytes += added + addedToRemainder;
   top.files += addedFiles;
+  top.sharedBytes += addedSharedBytes;
+  top.sharedFiles += addedSharedFiles;
   if (carriedAny && !notCarried) { // every unknown folder is known again: the root is as exact as the rows
     top.lowerBound = lower || previous.tree.nodes[previous.tree.root].lowerBound;
   }

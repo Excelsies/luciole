@@ -39,7 +39,7 @@ namespace luciole::workbench {
 
     double weightOf(const Tree& tree, NodeId id, WorkbenchMeasure measure, double emphasis) {
       const double base = measure == WorkbenchMeasure::Modified ? 1.0 / (1.0 + age(tree, id) / kRecentSpan)
-                                                                : measureValue(tree, id, measure);
+                                                                : areaValue(tree, id, measure);
       return std::pow(base + floorFor(measure), emphasis);
     }
 
@@ -138,6 +138,25 @@ namespace luciole::workbench {
       return 1.0;
     }
     return 0.0;
+  }
+
+  double areaValue(const Tree& tree, NodeId id, WorkbenchMeasure measure) {
+    if (!hasNode(tree, id)) {
+      return 0.0;
+    }
+    const auto& node = tree.nodes[id];
+    switch (measure) {
+    case WorkbenchMeasure::Bytes:
+      return clean(node.bytes - node.sharedBytes);
+    case WorkbenchMeasure::Files:
+      return clean(node.files - node.sharedFiles);
+    case WorkbenchMeasure::Items:
+    case WorkbenchMeasure::Modified:
+    case WorkbenchMeasure::Visits:
+    case WorkbenchMeasure::Equal:
+      break;
+    }
+    return measureValue(tree, id, measure);
   }
 
   double age(const Tree& tree, NodeId id) {

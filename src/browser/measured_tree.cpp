@@ -26,12 +26,17 @@ namespace {
     return static_cast<std::uint8_t>(luciole::workbench::fileCategory(name, folder));
   }
 
+  // What a folder counts above what it owns.
+  std::uint64_t excess(std::uint64_t counted, std::uint64_t owned) { return counted > owned ? counted - owned : 0; }
+
   Node folderNode(const MeasureRecord& record) {
     Node node;
     node.name = record.name;
     node.folder = true;
     node.bytes = static_cast<double>(record.totals.apparentBytes);
     node.files = static_cast<double>(record.totals.files);
+    node.sharedBytes = static_cast<double>(excess(record.totals.apparentBytes, record.owned.apparentBytes));
+    node.sharedFiles = static_cast<double>(excess(record.totals.files, record.owned.files));
     node.items = static_cast<double>(record.totals.items);
     node.modified = static_cast<double>(record.totals.newest);
     node.category = category(record.name, true);
@@ -54,7 +59,8 @@ namespace {
     return node;
   }
 
-  // A remainder: `items` entries folded into one node.
+  // A remainder: `items` entries folded into one node. It is a piece of a picture, so its bytes and files are what its
+  // entries own.
   Node remainderNode(const luciole::MeasureRemainder& rest, bool folder, bool partial, bool lowerBound) {
     Node node;
     node.folder = folder;
@@ -68,11 +74,12 @@ namespace {
     return node;
   }
 
-  // Takes a folder out of the folder remainder it was folded into, clamping the measures at zero.
+  // Takes a folder out of the folder remainder it was folded into, clamping the measures at zero. The remainder holds
+  // what its folders own, so it gives up what `folder` owns.
   void leaveOut(Node& rest, const Node& folder) {
     rest.items = std::max(0.0, rest.items - 1);
-    rest.bytes = std::max(0.0, rest.bytes - folder.bytes);
-    rest.files = std::max(0.0, rest.files - folder.files);
+    rest.bytes = std::max(0.0, rest.bytes - (folder.bytes - folder.sharedBytes));
+    rest.files = std::max(0.0, rest.files - (folder.files - folder.sharedFiles));
   }
 
   class Builder {
@@ -252,6 +259,8 @@ namespace {
         const auto& item = m_result.tree.nodes[child];
         folder.bytes += item.bytes;
         folder.files += item.folder ? item.files : 1;
+        folder.sharedBytes += item.sharedBytes;
+        folder.sharedFiles += item.sharedFiles;
         folder.modified = std::max(folder.modified, item.modified);
       }
       return id;

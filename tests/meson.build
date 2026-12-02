@@ -389,6 +389,7 @@ test_table = [
   {'name': 'measure-cache', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'unreached-pass', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measured-tree', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'measured-tree-shared', 'deps': [browser_dep, workbench_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measured-tree-labels', 'deps': [browser_dep, workbench_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-services', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-drive-walks', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},

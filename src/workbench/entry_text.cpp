@@ -95,7 +95,7 @@ namespace luciole::workbench {
     for (const auto id : nodes) {
       if (hasNode(tree, id)) {
         ++held;
-        bytes += measureValue(tree, id, WorkbenchMeasure::Bytes);
+        bytes += areaValue(tree, id, WorkbenchMeasure::Bytes);
         state = worseState(state, measureState(tree.nodes[id]));
       }
     }

@@ -16,8 +16,12 @@ namespace luciole::workbench {
     NodeId parent = kNoNode;
     std::uint32_t firstChild = 0; // index into Tree::children
     std::uint32_t childCount = 0;
-    double bytes = 0;    // own size, or everything below for a folder
-    double files = 0;    // files below
+    double bytes = 0; // own size, or everything below for a folder
+    double files = 0; // files below
+    // What a folder counts in `bytes` and `files` that a name outside it owns, a file with several names shared with
+    // another folder. Areas and the sums of pieces leave it out, so the pieces of a folder add up to the folder.
+    double sharedBytes = 0;
+    double sharedFiles = 0;
     double items = 0;    // direct entries
     double modified = 0; // newest change below, seconds
     double visits = 0;

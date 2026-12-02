@@ -95,7 +95,8 @@ namespace luciole::workbench {
       return record;
     }
 
-    // Weighs the summed folders as they are; their totals add up, with the newest change.
+    // Weighs the summed folders as they are; their areas add up, with the newest change. A folder's bytes and files
+    // that a name outside it owns are left out, so the record is a piece of the picture.
     FlowRecord moreRecord(
         const Tree& tree, NodeId owner, std::span<const Weighted> list, std::size_t column, std::size_t parent,
         bool collapsed
@@ -108,8 +109,8 @@ namespace luciole::workbench {
         const auto totals = totalsOf(tree, folder.id);
         record.folders.push_back(folder.id);
         record.weight += folder.weight;
-        record.totals.bytes += totals.bytes;
-        record.totals.files += totals.files;
+        record.totals.bytes += areaValue(tree, folder.id, WorkbenchMeasure::Bytes);
+        record.totals.files += areaValue(tree, folder.id, WorkbenchMeasure::Files);
         record.totals.items += totals.items;
         record.totals.visits += totals.visits;
         record.totals.modified = std::max(record.totals.modified, totals.modified);

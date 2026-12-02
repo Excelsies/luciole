@@ -98,7 +98,7 @@ namespace luciole::workbench {
     Sum sumOf(const Tree& tree, std::span<const NodeId> ids) {
       Sum sum;
       for (const auto id : ids) {
-        sum.bytes += measureValue(tree, id, WorkbenchMeasure::Bytes);
+        sum.bytes += areaValue(tree, id, WorkbenchMeasure::Bytes);
         sum.state = worseState(sum.state, measureState(tree.nodes[id]));
       }
       return sum;

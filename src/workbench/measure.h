@@ -35,6 +35,10 @@ namespace luciole::workbench {
   // values read as 0 and values above 1e30 as 1e30; an unknown id reads as 0.
   double measureValue(const Tree& tree, NodeId id, WorkbenchMeasure measure);
 
+  // What the layout divides: measureValue, except that a folder's bytes and files leave out what a name outside it
+  // owns, so the entries of a folder add up to the folder. The sums of merged pieces use it as well.
+  double areaValue(const Tree& tree, NodeId id, WorkbenchMeasure measure);
+
   // Seconds since the newest change below the node, never negative.
   double age(const Tree& tree, NodeId id);
 

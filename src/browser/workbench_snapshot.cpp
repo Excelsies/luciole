@@ -52,6 +52,8 @@ namespace {
     const auto shift = [](double value, double less, double more) { return std::max(0.0, value - less + more); };
     folder.bytes = shift(folder.bytes, was ? was->bytes : 0, now ? now->bytes : 0);
     folder.files = shift(folder.files, was ? filesOf(*was) : 0, now ? filesOf(*now) : 0);
+    folder.sharedBytes = shift(folder.sharedBytes, was ? was->sharedBytes : 0, now ? now->sharedBytes : 0);
+    folder.sharedFiles = shift(folder.sharedFiles, was ? was->sharedFiles : 0, now ? now->sharedFiles : 0);
     folder.items = shift(folder.items, was ? 1 : 0, now ? 1 : 0);
     if (now) {
       folder.modified = std::max(folder.modified, now->modified);
@@ -255,6 +257,8 @@ namespace {
         && a.childCount == b.childCount
         && a.bytes == b.bytes
         && a.files == b.files
+        && a.sharedBytes == b.sharedBytes
+        && a.sharedFiles == b.sharedFiles
         && a.items == b.items
         && a.modified == b.modified
         && a.visits == b.visits
