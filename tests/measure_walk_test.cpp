@@ -9,6 +9,8 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdint>
+#include <ctime>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -16,6 +18,7 @@
 #include <print>
 #include <string>
 #include <sys/stat.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -25,11 +28,53 @@ namespace {
   using luciole::MeasureRecord;
   using luciole::MeasureTable;
   constexpr int kSkipExitCode = 77;
+  // The kernel stamps a change with a clock that lags the real one by less than a jiffy, 10 ms at the slowest setting.
+  constexpr std::int64_t kClockLagNs = 10'000'000;
+  // At most this many 1 ms waits for the real clock to move kClockLagNs twice past a folder's newest time.
+  constexpr int kMostSettleSteps = 200;
 
   void writeFile(const fs::path& path, std::size_t bytes) {
     std::ofstream out(path, std::ios::binary);
     out << std::string(bytes, 'x');
     TEST_CHECK(out.good());
+  }
+
+  std::int64_t nanoseconds(const timespec& time) { return (time.tv_sec * 1'000'000'000LL) + time.tv_nsec; }
+
+  // The walk sees that a folder changed only when its stamp differs from the one the walk read first, and a change made
+  // within the clock's lag of the folder's last one can leave the stamp as it was. Waits until the real clock is two
+  // lags past the folder's newest time, so a change made now is stamped later than that time. Fails when that takes
+  // more than kMostSettleSteps milliseconds.
+  void settle(const fs::path& folder) {
+    for (int step = 0; step < kMostSettleSteps; ++step) {
+      struct stat info{};
+      TEST_CHECK(::stat(folder.c_str(), &info) == 0);
+      timespec now{};
+      TEST_CHECK(::clock_gettime(CLOCK_REALTIME, &now) == 0);
+      if (nanoseconds(now) >= std::max(nanoseconds(info.st_mtim), nanoseconds(info.st_ctim)) + (2 * kClockLagNs)) {
+        return;
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(false);
+  }
+
+  // A change made right after settle() always leaves the folder's modification and change times different, whatever
+  // the filesystem's clock, so the checks of the walk's change count below do not depend on its granularity.
+  void settledChangeShowsInTimes(const fs::path& base) {
+    const auto root = base / "settled";
+    fs::create_directories(root);
+    for (int round = 0; round < 50; ++round) {
+      fs::create_directory(root / "probe");
+      settle(root);
+      struct stat before{};
+      TEST_CHECK(::stat(root.c_str(), &before) == 0);
+      fs::remove(root / "probe");
+      struct stat after{};
+      TEST_CHECK(::stat(root.c_str(), &after) == 0);
+      TEST_CHECK(nanoseconds(after.st_mtim) != nanoseconds(before.st_mtim));
+      TEST_CHECK(nanoseconds(after.st_ctim) != nanoseconds(before.st_ctim));
+    }
   }
 
   MeasureTable measure(const fs::path& root, const MeasureOptions& options = {}) {
@@ -123,6 +168,7 @@ namespace {
     options.progressInterval = std::chrono::milliseconds(0);
     options.progressPace = 0;
     std::string acted;
+    settle(root); // the root's baseline is its stamp when the walk starts
     auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
           if (const auto name = pendingFolder(partial); name && acted.empty()) {
@@ -162,7 +208,8 @@ namespace {
       fs::create_directory(folder);
     });
     TEST_CHECK(!replaced.empty());
-    TEST_CHECK(table.changed >= 1 && !table.partial && !table.truncated);
+    // The replacement opens as another folder, and the root's listing changed: two changes.
+    TEST_CHECK(table.changed == 2 && !table.partial && !table.truncated);
     TEST_CHECK(std::ranges::all_of(table.records, [](const MeasureRecord& r) {
       return r.flags.truncated && !r.flags.partial;
     }));
@@ -191,8 +238,9 @@ namespace {
       TEST_CHECK(std::ranges::none_of(table.records, [](const MeasureRecord& r) { return r.flags.unreadable; }));
       TEST_CHECK(child(table, 0, replaced) == nullptr && table.records.size() == 100);
       const auto& top = table.records[0];
-      // Whether the walk also saw the root's listing change depends on the filesystem's timestamp granularity.
-      TEST_CHECK(top.childCount == 99 && !top.flags.unreadable && !top.flags.partial);
+      // The folder is not opened, so only the root's changed listing is counted.
+      TEST_CHECK(table.changed == 1 && top.flags.truncated && top.childCount == 99);
+      TEST_CHECK(!top.flags.unreadable && !top.flags.partial);
       TEST_CHECK(top.totals.items == 99 && top.totals.files == 198 && top.totals.apparentBytes == 99 * 30);
     }
   }
@@ -363,6 +411,7 @@ int main() {
   const luciole::test::TempFolder folder("measure-walk");
   const auto& base = folder.path();
   ownerIsTheFirstPath(base);
+  settledChangeShowsInTimes(base);
   vanishedFolder(base);
   replacedFolder(base);
   limitedWalk(base);
