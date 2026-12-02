@@ -19,6 +19,11 @@ executable('luciole-disk-usage-bench',
   include_directories: src_inc,
   dependencies: [fs_dep, gio],
 )
+executable('luciole-walker-limit-bench',
+  'walker_limit_bench.cpp',
+  include_directories: src_inc,
+  dependencies: [fs_dep, gio],
+)
 executable('luciole-subtree-measure-bench',
   'subtree_measure_bench.cpp',
   include_directories: src_inc,
