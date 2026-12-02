@@ -180,6 +180,7 @@ test_table = [
   {'name': 'workbench-piece-tooltips', 'deps': [ui_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'flow-view-hits', 'deps': [ui_dep]},
   {'name': 'quiet-column-view', 'deps': [ui_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'quiet-column-view-input', 'deps': [ui_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'jump-list-view', 'deps': [ui_dep]},
   {'name': 'jump-list-view-tooltip', 'deps': [ui_dep]},
   {'name': 'kept-snapshots', 'cpu_budget': true, 'deps': [ui_dep], 'env': gio_env},
