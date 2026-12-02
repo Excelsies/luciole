@@ -1079,7 +1079,10 @@ void SettingsDialog::sync(
       clearingThumbnails ? i18n::tr("ui.settings-dialog.clearing") : i18n::tr("ui.settings-dialog.clear-cache")
   );
   m_clearVisits->setEnabled(!clearingVisits);
-  m_clearVisits->setText(clearingVisits ? i18n::tr("ui.settings-dialog.clearing") : "Clear Visit History");
+  m_clearVisits->setText(
+      clearingVisits ? i18n::tr("ui.settings-dialog.clearing")
+                     : i18n::tr("ui.settings-dialog-workbench.clear-visit-history")
+  );
   m_current = settings;
   m_inherited = inherited;
   for (const auto& [id, show] : m_rows) {
