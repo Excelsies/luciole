@@ -20,6 +20,11 @@ dialog_server = custom_target('modal-dialog-server-header',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
 )
 
+# The Miller column test reads its parent column before the facts of a long folder arrive, so its temporary folders
+# live in a folder of their own that stays short.
+miller_tmp = meson.current_build_dir() / 'miller-columns-tmp'
+run_command('mkdir', '-p', miller_tmp, check: true)
+
 test_table = [
   {'name': 'admin-access', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'admin-browse', 'deps': [fs_dep], 'env': gio_env},
@@ -362,7 +367,8 @@ test_table = [
   {'name': 'browser-controller', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-size-sort', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'browser-entries', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
-  {'name': 'miller-columns', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'miller-columns', 'deps': [browser_dep, event_loop_dep], 'env': gio_env + ['TMPDIR=' + miller_tmp]},
+  {'name': 'miller-columns-large-parent', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'location-within', 'deps': [fs_dep]},
   {'name': 'open-path-guard', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'lookahead-columns', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
