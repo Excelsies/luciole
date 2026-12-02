@@ -386,8 +386,9 @@ namespace {
       bool setting;
       bool walks;
     };
-    for (const auto& c : {Case{luciole::ViewMode::Workbench, true, false}, Case{luciole::ViewMode::List, true, true},
-                          Case{luciole::ViewMode::List, false, false}, Case{luciole::ViewMode::Workbench, false, false}}) {
+    for (const auto& c :
+         {Case{luciole::ViewMode::Workbench, true, false}, Case{luciole::ViewMode::List, true, true},
+          Case{luciole::ViewMode::List, false, false}, Case{luciole::ViewMode::Workbench, false, false}}) {
       Rig rig;
       rig.browser.setFolderSizeEnabled(luciole::folderSizeWalks(c.setting, c.mode));
       rig.browser.model().setSort({.field = luciole::SortField::Size});
