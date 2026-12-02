@@ -80,7 +80,8 @@ namespace {
 
   void totalsKnown(Pump& pump, const BrowserController& browser) {
     pump.until([&] {
-      return browser.folderSize(id(browser, "a-big")) != nullptr && browser.folderSize(id(browser, "z-small")) != nullptr;
+      return browser.folderSize(id(browser, "a-big")) != nullptr
+          && browser.folderSize(id(browser, "z-small")) != nullptr;
     });
     pump.spin(400ms); // the batched re-sort
   }
