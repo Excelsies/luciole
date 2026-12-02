@@ -46,6 +46,7 @@ namespace luciole::measure_walk {
     into.cut = into.cut || from.cut;
     into.foldersOmitted = into.foldersOmitted || from.foldersOmitted;
     into.unreadableSelf = into.unreadableSelf || from.unreadableSelf;
+    into.linked = into.linked || from.linked;
     if (withFiles) {
       for (const auto& file : from.largest) {
         offer(into, MeasureFile(file), cap);
@@ -57,15 +58,11 @@ namespace luciole::measure_walk {
     std::uint64_t minus(std::uint64_t a, std::uint64_t b) { return b > a ? 0 : a - b; }
 
     // Every record's data, by record number.
-    struct Gathered {
-      std::vector<Acc> accs;
-    };
-
-    Gathered gather(
+    std::vector<Acc> gather(
         std::span<Worker* const> workers, const std::vector<Closed>& closed, const FileLists& lists,
         const MeasureOptions& options, bool final
     ) {
-      Gathered gathered{.accs = std::vector<Acc>(closed.size())};
+      std::vector<Acc> gathered(closed.size());
       for (auto* worker : workers) {
         std::unique_lock lock(worker->mutex, std::defer_lock);
         if (!final) {
@@ -76,7 +73,7 @@ namespace luciole::measure_walk {
             continue; // a record made after the list of records was taken
           }
           const bool cached = !final && closed[index] == Closed::Exact && lists[index] != nullptr;
-          merge(gathered.accs[index], acc, options.fileCap, !cached);
+          merge(gathered[index], acc, options.fileCap, !cached);
         }
         if (final) {
           worker->accs = {};
@@ -219,6 +216,7 @@ namespace luciole::measure_walk {
         auto& parent = accs[records[i]->parent];
         addBelow(parent.below, accs[i].below);
         parent.cut = parent.cut || accs[i].cut;
+        parent.linked = parent.linked || accs[i].linked;
       }
     }
 
@@ -258,6 +256,8 @@ namespace luciole::measure_walk {
           record.flags.partial = true;
         }
       }
+      // A table that is not final leaves the names of linked files out, so no record with one below it is exact.
+      record.flags.partial = record.flags.partial || (!facts.final && acc.linked);
       record.flags.truncated = lowerBound;
       if (!record.flags.notEntered && !state.otherFilesystem && !state.tooDeep) {
         record.stamp = state.stamp;
@@ -372,8 +372,7 @@ namespace luciole::measure_walk {
       closed[0] = Closed::Open; // a table handed out while the walk runs is never complete
     }
     lists.resize(records.size());
-    auto gathered = gather(workers, closed, lists, options, facts.final);
-    auto& accs = gathered.accs;
+    auto accs = gather(workers, closed, lists, options, facts.final);
     Settled settled;
     if (facts.final) {
       settled = settleLinks(records, workers, accs, options.fileCap);

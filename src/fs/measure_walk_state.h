@@ -47,6 +47,7 @@ namespace luciole::measure_walk {
     bool cut = false;                 // something below was not counted
     bool foldersOmitted = false;
     bool unreadableSelf = false;
+    bool linked = false; // a name of a file with several names was met below
   };
 
   // Keeps `file` among the largest `cap` of `acc`, or adds it to the remainder.
@@ -71,6 +72,7 @@ namespace luciole::measure_walk {
   // whenever it writes `accs`, so a snapshot can read them.
   struct Worker : WalkThread {
     std::mutex mutex;
+    bool listed = false; // in the walk's list of workers
     std::unordered_map<std::uint32_t, Acc> accs;
     std::vector<LinkName> links;
     std::string linkText;

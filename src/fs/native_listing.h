@@ -12,8 +12,6 @@
 #include <sys/types.h>
 #include <vector>
 
-struct statfs;
-
 namespace luciole {
   struct NativeListing {
     std::vector<DirectoryEntry> entries; // IDs are 0; the session assigns them on the main thread.

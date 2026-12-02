@@ -68,7 +68,7 @@ namespace {
   // The walk. Shared objects and who writes them:
   //  - m_states (the records): appended under m_recordsMutex by whichever thread meets a folder; each RecordState is
   //    immutable once published, except `closed` (the completion, written once) and `gone`.
-  //  - m_workers: appended under m_workersMutex when a thread starts; read by snapshots under the same mutex.
+  //  - m_workers: appended under m_workersMutex at a thread's first call; read by snapshots under the same mutex.
   //  - each Worker's accumulators: written by its own thread, under its mutex while m_progress exists.
   //  - m_lists and the progress callback: under m_progressMutex.
   //  - m_entryFailures, m_tooDeep, m_nextProgress: atomics.
@@ -111,17 +111,16 @@ namespace {
       if (!m_walk.firstVisit(info)) {
         throw std::logic_error("the root folder was already visited");
       }
-      Worker main;
-      addWorker(main);
+      track(m_main);
       const auto created = createRecord(root.basename().value_or("/"), kNoMeasureRecord, 0, info, false, false);
-      auto& own = accOf(main, created.index).below;
+      auto& own = accOf(m_main, created.index).below;
       own.allocatedBytes = blockBytes(static_cast<std::uint64_t>(info.st_blocks));
       own.newest = info.st_mtim.tv_sec;
       {
         auto done = std::make_shared<luciole::FolderDone>(nullptr, *this, *created.state);
         auto pinned = std::make_shared<const luciole::OpenFolder>(std::move(fd), info, nullptr);
         m_walk.schedule(
-            main,
+            m_main,
             {.parent = completion::pin(pinned, std::move(done)),
              .name = ".",
              .baseline = info,
@@ -132,25 +131,23 @@ namespace {
       }
       // Folders met in the last listing of this thread are entered after it, and entering them lists more.
       do {
-        enterStashed(main);
-        m_walk.drain(main);
-      } while (!main.stash.empty());
+        enterStashed(m_main);
+        m_walk.drain(m_main);
+      } while (!m_main.stash.empty());
       m_walk.finish();
       // Every task is gone now, so every completion has been stored.
       return snapshot(true);
     }
 
-    std::unique_ptr<luciole::WalkThread> startThread() override {
-      auto worker = std::make_unique<Worker>();
-      addWorker(*worker);
-      return worker;
-    }
+    // The engine frees a worker whose thread it could not start, so a worker is listed by its own thread's first call.
+    std::unique_ptr<luciole::WalkThread> startThread() override { return std::make_unique<Worker>(); }
 
     void visit(
         luciole::WalkThread& thread, const FolderTask& listed, const std::shared_ptr<const luciole::OpenFolder>& folder,
         std::string_view name, const struct stat& value
     ) override {
       auto& worker = static_cast<Worker&>(thread);
+      track(worker);
       if (worker.stashInode != listed.baseline.st_ino || worker.stashDevice != listed.baseline.st_dev) {
         enterStashed(worker); // the listing the folders were met in has ended
         worker.stashDevice = listed.baseline.st_dev;
@@ -180,18 +177,25 @@ namespace {
     }
 
     void failed(luciole::WalkThread& thread, const FolderTask* task, const luciole::FileError& error) override {
+      auto& worker = static_cast<Worker&>(thread);
+      track(worker);
       if (error.kind == luciole::FileErrorKind::Cancelled) {
         return;
       }
       if (task == nullptr) {
         // The engine does not say which folder the entry was in, so the failure counts for the whole walk.
-        m_entryFailures.fetch_add(error.kind == luciole::FileErrorKind::Missing ? 0 : 1, std::memory_order_relaxed);
+        if (error.kind != luciole::FileErrorKind::Missing) {
+          m_entryFailures.fetch_add(1, std::memory_order_relaxed);
+        }
         return;
       }
-      auto& worker = static_cast<Worker&>(thread);
       const Hold hold(worker, m_progressOn);
       auto& acc = accOf(worker, task->node);
-      if (error.kind == luciole::FileErrorKind::Missing) {
+      // Opened without following links: a folder replaced by a file reads as not a directory, by a symlink as a loop.
+      const bool vanished = error.kind == luciole::FileErrorKind::Missing
+          || error.kind == luciole::FileErrorKind::NotDirectory
+          || error.kind == luciole::FileErrorKind::WouldRecurse;
+      if (vanished) {
         gone(worker, acc, *task);
         return;
       }
@@ -200,7 +204,11 @@ namespace {
       acc.unreadableSelf = acc.unreadableSelf || task->path.empty();
     }
 
-    void idle(luciole::WalkThread& thread) override { enterStashed(static_cast<Worker&>(thread)); }
+    void idle(luciole::WalkThread& thread) override {
+      auto& worker = static_cast<Worker&>(thread);
+      track(worker);
+      enterStashed(worker);
+    }
 
     void finished(luciole::CompletionSlot& slot) noexcept override {
       static_cast<RecordState&>(slot).close(
@@ -209,9 +217,14 @@ namespace {
     }
 
   private:
-    void addWorker(Worker& worker) {
+    // Lists `worker` for snapshots at its thread's first call; only that thread calls this for it.
+    void track(Worker& worker) {
+      if (worker.listed) {
+        return;
+      }
       const std::scoped_lock lock(m_workersMutex);
       m_workers.push_back(&worker);
+      worker.listed = true;
     }
 
     // Enters the folders this thread met in its last listing, each with everything it lists before the next, so a
@@ -318,6 +331,7 @@ namespace {
       const std::int64_t modified = value.st_mtim.tv_sec;
       acc.below.newest = std::max(acc.below.newest, modified);
       if (value.st_nlink > 1) {
+        acc.linked = true;
         const std::string text = listed.path.empty() ? std::string(name) : listed.path + '\0' + std::string(name);
         if (text.size() >= std::numeric_limits<std::uint32_t>::max() - worker.linkText.size()) {
           throw std::length_error("the names of linked files are too long to keep");
@@ -430,6 +444,8 @@ namespace {
     std::atomic<std::int64_t> m_nextProgress = 0;
     std::atomic<std::uint64_t> m_entryFailures = 0;
     std::atomic<bool> m_tooDeep = false;
+    // Declared before the walk, so the helpers that read it through m_workers are joined before it is destroyed.
+    Worker m_main;
     // Last member: its helpers are joined before anything they use is destroyed.
     luciole::ParallelTreeWalk m_walk;
   };

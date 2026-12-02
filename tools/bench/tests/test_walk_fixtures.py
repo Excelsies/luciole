@@ -37,5 +37,24 @@ class SmallTree(unittest.TestCase):
         self.assertEqual((self.root / "small-test" / wf.MANIFEST).read_text(), before)
 
 
+class WideFolder(unittest.TestCase):
+    def test_one_folder_holds_the_planned_number_of_empty_subfolders(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            wf.PROFILES["wide-test"] = {"entries": 500, "wide": 500, "seed": 0, "min_free": 0}
+            self.addCleanup(wf.PROFILES.pop, "wide-test")
+            wf.build_one(root, "wide-test")
+            manifest = json.loads((root / "wide-test" / wf.MANIFEST).read_text())
+            self.assertEqual(manifest["entries"], 500)
+            self.assertEqual(manifest["folders"], 500)
+            self.assertEqual(manifest["largest_folder_entries"], 500)
+            self.assertEqual(manifest["max_folder_depth"], 1)
+            self.assertEqual(manifest["apparent_bytes"], 0)
+            self.assertEqual(wf.verify(root / "wide-test"), [])
+
+    def test_the_real_profile_is_one_folder_of_300000(self):
+        self.assertEqual(wf.PROFILES["wide300k"]["wide"], 300_000)
+
+
 if __name__ == "__main__":
     unittest.main()

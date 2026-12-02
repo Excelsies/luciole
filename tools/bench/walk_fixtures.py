@@ -38,6 +38,8 @@ MAX_FILE_BYTES = 200_000
 PROFILES = {
     "t500k": {"entries": 500_000, "seed": 501, "big": (3, 15_000, 40_000)},
     "t2m": {"entries": 2_300_000, "seed": 2301, "big": (8, 25_000, 60_000)},
+    # "wide": the root holds this many empty subfolders and nothing else.
+    "wide300k": {"entries": 300_000, "wide": 300_000, "seed": 0, "min_free": 2 << 30},
 }
 FOLDER_SHARE = 0.05       # folders per entry
 LINK_SHARE = 0.012        # extra hard link names per regular file
@@ -137,7 +139,20 @@ class Truth:
         }
 
 
+def build_wide(target: Path, count: int) -> dict:
+    """One folder of `count` empty subfolders: the largest listing a walk can meet that holds only folders."""
+    truth = Truth()
+    for number in range(count):
+        os.mkdir(os.path.join(target, f"d-{number:06d}"))
+    truth.folders = count
+    truth.max_folder_depth = 1
+    truth.largest_folder = count
+    return truth.manifest()
+
+
 def build_tree(target: Path, spec: dict) -> dict:
+    if "wide" in spec:
+        return build_wide(target, spec["wide"])
     rng = random.Random(spec["seed"])
     folders = round(spec["entries"] * FOLDER_SHARE)
     links = round((spec["entries"] - folders) * LINK_SHARE / (1 + LINK_SHARE + SYMLINK_SHARE))

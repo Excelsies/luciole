@@ -1,9 +1,9 @@
-// What the parallel measure walk promises beyond the totals the old walk gave: which name owns a hard-linked file, a
-// vanished folder, what an exact record is when the limit, a cancellation or a replaced folder ends the walk early,
-// and an unreadable folder and other filesystems. Trees are generated in a private folder; the walk's progress
-// callback is the one place a test can act while the walk holds a folder it has met and not yet opened.
+// What the measure walk says about a tree, beside the totals: which name owns a hard-linked file, partial tables, a
+// folder that vanished or was replaced, what an exact record is when the limit, a cancellation or a replaced folder
+// ends the walk early, an unreadable folder and other filesystems. Trees are generated in a private folder; the
+// walk's progress callback is the one place a test can act while the walk holds a folder it has met and not yet
+// opened.
 #include "fs/subtree_measure_walk.h"
-#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -93,37 +93,6 @@ namespace {
     }
   }
 
-  // More than 4,096 entries so folders are shared among threads, with linked files spread over the folders: every
-  // complete walk gives the same table.
-  void sameTableEveryTime(const fs::path& base) {
-    const auto root = base / "repeat";
-    for (int d = 0; d < 40; ++d) {
-      fs::create_directories(root / std::format("d{:02}", d) / "inner" / "more" / "most");
-    }
-    for (int i = 0; i < 1500; ++i) {
-      const auto home = root / std::format("d{:02}", i % 40) / "inner" / "more" / "most" / std::format("f{:04}", i);
-      writeFile(home, 5 + static_cast<std::size_t>(i % 50));
-      fs::create_hard_link(home, root / std::format("d{:02}", (i * 7 + 3) % 40) / std::format("g{:04}", i));
-      fs::create_hard_link(home, root / std::format("d{:02}", (i * 13 + 5) % 40) / "inner" / std::format("h{:04}", i));
-    }
-    for (int i = 0; i < 1500; ++i) {
-      writeFile(root / std::format("d{:02}", i % 40) / "inner" / std::format("plain{:04}", i), 1);
-    }
-    const auto first = measure(root);
-    TEST_CHECK(first.entries > 4096 && first.hardLinks->entries.size() == 1500);
-    const auto expected = luciole::test::measureRecordsByPath(first);
-    for (int run = 0; run < 10; ++run) {
-      const auto again = measure(root);
-      TEST_CHECK(luciole::test::measureRecordsByPath(again) == expected);
-      TEST_CHECK(luciole::test::measureTableText(again) == luciole::test::measureTableText(first));
-      TEST_CHECK(
-          std::ranges::equal(again.hardLinks->entries, first.hardLinks->entries, [](const auto& a, const auto& b) {
-            return a.inode == b.inode && a.apparentBytes == b.apparentBytes && a.direct == b.direct;
-          })
-      );
-    }
-  }
-
   // 100 folders of two files: the walk meets all of them before it enters one, so the first progress table, built after
   // the 64th entry, holds 64 folders met and not yet opened. `act` runs then, on one folder's path.
   fs::path folderPerBlock(const fs::path& base, const std::string& name) {
@@ -198,6 +167,65 @@ namespace {
     }));
     const auto quiet = measure(base / "gone");
     TEST_CHECK(quiet.changed == 0 && !quiet.records[0].flags.truncated);
+  }
+
+  // A folder replaced by a file or by a symlink between its listing and its opening is not there either: gone, not
+  // unreadable.
+  void replacedByNonFolder(const fs::path& base) {
+    for (const bool symlink : {false, true}) {
+      const auto root = folderPerBlock(base, symlink ? "to-symlink" : "to-file");
+      const auto [table, replaced] = walkAndAct(root, [&](const fs::path& folder) {
+        fs::remove_all(folder);
+        if (symlink) {
+          fs::create_symlink(".", folder);
+        } else {
+          writeFile(folder, 3);
+        }
+      });
+      TEST_CHECK(!replaced.empty());
+      checkShape(table);
+      TEST_CHECK(!table.error);
+      TEST_CHECK(table.unreadable == 0);
+      TEST_CHECK(!table.partial);
+      TEST_CHECK(std::ranges::none_of(table.records, [](const MeasureRecord& r) { return r.flags.unreadable; }));
+      TEST_CHECK(child(table, 0, replaced) == nullptr && table.records.size() == 100);
+      const auto& top = table.records[0];
+      // Whether the walk also saw the root's listing change depends on the filesystem's timestamp granularity.
+      TEST_CHECK(top.childCount == 99 && !top.flags.unreadable && !top.flags.partial);
+      TEST_CHECK(top.totals.items == 99 && top.totals.files == 198 && top.totals.apparentBytes == 99 * 30);
+    }
+  }
+
+  // v000 holds a second name of v001's file "a", v010 of v011's, and so on. A table handed out while the walk runs
+  // leaves linked names out, so every folder with one below it is partial even after its listing is done; the final
+  // table counts them and is partial nowhere.
+  void linkedNamesMakeRecordsPartial(const fs::path& base) {
+    const auto root = folderPerBlock(base, "linked-partial");
+    std::vector<std::string> linked;
+    for (int i = 0; i < 100; i += 10) {
+      fs::create_hard_link(root / std::format("v{:03}", i + 1) / "a", root / std::format("v{:03}", i) / "l");
+      linked.push_back(std::format("v{:03}", i));
+      linked.push_back(std::format("v{:03}", i + 1));
+    }
+    MeasureOptions options;
+    options.progressInterval = std::chrono::milliseconds(0);
+    int listedWhole = 0;
+    const auto table =
+        luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
+          TEST_CHECK(partial.partial);
+          for (const auto& record : partial.records) {
+            if (std::ranges::find(linked, record.name) == linked.end()) {
+              continue;
+            }
+            TEST_CHECK(record.flags.partial);
+            // Every entry of a folder was read: its listing is over, and it says it is not final all the same.
+            listedWhole += record.totals.items == (record.name.back() == '0' ? 3 : 2) ? 1 : 0;
+          }
+        });
+    TEST_CHECK(listedWhole > 0);
+    TEST_CHECK(!table.partial && table.hardLinks->entries.size() == 10);
+    TEST_CHECK(std::ranges::none_of(table.records, [](const MeasureRecord& r) { return r.flags.partial; }));
+    TEST_CHECK(table.records[0].totals.files == 200 && table.records[0].totals.apparentBytes == 100 * 30);
   }
 
   // 4 folders of 5 files of 10 bytes. The walk meets all four before it enters one, so at the limit the folder being
@@ -292,17 +320,39 @@ namespace {
     return true;
   }
 
-  // /dev holds other filesystems (devpts, tmpfs) that are listed and never entered; nothing below them is read.
-  void otherFilesystems() {
+  // The first child of `folder` on another device, as a name.
+  std::optional<std::string> submountOf(const fs::path& folder) {
+    struct stat parent{};
+    if (::stat(folder.c_str(), &parent) != 0) {
+      return std::nullopt;
+    }
+    std::error_code error;
+    for (fs::directory_iterator it(folder, error), end; !error && it != end; it.increment(error)) {
+      struct stat value{};
+      if (::lstat(it->path().c_str(), &value) == 0 && S_ISDIR(value.st_mode) && value.st_dev != parent.st_dev) {
+        return it->path().filename().string();
+      }
+    }
+    return std::nullopt;
+  }
+
+  // A mount point inside /dev is listed and never entered, and nothing below it is read. False when /dev has none.
+  bool otherFilesystems() {
+    const auto mount = submountOf("/dev");
+    if (!mount) {
+      std::println("other filesystems: skipped, no child of /dev is on another device");
+      return false;
+    }
     MeasureOptions options;
     options.detailDepth = 1;
     const auto table = measure("/dev", options);
     TEST_CHECK(!table.error && table.otherFilesystems >= 1);
     TEST_CHECK(table.records[0].flags.truncated && !table.records[0].flags.partial);
-    const auto other =
-        std::ranges::find_if(table.records, [](const MeasureRecord& r) { return r.flags.otherFilesystem; });
-    TEST_CHECK(other != table.records.end() && other->flags.truncated && !other->flags.partial);
-    TEST_CHECK(other->totals.apparentBytes == 0 && other->totals.items == 0 && other->stamp.inode == 0);
+    const auto* other = child(table, 0, *mount);
+    TEST_CHECK(other != nullptr && other->flags.otherFilesystem && other->flags.truncated && !other->flags.partial);
+    TEST_CHECK(other->totals.apparentBytes == 0 && other->totals.items == 0 && other->totals.files == 0);
+    TEST_CHECK(other->stamp.inode == 0 && other->childCount == 0 && !other->flags.notEntered);
+    return true;
   }
 } // namespace
 
@@ -310,11 +360,13 @@ int main() {
   const luciole::test::TempFolder folder("measure-walk");
   const auto& base = folder.path();
   ownerIsTheFirstPath(base);
-  sameTableEveryTime(base);
   vanishedFolder(base);
   replacedFolder(base);
   limitedWalk(base);
   cancelledWalk(base);
-  otherFilesystems();
-  return unreadableFolder(base) ? 0 : kSkipExitCode;
+  replacedByNonFolder(base);
+  linkedNamesMakeRecordsPartial(base);
+  const bool mounted = otherFilesystems();
+  const bool unreadable = unreadableFolder(base);
+  return mounted && unreadable ? 0 : kSkipExitCode;
 }

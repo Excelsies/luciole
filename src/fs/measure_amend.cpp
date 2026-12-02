@@ -61,8 +61,8 @@ namespace {
     std::vector<luciole::HardLinkEntry> kept;
   };
 
-  // Takes out of the amendment the files `counted` has, and adds the others to it. Their sizes leave the totals and
-  // the folder's own file pieces: the later name reads as a later name, as in one walk.
+  // Takes out of the amendment the bytes of the files `counted` already has, and adds the others to `counted`. The
+  // folder's own list keeps those names with no bytes, as a name that does not own its file shows in one walk.
   void leaveOutCounted(MeasureAmendment& amendment, std::optional<Counted>& made, const luciole::MeasureTable& table) {
     if (!amendment.hardLinks || amendment.hardLinks->entries.empty()) {
       return; // most batches name no linked file: the set is built when one does

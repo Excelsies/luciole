@@ -364,6 +364,7 @@ namespace {
     checkShape(table);
     TEST_CHECK(table.truncated && !table.cancelled && table.entries == 3);
     TEST_CHECK(table.records[0].flags.truncated && !table.records[0].flags.partial);
+    TEST_CHECK(table.records[0].totals.items == 3);
     // The tree has 8 entries. A budget of exactly 8 may cut before the empty folder, which is not read to find out it
     // is empty, or not, by the order the filesystem lists its folders in; one more always finishes.
     options.entryBudget = 8;
