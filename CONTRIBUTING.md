@@ -120,6 +120,42 @@ Processor time is not a unit check. A test that bounds the time of an operation 
 
 `just ci-like` runs the unit suite the way CI does, without a container: a scratch build in `.tmp/ci` with a prefix that holds no installed copy and media off, a user namespace that maps you to root, Mesa's software renderer, and fonts from the Noto and Adwaita directories only. It needs no download; `tools/ci_like.sh` takes `meson test` arguments (`just ci-like font-preview`) and `CI_LIKE_FONTS` for other font directories. It does not reproduce the runner's package versions and Mesa build, real root capabilities, its filesystem (a failing directory order or timing there may not show on yours), or the missing bwrap sandbox; and as mapped root it can write read-only files you own, so a check that a mode refuses access is skipped there, as on CI. Run it before pushing a change to tests or to the test table.
 
+CI runs the full tests and lint on Arch Linux. A separate Alpine edge job builds with the native musl toolchain, runs the folder-total and disk-usage suites, and checks `--help` and `--version` without Wayland. Its compiler cache has a separate Alpine/musl key. Keep its development packages aligned with [PACKAGING.md](PACKAGING.md); checkout/cache actions run on the Ubuntu host while Docker runs the Alpine build. This job does not run the graphical application or full tests on musl.
+
+## Releases and signing
+
+Release tags must be annotated OpenPGP-signed tags made by a maintainer listed in [MAINTAINERS.md](MAINTAINERS.md). The full primary fingerprint is the authority; a valid signing subkey bound to that primary key is accepted. A signed commit with a lightweight tag does not satisfy this requirement.
+
+After committing the release's `VERSION`, create and push its signed tag locally:
+
+```sh
+version=$(<VERSION)
+git -c gpg.format=openpgp tag -s "v$version" -m "Luciole v$version"
+git verify-tag "v$version"
+git push origin "v$version"
+```
+
+The release workflow verifies the tag and its `VERSION` before starting the publication job. It reads the maintainer table, public keys, and verifier from the repository's default branch, independently of the tagged source. Merge signing-policy changes there before using them for a release. The archive is created from the verified commit, and publication checks that the remote tag object has not changed. The `gh release create --verify-tag` option only checks that the remote tag exists; the OpenPGP verification is a separate required job.
+
+Public keys live in `.github/release_keys/<lowercase-primary-fingerprint>.asc`, with exactly one armored public key for each row in `MAINTAINERS.md`. CI verifies their full primary fingerprints offline in an isolated keyring; it does not fetch keys from a keyserver, trust a GitHub badge, or use maintainers' private keys. Missing, invalid, expired, revoked, or unapproved tag signatures stop publication. The default branch and release workflow remain repository trust boundaries and should receive the same review as the maintainer policy.
+
+To add, rotate, or remove a signing key, update the maintainer table and corresponding public key files together. As required by `MAINTAINERS.md`, sign that change's commit with a key approved **before** the change, and have reviewers check that signature against the previous list. A newly added key cannot authorize its own addition. Current default-branch policy applies to release reruns too, so a removed key no longer authorizes publication of an older tag.
+
+The Release signing checks workflow validates public keys against the maintainer table on pull requests and pushes to main or master, including changes only to `MAINTAINERS.md`. To check the policy and a signed tag locally, use GnuPG, Git and Python 3:
+
+```sh
+python3 .github/workflows/scripts/verify_release_tag.py check-policy --policy .
+python3 .github/workflows/scripts/verify_release_tag.py verify \
+  --policy . --repository . --tag "v$(<VERSION)" \
+  --expected-commit "$(git rev-parse HEAD)"
+```
+
+The local `--policy` directory must be a checkout of the trusted policy, independently reviewed from the tag being checked. Verification uses a temporary keyring and leaves the maintainer's own keyring untouched.
+
+A successful verification publishes a GitHub release with `luciole-v<VERSION>.tar.gz` and the identical `luciole-latest.tar.gz`. Both include the application source, `lib/` and required assets. These source archives omit Git/GitHub metadata and Nix packaging files. Check the Release workflow in Actions for the verification and publication jobs.
+
+This workflow change enforces tag signatures only. It does not create OpenPGP signatures for the generated release archives; those artifacts remain subject to the signature requirements in `MAINTAINERS.md` and must not be described as maintainer-signed archives.
+
 ## Contribution Rules
 
 ### One change per pull request

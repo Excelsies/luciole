@@ -6,6 +6,7 @@
 #include "app/page/sidebar_controller.h"
 #include "app/page/transfer_controller.h"
 #include "browser/browser_controller.h"
+#include "browser/directory_tree.h"
 #include "browser/miller_columns.h"
 #include "browser/places.h"
 #include "config/settings.h"
@@ -55,6 +56,12 @@ namespace {
         : preference == luciole::DropAction::Copy  ? luciole::DragAction::Copy
                                                    : luciole::DragAction::Move;
   }
+
+  // How long a drag rests on a folder row or the Up button before it opens.
+  constexpr std::chrono::milliseconds kSpringLoadDelay{500};
+  // How far the pointer may drift while resting; moving further starts the wait again, and after a folder opened,
+  // nothing else opens until the pointer moved this far.
+  constexpr float kSpringStillDistance = 6.0F;
 } // namespace
 
 DragDropController::DragDropController(
@@ -92,6 +99,7 @@ void DragDropController::cancelLocalDrag() {
 void DragDropController::stop() {
   m_dragScroll.stop();
   m_externalScroll.stop();
+  m_springLoad.stop();
 }
 
 void DragDropController::buildOverlay(AnimationManager& animations) {
@@ -213,6 +221,7 @@ luciole::FileDropTarget DragDropController::externalDrop(float x, float y, const
   if (pins && m_sidebar.visible() && m_pins.editable() && !m_sidebar.places().dropFolderAt(x, y)) {
     if (const auto slot = m_sidebar.places().dropSlot(x, y)) {
       m_externalPinSlot = slot;
+      springLoad(std::nullopt);
       updateExternalScroll();
       m_page.surface().requestLayout();
       const std::weak_ptr<int> lifetime = m_lifetime;
@@ -235,10 +244,93 @@ luciole::FileDropTarget DragDropController::externalDrop(float x, float y, const
   m_externalHover = true;
   const auto target = dropTarget();
   m_externalHover = false;
+  // Up opens the parent even where the drag could not drop, such as the folder it came from.
+  springLoad(target ? target : upTarget());
   if (!target) {
     return {};
   }
   return externalDestination(target->location, target->rect);
+}
+
+void DragDropController::springLoad(const std::optional<DropTarget>& target) {
+  const std::pair point{m_page.pointerX(), m_page.pointerY()};
+  const auto moved = [&](const std::pair<float, float>& from) {
+    return std::hypot(point.first - from.first, point.second - from.second) >= kSpringStillDistance;
+  };
+  // A folder that opened may bring another folder row under a pointer at rest; only a move rearms the timer.
+  if (m_springOrigin) {
+    if (!moved(*m_springOrigin)) {
+      return;
+    }
+    m_springOrigin.reset();
+  }
+  if (!target || (!target->entry && !target->parent)) {
+    m_springLoad.stop();
+    m_springTarget.reset();
+    return;
+  }
+  // Only a pointer at rest opens: passing over a row, however slowly, keeps restarting the wait.
+  if (m_springTarget
+      && m_springTarget->entry == target->entry
+      && m_springTarget->location == target->location
+      && !moved(m_springStart)) {
+    return;
+  }
+  m_springTarget = target;
+  m_springStart = point;
+  m_springLoad.start(kSpringLoadDelay, [this] { springOpen(); });
+}
+
+void DragDropController::springOpen() {
+  const auto target = std::exchange(m_springTarget, std::nullopt);
+  // The drag left the row, the page or the window since the timer started.
+  if (!target) {
+    return;
+  }
+  if (target->parent) {
+    // The shown folder changed since the timer started, so Up would no longer reach the hovered parent.
+    const auto up = m_externalDraggingHere ? upTarget() : std::nullopt;
+    if (!up || up->location != target->location) {
+      return;
+    }
+    m_page.dispatchAction(luciole::BrowserAction::Up);
+    m_springOrigin.emplace(m_page.pointerX(), m_page.pointerY());
+    requestDropRefresh();
+    m_page.requestSync();
+    return;
+  }
+  if (!m_externalDropTarget || m_externalDropTarget->location != target->location) {
+    return;
+  }
+  const auto id = *target->entry;
+  const auto lists = [&](const luciole::DirectoryModel& model) {
+    const auto* entry = model.entry(id);
+    return entry != nullptr && entry->location() == target->location;
+  };
+  if (m_miller.enabled()) {
+    const auto column = m_page.millerView().columnAt(m_page.pointerX(), m_page.pointerY());
+    if (!column || *column >= m_miller.columns().size()) {
+      return;
+    }
+    auto& model = m_miller.columns()[*column]->browser->model();
+    if (!lists(model)) {
+      return;
+    }
+    m_page.focusMiller(*column, false);
+    (void)model.select(id);
+  } else if (auto& browser = m_page.browser(); !lists(browser.model())) {
+    return;
+  } else if (browser.expandableFolders()) {
+    if (!browser.treeRow(id).expanded) {
+      (void)browser.toggleFolder(id);
+    }
+  } else {
+    browser.open(target->location);
+  }
+  m_springOrigin.emplace(m_page.pointerX(), m_page.pointerY());
+  // The receiver of a drop belongs to the view it was offered for, so the compositor asks again.
+  requestDropRefresh();
+  m_page.requestSync();
 }
 
 luciole::FileDropTarget DragDropController::externalDestination(const luciole::Location& destination, LayoutRect rect) {
@@ -417,6 +509,20 @@ bool DragDropController::validDropFolder(const luciole::Location& destination) c
   return anyDifferentParent || (m_connection.keyboardModifiers() & (KeyMod::Ctrl | KeyMod::Alt)) != 0;
 }
 
+std::optional<DragDropController::DropTarget> DragDropController::upTarget() const {
+  const auto& shown = m_page.browser().model().snapshot().location;
+  if (!shown
+      || !m_page.upButton().visible()
+      || !m_page.upButton().containsScenePoint(m_page.pointerX(), m_page.pointerY())) {
+    return std::nullopt;
+  }
+  auto parent = shown->parent();
+  if (!parent) {
+    return std::nullopt;
+  }
+  return DropTarget{std::move(*parent), sceneRect(m_page.upButton()), std::nullopt, true};
+}
+
 std::optional<DragDropController::DropTarget> DragDropController::dropTarget() const {
   if (!m_externalHover && (!m_drag || m_drag->sourcePin)) {
     return std::nullopt;
@@ -441,14 +547,8 @@ std::optional<DragDropController::DropTarget> DragDropController::dropTarget() c
       }
     }
   }
-  if (m_page.upButton().visible()
-      && m_page.upButton().containsScenePoint(m_page.pointerX(), m_page.pointerY())
-      && m_page.browser().model().snapshot().location) {
-    if (const auto location = m_page.browser().model().snapshot().location->parent()) {
-      if (validDropFolder(*location)) {
-        return DropTarget{*location, sceneRect(m_page.upButton())};
-      }
-    }
+  if (const auto up = upTarget(); up && validDropFolder(up->location)) {
+    return up;
   }
   if (!m_externalHover && m_foreignDrop) {
     if (auto target = m_foreignDrop(m_page.pointerX(), m_page.pointerY()); target && validDropFolder(target->first)) {

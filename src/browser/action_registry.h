@@ -50,6 +50,9 @@ namespace luciole {
     Descending,
     FoldersFirst,
     HiddenLast,
+    GroupNone,
+    GroupType,
+    GroupModified,
     ResetFolderView,
     Open,
     ContainingFolder,
@@ -87,6 +90,7 @@ namespace luciole {
     About,
     MenuBack,
     SortMenu,
+    GroupMenu,
     SelectionMenu,
     CopyPath,
     CopyUri,
@@ -103,6 +107,7 @@ namespace luciole {
     OpenAdmin,
     OpenCurrentAdmin,
     LeaveAdmin,
+    DiskUsage,
     KeyboardShortcuts
   };
   // KeyboardShortcuts stays the last enumerator.

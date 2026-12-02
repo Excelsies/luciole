@@ -15,9 +15,9 @@ namespace luciole {
     MetadataFields metadata;
     FolderTotalsSnapshot totals;
   };
-  // One current selection, at most one text worker and one folder-totals walk for a selected directory. Superseded
-  // work never publishes. Images come from the shared ThumbnailService, whose owner forwards its change
-  // notifications to thumbnailsChanged().
+  // One current selection, at most one text worker and, when folder totals are enabled, one folder-totals walk for a
+  // selected directory. Superseded work never publishes. Images come from the shared ThumbnailService, whose owner
+  // forwards its change notifications to thumbnailsChanged().
   class PreviewService {
   public:
     explicit PreviewService(ThumbnailService& thumbnails);
@@ -30,7 +30,10 @@ namespace luciole {
     );
     void clear();
     void thumbnailsChanged();
+    void setFolderTotals(bool enabled);
     void setChangedCallback(std::function<void()> callback);
+    // Counts the shown folder again under the new limit.
+    void setFolderSizeLimit(std::size_t items);
     const PreviewSnapshot& snapshot() const;
     bool busy() const;
 

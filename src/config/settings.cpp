@@ -249,6 +249,7 @@ template luciole::ActivationMode& luciole::preferenceValue(BrowserSettings&, Pre
 template luciole::TypingMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TypingMode>);
 template luciole::DropAction& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DropAction>);
 template luciole::SortField& luciole::preferenceValue(BrowserSettings&, PreferenceKey<SortField>);
+template luciole::Grouping& luciole::preferenceValue(BrowserSettings&, PreferenceKey<Grouping>);
 template luciole::ViewMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewMode>);
 template luciole::ViewDensity& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewDensity>);
 template luciole::FilenameTruncation& luciole::preferenceValue(BrowserSettings&, PreferenceKey<FilenameTruncation>);
@@ -275,6 +276,7 @@ template const luciole::DropAction& luciole::preferenceValue(const BrowserSettin
 template const luciole::ChooserStartFolder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ChooserStartFolder>);
 template const luciole::SortField& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<SortField>);
+template const luciole::Grouping& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<Grouping>);
 template const luciole::ViewMode& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ViewMode>);
 template const luciole::ViewDensity& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ViewDensity>);
 template const luciole::FilenameTruncation&
@@ -308,6 +310,14 @@ std::string_view luciole::sortFieldName(SortField field) {
 std::optional<luciole::SortField> luciole::sortFieldFromName(std::string_view name) {
   const auto* found = std::ranges::find(kSortFields, name, &Named<SortField>::name);
   return found != kSortFields.end() ? std::optional(found->value) : std::nullopt;
+}
+std::string_view luciole::groupingName(Grouping grouping) {
+  const auto* found = std::ranges::find(kGroupings, grouping, &Named<Grouping>::value);
+  return found != kGroupings.end() ? found->name : std::string_view{};
+}
+std::optional<luciole::Grouping> luciole::groupingFromName(std::string_view name) {
+  const auto* found = std::ranges::find(kGroupings, name, &Named<Grouping>::name);
+  return found != kGroupings.end() ? std::optional(found->value) : std::nullopt;
 }
 std::string_view luciole::viewModeName(ViewMode mode) {
   const auto* found = std::ranges::find(kViewModes, mode, &Named<ViewMode>::value);
@@ -416,9 +426,18 @@ luciole::AtomicWriteState luciole::ConfigService::saveOverrides(std::span<const 
   }
   Settings candidate;
   Settings inherited;
+  // A symlinked settings.toml (for example from dotfiles) is updated at its target, so the link survives. A read-only
+  // target, such as one in the Nix store, still fails the writer's ownership check.
+  std::error_code statusError, linkError;
+  const auto target = std::filesystem::is_symlink(std::filesystem::symlink_status(m_paths.overrides, statusError))
+      ? std::filesystem::canonical(m_paths.overrides, linkError)
+      : m_paths.overrides;
+  if (linkError) {
+    m_issues.push_back(ioIssue(m_paths.overrides, linkError.message()));
+    return AtomicWriteState::NotCommitted;
+  }
   const auto result = updateTextFileAtomic(
-      m_paths.overrides,
-      [&](const std::optional<std::string>& current) -> std::expected<std::optional<std::string>, std::string> {
+      target, [&](const std::optional<std::string>& current) -> std::expected<std::optional<std::string>, std::string> {
         std::error_code aliasError;
         if (std::filesystem::equivalent(m_paths.base, m_paths.overrides, aliasError)) {
           return std::unexpected("base configuration and GUI overrides refer to the same file");

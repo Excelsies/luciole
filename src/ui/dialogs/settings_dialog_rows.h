@@ -58,7 +58,7 @@ void SettingsDialog::addRow(
 }
 
 template <class T>
-void SettingsDialog::addChoice(
+Select* SettingsDialog::addChoice(
     luciole::PreferenceKey<T> key, const std::string& title, const Choices<T>& choices, const std::string& subtitle
 ) {
   auto control = std::make_unique<Select>();
@@ -80,6 +80,7 @@ void SettingsDialog::addChoice(
     select->setSelectedIndexSilently(static_cast<std::size_t>(found - choices.begin()));
   };
   addRow<T>(key, title, show, std::move(control), subtitle);
+  return select;
 }
 
 template <class T> void SettingsDialog::send(luciole::PreferenceKey<T> key, std::optional<T> value) {

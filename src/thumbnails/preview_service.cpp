@@ -12,6 +12,7 @@
 #include <cerrno>
 #include <fcntl.h>
 #include <format>
+#include <limits>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -176,6 +177,11 @@ namespace {
         shown,
     };
   }
+
+  // The walk only counts native folders, so others get no contents row.
+  bool countsFolderTotals(const luciole::DirectoryEntry& entry) {
+    return entry.type == luciole::FileType::Directory && !entry.symlink && entry.location().isNative();
+  }
 } // namespace
 
 struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
@@ -191,7 +197,8 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
   int pixels = 0;
   ThumbnailOptions options;
   std::string colors; // fontSheetVariant of the shown entry
-  bool running = false, pending = false, alive = true;
+  std::size_t folderSizeLimit = std::numeric_limits<std::size_t>::max();
+  bool running = false, pending = false, alive = true, folderTotals = true;
   void resetSelection() {
     ++serial;
     pending = false;
@@ -283,6 +290,30 @@ void luciole::PreviewService::thumbnailsChanged() {
   m_state->imageChanged();
   m_state->notify();
 }
+void luciole::PreviewService::setFolderTotals(bool enabled) {
+  m_state->folderTotals = enabled;
+  if (!enabled && m_state->view.totals.phase != FolderTotalsPhase::Idle) {
+    m_state->totals.clear();
+    m_state->view.totals = {};
+    m_state->notify();
+  }
+}
+void luciole::PreviewService::setFolderSizeLimit(std::size_t items) {
+  if (items == m_state->folderSizeLimit) {
+    return;
+  }
+  m_state->folderSizeLimit = items;
+  m_state->totals.setItemLimit(items);
+  // The shown folder's totals were counted under the old limit; count it again under the new one.
+  const auto& entry = m_state->view.entry;
+  if (!m_state->folderTotals || !entry || !countsFolderTotals(*entry)) {
+    return;
+  }
+  const std::array<DirectoryEntry, 1> root = {*entry};
+  (void)m_state->totals.start(root);
+  m_state->view.totals = m_state->totals.snapshot();
+  m_state->notify();
+}
 luciole::PreviewService::~PreviewService() {
   clear();
   m_state->alive = false;
@@ -345,8 +376,8 @@ void luciole::PreviewService::show(
   state.metadata.show(*entry, options);
   state.view.metadata = state.metadata.fields();
   // Folder contents are calculated once per selection: a new selection supersedes the running walk, while the same
-  // folder keeps its totals across preview size changes. The walk only counts native folders, so others get no row.
-  if (entry->type == luciole::FileType::Directory && !entry->symlink && entry->location().isNative()) {
+  // folder keeps its totals across preview size changes.
+  if (state.folderTotals && countsFolderTotals(*entry)) {
     if (!unchanged) {
       const std::array<DirectoryEntry, 1> root = {*entry};
       (void)state.totals.start(root);

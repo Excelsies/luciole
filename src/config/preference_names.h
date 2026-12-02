@@ -36,15 +36,19 @@ namespace luciole::preference_schema {
        {luciole::SortField::Permissions, "permissions"},
        {luciole::SortField::Location, "location"}}
   );
+  inline constexpr auto kGroupings = std::to_array<Named<luciole::Grouping>>(
+      {{luciole::Grouping::None, "none"}, {luciole::Grouping::Type, "type"}, {luciole::Grouping::Modified, "modified"}}
+  );
   inline constexpr auto kViewModes = std::to_array<Named<luciole::ViewMode>>(
       {{luciole::ViewMode::List, "list"},
        {luciole::ViewMode::Grid, "grid"},
        {luciole::ViewMode::Miller, "miller"},
        {luciole::ViewMode::Workbench, "workbench"}}
   );
-  // File pickers have no Columns view: it enters folders on selection, which choosing a folder needs. Nor Workbench.
-  inline constexpr auto kChooserViewModes =
-      std::to_array<Named<luciole::ViewMode>>({{luciole::ViewMode::List, "list"}, {luciole::ViewMode::Grid, "grid"}});
+  // File pickers have no Workbench.
+  inline constexpr auto kChooserViewModes = std::to_array<Named<luciole::ViewMode>>(
+      {{luciole::ViewMode::List, "list"}, {luciole::ViewMode::Grid, "grid"}, {luciole::ViewMode::Miller, "miller"}}
+  );
   inline constexpr auto kChooserStartFolders = std::to_array<Named<luciole::ChooserStartFolder>>(
       {{luciole::ChooserStartFolder::Home, "home"}, {luciole::ChooserStartFolder::Last, "last"}}
   );

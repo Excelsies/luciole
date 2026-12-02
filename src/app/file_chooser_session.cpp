@@ -235,7 +235,7 @@ std::unique_ptr<Node> FileChooserSession::attach(
   const bool folders = m_request.directory || m_request.mode == luciole::FileChooserMode::SaveFiles;
   page.browser().model().setSingleSelection(!m_request.multiple || saving());
   if (auto filter = entryFilter(folders, activeFilter())) {
-    page.browser().model().setEntryFilter(std::move(filter));
+    page.setEntryFilter(filter);
   }
 
   auto footer = ui::row(
@@ -252,7 +252,7 @@ std::unique_ptr<Node> FileChooserSession::attach(
             {.out = &m_name,
              .value = initialName,
              .placeholder = i18n::tr("common.name"),
-             .width = 280.0F,
+             .flexGrow = 1.0F,
              .onChange =
                  [this](const std::string&) {
                    m_nameLookup.cancel();
@@ -425,6 +425,7 @@ void FileChooserSession::syncSave() {
           : !problem.empty() ? problem
                              : std::string_view(m_saveError)
   );
+  m_reason->setVisible(m_name == nullptr || !m_reason->text().empty());
 }
 
 void FileChooserSession::offerName(const luciole::DirectoryEntry& entry) {
@@ -513,7 +514,7 @@ const luciole::FileFilter* FileChooserSession::activeFilter() const noexcept {
 void FileChooserSession::applyActiveFilter(std::size_t index) {
   m_activeFilter = index;
   const bool folders = m_request.directory || m_request.mode == luciole::FileChooserMode::SaveFiles;
-  m_page->browser().model().setEntryFilter(entryFilter(folders, activeFilter()));
+  m_page->setEntryFilter(entryFilter(folders, activeFilter()));
 }
 
 void FileChooserSession::save() {

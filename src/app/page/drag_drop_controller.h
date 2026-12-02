@@ -104,8 +104,12 @@ private:
     luciole::Location location;
     LayoutRect rect;
     std::optional<luciole::EntryId> entry = std::nullopt;
+    // The Up button: resting on it goes to the parent folder.
+    bool parent = false;
   };
 
+  // The parent folder while the pointer is on the Up button, whether or not the drag can drop there.
+  std::optional<DropTarget> upTarget() const;
   bool dragCurrent() const;
   bool validDropFolder(const luciole::Location& destination) const;
   std::optional<DropTarget> dropTarget() const;
@@ -113,6 +117,9 @@ private:
   VirtualGridView* dragView() const;
   float dragScrollSpeed(bool& places) const;
   void updateExternalScroll();
+  // Restarts the hold timer when the drag reaches another folder row; `nullopt` stops it.
+  void springLoad(const std::optional<DropTarget>& target);
+  void springOpen();
 
   PageContext& m_page;
   WaylandConnection& m_connection;
@@ -140,6 +147,13 @@ private:
   float m_dragScrollDelta = 0;
   bool m_dragScrollInPlaces = false;
   std::optional<DropTarget> m_lastDropTarget;
+  // A drag resting on a folder row opens it: the next column, an expanded tree row, or the folder itself.
+  Timer m_springLoad;
+  std::optional<DropTarget> m_springTarget;
+  // Where the pointer was when the current wait started.
+  std::pair<float, float> m_springStart;
+  // The pointer position when a folder last opened.
+  std::optional<std::pair<float, float>> m_springOrigin;
   Node* m_dragOverlay = nullptr;
   std::unique_ptr<Node> m_detachedDragOverlay;
   luciole::FileIcon* m_dragIcon = nullptr;

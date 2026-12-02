@@ -40,6 +40,7 @@ show_folder_in_title = true
 background_opacity = 1.0
 corner_radius_scale = 1.0
 sort_by = "name"
+group_by = "none"
 directories_first = true
 hidden_last = false
 ```
@@ -56,7 +57,7 @@ Themes that declare `FollowsColorScheme=true` in their `index.theme` (Breeze, Te
 
 ## Browser preferences
 
-All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and sorting keys set the defaults for new pages; existing pages keep their state. Other keys apply to the whole application.
+All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorting and grouping keys set the defaults for new pages; existing pages keep their state. Other keys apply to the whole application.
 
 | Key | Default | Accepted values / meaning |
 | --- | --- | --- |
@@ -71,9 +72,11 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `show_type_caption` | `false` | Type caption in Grid view |
 | `show_modified_caption` | `false` | Modified-time caption in Grid view |
 | `show_emblems` | `true` | File emblems |
+| `selection_gutters` | `true` | Keep visible gaps between adjacent selected tiles; disable for one connected selection block |
 | `show_hidden` | `false` | Hidden entries |
 | `show_backups` | `true` | Non-directory backup names ending in `~` |
 | `always_show_tab_bar` | `true` | Keep the tab bar visible with a single tab |
+| `center_tabs` | `false` | Group tabs in the middle of the tab bar instead of at its leading edge |
 | `always_show_status_bar` | `false` | Keep the status bar visible when idle, showing item count and free space |
 | `compact_menus` | `true` | Reduce context menu row height and padding without shrinking text |
 | `context_menu_icons` | `true` | Show action icons at the start of context menu rows; disabling removes the icon column only |
@@ -107,6 +110,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
 | `record_visits` | `true` | Count how often and how recently folders are entered and files are opened, for the Workbench visits measure. Off, nothing is recorded or written and every visit count reads as zero; counts already saved stay on disk. File picker windows never record |
 | `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"` |
+| `group_by` | `"none"` | `"none"`, `"type"`, `"modified"`; List/Grid headings, with sorting inside each group. Follows optional per-folder saving; Columns and file pickers stay ungrouped |
 | `sort_descending` | `false` | Reverse sort direction |
 | `directories_first` | `true` | Group folders, and links to local folders, before files |
 | `hidden_last` | `false` | Sort shown hidden items after visible ones; `directories_first` applies within each group |
@@ -118,10 +122,13 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom and so
 | `show_recent` | `true` | Show Recent in the sidebar when the system can list recent files. See [Recent](recent.md) |
 | `remember_recent` | `true` | Add files opened or picked in Luciole to the shared recent files list |
 | `expandable_folders` | `false` | Expand folders within List view |
+| `calculate_folder_sizes` | `true` | Calculate folder sizes in the background for the List view Size column, sorting by Size and the preview's Contents row, and when Properties opens; `false` leaves them empty and Properties shows **Calculate** |
+| `folder_size_limit` | `1000000` | Items counted per folder for the Size column and preview while `calculate_folder_sizes` is on: `10000`, `100000`, `1000000`, `10000000`, or `0` for no limit. Larger folders show a partial size marked `≥` |
+| `disk_usage_limit` | `2000000` | Items one [Disk Usage](disk-usage.md) scan covers: `10000`, `100000`, `1000000`, `2000000`, `10000000`, or `0` for no limit. A larger folder shows a partial result, and every scanned item stays in memory while the view is open |
 | `show_preview` | `true` | Show the side preview when space permits |
 | `chooser_show_preview` | `false` | Show the side preview in file picker windows; toggling it there changes only this key |
 | `chooser_start_folder` | `"home"` | `"home"`, `"last"`: where a file picker opens when the application suggests no folder. `"last"` reopens the folder of the last accepted pick; a suggested folder always wins |
-| `chooser_view_mode` | `"list"` | `"list"`, `"grid"`; kept apart from `view_mode` |
+| `chooser_view_mode` | `"list"` | `"list"`, `"grid"`, `"miller"`; kept apart from `view_mode`. In Columns, a selected folder is what a folder picker returns and where a save goes |
 | `chooser_sort_by`, `chooser_sort_descending`, `chooser_directories_first`, `chooser_hidden_last` | as `sort_by` and its companions | Sorting of file picker windows, kept apart from the browser's |
 | `chooser_show_hidden` | `false` | Show hidden items in file picker windows |
 | `chooser_grid_icon_size`, `chooser_list_icon_size` | as `grid_icon_size`, `list_icon_size` | Zoom of file picker windows, kept apart from the browser's |

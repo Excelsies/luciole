@@ -11,8 +11,9 @@
 #include <format>
 
 FolderTotalsView::FolderTotalsView(
-    std::span<const luciole::DirectoryEntry> targets, std::function<void()> requestSync
-) {
+    std::span<const luciole::DirectoryEntry> targets, bool start, std::function<void()> requestSync
+)
+    : m_targets(targets.begin(), targets.end()) {
   setDirection(FlexDirection::Vertical);
   setAlign(FlexAlign::Stretch);
   setGap(Style::spaceXs);
@@ -33,8 +34,20 @@ FolderTotalsView::FolderTotalsView(
                .controlHeight = Style::controlHeightSm,
                .variant = ButtonVariant::Default,
                .tooltip = i18n::tr("ui.folder-totals-view.stop-calculating-folder-contents"),
+               .onClick =
+                   [this, requestSync] {
+                     m_service.cancel();
+                     requestSync();
+                   }}
+          ),
+          ui::button(
+              {.out = &m_calculate,
+               .text = i18n::tr("ui.folder-totals-view.calculate"),
+               .controlHeight = Style::controlHeightSm,
+               .variant = ButtonVariant::Default,
+               .tooltip = i18n::tr("ui.folder-totals-view.calculate-folder-contents"),
                .onClick = [this, requestSync] {
-                 m_service.cancel();
+                 (void)m_service.start(m_targets);
                  requestSync();
                }}
           )
@@ -61,7 +74,9 @@ FolderTotalsView::FolderTotalsView(
       )
   );
   m_service.setChangedCallback(std::move(requestSync));
-  (void)m_service.start(targets);
+  if (start) {
+    (void)m_service.start(m_targets);
+  }
   m_freeSpace->setVisible(false);
   m_freeSpace->setParticipatesInLayout(false);
 }
@@ -99,8 +114,16 @@ void FolderTotalsView::sync(float width) {
       : value.phase == luciole::FolderTotalsPhase::Cancelled ? "ui.folder-totals-view.stopped-partial-result"
       : value.partial()                                      ? "ui.folder-totals-view.partial-result"
                                                              : "ui.folder-totals-view.calculated";
-  m_status->setText(std::format("{} · {}", i18n::tr(phase), folderTotalsSizeText(value)));
+  const bool idle = !running && value.phase == luciole::FolderTotalsPhase::Idle;
+  m_status->setText(
+      idle ? i18n::tr("ui.folder-totals-view.not-calculated")
+           : std::format("{} · {}", i18n::tr(phase), folderTotalsSizeText(value))
+  );
   m_counts->setText(folderTotalsCountsText(value));
+  for (auto* label : {m_counts, m_note}) {
+    label->setVisible(!idle);
+    label->setParticipatesInLayout(!idle);
+  }
   std::string note = i18n::tr("ui.folder-totals-view.includes-hidden-items-and-subfolders");
   if (value.unavailable) {
     note += "\n" + i18n::tr("ui.folder-totals-view.unreadable-missing-or-repeated", "count", value.unavailable);
@@ -127,6 +150,8 @@ void FolderTotalsView::sync(float width) {
   m_stop->setVisible(running);
   m_stop->setParticipatesInLayout(running);
   m_stop->setEnabled(!value.cancelRequested);
+  m_calculate->setVisible(idle);
+  m_calculate->setParticipatesInLayout(idle);
 }
 
 void FolderTotalsView::setFreeSpace(const std::string& text) { m_freeSpace->setText(text); }

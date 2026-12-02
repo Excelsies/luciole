@@ -26,6 +26,36 @@ namespace {
   constexpr float kHiddenTextOpacity = 0.7F;
   constexpr float kRevealOffset = 8.0F;
 
+  class FileGroupHeader final : public Flex {
+  public:
+    FileGroupHeader() {
+      setRowLayout();
+      setAlign(FlexAlign::Center);
+      setGap(Style::spaceSm);
+      setPadding(Style::spaceXs, Style::spaceSm);
+      addChild(
+          ui::label(
+              {.out = &m_label,
+               .fontSize = Style::fontSizeCaption,
+               .color = colorSpecFromRole(ColorRole::Tertiary),
+               .maxLines = 1,
+               .configure = [](Label& label) { label.setUseMarkup(false); }}
+          )
+      );
+      addChild(ui::separator({.orientation = SeparatorOrientation::HorizontalRule, .flexGrow = 1.0F}));
+    }
+    void bind(std::string_view label) { m_label->setText(label); }
+
+  protected:
+    void doArrange(Renderer& renderer, const LayoutRect& rect) override {
+      m_label->setMaxWidth(std::max(0.0F, rect.width - 3 * Style::spaceSm - 32.0F));
+      Flex::doArrange(renderer, rect);
+    }
+
+  private:
+    Label* m_label = nullptr;
+  };
+
   std::string modifiedTime(std::optional<std::uint64_t> seconds, const char* format) {
     if (!seconds || *seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
       return i18n::tr("common.unknown");
@@ -150,6 +180,7 @@ namespace {
         label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
       }
       m_name->setColor(colorSpecFromRole(path ? ColorRole::Primary : ColorRole::OnSurface));
+      m_selectionGutters = presentation.selectionGutters;
       m_background->setFill(
           !selected && !renaming && (hovered || path) ? colorSpecFromRole(ColorRole::SurfaceContainerHigh)
                                                       : clearColorSpec()
@@ -189,7 +220,8 @@ namespace {
       m_nameColumn->setMaxWidth(nameWidth);
       m_name->setMaxWidth(nameWidth);
       m_parent->setMaxWidth(nameWidth);
-      m_background->arrange(renderer, {0, 0, width(), height()});
+      const float inset = m_selectionGutters ? SelectionContour::kCellInset : 0.0F;
+      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
       m_row->arrange(renderer, {0, 0, width(), height()});
     }
 
@@ -237,6 +269,7 @@ namespace {
     Glyph* m_arrow = nullptr;
     bool m_miller;
     float m_iconSize = 24.0F;
+    bool m_selectionGutters = true;
     luciole::DetailsColumns m_columns;
     luciole::DetailsColumnOrder m_columnOrder = luciole::kDefaultDetailsColumnOrder;
     luciole::DetailsColumnOrder m_appliedColumnOrder = luciole::kDefaultDetailsColumnOrder;
@@ -334,7 +367,8 @@ namespace {
     void doLayout(Renderer& renderer) override {
       const auto metrics = luciole::gridMetrics(m_iconSize, m_presentation, m_parent->visible());
       const float labelWidth = std::max(1.0F, width() - metrics.inset * 2);
-      m_background->arrange(renderer, {0, 0, width(), height()});
+      const float inset = m_presentation.selectionGutters ? SelectionContour::kCellInset : 0.0F;
+      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
       m_icon->arrange(renderer, {(width() - m_iconSize) * 0.5F, metrics.inset, m_iconSize, m_iconSize});
       m_name->setMaxWidth(labelWidth);
       LayoutConstraints nameConstraints;
@@ -385,6 +419,14 @@ luciole::FileViewAdapter::FileViewAdapter(
       m_focused(std::move(focused)) {}
 
 std::size_t luciole::FileViewAdapter::itemCount() const { return m_browser.model().rows().size(); }
+std::span<const std::size_t> luciole::FileViewAdapter::sectionStarts() const {
+  return m_mode == ViewMode::Miller ? std::span<const std::size_t>{} : m_browser.model().groupStarts();
+}
+float luciole::FileViewAdapter::sectionHeaderHeight() const { return 32.0F; }
+std::unique_ptr<Node> luciole::FileViewAdapter::createSectionHeader() { return std::make_unique<FileGroupHeader>(); }
+void luciole::FileViewAdapter::bindSectionHeader(Node& header, std::size_t section) {
+  static_cast<FileGroupHeader&>(header).bind(m_browser.model().groupLabel(section));
+}
 std::unique_ptr<Node> luciole::FileViewAdapter::createTile() {
   if (m_mode == ViewMode::Grid) {
     return std::make_unique<FileTile>(m_icons, m_thumbnails);
@@ -406,7 +448,8 @@ void luciole::FileViewAdapter::bindDecoration(Node& decoration, const VirtualGri
   decoration.setVisible(std::ranges::any_of(selected, [](auto value) { return value != 0; }));
   static_cast<SelectionContour&>(decoration)
       .bind(
-          std::move(selected), layout.columns, layout.cellWidth + layout.columnGap, layout.cellHeight + layout.rowGap
+          std::move(selected), layout.columns, layout.cellWidth + layout.columnGap, layout.cellHeight + layout.rowGap,
+          m_presentation.selectionGutters
       );
 }
 

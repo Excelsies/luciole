@@ -18,7 +18,8 @@ namespace luciole {
     }
   };
   // Read-only native traversal started by the preview pane, the Properties dialog and the list view's bound rows.
-  // One worker per instance, bounded progress delivery, no link following or content reads.
+  // One walk per instance, bounded progress delivery, no link following or content reads. A large tree is listed
+  // on up to one thread per physical core.
   // An injected network-filesystem check refuses the whole start before any traversal.
   // A new start supersedes a running traversal; the superseded result never publishes.
   class FolderTotalsService {
@@ -36,6 +37,8 @@ namespace luciole {
     void setChangedCallback(std::function<void()> changed);
     void setNetworkFilesystemCheck(NetworkFilesystemCheck check);
     void setSameDeviceOnly(bool enabled);
+    // Items counted before the total is marked limited; applies from the next start.
+    void setItemLimit(std::size_t items);
 
   private:
     struct State;

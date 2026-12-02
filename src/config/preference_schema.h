@@ -2,6 +2,7 @@
 
 #include "config/preference_rules.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <string>
@@ -70,6 +71,7 @@ namespace luciole::preference_schema {
       describe(P::ShowHidden, "show_hidden", [](S& s) -> auto& { return s.showHidden; }),
       describe(P::ShowBackups, "show_backups", [](S& s) -> auto& { return s.showBackups; }),
       describe(P::AlwaysShowTabBar, "always_show_tab_bar", [](S& s) -> auto& { return s.alwaysShowTabBar; }),
+      describe(P::CenterTabs, "center_tabs", [](S& s) -> auto& { return s.centerTabs; }),
       describe(P::AlwaysShowStatusBar, "always_show_status_bar", [](S& s) -> auto& { return s.alwaysShowStatusBar; }),
       describe(P::CompactMenus, "compact_menus", [](S& s) -> auto& { return s.compactMenus; }),
       describe(P::ContextMenuIcons, "context_menu_icons", [](S& s) -> auto& { return s.contextMenuIcons; }),
@@ -100,6 +102,7 @@ namespace luciole::preference_schema {
       describe(P::SortDescending, "sort_descending", [](S& s) -> auto& { return s.sort.descending; }),
       describe(P::DirectoriesFirst, "directories_first", [](S& s) -> auto& { return s.sort.directoriesFirst; }),
       describe(P::HiddenLast, "hidden_last", [](S& s) -> auto& { return s.sort.hiddenLast; }),
+      describe(P::GroupBy, "group_by", [](S& s) -> auto& { return s.sort.grouping; }, {kGroupings}),
       describe(P::ViewMode, "view_mode", [](S& s) -> auto& { return s.viewMode; }, {kViewModes}),
       describe(P::RememberFolderViews, "remember_folder_views", [](S& s) -> auto& { return s.rememberFolderViews; }),
       describe(
@@ -123,6 +126,7 @@ namespace luciole::preference_schema {
           [](S& s) -> auto& { return s.presentation.captions.modified; }
       ),
       describe(P::ShowEmblems, "show_emblems", [](S& s) -> auto& { return s.presentation.showEmblems; }),
+      describe(P::SelectionGutters, "selection_gutters", [](S& s) -> auto& { return s.presentation.selectionGutters; }),
       describe(
           P::SidebarWidth, "sidebar_width", [](S& s) -> auto& { return s.sidebarWidth; },
           {between<luciole::kMinSidebarWidth, luciole::kMaxSidebarWidth>,
@@ -135,6 +139,17 @@ namespace luciole::preference_schema {
       describe(P::ShowRecent, "show_recent", [](S& s) -> auto& { return s.showRecent; }),
       describe(P::RememberRecent, "remember_recent", [](S& s) -> auto& { return s.rememberRecent; }),
       describe(P::ExpandableFolders, "expandable_folders", [](S& s) -> auto& { return s.expandableFolders; }),
+      describe(P::CalculateFolderSizes, "calculate_folder_sizes", [](S& s) -> auto& { return s.calculateFolderSizes; }),
+      describe(
+          P::FolderSizeLimit, "folder_size_limit", [](S& s) -> auto& { return s.folderSizeLimit; },
+          {[](int value) { return std::ranges::contains(luciole::kFolderSizeLimits, value); },
+           "expected 0 or 10000, 100000, 1000000, or 10000000"}
+      ),
+      describe(
+          P::DiskUsageLimit, "disk_usage_limit", [](S& s) -> auto& { return s.diskUsageLimit; },
+          {[](int value) { return std::ranges::contains(luciole::kDiskUsageLimits, value); },
+           "expected 0 or 10000, 100000, 1000000, 2000000, or 10000000"}
+      ),
       describe(P::ShowPreview, "show_preview", [](S& s) -> auto& { return s.showPreview; }),
       describe(P::ChooserShowPreview, "chooser_show_preview", [](S& s) -> auto& { return s.chooserShowPreview; }),
       describe(

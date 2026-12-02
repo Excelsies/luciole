@@ -45,7 +45,7 @@ To understand the values and philosophy guiding the project, read our [ethos](ht
 
 ## Features
 
-- **Browsing:** grid, list and optional Miller columns, with tabs, separate windows, split view, adjustable zoom and sortable detail columns
+- **Browsing:** grid, list and optional Miller columns, with tabs, separate windows, split view, adjustable zoom, sortable detail columns and Type/Date Modified grouping in Grid and List
 - **Navigation and search:** clickable breadcrumbs, path completion, recursive filename search and instant filtering of the current folder
 - **Thumbnails and previews:** images, video, text and PDF pages, plus file and media metadata
 - **File operations:** copy, move, links, batch rename, folder merging, conflict choices, Trash and restoration, with [Undo and Redo](docs/user/undo-redo.md)
@@ -71,6 +71,10 @@ Open Settings with Ctrl+, or from the main menu; changes apply immediately. For 
 ## Contributing
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for development builds, code style and checks, and the [design notes](docs/design/README.md) for architecture. Bug reports are always welcome on the [issue tracker](https://github.com/noctalia-dev/luciole/issues); help and discussion happen on [Discord](https://discord.noctalia.dev).
+
+Translations are welcome on [Noctalia Translate](https://i18n.noctalia.dev).
+
+See [MAINTAINERS.md](MAINTAINERS.md) for trusted release signers and the signature policy.
 
 ## Donations
 

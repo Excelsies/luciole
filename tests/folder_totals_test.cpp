@@ -9,6 +9,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <print>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -68,6 +69,8 @@ namespace {
     TEST_CHECK(result.phase == FolderTotalsPhase::Complete && !result.partial());
     TEST_CHECK(result.bytes == 1048576 + 3 + 3 + 5 + 10 + 7 + 1);
     TEST_CHECK(result.files == 4 && result.folders == 1 && result.links == 3 && result.other == 1);
+    // Trees with millions of items must total exactly, not stop at a fixed item count.
+    TEST_CHECK(luciole::FolderTotalsLimits{}.items == std::numeric_limits<std::size_t>::max());
     const auto limited = walk({source}, {.items = 3, .depth = 128});
     TEST_CHECK(limited.limited && limited.partial());
     TEST_CHECK(limited.files + limited.folders + limited.links + limited.other == 2);
@@ -121,6 +124,56 @@ namespace {
     fs::remove(tree);
     fs::rename(root / "held-tree", tree);
   }
+  // A subfolder renamed while it is listed changes its parent, which is checked after its last subfolder.
+  void nestedRename(const fs::path& root) {
+    const auto parent = root / "renamed" / "parent";
+    fs::create_directories(parent / "inner");
+    for (int i = 0; i < 1000; ++i) {
+      std::ofstream(parent / "inner" / std::to_string(i)) << 'x';
+    }
+    bool moved = false;
+    const auto result = luciole::walkFolderTotals({entry(root / "renamed")}, {}, [&](const auto& progress) {
+      if (!moved && progress.files >= 64) {
+        moved = true;
+        fs::rename(parent / "inner", parent / "moved");
+      }
+    });
+    TEST_CHECK(moved && result.changed > 0 && result.partial() && result.files == 1000);
+  }
+  // Past the first few thousand items, folders are shared with helper threads; totals and the limit stay exact.
+  void parallelTree(const fs::path& root) {
+    const auto tree = root / "wide";
+    constexpr int kFolders = 64;
+    constexpr int kFiles = 100;
+    for (int folder = 0; folder < kFolders; ++folder) {
+      const auto nested = tree / std::to_string(folder) / "inner";
+      fs::create_directories(nested);
+      for (int file = 0; file < kFiles; ++file) {
+        std::ofstream(nested / std::to_string(file)) << std::string(file % 7, 'x');
+      }
+    }
+    const auto source = entry(tree);
+    for (int run = 0; run < 5; ++run) {
+      std::uint64_t previous = 0;
+      bool monotonic = true;
+      const auto result = luciole::walkFolderTotals({source}, {}, [&](const auto& progress) {
+        monotonic = monotonic && progress.files >= previous;
+        previous = progress.files;
+      });
+      TEST_CHECK(monotonic && result.phase == FolderTotalsPhase::Complete && !result.partial());
+      // Each folder holds 14 cycles of 0..6 bytes (294) plus files 98 and 99 (0 and 1 bytes).
+      TEST_CHECK(result.files == 6400 && result.folders == 128 && result.bytes == 64 * 295);
+    }
+    const auto limited = walk({source}, {.items = 5000});
+    TEST_CHECK(limited.limited && limited.files + limited.folders == 4999); // The root takes the first item.
+    luciole::CancelToken cancel;
+    const auto stopped = luciole::walkFolderTotals({source}, cancel, [&](const auto& progress) {
+      if (progress.files >= 4500) {
+        cancel.cancel();
+      }
+    });
+    TEST_CHECK(stopped.phase == FolderTotalsPhase::Cancelled && stopped.partial() && stopped.files < 6400);
+  }
   void unreadable(const fs::path& root) {
     const auto path = root / "unreadable";
     fs::create_directory(path);
@@ -168,6 +221,15 @@ namespace {
     const int finished = changes;
     drain();
     TEST_CHECK(changes == finished); // No idle progress timer.
+    // The item limit set before a start caps that walk; lifting it counts the whole folder again.
+    service.setItemLimit(2);
+    TEST_CHECK(service.start(superseded));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().limited && service.snapshot().partial() && service.snapshot().files < 3);
+    service.setItemLimit(std::numeric_limits<std::size_t>::max());
+    TEST_CHECK(service.start(superseded));
+    pumpUntil([&] { return !service.busy(); });
+    TEST_CHECK(service.snapshot().files == 3 && !service.snapshot().partial());
     TEST_CHECK(service.start(targets));
     service.cancel();
     TEST_CHECK(service.snapshot().cancelRequested);
@@ -250,6 +312,8 @@ int main() {
   const fs::path& root = temporary.path();
   basic(root);
   progressAndRaces(root);
+  nestedRename(root);
+  parallelTree(root);
   unreadable(root);
   lifecycle(root);
   serviceNetworkRefusal(root);

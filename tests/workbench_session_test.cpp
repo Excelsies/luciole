@@ -355,7 +355,11 @@ namespace {
       const auto index = static_cast<std::size_t>(std::ranges::find(model.rows(), id) - model.rows().begin());
       adapter.bindTile(*tile, index, false, false);
     };
-    const auto enter = [&](luciole::ViewMode mode) { adapter.setFolderSizeEnabled(luciole::rowsMeasureFolders(mode)); };
+    const auto enter = [&](luciole::ViewMode mode) {
+      const bool walks = luciole::folderSizeWalks(true, mode);
+      adapter.setFolderSizeEnabled(walks);
+      rig.browser.setFolderSizeEnabled(walks);
+    };
     enter(luciole::ViewMode::List);
     bind(*big);
     rig.until([&] { return rig.browser.folderSize(*big) != nullptr; });
@@ -372,6 +376,33 @@ namespace {
     bind(*small);
     rig.until([&] { return rig.browser.folderSize(*small) != nullptr; });
     TEST_CHECK(rig.browser.folderSize(*small) != nullptr);
+  }
+
+  // The controller walks folder sizes for the Size cells and for sorting by Size only with the setting on and outside
+  // Workbench. Sorted by Size, which would walk every listed folder, Workbench starts no walk.
+  void controllerWalksFollowSettingAndMode() {
+    struct Case {
+      luciole::ViewMode mode;
+      bool setting;
+      bool walks;
+    };
+    for (const auto& c : {Case{luciole::ViewMode::Workbench, true, false}, Case{luciole::ViewMode::List, true, true},
+                          Case{luciole::ViewMode::List, false, false}, Case{luciole::ViewMode::Workbench, false, false}}) {
+      Rig rig;
+      rig.browser.setFolderSizeEnabled(luciole::folderSizeWalks(c.setting, c.mode));
+      rig.browser.model().setSort({.field = luciole::SortField::Size});
+      const auto big = luciole::rowOf(rig.browser.model(), rig.fixture.at("big"));
+      TEST_CHECK(big.has_value());
+      if (c.walks) {
+        rig.until([&] { return rig.browser.folderSize(*big) != nullptr; });
+        TEST_CHECK(rig.browser.folderSize(*big) != nullptr);
+      } else {
+        for (int round = 0; round < 40; ++round) {
+          rig.once();
+        }
+        TEST_CHECK(rig.browser.folderSize(*big) == nullptr);
+      }
+    }
   }
 
   // In Workbench the Size cell of a folder row shows the session's measure, and the list's own walk stays off. A row
@@ -458,6 +489,7 @@ int main() {
   moreMenuListsTheMergedEntries();
   linkedRowIsMarked();
   folderSizesFollowTheViewMode();
+  controllerWalksFollowSettingAndMode();
   workbenchFillsFolderSizeCells();
   switchingTwentyTimesLeavesNothing();
   std::println("workbench session checks passed");

@@ -52,6 +52,12 @@ namespace {
     }
     return require(c.folderViewCustomized, "browser.action-registry.this-folder-already-uses-default-view");
   }
+  State groupingState(const C& c, luciole::Grouping grouping) {
+    if (c.viewMode == luciole::ViewMode::Miller) {
+      return unavailable("browser.action-registry.grouping-requires-list-or-grid");
+    }
+    return checked(c.model.sort().grouping == grouping);
+  }
   State visibleRows(const C& c, const R&) {
     return require(!c.model.rows().empty(), "browser.action-registry.there-are-no-visible-items");
   }
@@ -614,6 +620,18 @@ namespace {
        .labelKey = "browser.action-registry.hidden-last",
        .glyph = "eye-off",
        .rule = [](const C& c, const R&) { return checked(c.model.sort().hiddenLast); }},
+      {.action = A::GroupNone,
+       .labelKey = "browser.action-registry.group-none",
+       .glyph = "list",
+       .rule = [](const C& c, const R&) { return groupingState(c, luciole::Grouping::None); }},
+      {.action = A::GroupType,
+       .labelKey = "common.type",
+       .glyph = "category",
+       .rule = [](const C& c, const R&) { return groupingState(c, luciole::Grouping::Type); }},
+      {.action = A::GroupModified,
+       .labelKey = "browser.action-registry.group-modified",
+       .glyph = "calendar",
+       .rule = [](const C& c, const R&) { return groupingState(c, luciole::Grouping::Modified); }},
       {.action = A::ResetFolderView,
        .labelKey = "browser.action-registry.use-default-view-for-this-folder",
        .glyph = "refresh",
@@ -825,6 +843,15 @@ namespace {
       {.action = A::About, .labelKey = "browser.action-registry.about-luciole", .glyph = "info-circle"},
       {.action = A::MenuBack, .labelKey = "common.back", .glyph = "arrow-left"},
       {.action = A::SortMenu, .labelKey = "browser.action-registry.sort", .glyph = "arrows-sort"},
+      {.action = A::GroupMenu,
+       .labelKey = "browser.action-registry.group-by",
+       .glyph = "category",
+       .rule =
+           [](const C& c, const R&) {
+             return c.viewMode == luciole::ViewMode::Miller
+                 ? unavailable("browser.action-registry.grouping-requires-list-or-grid")
+                 : State{};
+           }},
       {.action = A::SelectionMenu, .labelKey = "browser.action-registry.selection", .glyph = "select-all"},
       {.action = A::CopyPath,
        .labelKey = "browser.action-registry.copy-folder-path",
@@ -945,6 +972,21 @@ namespace {
                  r.folder && r.folder->isAdmin(), "browser.action-registry.this-folder-is-already-open-with"
              );
            }},
+      {.action = A::DiskUsage,
+       .labelKey = "browser.action-registry.disk-usage",
+       .glyph = "chart-pie",
+       .scope = S::Location,
+       .rule =
+           [](const C&, const R& r) {
+             return require(
+                 r.folder
+                     && r.folder->isNative()
+                     && !r.folder->isTrash()
+                     && !r.folder->isRecent()
+                     && *r.folder != luciole::Location::network(),
+                 "browser.action-registry.disk-usage-requires-local-folder"
+             );
+           }},
       {.action = A::KeyboardShortcuts,
        .labelKey = "browser.action-registry.keyboard-shortcuts",
        .glyph = "keyboard",
@@ -1057,6 +1099,7 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::Search:
   case A::Grid:
   case A::List:
+  case A::Miller:
   case A::ShowHidden:
   case A::ShowSidebar:
   case A::ShowPreview:
@@ -1087,8 +1130,11 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::KeyboardShortcuts:
   case A::CreateFolder:
     return true;
-  case A::Miller:
   case A::Workbench:
+  case A::GroupNone:
+  case A::GroupType:
+  case A::GroupModified:
+  case A::GroupMenu:
   case A::ResetFolderView:
   case A::OpenWith:
   case A::ContainingFolder:
@@ -1133,6 +1179,7 @@ bool luciole::chooserAction(BrowserAction action) {
   case A::OpenAdmin:
   case A::OpenCurrentAdmin:
   case A::LeaveAdmin:
+  case A::DiskUsage:
     return false;
   }
   return false;
@@ -1188,6 +1235,10 @@ bool luciole::recentAction(BrowserAction action) {
   case A::Settings:
   case A::About:
   case A::MenuBack:
+  case A::GroupNone:
+  case A::GroupType:
+  case A::GroupModified:
+  case A::GroupMenu:
   case A::SortMenu:
   case A::SelectionMenu:
   case A::CopyPath:
@@ -1228,6 +1279,7 @@ bool luciole::recentAction(BrowserAction action) {
   case A::TargetTerminal:
   case A::OpenAdmin:
   case A::OpenCurrentAdmin:
+  case A::DiskUsage:
     return false;
   }
   return false;

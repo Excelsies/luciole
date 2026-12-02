@@ -21,6 +21,7 @@
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "fs/background_job.h"
+#include "fs/drive_monitor.h"
 #include "fs/gio_ptr.h"
 #include "fs/link_target.h"
 #include "fs/location_within.h"
@@ -177,6 +178,9 @@ BrowserPage::BrowserPage(
   );
   browser().setViewDefaults(settings.viewMode, settings.gridIconSize);
   m_browser.setFolderViews(m_folderViews);
+  m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+  m_browser.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+  m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   m_listIconSize = settings.listIconSize;
   m_millerIconSize = settings.millerIconSize;
   m_preview.setChangedCallback([this] {
@@ -189,6 +193,7 @@ BrowserPage::BrowserPage(
   m_thumbnailError = m_thumbnails.error();
   m_browser.setCaptureViewport([this] {
     luciole::BrowseViewport viewport{.mode = m_viewMode, .iconSize = static_cast<int>(gridIconSize())};
+    viewport.grouped = !browser().model().groupStarts().empty();
     if (m_list) {
       viewport.vertical = m_list->scrollView().scrollOffset();
       viewport.horizontal = m_detailsHeader.offset();
@@ -227,6 +232,10 @@ BrowserPage::BrowserPage(
     m_surface->requestUpdate();
   });
   m_miller.setFileActivatedCallback([this](const luciole::Location& target) { launch(target); });
+  m_miller.setRootCallback([this](const luciole::Location& location) {
+    return m_pins.contains(location)
+        || std::ranges::any_of(m_drives.drives(), [&](const auto& drive) { return drive.root == location; });
+  });
   m_launcher.setActivationProvider([this](const std::string& appId, luciole::FileLauncher::ActivationReply reply) {
     m_connection.extension<luciole::DesktopIntegration>().requestActivation(
         m_surface->wlSurface(), m_connection.lastInputSerial(), appId, std::move(reply)
@@ -256,7 +265,8 @@ BrowserPage::BrowserPage(
         [this] { m_dragDrop.cancelFileDrag(); }
     );
   }
-  m_listAdapter.setFolderSizeEnabled(luciole::rowsMeasureFolders(m_viewMode));
+  m_listAdapter.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+  m_preview.setFolderTotals(settings.calculateFolderSizes);
   m_hub.attach(m_workspaceId, *this);
   setEditing(pageEditing(m_workbench.editor()));
 }
@@ -265,6 +275,14 @@ luciole::BrowserController& BrowserPage::browser() { return m_miller.enabled() ?
 
 const luciole::BrowserController& BrowserPage::browser() const {
   return m_miller.enabled() ? m_miller.active() : m_browser;
+}
+
+luciole::BrowserController& BrowserPage::locationBrowser() {
+  return m_miller.enabled() ? *m_miller.columns().back()->browser : m_browser;
+}
+
+const luciole::BrowserController& BrowserPage::locationBrowser() const {
+  return m_miller.enabled() ? *m_miller.columns().back()->browser : m_browser;
 }
 
 void BrowserPage::focusMiller(std::size_t index, bool reveal) {
@@ -311,6 +329,7 @@ BrowserPage::~BrowserPage() {
   m_archiveController.close();
   m_workbench.close();
   m_viewChange.setSegment(nullptr);
+  m_diskUsageController.close();
   unmount();
   m_root = nullptr;
   m_detachedRoot.reset();
@@ -415,12 +434,14 @@ void BrowserPage::jobChanged(OperationJob& job) {
     m_createController.changed(job);
     break;
   }
+  m_diskUsageController.jobsChanged();
   if (job.kind() == JobKind::Trash) {
     const auto status = job.service<luciole::TrashService>().snapshot().status;
     if (status == luciole::TrashStatus::Finished
         || status == luciole::TrashStatus::Error
         || status == luciole::TrashStatus::Cancelled) {
       m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
+      m_diskUsageController.onTrashFinished(job.id());
     }
   } else if (job.kind() == JobKind::EmptyTrash) {
     const auto status = job.service<luciole::EmptyTrashService>().snapshot().status;
@@ -428,6 +449,7 @@ void BrowserPage::jobChanged(OperationJob& job) {
         || status == luciole::EmptyTrashStatus::Error
         || status == luciole::EmptyTrashStatus::Cancelled) {
       m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
+      m_diskUsageController.onTrashFinished(job.id());
     }
   } else if (job.kind() == JobKind::Restore && !job.service<luciole::RestoreService>().busy()) {
     m_sidebar.refreshTrashAvailabilityAfterJob(job.id());
@@ -536,7 +558,7 @@ luciole::BrowserSettings BrowserPage::options() const {
   return value;
 }
 
-std::optional<luciole::Location> BrowserPage::location() const { return browser().model().snapshot().location; }
+std::optional<luciole::Location> BrowserPage::location() const { return locationBrowser().model().snapshot().location; }
 
 std::string BrowserPage::title() const {
   if (!location()) {
@@ -553,6 +575,7 @@ void BrowserPage::preferencesChanged(const std::string& error) {
 
 void BrowserPage::placesChanged() {
   m_sidebar.markDirty();
+  m_miller.reroot();
   m_browserDirty = true;
   m_surface->requestUpdate();
 }
@@ -729,7 +752,13 @@ bool BrowserPage::dimsWindow() const {
       && (m_popupDismiss == PopupDismiss::Explicit || m_activePopup.kind() == ActivePopup::Kind::QuickPreview);
 }
 
-bool BrowserPage::overlay() const { return m_archiveController.open(); }
+bool BrowserPage::overlay() const { return m_archiveController.open() || m_diskUsageController.open(); }
+
+void BrowserPage::overlayNavigate(bool back) {
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.navigateHistory(back);
+  }
+}
 
 bool BrowserPage::previewEnabled() const {
   return choosing() ? m_savedSettings.chooserShowPreview : m_savedSettings.showPreview;
@@ -870,7 +899,8 @@ void BrowserPage::hide() {
         m_list->firstVisibleOffset(),
         m_list->firstVisibleIndex() && *m_list->firstVisibleIndex() < browser().model().rows().size()
             ? std::optional(browser().model().rows()[*m_list->firstVisibleIndex()])
-            : std::nullopt
+            : std::nullopt,
+        !browser().model().groupStarts().empty()
     };
     // Releasing the cells lets the shared ThumbnailService evict this page's thumbnails when its budget needs room.
     m_list->setAdapter(nullptr);
@@ -979,6 +1009,19 @@ void BrowserPage::pointer(const PointerEvent& event) {
         dismissPopup();
       }
       return;
+    }
+    // A grabbing menu ends when its window is activated mid-click, so only dialogs ask for focus.
+    if (m_popupDismiss != PopupDismiss::OutsideClick
+        && m_connection.lastKeyboardSurface() != m_surface->wlSurface()
+        && !popupOwns(m_connection.lastKeyboardSurface())) {
+      const std::weak_ptr<int> lifetime = m_lifetime;
+      m_connection.extension<luciole::DesktopIntegration>().requestActivation(
+          event.surface, event.serial, {}, [this, lifetime](const std::string& token) {
+            if (!lifetime.expired() && m_surface != nullptr && !token.empty()) {
+              m_connection.extension<luciole::DesktopIntegration>().activate(token, m_surface->wlSurface());
+            }
+          }
+      );
     }
   }
   auto* input = event.surface == m_surface->wlSurface()                           ? &dispatcher()
@@ -1356,7 +1399,7 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
   if (editorFocused() && m_editing->key(event)) {
     return;
   }
-  if (m_archiveController.key(event)) {
+  if (m_archiveController.key(event) || m_diskUsageController.key(event)) {
     return;
   }
   if (choosing()
@@ -1585,8 +1628,8 @@ luciole::ActionContext BrowserPage::actionContext() const {
       .model = browser().model(),
       .context = browser().contextSerial(),
       .query = browser().searchQuery(),
-      .canBack = browser().canBack(),
-      .canForward = browser().canForward(),
+      .canBack = m_miller.enabled() ? m_miller.canBack() : m_browser.canBack(),
+      .canForward = m_miller.enabled() ? m_miller.canForward() : m_browser.canForward(),
       .canUp = browser().canUp(),
       .operationsBusy =
           m_jobs.busy() || m_transferController.pastePending() || m_transferController.extractionPending(),
@@ -1651,6 +1694,16 @@ void BrowserPage::dispatchAction(Action action) {
 }
 
 void BrowserPage::dispatchAction(Action action, const luciole::ActionRequest& request) {
+  // Location actions in Column view go to the deepest open folder, so that column takes the focus first.
+  if (m_miller.enabled()
+      && luciole::ActionRegistry::definition(action).scope == luciole::ActionScope::Location
+      && m_miller.focused() + 1 < m_miller.columns().size()
+      && requestCurrent(request, luciole::ActionScope::Location)) {
+    focusMiller(m_miller.columns().size() - 1);
+    dispatcher().setFocus(m_list->focusArea());
+    dispatchAction(action, actionRequest(false));
+    return;
+  }
   if (luciole::ActionRegistry::definition(action).scope == luciole::ActionScope::Targets
       && requestCurrent(request, luciole::ActionScope::Targets)) {
     std::vector<luciole::EntryId> ids;
@@ -1725,6 +1778,17 @@ void BrowserPage::dispatchAction(Action action, const luciole::ActionRequest& re
   m_surface->requestUpdate();
 }
 
+void BrowserPage::openDiskUsage(const luciole::Location& location) {
+  if (choosing()
+      || !location.isNative()
+      || location.isTrash()
+      || location.isRecent()
+      || location == luciole::Location::network()) {
+    return;
+  }
+  m_diskUsageController.open(location);
+}
+
 void BrowserPage::runAction(
     Action action, const luciole::ActionRequest& request, const std::vector<luciole::DirectoryEntry>& targets
 ) {
@@ -1764,8 +1828,8 @@ void BrowserPage::runAction(
   };
   // One handler per action in enum order; the static_assert rejects a missing or misplaced row.
   static constexpr auto kHandlers = std::to_array<Handler>({
-      {Action::Back, [](BrowserPage& page, const Call&) { (void)page.browser().back(); }},
-      {Action::Forward, [](BrowserPage& page, const Call&) { (void)page.browser().forward(); }},
+      {Action::Back, [](BrowserPage& page, const Call&) { page.navigateHistory(true); }},
+      {Action::Forward, [](BrowserPage& page, const Call&) { page.navigateHistory(false); }},
       {Action::Up, [](BrowserPage& page, const Call&) { page.leaveFolder(); }},
       {Action::Home, [](BrowserPage& page, const Call&) { page.browser().home(); }},
       {Action::Root, [](BrowserPage& page, const Call&) { page.browser().open(luciole::Location::fromPath("/")); }},
@@ -1804,6 +1868,9 @@ void BrowserPage::runAction(
       {Action::Descending, sort},
       {Action::FoldersFirst, sort},
       {Action::HiddenLast, sort},
+      {Action::GroupNone, sort},
+      {Action::GroupType, sort},
+      {Action::GroupModified, sort},
       {Action::ResetFolderView,
        [](BrowserPage& page, const Call& call) { page.m_folderView.reset(*call.request.folder); }},
       {Action::Open, [](BrowserPage& page, const Call& call) { page.openTargets(call.targets); }},
@@ -1871,6 +1938,7 @@ void BrowserPage::runAction(
       {Action::About, [](BrowserPage& page, const Call&) { page.m_aboutController.open(); }},
       {Action::MenuBack, [](BrowserPage& page, const Call&) { page.m_menuController.openMenu(); }},
       {Action::SortMenu, [](BrowserPage& page, const Call&) { page.m_menuController.openSortMenu(); }},
+      {Action::GroupMenu, [](BrowserPage& page, const Call&) { page.m_menuController.openGroupMenu(); }},
       {Action::SelectionMenu, [](BrowserPage& page, const Call&) { page.m_menuController.openSelectionMenu(); }},
       {Action::CopyPath, pathClipboard},
       {Action::CopyUri, pathClipboard},
@@ -1896,6 +1964,8 @@ void BrowserPage::runAction(
       {Action::LeaveAdmin, [](BrowserPage& page, const Call& call) {
         if (const auto target = call.request.folder->unprivilegedLocation()) { page.browser().open(*target); }
       }},
+      {Action::DiskUsage,
+       [](BrowserPage& page, const Call& call) { page.m_diskUsageController.open(*call.request.folder); }},
       {Action::KeyboardShortcuts, [](BrowserPage& page, const Call&) { page.m_shortcutsController.open(); }},
   });
   static_assert(luciole::actionTableInOrder(kHandlers));
@@ -1966,6 +2036,10 @@ void BrowserPage::sortAction(Action action) {
     options.directoriesFirst = !options.directoriesFirst;
   } else if (action == Action::HiddenLast) {
     options.hiddenLast = !options.hiddenLast;
+  } else if (action == Action::GroupNone || action == Action::GroupType || action == Action::GroupModified) {
+    options.grouping = action == Action::GroupType ? luciole::Grouping::Type
+        : action == Action::GroupModified          ? luciole::Grouping::Modified
+                                                   : luciole::Grouping::None;
   } else if (options.field != field) {
     options.field = field;
     options.descending = false;
@@ -1986,16 +2060,6 @@ void BrowserPage::rememberChosen(const std::vector<luciole::Location>& files) {
 }
 
 void BrowserPage::openTargets(const std::vector<luciole::DirectoryEntry>& targets) {
-  if (choosing()) {
-    if (targets.size() == 1
-        && (targets.front().type == luciole::FileType::Directory
-            || targets.front().type == luciole::FileType::Mountable)) {
-      browser().activate(targets.front().id);
-    } else {
-      m_chooser.open(targets);
-    }
-    return;
-  }
   if (m_miller.enabled()
       && targets.size() == 1
       && targets.front().type == luciole::FileType::Directory
@@ -2004,6 +2068,14 @@ void BrowserPage::openTargets(const std::vector<luciole::DirectoryEntry>& target
     (void)browser().model().select(targets.front().id);
     if (m_miller.enter()) {
       m_millerFocusPending = true;
+    }
+  } else if (choosing()) {
+    if (targets.size() == 1
+        && (targets.front().type == luciole::FileType::Directory
+            || targets.front().type == luciole::FileType::Mountable)) {
+      browser().activate(targets.front().id);
+    } else {
+      m_chooser.open(targets);
     }
   } else if (
       targets.size() == 1
@@ -2089,12 +2161,21 @@ void BrowserPage::openPatternSelection(const luciole::ActionRequest& request) {
 }
 
 void BrowserPage::actionError(std::string message) {
+  // The Disk Usage overlay hides the status bar, so it shows the message itself.
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.notice(message);
+  }
   m_statusBar.setMessage(std::move(message));
   m_browserDirty = true;
   m_surface->requestUpdate();
 }
 
-void BrowserPage::setActionMessage(std::string message) { m_statusBar.setMessage(std::move(message)); }
+void BrowserPage::setActionMessage(std::string message) {
+  if (m_diskUsageController.open()) {
+    m_diskUsageController.notice(message);
+  }
+  m_statusBar.setMessage(std::move(message));
+}
 
 void BrowserPage::revealOnReload(std::vector<luciole::Location> targets) {
   m_revealTargets = std::move(targets);
@@ -2105,10 +2186,26 @@ void BrowserPage::scrollToOnReload(luciole::Location file) {
   m_pendingScroll.record(browser().model(), std::move(file));
 }
 
+void BrowserPage::navigateHistory(bool back) {
+  if (!m_miller.enabled()) {
+    (void)(back ? m_browser.back() : m_browser.forward());
+    return;
+  }
+  m_renameController.commitOrCancelInline();
+  if (back ? m_miller.back() : m_miller.forward()) {
+    m_millerView->revealFocused();
+  }
+}
+
 void BrowserPage::leaveFolder() {
   if (m_miller.enabled() && m_miller.focused() > 0) {
     focusMiller(m_miller.focused() - 1);
     dispatcher().setFocus(m_list->focusArea());
+    return;
+  }
+  if (m_miller.up()) {
+    m_renameController.commitOrCancelInline();
+    m_millerFocusPending = true;
     return;
   }
   if (auto current = browser().model().snapshot().location; browser().up()) {
@@ -2308,6 +2405,13 @@ void BrowserPage::setSearchRecursive(bool recursive) {
   }
 }
 
+void BrowserPage::setEntryFilter(const luciole::DirectoryModel::EntryFilter& filter) {
+  m_browser.model().setEntryFilter(filter);
+  for (const auto& column : m_miller.columns()) {
+    column->browser->model().setEntryFilter(filter);
+  }
+}
+
 void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool force) {
   m_terminal.setCommand(settings.terminalCommand);
   m_launcher.setTerminalCommand(settings.terminalCommand);
@@ -2359,6 +2463,14 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
       column->browser->setShowBackups(settings.showBackups);
     }
   }
+  if (force || before.calculateFolderSizes != settings.calculateFolderSizes) {
+    m_listAdapter.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+    m_preview.setFolderTotals(settings.calculateFolderSizes);
+    m_browser.setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+    for (const auto& column : m_miller.columns()) {
+      column->browser->setFolderSizeEnabled(settings.calculateFolderSizes);
+    }
+  }
   if (force || before.millerColumnWidth != settings.millerColumnWidth) {
     m_miller.defaultWidth = static_cast<float>(settings.millerColumnWidth);
     if (m_settingsController.open() && m_miller.enabled()) {
@@ -2377,6 +2489,13 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
   }
   if (m_body && (force || before.backgroundOpacity != settings.backgroundOpacity)) {
     m_body->setFill(colorSpecFromRole(ColorRole::Surface, static_cast<float>(settings.backgroundOpacity)));
+  }
+  if (force || before.folderSizeLimit != settings.folderSizeLimit) {
+    m_browser.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+    for (const auto& column : m_miller.columns()) {
+      column->browser->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+    }
+    m_preview.setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
   }
   m_operations.setButtonMode(settings.operationsButton);
   m_sidebar.applySettings(before, settings, force);
@@ -2424,6 +2543,7 @@ void BrowserPage::captureViewAnchor() {
   const auto& rows = browser().model().rows();
   if (first && *first < rows.size()) {
     m_viewAnchor = rows[*first];
+    m_viewAnchorHeaderOffset = std::min(0.0F, m_list->firstVisibleOffset());
   }
 }
 
@@ -2521,7 +2641,9 @@ void BrowserPage::setViewMode(luciole::ViewMode mode) {
 void BrowserPage::applyViewMode() {
   m_listAdapter.onPointerCancel();
   m_gridAdapter.onPointerCancel();
-  m_listAdapter.setFolderSizeEnabled(luciole::rowsMeasureFolders(m_viewMode));
+  const bool sizeWalks = luciole::folderSizeWalks(m_savedSettings.calculateFolderSizes, m_viewMode);
+  m_listAdapter.setFolderSizeEnabled(sizeWalks);
+  m_browser.setFolderSizeEnabled(sizeWalks);
   if (m_miller.enabled()) {
     m_regularList->setVisible(false);
     m_regularList->setParticipatesInLayout(false);
@@ -2715,13 +2837,25 @@ void BrowserPage::syncBrowser() {
   );
   const auto& model = browser().model();
   const auto& snapshot = model.snapshot();
-  if (m_locationBar.syncLocation(snapshot.location)) {
+  const bool moved = std::exchange(m_viewLocation, snapshot.location) != snapshot.location;
+  // Focusing another Miller column keeps that column's own scroll position.
+  const bool sameView = std::exchange(m_viewModel, &model) == &model;
+  m_locationBar.syncLocation(location(), moved);
+  if (moved) {
     m_renameController.cancelFileRename(false);
     m_siblingCompletion.cancel();
-    resetFileView();
+    if (sameView) {
+      resetFileView();
+    }
   }
   m_renameController.syncInlineTarget();
   if (auto restored = browser().takeRestoredViewport()) {
+    if (!restored->grouped && restored->first && restored->withinRow <= 0) {
+      const auto row = model.rowOf(*restored->first);
+      if (row && std::ranges::contains(model.groupStarts(), *row)) {
+        restored->withinRow = -m_listAdapter.sectionHeaderHeight();
+      }
+    }
     m_pendingHistoryViewport = restored;
     m_viewAnchor.reset();
   }
@@ -2970,6 +3104,7 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   m_sidebar.onFrame();
   m_mountController.onFrame();
   m_archiveController.onFrame();
+  m_diskUsageController.onFrame();
   m_transferController.onFrame();
   m_transferController.syncConflict();
   m_trashController.onFrame();
@@ -3021,7 +3156,14 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
     const auto& rows = browser().model().rows();
     const auto found = std::ranges::find(rows, *m_viewAnchor);
     if (found != rows.end()) {
-      m_list->scrollToIndex(static_cast<std::size_t>(std::distance(rows.begin(), found)), true);
+      const auto index = static_cast<std::size_t>(std::distance(rows.begin(), found));
+      auto offset = m_viewAnchorHeaderOffset;
+      if (offset == 0
+          && m_viewMode != luciole::ViewMode::Miller
+          && std::ranges::contains(browser().model().groupStarts(), index)) {
+        offset = -m_listAdapter.sectionHeaderHeight();
+      }
+      m_list->scrollToIndex(index, true, offset);
     }
     m_viewAnchor.reset();
   }
@@ -3056,6 +3198,7 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
   m_body->setVisible(!overlay());
   m_body->arrange(renderer, m_pageBounds);
   m_archiveController.layout(renderer, m_pageBounds);
+  m_diskUsageController.layout(renderer, m_pageBounds);
   if (m_detailsHeader.layoutColumns(m_miller.enabled())) {
     m_root->arrange(renderer, {0, 0, static_cast<float>(m_surface->width()), static_cast<float>(m_surface->height())});
     m_body->arrange(renderer, m_pageBounds);
@@ -3077,9 +3220,7 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
     m_textInput.notifyClientStateChanged(client, TextInputChangeCause::Other);
   }
   m_thumbnails.endFrame();
-  m_sidebar.restoreFocus(
-      m_popupSurface != nullptr || m_archiveController.open() || m_renameController.editingFile() || !m_active
-  );
+  m_sidebar.restoreFocus(m_popupSurface != nullptr || overlay() || m_renameController.editingFile() || !m_active);
   m_fileKeys.notifyStateChanged();
   if (placesLate) {
     m_surface->requestUpdate();
@@ -3447,6 +3588,11 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
     dispatchAction(m_connection.keyboardModifiers() == KeyMod::Alt ? Action::Properties : Action::Open, request);
   };
   miller->context = [this](std::optional<luciole::EntryId> entry, float x, float y) {
+    // A column's background stands for its own folder, so the columns after it close.
+    if (!entry) {
+      browser().model().clearSelection();
+      m_miller.synchronize();
+    }
     m_menuController.openFileMenu(entry, x, y);
   };
   miller->drag = [this](const std::vector<luciole::EntryId>& ids) { m_dragDrop.startFileDrag(ids); };

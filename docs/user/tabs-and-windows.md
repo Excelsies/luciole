@@ -16,7 +16,7 @@ Each tab holds one or two browsing panes. Navigation, search, selection and scro
 | Next / Previous tab | `Ctrl+Tab` / `Ctrl+Shift+Tab` |
 | Toggle split / Switch pane | `F3` / `F6` |
 
-The tab bar is shown even with one tab. **Settings → Appearance → Always Show Tab Bar** can hide it. When tabs do not fit, scroll the bar with the mouse wheel or rest the pointer near either end.
+The tab bar is shown even with one tab. **Settings → Appearance → Always Show Tab Bar** can hide it, and **Center Tabs** groups the tabs in its middle. When tabs do not fit, scroll the bar with the mouse wheel or rest the pointer near either end.
 
 `Ctrl+T`, the plus button, **New Tab** menu actions, duplicating and reopening always switch to the new tab.
 
@@ -46,7 +46,7 @@ The empty part of the tab bar acts as the window's title bar: drag to move the w
 
 ## Keep everything in one window
 
-Enable **Settings → General → Single Window**. Launching Luciole with a path, or another application asking to show items, then opens tabs in the existing window. Launching without a path raises that window, and **New Window** opens a tab. File picker windows are unaffected.
+Enable **Settings → General → Single Window**. Launching Luciole with a path, or another application asking to show items, then opens tabs in the existing window. Launching without a path raises that window, and **New Window** opens a tab. File picker windows are unaffected. To open a new tab with each press of a keyboard shortcut, bind it to a command that passes a folder, such as `sh -c 'luciole ~'`.
 
 ## Restore tabs
 

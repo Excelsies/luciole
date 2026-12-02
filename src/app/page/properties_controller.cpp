@@ -479,7 +479,7 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
   if (std::ranges::any_of(targets, [](const auto& entry) {
         return entry.type == luciole::FileType::Directory && !entry.symlink;
       })) {
-    auto view = std::make_unique<FolderTotalsView>(targets, [this] {
+    auto view = std::make_unique<FolderTotalsView>(targets, m_page.settings().calculateFolderSizes, [this] {
       m_metadataDirty = true;
       m_page.requestSync();
     });
@@ -488,6 +488,22 @@ PropertiesController::buildGeneral(const std::vector<luciole::DirectoryEntry>& t
     Flex* contents = nullptr;
     general->addChild(luciole::card({}, &contents));
     contents->addChild(std::move(view));
+    if (targets.size() == 1 && !m_page.choosing()) {
+      const auto location = targets.front().location();
+      if (location.isNative() && !location.isTrash() && !location.isRecent()) {
+        contents->addChild(
+            ui::row(
+                {.align = FlexAlign::Center, .justify = FlexJustify::Start},
+                ui::button(
+                    {.text = i18n::tr("browser.action-registry.disk-usage"),
+                     .glyph = "chart-pie",
+                     .variant = ButtonVariant::Secondary,
+                     .onClick = [this, location] { m_page.openDiskUsage(location); }}
+                )
+            )
+        );
+      }
+    }
   }
   Body result;
   result.general = generalGroup;

@@ -87,7 +87,12 @@ namespace {
     writer.saveShowHidden(false);
     writer.saveSort({luciole::SortField::Name, true, true});
     writer.saveSort({luciole::SortField::Size, false, true});
-    const luciole::SortOptions finalSort{luciole::SortField::Type, true, false};
+    const luciole::SortOptions finalSort{
+        .field = luciole::SortField::Type,
+        .descending = true,
+        .directoriesFirst = false,
+        .grouping = luciole::Grouping::Modified
+    };
     writer.saveSort(finalSort);
     writer.saveDetailsColumns({true, false, true});
     writer.saveDetailsColumns({false, true, false});
@@ -138,7 +143,7 @@ namespace {
         && loaded->browser.typingMode == luciole::TypingMode::Typeahead
         && loaded->browser.presentation
             == luciole::BrowsePresentation(
-                luciole::ViewDensity::Comfortable, {true, true, true}, false, luciole::FilenameTruncation::End
+                luciole::ViewDensity::Comfortable, {true, true, true}, false, true, luciole::FilenameTruncation::End
             )
     );
     std::ifstream base(paths.base);

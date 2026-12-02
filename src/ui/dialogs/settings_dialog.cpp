@@ -335,6 +335,10 @@ void SettingsDialog::addAppearancePage(bool compositorSupportsSSD) {
       i18n::tr("ui.settings-dialog.even-with-single-tab")
   );
   addBool(
+      P::CenterTabs, i18n::tr("ui.settings-dialog.center-tabs"),
+      i18n::tr("ui.settings-dialog.group-tabs-in-middle-of-tab")
+  );
+  addBool(
       P::AlwaysShowStatusBar, i18n::tr("ui.settings-dialog.always-show-status-bar"),
       i18n::tr("ui.settings-dialog.item-count-and-free-space-even")
   );
@@ -424,6 +428,10 @@ void SettingsDialog::addViewsPage(std::function<void()> clearVisits) {
       P::ShowEmblems, i18n::tr("ui.settings-dialog.link-and-read-only-emblems"),
       i18n::tr("ui.settings-dialog.badges-on-links-and-read-only")
   );
+  addBool(
+      P::SelectionGutters, i18n::tr("ui.settings-dialog.selection-gutters"),
+      i18n::tr("ui.settings-dialog.keep-visible-gaps-between-adjacent")
+  );
   card(i18n::tr("ui.settings-dialog.files"));
   addBool(
       P::ShowHidden, i18n::tr("ui.settings-dialog.show-hidden-files"),
@@ -433,7 +441,42 @@ void SettingsDialog::addViewsPage(std::function<void()> clearVisits) {
       P::ShowBackups, i18n::tr("ui.settings-dialog.show-backup-files"),
       i18n::tr("ui.settings-dialog.files-whose-names-end-in")
   );
+  addBool(
+      P::CalculateFolderSizes, i18n::tr("ui.settings-dialog.calculate-folder-sizes"),
+      i18n::tr("ui.settings-dialog.in-size-column-preview-and-properties")
+  );
+  auto* limit = addChoice(
+      P::FolderSizeLimit, i18n::tr("ui.settings-dialog.folder-size-limit"),
+      {{i18n::tr("ui.settings-dialog.10-thousand-items"), 10000},
+       {i18n::tr("ui.settings-dialog.100-thousand-items"), 100000},
+       {i18n::tr("ui.settings-dialog.1-million-items"), 1000000},
+       {i18n::tr("ui.settings-dialog.10-million-items"), 10000000},
+       {i18n::tr("ui.settings-dialog.no-limit"), 0}},
+      i18n::tr("ui.settings-dialog.larger-folders-show-a-partial-size")
+  );
+  // The limit only applies while folder sizes are calculated in the background.
+  m_rows[P::CalculateFolderSizes.id()] = [this, limit, show = std::move(m_rows.at(P::CalculateFolderSizes.id()))] {
+    show();
+    limit->setEnabled(m_current.calculateFolderSizes);
+  };
+  addChoice(
+      P::DiskUsageLimit, i18n::tr("ui.settings-dialog.disk-usage-limit"),
+      {{i18n::tr("ui.settings-dialog.10-thousand-items"), 10000},
+       {i18n::tr("ui.settings-dialog.100-thousand-items"), 100000},
+       {i18n::tr("ui.settings-dialog.1-million-items"), 1000000},
+       {i18n::tr("ui.settings-dialog.2-million-items"), 2000000},
+       {i18n::tr("ui.settings-dialog.10-million-items"), 10000000},
+       {i18n::tr("ui.settings-dialog.no-limit"), 0}},
+      i18n::tr("ui.settings-dialog.items-disk-usage-scans-larger-folders")
+  );
   card(i18n::tr("ui.settings-dialog.sorting"));
+  addChoice<luciole::Grouping>(
+      P::GroupBy, i18n::tr("browser.action-registry.group-by"),
+      {{i18n::tr("browser.action-registry.group-none"), luciole::Grouping::None},
+       {i18n::tr("common.type"), luciole::Grouping::Type},
+       {i18n::tr("browser.action-registry.group-modified"), luciole::Grouping::Modified}},
+      i18n::tr("ui.settings-dialog.grouping-description")
+  );
   addChoice(
       P::SortBy, i18n::tr("ui.settings-dialog.sort-by"), sortFields(),
       i18n::tr("ui.settings-dialog.list-headers-also-sort-by-their")
@@ -539,7 +582,8 @@ void SettingsDialog::addFilePickerPage() {
   addChoice(
       P::ChooserViewMode, i18n::tr("ui.settings-dialog.view"),
       {{i18n::tr("ui.settings-dialog.grid"), luciole::ViewMode::Grid},
-       {i18n::tr("ui.settings-dialog.list"), luciole::ViewMode::List}},
+       {i18n::tr("ui.settings-dialog.list"), luciole::ViewMode::List},
+       {i18n::tr("ui.settings-dialog.columns"), luciole::ViewMode::Miller}},
       i18n::tr("ui.settings-dialog.kept-apart-from-browsers-view")
   );
   addNumber(

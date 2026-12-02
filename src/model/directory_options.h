@@ -4,6 +4,7 @@
 #include <array>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -17,12 +18,28 @@ namespace luciole {
   inline constexpr int kMinSidebarWidth = 160;
   inline constexpr int kMaxSidebarWidth = 400;
   inline constexpr int kDefaultSidebarWidth = 206;
+  // Items the Size column and preview count per folder before showing a partial total; 0 counts every item.
+  inline constexpr std::array<int, 5> kFolderSizeLimits{10000, 100000, 1000000, 10000000, 0};
+  inline constexpr int kDefaultFolderSizeLimit = 1000000;
+  constexpr std::size_t folderSizeItemLimit(int setting) {
+    return setting > 0 ? static_cast<std::size_t>(setting) : std::numeric_limits<std::size_t>::max();
+  }
+  // Items Disk Usage scans before showing a partial result; 0 scans every item. Each item stays in memory while
+  // the view is open, so the default keeps a scan to a few hundred megabytes.
+  inline constexpr std::array<int, 6> kDiskUsageLimits{10000, 100000, 1000000, 2000000, 10000000, 0};
+  inline constexpr int kDefaultDiskUsageLimit = 2000000;
+  constexpr std::size_t diskUsageItemLimit(int setting) { return folderSizeItemLimit(setting); }
   enum class ViewMode : std::uint8_t { List, Grid, Miller, Workbench };
   // List and Workbench show the current folder as details rows under a column header.
   constexpr bool showsDetailsRows(ViewMode mode) { return mode == ViewMode::List || mode == ViewMode::Workbench; }
   // Whether rows bound for this mode start a walk for a folder's size in the Size column. Workbench measures the
   // folders below the current one itself, so its rows do not.
   constexpr bool rowsMeasureFolders(ViewMode mode) { return mode != ViewMode::Workbench; }
+  // Whether the browser controller walks folder sizes, for the Size cells and for sorting by Size: the setting is on
+  // and the view is not Workbench.
+  constexpr bool folderSizeWalks(bool calculateFolderSizes, ViewMode mode) {
+    return calculateFolderSizes && rowsMeasureFolders(mode);
+  }
   // The mode after history reaches a visit saved in `saved`: Column view stays on. Workbench stays on too, unless
   // per-folder views are on and `saved` is the folder's own mode or the default.
   constexpr ViewMode viewModeAfterVisit(ViewMode current, bool columnView, ViewMode saved, bool folderModes = false) {
@@ -69,6 +86,7 @@ namespace luciole {
     ViewDensity density = ViewDensity::Compact;
     IconCaptions captions;
     bool showEmblems = true;
+    bool selectionGutters = true; // Visible gaps between adjacent selected tiles.
     FilenameTruncation filenameTruncation = FilenameTruncation::Middle;
     bool operator==(const BrowsePresentation&) const = default;
   };
@@ -248,6 +266,7 @@ namespace luciole {
     Permissions,
     Location
   };
+  enum class Grouping : std::uint8_t { None, Type, Modified };
   inline constexpr std::array<SortField, kDetailsColumnCount> kColumnSortFields{
       SortField::Type,  SortField::Size,  SortField::Modified,    SortField::Accessed, SortField::Created,
       SortField::Owner, SortField::Group, SortField::Permissions, SortField::Location
@@ -276,6 +295,7 @@ namespace luciole {
     bool descending = false;
     bool directoriesFirst = true;
     bool hiddenLast = false;
+    Grouping grouping = Grouping::None;
     bool operator==(const SortOptions&) const = default;
   };
 
