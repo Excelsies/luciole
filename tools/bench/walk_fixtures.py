@@ -161,7 +161,8 @@ def build_tree(target: Path, spec: dict) -> dict:
         entries = counts[index]
         for number in range(entries):
             hidden = rng.random() < HIDDEN_SHARE
-            path = os.path.join(folder, f"{'.' if hidden else ''}{rng.choice(WORDS)}-{number:05d}.{rng.choice(EXTENSIONS)}")
+            name = f"{rng.choice(WORDS)}-{number:05d}.{rng.choice(EXTENSIONS)}"
+            path = os.path.join(folder, f".{name}" if hidden else name)
             size = file_size(rng)
             make_file(path, size)
             truth.hidden += hidden

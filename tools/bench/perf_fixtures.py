@@ -62,7 +62,7 @@ def begin(root: Path, name: str) -> Path | None:
     if (target / MARKER).is_file():
         return None
     if target.exists():
-        raise FixtureError(f"{target} exists without {MARKER}; remove it or run clean")
+        raise FixtureError(f"{target} exists without {MARKER}; remove it by hand, clean only removes a marked folder")
     target.mkdir(parents=True)
     return target
 

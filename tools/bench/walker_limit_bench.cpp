@@ -3,6 +3,7 @@
 // disk_usage_limit 2000000); the folder totals walk stays on its own device as the list view runs it.
 // Prints one JSON object per walker on stdout.
 // Usage: luciole-walker-limit-bench <absolute folder> [totals-items [usage-items]]
+// Exits with failure when a walker reports an error.
 
 #include "fs/disk_usage_walk.h"
 #include "fs/file_query.h"
@@ -10,6 +11,7 @@
 
 #include <charconv>
 #include <chrono>
+#include <cstdint>
 #include <cstdlib>
 #include <print>
 #include <string_view>
@@ -72,4 +74,6 @@ int main(int argc, char** argv) {
       usage.tree ? usage.tree->nodes.size() : 0, usage.unavailable, usage.skippedMounts, usage.changed, usage.limited,
       usage.overflow, usage.partial(), usage.error, updates
   );
+  const bool failed = !totals.error.empty() || !usage.error.empty() || usage.phase == luciole::DiskUsagePhase::Error;
+  return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }

@@ -550,7 +550,6 @@ int main(int argc, char** argv) {
     std::println(stderr, "preview: {}", error.what());
     status = 1;
   }
-  // Cancelled workers still read the translation catalog, which exit destroys.
   luciole::waitForBackgroundJobs();
   return status;
 }

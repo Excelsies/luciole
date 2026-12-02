@@ -8,8 +8,8 @@ cross-checked against `du --apparent-size -sb`, `du -sB1` and `find | wc -l` bef
     python tools/bench/accuracy_fixture.py clean [--root DIR]      # unlocks mode 000 folders, then removes the tree
 
 Cases 14 (another filesystem inside the tree), 15 (a folder renamed or removed while a walk runs) and 16 (a FUSE
-mount) are driven by the runner; this script only builds the content they start from. A finished fixture carries a
-marker, so a second `build` changes nothing. Python standard library only.
+mount) only hold the content such a test would start from; the repository has no runner for them. A finished fixture
+carries a marker, so a second `build` changes nothing. Python standard library only.
 """
 
 import argparse
@@ -25,7 +25,6 @@ REPO = Path(__file__).resolve().parents[2]
 DEFAULT_ROOT = REPO / ".cache" / "bench-trees" / "accuracy"
 MARKER = ".accuracy-fixture"
 TRUTH = "truth.json"
-LOCKED = "locked-folders.json"  # folders given mode 000, so verify and clean can unlock them
 DEEP_LEVELS = 140
 MANY_FILES = 30_000
 RACE_FOLDERS = 30
@@ -173,7 +172,7 @@ def case15_race(folder: Path) -> None:
 
 
 def case16_fuse(folder: Path) -> None:
-    (folder / "mnt").mkdir()  # the runner mounts an NTFS image here with ntfs-3g (FUSE)
+    (folder / "mnt").mkdir()  # an empty mount point
     write(folder / "own.dat", 1_000)
 
 
@@ -185,7 +184,7 @@ CASES = {
     "case12_names": case12_names, "case13_special": case13_special, "case14_mount": case14_mount,
     "case15_race": case15_race, "case16_fuse": case16_fuse,
 }
-# Cases whose names are listed in locked-folders.json after building (path below the case folder).
+# Folders given mode 000 after a case is built (path below the case folder); verify and clean unlock them.
 LOCKS = {"case07_mode000": ("locked",)}
 
 
@@ -242,7 +241,7 @@ def build_case(root: Path, name: str) -> dict:
     folder.mkdir()
     CASES[name](folder)
     counts = scan(folder)
-    truth = {**counts, **cross_check(folder, counts), "locked": list(LOCKS.get(name, ()))}
+    truth = {**counts, **cross_check(folder, counts)}
     (root / f"{name}.{TRUTH}").write_text(json.dumps(truth, indent=2) + "\n")
     for locked in LOCKS.get(name, ()):
         os.chmod(folder / locked, 0)
@@ -261,17 +260,25 @@ def build(root: Path) -> None:
         print("accuracy fixture finished already, nothing built")
         return
     if root.exists():
-        raise RuntimeError(f"{root} exists without {MARKER}; run clean first")
+        raise RuntimeError(f"{root} exists without {MARKER}; remove it by hand, clean only removes a marked fixture")
     root.mkdir(parents=True)
     try:
         for name in CASES:
             truth = build_case(root, name)
-            print(f"{name}: {truth['entries']} entries, apparent {truth['apparent_regular'] + truth['apparent_symlinks']}")
+            apparent = truth["apparent_regular"] + truth["apparent_symlinks"]
+            print(f"{name}: {truth['entries']} entries, apparent {apparent}")
     except BaseException:
         unlock(root)
         shutil.rmtree(root)
         raise
     (root / MARKER).write_text("luciole accuracy fixture\n")
+
+
+def relock(root: Path) -> None:
+    for name, locked in LOCKS.items():
+        for path in locked:
+            if (root / name / path).exists():
+                os.chmod(root / name / path, 0)
 
 
 def verify(root: Path) -> list[str]:
@@ -284,9 +291,7 @@ def verify(root: Path) -> list[str]:
             problems += [f"{name}.{key}: truth {truth[key]} disk {value}" for key, value in counts.items()
                          if key != "dir_sizes" and truth[key] != value]  # folder sizes change with every rewrite
     finally:
-        for name, locked in LOCKS.items():
-            for path in locked:
-                os.chmod(root / name / path, 0)
+        relock(root)
     return problems
 
 

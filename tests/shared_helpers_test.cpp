@@ -110,8 +110,17 @@ namespace {
     // A job cancelled before it starts still builds its error text on the worker thread.
     luciole::CancelToken cancelled;
     cancelled.cancel();
-    luciole::runJob<int>(cancelled, [] { return 1; }, [](luciole::JobResult<int>) {});
+    std::atomic<bool> cancelledWorkRan = false;
+    luciole::runJob<int>(
+        cancelled,
+        [&] {
+          cancelledWorkRan = true;
+          return 1;
+        },
+        [](luciole::JobResult<int>) {}
+    );
     luciole::waitForBackgroundJobs();
+    TEST_CHECK(!cancelledWorkRan);
     // Nothing started: returns at once.
     luciole::waitForBackgroundJobs();
   }
