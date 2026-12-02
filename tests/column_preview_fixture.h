@@ -202,6 +202,7 @@ namespace luciole::test::preview {
         g_setenv(variable, (m_base / "home").c_str(), TRUE);
       }
       luciole::test::noSystemData();
+      // XDG_RUNTIME_DIR stays: the image decoders need the real one.
       m_folder = m_base / "files";
       fs::create_directories(m_folder / "folder");
       writeFile(m_folder / "style.css", cssText());

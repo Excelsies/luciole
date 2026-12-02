@@ -7,7 +7,9 @@
 #include "media/pipeline_thread.h"
 
 #include <cmath>
+#ifdef __GLIBC__
 #include <malloc.h>
+#endif
 #include <string_view>
 #include <utility>
 
@@ -283,7 +285,9 @@ namespace {
     gst_object_unref(element);
     tracePlayback(pipeline->stats);
     // The streaming threads freed into heaps of their own, which only a trim gives back.
+#ifdef __GLIBC__
     (void)::malloc_trim(0);
+#endif
   }
 } // namespace
 

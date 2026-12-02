@@ -69,6 +69,7 @@ namespace luciole::test::edit {
         g_setenv(variable, home.c_str(), TRUE);
       }
       noSystemData();
+      luciole::test::privateRuntimeDir(temp.path());
     }
 
     fs::path write(const std::string& name, std::string_view bytes, mode_t mode = 0644) const {

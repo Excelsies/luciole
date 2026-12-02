@@ -2,6 +2,17 @@
 
 #include <sys/stat.h>
 
+// The kernel's statx attribute bits, for C libraries whose headers lack them.
+#ifndef STATX_ATTR_IMMUTABLE
+#define STATX_ATTR_IMMUTABLE 0x00000010
+#endif
+#ifndef STATX_ATTR_APPEND
+#define STATX_ATTR_APPEND 0x00000020
+#endif
+#ifndef STATX_ATTR_AUTOMOUNT
+#define STATX_ATTR_AUTOMOUNT 0x00001000
+#endif
+
 namespace luciole {
   // Owned POSIX descriptor; -1 is empty.
   class Fd {

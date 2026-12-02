@@ -66,6 +66,7 @@ namespace luciole::test::view {
       for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS"}) {
         g_setenv(variable, (base / "home").c_str(), TRUE);
       }
+      luciole::test::privateRuntimeDir(base);
     }
     Fixture(const Fixture&) = delete;
     Fixture& operator=(const Fixture&) = delete;

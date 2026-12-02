@@ -15,6 +15,7 @@
 #include <string>
 #include <string_view>
 #include <sys/socket.h>
+#include <sys/syscall.h>
 #include <sys/time.h>
 #include <sys/types.h>
 #include <sys/wait.h>
@@ -22,6 +23,19 @@
 #include <unistd.h>
 
 namespace luciole::test {
+  // Points XDG_RUNTIME_DIR at a private folder inside `base`, so atomic writes keep their lock files out of the
+  // runtime folder of the user running the test.
+  inline void privateRuntimeDir(const std::filesystem::path& base) {
+    const auto runtime = base / "runtime";
+    std::error_code error;
+    std::filesystem::create_directories(runtime, error);
+    std::filesystem::permissions(
+        runtime, std::filesystem::perms::owner_all, std::filesystem::perm_options::replace, error
+    );
+    TEST_CHECK(!error);
+    TEST_CHECK(::setenv("XDG_RUNTIME_DIR", runtime.c_str(), 1) == 0);
+  }
+
   // A private folder (mode 0700) named <prefix>-XXXXXX, by default under the system temporary directory. It is
   // removed with everything in it when its owner is destroyed, and at exit when the process ends first: a failed
   // check ends it through std::exit, which runs exit handlers but no destructors of local fixtures. A crash or a kill
@@ -198,7 +212,7 @@ done
           if (::dup2(ends[1], STDIN_FILENO) < 0
               || ::dup2(ends[1], STDOUT_FILENO) < 0
               || ::dup2(null, STDERR_FILENO) < 0
-              || ::close_range(3, ~0U, 0) != 0) {
+              || ::syscall(SYS_close_range, 3U, ~0U, 0U) != 0) {
             ::_exit(127);
           }
           ::execl("/bin/sh", "sh", "-c", kWatcherScript, "luciole-temp-folder", nullptr);
