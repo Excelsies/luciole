@@ -81,7 +81,9 @@ public:
     }
     const RowMarks marks{.linked = rows[index].id == m_owner.m_content.linked, .hovered = m_owner.m_hovered == index};
     const bool cursor = m_owner.m_cursor == index && m_owner.m_grid->focusArea()->focused();
-    static_cast<JumpRowTile&>(tile).bind(rows[index], marks, cursor);
+    auto& row = static_cast<JumpRowTile&>(tile);
+    row.setGutters(m_owner.m_gutters);
+    row.bind(rows[index], marks, cursor);
   }
 
   bool onPointerPress(std::size_t index, float, float, float, float) override {
@@ -328,6 +330,13 @@ void luciole::JumpListView::hover(std::optional<std::size_t> index) {
 void luciole::JumpListView::refresh(std::optional<std::size_t> index) {
   if (index) {
     m_grid->notifyItemChanged(*index);
+  }
+}
+
+void luciole::JumpListView::setGutters(bool gutters) {
+  if (gutters != m_gutters) {
+    m_gutters = gutters;
+    m_grid->notifyDataChanged();
   }
 }
 

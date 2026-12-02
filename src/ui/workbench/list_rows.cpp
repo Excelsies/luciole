@@ -9,6 +9,7 @@
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
 #include "ui/controls/progress_bar.h"
+#include "ui/controls/selection_contour.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -153,6 +154,36 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   markLayoutDirty();
 }
 
+namespace {
+  // The background's rectangle: the whole row, or inset by the gap the list's rows keep under selection gutters.
+  LayoutRect insetRect(float width, float height, bool gutters) {
+    const float inset = gutters ? SelectionContour::kCellInset : 0.0F;
+    return {inset, inset, width - inset * 2, height - inset * 2};
+  }
+} // namespace
+
+LayoutRect luciole::QuietRow::backgroundRect() const {
+  return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
+}
+
+LayoutRect luciole::JumpRowTile::backgroundRect() const {
+  return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
+}
+
+void luciole::QuietRow::setGutters(bool gutters) {
+  if (gutters != m_gutters) {
+    m_gutters = gutters;
+    markLayoutDirty();
+  }
+}
+
+void luciole::JumpRowTile::setGutters(bool gutters) {
+  if (gutters != m_gutters) {
+    m_gutters = gutters;
+    markLayoutDirty();
+  }
+}
+
 void luciole::QuietRow::setIconSize(float size) {
   if (size != m_iconSize) {
     m_iconSize = size;
@@ -181,7 +212,7 @@ void luciole::QuietRow::doLayout(Renderer& renderer) {
   const float name = std::max(1.0F, width() - used);
   m_name->setMinWidth(name);
   m_name->setMaxWidth(name);
-  m_background->arrange(renderer, {0, 0, width(), height()});
+  m_background->arrange(renderer, insetRect(width(), height(), m_gutters));
   m_lead->arrange(renderer, {0, height() / 4, kLeadWidth, height() / 2});
   m_row->arrange(renderer, {0, 0, width(), height()});
 }
@@ -250,7 +281,7 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
 float luciole::JumpRowTile::share() const noexcept { return m_bar->progress(); }
 
 void luciole::JumpRowTile::doLayout(Renderer& renderer) {
-  m_background->arrange(renderer, {0, 0, width(), height()});
+  m_background->arrange(renderer, insetRect(width(), height(), m_gutters));
   const float value = m_value->Node::measure(renderer, LayoutConstraints::available(width(), height())).width;
   const float text = std::max(1.0F, width() - Style::spaceSm * 4 - kJumpBarWidth - value);
   m_name->setMaxWidth(text);

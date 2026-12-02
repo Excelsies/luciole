@@ -27,6 +27,13 @@ namespace luciole {
     view.jumpList().setListIconSize(size);
   }
 
+  void setRowGutters(WorkbenchView& view, bool gutters) {
+    for (std::size_t slot = 0; slot < workbench::kColumnsAhead; ++slot) {
+      view.column(slot).setGutters(gutters);
+    }
+    view.jumpList().setGutters(gutters);
+  }
+
   bool overRowList(WorkbenchView& view, const Node* list, float x, float y) {
     if (list != nullptr && over(*list, x, y)) {
       return true;

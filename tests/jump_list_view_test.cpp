@@ -242,9 +242,26 @@ namespace {
     TEST_NEAR(rowAt(*rig.view, "b/z")->share(), 0.75, 1e-6);
     TEST_CHECK(rowAt(*rig.view, "b/z")->row().partial);
   }
+  // Selection gutters keep a 2 pixel gap around each row's background, as the main list's rows do; without them the
+  // background fills the row.
+  void testGuttersInsetTheRowBackground() {
+    Rig rig;
+    rig.show({.list = fixtureList()});
+    const auto* row = rowsOf(*rig.view).front();
+    TEST_NEAR(row->backgroundRect().x, 0, 1e-3);
+    TEST_NEAR(row->backgroundRect().width, row->width(), 1e-3);
+    rig.view->setGutters(true);
+    rig.layout();
+    row = rowsOf(*rig.view).front();
+    TEST_NEAR(row->backgroundRect().x, 2, 1e-3);
+    TEST_NEAR(row->backgroundRect().y, 2, 1e-3);
+    TEST_NEAR(row->backgroundRect().width, row->width() - 4, 1e-3);
+    TEST_NEAR(row->backgroundRect().height, row->height() - 4, 1e-3);
+  }
 } // namespace
 
 int main() {
+  testGuttersInsetTheRowBackground();
   testRowsShowNamePathAndShare();
   testMiddleClickAsksForANewTab();
   testHoverAndLinkMarkTheirRow();

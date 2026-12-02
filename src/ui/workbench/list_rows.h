@@ -60,6 +60,10 @@ namespace luciole {
     const Label& nameLabel() const noexcept { return *m_name; }
     // The icon's size, from quietIconSize(); a column's own size until set.
     void setIconSize(float size);
+    // Whether the background keeps the selection gutters' gap to the neighbouring rows, as the list's rows do.
+    void setGutters(bool gutters);
+    // The background's place inside the row, as laid out last.
+    LayoutRect backgroundRect() const;
     // The bar's fill; none while the bar is hidden.
     std::optional<float> share() const noexcept;
     // The bar's height in logical pixels.
@@ -71,6 +75,7 @@ namespace luciole {
   private:
     std::size_t m_column;
     float m_iconSize;
+    bool m_gutters = false;
     EntryId m_entry = 0;
     RowMarks m_marks;
     Box* m_background = nullptr;
@@ -95,6 +100,10 @@ namespace luciole {
 
     // `cursor` draws the keyboard cursor's ring.
     void bind(const workbench::JumpRow& row, RowMarks marks, bool cursor);
+    // Whether the background keeps the selection gutters' gap to the neighbouring rows, as the list's rows do.
+    void setGutters(bool gutters);
+    // The background's place inside the row, as laid out last.
+    LayoutRect backgroundRect() const;
 
     const workbench::JumpRow& row() const noexcept { return m_row; }
     RowMarks marks() const noexcept { return m_marks; }
@@ -111,6 +120,7 @@ namespace luciole {
     workbench::JumpRow m_row;
     RowMarks m_marks;
     bool m_cursor = false;
+    bool m_gutters = false;
     Box* m_background = nullptr;
     Flex* m_content = nullptr;
     Label* m_name = nullptr;

@@ -99,6 +99,8 @@ public:
   // The main list's icon size (0 for the default), the page's List view setting: the columns ahead and Jump ahead
   // rows follow it.
   void setListIconSize(int size);
+  // Whether the rows of the columns ahead and of Jump Ahead keep the selection gutters' gap.
+  void setGutters(bool gutters);
   // The point lies over one of the view's row lists: the page's list, a column ahead or Jump ahead.
   bool overRowList(float x, float y) const;
   // The pointer went to another page or the tab strip, which ends the list's hover.
@@ -189,6 +191,7 @@ private:
   luciole::WorkbenchFolderSizes m_sizes; // the list's folder Size cells, from the session's measure
   std::function<void(const luciole::Location&)> m_recordVisit;
   int m_listIcon = 0;
+  bool m_gutters = false;
   luciole::WorkbenchServices* m_services = nullptr;
   luciole::BrowserSettings m_settings; // with the choices and geometry this page saved since
   luciole::FolderTrail m_trail;        // every folder this page entered while it lives, in any mode

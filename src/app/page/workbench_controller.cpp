@@ -153,6 +153,7 @@ void WorkbenchController::mount() {
   view.setTrail(&m_trail);
   view.setListTextSize(Style::fontSizeBody);
   setListIconSize(m_listIcon);
+  setGutters(m_gutters);
   view.setPalette(luciole::workbenchPalette(palette));
   m_paletteConn = paletteChanged().connect([this] {
     if (m_session) {
@@ -336,6 +337,13 @@ void WorkbenchController::setListIconSize(int size) {
   m_listIcon = size;
   if (m_session) {
     luciole::setRowListIconSize(m_session->view(), size);
+  }
+}
+
+void WorkbenchController::setGutters(bool gutters) {
+  m_gutters = gutters;
+  if (m_session) {
+    luciole::setRowGutters(m_session->view(), gutters);
   }
 }
 

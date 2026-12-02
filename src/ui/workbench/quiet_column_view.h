@@ -63,6 +63,8 @@ namespace luciole {
     void setListTextSize(float size);
     // The main list's icon size (0 for the default): the rows' icons and heights follow it.
     void setListIconSize(int size);
+    // Whether the rows keep the selection gutters' gap, as the main list's rows do.
+    void setGutters(bool gutters);
 
     QuietNotice notice() const noexcept { return m_notice; }
     // True while the column has no listing and no sentence to say: it draws neither its fill nor its header.
@@ -110,6 +112,7 @@ namespace luciole {
     bool m_blank = true;
     float m_textSize;
     int m_listIcon = 0;
+    bool m_gutters = false;
     float m_rowHeight = 0;
     float m_headerHeight = 0;
     std::optional<EntryId> m_hovered;

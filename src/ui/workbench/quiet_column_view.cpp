@@ -95,6 +95,7 @@ public:
     const auto share = m_owner.share ? m_owner.share(*id) : std::nullopt;
     auto& row = static_cast<QuietRow&>(tile);
     row.setIconSize(quietIconSize(m_owner.m_listIcon, m_owner.m_column));
+    row.setGutters(m_owner.m_gutters);
     row.bind(*entry, marks, share, m_owner.m_textSize);
   }
 
@@ -293,6 +294,13 @@ void luciole::QuietColumnView::setListTextSize(float size) {
   m_textSize = textSize;
   applyHeader();
   m_grid->notifyDataChanged();
+}
+
+void luciole::QuietColumnView::setGutters(bool gutters) {
+  if (gutters != m_gutters) {
+    m_gutters = gutters;
+    m_grid->notifyDataChanged();
+  }
 }
 
 void luciole::QuietColumnView::setListIconSize(int size) {
