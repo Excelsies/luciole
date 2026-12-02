@@ -236,10 +236,10 @@ def cross_check(folder: Path, counts: dict) -> dict:
     return {"find_entries": found, "du_apparent_bytes": apparent, "du_allocated_bytes": allocated}
 
 
-def build_case(root: Path, name: str) -> dict:
+def build_case(root: Path, name: str, cases: dict = CASES) -> dict:
     folder = root / name
     folder.mkdir()
-    CASES[name](folder)
+    cases[name](folder)
     counts = scan(folder)
     truth = {**counts, **cross_check(folder, counts)}
     (root / f"{name}.{TRUTH}").write_text(json.dumps(truth, indent=2) + "\n")
@@ -281,11 +281,11 @@ def relock(root: Path) -> None:
                 os.chmod(root / name / path, 0)
 
 
-def verify(root: Path) -> list[str]:
+def verify(root: Path, cases: dict = CASES) -> list[str]:
     problems = []
     unlock(root)
     try:
-        for name in CASES:
+        for name in cases:
             truth = json.loads((root / f"{name}.{TRUTH}").read_text())
             counts = scan(root / name)
             problems += [f"{name}.{key}: truth {truth[key]} disk {value}" for key, value in counts.items()

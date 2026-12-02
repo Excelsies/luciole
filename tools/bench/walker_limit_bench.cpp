@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cstdint>
 #include <cstdlib>
+#include <exception>
 #include <print>
 #include <string_view>
 
@@ -42,9 +43,14 @@ int main(int argc, char** argv) {
   }
   const auto location = luciole::Location::fromPath(argv[1]);
   luciole::DirectoryEntry entry{.place = location, .name = {}, .size = {}, .modifiedSeconds = {}};
-  const auto facts = luciole::readFileDetails(entry.location(), {});
-  entry.type = facts.type;
-  entry.setIdentity(facts.identity);
+  try {
+    const auto facts = luciole::readFileDetails(entry.location(), {});
+    entry.type = facts.type;
+    entry.setIdentity(facts.identity);
+  } catch (const std::exception& error) {
+    std::println(stderr, "{}", error.what());
+    return EXIT_FAILURE;
+  }
 
   std::size_t updates = 0;
   auto start = Clock::now();
@@ -75,5 +81,11 @@ int main(int argc, char** argv) {
       usage.overflow, usage.partial(), usage.error, updates
   );
   const bool failed = !totals.error.empty() || !usage.error.empty() || usage.phase == luciole::DiskUsagePhase::Error;
+  if (!totals.error.empty()) {
+    std::println(stderr, "folder totals: {}", totals.error);
+  }
+  if (!usage.error.empty()) {
+    std::println(stderr, "disk usage: {}", usage.error);
+  }
   return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }

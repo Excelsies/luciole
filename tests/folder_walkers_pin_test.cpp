@@ -11,56 +11,63 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <cerrno>
 #include <cstdint>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
-#include <fstream>
-#include <initializer_list>
 #include <print>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace {
   namespace fs = std::filesystem;
   using u64 = std::uint64_t;
+  constexpr int kSkipExitCode = 77; // the exit status meson reports as skipped
 
   // Workbench walk: totals of the root record plus the table's counters.
   struct Fork {
     u64 apparent = 0, allocated = 0, files = 0, items = 0, entries = 0, unreadable = 0, otherFilesystems = 0;
-    bool truncated = false, error = false;
+    bool truncated = false, error = false, hardLinksOverflow = false, partial = false, cancelled = false;
     bool operator==(const Fork&) const = default;
     std::string text() const {
       return std::format(
-          "apparent {} allocated {} files {} items {} entries {} unreadable {} otherFs {} truncated {} error {}",
-          apparent, allocated, files, items, entries, unreadable, otherFilesystems, truncated, error
+          "apparent {} allocated {} files {} items {} entries {} unreadable {} otherFs {} truncated {} error {} "
+          "linksOverflow {} partial {} "
+          "cancelled {}",
+          apparent, allocated, files, items, entries, unreadable, otherFilesystems, truncated, error, hardLinksOverflow,
+          partial, cancelled
       );
     }
   };
 
-  // Folder totals walk.
+  // Folder totals walk. It has no entry field: its entry count is files + folders + links + other.
   struct Totals {
-    u64 bytes = 0, files = 0, folders = 0, links = 0, other = 0, unavailable = 0;
-    bool limited = false, partial = false, error = false;
+    u64 bytes = 0, files = 0, folders = 0, links = 0, other = 0, unavailable = 0, unsupported = 0, changed = 0;
+    bool limited = false, partial = false, error = false, overflow = false;
     bool operator==(const Totals&) const = default;
     std::string text() const {
       return std::format(
-          "bytes {} files {} folders {} links {} other {} unavailable {} limited {} partial {} error {}", bytes, files,
-          folders, links, other, unavailable, limited, partial, error
+          "bytes {} files {} folders {} links {} other {} unavailable {} limited {} partial {} error {} "
+          "unsupported {} changed {} overflow {}",
+          bytes, files, folders, links, other, unavailable, limited, partial, error, unsupported, changed, overflow
       );
     }
   };
 
   // Disk Usage walk: bytes are allocated bytes.
   struct Usage {
-    u64 allocated = 0, files = 0, folders = 0, nodes = 0, unavailable = 0, skippedMounts = 0;
-    bool limited = false, partial = false, error = false;
+    u64 allocated = 0, files = 0, folders = 0, nodes = 0, unavailable = 0, skippedMounts = 0, changed = 0;
+    bool limited = false, partial = false, error = false, overflow = false;
     bool operator==(const Usage&) const = default;
     std::string text() const {
       return std::format(
-          "allocated {} files {} folders {} nodes {} unavailable {} skippedMounts {} limited {} partial {} error {}",
-          allocated, files, folders, nodes, unavailable, skippedMounts, limited, partial, error
+          "allocated {} files {} folders {} nodes {} unavailable {} skippedMounts {} limited {} partial {} error {} "
+          "changed {} overflow {}",
+          allocated, files, folders, nodes, unavailable, skippedMounts, limited, partial, error, changed, overflow
       );
     }
   };
@@ -99,7 +106,10 @@ namespace {
         .unreadable = table.unreadable,
         .otherFilesystems = table.otherFilesystems,
         .truncated = table.truncated,
-        .error = table.error.has_value()
+        .error = table.error.has_value(),
+        .hardLinksOverflow = table.hardLinksOverflow,
+        .partial = table.partial,
+        .cancelled = table.cancelled
     };
   }
 
@@ -114,9 +124,12 @@ namespace {
         .links = snapshot.links,
         .other = snapshot.other,
         .unavailable = snapshot.unavailable,
+        .unsupported = snapshot.unsupported,
+        .changed = snapshot.changed,
         .limited = snapshot.limited,
         .partial = snapshot.partial(),
-        .error = !snapshot.error.empty()
+        .error = !snapshot.error.empty(),
+        .overflow = snapshot.overflow
     };
   }
 
@@ -132,17 +145,29 @@ namespace {
         .nodes = snapshot.tree->nodes.size(),
         .unavailable = snapshot.unavailable,
         .skippedMounts = snapshot.skippedMounts,
+        .changed = snapshot.changed,
         .limited = snapshot.limited,
         .partial = snapshot.partial(),
-        .error = !snapshot.error.empty()
+        .error = !snapshot.error.empty(),
+        .overflow = snapshot.overflow
     };
   }
 
+  // Writes the file and syncs it, so its allocated blocks are final before lstat reads them.
   void write(const fs::path& path, std::size_t size) {
-    std::ofstream out(path, std::ios::binary);
-    out << std::string(size, 'x');
-    out.close();
-    TEST_CHECK(!out.fail());
+    const int fd = ::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0644);
+    TEST_CHECK(fd >= 0);
+    const std::string data(size, 'x');
+    std::size_t done = 0;
+    // Each pass writes some bytes or stops on an error; a signal retries.
+    for (int attempt = 0; attempt < 1'000'000 && done < data.size(); ++attempt) {
+      const ssize_t got = ::write(fd, data.data() + done, data.size() - done);
+      TEST_CHECK(got > 0 || (got < 0 && errno == EINTR));
+      done += got > 0 ? static_cast<std::size_t>(got) : 0;
+    }
+    TEST_CHECK(done == data.size());
+    TEST_CHECK(::fsync(fd) == 0);
+    TEST_CHECK(::close(fd) == 0);
   }
 
   void link(const fs::path& target, const fs::path& name) {
@@ -158,7 +183,7 @@ namespace {
   }
 
   // Allocated bytes of each named entry, as lstat reports them; list a hard-linked file once.
-  u64 blocksOf(std::initializer_list<fs::path> paths) {
+  u64 blocksOf(const std::vector<fs::path>& paths) {
     u64 total = 0;
     for (const auto& path : paths) {
       struct stat info{};
@@ -298,10 +323,27 @@ namespace {
     );
   }
 
-  void unreadableFolder(const fs::path& root) {
+  void specialFile(const fs::path& root) {
+    const auto tree = root / "special";
+    fs::create_directories(tree);
+    write(tree / "regular.dat", 100);
+    TEST_CHECK(::mkfifo((tree / "pipe").c_str(), 0600) == 0);
+    const u64 allocated = blocksOf({tree, tree / "regular.dat", tree / "pipe"});
+    // The Workbench counts the pipe among its files, folder totals count it as other, and Disk Usage lists it as a
+    // node but counts only the regular file.
+    expectRow(
+        "special: Workbench", forkWalk(tree),
+        Fork{.apparent = 100, .allocated = allocated, .files = 2, .items = 2, .entries = 2}
+    );
+    expectRow("special: totals", totalsWalk(tree), Totals{.bytes = 100, .files = 1, .other = 1});
+    expectRow("special: Disk Usage", usageWalk(tree), Usage{.allocated = allocated, .files = 1, .nodes = 3});
+  }
+
+  // False when the case cannot run here.
+  bool unreadableFolder(const fs::path& root) {
     if (::geteuid() == 0) {
       std::println("unreadable folder: skipped, mode 000 does not stop the superuser");
-      return;
+      return false;
     }
     const auto tree = root / "unreadable";
     fs::create_directories(tree / "open");
@@ -332,22 +374,24 @@ namespace {
             .error = true
         }
     );
+    return true;
   }
 
   void itemLimit(const fs::path& root) {
     const auto tree = root / "limit";
     fs::create_directories(tree);
-    u64 allocated = blocksOf({tree});
+    std::vector<fs::path> made{tree};
     for (int folder = 0; folder < 5; ++folder) {
       const auto directory = tree / std::format("f{}", folder);
       fs::create_directories(directory);
-      allocated += blocksOf({directory});
+      made.push_back(directory);
       for (int file = 0; file < 20; ++file) {
         const auto path = directory / std::format("file-{:02}", file);
         write(path, 1);
-        allocated += blocksOf({path});
+        made.push_back(path);
       }
     }
+    const u64 allocated = blocksOf(made); // read once the tree is complete
     // The tree has 105 entries. Within the limit every walker is exact and unflagged.
     expectRow(
         "limit, above: Workbench", forkWalk(tree),
@@ -373,7 +417,8 @@ int main() {
   hardLinksInOneFolder(folder.path());
   hardLinksAcrossSiblings(folder.path());
   symbolicLinks(folder.path());
-  unreadableFolder(folder.path());
+  specialFile(folder.path());
+  const bool unreadableRan = unreadableFolder(folder.path());
   itemLimit(folder.path());
-  return 0;
+  return unreadableRan ? 0 : kSkipExitCode;
 }

@@ -17,6 +17,7 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <system_error>
 
 namespace {
   using Clock = std::chrono::steady_clock;
@@ -27,8 +28,7 @@ namespace {
     return (static_cast<double>(value.tv_sec) * 1e3) + (static_cast<double>(value.tv_nsec) / 1e6);
   }
 
-  // Highest resident memory of this process so far (VmHWM), which includes the table the last run kept alive. It
-  // starts at zero in a new process; getrusage()'s ru_maxrss would carry the launching shell's peak.
+  // Highest resident memory of this process so far (VmHWM).
   std::optional<long> peakResidentMiB() {
     std::ifstream status("/proc/self/status");
     std::string line;
@@ -109,7 +109,10 @@ int main(int argc, char** argv) {
         table.hardLinksOverflow, table.unreadable, table.otherFilesystems, table.truncated, table.cancelled,
         table.partial, table.error ? table.error->message : std::string()
     );
-    failed = failed || table.error.has_value();
+    if (table.error) {
+      std::println(stderr, "{}: {}", folder, table.error->message);
+      failed = true;
+    }
   }
   return failed ? EXIT_FAILURE : EXIT_SUCCESS;
 }
