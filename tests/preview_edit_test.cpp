@@ -147,6 +147,8 @@ namespace {
       rig.visit(name);
       TEST_CHECK(!rig.bar().enableAvailable && !rig.slot().enableEditingButton().enabled());
       TEST_CHECK(rig.bar().reason.contains(words));
+      // The reason is also a sentence under the buttons, not only the button's tooltip.
+      TEST_CHECK(rig.bar().notice == rig.bar().reason && rig.slot().noticeLabel().text() == rig.bar().reason);
       if (!rig.bar().reason.contains(words)) {
         std::println("{}: {}", name, rig.bar().reason);
       }
@@ -170,7 +172,7 @@ namespace {
     rig.frames([&] { return rig.bar().shown && !rig.bar().reason.empty(); });
     TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == "This is a link: open its target to edit it.");
     rig.visit("fine.txt");
-    TEST_CHECK(rig.bar().enableAvailable && rig.bar().reason.empty());
+    TEST_CHECK(rig.bar().enableAvailable && rig.bar().reason.empty() && rig.bar().notice.empty());
     rig.idle();
     keepForViewing(rig.pixels, "preview-edit-offered.png");
   }

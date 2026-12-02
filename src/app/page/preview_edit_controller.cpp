@@ -478,7 +478,7 @@ namespace luciole {
         .reason = m_offer->reason,
         .saveAvailable = false,
         .unsaved = false,
-        .notice = {},
+        .notice = m_offer->reason,
     };
   }
 } // namespace luciole
