@@ -244,21 +244,6 @@ namespace {
     TEST_CHECK(amended->records[0].totals.apparentBytes == 3 * 200 + 300);
     TEST_CHECK(!amended->records[0].flags.truncated);
   }
-
-  // Past the bound of the walk, a later name counts again, as in one walk with that bound.
-  void linksPastTheBound(const fs::path& base) {
-    const auto root = linked(base, "bound", false);
-    MeasureOptions options;
-    options.entryBudget = 3;
-    options.hardLinkBound = 0;
-    const auto table = measure(root, options);
-    const auto amended = luciole::amendedTable(table, amendmentsFor(root, table));
-    TEST_CHECK(amended != nullptr && amended->records[0].totals.apparentBytes == 3 * 100 + 3 * 300);
-    TEST_CHECK(amended->hardLinksOverflow);
-    MeasureOptions whole;
-    whole.hardLinkBound = 0;
-    TEST_CHECK(measure(root, whole).records[0].totals.apparentBytes == 3 * 100 + 3 * 300);
-  }
 } // namespace
 
 int main() {
@@ -269,6 +254,5 @@ int main() {
   nothingToAmend(scratch.path());
   linksAcrossNeverEnteredFolders(scratch.path());
   linkToAnEnteredFolder(scratch.path());
-  linksPastTheBound(scratch.path());
   return 0;
 }

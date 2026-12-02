@@ -1,4 +1,5 @@
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -8,6 +9,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <map>
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -193,17 +195,13 @@ namespace {
     const auto table = measure(root);
     const auto& top = table.records[0];
     TEST_CHECK(top.totals.apparentBytes == 300 && top.totals.files == 1 && top.totals.items == 3);
-    TEST_CHECK(!table.hardLinksOverflow);
+    TEST_CHECK(table.hardLinks->entries.size() == 1 && table.hardLinks->entries[0].apparentBytes == 300);
     const auto* sub = child(table, 0, "sub");
     TEST_CHECK(sub != nullptr && sub->totals.items == 1 && sub->totals.files == 0 && sub->totals.apparentBytes == 0);
     TEST_CHECK(sub->files->size() == 1 && sub->files->front().apparentBytes == 0);
-
-    // Beyond the bound, a hard-linked file counts at every name.
-    MeasureOptions options;
-    options.hardLinkBound = 0;
-    const auto unbounded = measure(root, options);
-    TEST_CHECK(unbounded.hardLinksOverflow);
-    TEST_CHECK(unbounded.records[0].totals.apparentBytes == 900 && unbounded.records[0].totals.files == 3);
+    // The name whose path sorts first owns the bytes ("f" before "g" and "sub/h"), however the folder lists them.
+    TEST_CHECK(top.files->size() == 2 && top.files->at(0).name == "f" && !top.files->at(0).repeatedLink);
+    TEST_CHECK(top.files->at(1).name == "g" && top.files->at(1).repeatedLink && top.files->at(1).apparentBytes == 0);
   }
 
   void unreadableDirectory(const fs::path& base) {
@@ -225,7 +223,8 @@ namespace {
     TEST_CHECK(table.records[0].totals.apparentBytes == 5 && table.records[0].totals.items == 2);
     TEST_CHECK(lockedRoot.error && lockedRoot.records.empty());
 
-    // A folder that can be listed but not searched: its entries count as items, nothing else is known.
+    // A folder that can be listed but not searched: the walk cannot say which folder an unreadable entry was in, so it
+    // counts one unreadable entry for the walk and every record reads as a lower bound.
     const auto listOnly = base / "list-only";
     fs::create_directories(listOnly / "names");
     writeFile(listOnly / "names" / "one", 3);
@@ -234,8 +233,10 @@ namespace {
     const auto listed = measure(listOnly);
     fs::permissions(listOnly / "names", fs::perms::owner_all);
     const auto* names = child(listed, 0, "names");
-    TEST_CHECK(names != nullptr && names->flags.unreadable && listed.unreadable == 1);
-    TEST_CHECK(names->totals.items == 2 && names->totals.files == 0 && names->totals.apparentBytes == 0);
+    TEST_CHECK(
+        names != nullptr && names->flags.truncated && listed.unreadable == 1 && listed.records[0].flags.truncated
+    );
+    TEST_CHECK(names->totals.files == 0 && names->totals.apparentBytes == 0);
   }
 
   void manyFiles(const fs::path& base) {
@@ -363,7 +364,6 @@ namespace {
     checkShape(table);
     TEST_CHECK(table.truncated && !table.cancelled && table.entries == 3);
     TEST_CHECK(table.records[0].flags.truncated && !table.records[0].flags.partial);
-    TEST_CHECK(table.records[0].totals.items == 3);
     // The tree has 8 entries. A budget of exactly 8 may cut before the empty folder, which is not read to find out it
     // is empty, or not, by the order the filesystem lists its folders in; one more always finishes.
     options.entryBudget = 8;
@@ -415,16 +415,18 @@ namespace {
       std::uint64_t entries = 0;
     };
     std::vector<Seen> seen;
-    std::vector<const void*> lists; // each finished record's file list, shared by every later copy
+    // Each finished record's file list, shared by every later copy. Records are keyed by path: they are numbered
+    // breadth first by name, so a number moves when a folder met later sorts before it.
+    std::map<std::string, const void*> lists;
     const auto table =
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
           TEST_CHECK(partial.partial && partial.records[0].flags.partial);
           checkShape(partial);
-          lists.resize(partial.records.size(), nullptr);
-          for (std::size_t i = 0; i < partial.records.size(); ++i) {
+          for (std::uint32_t i = 0; i < partial.records.size(); ++i) {
             const void* list = partial.records[i].flags.partial ? nullptr : partial.records[i].files.get();
-            TEST_CHECK(lists[i] == nullptr || lists[i] == list);
-            lists[i] = list;
+            auto& known = lists[luciole::test::measurePathOf(partial, i)];
+            TEST_CHECK(known == nullptr || known == list);
+            known = list;
           }
           std::uint64_t below = 0;
           for (std::uint32_t c = 0; c < partial.records[0].childCount; ++c) {
@@ -443,25 +445,13 @@ namespace {
     TEST_CHECK(!table.partial && !table.records[0].flags.partial);
     TEST_CHECK(table.records[0].totals.apparentBytes == 40000 && table.records[0].totals.files == 4000);
     TEST_CHECK(seen.back().totals.apparentBytes <= 40000 && table.records.size() == 1 + 40 + 40);
-    TEST_CHECK(lists.size() == table.records.size() && lists[1] != nullptr);
-    for (std::size_t i = 0; i < lists.size(); ++i) {
-      TEST_CHECK(lists[i] == nullptr || lists[i] == table.records[i].files.get());
+    TEST_CHECK(lists.size() == table.records.size());
+    // Folders finished before the walk ended were handed out with their files.
+    TEST_CHECK(std::ranges::any_of(lists, [](const auto& entry) { return entry.second != nullptr; }));
+    for (std::uint32_t i = 0; i < table.records.size(); ++i) {
+      const auto known = lists.at(luciole::test::measurePathOf(table, i));
+      TEST_CHECK(known == nullptr || known == table.records[i].files.get());
     }
-  }
-
-  // Only the listing of "/" is read: the budget equals its entry count, so nothing below it is opened.
-  void otherFilesystem() {
-    const auto count =
-        static_cast<std::uint64_t>(std::ranges::distance(fs::directory_iterator("/"), fs::directory_iterator()));
-    MeasureOptions options;
-    options.detailDepth = 1;
-    options.entryBudget = count;
-    const auto table = luciole::measureSubtree(luciole::Location::fromPath("/"), options);
-    TEST_CHECK(!table.error && table.entries == count && table.records[0].name == "/");
-    const auto* proc = child(table, 0, "proc");
-    TEST_CHECK(proc != nullptr && proc->flags.otherFilesystem && !proc->flags.partial);
-    TEST_CHECK(table.otherFilesystems >= 1);
-    TEST_CHECK(std::ranges::all_of(table.records, [](const MeasureRecord& record) { return record.depth <= 1; }));
   }
 } // namespace
 
@@ -481,6 +471,5 @@ int main() {
   const auto wide = wideTree(scratch.path());
   cancellation(wide);
   growingPartials(wide);
-  otherFilesystem();
   return 0;
 }

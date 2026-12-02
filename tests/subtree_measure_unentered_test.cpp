@@ -88,7 +88,8 @@ namespace {
       return;
     }
     const auto* names = find(table, table.records[0], "names");
-    TEST_CHECK(names != nullptr && names->flags.unreadable && names->flags.truncated);
+    // The walk cannot say which folder an unreadable entry was in, so no record claims to be exact.
+    TEST_CHECK(names != nullptr && names->flags.truncated && table.unreadable == 1);
     TEST_CHECK(table.records[0].flags.truncated);
   }
 

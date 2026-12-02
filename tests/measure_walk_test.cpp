@@ -2,7 +2,7 @@
 // vanished folder, what an exact record is when the limit, a cancellation or a replaced folder ends the walk early,
 // and an unreadable folder and other filesystems. Trees are generated in a private folder; the walk's progress
 // callback is the one place a test can act while the walk holds a folder it has met and not yet opened.
-#include "fs/measure_walk.h"
+#include "fs/subtree_measure_walk.h"
 #include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -33,7 +33,7 @@ namespace {
   }
 
   MeasureTable measure(const fs::path& root, const MeasureOptions& options = {}) {
-    return luciole::measureSubtreeParallel(luciole::Location::fromPath(root.native()), options);
+    return luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
   }
 
   const MeasureRecord* child(const MeasureTable& table, std::uint32_t parent, const std::string& name) {
@@ -124,8 +124,8 @@ namespace {
     }
   }
 
-  // 100 folders of two files: the 64th entry the walk examines is a folder, met and not yet opened when the first
-  // progress table is built. `act` runs then, on the folder's path.
+  // 100 folders of two files: the walk meets all of them before it enters one, so the first progress table, built after
+  // the 64th entry, holds 64 folders met and not yet opened. `act` runs then, on one folder's path.
   fs::path folderPerBlock(const fs::path& base, const std::string& name) {
     const auto root = base / name;
     for (int i = 0; i < 100; ++i) {
@@ -137,14 +137,12 @@ namespace {
     return root;
   }
 
-  // The name of the folder that is met and not yet entered in `partial`, if there is exactly one.
+  // The first name, in byte order, of the folders met and not yet entered in `partial`. The walk meets every folder of
+  // a listing before it enters one, so these are all met folders of the root.
   std::optional<std::string> pendingFolder(const MeasureTable& partial) {
     std::optional<std::string> found;
     for (const auto& record : partial.records) {
-      if (record.depth == 1 && record.flags.partial && record.totals.items == 0) {
-        if (found) {
-          return std::nullopt;
-        }
+      if (record.depth == 1 && record.flags.partial && record.totals.items == 0 && (!found || record.name < *found)) {
         found = record.name;
       }
     }
@@ -155,14 +153,13 @@ namespace {
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
     std::string acted;
-    auto table = luciole::measureSubtreeParallel(
-        luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
+    auto table =
+        luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
           if (const auto name = pendingFolder(partial); name && acted.empty()) {
             acted = *name;
             act(root / *name);
           }
-        }
-    );
+        });
     return {std::move(table), acted};
   }
 
@@ -203,7 +200,8 @@ namespace {
     TEST_CHECK(quiet.changed == 0 && !quiet.records[0].flags.truncated);
   }
 
-  // 4 folders of 5 files of 10 bytes. At the limit the folder being read is cut and the rest were never met.
+  // 4 folders of 5 files of 10 bytes. The walk meets all four before it enters one, so at the limit the folder being
+  // read is cut, the rest were met and never entered, and each says so.
   void limitedWalk(const fs::path& base) {
     const auto root = base / "limit";
     for (int folder = 0; folder < 4; ++folder) {
@@ -213,35 +211,36 @@ namespace {
       }
     }
     MeasureOptions options;
-    options.entryBudget = 8; // a folder and its 5 files, then a folder and one of its files
+    options.entryBudget = 4 + 5; // the four folders, then one whole folder
     auto table = measure(root, options);
     checkShape(table);
-    TEST_CHECK(table.truncated && !table.cancelled && table.entries == 8);
+    TEST_CHECK(table.truncated && !table.cancelled && table.entries == 9);
     const auto& top = table.records[0];
-    TEST_CHECK(top.flags.truncated && !top.flags.partial && top.childCount == 2);
-    int whole = 0, cut = 0;
+    TEST_CHECK(top.flags.truncated && !top.flags.partial && top.childCount == 4 && top.totals.items == 4);
+    int whole = 0, notEntered = 0;
     for (std::uint32_t i = 0; i < top.childCount; ++i) {
       const auto& entry = table.records[top.firstChild + i];
-      TEST_CHECK(!entry.flags.partial && !entry.flags.notEntered);
-      if (entry.flags.truncated) {
-        ++cut;
-        TEST_CHECK(entry.totals.apparentBytes == 10 && entry.totals.items == 1 && entry.totals.files == 1);
+      TEST_CHECK(!entry.flags.partial);
+      if (entry.flags.notEntered) {
+        ++notEntered;
+        TEST_CHECK(entry.flags.truncated && entry.totals.apparentBytes == 0 && entry.stamp.inode == 0);
       } else {
         ++whole;
-        TEST_CHECK(entry.totals.apparentBytes == 50 && entry.totals.files == 5 && entry.totals.items == 5);
+        TEST_CHECK(!entry.flags.truncated && entry.totals.apparentBytes == 50 && entry.totals.files == 5);
       }
     }
-    TEST_CHECK(whole == 1 && cut == 1 && top.totals.apparentBytes == 60 && top.totals.files == 6);
-    options.entryBudget = 7; // the second folder is met and none of its entries read
+    TEST_CHECK(whole == 1 && notEntered == 3 && top.totals.apparentBytes == 50);
+    options.entryBudget = 4 + 5 + 2; // the whole folder, then a folder read for two files
     table = measure(root, options);
-    TEST_CHECK(table.truncated && table.entries == 7 && table.records[0].childCount == 2);
-    int notEntered = 0;
-    for (std::uint32_t i = 0; i < 2; ++i) {
+    int cut = 0;
+    for (std::uint32_t i = 0; i < 4; ++i) {
       const auto& entry = table.records[table.records[0].firstChild + i];
-      notEntered += entry.flags.notEntered ? 1 : 0;
-      TEST_CHECK(!entry.flags.notEntered || (entry.flags.truncated && entry.totals.apparentBytes == 0));
+      if (entry.flags.truncated && !entry.flags.notEntered) {
+        ++cut;
+        TEST_CHECK(entry.totals.apparentBytes == 20 && entry.totals.items == 2);
+      }
     }
-    TEST_CHECK(notEntered == 1);
+    TEST_CHECK(cut == 1 && table.records[0].totals.apparentBytes == 70);
     options.entryBudget = 2'000'000;
     options.deadline = std::chrono::steady_clock::now();
     const auto late = measure(root, options);
@@ -256,7 +255,7 @@ namespace {
     options.progressInterval = std::chrono::milliseconds(0);
     int calls = 0;
     const auto table =
-        luciole::measureSubtreeParallel(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {
+        luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {
           ++calls;
           options.cancel.cancel();
         });

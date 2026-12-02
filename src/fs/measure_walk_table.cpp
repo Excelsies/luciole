@@ -346,6 +346,9 @@ namespace luciole::measure_walk {
     for (std::size_t i = 0; i < records.size(); ++i) {
       closed[i] = records[i]->closed(); // before the workers' data, so a finished record is whole
     }
+    if (!facts.final && !closed.empty()) {
+      closed[0] = Closed::Open; // a table handed out while the walk runs is never complete
+    }
     lists.resize(records.size());
     auto gathered = gather(workers, closed, lists, options, facts.final);
     auto& accs = gathered.accs;
@@ -388,9 +391,7 @@ namespace luciole::measure_walk {
     table.cancelled = facts.cancelled;
     table.changed = facts.changed;
     if (facts.final) {
-      table.hardLinks = std::make_shared<const HardLinks>(
-          HardLinks{.entries = std::move(settled.owners), .bound = std::numeric_limits<std::size_t>::max()}
-      );
+      table.hardLinks = std::make_shared<const HardLinks>(HardLinks{.entries = std::move(settled.owners)});
     }
     return table;
   }

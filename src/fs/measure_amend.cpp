@@ -47,12 +47,11 @@ namespace {
     return a.apparentBytes != b.apparentBytes ? a.apparentBytes > b.apparentBytes : a.name < b.name;
   }
 
-  // The files counted for the root so far: the inodes seen, and the entries kept, at most `bound`.
+  // The files counted for the root so far: the inodes seen, and the entries kept.
   struct Counted {
     explicit Counted(const luciole::MeasureTable& table) {
       if (table.hardLinks) {
         kept = table.hardLinks->entries;
-        bound = table.hardLinks->bound;
       }
       for (const auto& entry : kept) {
         seen.insert(entry.inode);
@@ -60,8 +59,6 @@ namespace {
     }
     std::unordered_set<std::uint64_t> seen;
     std::vector<luciole::HardLinkEntry> kept;
-    std::size_t bound = luciole::MeasureOptions{}.hardLinkBound;
-    bool overflow = false;
   };
 
   // Takes out of the amendment the files `counted` has, and adds the others to it. Their sizes leave the totals and
@@ -74,13 +71,9 @@ namespace {
     std::shared_ptr<std::vector<luciole::MeasureFile>> files;
     for (auto entry : amendment.hardLinks->entries) {
       if (!counted.seen.contains(entry.inode)) {
-        if (counted.seen.size() < counted.bound) {
-          counted.seen.insert(entry.inode);
-          entry.direct = false;
-          counted.kept.push_back(entry);
-        } else {
-          counted.overflow = true;
-        }
+        counted.seen.insert(entry.inode);
+        entry.direct = false;
+        counted.kept.push_back(entry);
         continue;
       }
       auto& totals = amendment.totals;
@@ -184,10 +177,8 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
     out->hardLinks.reset();
   } else if (counted) {
     std::ranges::sort(counted->kept, {}, &HardLinkEntry::inode);
-    out->hardLinks =
-        std::make_shared<const HardLinks>(HardLinks{.entries = std::move(counted->kept), .bound = counted->bound});
+    out->hardLinks = std::make_shared<const HardLinks>(HardLinks{.entries = std::move(counted->kept)});
   }
-  out->hardLinksOverflow = out->hardLinksOverflow || (counted && counted->overflow);
   // The root is a lower bound while any child, kept or folded, still is.
   bool cut = root.flags.unreadable;
   for (auto c = root.firstChild; c < root.firstChild + root.childCount && !cut; ++c) {

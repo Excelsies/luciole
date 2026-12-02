@@ -31,15 +31,13 @@ namespace {
   // Workbench walk: totals of the root record plus the table's counters.
   struct Fork {
     u64 apparent = 0, allocated = 0, files = 0, items = 0, entries = 0, unreadable = 0, otherFilesystems = 0;
-    bool truncated = false, error = false, hardLinksOverflow = false, partial = false, cancelled = false;
+    bool truncated = false, error = false, partial = false, cancelled = false;
     bool operator==(const Fork&) const = default;
     std::string text() const {
       return std::format(
           "apparent {} allocated {} files {} items {} entries {} unreadable {} otherFs {} truncated {} error {} "
-          "linksOverflow {} partial {} "
-          "cancelled {}",
-          apparent, allocated, files, items, entries, unreadable, otherFilesystems, truncated, error, hardLinksOverflow,
-          partial, cancelled
+          "partial {} cancelled {}",
+          apparent, allocated, files, items, entries, unreadable, otherFilesystems, truncated, error, partial, cancelled
       );
     }
   };
@@ -107,7 +105,6 @@ namespace {
         .otherFilesystems = table.otherFilesystems,
         .truncated = table.truncated,
         .error = table.error.has_value(),
-        .hardLinksOverflow = table.hardLinksOverflow,
         .partial = table.partial,
         .cancelled = table.cancelled
     };
@@ -244,8 +241,8 @@ namespace {
     link(tree / "a.dat", tree / "a.2.dat");
     write(tree / "b.dat", 500);
     const u64 allocated = blocksOf({tree, tree / "a.dat", tree / "b.dat"});
-    // Workbench: the file counts once, at its first name. Totals: every name counts its full size (3 x 10000 + 500).
-    // Disk Usage: allocated bytes once, but its file count has every name.
+    // Workbench: the file counts once, at the name whose path sorts first. Totals: every name counts its full size (3 x
+    // 10000 + 500). Disk Usage: allocated bytes once, but its file count has every name.
     expectRow(
         "one-folder links: Workbench", forkWalk(tree),
         Fork{.apparent = 10'500, .allocated = allocated, .files = 2, .items = 4, .entries = 4}

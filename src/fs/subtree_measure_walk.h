@@ -29,8 +29,9 @@ namespace luciole {
     bool operator==(const DirectoryStamp&) const = default;
   };
 
-  // Everything below a directory. A hard-linked file adds bytes and a file at its first name only.
-  // Sums saturate at the largest value instead of wrapping.
+  // Everything below a directory. A hard-linked file adds its bytes and a file at one owning name only: the name whose
+  // full path sorts first, compared component by component in byte order. Sums saturate at the largest value instead of
+  // wrapping.
   struct MeasureTotals {
     std::uint64_t apparentBytes = 0;  // sizes of the files and symlinks below
     std::uint64_t allocatedBytes = 0; // blocks of every entry below and of the directory itself
@@ -55,12 +56,12 @@ namespace luciole {
 
   struct MeasureFile {
     std::string name;                 // raw bytes
-    std::uint64_t apparentBytes = 0;  // 0 for a later name of a hard-linked file
-    std::uint64_t allocatedBytes = 0; // 0 for a later name of a hard-linked file
+    std::uint64_t apparentBytes = 0;  // 0 for a name that does not own a hard-linked file
+    std::uint64_t allocatedBytes = 0; // 0 for a name that does not own a hard-linked file
     std::int64_t modified = 0;
     bool hidden = false;
     bool symlink = false;
-    bool repeatedLink = false; // a later name of a hard-linked file: no bytes, not counted as a file
+    bool repeatedLink = false; // a name that does not own a hard-linked file: no bytes, not counted as a file
     std::uint64_t inode = 0;   // of a file with more than one name, else 0
   };
 
@@ -99,9 +100,9 @@ namespace luciole {
     // Folders found renamed, replaced or modified while they were listed. A replaced folder is skipped without a
     // trace, so while this is not zero every record is a lower bound.
     std::uint64_t changed = 0;
-    // The hard-linked files counted, so a later walk of another folder can leave out the ones counted here.
+    // The hard-linked files counted, so a later walk of another folder can leave out the ones counted here. Every one
+    // is kept: the walk's entry budget bounds them.
     std::shared_ptr<const HardLinks> hardLinks = nullptr;
-    bool hardLinksOverflow = false; // more hard-linked files than the bound; later ones count at every name
     std::optional<FileError> error; // the root could not be measured; records is empty
   };
 
@@ -120,17 +121,20 @@ namespace luciole {
     std::uint32_t foldedCap = 100'000;
     std::uint64_t entryBudget = 2'000'000;
     std::uint32_t maxDepth = 128; // deeper directories are counted as items but not entered
-    std::size_t hardLinkBound = 100'000;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::chrono::milliseconds progressInterval{100};
     CancelToken cancel;
   };
 
-  // Receives a partial table on the walking thread, at most once per progress interval.
+  // Receives a partial table on one of the walk's threads, at most once per progress interval and never by two
+  // threads at once.
   using MeasureProgress = std::function<void(MeasureTable)>;
 
-  // Blocking; for a worker. Never follows a symlink below the root, never leaves the root's device, and counts
-  // each directory once by device and inode. Remote and FUSE filesystems give an Unsupported error.
+  // Blocking; for a worker. Lists on ParallelTreeWalk's threads. Never follows a symlink below the root, never leaves
+  // the root's device, and counts each directory once by device and inode. Network and userspace-server filesystems
+  // give an Unsupported error. Records are numbered breadth first with each folder's children sorted by name, so a
+  // complete walk of a tree gives the same table whichever thread reached what first. A walk the budget, the
+  // deadline or a cancellation ends early marks as exact only the folders it finished.
   MeasureTable
   measureSubtree(const Location& root, const MeasureOptions& options, const MeasureProgress& progress = {});
 

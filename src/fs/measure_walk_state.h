@@ -77,6 +77,11 @@ namespace luciole::measure_walk {
     std::uint32_t lastRecord = kNoMeasureRecord;
     Acc* last = nullptr;
     std::uint32_t sinceCheck = 0;
+    // The folders met in the folder this thread is listing, entered once its listing has ended, so every folder is
+    // met before any of its siblings is entered. `stashDevice` and `stashInode` name the folder they were met in.
+    std::vector<FolderTask> stash;
+    dev_t stashDevice = 0;
+    ino_t stashInode = 0;
   };
 
   // What the walk knew when the table is built.

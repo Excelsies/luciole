@@ -1,9 +1,8 @@
-#include "fs/measure_walk.h"
-
 #include "fs/measure_totals.h"
 #include "fs/measure_walk_state.h"
 #include "fs/native_listing.h"
 #include "fs/posix_fd.h"
+#include "fs/subtree_measure_walk.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
@@ -131,7 +130,11 @@ namespace {
              .node = created.index}
         );
       }
-      m_walk.drain(main);
+      // Folders met in the last listing of this thread are entered after it, and entering them lists more.
+      do {
+        enterStashed(main);
+        m_walk.drain(main);
+      } while (!main.stash.empty());
       m_walk.finish();
       // Every task is gone now, so every completion has been stored.
       return snapshot(true);
@@ -148,6 +151,11 @@ namespace {
         std::string_view name, const struct stat& value
     ) override {
       auto& worker = static_cast<Worker&>(thread);
+      if (worker.stashInode != listed.baseline.st_ino || worker.stashDevice != listed.baseline.st_dev) {
+        enterStashed(worker); // the listing the folders were met in has ended
+        worker.stashDevice = listed.baseline.st_dev;
+        worker.stashInode = listed.baseline.st_ino;
+      }
       if (m_walk.stopped() || !m_walk.reserveItem()) {
         return;
       }
@@ -167,7 +175,7 @@ namespace {
       // A progress table shows the folder met and not yet entered.
       tick(worker);
       if (next) {
-        m_walk.schedule(worker, std::move(*next));
+        worker.stash.push_back(std::move(*next));
       }
     }
 
@@ -192,7 +200,7 @@ namespace {
       acc.unreadableSelf = acc.unreadableSelf || task->path.empty();
     }
 
-    void idle(luciole::WalkThread&) override {}
+    void idle(luciole::WalkThread& thread) override { enterStashed(static_cast<Worker&>(thread)); }
 
     void finished(luciole::CompletionSlot& slot) noexcept override {
       static_cast<RecordState&>(slot).close(
@@ -204,6 +212,25 @@ namespace {
     void addWorker(Worker& worker) {
       const std::scoped_lock lock(m_workersMutex);
       m_workers.push_back(&worker);
+    }
+
+    // Enters the folders this thread met in its last listing, each with everything it lists before the next, so a
+    // walk the limit ends has met all of a folder's entries before it entered any. A walk that is over, by the limit
+    // reached or the deadline or a cancellation, only drops them: their records stay never entered. Each pass takes the
+    // folders stashed when it began, and a folder's listing stashes only the folders below it, so the nesting is as
+    // deep as the tree.
+    void enterStashed(Worker& worker) {
+      while (!worker.stash.empty()) {
+        auto tasks = std::exchange(worker.stash, {});
+        for (auto& task : tasks) {
+          if (m_walk.stopped()) {
+            continue;
+          }
+          m_walk.schedule(worker, std::move(task));
+          tick(worker, true); // a folder was listed
+          enterStashed(worker);
+        }
+      }
     }
 
     // The accumulator of `record` on this thread; consecutive entries of one folder find it without a lookup.
@@ -342,8 +369,9 @@ namespace {
       }
     }
 
-    void tick(Worker& worker) {
-      if (!m_progressOn || ++worker.sinceCheck < kCheckEvery) {
+    // Builds a progress table when the interval has passed: after every kCheckEvery entries, or at once when `listed`.
+    void tick(Worker& worker, bool listed = false) {
+      if (!m_progressOn || (!listed && ++worker.sinceCheck < kCheckEvery)) {
         return;
       }
       worker.sinceCheck = 0;
@@ -408,6 +436,15 @@ namespace {
 } // namespace
 
 luciole::MeasureTable
-luciole::measureSubtreeParallel(const Location& root, const MeasureOptions& options, const MeasureProgress& progress) {
+luciole::measureSubtree(const Location& root, const MeasureOptions& options, const MeasureProgress& progress) {
   return Walker(options, progress).run(root);
+}
+
+std::optional<luciole::DirectoryStamp> luciole::directoryStamp(const Location& folder) {
+  const auto path = folder.isNative() ? folder.nativePath() : std::nullopt;
+  struct stat info{};
+  if (!path || ::stat(path->c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {
+    return std::nullopt;
+  }
+  return stampOf(info);
 }

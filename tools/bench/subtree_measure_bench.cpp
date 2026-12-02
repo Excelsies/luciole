@@ -102,12 +102,12 @@ int main(int argc, char** argv) {
     const auto totals = table.records.empty() ? luciole::MeasureTotals{} : table.records[0].totals;
     std::println(
         R"({{"run":{},"wall_ms":{:.1f},"cpu_ms":{:.1f},"peak_rss_mib":{},"apparent_bytes":{},"allocated_bytes":{},)"
-        R"("files":{},"root_items":{},"entries":{},"records":{},"hard_linked_files":{},"hard_links_overflow":{},)"
+        R"("files":{},"root_items":{},"entries":{},"records":{},"hard_linked_files":{},)"
         R"("unreadable":{},"other_filesystems":{},"truncated":{},"cancelled":{},"partial":{},"error":{:?}}})",
         run, wallMs, cpuMs, *peak, totals.apparentBytes, totals.allocatedBytes, totals.files, totals.items,
-        table.entries, table.records.size(), table.hardLinks ? table.hardLinks->entries.size() : 0,
-        table.hardLinksOverflow, table.unreadable, table.otherFilesystems, table.truncated, table.cancelled,
-        table.partial, table.error ? table.error->message : std::string()
+        table.entries, table.records.size(), table.hardLinks ? table.hardLinks->entries.size() : 0, table.unreadable,
+        table.otherFilesystems, table.truncated, table.cancelled, table.partial,
+        table.error ? table.error->message : std::string()
     );
     if (table.error) {
       std::println(stderr, "{}: {}", folder, table.error->message);
