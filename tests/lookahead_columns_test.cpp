@@ -146,6 +146,22 @@ namespace {
     TEST_CHECK((names(columns.model(0)) == std::vector<std::string>{"deeper", ".dot", "kept.txt"}));
   }
 
+  // The list's grouping puts no headings in the columns ahead, for a new listing and for a kept one.
+  void testGroupingAddsNoHeadings() {
+    Fixture fixture;
+    Pump pump;
+    LookaheadColumns columns({.grouping = luciole::Grouping::Type}, false, true);
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    TEST_CHECK(columns.model(0).grouping() == luciole::Grouping::None && columns.model(0).groupStarts().empty());
+    TEST_CHECK((names(columns.model(0)) == std::vector<std::string>{"nested", "other", "b.txt", "file.txt"}));
+    columns.follow({.target = fixture.folder("b")});
+    pump.settled(columns);
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    TEST_CHECK(columns.model(0).grouping() == luciole::Grouping::None && columns.model(0).groupStarts().empty());
+  }
+
   void testColumnTwoPinHoldsWhenThePickMoves() {
     Fixture fixture;
     auto columns = makeColumns();
@@ -393,6 +409,7 @@ int main() {
   testReleasedDriveEndsItsListings();
   testFolderTargetFillsColumnOne();
   testListingFollowsSortAndHiddenSettings();
+  testGroupingAddsNoHeadings();
   testChainFillsColumnsTwoAndThree();
   testPickOutsideTheColumnIsIgnored();
   testFileTargetIsAPreviewAndNoListing();
