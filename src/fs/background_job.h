@@ -15,6 +15,11 @@ namespace luciole {
     void runInThread(std::move_only_function<void()> work, std::move_only_function<void()> done);
   }
 
+  // Blocks until every runJob() worker has finished its work (not its completion on the main context). A process
+  // that returns from main with a worker still running lets static destruction, such as the translation catalog the
+  // worker reads, race with it.
+  void waitForBackgroundJobs();
+
   template <typename Reply> using JobResult = std::expected<Reply, FileError>;
 
   // Runs work on GIO's worker pool, then done on the calling thread's main context.

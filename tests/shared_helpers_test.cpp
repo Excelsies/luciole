@@ -5,7 +5,9 @@
 #include "operations/conflict_gate.h"
 #include "test_check.h"
 
+#include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <fcntl.h>
 #include <glib.h>
 #include <string>
@@ -93,6 +95,27 @@ namespace {
     TEST_CHECK(!ran && !skipped->has_value() && skipped->error().kind == luciole::FileErrorKind::Cancelled);
   }
 
+  void jobsFinishBeforeExit() {
+    std::atomic<bool> finished = false;
+    luciole::runJob<int>(
+        [&] {
+          std::this_thread::sleep_for(std::chrono::milliseconds(150));
+          finished = true;
+          return 1;
+        },
+        [](luciole::JobResult<int>) {}
+    );
+    luciole::waitForBackgroundJobs();
+    TEST_CHECK(finished);
+    // A job cancelled before it starts still builds its error text on the worker thread.
+    luciole::CancelToken cancelled;
+    cancelled.cancel();
+    luciole::runJob<int>(cancelled, [] { return 1; }, [](luciole::JobResult<int>) {});
+    luciole::waitForBackgroundJobs();
+    // Nothing started: returns at once.
+    luciole::waitForBackgroundJobs();
+  }
+
   struct Question {
     std::uint64_t id = 0;
   };
@@ -128,6 +151,7 @@ int main() {
   errorMapping();
   descriptors();
   jobs();
+  jobsFinishBeforeExit();
   conflictGate();
   return 0;
 }

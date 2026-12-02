@@ -1,5 +1,6 @@
 #include "core/log.h"
 #include "font_fixture.h"
+#include "fs/background_job.h"
 #include "fs/gio_interop.h"
 #include "system_data_dirs.h"
 #include "temp_folder.h"
@@ -549,5 +550,7 @@ int main(int argc, char** argv) {
     std::println(stderr, "preview: {}", error.what());
     status = 1;
   }
+  // Cancelled workers still read the translation catalog, which exit destroys.
+  luciole::waitForBackgroundJobs();
   return status;
 }

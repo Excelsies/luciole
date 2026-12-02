@@ -2,7 +2,19 @@
 
 #include "fs/gio_ptr.h"
 
+#include <atomic>
+#include <cstddef>
 #include <gio/gio.h>
+
+namespace {
+  std::atomic<std::size_t> g_running{0};
+} // namespace
+
+void luciole::waitForBackgroundJobs() {
+  for (auto count = g_running.load(); count != 0; count = g_running.load()) {
+    g_running.wait(count);
+  }
+}
 
 void luciole::detail::runInThread(std::move_only_function<void()> work, std::move_only_function<void()> done) {
   struct Request {
@@ -22,11 +34,14 @@ void luciole::detail::runInThread(std::move_only_function<void()> work, std::mov
   g_task_set_task_data(task.get(), new Request{std::move(work), std::move(done)}, [](gpointer data) {
     delete static_cast<Request*>(data);
   });
+  g_running.fetch_add(1);
   g_task_run_in_thread(task.get(), [](GTask* task, gpointer, gpointer data, GCancellable*) {
     {
       auto work = std::move(static_cast<Request*>(data)->work);
       work();
     }
+    g_running.fetch_sub(1);
+    g_running.notify_all();
     g_task_return_boolean(task, TRUE);
   });
 }
