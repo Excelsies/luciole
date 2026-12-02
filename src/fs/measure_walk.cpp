@@ -319,15 +319,15 @@ namespace {
       acc.below.newest = std::max(acc.below.newest, modified);
       if (value.st_nlink > 1) {
         const std::string text = listed.path.empty() ? std::string(name) : listed.path + '\0' + std::string(name);
-        if (text.size() > std::numeric_limits<std::uint32_t>::max()) {
-          throw std::length_error("path below a record is too long");
+        if (text.size() >= std::numeric_limits<std::uint32_t>::max() - worker.linkText.size()) {
+          throw std::length_error("the names of linked files are too long to keep");
         }
         worker.links.push_back(
             {.inode = value.st_ino,
              .apparentBytes = apparent,
              .allocatedBytes = allocated,
              .modified = modified,
-             .textAt = worker.linkText.size(),
+             .textAt = static_cast<std::uint32_t>(worker.linkText.size()),
              .textLength = static_cast<std::uint32_t>(text.size()),
              .record = listed.node,
              .symlink = S_ISLNK(value.st_mode)}

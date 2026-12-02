@@ -6,6 +6,7 @@
 #include <limits>
 #include <memory>
 #include <numeric>
+#include <stdexcept>
 #include <string_view>
 #include <utility>
 
@@ -77,6 +78,9 @@ namespace luciole::measure_walk {
           const bool cached = !final && closed[index] == Closed::Exact && lists[index] != nullptr;
           merge(gathered.accs[index], acc, options.fileCap, !cached);
         }
+        if (final) {
+          worker->accs = {};
+        }
       }
       return gathered;
     }
@@ -112,27 +116,45 @@ namespace luciole::measure_walk {
         std::span<RecordState* const> records, std::span<Worker* const> workers, std::vector<Acc>& accs,
         std::uint32_t fileCap
     ) {
+      std::size_t count = 0;
+      std::size_t length = 0;
+      for (const auto* worker : workers) {
+        count += worker->links.size();
+        length += worker->linkText.size();
+      }
+      if (length >= std::numeric_limits<std::uint32_t>::max()) {
+        throw std::length_error("the names of linked files are too long to keep");
+      }
+      // Each thread's names move into one list and are freed at once, so only one copy is held at the end.
       std::vector<LinkName> names;
+      names.reserve(count);
       std::string text;
+      text.reserve(length);
       for (auto* worker : workers) {
-        const auto base = text.size();
+        const auto base = static_cast<std::uint32_t>(text.size());
         text += worker->linkText;
+        worker->linkText = {};
         for (auto name : worker->links) {
           name.textAt += base;
           names.push_back(name);
         }
         worker->links = {};
-        worker->linkText = {};
       }
-      std::ranges::sort(names, {}, &LinkName::inode);
+      // Sorted through compact (inode, number) pairs, so the names themselves never move.
+      std::vector<std::pair<std::uint64_t, std::uint32_t>> order;
+      order.reserve(names.size());
+      for (std::uint32_t i = 0; i < names.size(); ++i) {
+        order.emplace_back(names[i].inode, i);
+      }
+      std::ranges::sort(order);
       Settled settled{.owners = {}, .touched = std::vector<bool>(records.size(), false)};
       std::vector<std::string> paths;
       std::string best;
       std::string candidate;
       // Each pass takes one group of names of one inode, so the passes are bounded by the number of names.
-      for (std::size_t first = 0; first < names.size();) {
+      for (std::size_t first = 0; first < order.size();) {
         std::size_t last = first + 1;
-        while (last < names.size() && names[last].inode == names[first].inode) {
+        while (last < order.size() && order[last].first == order[first].first) {
           ++last;
         }
         std::size_t owner = first;
@@ -140,9 +162,9 @@ namespace luciole::measure_walk {
           if (paths.empty()) {
             paths = recordPaths(records);
           }
-          fullPath(paths, text, names[first], best);
+          fullPath(paths, text, names[order[first].second], best);
           for (std::size_t k = first + 1; k < last; ++k) {
-            fullPath(paths, text, names[k], candidate);
+            fullPath(paths, text, names[order[k].second], candidate);
             if (candidate < best) {
               best.swap(candidate);
               owner = k;
@@ -150,7 +172,7 @@ namespace luciole::measure_walk {
           }
         }
         for (std::size_t k = first; k < last; ++k) {
-          const auto& name = names[k];
+          const auto& name = names[order[k].second];
           const bool owns = k == owner;
           auto& acc = accs[name.record];
           const std::string_view path(text.data() + name.textAt, name.textLength);

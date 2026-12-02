@@ -61,7 +61,7 @@ namespace luciole::measure_walk {
     std::uint64_t apparentBytes = 0;
     std::uint64_t allocatedBytes = 0;
     std::int64_t modified = 0;
-    std::size_t textAt = 0;
+    std::uint32_t textAt = 0;
     std::uint32_t textLength = 0;
     std::uint32_t record = 0;
     bool symlink = false;
