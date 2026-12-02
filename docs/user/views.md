@@ -17,7 +17,7 @@ Use the toolbar or main menu to pick a view.
 
 ![List view with detail columns](assets/views-list.webp)
 
-`Ctrl+1` to `Ctrl+3` also work while typing in the search field or location bar. File picker windows offer Grid and List only.
+`Ctrl+1` to `Ctrl+3` also work while typing in the search field or location bar. File picker windows offer Grid, List and Columns, not Workbench.
 
 Your choices become defaults for new pages; existing tabs and panes keep their own state. **Settings → Appearance → Reduce Animations** turns off fade-ins and other transitions.
 
@@ -45,13 +45,13 @@ Shown hidden items sort among visible ones by default. **Hidden Last**, in the *
 
 ## Group items
 
-Choose **Group By → Type** or **Date Modified** from the main menu or the folder background menu. The toolbar's **Sort** menu offers the same choices. **None**, the default, turns grouping off. Grouping works in List and Grid; each group has a Tertiary-colored label and a neutral separator. Groups cannot be collapsed or selected as a whole.
+Choose **Group By → Type** or **Date Modified** from the main menu or the folder background menu. The toolbar's **Sort** menu offers the same choices. **None**, the default, turns grouping off. Grouping works in List, Grid and the Workbench list; each group has a Tertiary-colored label and a neutral separator. Groups cannot be collapsed or selected as a whole.
 
 Sorting still orders the files inside each group. Type groups use the same descriptions as the **Type** column, such as **PNG image** and **PDF document**. With **Folders First**, the folder group comes first; other type groups follow their labels alphabetically. Files awaiting their type appear under **Loading Metadata** and move when details arrive.
 
 Date groups run from **Future**, **Today** and **Yesterday** through earlier this week, last week, earlier this month, last month and older files. Weeks begin on Monday, and days follow your local timezone. Missing dates appear last under **Unknown Date**. Date headings update across midnight while the folder stays open. Empty groups disappear when you filter.
 
-Expanded list folders keep their children in the parent's group. Columns view and file pickers keep their ordinary layout. Grouping follows the same defaults and optional per-folder saving as sorting.
+Expanded list folders keep their children in the parent's group. In Workbench the headings sit between the list's rows; the columns ahead and Jump Ahead list their rows without headings. Columns view keeps its ordinary layout. Grouping follows the same defaults and optional per-folder saving as sorting.
 
 ## Choose list columns
 
@@ -59,7 +59,17 @@ Expanded list folders keep their children in the parent's group. Columns view an
 
 Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
-In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. Workbench counts up to 2,000,000 entries in a folder, List and the preview as many as the Folder Size Limit allows, and a subfolder that is itself a mount point is not scanned in Workbench.
+In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk of the list's own: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. Workbench counts up to 2,000,000 entries in a folder, List and the preview as many as the Folder Size Limit allows, and a subfolder that is itself a mount point is not scanned in Workbench.
+
+Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. Sorting by **Size** in Workbench starts no walk: folders order by the size of their own entry, not by the sizes their cells show. In List, Grid and Columns, sorting by Size orders folders by their recursive size.
+
+The numbers differ by tool, so the same folder can read three ways:
+
+- **List, Grid, Columns, the preview and Properties** add up the sizes of the files below the folder, counting every name of a hard-linked file, up to the Folder Size Limit.
+- **Workbench** adds up the same file sizes and counts a hard-linked file once, up to 2,000,000 entries.
+- **[Disk Usage](disk-usage.md)** adds up the disk blocks the files occupy, counting a hard-linked file once, up to the Disk Usage Limit. A sparse file counts less than its length and a small file counts a whole block, so the number is usually larger.
+
+None of the three enters another filesystem.
 
 When the measure of the open folder runs out of its entry limit before it reaches some subfolders, those are measured one by one afterwards, each with its own limit, and their rows fill in a little later; a subfolder that runs out of its own limit keeps “≥”. This second pass takes the first 1,000 such subfolders by name, and starts no further subfolder once it has counted 2,000,000 entries; the two subfolders being measured at that moment finish within their own 2,000,000-entry limits, so the pass counts at most about 6,000,000 entries. It stops when you leave the folder or refresh, and a subfolder it does not reach stays blank.
 
