@@ -226,17 +226,8 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   if (list) {
     root.folded = std::move(list);
   }
-  // The files counted stay while a folder is still never entered: a later pass over this table needs them.
-  bool left = false;
-  for (auto c = root.firstChild; c < root.firstChild + root.childCount && !left; ++c) {
-    left = out->records[c].flags.notEntered;
-  }
-  left = left || (root.folded && std::ranges::any_of(root.folded->entries, [](const FoldedChildren::Entry& entry) {
-                    return (entry.flags & FoldedChildren::kNotEntered) != 0;
-                  }));
-  if (!left) {
-    out->hardLinks.reset();
-  } else if (counted) {
+  // The files counted stay: the table may be the amendment of a folder in a table that counted some of them already.
+  if (counted) {
     std::ranges::sort(counted->kept, {}, &HardLinkEntry::inode);
     out->hardLinks = std::make_shared<const HardLinks>(HardLinks{.entries = std::move(counted->kept)});
   }

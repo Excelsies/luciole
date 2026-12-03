@@ -223,7 +223,7 @@ namespace {
     const auto after = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*after) == 0);
     TEST_CHECK(after->records[0].totals.apparentBytes == 6 * 100 + 300 && after->records[0].totals.files == 7);
-    TEST_CHECK(after->hardLinks == nullptr); // dropped with the last batch
+    TEST_CHECK(after->hardLinks != nullptr); // kept after the last batch
   }
 
   // A second pass over a table a first one left folders in, as a second view of the folder starts, counts a linked file
@@ -248,7 +248,7 @@ namespace {
     rig.run(second, folder, 1);
     const auto after = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*after) == 0);
-    TEST_CHECK(after->records[0].totals.apparentBytes == 6 * 100 + 300 && after->hardLinks == nullptr);
+    TEST_CHECK(after->records[0].totals.apparentBytes == 6 * 100 + 300 && after->hardLinks != nullptr);
   }
 
   // A folder measured again walks its never-entered folders again: the tables cached for them by the earlier pass
