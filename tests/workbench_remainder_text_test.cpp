@@ -2,10 +2,13 @@
 #include "workbench/entry_text.h"
 #include "workbench/iris_facts.h"
 #include "workbench/measure.h"
+#include "workbench/nest_labels.h"
+#include "workbench/scene_style.h"
 #include "workbench_fixture.h"
 #include "workbench_iris_fixture.h"
 
 #include <string>
+#include <vector>
 
 // The piece that stands for the files the measure folded into one node: every view says what it is, in the words of
 // the entry tooltip, the Iris table and the Iris readout.
@@ -147,6 +150,41 @@ namespace {
     const auto line = readoutLine(tree, scene, marks, CursorStop::Marks);
     TEST_CHECK(line.text == "37 more folders");
   }
+
+  // Where a picture draws a name, the piece reads as what it holds, in the picture's own fit.
+  void everyPictureDrawsTheNameOfAFilesRemainder() {
+    const auto tree = folderWithRemainder(37, 100);
+    TEST_CHECK(scene_style::nodeName(tree, 2) == "37 more files" && scene_style::nodeName(tree, 1) == "big.bin");
+    const auto tile = nestTileLabel(tree, LayoutSettings{}, 2, {.x = 0, .y = 0, .w = 220, .h = 100});
+    TEST_CHECK(tile.has_value() && tile->name == "37 more files");
+    for (const auto& scene :
+         {buildScene(tree, hostInput(340, 534, true)).value(), buildScene(tree, fullInput()).value()}) {
+      std::size_t named = 0;
+      for (const auto* rows : {&scene.rows.right, &scene.rows.left}) {
+        for (const auto& row : *rows) {
+          if (scene.main.sectors[row.sector].node == 2) {
+            TEST_CHECK(row.name == "37 more files");
+            ++named;
+          }
+        }
+      }
+      TEST_CHECK(named == 1);
+    }
+  }
+
+  void everyPictureDrawsTheNameOfAFoldersRemainder() {
+    const auto tree = folderWithFolderRemainder(12, 100);
+    TEST_CHECK(scene_style::nodeName(tree, 2) == "12 more folders" && scene_style::nodeName(tree, 1) == "d");
+    const auto tile = nestTileLabel(tree, LayoutSettings{}, 2, {.x = 0, .y = 0, .w = 220, .h = 100});
+    TEST_CHECK(tile.has_value() && tile->name == "12 more folders");
+  }
+
+  // One entry is told as itself: "1 more entries" is never said.
+  void aMergedPieceOfOneEntryIsThatEntry() {
+    const auto tree = folderWithRemainder(37, 100);
+    const std::vector<NodeId> one{1};
+    TEST_CHECK(mergedText(tree, one) == "big.bin\n800.0\u00A0KiB  \u00B7  BIN  \u00B7  modified 1 h ago");
+  }
 } // namespace
 
 int main() {
@@ -163,5 +201,8 @@ int main() {
   aFolderRemainderKeepsItsSentences();
   aNamedFolderIsUnchanged();
   theIrisTableAndReadoutNameTheFolderRemainder();
+  everyPictureDrawsTheNameOfAFilesRemainder();
+  everyPictureDrawsTheNameOfAFoldersRemainder();
+  aMergedPieceOfOneEntryIsThatEntry();
   return 0;
 }

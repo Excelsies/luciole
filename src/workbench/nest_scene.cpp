@@ -1,5 +1,6 @@
 #include "workbench/nest_scene.h"
 
+#include "workbench/entry_text.h"
 #include "workbench/format.h"
 #include "workbench/nest_rings.h"
 #include "workbench/nest_tiles.h"
@@ -114,7 +115,7 @@ namespace luciole::workbench {
       const std::size_t count = std::min(shown, list.ids.size());
       needs.reserve(count);
       for (std::size_t i = 0; i < count; ++i) {
-        needs.push_back(narrowestNestTextWidth(tree.nodes[list.ids[i]].name, measure));
+        needs.push_back(narrowestNestTextWidth(drawnName(tree.nodes[list.ids[i]]), measure));
       }
       return needs;
     }

@@ -1,6 +1,7 @@
 #include "workbench/nest_labels.h"
 
 #include "i18n/i18n.h"
+#include "workbench/entry_text.h"
 #include "workbench/format.h"
 #include "workbench/measure.h"
 
@@ -104,7 +105,7 @@ namespace luciole::workbench {
     const auto measure = measureLabel(tree, id, settings.sizeBy);
     const double lineY = twoLines ? rect.y + kLabelPad + fontSize : rect.y + rect.h / 2 + fontSize * 0.36;
     NestTileLabel label{
-        .name = node.name,
+        .name = drawnName(node),
         .detail = measure,
         .fontSize = fontSize,
         .iconSize = iconSize,

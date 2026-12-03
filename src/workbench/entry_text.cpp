@@ -37,15 +37,16 @@ namespace luciole::workbench {
   } // namespace
 
   std::string entryName(const Node& node) {
-    if (isRemainder(node)) {
-      const bool one = node.items == 1;
-      const char* key = node.folder
-          ? (one ? "workbench.entry-text.more-folders" : "workbench.entry-text.more-folders-plural")
-          : (one ? "workbench.entry-text.more-files" : "workbench.entry-text.more-files-plural");
-      return i18n::tr(key, "count", countText(node.items));
+    if (isFileRemainder(node)) {
+      return countedText(node.items, "workbench.entry-text.more-files", "workbench.entry-text.more-files-plural");
+    }
+    if (isFolderRemainder(node)) {
+      return countedText(node.items, "workbench.entry-text.more-folders", "workbench.entry-text.more-folders-plural");
     }
     return node.name.empty() ? std::string("/") : node.name;
   }
+
+  std::string drawnName(const Node& node) { return isRemainder(node) ? entryName(node) : node.name; }
 
   EntryFacts entryFacts(const Tree& tree, NodeId id, const LayoutSettings* settings) {
     if (!hasNode(tree, id)) {
@@ -132,6 +133,11 @@ namespace luciole::workbench {
     }
     if (held == 0) {
       return {};
+    }
+    // A piece of one entry is that entry.
+    if (held == 1) {
+      const auto only = std::ranges::find_if(nodes, [&](NodeId id) { return hasNode(tree, id); });
+      return entryText(entryFacts(tree, *only, settings));
     }
     auto line = stateText(state, bytes, sizeText(bytes));
     if (settings != nullptr) {

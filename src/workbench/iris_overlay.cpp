@@ -1,6 +1,7 @@
 #include "workbench/iris_overlay.h"
 
 #include "i18n/i18n.h"
+#include "workbench/entry_text.h"
 #include "workbench/format.h"
 #include "workbench/measure.h"
 
@@ -27,8 +28,6 @@ namespace luciole::workbench::iris {
     constexpr double kWidthTolerance = 1e-6;
     constexpr double kMinNoteSize = 8.0; // the note shrinks no further to stay inside the hub
     constexpr double kNoteStep = 0.5;
-
-    std::string displayName(const Node& node) { return node.name.empty() ? std::string("/") : node.name; }
 
     void
     addLine(Hub& hub, HubInk ink, std::string text, double size, double room, bool bold, const TextMeasure& measure) {
@@ -72,7 +71,7 @@ namespace luciole::workbench::iris {
         if (!hasNode(tree, id)) {
           continue;
         }
-        const auto name = measure.fit(displayName(tree.nodes[id]), hub.chipWidth, hub.chipFontSize);
+        const auto name = measure.fit(entryName(tree.nodes[id]), hub.chipWidth, hub.chipFontSize);
         chip.node = id;
         chip.text = chip.gap ? std::format("… {}", name) : name;
         chip.fontSize = hub.chipFontSize;
@@ -317,7 +316,7 @@ namespace luciole::workbench::iris {
       return hub;
     }
     const auto& node = tree.nodes[folder];
-    hub.name = displayName(node);
+    hub.name = entryName(node);
     hub.total = measureLabel(tree, folder, WorkbenchMeasure::Bytes);
     hub.items = itemsLabel(tree, folder);
     if (hub.tiny) {
@@ -365,9 +364,7 @@ namespace luciole::workbench::iris {
     };
     stack.fontSize = dial.compact ? 11.0 : 12.0;
     stack.textWidth = width - 20.0;
-    const auto nameOf = [&tree](NodeId id) {
-      return hasNode(tree, id) ? displayName(tree.nodes[id]) : std::string("/");
-    };
+    const auto nameOf = [&tree](NodeId id) { return hasNode(tree, id) ? entryName(tree.nodes[id]) : std::string("/"); };
     const bool folds = ancestors.size() > shown;
     if (folds) {
       const auto top = ancestors.back();

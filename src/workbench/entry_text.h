@@ -30,6 +30,10 @@ namespace luciole::workbench {
   // piece that stands for the entries the measure folded into one node.
   std::string entryName(const Node& node);
 
+  // The name a picture draws for an entry: its own name, and "37 more files" or "12 more folders" for a piece the
+  // measure folded, which has none. An unnamed top stays empty.
+  std::string drawnName(const Node& node);
+
   // The facts of `id`, with its share among its siblings when `settings` is given. Empty facts for an unknown id.
   EntryFacts entryFacts(const Tree& tree, NodeId id, const LayoutSettings* settings = nullptr);
 
@@ -40,6 +44,6 @@ namespace luciole::workbench {
   // The tooltip text of a merged piece that stands for `nodes`: "N more entries" and a line with their summed size,
   // and with their summed share among their siblings when `settings` is given, then the sentence of notCounted on a
   // line of its own when that size is a lower bound or an entry has another filesystem below it. Empty for no known
-  // entry.
+  // entry; for one entry, what entryText says of it.
   std::string mergedText(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings* settings = nullptr);
 } // namespace luciole::workbench

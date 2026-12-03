@@ -1,5 +1,7 @@
 #include "workbench/nest_rings.h"
 
+#include "workbench/entry_text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -54,7 +56,7 @@ namespace luciole::workbench {
       }
       const auto mid = pointAt(g, (bestA + bestB) / 2);
       NestRingLabel label{
-          .name = tree.nodes[piece.node].name,
+          .name = drawnName(tree.nodes[piece.node]),
           .measure = ring.level == 1 ? measureLabel(tree, piece.node, settings.sizeBy) : std::string{},
           .center = {.x = mid.x, .y = mid.y},
           .turn = *best == 6 ? NestTurn::CounterClockwise : (*best == 2 ? NestTurn::Clockwise : NestTurn::None),

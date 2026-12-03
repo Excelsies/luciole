@@ -1,10 +1,13 @@
 #include "test_check.h"
+#include "ui/controls/shape_labels.h"
 #include "workbench/format.h"
 #include "workbench/iris_scene.h"
 #include "workbench/nest_labels.h"
+#include "workbench/scene_shapes.h"
 #include "workbench_fixture.h"
 #include "workbench_iris_fixture.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <format>
 #include <print>
@@ -99,12 +102,30 @@ namespace {
       TEST_CHECK(shown(label) == label.text && label.width == 31);
     }
   }
+
+  // As far down as a test reaches without a window: the scene's text shapes put through the part's label fit, with a
+  // measure that gives every code point 6.3 px, wider than the digits and letters of the label font.
+  void everyNameSurvivesTheLabelFit() {
+    const std::vector<std::string> names{"d0", "d1", "d2", "d3", "d4", "d5", "d6", "d7", "d8"};
+    const auto tree = openFolder(names, {2.8, 8.5, 12.8, 22.1, 38.0, 47.4, 62.0, 79.3, 104.2});
+    auto input = hostInput(340, 470, true);
+    input.labelAdvance = kAdvance;
+    const auto scene = buildScene(tree, input).value();
+    auto labels = irisShapes(tree, scene, {}, ColorPalette{}).labels;
+    fitShapeLabels(labels, [](std::string_view text, double, LabelWeight) {
+      return 6.3 * static_cast<double>(codePointCount(text));
+    });
+    for (std::size_t i = 2; i < names.size(); ++i) {
+      TEST_CHECK(std::ranges::any_of(labels, [&](const ShapeLabel& label) { return label.text == names[i]; }));
+    }
+  }
 } // namespace
 
 int main() {
   shortNamesOfUnevenArcsAreShown();
   aSingleCharacterNameIsShown();
   longerNamesKeepTheirWidth();
+  everyNameSurvivesTheLabelFit();
   std::println("workbench iris names checks passed");
   return 0;
 }

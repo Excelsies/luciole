@@ -1,5 +1,6 @@
 #include "workbench/flame_scene.h"
 
+#include "workbench/entry_text.h"
 #include "workbench/nest_labels.h"
 #include "workbench/rounding.h"
 
@@ -59,7 +60,7 @@ namespace luciole::workbench {
         return FlameLabel::StackedNameValue;
       }
       const auto measure = [&font](std::string_view text) { return labelTextWidth(text, font); };
-      if (fitNestText(tree.nodes[item.node].name, inside - width - kFlameValueGap, measure).empty()) {
+      if (fitNestText(drawnName(tree.nodes[item.node]), inside - width - kFlameValueGap, measure).empty()) {
         return FlameLabel::Name;
       }
       item.valueWidth = width;
@@ -88,7 +89,7 @@ namespace luciole::workbench {
       const bool fits = ahead
           && !item.more
           && hasNode(tree, item.node)
-          && labelTextWidth(tree.nodes[item.node].name, font) <= box.w - kTextInset;
+          && labelTextWidth(drawnName(tree.nodes[item.node]), font) <= box.w - kTextInset;
       if (row.h < kLabelMinH || box.w < kLabelMinW || (box.w < nameMin && !fits)) {
         return;
       }

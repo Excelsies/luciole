@@ -1,5 +1,7 @@
 #include "workbench/flame_strata.h"
 
+#include "workbench/entry_text.h"
+
 #include <algorithm>
 #include <functional>
 #include <numeric>
@@ -40,7 +42,7 @@ namespace luciole::workbench {
       const std::size_t count = std::min(dirs.size(), kWantRows);
       want.reserve(count);
       for (std::size_t i = 0; i < count; ++i) {
-        want.push_back(labelTextWidth(tree.nodes[dirs[i]].name, font) + kLabelPad);
+        want.push_back(labelTextWidth(drawnName(tree.nodes[dirs[i]]), font) + kLabelPad);
       }
       return want;
     }

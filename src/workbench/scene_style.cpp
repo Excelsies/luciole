@@ -1,5 +1,7 @@
 #include "workbench/scene_style.h"
 
+#include "workbench/entry_text.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -64,7 +66,9 @@ namespace luciole::workbench::scene_style {
     return hasNode(tree, id) && (tree.nodes[id].partial || tree.nodes[id].lowerBound);
   }
 
-  std::string nodeName(const Tree& tree, NodeId id) { return hasNode(tree, id) ? tree.nodes[id].name : std::string(); }
+  std::string nodeName(const Tree& tree, NodeId id) {
+    return hasNode(tree, id) ? drawnName(tree.nodes[id]) : std::string();
+  }
 
   bool Builder::hovered(ShapeId id) const {
     if (!marks.hovered || marks.hovered->node != id.node) {

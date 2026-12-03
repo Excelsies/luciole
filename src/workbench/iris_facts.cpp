@@ -17,8 +17,6 @@ namespace luciole::workbench::iris {
     constexpr std::string_view kTopTipKey =
         "workbench.iris-facts.top-of-this-view"; // the hub of a folder with nowhere to go up to
 
-    std::string displayName(const Node& node) { return node.name.empty() ? std::string("/") : node.name; }
-
     ReadoutLine entryLine(const Tree& tree, const Scene& scene, NodeId id) {
       const auto& node = tree.nodes[id];
       auto facts = measureLabel(tree, id, scene.settings.sizeBy);
@@ -67,7 +65,7 @@ namespace luciole::workbench::iris {
         return ReadoutLine{
             .text = i18n::tr(
                 "workbench.iris-facts.count-more-in-folder", "count",
-                countText(static_cast<double>(sector->merged.size())), "folder", displayName(tree.nodes[id.node])
+                countText(static_cast<double>(sector->merged.size())), "folder", entryName(tree.nodes[id.node])
             ),
             .facts = {}
         };
@@ -144,7 +142,7 @@ namespace luciole::workbench::iris {
     case SceneRole::Hub: {
       const auto parent = parentOf(tree, id.node);
       auto text = hasNode(tree, parent)
-          ? i18n::tr("workbench.iris-facts.up-to-name", "name", displayName(tree.nodes[parent]))
+          ? i18n::tr("workbench.iris-facts.up-to-name", "name", entryName(tree.nodes[parent]))
           : i18n::tr(kTopTipKey);
       if (const auto why = notCountedText(tree, id.node); !why.empty()) {
         text += "\n" + why;

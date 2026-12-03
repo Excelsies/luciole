@@ -1,6 +1,7 @@
 #include "workbench/iris_scene.h"
 
 #include "i18n/i18n.h"
+#include "workbench/entry_text.h"
 #include "workbench/format.h"
 #include "workbench/nest_labels.h"
 
@@ -147,7 +148,7 @@ namespace luciole::workbench::iris {
             "workbench.iris-scene.plus-count-more", "count", countText(static_cast<double>(sector.merged.size()))
         );
       } else {
-        row.name = tree.nodes[sector.node].name;
+        row.name = drawnName(tree.nodes[sector.node]);
         row.metric = measureLabel(tree, sector.node, input.settings.sizeBy);
       }
       return row;
