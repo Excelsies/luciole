@@ -28,15 +28,19 @@ namespace luciole::measure_walk {
   // as the final table does; kNoMeasureRecord for a record that vanished.
   std::vector<std::uint32_t> ranksOf(const Children& children, std::size_t count);
 
+  // Records numbered anew: `number` gives each record of the input its place, kNoMeasureRecord for a dropped one.
+  struct Placed {
+    std::vector<MeasureRecord> records;
+    std::vector<std::uint32_t> number;
+  };
+
   // The records of `raw` not `dropped` in breadth-first order, each record's children together as `children` lists
   // them, with `parent`, `firstChild` and `childCount` set to the new numbers. `children` lists every record's
   // children, sorted by name, by index in `raw`; a record whose parent is dropped is never reached. The records are
   // moved out of `raw`.
-  std::vector<MeasureRecord>
-  place(std::vector<MeasureRecord>& raw, const Children& children, const std::vector<bool>& dropped);
+  Placed place(std::vector<MeasureRecord>& raw, const Children& children, const std::vector<bool>& dropped);
 
   // The kept records in breadth-first order, each record's children together and sorted by name; the children of a
   // record past the child cap are folded into its remainder.
-  std::vector<MeasureRecord>
-  layout(std::vector<MeasureRecord>& raw, const Children& children, const MeasureOptions& options);
+  Placed layout(std::vector<MeasureRecord>& raw, const Children& children, const MeasureOptions& options);
 } // namespace luciole::measure_walk

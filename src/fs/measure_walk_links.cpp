@@ -94,7 +94,8 @@ namespace luciole::measure_walk {
           {.inode = owner->inode,
            .apparentBytes = owner->apparentBytes,
            .allocatedBytes = owner->allocatedBytes,
-           .direct = owner->record == 0 && owner->direct != kNoDirect}
+           .record = owner->record,
+           .direct = owner->direct != kNoDirect}
       );
       for (const auto& name : names) {
         if (name.direct == kNoDirect) {

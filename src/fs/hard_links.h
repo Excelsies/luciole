@@ -9,8 +9,13 @@ namespace luciole {
     std::uint64_t inode = 0;
     std::uint64_t apparentBytes = 0;
     std::uint64_t allocatedBytes = 0;
-    bool direct = false; // in the walk's root folder itself
+    // The record of the table the set belongs to that holds the owning name: the record of its folder, or the nearest
+    // one above it when the folder has no record, a folder below the detail depth or one folded away.
+    std::uint32_t record = 0;
+    bool direct = false; // the owning name is in the folder of `record` itself
+    bool folded = false; // the owning name is in a folder folded into the remainder of `record`
   };
+  static_assert(sizeof(HardLinkEntry) == 32);
 
   // The counted hard-linked files of a finished walk, sorted by inode.
   struct HardLinks {

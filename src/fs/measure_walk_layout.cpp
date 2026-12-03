@@ -88,8 +88,7 @@ namespace luciole::measure_walk {
     }
   } // namespace
 
-  std::vector<MeasureRecord>
-  place(std::vector<MeasureRecord>& raw, const Children& children, const std::vector<bool>& dropped) {
+  Placed place(std::vector<MeasureRecord>& raw, const Children& children, const std::vector<bool>& dropped) {
     std::vector<std::uint32_t> order{0};
     std::vector<std::uint32_t> placed(raw.size(), kNoMeasureRecord);
     placed[0] = 0;
@@ -107,18 +106,18 @@ namespace luciole::measure_walk {
       }
       moved.childCount = static_cast<std::uint32_t>(order.size()) - moved.firstChild;
     }
-    std::vector<MeasureRecord> table;
-    table.reserve(order.size());
+    Placed result;
+    result.records.reserve(order.size());
     for (const auto record : order) {
       auto& moved = raw[record];
       moved.parent = moved.parent == kNoMeasureRecord ? kNoMeasureRecord : placed[moved.parent];
-      table.push_back(std::move(moved));
+      result.records.push_back(std::move(moved));
     }
-    return table;
+    result.number = std::move(placed);
+    return result;
   }
 
-  std::vector<MeasureRecord>
-  layout(std::vector<MeasureRecord>& raw, const Children& children, const MeasureOptions& options) {
+  Placed layout(std::vector<MeasureRecord>& raw, const Children& children, const MeasureOptions& options) {
     std::vector<bool> dropped(raw.size(), false);
     // Folding a record drops its children, and a child's own children are dropped when it is reached below.
     for (std::uint32_t parent = 0; parent < raw.size(); ++parent) {

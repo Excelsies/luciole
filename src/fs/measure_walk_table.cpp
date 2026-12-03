@@ -285,7 +285,18 @@ namespace luciole::measure_walk {
     if (facts.entryFailures > 0) {
       table.unreadable = add(table.unreadable, 1);
     }
-    table.records = layout(raw, children, options);
+    auto placed = layout(raw, children, options);
+    table.records = std::move(placed.records);
+    // An owning name in a folder folded away belongs to the nearest record that was kept above it.
+    for (auto& owner : settled.owners) {
+      auto at = owner.record;
+      while (placed.number[at] == kNoMeasureRecord) {
+        at = records[at]->parent;
+        owner.folded = true;
+        owner.direct = false;
+      }
+      owner.record = placed.number[at];
+    }
     table.detailDepth = options.detailDepth;
     table.entries = facts.entries;
     table.partial = !facts.final;

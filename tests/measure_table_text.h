@@ -96,6 +96,11 @@ namespace luciole::test {
     return {.name = std::move(name), .table = std::make_shared<const MeasureTable>(table)};
   }
 
+  // The amendment of the folder `name` that a table already made gives, without a copy.
+  inline MeasureAmendment amendment(std::string name, std::shared_ptr<const MeasureTable> table) {
+    return {.name = std::move(name), .table = std::move(table)};
+  }
+
   // `amendment` with the flags of the root of its table changed by `change`.
   inline void changeRootFlags(MeasureAmendment& amendment, const std::function<void(MeasureFlags&)>& change) {
     auto table = std::make_shared<MeasureTable>(*amendment.table);

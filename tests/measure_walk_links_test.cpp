@@ -171,7 +171,8 @@ namespace {
     check(root, table, {{"", 40, 1, 40, 1}, {"/sr", 40, 1, 40, 1}, {"/sr/a", 40, 1, 40, 1}, {"/sr/a/b", 40, 1, 40, 1}});
     const auto& b = table.records[3];
     TEST_CHECK(fileOf(b, "f")->apparentBytes == 40 && !fileOf(b, "f")->repeatedLink);
-    TEST_CHECK(table.hardLinks->entries.size() == 1 && !table.hardLinks->entries[0].direct);
+    TEST_CHECK(table.hardLinks->entries.size() == 1);
+    TEST_CHECK(table.hardLinks->entries[0].direct && table.hardLinks->entries[0].record == 3); // the name in /sr/a/b
   }
 
   // The record with the lowest number owns the file: a shallow one before a deep one whose path sorts first.

@@ -54,8 +54,9 @@ namespace {
     }
   }
 
-  // The folder's table holds 5 records, and 13 once its four folders give their own; the entry of one folder of its own
-  // holds 3. With a budget of 10 the amendment takes the cache over it, and the entry that is not the newest goes.
+  // The folder's table holds 5 records. With a budget of 20 the cache lets an amendment take it to 10: two of the four
+  // folders give their records, 9 in all. The entries of the four folders measured alone hold 3 records each, so the
+  // amendment takes the cache over its budget, and the entry used longest ago goes: not the folder's.
   void anAmendedTableStays(const fs::path& base) {
     const auto root = base / "amended";
     tree(root);
@@ -65,22 +66,22 @@ namespace {
     options.walk.entryBudget = 4 + 1; // the root's four folders, none entered
     SubtreeMeasureService service(options);
     MeasureCache cache(
-        service, {.recordBudget = 10, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
+        service, {.recordBudget = 20, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
     );
     const auto folder = Location::fromPath(root.native());
     settle(cache, folder);
     const auto table = cache.find(folder).table;
     TEST_CHECK(table && table->records.size() == 5);
-    settle(cache, folder.child("d0")); // the pass measures a folder alone, which makes its entry the newest
-    TEST_CHECK(cache.find(folder).table == table && cache.find(folder.child("d0")).record == 0);
     std::vector<luciole::MeasureAmendment> amendments;
     for (int d = 0; d < 4; ++d) {
       const auto name = std::format("d{}", d);
-      amendments.push_back(luciole::test::amendment(name, luciole::measureSubtree(folder.child(name), {})));
+      settle(cache, folder.child(name)); // the pass measures each folder alone
+      amendments.push_back(luciole::test::amendment(name, cache.find(folder.child(name)).table));
     }
-    cache.find(folder.child("d0")); // as the pass does before it applies a batch
+    TEST_CHECK(cache.records() == 5 + (4 * 3));
+    cache.find(folder.child("d3")); // as the pass does before it applies a batch
     const auto amended = cache.amend(folder, table, amendments);
-    TEST_CHECK(amended != nullptr && amended->records.size() == 13);
+    TEST_CHECK(amended != nullptr && amended->records.size() == 9);
     TEST_CHECK(cache.find(folder).table == amended);
   }
 } // namespace

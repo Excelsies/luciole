@@ -294,7 +294,8 @@ std::shared_ptr<const luciole::MeasureTable> luciole::MeasureCache::amend(
   if (!entry.complete || entry.stale || entry.walk.valid()) {
     return nullptr;
   }
-  auto amended = amendedTable(*from, amendments);
+  // Half the budget at most goes to one table: the entries of the folders amended share the rest.
+  auto amended = amendedTable(*from, amendments, state.options.recordBudget / 2);
   if (!amended) {
     return nullptr;
   }

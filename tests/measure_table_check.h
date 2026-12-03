@@ -3,6 +3,8 @@
 #include "fs/subtree_measure_walk.h"
 #include "test_check.h"
 
+#include <vector>
+
 // The rules every MeasureTable keeps, whether a walk made it or an amendment did.
 namespace luciole::test {
   // The rules of a table: parents first, a folder's children together and sorted by name, breadth-first numbers, no
@@ -27,5 +29,30 @@ namespace luciole::test {
       }
     }
     TEST_CHECK(next == table.records.size());
+  }
+
+  // What a record owns is what its pieces own: the folders below it, its own files that carry their bytes, and the
+  // remainders. A record that holds folders without records owns at least that. A record held by a walk has no pieces.
+  inline void checkOwned(const MeasureTable& table) {
+    for (const auto& record : table.records) {
+      if (record.flags.notEntered || record.flags.partial) {
+        continue;
+      }
+      std::uint64_t bytes = record.otherFiles.totals.apparentBytes + record.otherDirectories.totals.apparentBytes;
+      std::uint64_t files = record.otherFiles.totals.files + record.otherDirectories.totals.files;
+      for (auto c = record.firstChild; c < record.firstChild + record.childCount; ++c) {
+        bytes += table.records[c].owned.apparentBytes;
+        files += table.records[c].owned.files;
+      }
+      for (const auto& file : record.files ? *record.files : std::vector<MeasureFile>{}) {
+        bytes += file.apparentBytes;
+        files += file.repeatedLink ? 0 : 1;
+      }
+      if (record.flags.foldersOmitted) {
+        TEST_CHECK(record.owned.apparentBytes >= bytes && record.owned.files >= files);
+      } else {
+        TEST_CHECK(record.owned.apparentBytes == bytes && record.owned.files == files);
+      }
+    }
   }
 } // namespace luciole::test

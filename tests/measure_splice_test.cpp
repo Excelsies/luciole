@@ -126,9 +126,9 @@ namespace {
     }
   }
 
-  // A file shared by two folders held in one batch goes to the first, whose records are given; the second counts it
-  // in its own size and stays one record, and the root counts it once.
-  void aSharedFileKeepsTheLaterFolderFlat(const fs::path& base) {
+  // A file shared by two folders held in one batch goes to the one with the lower record; both get their records, and
+  // the table is what a walk without a limit gives.
+  void aSharedFileIsOwnedOnce(const fs::path& base) {
     const auto root = base / "shared";
     for (const auto* top : {"p", "q", "r"}) {
       writeFile(root / top / "a" / "x" / "own", 100);
@@ -146,17 +146,11 @@ namespace {
     const auto amended = luciole::amendedTable(cut, amendmentsFor(root, held, {}));
     TEST_CHECK(amended != nullptr);
     checkInvariants(*amended, {});
-    const auto expected = recordsByPath(full);
-    const auto got = recordsByPath(*amended);
-    TEST_CHECK(got.at("") == expected.at("")); // the root counts the shared file once
-    TEST_CHECK(got.at("/p") == expected.at("/p") && got.at("/r") == expected.at("/r"));
-    TEST_CHECK(got.contains("/p/a/x") && got.contains("/r/a/x") && !got.contains("/q/a"));
-    // q holds the file in its size, owns none of it, and has no records below it.
+    luciole::test::checkOwned(*amended);
+    TEST_CHECK(recordsByPath(*amended) == recordsByPath(full));
     const auto q = std::ranges::find(amended->records, "q", &luciole::MeasureRecord::name);
-    TEST_CHECK(q != amended->records.end() && q->childCount == 0 && q->flags.foldersOmitted);
-    TEST_CHECK(q->totals.apparentBytes == full.records[2].totals.apparentBytes);
-    TEST_CHECK(q->owned.apparentBytes + 400 == q->totals.apparentBytes);
-    TEST_CHECK(amended->records[0].owned == full.records[0].owned);
+    TEST_CHECK(q != amended->records.end() && q->childCount == 1);
+    TEST_CHECK(q->owned.apparentBytes + 400 == q->totals.apparentBytes); // p owns the shared file
   }
 
   // The folders amended in two calls: the second call renumbers a table that already has records from the first, and
@@ -182,6 +176,31 @@ namespace {
       }
       TEST_CHECK(recordsByPath(*table) == expected);
     }
+  }
+
+  // The records a table may take are bounded: a folder whose records would pass the limit stays one record, and the
+  // table keeps the totals and the rules.
+  void theRecordLimitKeepsLaterFoldersFlat(const fs::path& base) {
+    const auto root = tree(base, "limited");
+    MeasureOptions limited;
+    limited.entryBudget = 6;
+    const auto cut = measure(root, limited);
+    const auto held = heldNames(cut);
+    TEST_CHECK(held.size() == 5);
+    const auto amendments = amendmentsFor(root, held, {});
+    const auto whole = luciole::amendedTable(cut, amendments);
+    TEST_CHECK(whole != nullptr);
+    const std::size_t room = cut.records.size() + ((whole->records.size() - cut.records.size()) / 2);
+    const auto capped = luciole::amendedTable(cut, amendments, room);
+    TEST_CHECK(capped != nullptr && capped->records.size() <= room && capped->records.size() > cut.records.size());
+    TEST_CHECK(capped->records.size() < whole->records.size());
+    checkInvariants(*capped, {});
+    luciole::test::checkOwned(*capped);
+    TEST_CHECK(capped->records[0].totals == whole->records[0].totals && !capped->records[0].flags.truncated);
+    // No room: every folder is one record.
+    const auto none = luciole::amendedTable(cut, amendments, cut.records.size());
+    TEST_CHECK(none != nullptr && none->records.size() == cut.records.size());
+    TEST_CHECK(none->records[0].totals == whole->records[0].totals);
   }
 
   // With a small child cap the folders folded into a remainder are amended in their list and the rest are spliced; no
@@ -227,9 +246,10 @@ namespace {
 int main() {
   const Scratch scratch;
   equalsTheWalkWithoutALimit(scratch.path());
-  aSharedFileKeepsTheLaterFolderFlat(scratch.path());
+  aSharedFileIsOwnedOnce(scratch.path());
   twoCallsGiveTheSameTable(scratch.path());
   aSmallChildCapHolds(scratch.path());
+  theRecordLimitKeepsLaterFoldersFlat(scratch.path());
   anUnreadableFolderStaysFlat(scratch.path());
   return 0;
 }

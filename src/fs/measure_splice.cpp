@@ -2,6 +2,7 @@
 
 #include "fs/measure_walk_layout.h"
 
+#include <algorithm>
 #include <stdexcept>
 #include <utility>
 #include <vector>
@@ -17,7 +18,7 @@ namespace {
 
   // Appends the records of `source` down to `levels` levels below its root to `raw` and adds the runs of their
   // children. The source's root stands for `target`.
-  void append(
+  luciole::SpliceMap::Part append(
       std::vector<MeasureRecord>& raw, Runs& runs, std::uint32_t target, const luciole::MeasureTable& source,
       std::uint32_t levels
   ) {
@@ -29,7 +30,8 @@ namespace {
     runs.first[target] = from[0].childCount > 0 ? at(from[0].firstChild) : 0;
     runs.count[target] = from[0].childCount;
     // Breadth first, so the records within the levels are a prefix; each pass takes one record.
-    for (std::uint32_t j = 1; j < from.size() && from[j].depth <= levels; ++j) {
+    std::uint32_t j = 1;
+    for (; j < from.size() && from[j].depth <= levels; ++j) {
       MeasureRecord record = from[j];
       record.depth = targetDepth + from[j].depth;
       record.parent = at(from[j].parent);
@@ -44,10 +46,26 @@ namespace {
       }
       raw.push_back(std::move(record));
     }
+    return {.target = target, .base = base, .count = j};
   }
 } // namespace
 
-void luciole::spliceRecords(MeasureTable& table, std::span<const MeasureSplice> splices) {
+luciole::SpliceMap::Place
+luciole::SpliceMap::placeOf(std::uint32_t target, const MeasureTable& source, std::uint32_t record) const {
+  const auto part = std::ranges::lower_bound(parts, target, {}, &Part::target);
+  if (part == parts.end() || part->target != target) {
+    return {.record = numberOf(target), .exact = record == 0}; // a folder that was not spliced is one record
+  }
+  const bool exact = record < part->count;
+  // Each step goes to the parent, which has a lower number, so it ends at the root of the source.
+  while (record >= part->count) {
+    record = source.records[record].parent;
+  }
+  return {.record = numberOf(record == 0 ? target : part->base + record - 1), .exact = exact};
+}
+
+luciole::SpliceMap luciole::spliceRecords(MeasureTable& table, std::span<const MeasureSplice> splices) {
+  SpliceMap map;
   auto raw = std::move(table.records);
   table.records.clear();
   const auto old = static_cast<std::uint32_t>(raw.size());
@@ -70,8 +88,9 @@ void luciole::spliceRecords(MeasureTable& table, std::span<const MeasureSplice> 
         || splice.source->records.empty()) {
       throw std::logic_error("a splice target is not a childless record above the detail depth");
     }
-    append(raw, runs, splice.target, *splice.source, table.detailDepth - raw[splice.target].depth);
+    map.parts.push_back(append(raw, runs, splice.target, *splice.source, table.detailDepth - raw[splice.target].depth));
   }
+  std::ranges::sort(map.parts, {}, &SpliceMap::Part::target);
   measure_walk::Children children;
   children.begin.reserve(raw.size() + 1);
   children.order.reserve(raw.size());
@@ -82,5 +101,8 @@ void luciole::spliceRecords(MeasureTable& table, std::span<const MeasureSplice> 
     }
   }
   children.begin.push_back(children.order.size());
-  table.records = measure_walk::place(raw, children, std::vector<bool>(raw.size(), false));
+  auto placed = measure_walk::place(raw, children, std::vector<bool>(raw.size(), false));
+  table.records = std::move(placed.records);
+  map.number = std::move(placed.number);
+  return map;
 }

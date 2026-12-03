@@ -4,7 +4,7 @@
 #include "browser/workbench_services.h"
 #include "temp_folder.h"
 #include "test_check.h"
-#include "workbench/measure.h"
+#include "workbench_pieces.h"
 #include "workbench_walks_rig.h"
 
 #include <cmath>
@@ -18,6 +18,7 @@
 namespace {
   namespace fs = std::filesystem;
   using luciole::Location;
+  using luciole::test::piecesAddUp;
   using luciole::test::walks::Gate;
   using luciole::test::walks::Pump;
   using luciole::workbench::kNoNode;
@@ -60,25 +61,6 @@ namespace {
     luciole::SubtreeMeasureService service;
     luciole::MeasureCache cache;
   };
-
-  // Whether the pieces of every expanded folder add up to the folder: its entries' areas to its own.
-  bool piecesAddUp(const luciole::WorkbenchSnapshot& snapshot) {
-    const auto& tree = snapshot.tree;
-    for (luciole::workbench::NodeId id = 0; id < tree.nodes.size(); ++id) {
-      const auto kids = luciole::workbench::children(tree, id);
-      if (kids.empty() || tree.nodes[id].truncated || tree.nodes[id].partial) {
-        continue;
-      }
-      double sum = 0;
-      for (const auto kid : kids) {
-        sum += luciole::workbench::areaValue(tree, kid, luciole::WorkbenchMeasure::Bytes);
-      }
-      if (std::abs(sum - luciole::workbench::areaValue(tree, id, luciole::WorkbenchMeasure::Bytes)) > 0.5) {
-        return false;
-      }
-    }
-    return true;
-  }
 
   void settle(Pump& pump, luciole::WorkbenchModel& model) {
     pump.until([&] { return model.snapshot() && !model.measuring(); });
