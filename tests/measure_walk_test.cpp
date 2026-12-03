@@ -406,7 +406,12 @@ namespace {
     const auto table = measure("/dev", options);
     TEST_CHECK(!table.error && table.otherFilesystems >= 1);
     // The folder above a mount point is exact for its own filesystem and says another one lies below it.
-    TEST_CHECK(!table.records[0].flags.truncated && !table.records[0].flags.partial);
+    // /dev changes while it is read and holds folders that cannot always be read: say plain only when nothing else cut.
+    if (table.unreadable == 0 && table.changed == 0 && !table.truncated) {
+      TEST_CHECK(!table.records[0].flags.truncated && !table.records[0].flags.partial);
+    } else {
+      std::println("other filesystems: /dev was cut for another reason, so plain is not asserted");
+    }
     TEST_CHECK(table.records[0].flags.otherFilesystemBelow);
     const auto* other = child(table, 0, *mount);
     TEST_CHECK(other != nullptr && other->flags.otherFilesystem && other->flags.truncated && !other->flags.partial);

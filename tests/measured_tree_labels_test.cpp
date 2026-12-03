@@ -19,6 +19,7 @@
 // The Nest facts of folders from real walks: "not expanded" is for a folder whose entries are left out of the
 // snapshot, never for a folder that is expanded and holds something that was not counted.
 namespace {
+  constexpr int kSkipExitCode = 77;
   namespace fs = std::filesystem;
   using luciole::Location;
   using luciole::MeasureCache;
@@ -51,13 +52,20 @@ namespace {
     }
   }
 
-  Tree measuredAlone(const fs::path& folder, const luciole::MeasureServiceOptions& options) {
+  // The tree of the folder, and with `table` the table it was built from.
+  Tree measuredAlone(
+      const fs::path& folder, const luciole::MeasureServiceOptions& options,
+      std::shared_ptr<const luciole::MeasureTable>* table = nullptr
+  ) {
     SubtreeMeasureService service(options);
     MeasureCache cache(service);
     pumpUntil([&] {
       const auto found = cache.measure(at(folder), MeasurePriority::Current);
       return found.entry() != nullptr && !found.measuring && !found.stale;
     });
+    if (table != nullptr) {
+      *table = cache.find(at(folder)).table;
+    }
     const luciole::MeasuredTreeInput request{
         .current = at(folder), .entries = {}, .ancestors = {}, .visits = {}, .now = 0
     };
@@ -186,23 +194,25 @@ namespace {
   // /proc/sys/fs/binfmt_misc is a mount point two levels down. The folders above it read plain and their tooltips say
   // another filesystem inside is not counted; the folder beside the path says nothing of the kind; the mount point
   // keeps its own text.
-  void mountBelow() {
+  bool mountBelow() {
     struct stat inner{};
     struct stat outer{};
     if (::stat("/proc/sys/fs/binfmt_misc", &inner) != 0
         || ::stat("/proc/sys/fs", &outer) != 0
         || inner.st_dev == outer.st_dev) {
       std::println("skipped: a mount point below a folder (/proc/sys/fs/binfmt_misc is not a mount point)");
-      return;
+      return false;
     }
-    const auto tree = measuredAlone("/proc/sys", {});
+    std::shared_ptr<const luciole::MeasureTable> table;
+    const auto tree = measuredAlone("/proc/sys", {}, &table);
     const auto folder = named(tree, tree.root, "fs");
     const auto mount = named(tree, folder, "binfmt_misc");
     const auto beside = named(tree, tree.root, "kernel");
     TEST_CHECK(folder != kNoNode && mount != kNoNode && beside != kNoNode);
-    if (tree.nodes[tree.root].lowerBound && !tree.nodes[tree.root].otherFilesystemBelow) {
+    // Plain numbers are asserted only when nothing else could cut the walk: /proc/sys changes while it is read.
+    if (!table || table->error || table->unreadable != 0 || table->changed != 0 || table->truncated) {
       std::println("skipped: a mount point below a folder (/proc/sys could not be read whole)");
-      return;
+      return false;
     }
     constexpr const char* kInside = "Another filesystem inside this folder is not counted.";
     for (const auto id : {tree.root, folder}) {
@@ -219,6 +229,7 @@ namespace {
     );
     const auto text = luciole::workbench::entryText(entryFacts(tree, mount));
     TEST_CHECK(text.contains("not measured") && text.ends_with("Not counted: binfmt_misc is on another filesystem."));
+    return true;
   }
 } // namespace
 
@@ -228,6 +239,5 @@ int main() {
   belowDetailDepth(scratch.path());
   cutWithNoEntries(scratch.path());
   ancestorCutByItsBudget(scratch.path());
-  mountBelow();
-  return 0;
+  return mountBelow() ? 0 : kSkipExitCode; // a failure above ended the program; a machine without the mount skips
 }

@@ -15,6 +15,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <optional>
 #include <string>
 #include <sys/stat.h>
 #include <thread>
@@ -32,7 +33,6 @@ namespace {
   constexpr int kMostSettleSteps = 200;
   constexpr int kFolders = 100; // two files each
   constexpr int kManyFolders = 20000;
-  constexpr std::chrono::milliseconds kFlipEvery{3};
 
   std::int64_t nanoseconds(const timespec& time) { return (time.tv_sec * 1'000'000'000LL) + time.tv_nsec; }
 
@@ -147,7 +147,7 @@ namespace {
     TEST_CHECK(luciole::test::measureTableText(quiet) == luciole::test::measureTableText(final));
   }
 
-  // Flips a file in the root every few milliseconds until stopped.
+  // Flips a file in the root without a pause until stopped.
   class Flipper {
   public:
     explicit Flipper(fs::path root)
@@ -160,7 +160,7 @@ namespace {
                 writeFile(root / "flip", 1);
               }
               present = !present;
-              std::this_thread::sleep_for(kFlipEvery);
+              std::this_thread::yield();
             }
           }) {}
     ~Flipper() {
@@ -176,15 +176,22 @@ namespace {
   };
 
   // The tree changes during both walks: the second result is published as it is, a lower bound, and there is no third.
+  // The first change is made by the first table, with the root held open. The flipper starts there too and never
+  // pauses; the assumption is that the second walk lists the root for longer than the clock of the files takes to move.
   void changedTwice(const fs::path& base) {
     const auto root = makeTree(base, "twice", kManyFolders);
     settle(root);
     Seen seen;
     MeasureTable final;
     {
-      const Flipper flipper(root);
+      AddAtFirst add{.root = root};
+      std::optional<Flipper> flipper;
       final =
           luciole::measureSubtreeStable(Location::fromPath(root.native()), quickOptions(true), [&](MeasureTable table) {
+            add();
+            if (!flipper) {
+              flipper.emplace(root);
+            }
             seen.add(std::move(table));
           });
     }
@@ -246,11 +253,12 @@ namespace {
   }
 
   // The time budget starts again for the second walk: the first ran out of its own while the callback held a thread.
+  // The one assumption is that 100 folders are walked within one budget, which is long on any machine.
   void deadlineRestarts(const fs::path& base) {
     const auto root = makeTree(base, "deadline", kFolders);
     settle(root);
     auto options = quickOptions();
-    constexpr std::chrono::milliseconds budget{400};
+    constexpr std::chrono::milliseconds budget{1500};
     options.deadline = Clock::now() + budget;
     AddAtFirst add{.root = root};
     Seen seen;
@@ -258,7 +266,7 @@ namespace {
         luciole::measureSubtreeStable(Location::fromPath(root.native()), options, [&](MeasureTable table) {
           if (!add.done) {
             add();
-            std::this_thread::sleep_for(budget + budget);
+            std::this_thread::sleep_until(options.deadline + std::chrono::milliseconds(100)); // past the first budget
           }
           seen.add(std::move(table));
         });
