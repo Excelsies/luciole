@@ -385,6 +385,31 @@ namespace {
     TEST_CHECK(tree.nodes[tree.root].files == 4 + 2 + 3 && rows == tree.nodes[tree.root].files);
   }
 
+  // A folder the new walk held with more counted than the earlier snapshot showed keeps what it counted, as a lower
+  // bound, and the root does not fall to the smaller size; a larger earlier size is carried as before.
+  void aHeldFolderAboveTheEarlierSizeIsNotCarried() {
+    const auto previous =
+        snapshotOf({sized("a", 1024), sized("b", 8192)}, listOf({{"d", 1024, 0}, {"e", 8192, 0}}), 9216);
+    Node held;
+    held.bytes = 2048;
+    held.files = 5;
+    held.lowerBound = true;
+    held.notEntered = true;
+    auto tree = snapshotOf({{"a", held}, {"b", held}}, nullptr, 6144).tree;
+    auto folded = listOf({{"d", 3072, kNever}, {"e", 3072, kNever}});
+    tree.nodes[tree.root].lowerBound = true; // the new walk was cut
+    const double before = tree.nodes[tree.root].bytes;
+    luciole::carryPreviousSizes(tree, folded, previous);
+    TEST_CHECK(cellOf(tree, folded, "a") == "≥ 2.0\u00a0KiB"); // 1 KiB earlier is below what is counted now
+    TEST_CHECK(tree.nodes[1].notEntered && tree.nodes[1].bytes == 2048);
+    TEST_CHECK(cellOf(tree, folded, "b") == "8.0\u00a0KiB"); // 8 KiB earlier is above
+    TEST_CHECK(cellOf(tree, folded, "d") == "≥ 3.0\u00a0KiB");
+    TEST_CHECK(cellOf(tree, folded, "e") == "8.0\u00a0KiB");
+    // Only the larger rows moved the root: b gained 6 KiB and the remainder's e gained 5 KiB.
+    TEST_CHECK(tree.nodes[tree.root].bytes == before + 6144 + 5120);
+    TEST_CHECK(tree.nodes[tree.root].lowerBound);
+  }
+
   // A folder the old snapshot also knew nothing of stays blank.
   void blankStaysBlank() {
     auto tree = snapshotOf({never("a")}).tree;
@@ -404,5 +429,6 @@ int main() {
   sharedFileCountsOnceAtTheRoot();
   sharedFileAcrossEnteredAndCarriedKeepsTheRootLower();
   rowFromFoldedEntryCountsItsFiles();
+  aHeldFolderAboveTheEarlierSizeIsNotCarried();
   return 0;
 }

@@ -65,6 +65,11 @@ namespace {
 
   double gain(double now, double was) { return now - was; }
 
+  // The earlier size, unless the new walk already counted more than it in a folder it held.
+  std::optional<Shown> notBelowCounted(std::optional<Shown> shown, double counted) {
+    return shown && shown->ownedBytes < counted ? std::nullopt : shown;
+  }
+
   // Whether `previous` showed a folder with a part another folder owns.
   bool hadSharedPart(const luciole::WorkbenchSnapshot& previous) {
     for (const auto child : luciole::workbench::children(previous.tree, previous.tree.root)) {
@@ -111,7 +116,7 @@ void luciole::carryPreviousSizes(
     if (node.name.empty() && node.folder) {
       remainder = child;
     } else if (node.notEntered) {
-      const auto shown = shownBy(previous, node.name);
+      const auto shown = notBelowCounted(shownBy(previous, node.name), node.bytes - node.sharedBytes);
       notCarried = notCarried || !shown;
       if (shown) {
         carriedAny = true;
@@ -141,7 +146,9 @@ void luciole::carryPreviousSizes(
         lower = lower || FoldedChildren::cut(folded->entries[i].flags);
         continue;
       }
-      const auto shown = shownBy(previous, std::string(folded->nameOf(i)));
+      const auto shown = notBelowCounted(
+          shownBy(previous, std::string(folded->nameOf(i))), static_cast<double>(folded->entries[i].ownedBytes)
+      );
       notCarried = notCarried || !shown;
       if (!shown) {
         continue;
