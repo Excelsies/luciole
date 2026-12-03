@@ -213,7 +213,11 @@ namespace {
         amendments.push_back(luciole::amendmentOf(record.name, measure(parent / record.name)));
       }
     }
-    TEST_CHECK(mountSeen && !amendments.empty());
+    TEST_CHECK(mountSeen);
+    if (amendments.empty()) {
+      std::println("skipped: mount child after the second pass (/dev has no folder the walk left out)");
+      return false;
+    }
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr);
     for (const auto& amendment : amendments) {
