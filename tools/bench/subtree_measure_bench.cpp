@@ -1,5 +1,6 @@
 // Headless Workbench walk benchmark: one measureSubtree() call per measured run over a native folder.
-// Prints one JSON object per measured run on stdout.
+// Prints one JSON object per measured run on stdout, with the peak memory so far and the memory in use after the
+// result was released.
 // Usage: luciole-subtree-measure-bench <folder> [runs] [--unbounded] [--no-progress]
 // The entry budget is the product's default Folder Size Limit; --unbounded lifts it, --no-progress passes no progress
 // callback.
@@ -20,6 +21,7 @@
 #include <string>
 #include <string_view>
 #include <system_error>
+#include <unistd.h>
 
 namespace {
   using Clock = std::chrono::steady_clock;
@@ -47,6 +49,17 @@ namespace {
       }
     }
     return std::nullopt;
+  }
+
+  // Memory in use now, in MiB, from the resident pages of /proc/self/statm.
+  std::optional<double> residentMiB() {
+    std::ifstream statm("/proc/self/statm");
+    long total = 0;
+    long pages = 0;
+    if (!(statm >> total >> pages)) {
+      return std::nullopt;
+    }
+    return static_cast<double>(pages) * static_cast<double>(sysconf(_SC_PAGESIZE)) / (1024.0 * 1024.0);
   }
 } // namespace
 
@@ -91,28 +104,37 @@ int main(int argc, char** argv) {
   for (int run = 0; run < runs; ++run) {
     const double cpuStart = processCpuMs();
     const auto start = Clock::now();
-    const auto table =
-        progress ? luciole::measureSubtree(root, options, onProgress) : luciole::measureSubtree(root, options);
+    auto table = progress ? luciole::measureSubtree(root, options, onProgress) : luciole::measureSubtree(root, options);
     const double wallMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
     const double cpuMs = processCpuMs() - cpuStart;
+    const auto totals = table.records.empty() ? luciole::MeasureTotals{} : table.records[0].totals;
+    const auto entries = table.entries;
+    const auto records = table.records.size();
+    const auto hardLinked = table.hardLinks ? table.hardLinks->entries.size() : 0;
+    const auto unreadable = table.unreadable;
+    const auto otherFilesystems = table.otherFilesystems;
+    const bool truncated = table.truncated;
+    const bool cancelled = table.cancelled;
+    const bool partial = table.partial;
+    const std::string error = table.error ? table.error->message : std::string();
+    // The result is released before the memory still in use is read.
+    table = luciole::MeasureTable{};
     latest.reset();
     const auto peak = peakResidentMiB();
-    if (!peak) {
-      std::println(stderr, "cannot read VmHWM from /proc/self/status");
+    const auto resident = residentMiB();
+    if (!peak || !resident) {
+      std::println(stderr, "cannot read the process's memory from /proc/self");
       return EXIT_FAILURE;
     }
-    const auto totals = table.records.empty() ? luciole::MeasureTotals{} : table.records[0].totals;
     std::println(
-        R"({{"run":{},"wall_ms":{:.1f},"cpu_ms":{:.1f},"peak_rss_mib":{},"apparent_bytes":{},"allocated_bytes":{},)"
-        R"("files":{},"root_items":{},"entries":{},"records":{},"hard_linked_files":{},)"
+        R"({{"run":{},"wall_ms":{:.1f},"cpu_ms":{:.1f},"peak_rss_mib":{},"resident_mib":{:.1f},"apparent_bytes":{},)"
+        R"("allocated_bytes":{},"files":{},"root_items":{},"entries":{},"records":{},"hard_linked_files":{},)"
         R"("unreadable":{},"other_filesystems":{},"truncated":{},"cancelled":{},"partial":{},"error":{:?}}})",
-        run, wallMs, cpuMs, *peak, totals.apparentBytes, totals.allocatedBytes, totals.files, totals.items,
-        table.entries, table.records.size(), table.hardLinks ? table.hardLinks->entries.size() : 0, table.unreadable,
-        table.otherFilesystems, table.truncated, table.cancelled, table.partial,
-        table.error ? table.error->message : std::string()
+        run, wallMs, cpuMs, *peak, *resident, totals.apparentBytes, totals.allocatedBytes, totals.files, totals.items,
+        entries, records, hardLinked, unreadable, otherFilesystems, truncated, cancelled, partial, error
     );
-    if (table.error) {
-      std::println(stderr, "{}: {}", folder, table.error->message);
+    if (!error.empty()) {
+      std::println(stderr, "{}: {}", folder, error);
       failed = true;
     }
   }
