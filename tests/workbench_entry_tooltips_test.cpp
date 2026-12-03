@@ -86,7 +86,7 @@ namespace {
     TEST_CHECK(tips.worked() == 1);
     // A layout that merges another set of entries is another answer.
     const std::vector<NodeId> fewer{2};
-    TEST_CHECK(tips.merged(tree, more, fewer).index() == 0);
+    TEST_CHECK(!std::holds_alternative<std::monostate>(tips.merged(tree, more, fewer)));
     TEST_CHECK(tips.worked() == 2);
   }
 
@@ -118,7 +118,7 @@ namespace {
     TEST_CHECK(tips.worked() == 2);
     // Other entries because other settings changed the layout: the same, a new answer.
     const std::vector<NodeId> exact{1, 4};
-    TEST_CHECK(std::holds_alternative<std::monostate>(tips.merged(shared, more, exact)));
+    TEST_CHECK(textOf(tips.merged(shared, more, exact)) == "2 more entries\n500 bytes");
     TEST_CHECK(tips.worked() == 3);
   }
 } // namespace

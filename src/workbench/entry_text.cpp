@@ -112,25 +112,41 @@ namespace luciole::workbench {
     return text;
   }
 
-  std::string mergedText(const Tree& tree, std::span<const NodeId> nodes) {
+  std::string mergedText(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings* settings) {
     double bytes = 0;
+    double sharesSum = 0;
     auto state = MeasureState::Done;
+    auto shared = MeasureState::Done;
     std::size_t held = 0;
     for (const auto id : nodes) {
-      if (hasNode(tree, id)) {
-        ++held;
-        bytes += areaValue(tree, id, WorkbenchMeasure::Bytes);
-        state = worseState(state, measureState(tree.nodes[id]));
+      if (!hasNode(tree, id)) {
+        continue;
+      }
+      ++held;
+      bytes += areaValue(tree, id, WorkbenchMeasure::Bytes);
+      state = worseState(state, measureState(tree.nodes[id]));
+      if (settings != nullptr) {
+        sharesSum += share(tree, id, *settings);
+        shared = worseState(shared, shareState(tree, id, *settings));
       }
     }
-    const bool mounted =
-        std::ranges::any_of(nodes, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; });
-    if (state != MeasureState::LowerBound && !mounted) {
+    if (held == 0) {
       return {};
     }
-    return i18n::tr(
-        "workbench.entry-text.more-entries-state-not-counted", "count", countText(static_cast<double>(held)), "state",
-        stateText(state, bytes, sizeText(bytes)), "notCounted", notCountedText(tree, nodes)
-    );
+    auto line = stateText(state, bytes, sizeText(bytes));
+    if (settings != nullptr) {
+      line += kFactsDot;
+      line += approximateText(shared, shareText(sharesSum));
+    }
+    auto text =
+        i18n::tr("workbench.entry-text.more-entries", "count", countText(static_cast<double>(held))) + "\n" + line;
+    // Entries still being measured need no other reason, unless another filesystem lies inside one of them.
+    const bool mounted =
+        std::ranges::any_of(nodes, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; });
+    if (const auto why = state == MeasureState::Measuring && !mounted ? std::string{} : notCountedText(tree, nodes);
+        !why.empty()) {
+      text += "\n" + why;
+    }
+    return text;
   }
 } // namespace luciole::workbench

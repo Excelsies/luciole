@@ -3405,7 +3405,7 @@
       "file": "file",
       "hidden": "hidden",
       "modified-ago": "modified {ago}",
-      "more-entries-state-not-counted": "{count} more entries\n{state}\n{notCounted}",
+      "more-entries": "{count} more entries",
       "more-files": "{count} more file",
       "more-files-plural": "{count} more files",
       "more-folders": "{count} more folder",

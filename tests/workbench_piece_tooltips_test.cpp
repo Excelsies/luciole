@@ -212,10 +212,68 @@ namespace {
     if (more == nullptr) {
       return;
     }
-    TEST_CHECK(
-        rig.tipAt(inside(*more))
-        == "4 more entries\nat least 84.0 MiB\nNot counted: g08, g09, g10 and 1 more are on another filesystem."
-    );
+    const auto tip = rig.tipAt(inside(*more));
+    TEST_CHECK(tip.starts_with("4 more entries\nat least 84.0 MiB  ·  about "));
+    TEST_CHECK(tip.ends_with("\nNot counted: g08, g09, g10 and 1 more are on another filesystem."));
+  }
+
+  // A folded group whose total is exact still says what it is: its count, size and share, and no reason.
+  void aFoldedGroupThatIsExactTellsItsCountSizeAndShare() {
+    std::vector<fixture::WorkbenchRow> rows{
+        {.parent = -1, .name = "top", .folder = true, .bytes = 348 * kMiB, .items = 12}
+    };
+    std::vector<std::string> names;
+    names.reserve(12);
+    for (int i = 0; i < 12; ++i) {
+      names.push_back(std::format("g{:02}", i));
+    }
+    for (int i = 0; i < 12; ++i) {
+      rows.push_back(
+          {.parent = 0,
+           .name = names[static_cast<std::size_t>(i)],
+           .folder = true,
+           .bytes = (40.0 - 2.0 * i) * kMiB,
+           .items = 1}
+      );
+    }
+    RibbonRig rig(WorkbenchRibbon::Flow);
+    rig.show(inputsOf(fixture::workbenchTree(rows, 7200)));
+    const auto* more = shapeOf(rig.view->shapeView(), kTop, SceneRole::More);
+    TEST_CHECK(more != nullptr);
+    if (more == nullptr) {
+      return;
+    }
+    const auto tip = rig.tipAt(inside(*more));
+    TEST_CHECK(tip.starts_with("4 more entries\n84.0\u00A0MiB  \u00B7  "));
+    TEST_CHECK(tip.ends_with("%") && !tip.contains("Not counted") && !tip.contains("at least"));
+  }
+
+  // The Flame's merged piece of crowded folders says what it is too.
+  void theFlamesMergedPieceTellsItsCount() {
+    std::vector<fixture::WorkbenchRow> rows{{.parent = -1, .name = "top", .folder = true, .items = 300}};
+    std::vector<std::string> names;
+    names.reserve(300);
+    for (int i = 0; i < 300; ++i) {
+      names.push_back(std::format("d{:03}", i));
+    }
+    for (int i = 0; i < 300; ++i) {
+      rows.push_back(
+          {.parent = 0,
+           .name = names[static_cast<std::size_t>(i)],
+           .folder = true,
+           .bytes = 1000.0 + (i % 17) * 50,
+           .items = 1}
+      );
+    }
+    RibbonRig rig(WorkbenchRibbon::Flame);
+    rig.show(inputsOf(fixture::workbenchTree(rows, 7200)));
+    const auto* more = shapeOf(rig.view->shapeView(), kTop, SceneRole::More);
+    TEST_CHECK(more != nullptr);
+    if (more == nullptr) {
+      return;
+    }
+    const auto tip = rig.tipAt(inside(*more));
+    TEST_CHECK(tip.contains(" more entries\n") && tip.ends_with("%") && !tip.contains("Not counted"));
   }
 
   Tree tooltipAtlasTree() {
@@ -331,7 +389,7 @@ namespace {
     const auto text = textOf(view.inputArea().tooltipContent());
     TEST_CHECK(text.contains(" more entries\nat least ") && text.contains("\nNot counted: d"));
     TEST_CHECK(text.ends_with(" more are on another filesystem."));
-    // A merged piece whose total is exact has none.
+    // A merged piece whose total is exact says its count and size and no reason.
     auto exact = fixture::workbenchTree(rows, 6000);
     const auto exactInputs = inputsOf(std::move(exact));
     luciole::test::instrument::Rig other(WorkbenchInstrument::Nest);
@@ -341,7 +399,8 @@ namespace {
     if (exactMore != nullptr) {
       const auto point = inside(*exactMore);
       other.dispatcher.pointerMotion(point.x, point.y, 1);
-      TEST_CHECK(textOf(other.view->shapeView().inputArea().tooltipContent()).empty());
+      const auto tip = textOf(other.view->shapeView().inputArea().tooltipContent());
+      TEST_CHECK(tip.contains(" more entries\n") && !tip.contains("Not counted") && !tip.contains("at least"));
     }
   }
 
@@ -398,6 +457,8 @@ int main() {
   everyRibbonPieceTellsItsFacts();
   theCurrentFolderSaysWhyOnlyForALowerBound();
   aFoldedGroupSaysWhyItsTotalIsALowerBound();
+  aFoldedGroupThatIsExactTellsItsCountSizeAndShare();
+  theFlamesMergedPieceTellsItsCount();
   atlasCirclesTellTheirFacts();
   atlasTooltipLeavesWithTheCameraAndComesBack();
   theNestsMoreTileSaysWhy();

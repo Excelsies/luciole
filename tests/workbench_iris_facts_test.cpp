@@ -106,6 +106,25 @@ namespace {
     );
   }
 
+  // The merged arc and its row give the text every picture gives a merged piece: count, size and share.
+  void mergedPiecesHaveATooltip() {
+    const auto files = fileFolder("f");
+    const auto scene = compactScene(files.tree);
+    const auto more =
+        std::ranges::find_if(scene.main.sectors, [](const Sector& s) { return s.kind == SectorKind::More; });
+    TEST_CHECK(more != scene.main.sectors.end());
+    const auto prefix = std::format("{} more entries\n", more->merged.size());
+    for (const auto role : {SceneRole::More, SceneRole::Row}) {
+      const auto tip = shapeTip(files.tree, scene, idOf(0, role));
+      TEST_CHECK(tip.rows.empty() && tip.text.starts_with(prefix) && tip.text.ends_with("%"));
+      TEST_CHECK(!tip.text.contains("Not counted"));
+    }
+    const auto tree = subBesideFiles();
+    const auto ringScene = compactScene(tree);
+    const auto tip = shapeTip(tree, ringScene, idOf(0, SceneRole::More));
+    TEST_CHECK(tip.text.contains(" more entries\n"));
+  }
+
   void sharesAreWrittenAsPercentages() {
     TEST_CHECK(shareText(0.48) == "48%");
     TEST_CHECK(shareText(1) == "100%");
@@ -173,6 +192,7 @@ int main() {
   readoutNamesTheFirstThingThatApplies();
   readoutLineSplitsTheNameFromItsFacts();
   mergedPiecesCountTheirEntries();
+  mergedPiecesHaveATooltip();
   sharesAreWrittenAsPercentages();
   pathsJoinNamesFromTheTop();
   tipsFollowTheShape();

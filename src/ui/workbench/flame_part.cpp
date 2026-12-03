@@ -53,8 +53,20 @@ namespace luciole {
         };
       }
 
+      // A merged piece is the folders its owner's row leaves out; any other shape is one entry.
       TooltipContent tooltip(workbench::ShapeId id) const override {
-        return m_tips.entry(m_frame.tree, &m_frame.settings, id);
+        if (workbench::sceneRole(id.role) != workbench::SceneRole::More) {
+          return m_tips.entry(m_frame.tree, &m_frame.settings, id);
+        }
+        for (const auto& row : m_scene.rows) {
+          const auto more = std::ranges::find_if(row.items, [&id](const workbench::FlameItem& item) {
+            return item.more && item.owner == id.node;
+          });
+          if (more != row.items.end()) {
+            return m_tips.merged(m_frame.tree, id, more->list, &m_frame.settings);
+          }
+        }
+        return {};
       }
 
       float transitionMs() const override { return kTransitionMs; }

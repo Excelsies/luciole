@@ -45,7 +45,8 @@ namespace luciole {
         const auto more = std::ranges::find_if(records, [&id](const workbench::FlowRecord& record) {
           return record.kind == workbench::FlowRecordKind::More && record.node == id.node;
         });
-        return more == records.end() ? TooltipContent{} : m_tips.merged(m_frame.tree, id, more->folders);
+        return more == records.end() ? TooltipContent{}
+                                     : m_tips.merged(m_frame.tree, id, more->folders, &m_frame.settings);
       }
 
       float transitionMs() const override { return kTransitionMs; }

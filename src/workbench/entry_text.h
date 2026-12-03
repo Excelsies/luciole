@@ -37,8 +37,9 @@ namespace luciole::workbench {
   // own. "measuring…" and "not measured" are said once. Empty for facts without a name.
   std::string entryText(const EntryFacts& facts);
 
-  // The tooltip text of a merged piece that stands for `nodes`: "N more entries", their summed size and why it reads
-  // "at least". Empty unless that size is a lower bound or an entry has another filesystem below it; an amount that
-  // is exact or still measuring needs no other reason.
-  std::string mergedText(const Tree& tree, std::span<const NodeId> nodes);
+  // The tooltip text of a merged piece that stands for `nodes`: "N more entries" and a line with their summed size,
+  // and with their summed share among their siblings when `settings` is given, then the sentence of notCounted on a
+  // line of its own when that size is a lower bound or an entry has another filesystem below it. Empty for no known
+  // entry.
+  std::string mergedText(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings* settings = nullptr);
 } // namespace luciole::workbench

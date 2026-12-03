@@ -108,8 +108,14 @@ namespace luciole::workbench::iris {
       return {};
     }
     switch (role) {
-    case SceneRole::Piece:
-    case SceneRole::Row: {
+    case SceneRole::More:
+    case SceneRole::Row:
+    case SceneRole::Piece: {
+      // The "+N more" arc and its row stand for the entries merged into them, which every picture words alike.
+      if (role == SceneRole::More || (role == SceneRole::Row && id.node == scene.folder)) {
+        const auto* sector = mergedSector(scene, id.node);
+        return sector == nullptr ? Tip{} : Tip{.rows = {}, .text = mergedText(tree, sector->merged, &scene.settings)};
+      }
       if (id.node == scene.folder) {
         return {};
       }

@@ -110,7 +110,7 @@ namespace {
     TEST_CHECK(text.starts_with("/\n6.0\u00A0GiB") && !text.contains("Not counted"));
   }
 
-  // A merged piece says how many entries it holds and their summed size, and only when that size reads "at least".
+  // A merged piece says how many entries it holds and their summed size, and why when that size reads "at least".
   void aMergedPieceSaysWhyItsTotalIsALowerBound() {
     const auto tree = system();
     const std::vector<NodeId> held{1, 2, 3};
@@ -118,12 +118,23 @@ namespace {
         mergedText(tree, held) == "3 more entries\nat least 6.0\u00A0GiB\nNot counted: proc is on another filesystem."
     );
     const std::vector<NodeId> exact{2, 3};
-    TEST_CHECK(mergedText(tree, exact).empty());
-    // Entries still being measured read "measuring…", which says it already.
+    TEST_CHECK(mergedText(tree, exact) == "2 more entries\n6.0\u00A0GiB");
+    // Entries still being measured need no reason.
     auto running = system();
     running.nodes[2].partial = true;
-    TEST_CHECK(mergedText(running, held).empty());
+    TEST_CHECK(mergedText(running, held) == "3 more entries\n6.0\u00A0GiB");
     TEST_CHECK(mergedText(tree, std::vector<NodeId>{}).empty());
+  }
+
+  // Where the picture has shares, the piece adds the sum of its entries' shares among their siblings.
+  void aMergedPieceSumsTheSharesOfItsEntries() {
+    auto tree = system();
+    tree.nodes[0].lowerBound = false;
+    tree.nodes[1].lowerBound = false;
+    LayoutSettings settings;
+    settings.emphasis = 1;
+    const std::vector<NodeId> held{2, 3};
+    TEST_CHECK(mergedText(tree, held, &settings) == "2 more entries\n6.0\u00A0GiB  \u00B7  100%");
   }
 
   // A merged piece that is exact still says another filesystem lies inside one of its entries.
@@ -136,7 +147,7 @@ namespace {
         == "2 more entries\n6.0\u00A0GiB\nThese entries include another filesystem, which is not counted."
     );
     tree.nodes[2].otherFilesystemBelow = false;
-    TEST_CHECK(mergedText(tree, exact).empty());
+    TEST_CHECK(mergedText(tree, exact) == "2 more entries\n6.0\u00A0GiB");
   }
 
   // The summed size of a merged piece is what its entries own: usr shares a quarter of its bytes with a name outside
@@ -194,6 +205,7 @@ int main() {
   aMergedPieceSaysWhyItsTotalIsALowerBound();
   aMergedPieceSumsWhatItsEntriesOwn();
   aMergedPieceSaysAMountInside();
+  aMergedPieceSumsTheSharesOfItsEntries();
   aFolderAboveTheOpenOneHasNoShare();
   anUnknownIdHasNothing();
   aTopWithoutAnameIsASlash();

@@ -19,18 +19,18 @@ namespace luciole {
   public:
     // The tooltip of a shape that stands for an entry (a piece, a card head, a bar of the path, a far cell, an
     // ancestor pill or a ribbon): workbench::entryText for its node, with its share among its siblings when `shareIn`
-    // is given. Empty for merged pieces and drawing details, and for the current folder unless its total reads "at
-    // least".
+    // is given. Empty for merged pieces (see merged) and drawing details, and for the current folder unless its total
+    // reads "at least".
     TooltipContent entry(
         const std::shared_ptr<const workbench::Tree>& tree, const workbench::LayoutSettings* shareIn,
         workbench::ShapeId id
     );
 
-    // The tooltip of the merged piece `id` standing for `nodes`: workbench::mergedText, so empty unless its total
-    // reads "at least".
+    // The tooltip of the merged piece `id` standing for `nodes`: workbench::mergedText, with the share of its
+    // entries among their siblings when `shareIn` is given. Empty only for no known entry.
     TooltipContent merged(
         const std::shared_ptr<const workbench::Tree>& tree, workbench::ShapeId id,
-        std::span<const workbench::NodeId> nodes
+        std::span<const workbench::NodeId> nodes, const workbench::LayoutSettings* shareIn = nullptr
     );
 
     // How many answers were worked out rather than given again.

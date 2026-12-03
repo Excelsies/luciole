@@ -63,7 +63,7 @@ namespace luciole {
 
   TooltipContent EntryTooltips::merged(
       const std::shared_ptr<const workbench::Tree>& tree, workbench::ShapeId id,
-      std::span<const workbench::NodeId> nodes
+      std::span<const workbench::NodeId> nodes, const workbench::LayoutSettings* shareIn
   ) {
     if (tree == nullptr) {
       return {};
@@ -74,6 +74,9 @@ namespace luciole {
         .settings = std::nullopt,
         .nodes = std::vector<workbench::NodeId>(nodes.begin(), nodes.end()),
     };
-    return answer(std::move(key), [&] { return contentOf(workbench::mergedText(*tree, nodes)); });
+    if (shareIn != nullptr) {
+      key.settings = *shareIn;
+    }
+    return answer(std::move(key), [&] { return contentOf(workbench::mergedText(*tree, nodes, shareIn)); });
   }
 } // namespace luciole
