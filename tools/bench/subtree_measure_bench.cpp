@@ -1,10 +1,11 @@
 // Headless Workbench walk benchmark: one measureSubtree() call per measured run over a native folder.
 // Prints one JSON object per measured run on stdout.
 // Usage: luciole-subtree-measure-bench <folder> [runs] [--unbounded] [--no-progress]
-// Defaults are the product's (MeasureOptions{} with its 100 ms partial tables); --unbounded lifts the entry budget
-// to the walker's own ceiling, --no-progress passes no progress callback.
+// The entry budget is the product's default Folder Size Limit; --unbounded lifts it, --no-progress passes no progress
+// callback.
 
 #include "fs/subtree_measure_walk.h"
+#include "model/directory_options.h"
 
 #include <charconv>
 #include <chrono>
@@ -12,6 +13,7 @@
 #include <cstdlib>
 #include <ctime>
 #include <fstream>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <print>
@@ -76,10 +78,10 @@ int main(int argc, char** argv) {
     return EXIT_FAILURE;
   }
   const auto root = luciole::Location::fromPath(folder);
+  // The bounded default is the Folder Size Limit's default, as the product runs with it.
   luciole::MeasureOptions options;
-  if (unbounded) {
-    options.entryBudget = ~std::uint64_t{0};
-  }
+  options.entryBudget = unbounded ? std::numeric_limits<std::uint64_t>::max()
+                                  : luciole::folderSizeItemLimit(luciole::kDefaultFolderSizeLimit);
   // The product stores each partial table behind a shared pointer; the bench does the same and drops it.
   std::shared_ptr<const luciole::MeasureTable> latest;
   const luciole::MeasureProgress onProgress = [&latest](luciole::MeasureTable table) {

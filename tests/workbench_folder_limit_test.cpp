@@ -1,0 +1,149 @@
+// The item limit of every Workbench walk is the Folder Size Limit setting: the folder's walk, the walks of its
+// ancestors (under their smaller budget, capped by it) and the second pass over folders the first walk never entered.
+// A changed setting drops every cached table and the page measures again.
+#include "browser/workbench_model.h"
+#include "browser/workbench_services.h"
+#include "model/directory_options.h"
+#include "temp_folder.h"
+#include "test_check.h"
+#include "workbench_walks_rig.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <memory>
+#include <string>
+
+namespace {
+  namespace fs = std::filesystem;
+  using luciole::folderSizeItemLimit;
+  using luciole::Location;
+  using luciole::MeasurePriority;
+  using luciole::MeasureTable;
+  using luciole::WorkbenchModel;
+  using luciole::WorkbenchServices;
+  using luciole::test::walks::Pump;
+
+  constexpr int kFolders = 10;
+  constexpr int kFiles = 40;
+  constexpr std::uint64_t kEntries = kFolders + (kFolders * kFiles); // what a whole walk examines
+
+  // `count` folders of `files` + `step` * i files of 100 bytes each.
+  fs::path makeTree(const fs::path& root, int count, int files, int step) {
+    for (int i = 0; i < count; ++i) {
+      const auto folder = root / std::format("s{:04}", i);
+      fs::create_directories(folder);
+      for (int file = 0; file < files + (step * i); ++file) {
+        std::ofstream(folder / std::format("f{}", file)) << std::string(100, 'x');
+      }
+    }
+    return root;
+  }
+
+  std::shared_ptr<const MeasureTable>
+  measured(WorkbenchServices& services, const Location& folder, MeasurePriority how) {
+    Pump pump;
+    auto found = services.measureCache().measure(folder, how);
+    pump.until([&] {
+      found = services.measureCache().measure(folder, how);
+      return !found.measuring;
+    });
+    return found.table;
+  }
+
+  void theSettingCutsTheFoldersWalk(const fs::path& base) {
+    const auto location = Location::fromPath(makeTree(base / "cut", kFolders, kFiles, 0).native());
+    {
+      WorkbenchServices services(folderSizeItemLimit(150));
+      const auto table = measured(services, location, MeasurePriority::Current);
+      TEST_CHECK(table && table->truncated && table->entries <= 150 && table->records[0].flags.truncated);
+    }
+    for (const int setting : {0, 10000}) {
+      WorkbenchServices services(folderSizeItemLimit(setting));
+      const auto table = measured(services, location, MeasurePriority::Current);
+      TEST_CHECK(table && !table->truncated && table->entries == kEntries && !table->records[0].flags.truncated);
+      TEST_CHECK(table->records[0].totals.files == kFolders * kFiles);
+    }
+  }
+
+  // An Ancestor walk runs under its own smaller budget, which the setting caps.
+  void theSettingCapsAnAncestorWalk(const fs::path& base) {
+    const auto location = Location::fromPath((base / "cut").native());
+    WorkbenchServices services(folderSizeItemLimit(100));
+    const auto table = measured(services, location, MeasurePriority::Ancestor);
+    TEST_CHECK(table && table->truncated && table->entries <= 100);
+  }
+
+  const luciole::workbench::Node& rootOf(const WorkbenchModel& model) {
+    return model.snapshot()->tree.nodes[model.snapshot()->tree.root];
+  }
+
+  // A new limit empties the cache; the page measures again and the folder reads whole.
+  void aChangedSettingDropsTheTables(const fs::path& base) {
+    const auto location = Location::fromPath((base / "cut").native());
+    WorkbenchServices services(folderSizeItemLimit(150));
+    WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
+    Pump pump;
+    model.setLocation(location);
+    pump.until([&] { return model.snapshot() && !model.measuring(); });
+    TEST_CHECK(rootOf(model).lowerBound);
+    const auto before = services.measureCache().tables();
+    TEST_CHECK(before > 0);
+
+    // The same limit changes nothing.
+    TEST_CHECK(!services.setFolderSizeLimit(folderSizeItemLimit(150)));
+    TEST_CHECK(services.measureCache().tables() == before);
+
+    TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(0)));
+    TEST_CHECK(services.measureCache().tables() == 0);
+    model.restart();
+    pump.until([&] { return !model.measuring() && !rootOf(model).lowerBound; });
+    TEST_CHECK(rootOf(model).bytes == kFolders * kFiles * 100.0 && rootOf(model).files == kFolders * kFiles);
+
+    // And back: the whole table is dropped too, and the folder is cut again.
+    TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(150)));
+    model.restart();
+    pump.until([&] { return !model.measuring() && rootOf(model).lowerBound; });
+    TEST_CHECK(rootOf(model).bytes < kFolders * kFiles * 100.0);
+  }
+
+  // The second pass walks each folder the first walk never entered under the same limit: a folder that fits is exact,
+  // one that does not stays a lower bound.
+  void theSecondPassUsesTheSetting(const fs::path& base) {
+    constexpr int kCount = 8;
+    // 10, 12 ... 24 files of 100 bytes, and the last one with 60.
+    const auto root = makeTree(base / "pass", kCount, 10, 2);
+    for (int file = 0; file < 60; ++file) {
+      std::ofstream(root / "s0007" / std::format("g{}", file)) << std::string(100, 'x');
+    }
+    const auto location = Location::fromPath(root.native());
+    constexpr std::size_t kLimit = kCount + 31 + 10; // the walk ends inside the third or fourth folder
+    WorkbenchServices services(kLimit);
+    WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
+    Pump pump;
+    model.setLocation(location);
+    pump.until([&] { return model.snapshot() && !model.measuring(); });
+    int exact = 0;
+    int cut = 0;
+    for (int i = 0; i < kCount; ++i) {
+      const auto text = model.snapshot()->folderSizeText(std::format("s{:04}", i));
+      TEST_CHECK(!text.empty());
+      (text.starts_with("≥ ") ? cut : exact) += 1;
+    }
+    // The folder with more entries than the limit stays a lower bound, as does the one the first walk was inside.
+    TEST_CHECK(model.snapshot()->folderSizeText("s0007").starts_with("≥ "));
+    TEST_CHECK(cut >= 1 && cut <= 2 && exact == kCount - cut);
+  }
+} // namespace
+
+int main() {
+  const luciole::test::TempFolder folder("workbench-folder-limit");
+  theSettingCutsTheFoldersWalk(folder.path());
+  theSettingCapsAnAncestorWalk(folder.path());
+  aChangedSettingDropsTheTables(folder.path());
+  theSecondPassUsesTheSetting(folder.path());
+  return 0;
+}

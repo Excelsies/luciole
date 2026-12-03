@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <memory>
 #include <span>
 #include <string>
@@ -32,7 +33,11 @@ namespace luciole {
     static constexpr std::size_t kWalks = 2;              // walks running at once
     static constexpr std::size_t kRecordBudget = 250'000; // records the cache keeps over every table
 
-    WorkbenchServices();
+    // `entryLimit` is the item limit of every walk, as folderSizeItemLimit gives it from the setting.
+    explicit WorkbenchServices(std::size_t entryLimit = std::numeric_limits<std::size_t>::max());
+    // A new limit for the walks started from now on; every cached table and running walk goes. False, and nothing
+    // changes, when it is the limit already. Pages measure again with WorkbenchModel::restart().
+    bool setFolderSizeLimit(std::size_t entryLimit);
     WorkbenchServices(const WorkbenchServices&) = delete;
     WorkbenchServices& operator=(const WorkbenchServices&) = delete;
 
@@ -46,6 +51,7 @@ namespace luciole {
     SubtreeMeasureService m_service; // declared first: the cache must go before it
     MeasureCache m_cache;
     WorkbenchPreviewWorkers m_previewWorkers;
+    std::size_t m_limit;
   };
 
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated

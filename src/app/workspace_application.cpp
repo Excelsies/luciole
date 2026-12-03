@@ -84,7 +84,8 @@ WorkspaceApplication::WorkspaceApplication(
       m_defaults(std::move(settings)), m_palette(m_defaults.colorScheme),
       m_preferences(luciole::ConfigPaths::fromEnvironment()), m_pins(luciole::StateStore::pathFromEnvironment()),
       m_visits(luciole::VisitStore::pathFromEnvironment()),
-      m_folderViews(luciole::FolderViewStore::pathFromEnvironment(), m_defaults.rememberFolderViews) {
+      m_folderViews(luciole::FolderViewStore::pathFromEnvironment(), m_defaults.rememberFolderViews),
+      m_workbench(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit)) {
   m_visits.setEnabled(m_defaults.recordVisits);
   m_hub.setDriveLeaveGate([this](const luciole::Location& root, auto action, auto abandoned) {
     askBeforeDriveLeave(root, std::move(action), std::move(abandoned));

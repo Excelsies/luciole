@@ -4,6 +4,7 @@
 #include "i18n/i18n.h"
 
 #include <algorithm>
+#include <atomic>
 #include <condition_variable>
 #include <exception>
 #include <glib.h>
@@ -85,9 +86,11 @@ namespace {
   // Walks one job. The running count drops before the final table is stored, so a published result never
   // shows its walk as still running.
   void walkJob(
-      MeasureJob& job, Queue& queue, const luciole::MeasureServiceOptions& service, luciole::MeasurePriority priority
+      MeasureJob& job, Queue& queue, const luciole::MeasureServiceOptions& service, std::uint64_t entryBudget,
+      luciole::MeasurePriority priority
   ) {
     auto options = service.walk;
+    options.entryBudget = entryBudget;
     options.cancel = job.cancel;
     options.progressInterval = service.publishInterval;
     if (priority == luciole::MeasurePriority::Ancestor) {
@@ -121,7 +124,10 @@ namespace {
   }
 
   // A worker thread: runs queued jobs one at a time until the service stops.
-  void work(const std::shared_ptr<Queue>& queue, const luciole::MeasureServiceOptions& options) {
+  void work(
+      const std::shared_ptr<Queue>& queue, const luciole::MeasureServiceOptions& options,
+      const std::atomic<std::uint64_t>& entryBudget
+  ) {
     ::pthread_setname_np(::pthread_self(), "luciole-measure");
     for (;;) {
       std::shared_ptr<MeasureJob> job;
@@ -137,13 +143,14 @@ namespace {
         ++queue->running;
         queue->walking.push_back(job);
       }
-      walkJob(*job, *queue, options, priority);
+      walkJob(*job, *queue, options, entryBudget.load(), priority);
     }
   }
 } // namespace
 
 struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<MeasureServiceState> {
   MeasureServiceOptions options;
+  std::atomic<std::uint64_t> entryBudget{0}; // read by the workers at the start of a walk
   std::shared_ptr<Queue> queue = std::make_shared<Queue>();
   std::vector<std::thread> threads;
   std::unordered_map<std::string, std::shared_ptr<MeasureJob>> pending; // queued or running, by URI
@@ -223,7 +230,9 @@ struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<Measu
   void startWorkers() {
     const auto count = std::clamp<std::size_t>(options.workers, 1, 2);
     while (threads.size() < count) {
-      threads.emplace_back([queue = queue, &options = options] { work(queue, options); });
+      threads.emplace_back([queue = queue, &options = options, &budget = entryBudget] {
+        work(queue, options, budget);
+      });
     }
   }
 
@@ -303,6 +312,7 @@ void luciole::MeasureHandle::reset() {
 luciole::SubtreeMeasureService::SubtreeMeasureService(MeasureServiceOptions options)
     : m_state(std::make_shared<detail::MeasureServiceState>()) {
   m_state->options = std::move(options);
+  m_state->entryBudget.store(m_state->options.walk.entryBudget);
 }
 
 luciole::SubtreeMeasureService::~SubtreeMeasureService() { m_state->shutdown(); }
@@ -331,6 +341,8 @@ luciole::MeasureHandle luciole::SubtreeMeasureService::request(const Location& r
   handle.m_service = m_state;
   return handle;
 }
+
+void luciole::SubtreeMeasureService::setEntryBudget(std::uint64_t budget) { m_state->entryBudget.store(budget); }
 
 luciole::MeasureServiceStatus luciole::SubtreeMeasureService::status() const {
   const std::scoped_lock lock(m_state->queue->mutex);

@@ -61,6 +61,9 @@ namespace luciole {
     // The user asked to reload: the folder is measured again, at once and not for a changed entry alone. The numbers
     // shown stay until the new ones arrive; a request while the walk runs makes at most one more walk.
     void remeasure();
+    // Measures the folder and its ancestors again from nothing, as when the page enters the folder; for a changed
+    // limit, after the cache dropped its tables.
+    void restart();
     // The drive at `root` is being removed: no walk of it or of a folder below it runs or starts.
     void releaseLocation(const Location& root);
 

@@ -96,6 +96,9 @@ namespace luciole {
     // Forgets the folder's own table when it is older than the table of `reference`, so the next measure() walks it
     // again; a folder being walked keeps its walk. Tables of other folders are untouched, ancestors included.
     void discardBefore(const Location& folder, const Location& reference);
+    // Drops every table and cancels every walk, leases or not; listeners hear of it. A folder asked for afterwards
+    // is walked as if it had never been.
+    void clear();
     // A lease on the folder; taking one starts no walk.
     Lease lease(const Location& folder);
 

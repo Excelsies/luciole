@@ -78,6 +78,9 @@ namespace luciole {
     // Shares a queued or running walk of the same location, raising its priority when this one is more urgent.
     // A finished walk is never shared: a later request walks again.
     MeasureHandle request(const Location& root, MeasurePriority priority);
+    // The entry budget of every walk that starts from now on, in place of the one in the options; a walk already
+    // running keeps its own. An Ancestor walk still runs under the smaller of this and its own budget. Any thread.
+    void setEntryBudget(std::uint64_t budget);
     MeasureServiceStatus status() const;
     // A walk of `root` or of a folder below it is queued or still reading, cancelled or not.
     bool reading(const Location& root) const;

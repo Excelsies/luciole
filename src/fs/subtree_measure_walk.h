@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -135,7 +136,9 @@ namespace luciole {
     // Folded children kept by name and size, largest first; the rest are only in the remainder. At 16 bytes and a name
     // each, this many cost about 3 MB.
     std::uint32_t foldedCap = 100'000;
-    std::uint64_t entryBudget = 2'000'000;
+    // Entries examined before the walk stops; the caller sets it from a setting. The walker clamps it to its own
+    // ceiling, which no tree reaches.
+    std::uint64_t entryBudget = std::numeric_limits<std::uint64_t>::max();
     std::uint32_t maxDepth = 128; // deeper directories are counted as items but not entered
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::chrono::milliseconds progressInterval{100};

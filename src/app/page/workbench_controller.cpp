@@ -241,6 +241,14 @@ void WorkbenchController::applySettings(
   if (m_session && geometry) {
     applyGeometry();
   }
+  // The services are the application's: the first page to see the new limit drops the cached tables, each page then
+  // measures its folder again.
+  if (m_services != nullptr) {
+    m_services->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
+  }
+  if (m_session && before.folderSizeLimit != settings.folderSizeLimit) {
+    m_session->model().restart();
+  }
 }
 
 void WorkbenchController::visitsChanged() {

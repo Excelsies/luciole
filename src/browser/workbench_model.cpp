@@ -473,6 +473,15 @@ void luciole::WorkbenchModel::remeasure() {
   }
 }
 
+void luciole::WorkbenchModel::restart() {
+  auto& state = *m_state;
+  if (state.location && !state.unmeasured && !state.detached) {
+    const auto folder = *state.location;
+    state.enter(folder);
+    state.pump();
+  }
+}
+
 void luciole::WorkbenchModel::invalidateChild(const std::string& name) {
   auto& state = *m_state;
   if (!state.location || state.unmeasured || name.empty()) {

@@ -371,6 +371,13 @@ void luciole::MeasureCache::invalidate(const Location& location) {
   }
 }
 
+void luciole::MeasureCache::clear() {
+  auto& state = *m_state;
+  state.entries.clear(); // the handles go with their entries, and the last handle of a walk cancels it
+  state.touched();
+  state.notify();
+}
+
 luciole::MeasureCache::Lease luciole::MeasureCache::lease(const Location& folder) {
   Lease lease;
   lease.m_state = m_state;

@@ -15,8 +15,9 @@ namespace {
   using Want = luciole::WorkbenchWalks::Want;
   using Walk = luciole::WorkbenchWalks::Walk;
 
-  luciole::MeasureServiceOptions serviceOptions() {
+  luciole::MeasureServiceOptions serviceOptions(std::size_t entryLimit) {
     luciole::MeasureServiceOptions options;
+    options.walk.entryBudget = entryLimit;
     options.workers = luciole::WorkbenchServices::kWalks;
     return options;
   }
@@ -62,7 +63,18 @@ namespace {
 
 } // namespace
 
-luciole::WorkbenchServices::WorkbenchServices() : m_service(serviceOptions()), m_cache(m_service, cacheOptions()) {}
+luciole::WorkbenchServices::WorkbenchServices(std::size_t entryLimit)
+    : m_service(serviceOptions(entryLimit)), m_cache(m_service, cacheOptions()), m_limit(entryLimit) {}
+
+bool luciole::WorkbenchServices::setFolderSizeLimit(std::size_t entryLimit) {
+  if (entryLimit == m_limit) {
+    return false;
+  }
+  m_limit = entryLimit;
+  m_service.setEntryBudget(entryLimit);
+  m_cache.clear();
+  return true;
+}
 
 luciole::WorkbenchWalks::WorkbenchWalks(MeasureCache& cache, std::function<void()> wake, UnreachedLimits limits)
     : m_cache(cache), m_pass(cache, limits), m_wake(std::move(wake)) {}
