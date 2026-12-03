@@ -1,5 +1,7 @@
 #include "fs/measure_link_store.h"
 
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <sys/mman.h>
@@ -14,8 +16,12 @@ namespace luciole::measure_walk {
   }
 
   void unmapChunk(void* chunk) noexcept {
-    // The chunk was mapped by mapChunk and is unmapped once; there is nothing to do when the system refuses.
-    [[maybe_unused]] const int result = ::munmap(chunk, kChunkBytes);
+    // A chunk mapped by mapChunk and unmapped once cannot be refused; if it is, the walk's memory is not what it
+    // counts, so the program stops here, and a destructor cannot throw.
+    if (::munmap(chunk, kChunkBytes) != 0) {
+      std::fputs("luciole: munmap of a measure walk chunk failed\n", stderr);
+      std::abort();
+    }
   }
 
   void LinkStore::addDirect(LinkName name, std::string_view value, std::int64_t modified, bool symlink) {

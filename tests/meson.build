@@ -378,6 +378,7 @@ test_table = [
   {'name': 'walk-completion', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-links', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'measure-link-store', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   # Proves anything only under a sanitizer: without one, a use after free of the walk still passes.
   {'name': 'measure-walk-lifetime', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-parallel', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
@@ -398,8 +399,8 @@ test_table = [
   {'name': 'workbench-model', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-ancestor-measure', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-snapshot-graft', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
-  {'name': 'carried-sizes', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-snapshot-shared', 'deps': [browser_dep, workbench_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'carried-sizes', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-folder-size', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-folder-limit', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-unreached', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},

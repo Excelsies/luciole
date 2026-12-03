@@ -1,4 +1,6 @@
 #include "fs/measure_totals.h"
+#include "fs/measure_walk_progress.h"
+#include "fs/measure_walk_records.h"
 #include "fs/measure_walk_state.h"
 #include "fs/native_listing.h"
 #include "fs/posix_fd.h"
@@ -28,15 +30,17 @@ namespace {
   using luciole::measure_totals::add;
   using luciole::measure_totals::blockBytes;
   using luciole::measure_walk::Acc;
+  using luciole::measure_walk::accOf;
+  using luciole::measure_walk::addFile;
   using luciole::measure_walk::Closed;
+  using luciole::measure_walk::ProgressPace;
+  using luciole::measure_walk::Records;
   using luciole::measure_walk::RecordState;
   using luciole::measure_walk::Worker;
+  using luciole::measure_walk::WorkerList;
   namespace completion = luciole::walk_completion;
 
-  // Keeps record numbers below kNoMeasureRecord: a record needs at least one examined entry.
-  constexpr std::uint64_t kMaxEntries = 0xFFFFFFF0U;
-  // A thread looks at the clock for a progress table once per this many entries.
-  constexpr std::uint32_t kCheckEvery = 64;
+  constexpr std::uint64_t kMaxEntries = Records::kMost;
 
   luciole::DirectoryStamp stampOf(const struct stat& info) {
     return {info.st_dev,          info.st_ino,         info.st_mtim.tv_sec,
@@ -58,22 +62,19 @@ namespace {
     std::unique_lock<std::mutex> m_lock;
   };
 
-  struct Created {
-    std::uint32_t index = 0;
-    RecordState* state = nullptr;
-  };
+  using Created = Records::Added;
 
   // The walk. Shared objects and who writes them:
-  //  - m_states (the records): appended under m_recordsMutex by whichever thread meets a folder; each RecordState is
-  //    immutable once published, except `closed` (the completion, written once) and `gone`.
-  //  - m_workers: appended under m_workersMutex at a thread's first call; read by snapshots under the same mutex.
-  //  - each Worker's accumulators: written by its own thread, under its mutex while m_progress exists.
-  //  - m_lists and the progress callback: under m_progressMutex.
-  //  - m_entryFailures, m_tooDeep, m_nextProgress: atomics.
+  //  - m_records: appended under its own mutex by whichever thread meets a folder; each RecordState is immutable once
+  //    published, except `closed` (the completion, written once) and `gone`.
+  //  - m_workers: appended under its own mutex at a thread's first call; read by snapshots under the same mutex.
+  //  - each Worker's accumulators: written by its own thread, under its mutex while a progress callback exists.
+  //  - m_lists and the progress callback: under the lock of m_pace.
+  //  - m_entryFailures, m_tooDeep: atomics.
   class Walker final : public luciole::TreeWalkVisitor, public luciole::FolderDoneSink {
   public:
     Walker(const luciole::MeasureOptions& options, const luciole::MeasureProgress& progress)
-        : m_options(options), m_progress(progress), m_progressOn(static_cast<bool>(progress)),
+        : m_options(options), m_pace(options, progress),
           m_walk(
               *this, options.cancel,
               {.items = static_cast<std::size_t>(std::min(options.entryBudget, kMaxEntries)),
@@ -111,7 +112,7 @@ namespace {
       if (!m_walk.firstVisit(info)) {
         throw std::logic_error("the root folder was already visited");
       }
-      track(m_main);
+      m_workers.add(m_main);
       const auto created = createRecord(root.basename().value_or("/"), kNoMeasureRecord, 0, info, false, false);
       {
         auto done = std::make_shared<luciole::FolderDone>(nullptr, *this, *created.state);
@@ -144,7 +145,7 @@ namespace {
         std::string_view name, const struct stat& value
     ) override {
       auto& worker = static_cast<Worker&>(thread);
-      track(worker);
+      m_workers.add(worker);
       if (worker.stashInode != listed.baseline.st_ino || worker.stashDevice != listed.baseline.st_dev) {
         enterStashed(worker); // the listing the folders were met in has ended
         worker.stashDevice = listed.baseline.st_dev;
@@ -155,7 +156,7 @@ namespace {
       }
       std::optional<FolderTask> next;
       {
-        const Hold hold(worker, m_progressOn);
+        const Hold hold(worker, m_pace.on());
         auto& acc = accOf(worker, listed.node);
         if (listed.path.empty()) {
           ++acc.items; // an entry of the record's own folder
@@ -163,7 +164,7 @@ namespace {
         if (S_ISDIR(value.st_mode)) {
           next = enter(worker, acc, listed, folder, name, value);
         } else {
-          addFile(worker, acc, listed, name, value);
+          addFile(worker, acc, listed, name, value, m_options.fileCap);
         }
       }
       // A progress table shows the folder met and not yet entered.
@@ -175,7 +176,7 @@ namespace {
 
     void failed(luciole::WalkThread& thread, const FolderTask* task, const luciole::FileError& error) override {
       auto& worker = static_cast<Worker&>(thread);
-      track(worker);
+      m_workers.add(worker);
       if (error.kind == luciole::FileErrorKind::Cancelled) {
         return;
       }
@@ -186,7 +187,7 @@ namespace {
         }
         return;
       }
-      const Hold hold(worker, m_progressOn);
+      const Hold hold(worker, m_pace.on());
       auto& acc = accOf(worker, task->node);
       // Opened without following links: a folder replaced by a file reads as not a directory, by a symlink as a loop.
       const bool vanished = error.kind == luciole::FileErrorKind::Missing
@@ -203,7 +204,7 @@ namespace {
 
     void idle(luciole::WalkThread& thread) override {
       auto& worker = static_cast<Worker&>(thread);
-      track(worker);
+      m_workers.add(worker);
       enterStashed(worker);
     }
 
@@ -214,16 +215,6 @@ namespace {
     }
 
   private:
-    // Lists `worker` for snapshots at its thread's first call; only that thread calls this for it.
-    void track(Worker& worker) {
-      if (worker.listed) {
-        return;
-      }
-      const std::scoped_lock lock(m_workersMutex);
-      m_workers.push_back(&worker);
-      worker.listed = true;
-    }
-
     // Enters the folders this thread met in its last listing, each with everything it lists before the next, so a
     // walk the limit ends has met all of a folder's entries before it entered any. A walk that is over, by the limit
     // reached or the deadline or a cancellation, only drops them: their records stay never entered. Each pass takes the
@@ -246,21 +237,6 @@ namespace {
       }
     }
 
-    // The accumulator of `record` on this thread; consecutive entries of one folder find it without a lookup. The entry
-    // is added before its slot, so a throwing push_back leaves no slot past the end.
-    static Acc& accOf(Worker& worker, std::uint32_t record) {
-      if (worker.last == nullptr || worker.lastRecord != record) {
-        auto slot = worker.slots.find(record);
-        if (slot == worker.slots.end()) {
-          worker.accs.push_back({.record = record, .acc = {}});
-          slot = worker.slots.emplace(record, worker.accs.size() - 1).first;
-        }
-        worker.last = &worker.accs[slot->second].acc;
-        worker.lastRecord = record;
-      }
-      return *worker.last;
-    }
-
     Created createRecord(
         std::string_view name, std::uint32_t parent, std::uint32_t depth, const struct stat& info, bool other,
         bool tooDeep
@@ -279,12 +255,7 @@ namespace {
       if (other || tooDeep) {
         state->close(Closed::Exact); // never entered, so nothing more will happen to it
       }
-      const std::scoped_lock lock(m_recordsMutex);
-      if (m_states.size() >= kMaxEntries) {
-        throw std::length_error("too many records");
-      }
-      m_states.push_back(std::move(state));
-      return {.index = static_cast<std::uint32_t>(m_states.size() - 1), .state = m_states.back().get()};
+      return m_records.add(std::move(state));
     }
 
     // A folder met in `listed`. Returns the task that lists it, or nothing when it is not entered.
@@ -343,53 +314,10 @@ namespace {
     // A folder with a record of its own finishes when everything below it has: it is given its completion when it is
     // entered, below its parent's.
     void attachCompletion(FolderTask& task) {
-      RecordState* state = nullptr;
-      {
-        const std::scoped_lock lock(m_recordsMutex);
-        state = m_states[task.node].get();
-      }
+      RecordState* state = m_records.at(task.node);
       const auto& held = completion::heldBy(task.parent);
       auto done = std::make_shared<luciole::FolderDone>(held.done, *this, *state);
       task.parent = completion::pin(held.folder, std::move(done));
-    }
-
-    void addFile(Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value) {
-      const bool sized = S_ISREG(value.st_mode) || S_ISLNK(value.st_mode);
-      const std::uint64_t apparent = sized ? static_cast<std::uint64_t>(std::max<off_t>(value.st_size, 0)) : 0;
-      const auto allocated = blockBytes(static_cast<std::uint64_t>(value.st_blocks));
-      const std::int64_t modified = value.st_mtim.tv_sec;
-      acc.below.newest = std::max(acc.below.newest, modified);
-      if (value.st_nlink > 1) {
-        acc.linked = true;
-        const luciole::measure_walk::LinkName link{
-            .inode = value.st_ino,
-            .apparentBytes = apparent,
-            .allocatedBytes = allocated,
-            .record = listed.node,
-            .direct = luciole::measure_walk::kNoDirect
-        };
-        if (listed.path.empty()) {
-          worker.links.addDirect(link, name, modified, S_ISLNK(value.st_mode));
-        } else {
-          worker.links.add(link);
-        }
-        return;
-      }
-      acc.below.apparentBytes = add(acc.below.apparentBytes, apparent);
-      acc.below.allocatedBytes = add(acc.below.allocatedBytes, allocated);
-      acc.below.files = add(acc.below.files, 1);
-      if (listed.path.empty()) {
-        luciole::measure_walk::offer(
-            acc,
-            {.name = std::string(name),
-             .apparentBytes = apparent,
-             .allocatedBytes = allocated,
-             .modified = modified,
-             .hidden = name.starts_with('.'),
-             .symlink = S_ISLNK(value.st_mode)},
-            m_options.fileCap
-        );
-      }
     }
 
     // A folder that vanished between its listing and its opening is not there: its blocks and its entry leave the
@@ -397,11 +325,7 @@ namespace {
     void gone(Worker& worker, Acc& acc, const FolderTask& task) {
       acc.goneAllocated = add(acc.goneAllocated, blockBytes(static_cast<std::uint64_t>(task.baseline.st_blocks)));
       if (task.path.empty()) {
-        RecordState* state = nullptr;
-        {
-          const std::scoped_lock lock(m_recordsMutex);
-          state = m_states[task.node].get();
-        }
+        RecordState* state = m_records.at(task.node);
         state->gone.store(true, std::memory_order_relaxed);
         accOf(worker, state->parent).goneItems += 1;
       } else if (task.path.find('\0') == std::string::npos) {
@@ -409,50 +333,14 @@ namespace {
       }
     }
 
-    // Builds a progress table when the interval and the pace have passed: checked after every kCheckEvery entries, or
-    // at once when `listed`.
     void tick(Worker& worker, bool listed = false) {
-      if (!m_progressOn || (!listed && ++worker.sinceCheck < kCheckEvery)) {
-        return;
-      }
-      worker.sinceCheck = 0;
-      if (m_options.cancel.cancelled()) {
-        return;
-      }
-      if (std::chrono::steady_clock::now().time_since_epoch().count()
-          < m_nextProgress.load(std::memory_order_relaxed)) {
-        return;
-      }
-      std::unique_lock lock(m_progressMutex, std::try_to_lock);
-      if (!lock.owns_lock()) {
-        return; // another thread is publishing
-      }
-      // Read again under the lock: a thread that passed the check with this one may have published since.
-      const auto now = std::chrono::steady_clock::now();
-      if (now.time_since_epoch().count() < m_nextProgress.load(std::memory_order_relaxed)) {
-        return;
-      }
-      m_progress(snapshot(false));
-      const auto ended = std::chrono::steady_clock::now();
-      const auto due = std::max(now + m_options.progressInterval, ended + (ended - now) * m_options.progressPace);
-      m_nextProgress.store(due.time_since_epoch().count(), std::memory_order_relaxed);
+      m_pace.tick(worker, listed, [this] { return snapshot(false); });
     }
 
     // The table as the walk stands. A final one is built after the walk, a partial one from any thread.
     luciole::MeasureTable snapshot(bool final) {
-      std::vector<RecordState*> records;
-      {
-        const std::scoped_lock lock(m_recordsMutex);
-        records.reserve(m_states.size());
-        for (const auto& state : m_states) {
-          records.push_back(state.get());
-        }
-      }
-      std::vector<Worker*> workers;
-      {
-        const std::scoped_lock lock(m_workersMutex);
-        workers = m_workers;
-      }
+      const auto records = m_records.all();
+      const auto workers = m_workers.all();
       luciole::measure_walk::WalkFacts facts{
           .entries = m_walk.reservedItems(),
           .changed = final ? m_walk.takeChanges() : 0,
@@ -466,16 +354,11 @@ namespace {
     }
 
     const luciole::MeasureOptions& m_options;
-    const luciole::MeasureProgress& m_progress;
-    const bool m_progressOn;
+    ProgressPace m_pace;
     dev_t m_rootDevice = 0;
-    std::mutex m_recordsMutex;
-    std::vector<std::unique_ptr<RecordState>> m_states;
-    std::mutex m_workersMutex;
-    std::vector<Worker*> m_workers;
-    std::mutex m_progressMutex;
-    luciole::measure_walk::FileLists m_lists;
-    std::atomic<std::int64_t> m_nextProgress = 0;
+    Records m_records;
+    WorkerList m_workers;
+    luciole::measure_walk::FileLists m_lists; // read and written by partial tables under the pace's lock only
     std::atomic<std::uint64_t> m_entryFailures = 0;
     std::atomic<bool> m_tooDeep = false;
     // Declared before the walk, so the helpers that read it through m_workers are joined before it is destroyed.

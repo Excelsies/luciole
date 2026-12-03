@@ -1,0 +1,64 @@
+#include "fs/measure_totals.h"
+#include "fs/measure_walk_state.h"
+
+#include <algorithm>
+#include <string>
+#include <sys/stat.h>
+
+using luciole::measure_totals::add;
+using luciole::measure_totals::blockBytes;
+
+luciole::measure_walk::Acc& luciole::measure_walk::accOf(Worker& worker, std::uint32_t record) {
+  if (worker.last == nullptr || worker.lastRecord != record) {
+    auto slot = worker.slots.find(record);
+    if (slot == worker.slots.end()) {
+      worker.accs.push_back({.record = record, .acc = {}});
+      slot = worker.slots.emplace(record, worker.accs.size() - 1).first;
+    }
+    worker.last = &worker.accs[slot->second].acc;
+    worker.lastRecord = record;
+  }
+  return *worker.last;
+}
+
+void luciole::measure_walk::addFile(
+    Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value,
+    std::uint32_t fileCap
+) {
+  const bool sized = S_ISREG(value.st_mode) || S_ISLNK(value.st_mode);
+  const std::uint64_t apparent = sized ? static_cast<std::uint64_t>(std::max<off_t>(value.st_size, 0)) : 0;
+  const auto allocated = blockBytes(static_cast<std::uint64_t>(value.st_blocks));
+  const std::int64_t modified = value.st_mtim.tv_sec;
+  acc.below.newest = std::max(acc.below.newest, modified);
+  if (value.st_nlink > 1) {
+    acc.linked = true;
+    const LinkName link{
+        .inode = value.st_ino,
+        .apparentBytes = apparent,
+        .allocatedBytes = allocated,
+        .record = listed.node,
+        .direct = kNoDirect
+    };
+    if (listed.path.empty()) {
+      worker.links.addDirect(link, name, modified, S_ISLNK(value.st_mode));
+    } else {
+      worker.links.add(link);
+    }
+    return;
+  }
+  acc.below.apparentBytes = add(acc.below.apparentBytes, apparent);
+  acc.below.allocatedBytes = add(acc.below.allocatedBytes, allocated);
+  acc.below.files = add(acc.below.files, 1);
+  if (listed.path.empty()) {
+    offer(
+        acc,
+        {.name = std::string(name),
+         .apparentBytes = apparent,
+         .allocatedBytes = allocated,
+         .modified = modified,
+         .hidden = name.starts_with('.'),
+         .symlink = S_ISLNK(value.st_mode)},
+        fileCap
+    );
+  }
+}

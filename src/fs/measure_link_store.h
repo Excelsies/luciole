@@ -1,5 +1,6 @@
 #pragma once
 
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <stdexcept>
@@ -14,6 +15,17 @@ namespace luciole::measure_walk {
   inline constexpr std::size_t kChunkBytes = 128U * 1024U;
   // Elements and text are addressed by 32-bit numbers: a store stops growing before they would wrap.
   inline constexpr std::size_t kMostStored = 0xFFFF0000U;
+
+  inline constexpr std::uint32_t kNoDirect = 0xFFFFFFFFU;
+
+  // The number the names of the next worker start at, when `count` names follow `base`: names of all workers are
+  // numbered in 32 bits, with kNoDirect meaning none. Throws std::length_error when they would not fit.
+  inline std::uint32_t nextDirectBase(std::uint32_t base, std::size_t count) {
+    if (count > kNoDirect - base) {
+      throw std::length_error("too many names of hard-linked files");
+    }
+    return base + static_cast<std::uint32_t>(count);
+  }
 
   void* mapChunk(); // throws std::bad_alloc
   void unmapChunk(void* chunk) noexcept;
@@ -61,7 +73,6 @@ namespace luciole::measure_walk {
         throw std::length_error("too many stored elements");
       }
       const std::size_t last = (at + count - 1) / kPerChunk;
-      m_chunks.reserve(last + 1);
       while (m_chunks.size() <= last) {
         m_chunks.push_back(static_cast<T*>(mapChunk()));
       }
@@ -107,8 +118,6 @@ namespace luciole::measure_walk {
     std::vector<T*> m_chunks;
     std::size_t m_end = 0;
   };
-
-  inline constexpr std::uint32_t kNoDirect = 0xFFFFFFFFU;
 
   // One name of a file with several names. Which name owns the file is settled when the walk ends.
   struct LinkName {

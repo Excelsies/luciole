@@ -14,11 +14,13 @@
 #include <mutex>
 #include <span>
 #include <string>
+#include <string_view>
+#include <sys/stat.h>
 #include <unordered_map>
 #include <vector>
 
-// What the parallel measure walk gathers and how it becomes a MeasureTable. The walk is in measure_walk.cpp, the
-// table in measure_walk_table.cpp.
+// What the parallel measure walk gathers and how it becomes a MeasureTable. The walk is in measure_walk.cpp, what it
+// adds per entry in measure_walk_gather.cpp, the table in measure_walk_table.cpp.
 namespace luciole::measure_walk {
   // How a record's folder ended, stored by its completion; written once.
   enum class Closed : std::uint8_t { Open, Exact, Inexact };
@@ -86,6 +88,18 @@ namespace luciole::measure_walk {
     dev_t stashDevice = 0;
     ino_t stashInode = 0;
   };
+
+  // The accumulator of `record` on `worker`; consecutive entries of one folder find it without a lookup. The entry is
+  // added before its slot, so a throwing push_back leaves no slot past the end.
+  Acc& accOf(Worker& worker, std::uint32_t record);
+
+  // Adds a file or other non-folder entry met in `listed` to `acc`: sized into the totals, or its name kept for
+  // settling when it is one of several names of a file. Only a name in the record's own folder is offered to the file
+  // list, which keeps the largest `fileCap`.
+  void addFile(
+      Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value,
+      std::uint32_t fileCap
+  );
 
   // What the walk knew when the table is built.
   struct WalkFacts {

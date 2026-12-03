@@ -24,7 +24,7 @@ namespace luciole::measure_walk {
         std::uint32_t base = 0;
         for (const auto* worker : workers) {
           m_bases.push_back(base);
-          base += static_cast<std::uint32_t>(worker->links.directs.end());
+          base = nextDirectBase(base, worker->links.directs.end());
         }
       }
 
