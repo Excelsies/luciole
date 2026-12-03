@@ -1,4 +1,5 @@
 #include "event_loop/glib_poll_source.h"
+#include "fs/background_job.h"
 #include "fs/file_query.h"
 #include "fs/gio_interop.h"
 #include "metrics_renderer.h"
@@ -226,4 +227,7 @@ int main() {
   presenterChecks();
   cursorChecks(directory.path().c_str());
   std::println("file tooltip checks passed");
+  // Jobs of tooltips that were replaced may still run on the pool; exit would tear down what they read under them.
+  luciole::waitForBackgroundJobs();
+  return 0;
 }
