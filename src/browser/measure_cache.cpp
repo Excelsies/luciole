@@ -299,6 +299,7 @@ std::shared_ptr<const luciole::MeasureTable> luciole::MeasureCache::amend(
     return nullptr;
   }
   entry.table = amended;
+  entry.lastUse = ++state.tick; // the newest use: an amendment that grows the table never evicts it
   state.touched();
   state.evict();
   state.notify();

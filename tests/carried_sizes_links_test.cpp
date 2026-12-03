@@ -2,6 +2,7 @@
 // exact and the new root already counts every file with several names the earlier root counted: no such file then
 // lives only in the carried folders. Otherwise it stays a lower bound.
 #include "browser/carried_sizes.h"
+#include "fs/folded_children.h"
 #include "test_check.h"
 
 #include <memory>
@@ -102,6 +103,33 @@ namespace {
     TEST_CHECK(tree.nodes[1].bytes == 1000 && !tree.nodes[1].notEntered);
   }
 
+  // The same, with the entered folder b folded into the remainder: its list entry keeps the files with one name, and
+  // the root counts F through it.
+  void sharedWithAFoldedFolderKeepsTheRootExact() {
+    auto tree = treeOf({held("a")}, 400, 1);
+    tree.nodes.push_back({.name = "", .parent = 0, .bytes = 900, .files = 3, .folder = true});
+    tree.children.push_back(static_cast<NodeId>(tree.nodes.size() - 1));
+    tree.nodes[0].childCount = 2;
+    tree.nodes[0].bytes = 900;
+    tree.nodes[0].files = 3;
+    tree.nodes[0].lowerBound = true;
+    auto folded = std::make_shared<FoldedChildren>();
+    folded->names = "b";
+    folded->entries.push_back(
+        {.apparentBytes = 900,
+         .ownedBytes = 500,
+         .ownedFiles = 2,
+         .singleBytes = 500,
+         .singleFiles = 2,
+         .nameEnd = 1,
+         .flags = 0}
+    );
+    std::shared_ptr<const FoldedChildren> list = folded;
+    luciole::carryPreviousSizes(tree, list, earlier(true));
+    const auto& root = tree.nodes[tree.root];
+    TEST_CHECK(root.bytes == 1500 && !root.lowerBound);
+  }
+
   // F lives only in the folders the walk held: the root does not count it, so it stays a lower bound.
   void sharedFileOnlyInCarriedFoldersKeepsTheRootLower() {
     const auto tree = carried(treeOf({held("a"), held("b")}, 0, 0), earlier(true));
@@ -131,6 +159,7 @@ namespace {
 
 int main() {
   sharedWithAnEnteredFolderKeepsTheRootExact();
+  sharedWithAFoldedFolderKeepsTheRootExact();
   sharedFileOnlyInCarriedFoldersKeepsTheRootLower();
   anotherLinkedFileDoesNotStandInForTheCarriedOne();
   anEarlierLowerBoundStays();

@@ -214,7 +214,7 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       record.files = amendment.files;
       record.otherFiles = amendment.otherFiles;
       // A folder that counted nothing the table had counted gives its records, which then count as they did there.
-      if (amendment.root && again.files == 0 && record.depth < out->detailDepth) {
+      if (amendment.root && again.files == 0 && record.depth < out->detailDepth && record.childCount == 0) {
         record.flags.foldersOmitted = amendment.root->flags.foldersOmitted;
         record.otherDirectories = amendment.root->otherDirectories;
         record.folded = amendment.root->folded;
