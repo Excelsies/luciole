@@ -434,6 +434,21 @@ namespace {
     const auto cutUsage = usageWalk(tree, 10);
     TEST_CHECK(cutUsage.limited && cutUsage.partial);
   }
+
+  // The root's allocated bytes, as the Workbench walk and Disk Usage report them for each fixture above that holds no
+  // unreadable folder: the folder's own blocks, every entry's blocks, a hard-linked file once.
+  void rootAllocatedMatchesDiskUsage(const fs::path& root) {
+    for (const auto* name : {"plain", "links-one-folder", "links-siblings", "links-one-walk", "symlinks", "special"}) {
+      const auto tree = root / name;
+      TEST_CHECK(fs::is_directory(tree));
+      const auto workbench = forkWalk(tree).allocated;
+      const auto usage = usageWalk(tree).allocated;
+      if (workbench != usage) {
+        std::println(stderr, "{}: Workbench {} allocated bytes, Disk Usage {}", name, workbench, usage);
+      }
+      TEST_CHECK(workbench == usage);
+    }
+  }
 } // namespace
 
 int main() {
@@ -446,5 +461,6 @@ int main() {
   specialFile(folder.path());
   const bool unreadableRan = unreadableFolder(folder.path());
   itemLimit(folder.path());
+  rootAllocatedMatchesDiskUsage(folder.path());
   return unreadableRan ? 0 : kSkipExitCode;
 }

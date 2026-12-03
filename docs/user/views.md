@@ -59,25 +59,27 @@ Expanded list folders keep their children in the parent's group. In Workbench th
 
 Folders show their recursive size in the **Size** column, computed in the background for visible rows. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
-In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk of the list's own: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. Workbench counts up to 2,000,000 entries in a folder, List and the preview as many as the Folder Size Limit allows, and a subfolder that is itself a mount point is not scanned in Workbench.
+In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk of the list's own: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. Workbench, List and the preview all count as many entries in a folder as the Folder Size Limit allows, and a subfolder that is itself a mount point is not scanned in Workbench. Changing the limit in Settings drops the sizes Workbench has and measures the open folder again.
 
 Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. Sorting by **Size** in Workbench starts no walk: folders order by the size of their own entry, not by the sizes their cells show. In List, Grid and Columns with Calculate Folder Sizes on, sorting by Size orders folders by their recursive size.
 
 The numbers differ by tool, so the same folder can read three ways:
 
 - **List, Grid, Columns, the preview and Properties** add up the sizes of the files below the folder, counting every name of a hard-linked file, up to the Folder Size Limit.
-- **Workbench** adds up the same file sizes up to 2,000,000 entries, and counts a hard-linked file once in each folder that holds a name of it, as `du` does.
+- **Workbench** adds up the same file sizes up to the Folder Size Limit, and counts a hard-linked file once in each folder that holds a name of it, as `du` does.
 - **[Disk Usage](disk-usage.md)** adds up the disk blocks the files occupy, counting a hard-linked file once, up to the Disk Usage Limit. A sparse file counts less than its length and a small file counts a whole block, so the number is usually larger.
 
-None of the three enters another filesystem.
+None of the three enters another filesystem. In Workbench a folder with another filesystem somewhere inside it shows its size plain, since the size is exact for the folder's own filesystem, and its tooltip says that another filesystem inside it is not counted; the mount point itself is not measured and its tooltip says it is on another filesystem.
 
-When the measure of the open folder runs out of its entry limit before it reaches some subfolders, those are measured one by one afterwards, each with its own limit, and their rows fill in a little later; a subfolder that runs out of its own limit keeps “≥”. This second pass takes the first 1,000 such subfolders by name, and starts no further subfolder once it has counted 2,000,000 entries; the two subfolders being measured at that moment finish within their own 2,000,000-entry limits, so the pass counts at most about 6,000,000 entries. It stops when you leave the folder or refresh, and a subfolder it does not reach stays blank.
+When the measure of the open folder runs out of its entry limit before it reaches some subfolders, those are measured one by one afterwards, each with the Folder Size Limit as its own limit, and their rows fill in a little later; a subfolder that runs out of its own limit keeps “≥”. This second pass takes the first 1,000 such subfolders by name, and starts no further subfolder once it has counted 2,000,000 entries; the two subfolders being measured at that moment finish within the limit, so the pass counts at most 2,000,000 entries plus two limits' worth. It stops when you leave the folder or refresh, and a subfolder it does not reach stays blank.
 
 A file with several hard links counts once in each folder that holds a name of it: two folders that share a file each show its size, and the folder above them shows it once, as `du` does for each folder, whichever subfolder is measured first and also across the first measure and the second pass. List counts every name. The pictures, where the area of the pieces adds up to the folder, give the file to one folder, the one that comes first in the table, so the shared file takes room in that folder only.
 
 Every subfolder row is filled, however many there are, up to the 100,000 largest subfolders beyond the 512 the picture names; in a folder with more than that, the smallest rows stay blank.
 
 Workbench measures a folder when it opens it and again when its own entries change; a change deeper down, in a subfolder, is not noticed until Refresh (F5, the menu or the toolbar), which measures the open folder again, and its second pass measures the subfolders the first walk did not reach again, while every size shown stays until its new one arrives; a subfolder the second pass does not reach goes blank once it ends.
+
+A folder that changes while Workbench measures it, so that a count may have missed an entry, is measured again once. The first result shows as still being measured; the second stands as it is, so a folder that keeps changing through both walks keeps “≥” until its next measure.
 
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
