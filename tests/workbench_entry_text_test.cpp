@@ -72,6 +72,17 @@ namespace {
     TEST_CHECK(proc == "proc\nnot measured  ·  modified 1 h ago\nNot counted: proc is on another filesystem.");
   }
 
+  // A folder on another filesystem is never read, so it has no modification time: the tooltip leaves it out, and still
+  // says it for a folder that has one.
+  void aTimeThatWasNeverReadIsNotSaid() {
+    auto tree = system();
+    tree.nodes[1].modified = 0;
+    TEST_CHECK(entryText(entryFacts(tree, 1)) == "proc\nnot measured\nNot counted: proc is on another filesystem.");
+    const LayoutSettings settings;
+    TEST_CHECK(entryFacts(tree, 1, &settings).modified.empty());
+    TEST_CHECK(entryText(entryFacts(tree, 2)).ends_with("modified 1 h ago"));
+  }
+
   void aTagThatTheSentenceTellsIsNotRepeated() {
     auto tree = system();
     tree.nodes[2].unreadable = true;
@@ -176,6 +187,7 @@ int main() {
   anExactFolderHasNoSentence();
   aLowerBoundSiblingMakesTheShareApproximate();
   aLowerBoundSaysWhyOnALineOfItsOwn();
+  aTimeThatWasNeverReadIsNotSaid();
   aTagThatTheSentenceTellsIsNotRepeated();
   notExpandedStays();
   measuringHasNoSentence();

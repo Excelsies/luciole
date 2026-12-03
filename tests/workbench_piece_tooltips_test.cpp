@@ -48,12 +48,12 @@ namespace {
   Tree systemTree(NodeId root) {
     auto tree = fixture::workbenchTree(
         {{.parent = -1, .name = "top", .folder = true, .bytes = 300 * kMiB, .items = 2, .files = 4},
-         {.parent = 0, .name = "usr", .folder = true, .bytes = 200 * kMiB, .items = 2, .files = 3},
+         {.parent = 0, .name = "usr", .folder = true, .bytes = 200 * kMiB, .items = 2, .files = 3, .modified = 1},
          {.parent = 0, .name = "home", .folder = true, .bytes = 100 * kMiB, .items = 1, .files = 1},
          {.parent = 1, .name = "secret", .folder = true, .unreadable = true, .truncated = true},
          {.parent = 1, .name = "lib", .folder = true, .bytes = 200 * kMiB, .items = 1, .files = 3},
          {.parent = 2, .name = "me", .folder = true, .bytes = 100 * kMiB}},
-        7200
+        7201
     );
     for (const NodeId id : {NodeId{0}, NodeId{1}, NodeId{3}}) {
       tree.nodes[id].lowerBound = true;

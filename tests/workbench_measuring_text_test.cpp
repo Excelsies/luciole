@@ -100,11 +100,11 @@ namespace {
   Tree cutShortTree() {
     auto tree = luciole::test::workbenchTree(
         {{.parent = -1, .name = "fx", .folder = true, .items = 3},
-         {.parent = 0, .name = "iris", .folder = true},
+         {.parent = 0, .name = "iris", .folder = true, .modified = 1},
          {.parent = 0, .name = "big", .folder = true, .bytes = 2048, .items = 4, .files = 3},
          {.parent = 0, .name = "done", .folder = true, .bytes = 700, .items = 2, .files = 2},
-         {.parent = 0, .name = "live", .folder = true, .bytes = 2048, .items = 4, .files = 3}},
-        0
+         {.parent = 0, .name = "live", .folder = true, .bytes = 2048, .items = 4, .files = 3, .modified = 1}},
+        100000
     );
     for (const NodeId id : {NodeId{0}, NodeId{1}, NodeId{2}}) {
       tree.nodes[id].lowerBound = true;

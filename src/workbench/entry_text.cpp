@@ -34,7 +34,9 @@ namespace luciole::workbench {
         .items = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Items) : std::string{},
         .files = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Files) : std::string{},
         .type = node.folder ? std::string{} : typeOf(node.name),
-        .modified = i18n::tr("workbench.entry-text.modified-ago", "ago", agoText(age(tree, id))),
+        // A time of zero is a folder that was never read: no time is told rather than one of 1970.
+        .modified = node.modified != 0 ? i18n::tr("workbench.entry-text.modified-ago", "ago", agoText(age(tree, id)))
+                                       : std::string{},
         .opens = measureValue(tree, id, WorkbenchMeasure::Visits) > 0 ? measureLabel(tree, id, WorkbenchMeasure::Visits)
                                                                       : std::string{},
         .share = {},
