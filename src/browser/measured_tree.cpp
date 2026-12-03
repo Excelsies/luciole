@@ -88,14 +88,15 @@ namespace {
     }
   }
 
-  // Whether a folder folded into the list, other than `left`, has another filesystem below it.
+  // Whether a folder folded into the list, other than `left`, is on another filesystem or has one below it.
   bool markedBelow(const luciole::FoldedChildren* folded, std::string_view left) {
     if (folded == nullptr) {
       return false;
     }
     for (std::size_t i = 0; i < folded->entries.size(); ++i) {
-      if ((folded->entries[i].flags & luciole::FoldedChildren::kOtherFilesystemBelow) != 0
-          && (left.empty() || folded->nameOf(i) != left)) {
+      constexpr auto kMounted =
+          luciole::FoldedChildren::kOtherFilesystemBelow | luciole::FoldedChildren::kOtherFilesystem;
+      if ((folded->entries[i].flags & kMounted) != 0 && (left.empty() || folded->nameOf(i) != left)) {
         return true;
       }
     }
