@@ -22,6 +22,9 @@ namespace luciole::workbench {
     // another folder. Areas and the sums of pieces leave it out, so the pieces of a folder add up to the folder.
     double sharedBytes = 0;
     double sharedFiles = 0;
+    // What a folder counts in `bytes` and `files` of files with several names; the rest are files with one name.
+    double linkedBytes = 0;
+    double linkedFiles = 0;
     double items = 0;    // direct entries
     double modified = 0; // newest change below, seconds
     double visits = 0;

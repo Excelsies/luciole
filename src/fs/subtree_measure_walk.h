@@ -53,6 +53,16 @@ namespace luciole {
     bool operator==(const MeasureOwned&) const = default;
   };
 
+  // The part of a record's totals that is files with several names, each once: what `totals` minus this leaves is the
+  // files with one name below the folder. Zero in a table handed out while the walk runs and in a record the walk
+  // held, which count only files with one name.
+  struct MeasureLinked {
+    std::uint64_t apparentBytes = 0;
+    std::uint64_t allocatedBytes = 0;
+    std::uint64_t files = 0;
+    bool operator==(const MeasureLinked&) const = default;
+  };
+
   struct MeasureFlags {
     bool partial = false;         // the walk has not finished this directory
     bool unreadable = false;      // opening or reading it failed
@@ -104,6 +114,7 @@ namespace luciole {
     DirectoryStamp stamp; // zero when the directory was never opened
     MeasureTotals totals;
     MeasureOwned owned;
+    MeasureLinked linked;
     MeasureFlags flags;
     // Largest first, then by name; at most the file cap. Null until the directory is listed, then shared by every
     // copy of the table.
@@ -141,8 +152,8 @@ namespace luciole {
     std::uint32_t detailDepth = 3; // records for the root and this many levels below it
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
-    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 40 bytes and a name
-    // each, this many cost 4 MB and their names.
+    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 56 bytes and a name
+    // each, this many cost 5.6 MB and their names.
     std::uint32_t foldedCap = 100'000;
     // Entries examined before the walk stops; the caller sets it from a setting. The walker clamps it to its own
     // ceiling, which no tree reaches.

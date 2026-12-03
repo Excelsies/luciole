@@ -390,6 +390,7 @@ test_table = [
   {'name': 'folder-walkers-pin', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-amend', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-amend-links', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'measure-linked', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-amend-mount', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},

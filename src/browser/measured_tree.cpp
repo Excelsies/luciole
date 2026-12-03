@@ -38,6 +38,8 @@ namespace {
     node.files = static_cast<double>(record.totals.files);
     node.sharedBytes = static_cast<double>(excess(record.totals.apparentBytes, record.owned.apparentBytes));
     node.sharedFiles = static_cast<double>(excess(record.totals.files, record.owned.files));
+    node.linkedBytes = static_cast<double>(record.linked.apparentBytes);
+    node.linkedFiles = static_cast<double>(record.linked.files);
     node.items = static_cast<double>(record.totals.items);
     node.modified = static_cast<double>(record.totals.newest);
     node.category = category(record.name, true);

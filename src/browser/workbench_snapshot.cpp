@@ -260,6 +260,8 @@ namespace {
         && a.files == b.files
         && a.sharedBytes == b.sharedBytes
         && a.sharedFiles == b.sharedFiles
+        && a.linkedBytes == b.linkedBytes
+        && a.linkedFiles == b.linkedFiles
         && a.items == b.items
         && a.modified == b.modified
         && a.visits == b.visits

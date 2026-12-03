@@ -400,6 +400,12 @@ namespace luciole::measure_walk {
         }
       }
       raw[i] = recordOf(*records[i], accs[i], owned[i], closed[i], facts, std::move(files));
+      if (!settled.counted.empty() && held[i] == Held::No) { // a held record counted only files with one name
+        const auto& counted = settled.counted[i];
+        raw[i].linked = {
+            .apparentBytes = counted.apparentBytes, .allocatedBytes = counted.allocatedBytes, .files = counted.files
+        };
+      }
     }
     if (facts.entryFailures > 0) {
       table.unreadable = add(table.unreadable, 1);

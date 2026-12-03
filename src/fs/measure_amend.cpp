@@ -29,6 +29,13 @@ namespace {
     owned.files = plus(minus(owned.files, was.files), now.files);
   }
 
+  // `linked` with the files with several names a folder walked alone counts that the table did not have already.
+  void addLinked(luciole::MeasureLinked& linked, const luciole::MeasureLinked& child, const MeasureTotals& again) {
+    linked.apparentBytes = plus(linked.apparentBytes, minus(child.apparentBytes, again.apparentBytes));
+    linked.allocatedBytes = plus(linked.allocatedBytes, minus(child.allocatedBytes, again.allocatedBytes));
+    linked.files = plus(linked.files, minus(child.files, again.files));
+  }
+
   // What a folder walked alone counts that the table it joins did not count already.
   MeasureTotals without(MeasureTotals totals, const MeasureTotals& counted) {
     totals.apparentBytes = minus(totals.apparentBytes, counted.apparentBytes);
@@ -48,6 +55,7 @@ luciole::MeasureAmendment luciole::amendmentOf(std::string name, const MeasureTa
   }
   const auto& root = table.records[0];
   amendment.totals = root.totals;
+  amendment.linked = root.linked;
   amendment.flags.truncated = root.flags.truncated;
   amendment.flags.unreadable = root.flags.unreadable;
   amendment.flags.otherFilesystem = root.flags.otherFilesystem;
@@ -172,7 +180,9 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       const MeasureOwned owns{.apparentBytes = added.apparentBytes, .files = added.files};
       replace(root.totals, record.totals, added);
       replaceOwned(root.owned, record.owned, owns);
+      addLinked(root.linked, amendment.linked, again);
       record.totals = amendment.totals;
+      record.linked = amendment.linked;
       record.owned = owns;
       record.flags.notEntered = false;
       record.flags.partial = false;
@@ -210,6 +220,9 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       entry.allocatedBytes = amendment.totals.allocatedBytes;
       entry.ownedBytes = added.apparentBytes;
       entry.ownedFiles = added.files;
+      entry.singleBytes = minus(amendment.totals.apparentBytes, amendment.linked.apparentBytes);
+      entry.singleFiles = minus(amendment.totals.files, amendment.linked.files);
+      addLinked(root.linked, amendment.linked, again);
       MeasureFlags flags;
       flags.truncated = amendment.flags.truncated;
       flags.unreadable = amendment.flags.unreadable;
