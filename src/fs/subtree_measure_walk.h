@@ -85,8 +85,8 @@ namespace luciole {
   struct MeasureRemainder {
     std::uint64_t count = 0;
     // For folded folders, apparentBytes and files are the sums they own, and allocatedBytes the sum of their
-    // `du`-kind totals, which a hard link shared with another folder counts in both. Nothing reads it. items sums the
-    // direct entries of folded directories.
+    // `du`-kind totals, which a hard link shared with another folder counts in both. items sums the direct entries
+    // of folded directories.
     MeasureTotals totals;
   };
 

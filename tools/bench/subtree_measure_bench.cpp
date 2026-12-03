@@ -3,7 +3,7 @@
 // result was released.
 // Usage: luciole-subtree-measure-bench <folder> [runs] [--unbounded] [--no-progress]
 // The entry budget is the product's default Folder Size Limit; --unbounded lifts it, --no-progress passes no progress
-// callback.
+// callback. The product calls measureSubtreeStable; this times the single walk under it.
 
 #include "fs/subtree_measure_walk.h"
 #include "model/directory_options.h"

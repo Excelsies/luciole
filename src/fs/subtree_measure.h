@@ -13,9 +13,10 @@ namespace luciole {
   enum class MeasurePriority : std::uint8_t { Current, Ahead, Jump, Ancestor };
 
   // measureSubtree, and when the walk found a folder changed under it (`changed` not zero) and was not cancelled, once
-  // more. The first result goes to `progress` as a table still in progress, so a caller never shows it as final; the
-  // second walk hands out no progress tables, so numbers shown only grow, and its result is returned as it is, however
-  // many changes it saw: there is never a third walk. Each walk has the options' time budget.
+  // more. The first result goes to `progress` as a table still in progress, so a caller never shows it as final;
+  // without a progress callback it is not handed out at all. The second walk hands out no progress tables, so numbers
+  // shown only grow, and its result is returned as it is, however many changes it saw: there is never a third walk.
+  // The second walk has a fresh time budget of the same length as the first's.
   MeasureTable
   measureSubtreeStable(const Location& root, const MeasureOptions& options, const MeasureProgress& progress = {});
 

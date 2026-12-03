@@ -1,7 +1,8 @@
 // What the measure walk keeps alive while helper threads run: a helper thread that cannot start leaves no trace in
 // the progress tables, and an exception from the progress callback ends the walk without a helper reading what the
 // unwinding freed. Both cases need a tree past 4,096 entries, so folders are shared among threads. Run under
-// ThreadSanitizer, a read of freed memory is a report and fails the test.
+// ThreadSanitizer, a read of freed memory is a report and fails the test; without a sanitizer a use after free of the
+// walk still passes, so the test proves anything only under one.
 #include "fs/subtree_measure_walk.h"
 #include "temp_folder.h"
 #include "test_check.h"

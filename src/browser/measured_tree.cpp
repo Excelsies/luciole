@@ -282,8 +282,6 @@ namespace {
         const auto& item = m_result.tree.nodes[child];
         folder.bytes += item.bytes;
         folder.files += item.folder ? item.files : 1;
-        folder.sharedBytes += item.sharedBytes;
-        folder.sharedFiles += item.sharedFiles;
         folder.modified = std::max(folder.modified, item.modified);
       }
       return id;
