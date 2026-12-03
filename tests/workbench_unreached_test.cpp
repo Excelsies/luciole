@@ -364,16 +364,14 @@ namespace {
     }
   }
 
-  // The pass's own limits end it before it reaches a folder that showed a size: that cell goes blank when the pass
+  // The pass's own limit ends it before it reaches a folder that showed a size: that cell goes blank when the pass
   // ends, and the root is a lower bound that counts exactly the rows still shown.
   void limitsEndThePassWithCarriedFolders(const fs::path& base) {
     constexpr int kCount = 8;
     const auto folder = tree(base / "limited", kCount, 40, 0);
     Rig rig(kCount + 150);
     luciole::WorkbenchModel model(
-        rig.cache,
-        {.ancestorLevels = 0,
-         .unreachedLimits = {.children = 1000, .entries = 250, .applyEvery = std::chrono::milliseconds(0)}}
+        rig.cache, {.ancestorLevels = 0, .unreachedLimits = {.children = 5, .applyEvery = std::chrono::milliseconds(0)}}
     );
     Pump pump;
     model.setLocation(Location::fromPath(folder.native()));
@@ -385,7 +383,7 @@ namespace {
       }
       return count;
     };
-    TEST_CHECK(filled(*model.snapshot()) == kCount); // 40 entries each: the pass reaches every folder
+    TEST_CHECK(filled(*model.snapshot()) == kCount); // 40 entries each: the pass reaches the folders the walk left
     for (int i = 0; i < kCount; ++i) {
       for (int file = 40; file < 140; ++file) {
         write(folder / std::format("s{:04}", i) / std::format("f{}", file), 100);
@@ -401,8 +399,8 @@ namespace {
     settle(pump, model);
     model.setChangedCallback({});
     const auto& snapshot = *model.snapshot();
-    // Each folder now costs 140 entries: the pass counts 250 after two and stops; the others it never reached are
-    // blank.
+    // Each folder now holds 140 entries, so the walk of the root enters fewer of them, and the pass walks five of those
+    // it never reached; the others are blank.
     TEST_CHECK(filled(snapshot) < kCount && filled(snapshot) >= 2);
     for (const auto count : counts) {
       TEST_CHECK(count >= filled(snapshot)); // blank only once the pass ended, never fewer than at the end

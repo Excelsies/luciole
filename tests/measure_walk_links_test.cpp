@@ -98,8 +98,8 @@ namespace {
     }
   }
 
-  MeasureTable measured(const fs::path& root) {
-    auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), {});
+  MeasureTable measured(const fs::path& root, const luciole::MeasureOptions& options = {}) {
+    auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
     TEST_CHECK(!table.error && !table.truncated && !table.partial);
     return table;
   }
@@ -220,6 +220,27 @@ namespace {
     TEST_CHECK(table.records[0].totals.files == 2);
     checkPartition(table);
   }
+
+  // The name that owns a linked file is too small to be one of the kept largest files: its record folds the file into
+  // its remainder, the other name still shows no bytes, and the pieces of each record still add up to it.
+  void ownerFallsOutOfTheKeptFiles(const fs::path& base) {
+    const auto root = base / "kept";
+    write(root / "a" / "big", 300);
+    write(root / "a" / "mid", 200);
+    write(root / "a" / "f", 50);
+    link(root / "a" / "f", root / "b" / "g");
+    write(root / "b" / "own", 5);
+    luciole::MeasureOptions options;
+    options.fileCap = 2;
+    const auto table = measured(root, options);
+    check(root, table, {{"", 555, 4, 555, 4}, {"/a", 550, 3, 550, 3}, {"/b", 55, 2, 5, 1}});
+    const auto& a = table.records[1];
+    TEST_CHECK(fileOf(a, "f") == nullptr && a.files->size() == 2);
+    TEST_CHECK(a.otherFiles.count == 1 && a.otherFiles.totals.apparentBytes == 50 && a.otherFiles.totals.files == 1);
+    const auto& b = table.records[2];
+    TEST_CHECK(fileOf(b, "g")->repeatedLink && fileOf(b, "g")->apparentBytes == 0);
+    TEST_CHECK(b.otherFiles.count == 0);
+  }
 } // namespace
 
 int main() {
@@ -232,5 +253,6 @@ int main() {
   acrossRecordsOfDifferentDepths(base);
   threeNames(base);
   symlinkIsNotAName(base);
+  ownerFallsOutOfTheKeptFiles(base);
   return 0;
 }

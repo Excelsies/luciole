@@ -115,6 +115,17 @@ namespace {
     TEST_CHECK(mergedText(tree, std::vector<NodeId>{}).empty());
   }
 
+  // The summed size of a merged piece is what its entries own: usr shares a quarter of its bytes with a name outside
+  // it.
+  void aMergedPieceSumsWhatItsEntriesOwn() {
+    auto tree = system();
+    tree.nodes[2].sharedBytes = 1 * kGiB;
+    const std::vector<NodeId> held{1, 2, 3};
+    TEST_CHECK(
+        mergedText(tree, held) == "3 more entries\nat least 5.0\u00A0GiB\nNot counted: proc is on another filesystem."
+    );
+  }
+
   // A folder above the open one has no share: its siblings are only listed, and a share among them says nothing.
   void aFolderAboveTheOpenOneHasNoShare() {
     auto tree = system();
@@ -156,6 +167,7 @@ int main() {
   notExpandedStays();
   measuringHasNoSentence();
   aMergedPieceSaysWhyItsTotalIsALowerBound();
+  aMergedPieceSumsWhatItsEntriesOwn();
   aFolderAboveTheOpenOneHasNoShare();
   anUnknownIdHasNothing();
   aTopWithoutAnameIsASlash();

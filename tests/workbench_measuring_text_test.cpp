@@ -1,6 +1,7 @@
 #include "test_check.h"
 #include "workbench/entry_text.h"
 #include "workbench/flow_topology.h"
+#include "workbench/format.h"
 #include "workbench/iris_facts.h"
 #include "workbench/jump_rank.h"
 #include "workbench/measure.h"
@@ -341,6 +342,29 @@ namespace {
     TEST_CHECK(label.size == "2.0\u00A0KiB");
   }
 
+  // The "+N more" tile sums what its folders own: every folder shares half of its bytes with a name outside it.
+  void nestMoreTileSumsTheAreaOfItsFolders() {
+    constexpr double kWidth = 600;
+    constexpr double kHeight = 500;
+    std::vector<WorkbenchRow> rows{{.parent = -1, .name = "r", .folder = true, .items = 300}};
+    for (int i = 0; i < 300; ++i) {
+      rows.push_back(
+          {.parent = 0, .name = std::format("d{:03}", i), .folder = true, .bytes = 1000, .items = 1, .sharedBytes = 500}
+      );
+    }
+    const auto tree = luciole::test::workbenchTree(rows, 0);
+    const auto scene = buildNestScene(tree, {}, kWidth, kHeight, {});
+    for (const auto& piece : scene.pieces) {
+      if (const auto* more = std::get_if<NestMoreLabel>(&piece.label);
+          more != nullptr && piece.kind == NestPieceKind::More) {
+        TEST_CHECK(!piece.nodes.empty());
+        TEST_CHECK(more->size == luciole::workbench::sizeText(500.0 * static_cast<double>(piece.nodes.size())));
+        return;
+      }
+    }
+    TEST_CHECK(false); // no more tile
+  }
+
   // Cut-short folders are not running: the hub note, the ranking and the part note read as they do for a folder whose
   // entries were left out.
   void aCutShortFolderIsNotRunning() {
@@ -372,6 +396,7 @@ int main() {
   theHubTooltipSaysWhyTheTotalIsALowerBound();
   sumsCarryTheirParts();
   nestMoreTileCarriesItsParts();
+  nestMoreTileSumsTheAreaOfItsFolders();
   aCutShortFolderIsNotRunning();
   return 0;
 }

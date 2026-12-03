@@ -11,6 +11,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <ranges>
 #include <string>
 #include <thread>
 
@@ -157,13 +158,13 @@ namespace {
     }
   }
 
-  // Past the cap of children, the rest stay never entered; past the entry budget no further folder starts.
+  // Past the cap of children, the rest stay never entered; the folders it walks are not limited by a total.
   void limits(const fs::path& base) {
     Rig rig(12 + 1 + 1, 1); // the root's entries and one file of the entered folder
     const auto folder = tree(base / "limits", 12, 4);
     const auto table = rig.settle(folder);
     TEST_CHECK(neverEntered(*table) == 11);
-    UnreachedPass capped(rig.cache, {.children = 3, .entries = 2'000'000, .applyEvery = std::chrono::milliseconds(0)});
+    UnreachedPass capped(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(capped, folder, 1);
     TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 11 - 3);
     // The folders it walked are the first by name among those never entered.
@@ -178,23 +179,27 @@ namespace {
     for (std::size_t i = 0; i < names.size(); ++i) {
       TEST_CHECK((sizeOf(*after, names[i]) != 0) == (i < 3));
     }
-    // Each folder counts at least its four first files: a budget of five stops after two of them with one worker.
+    // Each folder is walked alone under the walk's own limit, however many entries the folders count together: twelve
+    // folders of at least four files each count far more than the limit of one walk.
     Rig again(12 + 1 + 1, 1);
     const auto second = tree(base / "limits2", 12, 4);
     const auto start = again.settle(second);
-    UnreachedPass budgeted(again.cache, {.children = 100, .entries = 5, .applyEvery = std::chrono::milliseconds(0)});
+    UnreachedPass budgeted(again.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     again.run(budgeted, second, 1);
-    const auto left = neverEntered(*again.cache.find(second).table);
-    TEST_CHECK(left > 0 && left < neverEntered(*start));
+    const auto after2 = again.cache.find(second).table;
+    TEST_CHECK(neverEntered(*start) == 11 && neverEntered(*after2) == 0);
+    for (const auto& record : after2->records | std::views::drop(1)) {
+      TEST_CHECK(record.totals.apparentBytes != 0);
+    }
     TEST_CHECK(!budgeted.pending());
   }
 
-  // When the entry budget ends the pass, the sizes already taken are applied by that same update, with no later one.
-  void budgetEndsWithTheLastUpdate(const fs::path& base) {
+  // When the last walk ends, the sizes already taken are applied by that same update, with no later one.
+  void lastUpdateAppliesAtOnce(const fs::path& base) {
     Rig rig(12 + 1 + 1, 1);
     const auto folder = tree(base / "last", 12, 4);
     const auto table = rig.settle(folder);
-    UnreachedPass pass(rig.cache, {.children = 100, .entries = 1, .applyEvery = std::chrono::hours(1)});
+    UnreachedPass pass(rig.cache, {.children = 1, .applyEvery = std::chrono::hours(1)});
     pass.update(folder, table, 1);
     TEST_CHECK(pass.pending() && pass.running() == 1);
     pumpUntil([&] { return rig.service.status().running == 0 && rig.service.status().queued == 0; });
@@ -219,7 +224,7 @@ namespace {
     const auto folder = Location::fromPath(root.native());
     const auto table = rig.settle(folder);
     TEST_CHECK(neverEntered(*table) == 5);
-    UnreachedPass pass(rig.cache, {.children = 100, .entries = 2'000'000, .applyEvery = std::chrono::milliseconds(0)});
+    UnreachedPass pass(rig.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(pass, folder, 1);
     const auto after = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*after) == 0);
@@ -241,13 +246,11 @@ namespace {
     Rig rig(6 + 2, 1);
     const auto folder = Location::fromPath(root.native());
     rig.settle(folder);
-    UnreachedPass first(rig.cache, {.children = 3, .entries = 2'000'000, .applyEvery = std::chrono::milliseconds(0)});
+    UnreachedPass first(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(first, folder, 1);
     const auto left = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*left) == 2 && left->hardLinks != nullptr);
-    UnreachedPass second(
-        rig.cache, {.children = 100, .entries = 2'000'000, .applyEvery = std::chrono::milliseconds(0)}
-    );
+    UnreachedPass second(rig.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(second, folder, 1);
     const auto after = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*after) == 0);
@@ -312,7 +315,7 @@ int main() {
   linksAcrossBatches(scratch.path());
   sizesAfterAChange(scratch.path());
   linksAcrossTwoPasses(scratch.path());
-  budgetEndsWithTheLastUpdate(scratch.path());
+  lastUpdateAppliesAtOnce(scratch.path());
   reset(scratch.path());
   return 0;
 }

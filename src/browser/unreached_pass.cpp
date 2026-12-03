@@ -12,7 +12,6 @@ void luciole::UnreachedPass::reset() {
   m_queue.clear();
   m_running.clear(); // the leases go: a walk nobody else holds is cancelled
   m_batch.clear();
-  m_entries = 0;
 }
 
 // The never-entered folders of the root, by name, kept and folded alike; bounded by the cap.
@@ -57,7 +56,6 @@ void luciole::UnreachedPass::harvest() {
     }
     const auto& table = child->found.table;
     m_batch.push_back(amendmentOf(child->name, table ? *table : MeasureTable{}));
-    m_entries += table ? table->entries : 0;
     child = m_running.erase(child);
   }
 }
@@ -78,7 +76,7 @@ void luciole::UnreachedPass::apply(const Location& folder, bool last) {
 }
 
 void luciole::UnreachedPass::start(const Location& folder, std::size_t slots) {
-  while (m_running.size() < slots && !m_queue.empty() && m_entries < m_limits.entries) {
+  while (m_running.size() < slots && !m_queue.empty()) {
     auto name = std::move(m_queue.front());
     m_queue.pop_front();
     auto location = folder.child(name);
@@ -102,9 +100,6 @@ void luciole::UnreachedPass::update(
     plan(table);
   }
   harvest();
-  if (m_entries >= m_limits.entries) {
-    m_queue.clear(); // the budget is used up: what is left stays never entered, and the batch is the last
-  }
   apply(folder, m_queue.empty() && m_running.empty());
   if (!m_table) { // applying found the table replaced
     return;

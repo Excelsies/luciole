@@ -380,10 +380,36 @@ namespace {
     TEST_CHECK(!flowRecordFor(wide, topology, childNamed(wide, 0, "file0")).has_value());
     TEST_CHECK(!flowRecordFor(wide, buildFlowTopology(wide, 999999, {}), 1).has_value());
   }
+
+  // The summed record of folders weighs and sums what the folders own: a folder that shares part of its bytes and files
+  // with a name outside it adds only the rest.
+  void moreRecordSumsTheAreaOfItsFolders(Tree wide) {
+    const auto before = buildFlowTopology(wide, 0, {});
+    const FlowRecord* more = nullptr;
+    for (const auto index : before.columns[1]) {
+      more = before.records[index].kind == FlowRecordKind::More ? &before.records[index] : more;
+    }
+    TEST_CHECK(more != nullptr && more->count == 3006);
+    const auto exactBytes = more->totals.bytes;
+    for (const auto id : more->folders) {
+      wide.nodes[id].files = 10;
+      wide.nodes[id].sharedFiles = 4;
+      wide.nodes[id].sharedBytes = wide.nodes[id].bytes / 4;
+    }
+    const auto after = buildFlowTopology(wide, 0, {});
+    const FlowRecord* changed = nullptr;
+    for (const auto index : after.columns[1]) {
+      changed = after.records[index].kind == FlowRecordKind::More ? &after.records[index] : changed;
+    }
+    TEST_CHECK(changed != nullptr && changed->count == 3006);
+    TEST_NEAR(changed->totals.bytes, exactBytes * 0.75, 1e-6);
+    TEST_NEAR(changed->totals.files, 3006 * 6.0, 1e-9);
+  }
 } // namespace
 
 int main() {
   const auto wide = wideTree();
+  moreRecordSumsTheAreaOfItsFolders(wide);
   firstColumnHoldsEightFoldersMoreAndFiles(wide);
   laterColumnsTakeThreeThenTwoPerParent(wide);
   foldedGroupListsEveryFolderOfItsParent(wide);

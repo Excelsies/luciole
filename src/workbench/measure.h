@@ -46,7 +46,8 @@ namespace luciole::workbench {
   // empty entries visible. An unknown id weighs 0.
   double weight(const Tree& tree, NodeId id, const LayoutSettings& settings);
 
-  // Orders by weight, then compareNames, then name bytes, then id.
+  // Orders by weight, then compareNames, then name bytes, then id. The weight follows the area a piece is drawn with,
+  // so folders that share hard-linked files can come in another order than the numbers on their labels.
   Entries entries(const Tree& tree, NodeId folder, const LayoutSettings& settings);
 
   EntrySplit splitEntries(const Tree& tree, NodeId folder, const LayoutSettings& settings, std::size_t maxShown);

@@ -19,6 +19,8 @@ namespace luciole::test {
     double files = 0;
     double modified = 0;
     double visits = 0;
+    double sharedBytes = 0; // of bytes, owned by a name outside the folder
+    double sharedFiles = 0;
     bool unreadable = false;
     bool truncated = false;
     bool otherFilesystem = false;
@@ -39,6 +41,8 @@ namespace luciole::test {
       node.files = row.files;
       node.modified = row.modified;
       node.visits = row.visits;
+      node.sharedBytes = row.sharedBytes;
+      node.sharedFiles = row.sharedFiles;
       node.folder = row.folder;
       node.unreadable = row.unreadable;
       node.truncated = row.truncated;

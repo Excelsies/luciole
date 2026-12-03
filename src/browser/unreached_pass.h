@@ -5,7 +5,6 @@
 
 #include <chrono>
 #include <cstddef>
-#include <cstdint>
 #include <deque>
 #include <memory>
 #include <string>
@@ -14,7 +13,6 @@
 namespace luciole {
   struct UnreachedLimits {
     std::size_t children = 1000;
-    std::uint64_t entries = 2'000'000;
     // Sizes reach the table in batches, at most this often; the last batch at once.
     std::chrono::milliseconds applyEvery{100};
   };
@@ -23,9 +21,9 @@ namespace luciole {
   // it listed and never entered have no size. The pass walks each of them alone, with the walk's own budget, and puts
   // the sizes into the folder's table in the cache, so every reader of the table, the Size cells and the picture, takes
   // them together. A folder that is itself cut by its budget ends as a lower bound; a folder the first walk entered is
-  // never walked again. At most `children` folders are walked, and no further one starts once they counted `entries`
-  // entries; a folder in flight when that happens ends first, so the pass stays within the entry budget plus the
-  // budget of each walk running at once. What it leaves out stays never entered. Main context only.
+  // never walked again. The pass has no total of its own: each folder is walked alone under the same limit as a folder
+  // row's own size, so the pass is bounded by `children` folders times that limit. What it leaves out stays never
+  // entered. Main context only.
   class UnreachedPass {
   public:
     explicit UnreachedPass(MeasureCache& cache, UnreachedLimits limits = {});
@@ -63,7 +61,6 @@ namespace luciole {
     std::deque<std::string> m_queue;
     std::vector<Child> m_running;
     std::vector<MeasureAmendment> m_batch;
-    std::uint64_t m_entries = 0;
     std::chrono::steady_clock::time_point m_applied;
   };
 } // namespace luciole
