@@ -111,27 +111,26 @@ namespace luciole::workbench::ring {
   // share 360 - moreDegrees and the "+N more" arc takes moreDegrees. The split between the columns is the most
   // balanced one that keeps each column within rowsFit rows and no arc more than `slack` past the half turn;
   // fewer arcs are shown when no split works. A "+N more" arc always stands for at least two entries: with one left
-  // over, that entry gets its own arc.
+  // over, that entry takes the arc, at the width "+1 more" would have had.
   ArcFit fitCount(
       std::span<const double> weights, std::size_t rowsFit, double minDegrees, double moreDegrees = kMoreDegrees,
       double slack = kColumnSlack
   );
 
   // Arcs for a compact dial: the `count` heaviest (at least 1) share 360 - moreDegrees, the rest is one
-  // "+N more" arc, which stands for at least two entries: one entry over `count` is shown as an arc of its own. Every
-  // arc goes to the right column.
+  // "+N more" arc, which stands for at least two entries: one entry over `count` takes the arc "+1 more" would have
+  // had. Every arc goes to the right column.
   ArcFit fitCompact(
       std::span<const double> weights, std::size_t count, double minDegrees, double moreDegrees = kCompactMoreDegrees
   );
 
   // One context ring: entries under `mergeDegrees` merge into one trailing segment, never the on-path entry and never
-  // a single entry, which keeps its own segment, and
-  // the ring turns so the on-path segment is centered at 0. Empty for no positive weight or a path out of range.
+  // a single entry, which keeps its own segment, and the ring turns so the on-path segment is centered at 0. Empty for
+  // no positive weight or a path out of range.
   RingSplit ringSegments(std::span<const double> weights, std::size_t pathIndex, double mergeDegrees);
 
   // Shares of `weights` filling `span` exactly, entries under `minDegrees` merged into one trailing segment unless it
-  // would hold one entry.
-  // Empty for no positive weight or an empty span.
+  // would hold one entry. Empty for no positive weight or an empty span.
   std::vector<RingSegment> compose(std::span<const double> weights, Arc span, double minDegrees);
 
   // Whether `degrees` falls in `arc` of a ring whose first arc starts at `origin`.

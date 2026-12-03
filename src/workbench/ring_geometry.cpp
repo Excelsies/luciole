@@ -108,9 +108,6 @@ namespace luciole::workbench::ring {
     // One try per shown count, fewest last.
     for (std::size_t shown = first; shown >= 1; --shown) {
       const bool hasMore = more || shown < count;
-      if (hasMore && count - shown == 1) {
-        continue; // a "+1 more" arc would stand for one entry
-      }
       auto angles = arcAngles(weights.first(shown), minDegrees, hasMore ? 360.0 - moreDegrees : 360.0);
       if (hasMore) {
         angles.push_back(moreDegrees);
@@ -137,10 +134,17 @@ namespace luciole::workbench::ring {
           split = k;
         }
       }
-      return {.shown = shown, .more = hasMore, .angles = std::move(angles), .split = static_cast<std::size_t>(split)};
+      // The arc a "+1 more" would have is the one entry left over, at the same width.
+      const bool lone = hasMore && count - shown == 1;
+      return {
+          .shown = lone ? count : shown,
+          .more = hasMore && !lone,
+          .angles = std::move(angles),
+          .split = static_cast<std::size_t>(split)
+      };
     }
-    if (count == 2) {
-      return {.shown = 2, .more = false, .angles = arcAngles(weights, minDegrees), .split = 1};
+    if (count == 2) { // the "+1 more" arc is the second entry
+      return {.shown = 2, .more = false, .angles = {360.0 - moreDegrees, moreDegrees}, .split = 1};
     }
     if (count > 1) {
       return {.shown = 1, .more = true, .angles = {360.0 - moreDegrees, moreDegrees}, .split = 1};
@@ -154,14 +158,15 @@ namespace luciole::workbench::ring {
       return {};
     }
     const auto wanted = std::max<std::size_t>(count, 1);
-    const bool more = total > wanted + 1; // one entry over the count is shown too, not merged
-    const auto shown = more ? wanted : total;
-    auto angles = arcAngles(weights.first(shown), minDegrees, more ? 360.0 - moreDegrees : 360.0);
-    if (more) {
+    const bool more = total > wanted + 1;  // one entry over the count is not merged
+    const bool lone = total == wanted + 1; // it takes the arc "+1 more" would have had
+    const auto shown = more || lone ? wanted : total;
+    auto angles = arcAngles(weights.first(shown), minDegrees, more || lone ? 360.0 - moreDegrees : 360.0);
+    if (more || lone) {
       angles.push_back(moreDegrees);
     }
     const auto split = angles.size();
-    return {.shown = shown, .more = more, .angles = std::move(angles), .split = split};
+    return {.shown = lone ? total : shown, .more = more, .angles = std::move(angles), .split = split};
   }
 
   RingSplit ringSegments(std::span<const double> weights, std::size_t pathIndex, double mergeDegrees) {

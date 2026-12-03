@@ -31,7 +31,8 @@ namespace luciole::workbench {
 
   // Lays out the heaviest-first `weights`: the most entries (at most maxShown) for which they and a "+N more" tile
   // all meet `min` and show their names (see minimumTiles), the rest folded. An entry is folded only when its tile
-  // could not meet them, so the lightest go first. When not even one entry fits beside "+N more", the heaviest goes
+  // could not meet them, so the lightest go first, except that the one entry left over is never folded: it gets a
+  // tile that meets `min`, and its name may be cut. When not even one entry fits beside "+N more", the heaviest goes
   // above a "+N more" strip, or "+N more" covers the rectangle alone. "+N more" always stands for two or more
   // entries: when one is left over it gets a tile of its own, even if that is one entry above `maxShown`. Empty when
   // the rectangle is not finite or under `min`.

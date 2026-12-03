@@ -493,6 +493,7 @@ test_table = [
   {'name': 'workbench-flame-labels', 'deps': [workbench_dep]},
   {'name': 'workbench-ladder-plan', 'deps': [workbench_dep]},
   {'name': 'workbench-merged-piece', 'deps': [workbench_dep]},
+  {'name': 'workbench-merged-piece-ring', 'deps': [workbench_dep]},
   {'name': 'workbench-flow-topology', 'deps': [workbench_dep]},
   {'name': 'workbench-flow-stem', 'deps': [workbench_dep]},
   {'name': 'workbench-flow-layout', 'deps': [workbench_dep], 'timeout': 60},

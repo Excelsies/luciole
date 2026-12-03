@@ -186,6 +186,7 @@ namespace luciole::workbench {
         rects = std::move(all);
       } else {
         rects.clear();
+        // Stops at 1: `fewer` is unsigned and the test runs before the decrement.
         for (std::size_t fewer = shown - 1; fewer >= 1 && rects.empty(); --fewer) {
           rects = rectsFor(fewer);
           shown = fewer;

@@ -73,11 +73,12 @@ namespace luciole::workbench {
     std::size_t budget = 60000; // child entries read in total; column 1 is always read, later parents are skipped
                                 // once this is reached
     std::size_t perColumn = 12; // records in a later column, files included
-    std::size_t firstMax = 8;   // folders drawn in column 1
+    std::size_t firstMax = 8;   // folders drawn in column 1, and one more when it would be the only one folded
   };
 
-  // Columns for `folder`: its heaviest subfolders, then three and then two per parent, the lightest groups folded
-  // into More records first. Only drawn folders are read, heaviest first, within the budget.
+  // Columns for `folder`: its heaviest subfolders, then three and then two per parent (one more of each when it
+  // would be the only one folded, so a More record always holds two or more), the lightest groups folded into More
+  // records first. Only drawn folders are read, heaviest first, within the budget.
   FlowTopology
   buildFlowTopology(const Tree& tree, NodeId folder, const LayoutSettings& settings, const FlowOptions& options = {});
 
