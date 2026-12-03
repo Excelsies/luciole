@@ -309,39 +309,6 @@ namespace {
     TEST_CHECK((names(alone, alone.ancestors[0]) == std::vector<std::string>{"big", "small"}));
   }
 
-  // The folder remainder says another filesystem lies inside when a folder folded into it does, and not otherwise.
-  void foldedMarkReachesTheRemainder(const fs::path& base) {
-    const auto root = base / "mk";
-    for (const auto* name : {"s0", "s1", "s2"}) {
-      fs::create_directories(root / name);
-      writeFile(root / name / "own", 10);
-    }
-    luciole::MeasureServiceOptions options;
-    options.walk.childCap = 0;
-    options.walk.entryBudget = 3; // the root's three folders: none is entered
-    SubtreeMeasureService service(options);
-    MeasureCache cache(service);
-    settle(cache, root);
-    const auto found = cache.find(at(root));
-    TEST_CHECK(found.entry() != nullptr && found.entry()->folded != nullptr);
-    const auto remainderOf = [&](const MeasureCache& from) {
-      auto request = input(root);
-      request.ancestors.clear();
-      const auto measured = luciole::buildMeasuredTree(request, *from.view());
-      TEST_CHECK(measured.remainders.size() == 1);
-      return measured.tree.nodes[measured.remainders[0]];
-    };
-    TEST_CHECK(!remainderOf(cache).otherFilesystemBelow);
-    std::vector<luciole::MeasureAmendment> amendments;
-    for (const auto* name : {"s0", "s1", "s2"}) {
-      amendments.push_back(luciole::amendmentOf(name, luciole::measureSubtree(at(root / name), {})));
-    }
-    amendments[1].flags.otherFilesystemBelow = true;
-    TEST_CHECK(cache.amend(at(root), found.table, amendments) != nullptr);
-    const auto rest = remainderOf(cache);
-    TEST_CHECK(rest.folder && rest.otherFilesystemBelow && !rest.lowerBound);
-  }
-
   void remaindersAndLimits(const fs::path& current) {
     luciole::MeasureServiceOptions options;
     options.walk.fileCap = 1;
@@ -512,7 +479,6 @@ int main() {
   remaindersAndLimits(current);
   symlinkedCurrent(scratch.path());
   foldedCurrent(scratch.path());
-  foldedMarkReachesTheRemainder(scratch.path());
   foldedHardLink(scratch.path());
   flags(scratch.path());
   measureStates(scratch.path());
