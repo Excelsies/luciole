@@ -75,12 +75,16 @@ namespace {
     return node;
   }
 
-  // Takes a folder out of the folder remainder it was folded into, clamping the measures at zero. The remainder holds
-  // what its folders own, so it gives up what `folder` owns.
-  void leaveOut(Node& rest, const Node& folder) {
+  // Takes a folder out of the folder remainder it was folded into. The remainder holds what the table gave the folder
+  // as its owner, which the folded list keeps; the numbers `folder` shows come from its own walk, where it owns all
+  // it counts. A list that is capped may not name the folder: the remainder then keeps its bytes and files, and gives
+  // up the folder in its count.
+  void leaveOut(Node& rest, const luciole::FoldedChildren* folded, const Node& folder) {
     rest.items = std::max(0.0, rest.items - 1);
-    rest.bytes = std::max(0.0, rest.bytes - (folder.bytes - folder.sharedBytes));
-    rest.files = std::max(0.0, rest.files - (folder.files - folder.sharedFiles));
+    if (const auto* entry = folded ? folded->find(folder.name) : nullptr) {
+      rest.bytes = std::max(0.0, rest.bytes - static_cast<double>(entry->ownedBytes));
+      rest.files = std::max(0.0, rest.files - static_cast<double>(entry->ownedFiles));
+    }
   }
 
   class Builder {
@@ -209,7 +213,7 @@ namespace {
       if (record.otherDirectories.count > 0) {
         auto rest = remainderNode(record.otherDirectories, true, record.flags.partial, record.flags.truncated);
         if (onPath != kNoNode && !adopted) {
-          leaveOut(rest, m_result.tree.nodes[onPath]);
+          leaveOut(rest, record.folded.get(), m_result.tree.nodes[onPath]);
         }
         if (rest.items > 0) {
           m_result.remainders.push_back(add(std::move(rest), node, {}));

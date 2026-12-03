@@ -28,7 +28,8 @@ namespace luciole {
   // ignored. The amended folder shows every file it counts. A file with several names counts once at the root across
   // the walk of the root and the amendments, as in one walk, and the owned sums give it to the owner already in the
   // table, else to the first folder amended; the table keeps the files counted while a folder is still never
-  // entered. Null when none applied, so the caller keeps `table`.
+  // entered. The amendments apply in ascending record order of their folders, folded folders by name, whatever order
+  // they arrive in; an owner chosen by an earlier call stays. Null when none applied, so the caller keeps `table`.
   std::shared_ptr<const MeasureTable>
   amendedTable(const MeasureTable& table, std::span<const MeasureAmendment> amendments);
 } // namespace luciole

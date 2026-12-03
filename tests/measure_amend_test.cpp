@@ -270,7 +270,88 @@ namespace {
     TEST_CHECK(kept.owned.apparentBytes + top.otherDirectories.totals.apparentBytes == top.owned.apparentBytes);
     for (std::size_t i = 0; i < top.folded->entries.size(); ++i) {
       TEST_CHECK(top.folded->entries[i].apparentBytes == 400);
+      TEST_CHECK(top.folded->entries[i].ownedBytes == 100 && top.folded->entries[i].ownedFiles == 1); // s0 owns lnk
     }
+  }
+
+  bool sameFiles(const MeasureRecord& a, const MeasureRecord& b) {
+    if (!a.files || !b.files) {
+      return !a.files && !b.files;
+    }
+    return std::ranges::equal(*a.files, *b.files, [](const auto& x, const auto& y) {
+      return x.name == y.name
+          && x.apparentBytes == y.apparentBytes
+          && x.repeatedLink == y.repeatedLink
+          && x.inode == y.inode;
+    });
+  }
+
+  // Everything the table says that depends on which folder owns a shared file.
+  bool sameOwners(const MeasureTable& a, const MeasureTable& b) {
+    if (a.records.size() != b.records.size() || (a.hardLinks == nullptr) != (b.hardLinks == nullptr)) {
+      return false;
+    }
+    for (std::size_t i = 0; i < a.records.size(); ++i) {
+      const auto &x = a.records[i], &y = b.records[i];
+      if (x.name != y.name
+          || !(x.owned == y.owned)
+          || !(x.totals == y.totals)
+          || !sameFiles(x, y)
+          || !(x.otherFiles.totals == y.otherFiles.totals)
+          || !(x.otherDirectories.totals == y.otherDirectories.totals)
+          || (x.folded == nullptr) != (y.folded == nullptr)
+          || (x.folded && !(*x.folded == *y.folded))) {
+        return false;
+      }
+    }
+    return !a.hardLinks
+        || std::ranges::equal(a.hardLinks->entries, b.hardLinks->entries, [](const auto& x, const auto& y) {
+             return x.inode == y.inode && x.direct == y.direct && x.apparentBytes == y.apparentBytes;
+           });
+  }
+
+  // The folders that share a file give the same table whichever amendment arrives first: the owner is the folder with
+  // the lowest record, among folded folders the first by name.
+  void ownerDoesNotDependOnArrivalOrder(const fs::path& base) {
+    const auto direct = linked(base, "order-direct", false);
+    MeasureOptions options;
+    options.entryBudget = 3;
+    const auto table = measure(direct, options);
+    const auto inOrder = amendmentsFor(direct, table);
+    TEST_CHECK(inOrder.size() == 3);
+    const auto reference = luciole::amendedTable(table, inOrder);
+    TEST_CHECK(reference != nullptr && reference->records[reference->records[0].firstChild].owned.apparentBytes == 400);
+    std::vector<std::vector<std::size_t>> orders = {{2, 1, 0}, {1, 2, 0}, {2, 0, 1}, {1, 0, 2}, {0, 2, 1}};
+    for (const auto& order : orders) {
+      std::vector<MeasureAmendment> shuffled;
+      for (const auto at : order) {
+        shuffled.push_back(inOrder[at]);
+      }
+      const auto amended = luciole::amendedTable(table, shuffled);
+      TEST_CHECK(amended != nullptr && sameOwners(*amended, *reference));
+    }
+
+    const auto folded = base / "order-folded";
+    writeFile(folded / "s0" / "lnk", 300);
+    for (int i = 0; i < 4; ++i) {
+      writeFile(folded / std::format("s{}", i) / "own", 100);
+      if (i > 0) {
+        link(folded / "s0" / "lnk", folded / std::format("s{}", i) / "lnk");
+      }
+    }
+    options.entryBudget = 4;
+    options.childCap = 1;
+    const auto foldedTable = measure(folded, options);
+    auto all = amendmentsFor(folded, foldedTable);
+    TEST_CHECK(all.size() == 4);
+    const auto foldedReference = luciole::amendedTable(foldedTable, all);
+    TEST_CHECK(foldedReference != nullptr);
+    std::vector<MeasureAmendment> backwards(all.rbegin(), all.rend());
+    const auto reversed = luciole::amendedTable(foldedTable, backwards);
+    TEST_CHECK(reversed != nullptr && sameOwners(*reversed, *foldedReference));
+    std::vector<MeasureAmendment> mixed{all[2], all[0], all[3], all[1]};
+    const auto scrambled = luciole::amendedTable(foldedTable, mixed);
+    TEST_CHECK(scrambled != nullptr && sameOwners(*scrambled, *foldedReference));
   }
 
   // One folder the walk entered, whole, and others it never entered all name the file.
@@ -328,5 +409,6 @@ int main() {
   linksAcrossNeverEnteredFolders(scratch.path());
   linksAcrossFoldedFolders(scratch.path());
   linkToAnEnteredFolder(scratch.path());
+  ownerDoesNotDependOnArrivalOrder(scratch.path());
   return 0;
 }

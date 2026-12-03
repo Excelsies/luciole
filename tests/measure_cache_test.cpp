@@ -346,18 +346,18 @@ namespace {
     options.walk.childCap = 2;
     SubtreeMeasureService service(options);
     MeasureCache cache(
-        service, {.recordBudget = 15, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
+        service, {.recordBudget = 24, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
     );
     const auto folder = tree(base / "folded", 100, 1);
     const auto found = settle(cache, folder);
     TEST_CHECK(found.table && found.table->records.size() == 3); // the root and two kept children
     TEST_CHECK(found.entry()->folded != nullptr && found.entry()->folded->entries.size() == 98);
-    // 98 entries of 16 bytes and 294 bytes of names: well over 1,800 bytes, which is several records.
+    // 98 entries of 40 bytes and 294 bytes of names: well over 4,000 bytes, which is several records.
     TEST_CHECK(cache.records() > 3 + 5);
     // A second such folder pushes the first out: the budget counts the lists.
     const auto other = tree(base / "folded-too", 100, 1);
     settle(cache, other);
-    TEST_CHECK(cache.tables() == 1 && cache.records() <= 15);
+    TEST_CHECK(cache.tables() == 1 && cache.records() <= 24);
   }
 
   // Amendments replace the table the cache serves, once, and only the table they were made for.

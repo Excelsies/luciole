@@ -14,6 +14,8 @@ std::shared_ptr<const luciole::FoldedChildren> luciole::FoldedChildren::make(std
     list->entries.push_back(
         {.apparentBytes = source.apparentBytes,
          .allocatedBytes = source.allocatedBytes,
+         .ownedBytes = source.ownedBytes,
+         .ownedFiles = source.ownedFiles,
          .nameEnd = static_cast<std::uint32_t>(list->names.size()),
          .flags = source.flags}
     );
@@ -44,6 +46,8 @@ std::shared_ptr<const luciole::FoldedChildren> luciole::foldedChildren(
         {.name = record.name,
          .apparentBytes = record.totals.apparentBytes,
          .allocatedBytes = record.totals.allocatedBytes,
+         .ownedBytes = record.owned.apparentBytes,
+         .ownedFiles = record.owned.files,
          .flags = foldedFlagsOf(record.flags)}
     );
   }

@@ -144,11 +144,45 @@ namespace {
         == luciole::workbench::areaValue(tree, tree.root, WorkbenchMeasure::Bytes)
     );
   }
+
+  // p/{a/{x 7000, only 100}, b/{x2 (a name of x), y 200}, c/{big 9000}}: the table of p keeps c and folds a and b, and
+  // a owns x. With b the open folder, the remainder in the level of p has to give up what b owns there, 200 bytes
+  // and one file, not the 7200 bytes b shows from its own table.
+  void ancestorRemainderGivesUpWhatTheFolderOwnedThere(const fs::path& base) {
+    const auto folder = base / "ancestor" / "p";
+    writeFile(folder / "a" / "x", 7000);
+    writeFile(folder / "a" / "only", 100);
+    fs::create_directories(folder / "b");
+    fs::create_hard_link(folder / "a" / "x", folder / "b" / "x2");
+    writeFile(folder / "b" / "y", 200);
+    writeFile(folder / "c" / "big", 9000);
+    luciole::MeasureServiceOptions options;
+    options.walk.childCap = 1;
+    SubtreeMeasureService service(options);
+    MeasureCache cache(service);
+    const auto parent = Location::fromPath(folder.native());
+    const auto current = Location::fromPath((folder / "b").native());
+    pumpUntil([&] {
+      const auto above = cache.measure(parent, MeasurePriority::Current);
+      const auto below = cache.measure(current, MeasurePriority::Current);
+      return above.entry() != nullptr && !above.measuring && below.entry() != nullptr && !below.measuring;
+    });
+    const luciole::MeasuredTreeInput request{
+        .current = current, .entries = {}, .ancestors = {{.location = parent, .entries = {}}}, .visits = {}, .now = 0
+    };
+    const auto built = luciole::buildMeasuredTree(request, *cache.view());
+    const auto& tree = built.tree;
+    TEST_CHECK(tree.nodes[tree.root].bytes == 7200 && tree.ancestors.size() == 1);
+    const auto rest = named(tree, tree.ancestors[0], "");
+    TEST_CHECK(rest != kNoNode && tree.nodes[rest].folder);
+    TEST_CHECK(tree.nodes[rest].items == 1 && tree.nodes[rest].bytes == 7100 && tree.nodes[rest].files == 2);
+  }
 } // namespace
 
 int main() {
   const Scratch scratch;
   bothFoldersShowItAndTheAreaGivesItToOne(scratch.path());
   remaindersAreOwned(scratch.path());
+  ancestorRemainderGivesUpWhatTheFolderOwnedThere(scratch.path());
   return 0;
 }

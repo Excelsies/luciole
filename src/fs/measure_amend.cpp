@@ -1,6 +1,7 @@
 #include "fs/measure_amend.h"
 
 #include <algorithm>
+#include <numeric>
 #include <optional>
 #include <unordered_map>
 #include <unordered_set>
@@ -123,6 +124,26 @@ namespace {
     }
     return again;
   }
+
+  // The order the amendments apply in, whatever order they arrive: the never-entered records by record number, then
+  // the folded folders by name, so a shared file always goes to the same owner. Names that match nothing come last
+  // and are ignored.
+  std::vector<std::size_t> applyOrder(
+      std::span<const MeasureAmendment> amendments, const std::unordered_map<std::string_view, std::uint32_t>& never
+  ) {
+    std::vector<std::size_t> order(amendments.size());
+    std::iota(order.begin(), order.end(), std::size_t{0});
+    const auto rank = [&](std::size_t at) -> std::uint64_t {
+      const auto found = never.find(amendments[at].name);
+      return found != never.end() ? found->second : std::uint64_t{UINT32_MAX} + 1;
+    };
+    std::ranges::stable_sort(order, [&](std::size_t a, std::size_t b) {
+      const auto ra = rank(a);
+      const auto rb = rank(b);
+      return ra != rb ? ra < rb : amendments[a].name < amendments[b].name;
+    });
+    return order;
+  }
 } // namespace
 
 std::shared_ptr<const luciole::MeasureTable>
@@ -141,7 +162,8 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   std::shared_ptr<FoldedChildren> list; // a copy, made at the first folded child amended
   bool changed = false;
   std::optional<Counted> counted;
-  for (auto amendment : amendments) {
+  for (const auto at : applyOrder(amendments, never)) {
+    auto amendment = amendments[at];
     if (const auto found = never.find(amendment.name); found != never.end()) {
       const auto again = leaveOutCounted(amendment, counted, table);
       auto& record = out->records[found->second];
@@ -179,6 +201,8 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       replace(root.otherDirectories.totals, was, added);
       entry.apparentBytes = amendment.totals.apparentBytes;
       entry.allocatedBytes = amendment.totals.allocatedBytes;
+      entry.ownedBytes = added.apparentBytes;
+      entry.ownedFiles = added.files;
       MeasureFlags flags;
       flags.truncated = amendment.flags.truncated;
       flags.unreadable = amendment.flags.unreadable;

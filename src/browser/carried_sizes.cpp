@@ -17,6 +17,8 @@ namespace {
     double files = 0;
     double sharedBytes = 0;
     double sharedFiles = 0;
+    double ownedBytes = 0; // the part of bytes this folder owns: what it adds to the folder above
+    double ownedFiles = 0;
     double items = 0;
     double modified = 0;
     bool lowerBound = false;
@@ -34,6 +36,8 @@ namespace {
           .files = node.files,
           .sharedBytes = node.sharedBytes,
           .sharedFiles = node.sharedFiles,
+          .ownedBytes = node.bytes - node.sharedBytes,
+          .ownedFiles = node.files - node.sharedFiles,
           .items = node.items,
           .modified = node.modified,
           .lowerBound = node.lowerBound || node.partial,
@@ -46,6 +50,10 @@ namespace {
     }
     return Shown{
         .bytes = static_cast<double>(entry->apparentBytes),
+        .sharedBytes =
+            std::max(0.0, static_cast<double>(entry->apparentBytes) - static_cast<double>(entry->ownedBytes)),
+        .ownedBytes = static_cast<double>(entry->ownedBytes),
+        .ownedFiles = static_cast<double>(entry->ownedFiles),
         .lowerBound = (entry->flags & FoldedChildren::kTruncated) != 0,
         .fromNode = false
     };
@@ -60,14 +68,16 @@ void luciole::carryPreviousSizes(
   if (!workbench::hasNode(tree, tree.root)) {
     return;
   }
+  // A file with several names counts once at the root, so a carried folder adds only what it owns to the root and
+  // the remainder, though its own cell shows all it holds. Folders carried without the folder that owns their shared
+  // file leave that file out: the root is then a lower bound, as the walk that was cut already made it.
   double added = 0;
   double addedFiles = 0;
-  double addedSharedBytes = 0;
-  double addedSharedFiles = 0;
   bool carriedAny = false;
   bool notCarried = false;
   bool lower = false; // a row that is a lower bound
   double addedToRemainder = 0;
+  double addedToRemainderFiles = 0;
   const auto root = tree.root;
   NodeId remainder = kNoNode;
   for (const auto child : workbench::children(tree, root)) {
@@ -80,10 +90,8 @@ void luciole::carryPreviousSizes(
       if (shown) {
         carriedAny = true;
         lower = lower || shown->lowerBound;
-        addedFiles += shown->fromNode ? gain(shown->files, node.files) : 0;
-        added += gain(shown->bytes, node.bytes);
-        addedSharedBytes += gain(shown->sharedBytes, node.sharedBytes);
-        addedSharedFiles += shown->fromNode ? gain(shown->sharedFiles, node.sharedFiles) : 0;
+        added += gain(shown->ownedBytes, node.bytes - node.sharedBytes);
+        addedFiles += gain(shown->ownedFiles, node.files - node.sharedFiles);
         node.bytes = shown->bytes;
         node.sharedBytes = shown->sharedBytes;
         node.sharedFiles = shown->fromNode ? shown->sharedFiles : node.sharedFiles;
@@ -114,8 +122,11 @@ void luciole::carryPreviousSizes(
       lower = lower || shown->lowerBound;
       copy = copy ? copy : std::make_shared<FoldedChildren>(*folded);
       auto& entry = copy->entries[i];
-      addedToRemainder += gain(shown->bytes, static_cast<double>(entry.apparentBytes));
+      addedToRemainder += gain(shown->ownedBytes, static_cast<double>(entry.ownedBytes));
+      addedToRemainderFiles += gain(shown->ownedFiles, static_cast<double>(entry.ownedFiles));
       entry.apparentBytes = static_cast<std::uint64_t>(shown->bytes);
+      entry.ownedBytes = static_cast<std::uint64_t>(shown->ownedBytes);
+      entry.ownedFiles = static_cast<std::uint64_t>(shown->ownedFiles);
       entry.flags = shown->lowerBound ? FoldedChildren::kTruncated : 0;
     }
     if (copy) {
@@ -124,12 +135,11 @@ void luciole::carryPreviousSizes(
   }
   if (remainder != kNoNode) {
     tree.nodes[remainder].bytes += addedToRemainder;
+    tree.nodes[remainder].files += addedToRemainderFiles;
   }
   auto& top = tree.nodes[root];
   top.bytes += added + addedToRemainder;
-  top.files += addedFiles;
-  top.sharedBytes += addedSharedBytes;
-  top.sharedFiles += addedSharedFiles;
+  top.files += addedFiles + addedToRemainderFiles;
   if (carriedAny && !notCarried) { // every unknown folder is known again: the root is as exact as the rows
     top.lowerBound = lower || previous.tree.nodes[previous.tree.root].lowerBound;
   }

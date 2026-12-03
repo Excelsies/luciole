@@ -1,5 +1,6 @@
 #include "browser/carried_sizes.h"
 #include "test_check.h"
+#include "workbench/measure.h"
 
 #include <algorithm>
 #include <memory>
@@ -66,18 +67,30 @@ namespace {
   }
 
   std::shared_ptr<const FoldedChildren>
-  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t>>& items) {
+  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t, double, double>>& items) {
     auto list = std::make_shared<FoldedChildren>();
-    for (const auto& [name, bytes, flags] : items) {
+    for (const auto& [name, bytes, flags, owned, ownedFiles] : items) {
       list->names += name;
       list->entries.push_back(
           {.apparentBytes = static_cast<std::uint64_t>(bytes),
            .allocatedBytes = 0,
+           .ownedBytes = static_cast<std::uint64_t>(owned),
+           .ownedFiles = static_cast<std::uint64_t>(ownedFiles),
            .nameEnd = static_cast<std::uint32_t>(list->names.size()),
            .flags = flags}
       );
     }
     return list;
+  }
+
+  // Folded folders that own all the bytes they hold and no file counted: {name, bytes, flags}.
+  std::shared_ptr<const FoldedChildren>
+  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t>>& items) {
+    std::vector<std::tuple<std::string, double, std::uint8_t, double, double>> all;
+    for (const auto& [name, bytes, flags] : items) {
+      all.emplace_back(name, bytes, flags, bytes, 0);
+    }
+    return listOf(all);
   }
 
   constexpr std::uint8_t kNever = FoldedChildren::kNotEntered | FoldedChildren::kTruncated;
@@ -182,6 +195,67 @@ namespace {
     TEST_CHECK(!tree.nodes[tree.root].lowerBound); // a whole folded folder does not
   }
 
+  // A tree node for a folder that shows its `du` bytes and files, `shared` and `sharedFiles` of them owned by a
+  // sibling.
+  Child sharing(const std::string& name, double bytes, double shared, double files, double sharedFiles) {
+    auto child = sized(name, bytes, false);
+    child.node.sharedBytes = shared;
+    child.node.files = files;
+    child.node.sharedFiles = sharedFiles;
+    return child;
+  }
+
+  double rootArea(const Tree& tree) {
+    return luciole::workbench::areaValue(tree, tree.root, luciole::WorkbenchMeasure::Bytes);
+  }
+
+  // Two folders never entered by the new walk both hold file F (400 bytes), which the old table gave to `a`. The root
+  // counts F once, whether the folders are kept rows, folded entries, or one of each; each folder keeps its own `du`.
+  void sharedFileCountsOnceAtTheRoot() {
+    auto old = snapshotOf(
+        {sharing("a", 1000, 0, 4, 0), sharing("b", 900, 400, 3, 1)},
+        listOf({{"d", 1000, 0, 1000, 4}, {"e", 900, 0, 500, 2}}), 0
+    );
+    old.tree.nodes[old.tree.root].lowerBound = true; // the old walk was cut too
+    const auto foldedNever = [] { return listOf({{"d", 0, kNever}, {"e", 0, kNever}}); };
+
+    { // two kept rows
+      auto tree = snapshotOf({never("a"), never("b")}, nullptr, 0).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, old);
+      TEST_CHECK(cellOf(tree, none, "a") == "1000 bytes" && cellOf(tree, none, "b") == "900 bytes");
+      const auto& root = tree.nodes[tree.root];
+      TEST_CHECK(root.bytes == 1500 && root.files == 6);
+      TEST_CHECK(root.sharedBytes == 0 && root.sharedFiles == 0 && rootArea(tree) == 1500);
+      TEST_CHECK(root.lowerBound);
+    }
+    { // two folded entries, and their remainder
+      auto tree = snapshotOf({}, nullptr, 0).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      auto folded = foldedNever();
+      luciole::carryPreviousSizes(tree, folded, old);
+      TEST_CHECK(cellOf(tree, folded, "d") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
+      const auto& root = tree.nodes[tree.root];
+      const auto& rest = tree.nodes[tree.children.back()];
+      TEST_CHECK(root.bytes == 1500 && root.files == 6 && rest.name.empty() && rest.bytes == 1500 && rest.files == 6);
+      TEST_CHECK(rootArea(tree) == 1500);
+      TEST_CHECK(folded->find("d")->ownedBytes == 1000 && folded->find("e")->ownedBytes == 500);
+      TEST_CHECK(root.lowerBound);
+    }
+    { // one kept row, one folded entry
+      auto tree = snapshotOf({never("a")}, nullptr, 0).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      auto folded = listOf({{"e", 0, kNever}});
+      luciole::carryPreviousSizes(tree, folded, old);
+      TEST_CHECK(cellOf(tree, folded, "a") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
+      const auto& root = tree.nodes[tree.root];
+      TEST_CHECK(root.bytes == 1500 && root.files == 6 && rootArea(tree) == 1500);
+      TEST_CHECK(tree.nodes[tree.children.back()].bytes == 500);
+      TEST_CHECK(root.lowerBound);
+    }
+  }
+
   // A folder the old snapshot also knew nothing of stays blank.
   void blankStaysBlank() {
     auto tree = snapshotOf({never("a")}).tree;
@@ -196,5 +270,6 @@ int main() {
   blankStaysBlank();
   rootFollowsTheRows();
   foldedCutKeepsTheRootLower();
+  sharedFileCountsOnceAtTheRoot();
   return 0;
 }
