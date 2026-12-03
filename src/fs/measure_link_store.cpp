@@ -1,7 +1,7 @@
 #include "fs/measure_link_store.h"
 
+#include <atomic>
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
 #include <new>
 #include <sys/mman.h>
@@ -16,11 +16,13 @@ namespace luciole::measure_walk {
   }
 
   void unmapChunk(void* chunk) noexcept {
-    // A chunk mapped by mapChunk and unmapped once cannot be refused; if it is, the walk's memory is not what it
-    // counts, so the program stops here, and a destructor cannot throw.
+    // Unmapping can be refused (ENOMEM when it splits a mapping past vm.max_map_count). The chunk then stays mapped
+    // until the process ends: nothing is lost but its memory, and a destructor cannot throw.
     if (::munmap(chunk, kChunkBytes) != 0) {
-      std::fputs("luciole: munmap of a measure walk chunk failed\n", stderr);
-      std::abort();
+      static std::atomic_flag said;
+      if (!said.test_and_set()) {
+        std::fputs("luciole: munmap of a measure walk chunk failed; the chunk stays mapped\n", stderr);
+      }
     }
   }
 

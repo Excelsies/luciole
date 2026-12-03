@@ -3,7 +3,12 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 #include <stdexcept>
+#include <string>
+#include <unistd.h>
 
 // The store a measure walk keeps linked names in: elements stay where they were put across chunk ends, and the 32-bit
 // numbers of the names of all workers never wrap.
@@ -40,9 +45,43 @@ namespace {
     // Two workers that each hold the most a store takes would wrap.
     TEST_CHECK(!refused(0, kMostStored) && refused(static_cast<std::uint32_t>(kMostStored), kMostStored));
   }
+
+  // What a process writes to stderr while `run` runs, read from a temporary file.
+  template <class F> std::string stderrOf(F run) {
+    auto path = (std::filesystem::temp_directory_path() / "luciole-link-store-XXXXXX").string();
+    const int file = ::mkstemp(path.data());
+    TEST_CHECK(file >= 0);
+    const int saved = ::dup(STDERR_FILENO);
+    TEST_CHECK(saved >= 0);
+    TEST_CHECK(::dup2(file, STDERR_FILENO) >= 0);
+    run();
+    TEST_CHECK(::dup2(saved, STDERR_FILENO) >= 0);
+    ::close(saved);
+    ::close(file);
+    std::ifstream in(path);
+    std::ostringstream text;
+    text << in.rdbuf();
+    std::filesystem::remove(path);
+    return text.str();
+  }
+
+  // A refused unmap keeps the mapping and says so once, however often it happens: an address that is not a page start
+  // is refused with EINVAL.
+  void refusedUnmapDoesNotStopTheProgram() {
+    char* chunk = static_cast<char*>(mapChunk());
+    const auto text = stderrOf([&] {
+      unmapChunk(chunk + 1);
+      unmapChunk(chunk + 1);
+    });
+    TEST_CHECK(text.find("munmap") != std::string::npos);
+    TEST_CHECK(text.find("munmap") == text.rfind("munmap")); // once
+    chunk[0] = 'x';                                          // the mapping is still there
+    unmapChunk(chunk);
+  }
 } // namespace
 
 int main() {
+  refusedUnmapDoesNotStopTheProgram();
   elementsKeepTheirPlaceAcrossChunks();
   numbersOfNamesStayInThirtyTwoBits();
   return 0;
