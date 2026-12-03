@@ -379,6 +379,7 @@ test_table = [
   {'name': 'measure-walk', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-links', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-held', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'measure-walk-held-locked', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-link-store', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-walk-lifetime', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-parallel', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},

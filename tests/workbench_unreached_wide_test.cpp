@@ -133,6 +133,15 @@ namespace {
     fs::create_hard_link(folder / "s0000" / "shared" / "h0", folder / "rootlink");
     put(folder / "s0002" / "pair", 777);
     fs::create_hard_link(folder / "s0002" / "pair", folder / "s0004" / "pair");
+    // The walk under the limit holds at least one top folder, so the pass has linked folders to amend.
+    luciole::MeasureOptions walk;
+    walk.entryBudget = 1500;
+    const auto first = luciole::measureSubtree(Location::fromPath(folder.native()), walk);
+    int held = 0;
+    for (auto c = first.records[0].firstChild; c < first.records[0].firstChild + first.records[0].childCount; ++c) {
+      held += first.records[c].flags.notEntered ? 1 : 0;
+    }
+    TEST_CHECK(held > 0);
     WorkbenchServices services(1500);
     const auto found = measure(services, folder);
     const auto whole = countBelow(folder);
@@ -183,6 +192,66 @@ namespace {
     TEST_CHECK(found.entry()->flags.truncated);
     TEST_CHECK(found.entry()->totals.apparentBytes == rows && found.entry()->owned.apparentBytes == rows);
   }
+  // A folder whose own listing the limit ended, with folders met before it: once the pass has measured each of those
+  // folders, the root still counts less than it holds, so it stays a lower bound.
+  void aRootCutInItsOwnEntriesStaysALowerBound(const fs::path& base) {
+    const auto folder = base / "own";
+    for (int file = 0; file < 100; ++file) {
+      put(folder / std::format("r{:03}", file), 10);
+    }
+    for (int sub = 0; sub < 60; ++sub) {
+      for (int file = 0; file < 3; ++file) {
+        put(folder / std::format("d{:03}", sub) / std::format("f{}", file), 10);
+      }
+    }
+    WorkbenchServices services(100);
+    const auto found = measure(services, folder);
+    int amended = 0;
+    const auto& root = *found.entry();
+    for (auto c = root.firstChild; c < root.firstChild + root.childCount; ++c) {
+      const auto& record = found.table->records[c];
+      TEST_CHECK(!record.flags.notEntered);
+      amended += !record.flags.truncated && record.totals.files == 3 ? 1 : 0;
+    }
+    TEST_CHECK(amended > 0); // folders were met and measured alone
+    TEST_CHECK(root.flags.truncated);
+    const auto whole = countBelow(folder);
+    TEST_CHECK(root.totals.files < whole.files);
+  }
+
+  // Until the pass runs, a row of a held top folder from a real table reads as a lower bound of what the walk counted,
+  // or is blank when it counted nothing, and never as a plain number; the folders that finished read plain.
+  void heldRowsReadAsLowerBounds(const fs::path& base) {
+    const auto folder = wide(base / "rows", 8, 1670);
+    WorkbenchServices services(10000);
+    WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0, .unreachedLimits = {.children = 0}});
+    Pump pump;
+    const auto place = Location::fromPath(folder.native());
+    model.setLocation(place);
+    pump.until([&] { return model.snapshot() && !model.measuring(); });
+    const auto found = services.measureCache().find(place);
+    int held = 0;
+    int counted = 0;
+    for (int top = 0; top < 8; ++top) {
+      const auto name = std::format("s{:04}", top);
+      const auto* record = child(found, name);
+      TEST_CHECK(record != nullptr);
+      const auto text = model.snapshot()->folderSizeText(name);
+      if (!record->flags.notEntered) {
+        TEST_CHECK(!text.empty() && !text.starts_with("≥ "));
+        continue;
+      }
+      ++held;
+      if (record->totals.apparentBytes == 0) {
+        TEST_CHECK(text.empty());
+      } else {
+        ++counted;
+        TEST_CHECK(text.starts_with("≥ "));
+      }
+    }
+    TEST_CHECK(held > 0 && counted > 0);
+  }
+
 } // namespace
 
 int main() {
@@ -190,5 +259,7 @@ int main() {
   everyTopFolderEndsExact(folder.path());
   linksAcrossTopFolders(folder.path());
   aTopFolderOverTheLimitStaysALowerBound(folder.path());
+  aRootCutInItsOwnEntriesStaysALowerBound(folder.path());
+  heldRowsReadAsLowerBounds(folder.path());
   return 0;
 }

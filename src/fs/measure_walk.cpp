@@ -127,6 +127,11 @@ namespace {
              .node = created.index}
         );
       }
+      // Only the root's own listing has run: the engine stops one early only when the limit or the deadline ended it.
+      if (m_walk.limited()) {
+        const Hold hold(m_main, m_pace.on());
+        accOf(m_main, created.index).entriesCut = true;
+      }
       // Folders met in the last listing of this thread are entered after it, and entering them lists more.
       do {
         enterStashed(m_main);

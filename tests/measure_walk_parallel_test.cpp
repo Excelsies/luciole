@@ -295,9 +295,9 @@ namespace {
       TEST_CHECK(record.totals.apparentBytes <= truth.apparent);
       if (record.flags.notEntered) {
         ++seen.never;
-        TEST_CHECK(
-            record.totals.items == 0 && record.stamp.inode == 0 && record.files == nullptr
-        ); // a held one keeps sums
+        // A held folder keeps the sums it counted, owned by it, and no list, stamp or entry count.
+        TEST_CHECK(record.totals.items == 0 && record.stamp.inode == 0 && record.files == nullptr);
+        TEST_CHECK(record.owned.apparentBytes == record.totals.apparentBytes);
         TEST_CHECK(record.flags.truncated && !record.flags.partial && !cancelled);
         continue;
       }

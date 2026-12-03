@@ -44,6 +44,7 @@ namespace luciole::measure_walk {
     into.rest.count = add(into.rest.count, from.rest.count);
     addBelow(into.rest.totals, from.rest.totals);
     into.cut = into.cut || from.cut;
+    into.entriesCut = into.entriesCut || from.entriesCut;
     into.otherFilesystemBelow = into.otherFilesystemBelow || from.otherFilesystemBelow;
     into.foldersOmitted = into.foldersOmitted || from.foldersOmitted;
     into.unreadableSelf = into.unreadableSelf || from.unreadableSelf;
@@ -148,10 +149,12 @@ namespace luciole::measure_walk {
       record.flags.otherFilesystemBelow = acc.otherFilesystemBelow;
       record.flags.unreadable = acc.unreadableSelf;
       record.flags.foldersOmitted = acc.foldersOmitted;
+      record.flags.entriesCut = acc.entriesCut;
       const bool exact = closed == Closed::Exact;
       bool lowerBound = acc.cut || state.otherFilesystem || state.tooDeep;
       if (facts.final) {
         lowerBound = lowerBound || facts.changed > 0 || facts.entryFailures > 0;
+        record.flags.entriesCut = record.flags.entriesCut || facts.changed > 0 || facts.entryFailures > 0;
       }
       if (!exact) {
         if (facts.final && !facts.cancelled) {
@@ -172,11 +175,8 @@ namespace luciole::measure_walk {
       return record;
     }
 
-    // What a walk the budget or the deadline ended did with a record. A direct child of the root that did not finish is
-    // `Held`: the table gives it back as never entered and a lower bound, so that the walk of that folder alone, under
-    // the same limit, measures it. It keeps what the walk counted below it of files with one name, and the root counts
-    // that too. Everything below it is `Below`: not a record, its sums rolled into the held folder, no name of a
-    // linked file in it settled.
+    // `Child` is a direct child of the root that a walk the budget or the deadline ended did not finish; `Below` is a
+    // record under one.
     enum class Held : std::uint8_t { No, Child, Below };
 
     // Child record numbers of each record, sorted by name, leaving out the records below a held child; `begin` has one
@@ -227,7 +227,8 @@ namespace luciole::measure_walk {
       return held;
     }
 
-    // Takes out of the held records everything but their sums, which roll up as the walk counted them.
+    // Takes out of the held records everything but their sums and the counts of unreadable folders and folders on
+    // other filesystems below them, which roll up as the walk counted them.
     void withhold(std::span<RecordState* const> records, const std::vector<Held>& held, std::vector<Acc>& accs) {
       for (std::size_t i = 1; i < records.size(); ++i) {
         if (held[i] == Held::No) {
@@ -236,6 +237,9 @@ namespace luciole::measure_walk {
         Acc kept;
         kept.below = accs[i].below;
         kept.goneAllocated = accs[i].goneAllocated;
+        kept.unreadable = accs[i].unreadable;
+        kept.otherFilesystems = accs[i].otherFilesystems;
+        kept.otherFilesystemBelow = accs[i].otherFilesystemBelow;
         accs[i] = std::move(kept);
       }
     }

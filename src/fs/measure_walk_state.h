@@ -51,6 +51,7 @@ namespace luciole::measure_walk {
     std::uint64_t goneItems = 0;       // entries that vanished, taken out of `items`
     MeasureRemainder rest;             // files that did not stay in `largest`
     std::vector<MeasureFile> largest;  // a heap whose front is the smallest kept file
+    bool entriesCut = false;           // the listing of the root's own folder was stopped; not rolled up
     bool cut = false;                  // something below was not counted
     bool otherFilesystemBelow = false; // a folder on another filesystem was met below; not a cut
     bool foldersOmitted = false;

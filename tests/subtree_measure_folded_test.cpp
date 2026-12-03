@@ -151,6 +151,8 @@ namespace {
     for (const auto* entry : children(cut)) {
       if (entry->flags.notEntered) {
         ++unreached;
+        // The folder cut after two files keeps them: at most 20 bytes, owned by it.
+        TEST_CHECK(entry->totals.apparentBytes <= 20 && entry->owned.apparentBytes == entry->totals.apparentBytes);
       } else if (entry->flags.truncated) {
         ++entered;
         TEST_CHECK(entry->totals.apparentBytes == 20);
@@ -159,7 +161,7 @@ namespace {
         TEST_CHECK(entry->totals.apparentBytes == 50);
       }
     }
-    // The folder cut after two files is given back as never entered, with nothing counted.
+    // The folder cut after two files is given back as never entered.
     TEST_CHECK(finished == 1 && entered == 0 && unreached == 3);
     options.entryBudget = 2'000'000;
     for (const auto* entry : children(measure(root, options))) {

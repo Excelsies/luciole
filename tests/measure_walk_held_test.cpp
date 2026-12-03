@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_walk_held_support.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -26,22 +27,17 @@ namespace {
   namespace fs = std::filesystem;
   using luciole::MeasureRecord;
   using luciole::MeasureTable;
+  using luciole::test::held::child;
+  using luciole::test::held::put;
 
   struct Scratch : luciole::test::TempFolder {
     Scratch() : TempFolder("luciole-walk-held") {}
   };
 
-  void put(const fs::path& path, std::size_t bytes) {
-    fs::create_directories(path.parent_path());
-    std::ofstream out(path, std::ios::binary);
-    out << std::string(bytes, 'x');
-    TEST_CHECK(out.good());
-  }
-
   // Five folders with files of their own and one folder below, a file linked into all of them and the root, and a
   // file linked into the last two only.
-  fs::path build(const fs::path& base) {
-    const auto root = base / "tree";
+  fs::path build(const fs::path& base, const std::string& name) {
+    const auto root = base / name;
     put(root / "s0" / "shared", 300);
     put(root / "s3" / "pair", 500);
     for (int i = 0; i < 5; ++i) {
@@ -110,16 +106,6 @@ namespace {
     return count;
   }
 
-  const MeasureRecord* child(const MeasureTable& table, const std::string& name) {
-    const auto& root = table.records[0];
-    for (auto c = root.firstChild; c < root.firstChild + root.childCount; ++c) {
-      if (table.records[c].name == name) {
-        return &table.records[c];
-      }
-    }
-    return nullptr;
-  }
-
   // For any budget: the folders given back count nothing, the others are exact, and the root counts the root's own
   // entries and the finished folders, each file once, whichever folders linked files have names in.
   std::uint64_t invariants(const fs::path& root, std::uint64_t budget, bool expectHeld) {
@@ -160,6 +146,7 @@ namespace {
     TEST_CHECK(top.totals.apparentBytes == whole.bytes + heldBytes && top.totals.files == whole.files + heldFiles);
     TEST_CHECK(top.owned.apparentBytes == whole.bytes + heldBytes && top.owned.files == whole.files + heldFiles);
     TEST_CHECK(held == 0 || top.flags.truncated);
+    TEST_CHECK(!top.flags.entriesCut); // the root's own entries were all counted: only folders below were cut
     std::set<std::uint64_t> kept;
     for (const auto& entry : table.hardLinks->entries) {
       kept.insert(entry.inode);
@@ -176,13 +163,67 @@ namespace {
   }
 
   void anyBudget(const fs::path& base) {
-    const auto root = build(base);
+    const auto root = build(base, "tree");
     std::uint64_t kept = 0;
     for (const std::uint64_t budget : {7, 9, 12, 14, 18, 22, 26, 30, 40, 60, 80, 100}) {
       kept += invariants(root, budget, budget < 30);
     }
     TEST_CHECK(kept > 0); // some budget ended inside a folder, which kept what it had counted
     TEST_CHECK(invariants(root, 2'000'000, false) == 0);
+    luciole::MeasureOptions small;
+    small.entryBudget = 3; // the listing of the root itself is stopped
+    TEST_CHECK(luciole::measureSubtree(luciole::Location::fromPath(root.native()), small).records[0].flags.entriesCut);
+  }
+
+  // The amendments of the held top folders of `table`, each walked alone, and the table they make with it: the root
+  // and every top folder equal an independent count, a file with several names once at the root.
+  void amendedEqualsTheTree(const fs::path& root, const MeasureTable& table) {
+    std::vector<luciole::MeasureAmendment> amendments;
+    for (int i = 0; i < 5; ++i) {
+      const auto name = std::format("s{}", i);
+      if (child(table, name)->flags.notEntered) {
+        amendments.push_back(
+            luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+        );
+      }
+    }
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr);
+    const auto whole = countOf(root, {"s0", "s1", "s2", "s3", "s4"});
+    const auto& top = amended->records[0];
+    TEST_CHECK(top.totals.apparentBytes == whole.bytes && top.totals.files == whole.files);
+    TEST_CHECK(top.owned.apparentBytes == whole.bytes && top.owned.files == whole.files);
+    TEST_CHECK(!top.flags.truncated);
+    for (int i = 0; i < 5; ++i) {
+      const auto name = std::format("s{}", i);
+      const auto alone = countOf(root / name, {""});
+      const auto& record = *child(*amended, name);
+      TEST_CHECK(!record.flags.truncated && !record.flags.notEntered);
+      TEST_CHECK(record.totals.apparentBytes == alone.bytes && record.totals.files == alone.files);
+    }
+  }
+
+  // The two names of the file `pair` lie in s3 and s4. Both held, and one finished with the other held, each at a
+  // budget found by looking, so the case cannot pass without being what it says.
+  void linkedPairAcrossHeldAndFinished(const fs::path& base) {
+    const auto root = build(base, "pair");
+    bool bothHeld = false;
+    bool oneHeld = false;
+    for (std::uint64_t budget = 7; budget < 120 && !(bothHeld && oneHeld); ++budget) {
+      luciole::MeasureOptions options;
+      options.entryBudget = budget;
+      const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
+      const bool three = child(table, "s3")->flags.notEntered;
+      const bool four = child(table, "s4")->flags.notEntered;
+      if (three && four && !bothHeld) {
+        bothHeld = true;
+        amendedEqualsTheTree(root, table);
+      } else if (three != four && !oneHeld) {
+        oneHeld = true;
+        amendedEqualsTheTree(root, table);
+      }
+    }
+    TEST_CHECK(bothHeld && oneHeld);
   }
 
   // Files with one name only, so no link blurs the totals: top folders of folders of files.
@@ -201,8 +242,7 @@ namespace {
 
   // The root of the walk's last progress table is never above the root of its final table, though the walk ended
   // inside folders.
-  void rootNeverDrops(const fs::path& base) {
-    const auto root = plain(base, "progress", 6, 2, 150);
+  void rootNeverDropsOn(const fs::path& root) {
     for (const std::uint64_t budget : {400, 700, 1000, 1500}) {
       std::mutex mutex;
       luciole::MeasureTotals last;
@@ -225,45 +265,15 @@ namespace {
     }
   }
 
-  // A top folder that finished before the limit but is a lower bound for another reason, an unreadable folder below
-  // it, is not held: it keeps its records. Its completion reads exact, as the walk's cuts are not part of it.
-  void unreadableBelowAFinishedFolder(const fs::path& base) {
-    if (::geteuid() == 0) {
-      std::println("skipped: running as root, a folder cannot be made unreadable");
-      std::exit(77);
+  void rootNeverDrops(const fs::path& base) {
+    const auto plainRoot = plain(base, "progress", 6, 2, 150);
+    const auto linkedRoot = plain(base, "progress-links", 6, 2, 150);
+    for (int top = 1; top < 6; ++top) {
+      fs::create_hard_link(linkedRoot / "t0" / "u0" / "f0", linkedRoot / std::format("t{}", top) / "u1" / "link");
+      fs::create_hard_link(linkedRoot / "t1" / "u1" / "f1", linkedRoot / std::format("t{}", top) / "u0" / "link1");
     }
-    const auto root = base / "locked";
-    for (int top = 0; top < 4; ++top) {
-      put(root / std::format("a{}", top) / "x" / "f", 10);
-      put(root / std::format("a{}", top) / "x" / "locked" / "g", 20);
-      fs::permissions(root / std::format("a{}", top) / "x" / "locked", fs::perms::none);
-      for (int file = 0; file < 30; ++file) {
-        put(root / std::format("b{}", top) / std::format("f{}", file), 10);
-      }
-    }
-    int seen = 0;
-    for (std::uint64_t budget = 9; budget < 150; ++budget) {
-      luciole::MeasureOptions options;
-      options.entryBudget = budget;
-      const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
-      std::size_t held = 0;
-      for (auto c = table.records[0].firstChild; c < table.records[0].firstChild + table.records[0].childCount; ++c) {
-        held += table.records[c].flags.notEntered ? 1 : 0;
-      }
-      for (int top = 0; top < 4; ++top) {
-        const auto* a = child(table, std::format("a{}", top));
-        if (a == nullptr || a->flags.notEntered || held == 0) {
-          continue;
-        }
-        ++seen;
-        TEST_CHECK(a->childCount > 0 && a->flags.truncated && a->totals.apparentBytes == 10);
-        TEST_CHECK(a->totals.files == 1 && !a->flags.partial);
-      }
-    }
-    for (int top = 0; top < 4; ++top) {
-      fs::permissions(root / std::format("a{}", top) / "x" / "locked", fs::perms::owner_all);
-    }
-    TEST_CHECK(seen > 0);
+    rootNeverDropsOn(plainRoot);
+    rootNeverDropsOn(linkedRoot);
   }
 
   // A held folder folded into the remainder keeps what it counted; amending it takes that out of the root, so the root
@@ -315,7 +325,7 @@ int main() {
   const Scratch scratch;
   anyBudget(scratch.path());
   rootNeverDrops(scratch.path());
+  linkedPairAcrossHeldAndFinished(scratch.path());
   foldedHeldFolder(scratch.path());
-  unreadableBelowAFinishedFolder(scratch.path());
   return 0;
 }

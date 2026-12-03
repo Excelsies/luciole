@@ -403,6 +403,11 @@ namespace {
       exact += !text.empty() && !text.starts_with("≥ ") ? 1 : 0;
     }
     TEST_CHECK(exact >= 5 && exact < kCount && filled(snapshot) >= 5);
+    // Whatever a row says is true: a plain number is the folder's size, anything else is blank or a lower bound.
+    for (int i = 0; i < kCount; ++i) {
+      const auto text = snapshot.folderSizeText(std::format("s{:04}", i));
+      TEST_CHECK(text.empty() || text.starts_with("≥ ") || text == whole(i, 140, 0));
+    }
     for (const auto count : counts) {
       TEST_CHECK(count >= filled(snapshot)); // blank only once the pass ended, never fewer than at the end
     }

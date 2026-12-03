@@ -66,6 +66,9 @@ namespace luciole {
     // Listed and not finished: never entered, or a child of the root the budget or the deadline cut, which keeps only
     // the sums of the files with one name counted below it.
     bool notEntered = false;
+    // Set on the root of a walk that left out something in the root itself: its listing was stopped by the budget or
+    // the deadline, an entry could not be read, or a folder was found changed. No amendment of a child makes it whole.
+    bool entriesCut = false;
     bool foldersOmitted = false; // at the detail depth with folders inside, which have no records
     bool hidden = false;         // the name starts with a dot
     bool operator==(const MeasureFlags&) const = default;

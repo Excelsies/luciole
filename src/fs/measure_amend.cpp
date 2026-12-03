@@ -242,7 +242,7 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   }
   // The root is a lower bound while any child, kept or folded, still is; a folder on another filesystem is not counted
   // by design and cuts nothing.
-  bool cut = root.flags.unreadable;
+  bool cut = root.flags.unreadable || root.flags.entriesCut;
   for (auto c = root.firstChild; c < root.firstChild + root.childCount && !cut; ++c) {
     cut = out->records[c].flags.truncated && !out->records[c].flags.otherFilesystem;
   }
