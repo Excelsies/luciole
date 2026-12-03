@@ -286,6 +286,7 @@ namespace luciole::measure_walk {
       table.unreadable = add(table.unreadable, 1);
     }
     table.records = layout(raw, children, options);
+    table.detailDepth = options.detailDepth;
     table.entries = facts.entries;
     table.partial = !facts.final;
     table.truncated = facts.limited || facts.tooDeep;

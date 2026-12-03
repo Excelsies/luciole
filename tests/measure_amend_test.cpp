@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -57,14 +58,14 @@ namespace {
     for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
       if (table.records[c].flags.notEntered) {
         const auto& name = table.records[c].name;
-        result.push_back(luciole::amendmentOf(name, measure(root / name)));
+        result.push_back(luciole::test::amendment(name, measure(root / name)));
       }
     }
     if (top.folded) {
       for (std::size_t i = 0; i < top.folded->entries.size(); ++i) {
         if ((top.folded->entries[i].flags & luciole::FoldedChildren::kNotEntered) != 0) {
           const std::string name(top.folded->nameOf(i));
-          result.push_back(luciole::amendmentOf(name, measure(root / name)));
+          result.push_back(luciole::test::amendment(name, measure(root / name)));
         }
       }
     }
@@ -163,11 +164,21 @@ namespace {
     const auto root = tree(base, "whole", 3);
     const auto table = measure(root);
     TEST_CHECK(luciole::amendedTable(table, {}) == nullptr);
-    const auto stray = luciole::amendmentOf("s000", measure(root / "s000"));
+    const auto stray = luciole::test::amendment("s000", measure(root / "s000"));
     TEST_CHECK(luciole::amendedTable(table, std::span(&stray, 1)) == nullptr); // entered and whole: not amended
     TEST_CHECK(luciole::amendedTable({}, std::span(&stray, 1)) == nullptr);
-    const auto missing = luciole::amendmentOf("gone", measure(base / "nowhere"));
-    TEST_CHECK(missing.flags.unreadable && missing.flags.truncated && missing.totals.apparentBytes == 0);
+    // A folder that could not be measured leaves its record unreadable and nothing counted.
+    MeasureOptions options;
+    options.entryBudget = 3 + 1 + 2;
+    const auto cut = measure(root, options);
+    auto amendments = amendmentsFor(root, cut);
+    TEST_CHECK(!amendments.empty());
+    const auto gone = amendments[0].name;
+    amendments[0] = luciole::test::amendment(gone, measure(base / "nowhere"));
+    const auto amended = luciole::amendedTable(cut, amendments);
+    TEST_CHECK(amended != nullptr);
+    const auto& record = *std::ranges::find(amended->records, gone, &MeasureRecord::name);
+    TEST_CHECK(record.flags.unreadable && record.flags.truncated && record.totals.apparentBytes == 0);
   }
 
   void link(const fs::path& from, const fs::path& to) {
@@ -377,9 +388,7 @@ namespace {
     // The amendment of a folder takes the flag from the root of the table that walk made.
     auto marked = measure(root / amendments[0].name);
     marked.records[0].flags.otherFilesystemBelow = true;
-    TEST_CHECK(luciole::amendmentOf(amendments[0].name, marked).flags.otherFilesystemBelow);
-    TEST_CHECK(!amendments[0].flags.otherFilesystemBelow);
-    amendments[0].flags.otherFilesystemBelow = true;
+    amendments[0] = luciole::test::amendment(amendments[0].name, marked);
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr && amended->records[0].flags.otherFilesystemBelow);
     const auto& named = std::ranges::find(amended->records, amendments[0].name, &MeasureRecord::name);

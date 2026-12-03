@@ -1,5 +1,6 @@
 #include "browser/measure_cache.h"
 #include "fs/measure_amend.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -377,7 +378,7 @@ namespace {
       if (table->records[c].flags.notEntered) {
         const auto& name = table->records[c].name;
         amendments.push_back(
-            luciole::amendmentOf(
+            luciole::test::amendment(
                 name, luciole::measureSubtree(Location::fromPath((base / "amended" / name).native()), {})
             )
         );

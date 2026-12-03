@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 
+#include "fs/measure_splice.h"
 #include "fs/measure_totals.h"
 
 #include <algorithm>
@@ -47,27 +48,42 @@ namespace {
   }
 } // namespace
 
-luciole::MeasureAmendment luciole::amendmentOf(std::string name, const MeasureTable& table) {
-  MeasureAmendment amendment;
-  amendment.name = std::move(name);
-  if (table.error || table.records.empty()) {
-    amendment.flags.truncated = true;
-    amendment.flags.unreadable = true;
-    return amendment;
+namespace {
+  // What the walk of a folder alone counted, from the root of its table.
+  struct Own {
+    MeasureTotals totals;
+    luciole::MeasureLinked linked; // the part of `totals` that is files with several names
+    luciole::MeasureFlags flags;   // truncated, unreadable, otherFilesystem and otherFilesystemBelow as that walk ended
+    std::shared_ptr<const std::vector<luciole::MeasureFile>> files;
+    luciole::MeasureRemainder otherFiles;
+    bool hasFolders = false;                             // folders lie inside
+    std::shared_ptr<const luciole::HardLinks> hardLinks; // the files it counted that have more than one name
+    const luciole::MeasureRecord* root = nullptr;        // null when the folder could not be measured
+  };
+
+  Own ownOf(const MeasureAmendment& amendment) {
+    Own own;
+    const auto& table = amendment.table;
+    if (!table || table->error || table->records.empty()) {
+      own.flags.truncated = true;
+      own.flags.unreadable = true;
+      return own;
+    }
+    const auto& root = table->records[0];
+    own.totals = root.totals;
+    own.linked = root.linked;
+    own.flags.truncated = root.flags.truncated;
+    own.flags.unreadable = root.flags.unreadable;
+    own.flags.otherFilesystem = root.flags.otherFilesystem;
+    own.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow;
+    own.files = root.files;
+    own.otherFiles = root.otherFiles;
+    own.hardLinks = table->hardLinks;
+    own.hasFolders = root.childCount > 0 || root.otherDirectories.count > 0;
+    own.root = &root;
+    return own;
   }
-  const auto& root = table.records[0];
-  amendment.totals = root.totals;
-  amendment.linked = root.linked;
-  amendment.flags.truncated = root.flags.truncated;
-  amendment.flags.unreadable = root.flags.unreadable;
-  amendment.flags.otherFilesystem = root.flags.otherFilesystem;
-  amendment.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow;
-  amendment.files = root.files;
-  amendment.otherFiles = root.otherFiles;
-  amendment.hardLinks = table.hardLinks;
-  amendment.hasFolders = root.childCount > 0 || root.otherDirectories.count > 0;
-  return amendment;
-}
+} // namespace
 
 namespace {
   bool larger(const luciole::MeasureFile& a, const luciole::MeasureFile& b) {
@@ -91,8 +107,7 @@ namespace {
   // Adds to `counted` the files of the amendment it does not have, and returns the ones it has already, which the
   // folder shows and the table above must not count twice. The folder's own list keeps those names with no bytes,
   // as a name that does not own its file shows in one walk.
-  MeasureTotals
-  leaveOutCounted(MeasureAmendment& amendment, std::optional<Counted>& made, const luciole::MeasureTable& table) {
+  MeasureTotals leaveOutCounted(Own& amendment, std::optional<Counted>& made, const luciole::MeasureTable& table) {
     MeasureTotals again;
     if (!amendment.hardLinks || amendment.hardLinks->entries.empty()) {
       return again; // most batches name no linked file: the set is built when one does
@@ -170,11 +185,13 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
     }
   }
   std::shared_ptr<FoldedChildren> list; // a copy, made at the first folded child amended
+  std::vector<MeasureSplice> splices;
   bool changed = false;
   std::optional<Counted> counted;
   for (const auto at : applyOrder(amendments, never)) {
-    auto amendment = amendments[at];
-    if (const auto found = never.find(amendment.name); found != never.end()) {
+    const auto& name = amendments[at].name;
+    auto amendment = ownOf(amendments[at]);
+    if (const auto found = never.find(name); found != never.end()) {
       const auto again = leaveOutCounted(amendment, counted, table);
       auto& record = out->records[found->second];
       // The folder shows everything it counts; the table above and its pictures take what they did not have.
@@ -186,6 +203,7 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       record.totals = amendment.totals;
       record.linked = amendment.linked;
       record.owned = owns;
+      record.stamp = amendment.root ? amendment.root->stamp : DirectoryStamp{};
       record.flags.notEntered = false;
       record.flags.partial = false;
       record.flags.truncated = amendment.flags.truncated;
@@ -195,12 +213,19 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       record.flags.foldersOmitted = amendment.hasFolders;
       record.files = amendment.files;
       record.otherFiles = amendment.otherFiles;
+      // A folder that counted nothing the table had counted gives its records, which then count as they did there.
+      if (amendment.root && again.files == 0 && record.depth < out->detailDepth) {
+        record.flags.foldersOmitted = amendment.root->flags.foldersOmitted;
+        record.otherDirectories = amendment.root->otherDirectories;
+        record.folded = amendment.root->folded;
+        splices.push_back({.target = found->second, .source = amendments[at].table});
+      }
       root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
       never.erase(found);
       changed = true;
     } else if (root.folded) {
       list = list ? list : std::make_shared<FoldedChildren>(*root.folded);
-      const auto* shown = list->find(amendment.name);
+      const auto* shown = list->find(name);
       if (shown == nullptr || (shown->flags & FoldedChildren::kNotEntered) == 0) {
         continue;
       }
@@ -238,8 +263,13 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   if (!changed) {
     return nullptr;
   }
+  // The records of the folders amended take their place in the numbering; the root stays record 0.
+  if (!splices.empty()) {
+    spliceRecords(*out, splices);
+  }
+  auto& top = out->records[0];
   if (list) {
-    root.folded = std::move(list);
+    top.folded = std::move(list);
   }
   // The files counted stay: the table may be the amendment of a folder in a table that counted some of them already.
   if (counted) {
@@ -248,15 +278,15 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
   }
   // The root is a lower bound while any child, kept or folded, still is; a folder on another filesystem is not counted
   // by design and cuts nothing.
-  bool cut = root.flags.unreadable || root.flags.entriesCut;
-  for (auto c = root.firstChild; c < root.firstChild + root.childCount && !cut; ++c) {
+  bool cut = top.flags.unreadable || top.flags.entriesCut;
+  for (auto c = top.firstChild; c < top.firstChild + top.childCount && !cut; ++c) {
     cut = out->records[c].flags.truncated && !out->records[c].flags.otherFilesystem;
   }
-  if (root.folded) {
-    cut = cut || std::ranges::any_of(root.folded->entries, [](const FoldedChildren::Entry& entry) {
+  if (top.folded) {
+    cut = cut || std::ranges::any_of(top.folded->entries, [](const FoldedChildren::Entry& entry) {
             return FoldedChildren::cut(entry.flags);
           });
   }
-  root.flags.truncated = cut;
+  top.flags.truncated = cut;
   return out;
 }

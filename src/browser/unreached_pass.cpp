@@ -18,7 +18,7 @@ void luciole::UnreachedPass::reset() {
 void luciole::UnreachedPass::plan(const std::shared_ptr<const MeasureTable>& table) {
   reset();
   m_table = table;
-  m_applied = std::chrono::steady_clock::now();
+  m_next = std::chrono::steady_clock::now() + m_limits.applyEvery;
   if (table->records.empty()) {
     return;
   }
@@ -54,20 +54,21 @@ void luciole::UnreachedPass::harvest() {
       ++child;
       continue;
     }
-    const auto& table = child->found.table;
-    m_batch.push_back(amendmentOf(child->name, table ? *table : MeasureTable{}));
+    const auto& table = child->found.table; // null when the folder could not be measured
+    m_batch.push_back({.name = child->name, .table = table});
     child = m_running.erase(child);
   }
 }
 
 void luciole::UnreachedPass::apply(const Location& folder, bool last) {
   const auto now = std::chrono::steady_clock::now();
-  if (m_batch.empty() || (!last && now - m_applied < m_limits.applyEvery)) {
+  if (m_batch.empty() || (!last && now < m_next)) {
     return;
   }
   const auto amended = m_cache.amend(folder, m_table, m_batch);
   m_batch.clear();
-  m_applied = now;
+  const auto ended = std::chrono::steady_clock::now();
+  m_next = std::max(now + m_limits.applyEvery, ended + ((ended - now) * m_limits.pace));
   if (amended) {
     m_table = amended;
   } else {

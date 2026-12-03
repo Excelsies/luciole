@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "measure_walk_held_support.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -183,7 +184,9 @@ namespace {
       const auto name = std::format("s{}", i);
       if (child(table, name)->flags.notEntered) {
         amendments.push_back(
-            luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+            luciole::test::amendment(
+                name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
+            )
         );
       }
     }
@@ -299,14 +302,18 @@ namespace {
       keptCount = keptCount || entry.apparentBytes > 0;
       const std::string name(top.folded->nameOf(i));
       amendments.push_back(
-          luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+          luciole::test::amendment(
+              name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
+          )
       );
     }
     for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
       if (table.records[c].flags.notEntered) {
         const auto name = table.records[c].name;
         amendments.push_back(
-            luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+            luciole::test::amendment(
+                name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
+            )
         );
       }
     }

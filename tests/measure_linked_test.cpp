@@ -141,7 +141,7 @@ namespace {
         if (table.records[c].flags.notEntered) {
           const auto name = table.records[c].name;
           amendments.push_back(
-              luciole::amendmentOf(
+              luciole::test::amendment(
                   name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
               )
           );
@@ -201,7 +201,9 @@ namespace {
       }
       for (const auto& name : names) {
         amendments.push_back(
-            luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+            luciole::test::amendment(
+                name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
+            )
         );
       }
       const auto amended = luciole::amendedTable(table, amendments);

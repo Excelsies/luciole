@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "measure_walk_held_support.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -81,7 +82,9 @@ namespace {
       if (table.records[c].flags.notEntered) {
         const auto name = table.records[c].name;
         amendments.push_back(
-            luciole::amendmentOf(name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {}))
+            luciole::test::amendment(
+                name, luciole::measureSubtree(luciole::Location::fromPath((root / name).native()), {})
+            )
         );
       }
     }
@@ -139,7 +142,7 @@ namespace {
     if (!finished || !cut) {
       return false;
     }
-    const auto amended = luciole::amendedTable(*cut, std::vector{luciole::amendmentOf("deep", *finished)});
+    const auto amended = luciole::amendedTable(*cut, std::vector{luciole::test::amendment("deep", *finished)});
     TEST_CHECK(amended != nullptr);
     const auto whole = countOf(root);
     const auto& top = amended->records[0];

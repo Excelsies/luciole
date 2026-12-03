@@ -1,11 +1,14 @@
 #pragma once
 
+#include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
 
 #include <algorithm>
 #include <cstdint>
 #include <format>
+#include <functional>
 #include <map>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -86,6 +89,18 @@ namespace luciole::test {
       );
     }
     return found;
+  }
+
+  // The amendment of the folder `name` that its own table gives.
+  inline MeasureAmendment amendment(std::string name, const MeasureTable& table) {
+    return {.name = std::move(name), .table = std::make_shared<const MeasureTable>(table)};
+  }
+
+  // `amendment` with the flags of the root of its table changed by `change`.
+  inline void changeRootFlags(MeasureAmendment& amendment, const std::function<void(MeasureFlags&)>& change) {
+    auto table = std::make_shared<MeasureTable>(*amendment.table);
+    change(table->records.at(0).flags);
+    amendment.table = std::move(table);
   }
 
   // What the table says outside its records.

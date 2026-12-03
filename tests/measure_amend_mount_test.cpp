@@ -3,6 +3,7 @@
 // the remainder keep the mark for another filesystem inside them.
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -54,14 +55,14 @@ namespace {
     for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
       if (table.records[c].flags.notEntered) {
         const auto& name = table.records[c].name;
-        result.push_back(luciole::amendmentOf(name, measure(root / name)));
+        result.push_back(luciole::test::amendment(name, measure(root / name)));
       }
     }
     if (top.folded) {
       for (std::size_t i = 0; i < top.folded->entries.size(); ++i) {
         if ((top.folded->entries[i].flags & luciole::FoldedChildren::kNotEntered) != 0) {
           const std::string name(top.folded->nameOf(i));
-          result.push_back(luciole::amendmentOf(name, measure(root / name)));
+          result.push_back(luciole::test::amendment(name, measure(root / name)));
         }
       }
     }
@@ -108,7 +109,7 @@ namespace {
     TEST_CHECK(!amended->records[0].flags.truncated && amended->records[0].flags.otherFilesystemBelow);
     TEST_CHECK(std::ranges::count_if(amended->records, [](const auto& r) { return r.flags.truncated; }) == 1);
     // One of the amended folders was cut itself: that still counts.
-    amendments[1].flags.truncated = true;
+    luciole::test::changeRootFlags(amendments[1], [](auto& flags) { flags.truncated = true; });
     const auto cut = luciole::amendedTable(table, amendments);
     TEST_CHECK(cut != nullptr && cut->records[0].flags.truncated);
   }
@@ -134,7 +135,9 @@ namespace {
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr);
     TEST_CHECK(!amended->records[0].flags.truncated && amended->records[0].flags.otherFilesystemBelow);
-    amendments.back().flags.truncated = true; // a folded folder cut for another reason
+    luciole::test::changeRootFlags(amendments.back(), [](auto& flags) {
+      flags.truncated = true;
+    }); // a folded folder cut for another reason
     const auto cut = luciole::amendedTable(table, amendments);
     TEST_CHECK(cut != nullptr && cut->records[0].flags.truncated);
   }
@@ -159,7 +162,9 @@ namespace {
     TEST_CHECK(amendments.size() == 4);
     const std::string folded(table.records[0].folded->nameOf(1));
     for (auto& amendment : amendments) {
-      amendment.flags.otherFilesystemBelow = amendment.name == folded;
+      luciole::test::changeRootFlags(amendment, [&](auto& flags) {
+        flags.otherFilesystemBelow = amendment.name == folded;
+      });
     }
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr && amended->records[0].flags.otherFilesystemBelow);

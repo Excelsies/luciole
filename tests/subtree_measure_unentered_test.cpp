@@ -1,5 +1,6 @@
 #include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -210,7 +211,7 @@ namespace {
       const auto& record = table.records[c];
       mountSeen = mountSeen || record.flags.otherFilesystem;
       if (record.flags.notEntered) {
-        amendments.push_back(luciole::amendmentOf(record.name, measure(parent / record.name)));
+        amendments.push_back(luciole::test::amendment(record.name, measure(parent / record.name)));
       }
     }
     TEST_CHECK(mountSeen);
@@ -221,7 +222,10 @@ namespace {
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr);
     for (const auto& amendment : amendments) {
-      if (amendment.flags.truncated) { // a folder under /dev that could not be read whole: its cut stands
+      if (!amendment.table
+          || amendment.table->records.empty()
+          || amendment.table->records[0]
+                 .flags.truncated) { // a folder under /dev that could not be read whole: its cut stands
         std::println("skipped: mount child after the second pass ({} could not be read whole)", amendment.name);
         return false;
       }

@@ -5,6 +5,7 @@
 
 #include <chrono>
 #include <cstddef>
+#include <cstdint>
 #include <deque>
 #include <memory>
 #include <string>
@@ -15,6 +16,10 @@ namespace luciole {
     std::size_t children = 1000;
     // Sizes reach the table in batches, at most this often; the last batch at once.
     std::chrono::milliseconds applyEvery{100};
+    // A batch costs time proportional to the records of the table. The next one waits at least this many times the
+    // time the last took, the callbacks of the cache included; 0 leaves only the interval. The last batch is never
+    // held.
+    std::uint32_t pace = 4;
   };
 
   // The second pass of a folder's measure. When the walk of a folder ended with its entry budget used up, the folders
@@ -61,6 +66,6 @@ namespace luciole {
     std::deque<std::string> m_queue;
     std::vector<Child> m_running;
     std::vector<MeasureAmendment> m_batch;
-    std::chrono::steady_clock::time_point m_applied;
+    std::chrono::steady_clock::time_point m_next; // no batch is applied before it, but the last
   };
 } // namespace luciole

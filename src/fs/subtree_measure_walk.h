@@ -127,6 +127,7 @@ namespace luciole {
 
   struct MeasureTable {
     std::vector<MeasureRecord> records; // records[0] is the root; parents precede children
+    std::uint32_t detailDepth = 0;      // the walk's detail depth: records go this many levels below the root
     std::uint64_t entries = 0;          // entries examined
     std::uint64_t unreadable = 0;       // directories at any depth that could not be read
     std::uint64_t otherFilesystems = 0; // directories at any depth that were not entered for their device

@@ -1,5 +1,6 @@
 // The folder remainder of a table says another filesystem lies inside when a folder folded into it does, or is on one.
 #include "browser/measured_tree.h"
+#include "measure_table_text.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -80,9 +81,9 @@ namespace {
     const auto before = remainderOf(cache);
     std::vector<luciole::MeasureAmendment> amendments;
     for (const auto* name : {"s0", "s1", "s2"}) {
-      amendments.push_back(luciole::amendmentOf(name, luciole::measureSubtree(at(root / name), {})));
+      amendments.push_back(luciole::test::amendment(name, luciole::measureSubtree(at(root / name), {})));
     }
-    change(amendments[1].flags);
+    luciole::test::changeRootFlags(amendments[1], change);
     TEST_CHECK(cache.amend(at(root), found.table, amendments) != nullptr);
     return {before, remainderOf(cache)};
   }
