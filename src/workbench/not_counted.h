@@ -16,8 +16,9 @@ namespace luciole::workbench {
   // or "Not counted: 2 unreadable folders (cache, lost+found)." The folders are the ones at or below the node that the
   // snapshot flags, at most three named and then "and N more"; whatever the snapshot cannot place is told as "some
   // folders below were not counted in full", and so is everything when the walk reaches `cap` nodes. Empty unless
-  // the node is a lower bound, and for an unknown id. A folder above the open one, in Tree::ancestors, is measured
-  // under a limit its flags do not show: it gets one sentence saying so, with no folder named.
+  // the node is a lower bound or has another filesystem below it, and for an unknown id. A folder above the open one,
+  // in Tree::ancestors, is measured under a limit its flags do not show: it gets one sentence saying so, with no folder
+  // named. A node with another filesystem below it, lower bound or not, ends with the sentence that it is not counted.
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap = kNotCountedVisitCap);
 
   // The same for the sum of several nodes, such as the entries a "+N more" piece stands for: the nodes that are lower

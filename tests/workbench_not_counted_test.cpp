@@ -55,6 +55,23 @@ namespace {
     TEST_CHECK(notCountedText(one, 0) == "Not counted: proc is on another filesystem.");
   }
 
+  // A mount below a folder that is otherwise exact: the sentence says it, the amount stays plain. A folder with none
+  // says nothing; a lower bound with one gets both sentences.
+  void aMountBelowAnExactFolder() {
+    auto tree = workbenchTree(
+        {{.parent = -1, .name = "r", .folder = true, .bytes = 2e9, .items = 2, .otherFilesystemBelow = true},
+         {.parent = 0, .name = "a", .folder = true, .bytes = 1e9, .items = 1, .otherFilesystemBelow = true},
+         {.parent = 0, .name = "b", .folder = true, .bytes = 1e9, .items = 1}},
+        0
+    );
+    constexpr const char* kInside = "Another filesystem inside this folder is not counted.";
+    TEST_CHECK(notCountedText(tree, 0) == kInside);
+    TEST_CHECK(notCountedText(tree, 1) == kInside);
+    TEST_CHECK(notCountedText(tree, 2).empty());
+    cut(tree, 1);
+    TEST_CHECK(notCountedText(tree, 1) == std::string(kGeneral) + " " + kInside);
+  }
+
   void unreadableFoldersAreCounted() {
     auto tree = rootWith({"cache", "lost+found", "usr"});
     locked(tree, 1);
@@ -265,6 +282,7 @@ namespace {
 
 int main() {
   mountsAreNamedOnce();
+  aMountBelowAnExactFolder();
   unreadableFoldersAreCounted();
   moreThanThreeNamesTheFirstThree();
   kindsAreToldTogether();

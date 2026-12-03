@@ -12,7 +12,7 @@ namespace luciole {
   struct MeasureAmendment {
     std::string name;
     MeasureTotals totals;
-    MeasureFlags flags; // truncated, unreadable and otherFilesystem as that walk ended
+    MeasureFlags flags; // truncated, unreadable, otherFilesystem and otherFilesystemBelow as that walk ended
     std::shared_ptr<const std::vector<MeasureFile>> files;
     MeasureRemainder otherFiles;
     bool hasFolders = false;                    // folders lie inside: they have no records

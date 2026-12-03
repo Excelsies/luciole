@@ -405,9 +405,12 @@ namespace {
     options.detailDepth = 1;
     const auto table = measure("/dev", options);
     TEST_CHECK(!table.error && table.otherFilesystems >= 1);
-    TEST_CHECK(table.records[0].flags.truncated && !table.records[0].flags.partial);
+    // The folder above a mount point is exact for its own filesystem and says another one lies below it.
+    TEST_CHECK(!table.records[0].flags.truncated && !table.records[0].flags.partial);
+    TEST_CHECK(table.records[0].flags.otherFilesystemBelow);
     const auto* other = child(table, 0, *mount);
     TEST_CHECK(other != nullptr && other->flags.otherFilesystem && other->flags.truncated && !other->flags.partial);
+    TEST_CHECK(!other->flags.otherFilesystemBelow);
     TEST_CHECK(other->totals.apparentBytes == 0 && other->totals.items == 0 && other->totals.files == 0);
     TEST_CHECK(other->stamp.inode == 0 && other->childCount == 0 && !other->flags.notEntered);
     return true;

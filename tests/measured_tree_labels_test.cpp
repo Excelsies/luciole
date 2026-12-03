@@ -12,6 +12,7 @@
 #include <glib.h>
 #include <print>
 #include <string>
+#include <sys/stat.h>
 #include <thread>
 #include <unistd.h>
 
@@ -181,6 +182,44 @@ namespace {
     // The open folder was walked in full and has none.
     TEST_CHECK(luciole::workbench::entryFacts(tree, tree.root).notCounted.empty());
   }
+
+  // /proc/sys/fs/binfmt_misc is a mount point two levels down. The folders above it read plain and their tooltips say
+  // another filesystem inside is not counted; the folder beside the path says nothing of the kind; the mount point
+  // keeps its own text.
+  void mountBelow() {
+    struct stat inner{};
+    struct stat outer{};
+    if (::stat("/proc/sys/fs/binfmt_misc", &inner) != 0
+        || ::stat("/proc/sys/fs", &outer) != 0
+        || inner.st_dev == outer.st_dev) {
+      std::println("skipped: a mount point below a folder (/proc/sys/fs/binfmt_misc is not a mount point)");
+      return;
+    }
+    const auto tree = measuredAlone("/proc/sys", {});
+    const auto folder = named(tree, tree.root, "fs");
+    const auto mount = named(tree, folder, "binfmt_misc");
+    const auto beside = named(tree, tree.root, "kernel");
+    TEST_CHECK(folder != kNoNode && mount != kNoNode && beside != kNoNode);
+    if (tree.nodes[tree.root].lowerBound && !tree.nodes[tree.root].otherFilesystemBelow) {
+      std::println("skipped: a mount point below a folder (/proc/sys could not be read whole)");
+      return;
+    }
+    constexpr const char* kInside = "Another filesystem inside this folder is not counted.";
+    for (const auto id : {tree.root, folder}) {
+      TEST_CHECK(tree.nodes[id].otherFilesystemBelow && !tree.nodes[id].lowerBound && !tree.nodes[id].truncated);
+      const auto text = luciole::workbench::entryText(entryFacts(tree, id));
+      TEST_CHECK(text.ends_with(std::string("\n") + kInside));
+      TEST_CHECK(!text.contains("at least") && !text.contains("not measured"));
+    }
+    TEST_CHECK(!tree.nodes[beside].otherFilesystemBelow && !tree.nodes[beside].lowerBound);
+    TEST_CHECK(!luciole::workbench::entryText(entryFacts(tree, beside)).contains("Another filesystem"));
+    // The mount point itself is as it was: not scanned, nothing counted, and its tooltip says where it is.
+    TEST_CHECK(
+        tree.nodes[mount].otherFilesystem && tree.nodes[mount].lowerBound && !tree.nodes[mount].otherFilesystemBelow
+    );
+    const auto text = luciole::workbench::entryText(entryFacts(tree, mount));
+    TEST_CHECK(text.contains("not measured") && text.ends_with("Not counted: binfmt_misc is on another filesystem."));
+  }
 } // namespace
 
 int main() {
@@ -189,5 +228,6 @@ int main() {
   belowDetailDepth(scratch.path());
   cutWithNoEntries(scratch.path());
   ancestorCutByItsBudget(scratch.path());
+  mountBelow();
   return 0;
 }

@@ -44,6 +44,7 @@ namespace luciole::measure_walk {
     into.rest.count = add(into.rest.count, from.rest.count);
     addBelow(into.rest.totals, from.rest.totals);
     into.cut = into.cut || from.cut;
+    into.otherFilesystemBelow = into.otherFilesystemBelow || from.otherFilesystemBelow;
     into.foldersOmitted = into.foldersOmitted || from.foldersOmitted;
     into.unreadableSelf = into.unreadableSelf || from.unreadableSelf;
     into.linked = into.linked || from.linked;
@@ -110,6 +111,7 @@ namespace luciole::measure_walk {
         const auto up = records[i]->parent;
         addBelow(accs[up].below, accs[i].below);
         accs[up].cut = accs[up].cut || accs[i].cut;
+        accs[up].otherFilesystemBelow = accs[up].otherFilesystemBelow || accs[i].otherFilesystemBelow;
         accs[up].linked = accs[up].linked || accs[i].linked;
         if (!owned.empty()) {
           owned[up].apparentBytes = add(owned[up].apparentBytes, owned[i].apparentBytes);
@@ -143,6 +145,7 @@ namespace luciole::measure_walk {
       record.otherFiles = acc.rest;
       record.flags.hidden = state.parent != kNoMeasureRecord && state.name.starts_with('.');
       record.flags.otherFilesystem = state.otherFilesystem;
+      record.flags.otherFilesystemBelow = acc.otherFilesystemBelow;
       record.flags.unreadable = acc.unreadableSelf;
       record.flags.foldersOmitted = acc.foldersOmitted;
       const bool exact = closed == Closed::Exact;

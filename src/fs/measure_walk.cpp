@@ -310,7 +310,7 @@ namespace {
       }
       if (other) {
         ++acc.otherFilesystems;
-        acc.cut = true;
+        acc.otherFilesystemBelow = true;
         return std::nullopt;
       }
       if (child.state == nullptr) {

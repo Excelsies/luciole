@@ -115,7 +115,11 @@ namespace luciole::workbench {
   } // namespace
 
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap) {
-    return notCountedText(tree, std::span<const NodeId>(&id, 1), cap);
+    auto text = notCountedText(tree, std::span<const NodeId>(&id, 1), cap);
+    if (hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow) {
+      text += (text.empty() ? "" : " ") + i18n::tr("workbench.not-counted.other-filesystem-inside");
+    }
+    return text;
   }
 
   std::string notCountedText(const Tree& tree, std::span<const NodeId> ids, std::size_t cap) {

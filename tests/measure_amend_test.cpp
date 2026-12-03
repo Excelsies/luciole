@@ -293,10 +293,34 @@ namespace {
     TEST_CHECK(owned == top.owned.apparentBytes);
     TEST_CHECK(!top.flags.truncated);
   }
+
+  // A folder walked alone that has another filesystem below it passes that on to its record and to the root above it.
+  void otherFilesystemBelowIsCarried(const fs::path& base) {
+    const auto root = tree(base, "mount-below", 6);
+    MeasureOptions options;
+    options.entryBudget = 7 + 2;
+    const auto table = measure(root, options);
+    auto amendments = amendmentsFor(root, table);
+    TEST_CHECK(amendments.size() == 5 && !table.records[0].flags.otherFilesystemBelow);
+    // The amendment of a folder takes the flag from the root of the table that walk made.
+    auto marked = measure(root / amendments[0].name);
+    marked.records[0].flags.otherFilesystemBelow = true;
+    TEST_CHECK(luciole::amendmentOf(amendments[0].name, marked).flags.otherFilesystemBelow);
+    TEST_CHECK(!amendments[0].flags.otherFilesystemBelow);
+    amendments[0].flags.otherFilesystemBelow = true;
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr && amended->records[0].flags.otherFilesystemBelow);
+    const auto& named = std::ranges::find(amended->records, amendments[0].name, &MeasureRecord::name);
+    TEST_CHECK(named != amended->records.end() && named->flags.otherFilesystemBelow);
+    for (const auto& record : amended->records | std::views::drop(1)) {
+      TEST_CHECK(record.flags.otherFilesystemBelow == (record.name == amendments[0].name));
+    }
+  }
 } // namespace
 
 int main() {
   const Scratch scratch;
+  otherFilesystemBelowIsCarried(scratch.path());
   namedChildren(scratch.path());
   rootBecomesExact(scratch.path());
   foldedChildren(scratch.path());

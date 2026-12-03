@@ -57,6 +57,9 @@ namespace luciole {
     bool partial = false;         // the walk has not finished this directory
     bool unreadable = false;      // opening or reading it failed
     bool otherFilesystem = false; // on another device than the root, or an automount point; never entered
+    // A folder on another filesystem lies somewhere below it and was not counted. That alone does not make it a lower
+    // bound: the number is exact for the folder's own filesystem.
+    bool otherFilesystemBelow = false;
     // Something below it was not counted (stopped, not entered or unreadable): a lower bound. A folder on another
     // filesystem is never entered, so its record is final as made with this set and nothing counted.
     bool truncated = false;

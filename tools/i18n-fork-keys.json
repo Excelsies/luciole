@@ -763,7 +763,8 @@
       "mounts": "{names} is on another filesystem",
       "mounts-plural": "{names} are on another filesystem",
       "names-and-count-more": "{names} and {count} more",
-      "names-and-last": "{head} and {last}"
+      "names-and-last": "{head} and {last}",
+      "other-filesystem-inside": "Another filesystem inside this folder is not counted."
     },
     "scene-shapes-bars": {
       "files-are-in-list-below": "The files are in the list below",

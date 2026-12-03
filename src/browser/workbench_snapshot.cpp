@@ -270,6 +270,7 @@ namespace {
         && a.unreadable == b.unreadable
         && a.truncated == b.truncated
         && a.otherFilesystem == b.otherFilesystem
+        && a.otherFilesystemBelow == b.otherFilesystemBelow
         && a.notMeasured == b.notMeasured;
   }
 

@@ -33,8 +33,10 @@ namespace luciole::workbench {
     bool unreadable = false;      // the folder could not be listed
     bool truncated = false;       // the folder's entries were not expanded in this snapshot
     bool otherFilesystem = false; // the folder is on another filesystem and was not scanned
-    bool notEntered = false;      // listed, and the walk ended before it was entered: nothing is known of it
-    bool notMeasured = false;     // the location is not a local folder, so nothing below it is measured
+    // Another filesystem lies below the folder and was not counted; the folder's own number is exact without it.
+    bool otherFilesystemBelow = false;
+    bool notEntered = false;  // listed, and the walk ended before it was entered: nothing is known of it
+    bool notMeasured = false; // the location is not a local folder, so nothing below it is measured
   };
 
   // One immutable snapshot that every layout reads.

@@ -22,6 +22,7 @@ namespace luciole::test {
     bool unreadable = false;
     bool truncated = false;
     bool otherFilesystem = false;
+    bool otherFilesystemBelow = false;
   };
 
   // Rows are listed parents first; children of a node keep their row order.
@@ -42,6 +43,7 @@ namespace luciole::test {
       node.unreadable = row.unreadable;
       node.truncated = row.truncated;
       node.otherFilesystem = row.otherFilesystem;
+      node.otherFilesystemBelow = row.otherFilesystemBelow;
       node.hidden = row.parent >= 0 && node.name.starts_with('.');
       node.category = static_cast<std::uint8_t>(workbench::fileCategory(node.name, node.folder));
       tree.nodes.push_back(std::move(node));

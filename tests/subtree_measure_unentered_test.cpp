@@ -99,8 +99,9 @@ namespace {
     return ::stat(child.c_str(), &inner) == 0 && ::stat(parent.c_str(), &outer) == 0 && inner.st_dev != outer.st_dev;
   }
 
-  // A mount point under /dev (small, never listed beyond its names) is not entered, and the folder above it is a lower
-  // bound. The walk has no budget, so nothing else can cut it short.
+  // A mount point under /dev (small, never listed beyond its names) is not entered. The folder above it is not a lower
+  // bound for that: its number is exact for its own filesystem, and it says another one lies below. The walk has no
+  // budget, so nothing else can cut it short.
   void otherFilesystemChild() {
     const fs::path parent = "/dev";
     for (const auto* name : {"shm", "pts"}) {
@@ -115,10 +116,52 @@ namespace {
       }
       TEST_CHECK(mount != nullptr && mount->flags.otherFilesystem);
       TEST_CHECK(mount->flags.truncated && !mount->flags.partial && mount->totals.apparentBytes == 0);
-      TEST_CHECK(table.records[0].flags.truncated && !table.truncated);
+      TEST_CHECK(!mount->flags.otherFilesystemBelow);
+      TEST_CHECK(!table.records[0].flags.truncated && !table.truncated && table.records[0].flags.otherFilesystemBelow);
       return;
     }
     std::println("skipped: other-filesystem child (/dev/shm and /dev/pts are not separate filesystems)");
+  }
+
+  // /proc/sys/fs/binfmt_misc is a mount point two levels down: every folder above it says so and none is a lower bound
+  // for it, and the folders beside the path do not say so.
+  void otherFilesystemTwoLevelsDown() {
+    struct stat inner{};
+    struct stat outer{};
+    if (::stat("/proc/sys/fs/binfmt_misc", &inner) != 0
+        || ::stat("/proc/sys/fs", &outer) != 0
+        || inner.st_dev == outer.st_dev) {
+      std::println("skipped: other filesystem two levels down (/proc/sys/fs/binfmt_misc is not a mount point)");
+      return;
+    }
+    const auto table = measure("/proc/sys");
+    if (table.error || table.unreadable != 0) {
+      std::println("skipped: other filesystem two levels down (/proc/sys could not be read whole)");
+      return;
+    }
+    const auto& root = table.records[0];
+    const auto* fsRecord = find(table, root, "fs");
+    const auto* mount = fsRecord != nullptr ? find(table, *fsRecord, "binfmt_misc") : nullptr;
+    TEST_CHECK(fsRecord != nullptr && mount != nullptr && mount->flags.otherFilesystem);
+    TEST_CHECK(!root.flags.truncated && !fsRecord->flags.truncated);
+    TEST_CHECK(root.flags.otherFilesystemBelow && fsRecord->flags.otherFilesystemBelow);
+    TEST_CHECK(!mount->flags.otherFilesystemBelow);
+    std::size_t siblings = 0;
+    for (std::uint32_t i = 0; i < root.childCount; ++i) {
+      const auto& record = table.records[root.firstChild + i];
+      if (record.name != "fs") {
+        TEST_CHECK(!record.flags.otherFilesystemBelow && !record.flags.truncated);
+        ++siblings;
+      }
+    }
+    for (std::uint32_t i = 0; i < fsRecord->childCount; ++i) {
+      const auto& record = table.records[fsRecord->firstChild + i];
+      if (record.name != "binfmt_misc") {
+        TEST_CHECK(!record.flags.otherFilesystemBelow);
+        ++siblings;
+      }
+    }
+    TEST_CHECK(siblings > 0 && table.otherFilesystems >= 1);
   }
 
   // A folder that another walk skipped for its device reads exact when it is the walk's own root.
@@ -142,6 +185,7 @@ int main() {
   unreadableChild(scratch.path());
   listOnlyChild(scratch.path());
   otherFilesystemChild();
+  otherFilesystemTwoLevelsDown();
   otherFilesystemRoot();
   return 0;
 }

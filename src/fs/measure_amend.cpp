@@ -50,6 +50,7 @@ luciole::MeasureAmendment luciole::amendmentOf(std::string name, const MeasureTa
   amendment.flags.truncated = root.flags.truncated;
   amendment.flags.unreadable = root.flags.unreadable;
   amendment.flags.otherFilesystem = root.flags.otherFilesystem;
+  amendment.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow;
   amendment.files = root.files;
   amendment.otherFiles = root.otherFiles;
   amendment.hardLinks = table.hardLinks;
@@ -156,9 +157,11 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       record.flags.truncated = amendment.flags.truncated;
       record.flags.unreadable = amendment.flags.unreadable;
       record.flags.otherFilesystem = amendment.flags.otherFilesystem;
+      record.flags.otherFilesystemBelow = amendment.flags.otherFilesystemBelow;
       record.flags.foldersOmitted = amendment.hasFolders;
       record.files = amendment.files;
       record.otherFiles = amendment.otherFiles;
+      root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
       never.erase(found);
       changed = true;
     } else if (root.folded) {
@@ -181,6 +184,7 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       flags.unreadable = amendment.flags.unreadable;
       flags.otherFilesystem = amendment.flags.otherFilesystem;
       entry.flags = foldedFlagsOf(flags);
+      root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
       changed = true;
     }
   }

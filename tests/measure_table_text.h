@@ -21,8 +21,9 @@ namespace luciole::test {
 
   inline std::string measureFlagsText(const MeasureFlags& flags) {
     return std::format(
-        "partial {} unreadable {} otherFs {} truncated {} notEntered {} omitted {} hidden {}", flags.partial,
-        flags.unreadable, flags.otherFilesystem, flags.truncated, flags.notEntered, flags.foldersOmitted, flags.hidden
+        "partial {} unreadable {} otherFs {} fsBelow {} truncated {} notEntered {} omitted {} hidden {}", flags.partial,
+        flags.unreadable, flags.otherFilesystem, flags.otherFilesystemBelow, flags.truncated, flags.notEntered,
+        flags.foldersOmitted, flags.hidden
     );
   }
 
