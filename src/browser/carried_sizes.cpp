@@ -63,6 +63,24 @@ namespace {
   }
 
   double gain(double now, double was) { return now - was; }
+
+  // Whether `previous` showed a folder with a part another folder owns.
+  bool hadSharedPart(const luciole::WorkbenchSnapshot& previous) {
+    for (const auto child : luciole::workbench::children(previous.tree, previous.tree.root)) {
+      const auto& node = previous.tree.nodes[child];
+      if (node.sharedBytes > 0 || node.sharedFiles > 0) {
+        return true;
+      }
+    }
+    if (previous.folded) {
+      for (const auto& entry : previous.folded->entries) {
+        if (entry.apparentBytes > entry.ownedBytes) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 } // namespace
 
 void luciole::carryPreviousSizes(
@@ -73,7 +91,9 @@ void luciole::carryPreviousSizes(
   }
   // A file with several names counts once at the root, so a carried folder adds only what it owns to the root and
   // the remainder, though its own cell shows all it holds. Folders carried without the folder that owns their shared
-  // file leave that file out: the root is then a lower bound, as the walk that was cut already made it.
+  // file leave that file out: the root is then a lower bound, as the walk that was cut already made it. A carried
+  // owner and a folder the new walk entered may both hold the same file, so when `previous` had a shared part the
+  // root may be off either way, and reads as a lower bound until the second pass ends.
   double added = 0;
   double addedFiles = 0;
   bool carriedAny = false;
@@ -155,6 +175,6 @@ void luciole::carryPreviousSizes(
   top.bytes += added + addedToRemainder;
   top.files += addedFiles + addedToRemainderFiles;
   if (carriedAny && !notCarried) { // every unknown folder is known again: the root is as exact as the rows
-    top.lowerBound = lower || previous.tree.nodes[previous.tree.root].lowerBound;
+    top.lowerBound = lower || previous.tree.nodes[previous.tree.root].lowerBound || hadSharedPart(previous);
   }
 }

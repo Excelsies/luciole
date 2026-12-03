@@ -340,6 +340,35 @@ namespace {
     }
   }
 
+  // The old table gave file F (400 bytes) to `a`, and `b` shared it. The new walk enters `b`, which then holds F as its
+  // own, while `a` is carried and adds F again: the root cannot read as exact, with `b` kept as a row or folded.
+  void sharedFileAcrossEnteredAndCarriedKeepsTheRootLower() {
+    const auto old = snapshotOf({sharing("a", 1000, 0, 4, 0), sharing("b", 900, 400, 3, 1)});
+    TEST_CHECK(!old.tree.nodes[old.tree.root].lowerBound);
+    { // the entered folder is a row
+      auto tree = snapshotOf({never("a"), sized("b", 900)}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, old);
+      TEST_CHECK(tree.nodes[tree.root].bytes == 1900 && tree.nodes[tree.root].lowerBound);
+    }
+    { // the entered folder is folded
+      auto tree = snapshotOf({never("a")}, nullptr, 900).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      auto folded = listOf({{"b", 900, 0}});
+      luciole::carryPreviousSizes(tree, folded, old);
+      TEST_CHECK(tree.nodes[tree.root].bytes == 1900 && tree.nodes[tree.root].lowerBound);
+    }
+    { // a shared part held only by a folded entry of the old table counts as well
+      const auto oldFolded = snapshotOf({sharing("a", 1000, 0, 4, 0)}, listOf({{"b", 900, 0, 500, 2}}), 500);
+      auto tree = snapshotOf({never("a"), sized("c", 900)}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, oldFolded);
+      TEST_CHECK(tree.nodes[tree.root].lowerBound);
+    }
+  }
+
   // A folder the old snapshot also knew nothing of stays blank.
   void blankStaysBlank() {
     auto tree = snapshotOf({never("a")}).tree;
@@ -357,5 +386,6 @@ int main() {
   mountChildDoesNotCutTheRoot();
   markCarriesWithTheSizes();
   sharedFileCountsOnceAtTheRoot();
+  sharedFileAcrossEnteredAndCarriedKeepsTheRootLower();
   return 0;
 }
