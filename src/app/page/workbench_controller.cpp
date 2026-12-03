@@ -34,7 +34,6 @@
 #include <utility>
 
 namespace {
-  namespace wb = luciole::workbench;
   using luciole::Location;
 
   // `node` is `ancestor` or lies below it; the walk is bounded by the depth of the scene.
@@ -241,13 +240,11 @@ void WorkbenchController::applySettings(
   if (m_session && geometry) {
     applyGeometry();
   }
-  // The services are the application's: the first page to see the new limit drops the cached tables, each page then
-  // measures its folder again.
-  if (m_services != nullptr) {
+  if (m_services != nullptr && before.folderSizeLimit != settings.folderSizeLimit) {
     m_services->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
-  }
-  if (m_session && before.folderSizeLimit != settings.folderSizeLimit) {
-    m_session->model().restart();
+    if (m_session) {
+      m_session->model().restart();
+    }
   }
 }
 
@@ -410,7 +407,7 @@ bool WorkbenchController::key(const KeyboardEvent& event) {
   auto& shell = view.shell();
   // A text field's Escape belongs to the field: it cancels the edit or closes the completions first.
   if (event.modifiers == 0 && KeySymbol::isEscape(event.sym) && shell.state().expanded && !m_hooks.editing()) {
-    shell.setState(wb::withExpanded(shell.state(), false));
+    shell.setState(luciole::workbench::withExpanded(shell.state(), false));
     frameNeeded();
     return true;
   }

@@ -83,8 +83,7 @@ namespace {
                    : std::optional(options.deadline),
                .threads = luciole::WalkThreads::PerCore}
           ) {}
-    // Tasks an exception left in the main thread's stash release their pins here, while the walk their completions
-    // read is still alive.
+    // Stashed tasks release their pins here, while the walk their completions read is alive.
     ~Walker() { m_main.stash.clear(); }
     Walker(const Walker&) = delete;
     Walker& operator=(const Walker&) = delete;
@@ -247,17 +246,14 @@ namespace {
       }
     }
 
-    // The accumulator of `record` on this thread; consecutive entries of one folder find it without a lookup.
+    // The accumulator of `record` on this thread; consecutive entries of one folder find it without a lookup. The entry
+    // is added before its slot, so a throwing push_back leaves no slot past the end.
     static Acc& accOf(Worker& worker, std::uint32_t record) {
       if (worker.last == nullptr || worker.lastRecord != record) {
-        const auto [slot, fresh] = worker.slots.try_emplace(record, worker.accs.size());
-        if (fresh) {
-          try {
-            worker.accs.push_back({.record = record, .acc = {}});
-          } catch (...) {
-            worker.slots.erase(slot); // no slot may point past the end
-            throw;
-          }
+        auto slot = worker.slots.find(record);
+        if (slot == worker.slots.end()) {
+          worker.accs.push_back({.record = record, .acc = {}});
+          slot = worker.slots.emplace(record, worker.accs.size() - 1).first;
         }
         worker.last = &worker.accs[slot->second].acc;
         worker.lastRecord = record;

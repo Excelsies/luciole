@@ -1,7 +1,7 @@
 #include "browser/workbench_model.h"
 
+#include "browser/ancestor_listing.h"
 #include "fs/background_job.h"
-#include "fs/file_query.h"
 
 #include <algorithm>
 #include <glib.h>
@@ -13,12 +13,11 @@ namespace {
   using luciole::Location;
   using luciole::MeasureTable;
   using Clock = std::chrono::steady_clock;
-  using Listings = std::vector<std::vector<luciole::ListedEntry>>;
+  using Listings = luciole::AncestorListings;
   using Want = luciole::WorkbenchWalks::Want;
 
   // Passes of one pump when calls arrive while it runs; each pass settles what the one before changed.
   constexpr int kPumpRounds = 4;
-  constexpr std::size_t kLevelEntries = 4096; // entries listed per ancestor level
 
   double secondsNow() {
     return std::chrono::duration<double>(std::chrono::system_clock::now().time_since_epoch()).count();
@@ -32,27 +31,6 @@ namespace {
     std::shared_ptr<const luciole::WorkbenchSnapshot> snapshot;
     bool unknown = false; // a build that found nothing of the folder yet; it does not delay the next one
   };
-
-  // Names and kinds of each folder's direct entries, nearest first, at most kLevelEntries each; a folder that
-  // cannot be listed gives none. Blocking, for a worker.
-  Listings listLevels(const std::vector<Location>& folders, const luciole::CancelToken& token) {
-    Listings result(folders.size());
-    for (std::size_t i = 0; i < folders.size() && !token.cancelled(); ++i) {
-      auto& entries = result[i];
-      const auto error = luciole::enumerateChildren(folders[i], token, [&entries](const luciole::ChildInfo& child) {
-        entries.push_back({
-            .name = child.name,
-            .folder = child.type == luciole::FileType::Directory,
-            .hidden = child.name.starts_with('.'),
-        });
-        return entries.size() < kLevelEntries;
-      });
-      if (error) {
-        entries.clear();
-      }
-    }
-    return result;
-  }
 } // namespace
 
 struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
@@ -314,7 +292,8 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
       return;
     }
     runJob<Listings>(
-        listing, [folders = std::move(folders), token = listing] { return listLevels(folders, token); },
+        listing,
+        [folders = std::move(folders), token = listing] { return luciole::listAncestorLevels(folders, token); },
         [weak = weak_from_this(), serial = generation](JobResult<Listings> reply) {
           const auto state = weak.lock();
           if (state && !state->detached && serial == state->generation) {

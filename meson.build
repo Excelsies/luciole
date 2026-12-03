@@ -365,6 +365,7 @@ config_dep = declare_dependency(link_with: config_lib, include_directories: src_
 browser_lib = static_library('luciole-browser',
   files(
     'src/browser/action_registry.cpp',
+    'src/browser/ancestor_listing.cpp',
     'src/browser/browser_controller.cpp',
     'src/browser/browser_mount.cpp',
     'src/browser/chooser_policy.cpp',
