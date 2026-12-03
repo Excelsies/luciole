@@ -17,6 +17,7 @@ namespace luciole::workbench {
     struct Found {
       std::vector<std::string_view> mounts; // on another filesystem
       std::vector<std::string_view> locked; // could not be read
+      bool cut = false;                     // a folder whose own entries were not all counted
       bool unplaced = false;                // a lower bound the snapshot cannot trace to a flagged folder
       bool capped = false;                  // the cap ended the walk
     };
@@ -64,6 +65,10 @@ namespace luciole::workbench {
           found.locked.push_back(node.name);
           placed = true;
         }
+        if (node.entriesCut) {
+          found.cut = true;
+          placed = true;
+        }
         // Reverse, so the folders come out in the order the snapshot lists them. Nodes read and nodes waiting never
         // pass `cap`, so one folder with many lower-bound children costs at most `cap` pushes and one check for each
         // of its other children.
@@ -101,6 +106,9 @@ namespace luciole::workbench {
               )
           );
         }
+      }
+      if (found.cut && !found.capped) {
+        parts.emplace_back(i18n::tr("workbench.not-counted.entries-cut"));
       }
       if (found.unplaced || found.capped || parts.empty()) {
         parts.emplace_back(i18n::tr("workbench.not-counted.general"));

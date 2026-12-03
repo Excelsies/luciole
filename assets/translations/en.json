@@ -3473,6 +3473,7 @@
     },
     "not-counted": {
       "above": "Not counted: measuring this folder stopped at a limit, at another filesystem or at a folder that cannot be read.",
+      "entries-cut": "some entries could not be read, or changed while they were counted",
       "entries-include-other-filesystem": "These entries include another filesystem, which is not counted.",
       "general": "some folders below were not counted in full",
       "lead": "Not counted: {parts}.",

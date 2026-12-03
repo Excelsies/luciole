@@ -474,6 +474,7 @@ test_table = [
   {'name': 'workbench-iris-facts', 'deps': [workbench_dep]},
   {'name': 'workbench-measuring-text', 'deps': [workbench_dep]},
   {'name': 'workbench-not-counted', 'deps': [workbench_dep]},
+  {'name': 'workbench-not-counted-cut', 'deps': [browser_dep, workbench_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-entry-text', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-keys', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-overlay', 'deps': [workbench_dep]},
