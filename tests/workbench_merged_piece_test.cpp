@@ -108,7 +108,7 @@ namespace {
               if (!pinned) {
                 const std::size_t drawn = split.segs.size() + (split.more ? split.more->indices.size() : 0);
                 require(drawn == count, what + ": an entry has no piece");
-                reachedLone(!split.more && split.segs.size() == count && split.segs.back().w <= min + 1e-6);
+                reachedLone(!split.more && split.segs.size() == count && shares.back() * width < min);
               }
             }
           }

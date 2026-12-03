@@ -78,5 +78,4 @@ namespace luciole::test::merged {
     }
     return sum;
   }
-
 } // namespace luciole::test::merged
