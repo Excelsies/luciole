@@ -240,7 +240,7 @@ namespace {
     const auto root = makeTree(base, "limit", kFolders);
     settle(root);
     auto options = quickOptions();
-    options.entryBudget = 150;
+    options.entryBudget = 49; // below the root's 101 entries
     Seen seen;
     AddAtFirst add{.root = root};
     const auto final =

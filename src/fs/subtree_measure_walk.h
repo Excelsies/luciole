@@ -76,8 +76,8 @@ namespace luciole {
     // Listed and not finished: never entered, or a child of the root the budget or the deadline cut, which keeps only
     // the sums of the files with one name counted below it.
     bool notEntered = false;
-    // Set on the root of a walk that left out something in the root itself: its listing was stopped by the budget or
-    // the deadline, an entry could not be read, or a folder was found changed. No amendment of a child makes it whole.
+    // Set on the root of a walk that left out something in the root itself: its listing was stopped by the deadline,
+    // an entry could not be read, or a folder was found changed. No amendment of a child makes it whole.
     bool entriesCut = false;
     bool foldersOmitted = false; // at the detail depth with folders inside, which have no records
     bool hidden = false;         // the name starts with a dot
@@ -128,7 +128,7 @@ namespace luciole {
   struct MeasureTable {
     std::vector<MeasureRecord> records; // records[0] is the root; parents precede children
     std::uint32_t detailDepth = 0;      // the walk's detail depth: records go this many levels below the root
-    std::uint64_t entries = 0;          // entries examined
+    std::uint64_t entries = 0;          // entries examined: the root's own and those below it up to the budget
     std::uint64_t unreadable = 0;       // directories at any depth that could not be read
     std::uint64_t otherFilesystems = 0; // directories at any depth that were not entered for their device
     bool partial = false;               // handed out while the walk runs
@@ -138,7 +138,7 @@ namespace luciole {
     // trace, so while this is not zero every record is a lower bound.
     std::uint64_t changed = 0;
     // The hard-linked files counted, so a later walk of another folder can leave out the ones counted here. Every one
-    // is kept: the walk's entry budget bounds them.
+    // is kept: the walk's entry budget and the root's own entries bound them.
     std::shared_ptr<const HardLinks> hardLinks = nullptr;
     std::optional<FileError> error; // the root could not be measured; records is empty
   };
@@ -154,10 +154,12 @@ namespace luciole {
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
     // Folded children kept by name and size, largest first; the rest are only in the remainder. At 56 bytes and a name
-    // each, this many cost 5.6 MB and their names.
+    // each, this many cost 5.6 MB and their names. The entry budget does not bound the root's own folders: each one
+    // costs a record during the walk, and past the caps the rest are only counted in the remainder.
     std::uint32_t foldedCap = 100'000;
-    // Entries examined before the walk stops; the caller sets it from a setting. The walker clamps it to its own
-    // ceiling, which no tree reaches.
+    // Entries examined below the root before the walk stops; the caller sets it from a setting. The root's own direct
+    // entries are all listed and do not count against it, so a walk examines at most the root's entries plus this
+    // many. The walker clamps it to its own ceiling, which no tree reaches.
     std::uint64_t entryBudget = std::numeric_limits<std::uint64_t>::max();
     std::uint32_t maxDepth = 128; // deeper directories are counted as items but not entered
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();

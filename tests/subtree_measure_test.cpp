@@ -173,7 +173,9 @@ namespace {
     SubtreeMeasureService service(options);
     const auto ancestor = service.request(big, MeasurePriority::Ancestor);
     pumpUntil([&] { return ancestor.done(); });
-    TEST_CHECK(ancestor.table()->truncated && ancestor.table()->entries == 100);
+    TEST_CHECK(
+        ancestor.table()->truncated && ancestor.table()->entries == 100 + 100
+    ); // the root's hundred and the budget's
     TEST_CHECK(ancestor.walkPriority() == MeasurePriority::Ancestor);
     const auto current = service.request(big, MeasurePriority::Current);
     pumpUntil([&] { return current.done(); });

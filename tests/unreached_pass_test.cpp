@@ -55,7 +55,7 @@ namespace {
     return Location::fromPath(root.native());
   }
 
-  // A service whose root walk ends after the root's own entries and `extra` more.
+  // A service whose walk ends after `budget` entries below the root's own, which are all listed.
   struct Rig {
     Rig(std::uint64_t budget, std::size_t workers = 2) : service(options(budget, workers)), cache(service) {}
     static luciole::MeasureServiceOptions options(std::uint64_t budget, std::size_t workers) {
@@ -130,7 +130,7 @@ namespace {
   // limit alone, ends with its exact size and the root is the whole.
   void sizesOfNeverEnteredFolders(const fs::path& base) {
     for (const int count : {1, 2, 9}) {
-      Rig rig(count + 1 + 4); // the root's entries, then four files of the entered folder
+      Rig rig(4); // four files of the entered folder, below the root's entries
       const auto folder = tree(base / std::format("many{}", count), count, 5);
       UnreachedPass pass(rig.cache);
       const auto table = rig.settle(folder);
@@ -151,7 +151,7 @@ namespace {
 
   // Past the cap of children, the rest stay never entered; the folders it walks are not limited by a total.
   void limits(const fs::path& base) {
-    Rig rig(12 + 1 + 1, 1); // the root's entries and one file of the entered folder
+    Rig rig(1, 1); // one file of the entered folder, below the root's entries
     const auto folder = tree(base / "limits", 12, 4);
     const auto table = rig.settle(folder);
     TEST_CHECK(neverEntered(*table) == 12);
@@ -190,7 +190,7 @@ namespace {
 
   // When the last walk ends, the sizes already taken are applied by that same update, with no later one.
   void lastUpdateAppliesAtOnce(const fs::path& base) {
-    Rig rig(12 + 1 + 1, 1);
+    Rig rig(1, 1);
     const auto folder = tree(base / "last", 12, 4);
     const auto table = rig.settle(folder);
     UnreachedPass pass(rig.cache, {.children = 1, .applyEvery = std::chrono::hours(1)});
@@ -214,7 +214,7 @@ namespace {
         fs::create_hard_link(root / "s000" / "lnk", root / std::format("s{:03}", i) / "lnk");
       }
     }
-    Rig rig(6 + 1, 1); // the root's folders and one of the two files of the folder entered first
+    Rig rig(1, 1); // one of the two files of the folder entered first, below the root's folders
     const auto folder = Location::fromPath(root.native());
     const auto table = rig.settle(folder);
     TEST_CHECK(neverEntered(*table) == 6);
@@ -237,7 +237,7 @@ namespace {
         fs::create_hard_link(root / "s000" / "lnk", root / std::format("s{:03}", i) / "lnk");
       }
     }
-    Rig rig(6 + 1, 1);
+    Rig rig(1, 1);
     const auto folder = Location::fromPath(root.native());
     rig.settle(folder);
     UnreachedPass first(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
@@ -254,7 +254,7 @@ namespace {
   // A folder measured again walks its never-entered folders again: the tables cached for them by the earlier pass
   // are not served.
   void sizesAfterAChange(const fs::path& base) {
-    Rig rig(12 + 1 + 1, 1);
+    Rig rig(1, 1);
     const auto folder = tree(base / "changed", 12, 4);
     const auto table = rig.settle(folder);
     UnreachedPass pass(rig.cache);
@@ -275,7 +275,7 @@ namespace {
 
   // Leaving the folder, or a table that is not the planned one, drops the pass: nothing runs or is applied after.
   void reset(const fs::path& base) {
-    Rig rig(12 + 1 + 1, 1); // the root's entries and one file of the entered folder
+    Rig rig(1, 1); // one file of the entered folder, below the root's entries
     const auto folder = tree(base / "reset", 12, 4);
     const auto table = rig.settle(folder);
     UnreachedPass pass(rig.cache);

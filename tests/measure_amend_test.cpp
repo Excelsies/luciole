@@ -86,7 +86,7 @@ namespace {
   void namedChildren(const fs::path& base) {
     const auto root = tree(base, "named", 6);
     MeasureOptions options;
-    options.entryBudget = 7 + 2; // the root's seven entries and two of the entered child's files
+    options.entryBudget = 2; // two of the entered child's files below the root's seven entries
     const auto table = measure(root, options);
     TEST_CHECK(table.records[0].flags.truncated);
     const auto amendments = amendmentsFor(root, table);
@@ -111,7 +111,7 @@ namespace {
   void rootBecomesExact(const fs::path& base) {
     const auto root = tree(base, "exact", 3);
     MeasureOptions options;
-    options.entryBudget = 4 + 2; // the root's four entries and two files of the entered child
+    options.entryBudget = 2; // two files of the entered child, below the root's four entries
     auto table = measure(root, options);
     // Make the entered child whole by walking it too: nothing below it was cut when it holds one file.
     const auto amendments = amendmentsFor(root, table);
@@ -129,7 +129,7 @@ namespace {
   void foldedChildren(const fs::path& base) {
     const auto root = tree(base, "folded", 9);
     MeasureOptions options;
-    options.entryBudget = 10 + 2; // the root's ten entries and two files of the entered child
+    options.entryBudget = 2; // two files of the entered child, below the root's ten entries
     options.childCap = 3;
     const auto table = measure(root, options);
     const auto& before = table.records[0];
@@ -169,7 +169,7 @@ namespace {
     TEST_CHECK(luciole::amendedTable({}, std::span(&stray, 1)) == nullptr);
     // A folder that could not be measured leaves its record unreadable and nothing counted.
     MeasureOptions options;
-    options.entryBudget = 3 + 1 + 2;
+    options.entryBudget = 2; // two files of the folder entered first, below the root's four entries
     const auto cut = measure(root, options);
     auto amendments = amendmentsFor(root, cut);
     TEST_CHECK(!amendments.empty());
@@ -208,7 +208,7 @@ namespace {
     for (const bool nested : {false, true}) {
       const auto root = linked(base, nested ? "nested" : "direct", nested);
       MeasureOptions options;
-      options.entryBudget = 3; // the root's three folders
+      options.entryBudget = 0; // nothing below the root's three folders
       const auto table = measure(root, options);
       TEST_CHECK(neverEnteredCount(table) == 3);
       const auto amended = luciole::amendedTable(table, amendmentsFor(root, table));
@@ -257,7 +257,7 @@ namespace {
       }
     }
     MeasureOptions options;
-    options.entryBudget = 4;
+    options.entryBudget = 0; // nothing below the root's four folders
     options.childCap = 1;
     const auto table = measure(root, options);
     TEST_CHECK(table.records[0].otherDirectories.count == 3 && neverEnteredCount(table) == 1);
@@ -317,7 +317,7 @@ namespace {
   void ownerDoesNotDependOnArrivalOrder(const fs::path& base) {
     const auto direct = linked(base, "order-direct", false);
     MeasureOptions options;
-    options.entryBudget = 3;
+    options.entryBudget = 0; // nothing below the root's three folders
     const auto table = measure(direct, options);
     const auto inOrder = amendmentsFor(direct, table);
     TEST_CHECK(inOrder.size() == 3);
@@ -341,7 +341,7 @@ namespace {
         link(folded / "s0" / "lnk", folded / std::format("s{}", i) / "lnk");
       }
     }
-    options.entryBudget = 4;
+    options.entryBudget = 0; // nothing below the root's four folders
     options.childCap = 1;
     const auto foldedTable = measure(folded, options);
     auto all = amendmentsFor(folded, foldedTable);
@@ -360,7 +360,7 @@ namespace {
   void linkToAnEnteredFolder(const fs::path& base) {
     const auto root = linked(base, "entered", false, 2);
     MeasureOptions options;
-    options.entryBudget = 3 + 3; // the root's folders and the three files of the folder entered first
+    options.entryBudget = 3; // the three files of the folder entered first, below the root's folders
     const auto table = measure(root, options);
     TEST_CHECK(neverEnteredCount(table) == 2);
     const auto amended = luciole::amendedTable(table, amendmentsFor(root, table));
@@ -381,7 +381,7 @@ namespace {
   void otherFilesystemBelowIsCarried(const fs::path& base) {
     const auto root = tree(base, "mount-below", 6);
     MeasureOptions options;
-    options.entryBudget = 7 + 2;
+    options.entryBudget = 2;
     const auto table = measure(root, options);
     auto amendments = amendmentsFor(root, table);
     TEST_CHECK(amendments.size() == 6 && !table.records[0].flags.otherFilesystemBelow);

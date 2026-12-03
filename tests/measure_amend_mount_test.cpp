@@ -98,7 +98,7 @@ namespace {
   void mountChildKeepsTheRootExact(const fs::path& base) {
     const auto root = tree(base, "mount-kept", 3);
     MeasureOptions options;
-    options.entryBudget = 4; // the root's four entries: no child is entered
+    options.entryBudget = 0; // nothing below the root's four entries
     auto table = measure(root, options);
     TEST_CHECK(neverEnteredCount(table) == 3 && table.records[0].flags.truncated);
     makeMount(table, "s001");
@@ -121,7 +121,7 @@ namespace {
       writeFile(root / std::format("s{}", i) / "own", 100);
     }
     MeasureOptions options;
-    options.entryBudget = 4;
+    options.entryBudget = 0; // nothing below the root's four folders
     options.childCap = 1;
     auto table = measure(root, options);
     TEST_CHECK(table.records[0].folded != nullptr && table.records[0].folded->entries.size() == 3);
@@ -155,7 +155,7 @@ namespace {
       writeFile(root / std::format("s{}", i) / "own", 100);
     }
     MeasureOptions options;
-    options.entryBudget = 4;
+    options.entryBudget = 0; // nothing below the root's four folders
     options.childCap = 1;
     const auto table = measure(root, options);
     auto amendments = amendmentsFor(root, table);

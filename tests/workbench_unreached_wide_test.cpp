@@ -179,8 +179,8 @@ namespace {
     const auto found = measure(services, folder);
     const auto* big = child(found, "big");
     TEST_CHECK(big != nullptr && big->flags.truncated && !big->flags.notEntered);
-    // Its walk examines 2,000 entries: the 20 folders and 1,980 files, all of which it counts.
-    TEST_CHECK(big->totals.files == 1980 && big->totals.apparentBytes == 19800);
+    // Its walk lists its 20 folders, which the limit does not count, and examines 2,000 files below them.
+    TEST_CHECK(big->totals.files == 2000 && big->totals.apparentBytes == 20000);
     std::uint64_t rows = big->totals.apparentBytes;
     for (int top = 0; top < 5; ++top) {
       const auto name = std::format("s{:04}", top);
@@ -192,9 +192,9 @@ namespace {
     TEST_CHECK(found.entry()->flags.truncated);
     TEST_CHECK(found.entry()->totals.apparentBytes == rows && found.entry()->owned.apparentBytes == rows);
   }
-  // A folder whose own listing the limit ended, with folders met before it: once the pass has measured each of those
-  // folders, the root still counts less than it holds, so it stays a lower bound.
-  void aRootCutInItsOwnEntriesStaysALowerBound(const fs::path& base) {
+  // A root with more direct entries than the limit: its own entries are not counted against the limit, so every folder
+  // in it has a record, the pass measures each one the first walk did not finish, and the root ends exact.
+  void aRootOverTheLimitInItsOwnEntriesEndsExact(const fs::path& base) {
     const auto folder = base / "own";
     for (int file = 0; file < 100; ++file) {
       put(folder / std::format("r{:03}", file), 10);
@@ -206,17 +206,48 @@ namespace {
     }
     WorkbenchServices services(100);
     const auto found = measure(services, folder);
-    int amended = 0;
     const auto& root = *found.entry();
-    for (auto c = root.firstChild; c < root.firstChild + root.childCount; ++c) {
-      const auto& record = found.table->records[c];
-      TEST_CHECK(!record.flags.notEntered);
-      amended += !record.flags.truncated && record.totals.files == 3 ? 1 : 0;
+    TEST_CHECK(root.childCount == 60);
+    for (int sub = 0; sub < 60; ++sub) {
+      const auto name = std::format("d{:03}", sub);
+      const auto* record = child(found, name);
+      TEST_CHECK(record != nullptr);
+      const auto alone = countBelow(folder / name);
+      TEST_CHECK(!record->flags.truncated && !record->flags.notEntered && !record->flags.partial);
+      TEST_CHECK(record->totals.apparentBytes == alone.bytes && record->totals.files == alone.files);
     }
-    TEST_CHECK(amended > 0); // folders were met and measured alone
-    TEST_CHECK(root.flags.truncated);
     const auto whole = countBelow(folder);
+    TEST_CHECK(!root.flags.entriesCut && !root.flags.truncated);
+    TEST_CHECK(root.totals.apparentBytes == whole.bytes && root.totals.files == whole.files);
+  }
+
+  // More unfinished folders than the pass takes (its limit on folders is set to 10 here): it measures the first ones by
+  // name and the rest stay out, so the root stays a lower bound for that reason alone and every folder keeps its row.
+  void foldersBeyondThePassKeepTheRootALowerBound(const fs::path& base) {
+    const auto folder = base / "many";
+    for (int file = 0; file < 5; ++file) {
+      put(folder / std::format("r{}", file), 10);
+    }
+    constexpr int kFolders = 60;
+    for (int sub = 0; sub < kFolders; ++sub) {
+      for (int file = 0; file < 3; ++file) {
+        put(folder / std::format("d{:04}", sub) / std::format("f{}", file), 10);
+      }
+    }
+    WorkbenchServices services(100);
+    WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0, .unreachedLimits = {.children = 10}});
+    Pump pump;
+    const auto place = Location::fromPath(folder.native());
+    model.setLocation(place);
+    pump.until([&] { return model.snapshot() && !model.measuring(); });
+    const auto found = services.measureCache().find(place);
+    const auto& root = *found.entry();
+    const auto whole = countBelow(folder);
+    TEST_CHECK(!root.flags.entriesCut && root.flags.truncated);
+    TEST_CHECK(root.childCount == kFolders);
+    // The first walk finishes 33 folders, the pass 10 more: 17 stay out.
     TEST_CHECK(root.totals.files < whole.files);
+    TEST_CHECK(root.totals.files >= 5 + (43 * 3) && root.totals.files <= 5 + (44 * 3) + 1);
   }
 
   // Until the pass runs, a row of a held top folder from a real table reads as a lower bound of what the walk counted,
@@ -259,7 +290,8 @@ int main() {
   everyTopFolderEndsExact(folder.path());
   linksAcrossTopFolders(folder.path());
   aTopFolderOverTheLimitStaysALowerBound(folder.path());
-  aRootCutInItsOwnEntriesStaysALowerBound(folder.path());
+  aRootOverTheLimitInItsOwnEntriesEndsExact(folder.path());
+  foldersBeyondThePassKeepTheRootALowerBound(folder.path());
   heldRowsReadAsLowerBounds(folder.path());
   return 0;
 }

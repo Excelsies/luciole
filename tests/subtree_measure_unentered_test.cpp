@@ -177,10 +177,8 @@ namespace {
   bool mountChildAfterTheSecondPass() {
     const fs::path parent = "/dev";
     std::error_code error;
-    std::size_t entries = 0;
     bool mounted = false;
     for (fs::directory_iterator it(parent, error), end; !error && it != end; it.increment(error)) {
-      ++entries;
       struct stat value{};
       struct stat outer{};
       mounted = mounted
@@ -194,14 +192,14 @@ namespace {
       return false;
     }
     luciole::MeasureOptions options;
-    options.entryBudget = entries; // the listing of /dev takes the whole budget: no folder below it is entered
+    options.entryBudget = 0; // nothing below the listing of /dev: no folder below it is read
     const auto table = measure(parent, options);
     if (table.error || table.unreadable != 0 || table.changed != 0) {
       std::println("skipped: mount child after the second pass (/dev could not be read whole)");
       return false;
     }
     const auto& root = table.records[0];
-    if (!root.flags.truncated) { // /dev gained entries between the count and the walk
+    if (!root.flags.truncated) { // no folder of /dev was read
       std::println("skipped: mount child after the second pass (the walk of /dev was not limited)");
       return false;
     }

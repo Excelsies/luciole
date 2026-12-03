@@ -384,6 +384,7 @@ test_table = [
   {'name': 'measure-walk-lifetime', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-parallel', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-progress', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'measure-walk-root-entries', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure-folded', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'folded-children-single', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure-rewalk', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},

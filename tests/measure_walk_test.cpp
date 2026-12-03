@@ -296,7 +296,7 @@ namespace {
       }
     }
     MeasureOptions options;
-    options.entryBudget = 4 + 5; // the four folders, then one whole folder
+    options.entryBudget = 5; // one whole folder below the root's four
     auto table = measure(root, options);
     checkShape(table);
     TEST_CHECK(table.truncated && !table.cancelled && table.entries == 9);
@@ -315,7 +315,7 @@ namespace {
       }
     }
     TEST_CHECK(whole == 1 && notEntered == 3 && top.totals.apparentBytes == 50);
-    options.entryBudget = 4 + 5 + 2; // the whole folder, then a folder read for two files
+    options.entryBudget = 5 + 2; // the whole folder, then a folder read for two files
     table = measure(root, options);
     // The folder the walk was inside is given back as never entered, like the ones it never reached.
     notEntered = 0;

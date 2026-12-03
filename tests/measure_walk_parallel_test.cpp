@@ -318,12 +318,13 @@ namespace {
     const auto location = luciole::Location::fromPath(tree.root().native());
     Seen limited;
     Seen stopped;
-    for (const std::uint64_t budget : {4300U, 5000U, 6100U, 7000U, 8000U}) {
+    // The budgets count the entries below the root's hundred.
+    for (const std::uint64_t budget : {4200U, 4900U, 6000U, 6900U, 7900U}) {
       for (int run = 0; run < 6; ++run) {
         MeasureOptions options;
         options.entryBudget = budget;
         const auto table = luciole::measureSubtree(location, options);
-        TEST_CHECK(table.truncated && !table.cancelled && table.entries == budget);
+        TEST_CHECK(table.truncated && !table.cancelled && table.entries == 100 + budget);
         const auto seen = checkEarlyEnd(table, tree.expected(), false);
         limited.exact += seen.exact;
         limited.never += seen.never;

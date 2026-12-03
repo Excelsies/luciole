@@ -70,7 +70,8 @@ namespace {
     return luciole::folderSizeText(100 * static_cast<std::uint64_t>(files + (step * i)), false);
   }
 
-  // Services whose walks end after `budget` entries; the optional gate holds a worker after a partial table.
+  // Services whose walks end after `budget` entries below the root's own; the optional gate holds a worker after a
+  // partial table.
   struct Rig {
     explicit Rig(std::uint64_t budget, std::function<void()> hold = {})
         : service(options(budget, std::move(hold))), cache(service) {}
@@ -111,7 +112,7 @@ namespace {
     // 10, 12 ... 24 files of 100 bytes: 13,600 bytes. The budget is odd and the prefix sums of the counts are even,
     // so the walk never ends exactly between two folders.
     const auto folder = tree(base / "siblings", kCount, 10, 2);
-    Rig rig(kCount + 31);
+    Rig rig(31);
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath(folder.native()));
@@ -140,7 +141,7 @@ namespace {
         write(base / "boundary" / std::format("s{:04}", i) / std::format("f{}", file), 100);
       }
     }
-    Rig rig(kCount + 10); // the root's entries and the ten files of the first folder entered
+    Rig rig(10); // the ten files of the first folder entered, below the root's entries
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath((base / "boundary").native()));
@@ -157,7 +158,7 @@ namespace {
   void foldersBeyondTheNamedOnes(const fs::path& base) {
     constexpr int kCount = 600;
     const auto folder = tree(base / "wide", kCount, 3, 0);
-    Rig rig(kCount + 4); // the root's entries, the three files of one folder and one of the next
+    Rig rig(4); // the three files of one folder and one of the next, below the root's entries
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath(folder.native()));
@@ -166,23 +167,34 @@ namespace {
     TEST_CHECK(exactCells(*model.snapshot(), kCount, 3, 0, cut) == kCount && cut == 0);
   }
 
+  // Like `tree`, with the files of each folder in two folders inside it: the limit does not count a folder's own
+  // entries, so what the limit cuts lies below them.
+  fs::path nested(const fs::path& root, int count, int files, int step) {
+    for (int i = 0; i < count; ++i) {
+      for (int file = 0; file < files + (step * i); ++file) {
+        write(root / std::format("s{:04}", i) / std::format("u{}", file % 2) / std::format("f{}", file), 100);
+      }
+    }
+    return root;
+  }
+
   // A folder over the limit that is the only one has a pass of its own walk, which ends cut too; of two, the one
   // under the limit is exact and the one over it is a lower bound.
   void fewFolders(const fs::path& base) {
-    const auto none = tree(base / "none", 1, 10);
-    Rig rig(1 + 3);
+    const auto none = nested(base / "none", 1, 10, 0);
+    Rig rig(3);
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath(none.native()));
     settle(pump, model);
     int cut = 0;
-    TEST_CHECK(exactCells(*model.snapshot(), 1, 10, 1, cut) == 0 && cut == 1);
-    const auto one = tree(base / "one", 2, 10, 10);
-    Rig second(2 + 15);
+    TEST_CHECK(exactCells(*model.snapshot(), 1, 10, 0, cut) == 0 && cut == 1);
+    const auto one = nested(base / "one", 2, 10, 30);
+    Rig second(15);
     luciole::WorkbenchModel again(second.cache, {.ancestorLevels = 0});
     again.setLocation(Location::fromPath(one.native()));
     settle(pump, again);
-    TEST_CHECK(exactCells(*again.snapshot(), 2, 10, 10, cut) == 1 && cut == 1);
+    TEST_CHECK(exactCells(*again.snapshot(), 2, 10, 30, cut) == 1 && cut == 1);
   }
 
   int neverEntered(const luciole::MeasureCache& cache, const Location& folder) {
@@ -201,7 +213,7 @@ namespace {
     const auto folder = tree(base / "leaving", kCount, 1500);
     write(base / "elsewhere" / "file", 10);
     Gate gate;
-    Rig rig(kCount + 2000, [&gate] { gate.hold(); });
+    Rig rig(2000, [&gate] { gate.hold(); });
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     const auto place = Location::fromPath(folder.native());
@@ -227,7 +239,7 @@ namespace {
     constexpr int kCount = 6;
     const auto folder = tree(base / "refreshing", kCount, 1500);
     Gate gate;
-    Rig rig(kCount + 2000, [&gate] { gate.hold(); });
+    Rig rig(2000, [&gate] { gate.hold(); });
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     const auto place = Location::fromPath(folder.native());
@@ -253,7 +265,7 @@ namespace {
     constexpr int kCount = 8;
     const auto folder = tree(base / "stay", kCount, 1500);
     Gate gate; // slows each walk after the first measure, so snapshots are built while the pass runs
-    Rig rig(kCount + 2000, [&gate] { gate.hold(); });
+    Rig rig(2000, [&gate] { gate.hold(); });
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath(folder.native()));
@@ -294,7 +306,7 @@ namespace {
     // The second press comes after this many partial tables of the measure the first one started.
     for (const int partials : {0, 2, 6, 14, 30}) {
       Gate gate;
-      Rig rig(kCount + 2000, [&gate] { gate.hold(); });
+      Rig rig(2000, [&gate] { gate.hold(); });
       luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
       Pump pump;
       model.setLocation(Location::fromPath(folder.native()));
@@ -333,7 +345,7 @@ namespace {
   void limitsEndThePassWithCarriedFolders(const fs::path& base) {
     constexpr int kCount = 8;
     const auto folder = tree(base / "limited", kCount, 40, 0);
-    Rig rig(kCount + 400);
+    Rig rig(400);
     luciole::WorkbenchModel model(
         rig.cache, {.ancestorLevels = 0, .unreachedLimits = {.children = 5, .applyEvery = std::chrono::milliseconds(0)}}
     );

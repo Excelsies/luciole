@@ -123,7 +123,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `remember_recent` | `true` | Add files opened or picked in Luciole to the shared recent files list |
 | `expandable_folders` | `false` | Expand folders within List view |
 | `calculate_folder_sizes` | `true` | Calculate folder sizes in the background for the List view Size column, sorting by Size and the preview's Contents row, and when Properties opens; `false` leaves them empty and Properties shows **Calculate** |
-| `folder_size_limit` | `1000000` | Items counted per folder for the Size column and preview while `calculate_folder_sizes` is on: `10000`, `100000`, `1000000`, `10000000`, or `0` for no limit. Larger folders show a partial size marked `≥` |
+| `folder_size_limit` | `1000000` | Items counted per folder for the Size column and preview while `calculate_folder_sizes` is on: `10000`, `100000`, `1000000`, `10000000`, or `0` for no limit. Larger folders show a partial size marked `≥`. Workbench lists every entry directly in the open folder and applies the limit to what lies below those entries |
 | `disk_usage_limit` | `2000000` | Items one [Disk Usage](disk-usage.md) scan covers: `10000`, `100000`, `1000000`, `2000000`, `10000000`, or `0` for no limit. A larger folder shows a partial result, and every scanned item stays in memory while the view is open |
 | `show_preview` | `true` | Show the side preview when space permits |
 | `chooser_show_preview` | `false` | Show the side preview in file picker windows; toggling it there changes only this key |

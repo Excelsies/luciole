@@ -364,7 +364,7 @@ namespace {
   // Amendments replace the table the cache serves, once, and only the table they were made for.
   void amending(const fs::path& base) {
     auto options = serviceOptions();
-    options.walk.entryBudget = 12 + 1; // the root's twelve entries, then the first child is cut and given back
+    options.walk.entryBudget = 1; // below the root's twelve entries: the first child is cut and given back
     SubtreeMeasureService service(options);
     MeasureCache cache(
         service, {.recordBudget = 100'000, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}

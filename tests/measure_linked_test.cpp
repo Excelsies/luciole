@@ -113,7 +113,7 @@ namespace {
   // A walk the budget ended: a folder it held has no linked part, and the record's size is all single names.
   void heldRecordsHaveNone(const fs::path& root) {
     bool held = false;
-    for (std::uint64_t budget = 6; budget < 60; ++budget) {
+    for (std::uint64_t budget = 0; budget < 60; ++budget) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
@@ -131,7 +131,7 @@ namespace {
   // The folders amended into a walk the budget cut say their own linked part, and the root's follows from them.
   void amendedRecordsCarryTheirs(const fs::path& root) {
     bool amendedWithLinks = false;
-    for (std::uint64_t budget = 6; budget < 60; ++budget) {
+    for (std::uint64_t budget = 0; budget < 60; ++budget) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
@@ -178,7 +178,7 @@ namespace {
     }
     fs::create_hard_link(root / "s0" / "own", root / "s1" / "twin");
     bool amendedLinked = false;
-    for (std::uint64_t budget = 7; budget < 60; ++budget) {
+    for (std::uint64_t budget = 0; budget < 60; ++budget) {
       luciole::MeasureOptions options;
       options.childCap = 2;
       options.entryBudget = budget;

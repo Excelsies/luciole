@@ -95,7 +95,7 @@ namespace {
   // left never entered; null when no budget gives that.
   std::shared_ptr<const MeasureTable> amendedToCompletion(const fs::path& root) {
     const auto deep = root / "deep";
-    for (std::uint64_t budget = 3; budget < 80; ++budget) {
+    for (std::uint64_t budget = 0; budget < 80; ++budget) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto table = luciole::measureSubtree(luciole::Location::fromPath(deep.native()), options);
@@ -122,7 +122,7 @@ namespace {
 
   // The table of the root cut with `top` finished and `deep` never entered; null when no budget gives that.
   std::shared_ptr<const MeasureTable> cutRoot(const fs::path& root) {
-    for (std::uint64_t budget = 3; budget < 120; ++budget) {
+    for (std::uint64_t budget = 0; budget < 120; ++budget) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);

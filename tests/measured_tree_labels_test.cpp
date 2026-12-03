@@ -134,12 +134,12 @@ namespace {
     TEST_CHECK(!luciole::workbench::entryText(entryFacts(tree, tree.root)).contains("not expanded"));
   }
 
-  // root/{inner/{x 5}} with an entry budget that stops the walk before inner is read: inner has no entries.
+  // root/{inner/{x 5}} with an entry budget of nothing below the root's entry: inner is not read and has no entries.
   void cutWithNoEntries(const fs::path& base) {
     const auto root = base / "cut";
     writeFile(root / "inner" / "x", 5);
     luciole::MeasureServiceOptions options;
-    options.walk.entryBudget = 1;
+    options.walk.entryBudget = 0;
     const auto tree = measuredAlone(root, options);
     const auto inner = named(tree, tree.root, "inner");
     TEST_CHECK(inner != kNoNode && tree.nodes[inner].childCount == 0);
@@ -149,9 +149,9 @@ namespace {
     TEST_CHECK(!tree.nodes[tree.root].truncated && tree.nodes[tree.root].lowerBound);
   }
 
-  // top/{usr/{a}, big/{f1..f5}} with usr open and top walked as an ancestor under a budget of two entries. The ancestor
-  // is a measured record the budget cut short, not a folder known by its listing: it reads "not measured", and its
-  // tooltip says it lies above the open folder, names no folder and has no share.
+  // top/{usr/{a}, big/{f1..f5}} with usr open and top walked as an ancestor under a budget of nothing below its two
+  // entries. The ancestor is a measured record the budget cut short, not a folder known by its listing: it reads "not
+  // measured", and its tooltip says it lies above the open folder, names no folder and has no share.
   void ancestorCutByItsBudget(const fs::path& base) {
     const auto top = base / "ancestor" / "top";
     writeFile(top / "usr" / "a", 3);
@@ -159,7 +159,7 @@ namespace {
       writeFile(top / "big" / name, 7);
     }
     luciole::MeasureServiceOptions options;
-    options.ancestorBudget = 2;
+    options.ancestorBudget = 0;
     SubtreeMeasureService service(options);
     MeasureCache cache(service);
     pumpUntil([&] {

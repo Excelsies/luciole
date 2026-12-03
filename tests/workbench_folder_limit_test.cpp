@@ -29,15 +29,18 @@ namespace {
 
   constexpr int kFolders = 10;
   constexpr int kFiles = 40;
-  constexpr std::uint64_t kEntries = kFolders + (kFolders * kFiles); // what a whole walk examines
+  constexpr std::uint64_t kEntries = kFolders + (kFolders * 2) + (kFolders * kFiles); // what a whole walk examines
 
-  // `count` folders of `files` + `step` * i files of 100 bytes each.
+  // `count` folders of `files` + `step` * i files of 100 bytes each, in two folders inside each: the limit does not
+  // count a folder's own entries, so the files lie below them.
   fs::path makeTree(const fs::path& root, int count, int files, int step) {
     for (int i = 0; i < count; ++i) {
       const auto folder = root / std::format("s{:04}", i);
-      fs::create_directories(folder);
+      for (const auto* below : {"u0", "u1"}) {
+        fs::create_directories(folder / below);
+      }
       for (int file = 0; file < files + (step * i); ++file) {
-        std::ofstream(folder / std::format("f{}", file)) << std::string(100, 'x');
+        std::ofstream(folder / std::format("u{}", file % 2) / std::format("f{}", file)) << std::string(100, 'x');
       }
     }
     return root;
@@ -59,7 +62,7 @@ namespace {
     {
       WorkbenchServices services(folderSizeItemLimit(150));
       const auto table = measured(services, location, MeasurePriority::Current);
-      TEST_CHECK(table && table->truncated && table->entries <= 150 && table->records[0].flags.truncated);
+      TEST_CHECK(table && table->truncated && table->entries <= kFolders + 150 && table->records[0].flags.truncated);
     }
     for (const int setting : {0, 10000}) {
       WorkbenchServices services(folderSizeItemLimit(setting));
@@ -74,7 +77,7 @@ namespace {
     const auto location = Location::fromPath((base / "cut").native());
     WorkbenchServices services(folderSizeItemLimit(100));
     const auto table = measured(services, location, MeasurePriority::Ancestor);
-    TEST_CHECK(table && table->truncated && table->entries <= 100);
+    TEST_CHECK(table && table->truncated && table->entries <= kFolders + 100);
   }
 
   const luciole::workbench::Node& rootOf(const WorkbenchModel& model) {
@@ -129,10 +132,11 @@ namespace {
     // 10, 12 ... 24 files of 100 bytes, and the last one with 60.
     const auto root = makeTree(base / "pass", kCount, 10, 2);
     for (int file = 0; file < 60; ++file) {
-      std::ofstream(root / "s0007" / std::format("g{}", file)) << std::string(100, 'x');
+      fs::create_directories(root / "s0007" / "deep");
+      std::ofstream(root / "s0007" / "deep" / std::format("g{}", file)) << std::string(100, 'x');
     }
     const auto location = Location::fromPath(root.native());
-    constexpr std::size_t kLimit = kCount + 31 + 10; // the walk ends inside the third or fourth folder
+    constexpr std::size_t kLimit = 31 + 10; // below the root's folders: the walk ends inside the third or fourth folder
     WorkbenchServices services(kLimit);
     WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     Pump pump;
@@ -145,7 +149,7 @@ namespace {
       TEST_CHECK(!text.empty());
       (text.starts_with("≥ ") ? cut : exact) += 1;
     }
-    // Only the folder with more entries than the limit stays a lower bound.
+    // Only the folder with more entries below its own than the limit stays a lower bound.
     TEST_CHECK(model.snapshot()->folderSizeText("s0007").starts_with("≥ "));
     TEST_CHECK(cut == 1 && exact == kCount - 1);
   }

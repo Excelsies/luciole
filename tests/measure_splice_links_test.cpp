@@ -142,7 +142,7 @@ namespace {
     limited.entryBudget = budget;
     const auto cut = measure(root, limited);
     auto held = heldNames(cut);
-    if (held.empty() || cut.records[0].flags.entriesCut) {
+    if (held.empty()) {
       return;
     }
     if (backwards) {
@@ -174,7 +174,7 @@ namespace {
       checkInvariants(full, options);
       checkOwned(full);
       Seen seen;
-      for (std::uint64_t budget = 5; budget <= full.entries; budget += 3) {
+      for (std::uint64_t budget = 0; budget <= full.entries; budget += 3) {
         for (const std::size_t calls : {std::size_t{1}, std::size_t{2}, std::size_t{4}}) {
           amendedLikeTheWalk(root, options, full, budget, calls, false, seen);
           amendedLikeTheWalk(root, options, full, budget, calls, true, seen);
@@ -193,12 +193,12 @@ namespace {
     options.childCap = 2;
     const auto full = measure(root, options);
     int amended = 0;
-    for (std::uint64_t budget = 5; budget <= full.entries; budget += 4) {
+    for (std::uint64_t budget = 0; budget <= full.entries; budget += 4) {
       auto limited = options;
       limited.entryBudget = budget;
       const auto cut = measure(root, limited);
       const auto held = heldNames(cut);
-      if (held.empty() || cut.records[0].flags.entriesCut) {
+      if (held.empty()) {
         continue;
       }
       const auto table = luciole::amendedTable(cut, amendmentsFor(root, held, options));
@@ -230,7 +230,7 @@ namespace {
     options.childCap = 2;
     const auto full = measure(root, options);
     auto limited = options;
-    limited.entryBudget = 2; // the root's two folders, both held
+    limited.entryBudget = 0; // nothing below the root's two folders, both held
     const auto cut = measure(root, limited);
     TEST_CHECK(heldNames(cut).size() == 2);
     // The folder with the owner of the file comes second: the first call gives the table its owner.

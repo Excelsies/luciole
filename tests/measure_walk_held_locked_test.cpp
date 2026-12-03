@@ -44,7 +44,7 @@ namespace {
       }
     }
     int seen = 0;
-    for (std::uint64_t budget = 9; budget < 150; ++budget) {
+    for (std::uint64_t budget = 1; budget < 142; ++budget) { // below the root's eight entries
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
@@ -81,7 +81,7 @@ namespace {
       }
     }
     std::uint64_t most = 0;
-    for (std::uint64_t budget = 5; budget < 260; ++budget) {
+    for (std::uint64_t budget = 1; budget < 256; ++budget) { // below the root's four entries
       std::mutex mutex;
       std::uint64_t last = 0;
       luciole::MeasureOptions options;

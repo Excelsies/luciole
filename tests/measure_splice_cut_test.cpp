@@ -116,8 +116,8 @@ namespace {
     const auto root = tree(base, "nested");
     Seen seen;
     MeasureOptions parent;
-    parent.entryBudget = 3 + 1; // the root's three folders and nothing else
-    for (std::uint64_t budget = 7; budget <= 60; budget += 3) {
+    parent.entryBudget = 1;                                    // one entry below the root's three folders
+    for (std::uint64_t budget = 0; budget < 60; budget += 3) { // a top folder holds 60 entries below its own six
       MeasureOptions child;
       child.entryBudget = budget;
       amendCut(root, parent, child, seen);
@@ -131,8 +131,8 @@ namespace {
     Seen seen;
     MeasureOptions parent;
     parent.childCap = 2;
-    parent.entryBudget = 3 + 1;
-    for (std::uint64_t budget = 7; budget <= 60; budget += 3) {
+    parent.entryBudget = 1;                                    // one entry below the root's three folders
+    for (std::uint64_t budget = 0; budget < 60; budget += 3) { // a top folder holds 60 entries below its own six
       auto child = parent;
       child.entryBudget = budget;
       amendCut(root, parent, child, seen);
@@ -144,7 +144,7 @@ namespace {
   void aBadTargetStaysFlat(const fs::path& base) {
     const auto root = tree(base, "bad");
     MeasureOptions parent;
-    parent.entryBudget = 3 + 1;
+    parent.entryBudget = 1; // one entry below the root's three folders
     auto cut = measure(root, parent);
     TEST_CHECK(cut.records[1].flags.notEntered);
     cut.records[1].firstChild = 2;

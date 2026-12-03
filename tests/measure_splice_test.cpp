@@ -108,12 +108,12 @@ namespace {
       TEST_CHECK(full.detailDepth == detail);
       const auto expected = recordsByPath(full);
       int amendedAny = 0;
-      for (std::uint64_t budget = 6; budget <= full.entries; budget += 5) {
+      for (std::uint64_t budget = 0; budget <= full.entries; budget += 5) {
         auto limited = options;
         limited.entryBudget = budget;
         const auto cut = measure(root, limited);
         const auto held = heldNames(cut);
-        if (held.empty() || cut.records[0].flags.entriesCut) {
+        if (held.empty()) {
           continue;
         }
         const auto amended = luciole::amendedTable(cut, amendmentsFor(root, held, options));
@@ -139,7 +139,7 @@ namespace {
     fs::create_hard_link(root / "p" / "a" / "shared", root / "q" / "a" / "shared");
     const auto full = measure(root);
     MeasureOptions limited;
-    limited.entryBudget = 3; // the root's three folders and nothing else
+    limited.entryBudget = 0; // nothing below the root's three folders
     const auto cut = measure(root, limited);
     const auto held = heldNames(cut);
     TEST_CHECK(held.size() == 3);
@@ -159,7 +159,7 @@ namespace {
     const auto root = tree(base, "twice");
     const auto expected = recordsByPath(measure(root));
     MeasureOptions limited;
-    limited.entryBudget = 6;
+    limited.entryBudget = 0; // nothing below the root's entries
     const auto cut = measure(root, limited);
     const auto held = heldNames(cut);
     TEST_CHECK(held.size() == 5);
@@ -183,7 +183,7 @@ namespace {
   void theRecordLimitKeepsLaterFoldersFlat(const fs::path& base) {
     const auto root = tree(base, "limited");
     MeasureOptions limited;
-    limited.entryBudget = 6;
+    limited.entryBudget = 0; // nothing below the root's entries
     const auto cut = measure(root, limited);
     const auto held = heldNames(cut);
     TEST_CHECK(held.size() == 5);
@@ -210,12 +210,12 @@ namespace {
     MeasureOptions options;
     options.childCap = 3;
     const auto full = measure(root, options);
-    for (std::uint64_t budget = 6; budget <= full.entries; budget += 7) {
+    for (std::uint64_t budget = 0; budget <= full.entries; budget += 7) {
       auto limited = options;
       limited.entryBudget = budget;
       const auto cut = measure(root, limited);
       const auto held = heldNames(cut);
-      if (held.empty() || cut.records[0].flags.entriesCut) {
+      if (held.empty()) {
         continue;
       }
       const auto amended = luciole::amendedTable(cut, amendmentsFor(root, held, options));
@@ -229,7 +229,7 @@ namespace {
   void anUnreadableFolderStaysFlat(const fs::path& base) {
     const auto root = tree(base, "unreadable");
     MeasureOptions limited;
-    limited.entryBudget = 6;
+    limited.entryBudget = 0; // nothing below the root's entries
     const auto cut = measure(root, limited);
     const auto held = heldNames(cut);
     auto amendments = amendmentsFor(root, held, {});

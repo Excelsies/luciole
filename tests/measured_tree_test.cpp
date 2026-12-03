@@ -372,7 +372,7 @@ namespace {
     fs::permissions(root / "locked", fs::perms::none);
     const auto open = measuredAlone(root, {});
     luciole::MeasureServiceOptions small;
-    small.walk.entryBudget = 1;
+    small.walk.entryBudget = 0; // nothing below the root's one entry
     const auto limited = measuredAlone(root, small);
     fs::permissions(root / "locked", fs::perms::owner_all);
     const bool blocked = ::geteuid() != 0; // permission bits do not stop the superuser
@@ -384,10 +384,8 @@ namespace {
     }
 
     // The filesystem root's listing alone: /proc is another filesystem.
-    const auto count =
-        static_cast<std::uint64_t>(std::ranges::distance(fs::directory_iterator("/"), fs::directory_iterator()));
     luciole::MeasureServiceOptions top;
-    top.walk.entryBudget = count;
+    top.walk.entryBudget = 0; // nothing below the root's own entries
     top.walk.detailDepth = 1;
     const auto filesystem = measuredAlone("/", top);
     TEST_CHECK(filesystem.nodes[filesystem.root].name == "/");
@@ -459,7 +457,7 @@ namespace {
     TEST_CHECK(!full.nodes[named(full, full.root, "inner")].lowerBound);
 
     luciole::MeasureServiceOptions cut;
-    cut.walk.entryBudget = 1;
+    cut.walk.entryBudget = 0; // nothing below the root's one entry
     const auto limited = measuredAlone(root, cut);
     TEST_CHECK(limited.nodes[limited.root].lowerBound && !limited.nodes[limited.root].partial);
     const auto& inner = limited.nodes[named(limited, limited.root, "inner")];

@@ -166,14 +166,18 @@ namespace {
   void anyBudget(const fs::path& base) {
     const auto root = build(base, "tree");
     std::uint64_t kept = 0;
-    for (const std::uint64_t budget : {7, 9, 12, 14, 18, 22, 26, 30, 40, 60, 80, 100}) {
-      kept += invariants(root, budget, budget < 30);
+    // The budgets count the entries below the root's seven: 52 in all.
+    for (const std::uint64_t budget : {0, 2, 5, 7, 11, 15, 19, 23, 33, 53, 73, 93}) {
+      kept += invariants(root, budget, budget < 23);
     }
     TEST_CHECK(kept > 0); // some budget ended inside a folder, which kept what it had counted
     TEST_CHECK(invariants(root, 2'000'000, false) == 0);
+    luciole::MeasureOptions late;
+    late.deadline = std::chrono::steady_clock::now(); // the listing of the root itself is stopped
+    TEST_CHECK(luciole::measureSubtree(luciole::Location::fromPath(root.native()), late).records[0].flags.entriesCut);
     luciole::MeasureOptions small;
-    small.entryBudget = 3; // the listing of the root itself is stopped
-    TEST_CHECK(luciole::measureSubtree(luciole::Location::fromPath(root.native()), small).records[0].flags.entriesCut);
+    small.entryBudget = 3; // a budget below the root's own entries does not stop its listing
+    TEST_CHECK(!luciole::measureSubtree(luciole::Location::fromPath(root.native()), small).records[0].flags.entriesCut);
   }
 
   // The amendments of the held top folders of `table`, each walked alone, and the table they make with it: the root
@@ -212,7 +216,7 @@ namespace {
     const auto root = build(base, "pair");
     bool bothHeld = false;
     bool oneHeld = false;
-    for (std::uint64_t budget = 7; budget < 120 && !(bothHeld && oneHeld); ++budget) {
+    for (std::uint64_t budget = 0; budget < 113 && !(bothHeld && oneHeld); ++budget) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
@@ -290,7 +294,7 @@ namespace {
     }
     luciole::MeasureOptions options;
     options.childCap = 3;
-    options.entryBudget = 9 + (3 * 3) + 1; // three folders whole, the next one read for a file
+    options.entryBudget = (3 * 3) + 1; // three folders whole, the next one read for a file
     const auto table = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options);
     const auto& top = table.records[0];
     TEST_CHECK(top.folded != nullptr && top.otherDirectories.count == 6);

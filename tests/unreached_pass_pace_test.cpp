@@ -53,7 +53,7 @@ namespace {
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
     options.walk.progressPace = 0;
-    options.walk.entryBudget = kCount + 3; // the root's folders and a few files: every folder is held
+    options.walk.entryBudget = 3; // a few files below the root's folders: every folder is held
     SubtreeMeasureService service(options);
     MeasureCache cache(service);
     const auto folder = tree(base / name, kCount, 5);

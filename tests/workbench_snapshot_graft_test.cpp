@@ -123,7 +123,7 @@ namespace {
     TEST_CHECK(wb::measureLabel(plain->tree, plain->tree.root, luciole::WorkbenchMeasure::Bytes) == "187 bytes");
 
     luciole::MeasureServiceOptions cut;
-    cut.walk.entryBudget = 1;
+    cut.walk.entryBudget = 0; // nothing below the root's entries
     const auto limited = snapshotWith(root, childTree(root / "a", cut, true));
     TEST_CHECK(childOf(*limited, "a").lowerBound && !childOf(*limited, "a").partial);
     TEST_CHECK(rootOf(*limited).lowerBound && !rootOf(*limited).partial);

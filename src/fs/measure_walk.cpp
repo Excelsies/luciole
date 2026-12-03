@@ -70,14 +70,15 @@ namespace {
   //  - m_workers: appended under its own mutex at a thread's first call; read by snapshots under the same mutex.
   //  - each Worker's accumulators: written by its own thread, under its mutex while a progress callback exists.
   //  - m_lists and the progress callback: under the lock of m_pace.
-  //  - m_entryFailures, m_tooDeep: atomics.
+  //  - m_entryFailures, m_tooDeep, m_rootEntries: atomics.
   class Walker final : public luciole::TreeWalkVisitor, public luciole::FolderDoneSink {
   public:
     Walker(const luciole::MeasureOptions& options, const luciole::MeasureProgress& progress)
         : m_options(options), m_pace(options, progress),
+          m_budget(static_cast<std::size_t>(std::min(options.entryBudget, kMaxEntries))),
           m_walk(
               *this, options.cancel,
-              {.items = static_cast<std::size_t>(std::min(options.entryBudget, kMaxEntries)),
+              {.items = m_budget + 1, // one above the budget, so a budget of 0 lists the root's entries
                .depth = static_cast<std::size_t>(options.maxDepth) + 1,
                .deadline = options.deadline == std::chrono::steady_clock::time_point::max()
                    ? std::nullopt
@@ -127,7 +128,8 @@ namespace {
              .node = created.index}
         );
       }
-      // Only the root's own listing has run: the engine stops one early only when the limit or the deadline ended it.
+      // Only the root's own listing has run, which the budget cannot end: the engine stops it early only for the
+      // deadline.
       if (m_walk.limited()) {
         const Hold hold(m_main, m_pace.on());
         accOf(m_main, created.index).entriesCut = true;
@@ -156,7 +158,14 @@ namespace {
         worker.stashDevice = listed.baseline.st_dev;
         worker.stashInode = listed.baseline.st_ino;
       }
-      if (m_walk.stopped() || !m_walk.reserveItem()) {
+      if (m_walk.stopped()) {
+        return;
+      }
+      // The root's own entries are not reserved: the budget bounds what lies below them.
+      if (listed.depth == 0) {
+        m_rootEntries.fetch_add(1, std::memory_order_relaxed);
+      } else if (const auto item = m_walk.reserveItem(); !item || *item >= m_budget) {
+        m_walk.markLimited(); // the entry past the budget; the engine's limit is one above it
         return;
       }
       std::optional<FolderTask> next;
@@ -347,7 +356,7 @@ namespace {
       const auto records = m_records.all();
       const auto workers = m_workers.all();
       luciole::measure_walk::WalkFacts facts{
-          .entries = m_walk.reservedItems(),
+          .entries = m_rootEntries.load(std::memory_order_relaxed) + std::min(m_walk.reservedItems(), m_budget),
           .changed = final ? m_walk.takeChanges() : 0,
           .entryFailures = m_entryFailures.load(std::memory_order_relaxed),
           .limited = m_walk.limited(),
@@ -360,11 +369,13 @@ namespace {
 
     const luciole::MeasureOptions& m_options;
     ProgressPace m_pace;
+    const std::size_t m_budget; // entries examined below the root before the walk stops
     dev_t m_rootDevice = 0;
     Records m_records;
     WorkerList m_workers;
     luciole::measure_walk::FileLists m_lists; // read and written by partial tables under the pace's lock only
     std::atomic<std::uint64_t> m_entryFailures = 0;
+    std::atomic<std::uint64_t> m_rootEntries = 0; // entries met in the root's own listing, not reserved
     std::atomic<bool> m_tooDeep = false;
     // Declared before the walk, so the helpers that read it through m_workers are joined before it is destroyed.
     Worker m_main;

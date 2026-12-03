@@ -121,7 +121,7 @@ namespace {
       return found;
     };
     MeasureOptions options;
-    options.entryBudget = 4 + 5; // the four folders, then one whole folder
+    options.entryBudget = 5; // one whole folder below the root's four
     const auto whole = measure(root, options);
     int complete = 0, unreached = 0;
     for (const auto* entry : children(whole)) {
@@ -144,7 +144,7 @@ namespace {
       TEST_CHECK(list.entries[i].apparentBytes == 0);
     }
     options.childCap = 512;
-    options.entryBudget = 4 + 5 + 2; // one whole folder, one cut after two files, two never entered
+    options.entryBudget = 5 + 2; // one whole folder, one cut after two files, two never entered
     const auto cut = measure(root, options);
     int finished = 0, entered = 0;
     unreached = 0;

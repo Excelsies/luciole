@@ -67,7 +67,7 @@ namespace {
     }
     luciole::MeasureServiceOptions options;
     options.walk.childCap = 0;
-    options.walk.entryBudget = 3; // the root's three folders: none is entered
+    options.walk.entryBudget = 0; // nothing below the root's three folders: none is entered
     SubtreeMeasureService service(options);
     MeasureCache cache(service);
     settle(cache, root);

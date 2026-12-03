@@ -63,7 +63,7 @@ namespace {
     luciole::MeasureServiceOptions options;
     options.publishInterval = std::chrono::milliseconds(1);
     options.walk.progressPace = 0;
-    options.walk.entryBudget = 4 + 1; // the root's four folders, none entered
+    options.walk.entryBudget = 1; // one file of the folder entered first, below the root's four folders
     SubtreeMeasureService service(options);
     MeasureCache cache(
         service, {.recordBudget = 20, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
