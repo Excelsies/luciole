@@ -9,7 +9,6 @@
 #include <cstdint>
 #include <functional>
 #include <glib.h>
-#include <limits>
 #include <memory>
 #include <span>
 #include <string>
@@ -34,9 +33,10 @@ namespace luciole {
     static constexpr std::size_t kRecordBudget = 250'000; // records the cache keeps over every table
 
     // `entryLimit` is the item limit of every walk, as folderSizeItemLimit gives it from the setting.
-    explicit WorkbenchServices(std::size_t entryLimit = std::numeric_limits<std::size_t>::max());
-    // A new limit for the walks started from now on; every cached table and running walk goes. False, and nothing
-    // changes, when it is the limit already. Pages measure again with WorkbenchModel::restart().
+    explicit WorkbenchServices(std::size_t entryLimit);
+    // A new limit for the walks started from now on; every cached table and running walk goes, and every
+    // WorkbenchModel on the cache measures again by itself. False, and nothing changes, when it is the limit already.
+    // The application calls it once for each change of the setting.
     bool setFolderSizeLimit(std::size_t entryLimit);
     WorkbenchServices(const WorkbenchServices&) = delete;
     WorkbenchServices& operator=(const WorkbenchServices&) = delete;

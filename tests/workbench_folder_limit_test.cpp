@@ -81,15 +81,19 @@ namespace {
     return model.snapshot()->tree.nodes[model.snapshot()->tree.root];
   }
 
-  // A new limit empties the cache; the page measures again and the folder reads whole.
+  // A new limit empties the cache, once, in the services: every page on the cache, the one a user looks at and the
+  // ones that are not, measures its folder again under it, with no call of its own. A page made afterwards measures
+  // under it too.
   void aChangedSettingDropsTheTables(const fs::path& base) {
     const auto location = Location::fromPath((base / "cut").native());
     WorkbenchServices services(folderSizeItemLimit(150));
     WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
+    WorkbenchModel other(services.measureCache(), {.ancestorLevels = 0}); // a tab that is not shown
     Pump pump;
     model.setLocation(location);
-    pump.until([&] { return model.snapshot() && !model.measuring(); });
-    TEST_CHECK(rootOf(model).lowerBound);
+    other.setLocation(location);
+    pump.until([&] { return model.snapshot() && other.snapshot() && !model.measuring() && !other.measuring(); });
+    TEST_CHECK(rootOf(model).lowerBound && rootOf(other).lowerBound);
     const auto before = services.measureCache().tables();
     TEST_CHECK(before > 0);
 
@@ -97,17 +101,24 @@ namespace {
     TEST_CHECK(!services.setFolderSizeLimit(folderSizeItemLimit(150)));
     TEST_CHECK(services.measureCache().tables() == before);
 
+    constexpr double kWhole = kFolders * kFiles * 100.0;
+    const auto whole = [&](const WorkbenchModel& page) { return !page.measuring() && !rootOf(page).lowerBound; };
     TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(0)));
-    TEST_CHECK(services.measureCache().tables() == 0);
-    model.restart();
-    pump.until([&] { return !model.measuring() && !rootOf(model).lowerBound; });
-    TEST_CHECK(rootOf(model).bytes == kFolders * kFiles * 100.0 && rootOf(model).files == kFolders * kFiles);
+    pump.until([&] { return whole(model) && whole(other); });
+    TEST_CHECK(rootOf(model).bytes == kWhole && rootOf(model).files == kFolders * kFiles);
+    TEST_CHECK(rootOf(other).bytes == kWhole && rootOf(other).files == kFolders * kFiles);
 
-    // And back: the whole table is dropped too, and the folder is cut again.
+    // A page made after the change measures under it.
+    WorkbenchModel later(services.measureCache(), {.ancestorLevels = 0});
+    later.setLocation(location);
+    pump.until([&] { return later.snapshot() && whole(later); });
+    TEST_CHECK(rootOf(later).bytes == kWhole);
+
+    // And back: the whole table is dropped too, and every page is cut again.
+    const auto cut = [&](const WorkbenchModel& page) { return !page.measuring() && rootOf(page).lowerBound; };
     TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(150)));
-    model.restart();
-    pump.until([&] { return !model.measuring() && rootOf(model).lowerBound; });
-    TEST_CHECK(rootOf(model).bytes < kFolders * kFiles * 100.0);
+    pump.until([&] { return cut(model) && cut(other) && cut(later); });
+    TEST_CHECK(rootOf(model).bytes < kWhole && rootOf(other).bytes < kWhole && rootOf(later).bytes < kWhole);
   }
 
   // The second pass walks each folder the first walk never entered under the same limit: a folder that fits is exact,

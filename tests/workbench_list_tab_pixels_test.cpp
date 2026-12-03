@@ -23,6 +23,7 @@
 #include <filesystem>
 #include <format>
 #include <glib.h>
+#include <limits>
 #include <memory>
 #include <print>
 #include <string>
@@ -187,7 +188,7 @@ int main() {
     g_setenv(variable, home.path().c_str(), TRUE);
   }
   setPalette(luciole::test::tiles::testPalette());
-  luciole::WorkbenchServices services;
+  luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
   luciole::FileIconCache icons;
   Body body;
   luciole::WorkbenchSession session(

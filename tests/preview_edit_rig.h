@@ -32,6 +32,7 @@
 #include <functional>
 #include <glib.h>
 #include <iterator>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <optional>
@@ -121,7 +122,7 @@ namespace luciole::test::edit {
   struct Rig {
     const Files& files;
     ::test::SceneCapture& capture;
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     TextTileService text;
     ThumbnailService thumbnails;
     FileIconCache icons;

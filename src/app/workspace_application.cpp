@@ -105,6 +105,8 @@ WorkspaceApplication::WorkspaceApplication(
       MotionService::instance().setEnabled(!m_defaults.reduceAnimations);
       m_palette.setScheme(m_defaults.colorScheme);
       m_folderViews.setEnabled(m_defaults.rememberFolderViews);
+      // The one place that tells the Workbench walks the limit; false means it did not change, which is fine.
+      (void)m_workbench.setFolderSizeLimit(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit));
     }
     m_visits.setEnabled(m_defaults.recordVisits);
     for (auto& [id, page] : m_pages) {

@@ -12,6 +12,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <poll.h>
@@ -456,7 +457,7 @@ namespace {
   // Time to the first and the final snapshot of 20,000 files in 400 folders, with the application's services, and
   // the main loop's processor time per snapshot.
   void timing(const fs::path& root) {
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     Recorder recorder(model);
     Pump pump;

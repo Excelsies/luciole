@@ -15,6 +15,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <poll.h>
@@ -158,7 +159,7 @@ namespace {
     fs::create_hard_link(base / "links" / "a", base / "share" / "c");
     write(base / "plain" / "c", 500);
 
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath(base.native()));
@@ -195,7 +196,7 @@ namespace {
     for (int folder = 1; folder <= kFolders; ++folder) {
       write(base / "wide" / std::format("sub{:04}", folder) / "f", static_cast<std::size_t>(folder) * 10);
     }
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath((base / "wide").native()));
@@ -218,7 +219,7 @@ namespace {
     write(base / "reload" / "a" / "one", 1000);
     write(base / "reload" / "b" / "one", 3000);
     write(base / "reload" / "b" / "two", 500);
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     Pump pump;
     model.setLocation(Location::fromPath((base / "reload").native()));

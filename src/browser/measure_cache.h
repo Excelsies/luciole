@@ -99,6 +99,8 @@ namespace luciole {
     // Drops every table and cancels every walk, leases or not; listeners hear of it. A folder asked for afterwards
     // is walked as if it had never been.
     void clear();
+    // How many times clear() ran: a user of the cache that holds walks asked before the last one starts them again.
+    std::uint64_t drops() const;
     // A lease on the folder; taking one starts no walk.
     Lease lease(const Location& folder);
 

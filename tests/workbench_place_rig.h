@@ -31,6 +31,7 @@
 #include <cstddef>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <optional>
@@ -60,7 +61,7 @@ namespace luciole::test::place {
 
   struct Rig {
     ::test::SceneCapture& capture;
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::TextTileService text;
     luciole::ThumbnailService thumbnails;
     luciole::FileIconCache icons;

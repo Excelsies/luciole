@@ -33,6 +33,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <memory>
 #include <optional>
@@ -143,7 +144,7 @@ namespace luciole::test::view {
   struct Rig {
     Fixture fixture;
     Pump pump;
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     WorkbenchModel model{services.measureCache(), {.ancestorLevels = 1}};
     LookaheadColumns lookahead{{}, false, true};
     WorkbenchState state;

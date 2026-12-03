@@ -49,6 +49,7 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
   WorkbenchModelOptions options;
   WorkbenchWalks walks;
   std::uint64_t listener = 0;
+  std::uint64_t drops = 0; // the cache's drops when the folder was entered
   std::optional<Location> location;
   // The ancestors, nearest first, with their listings once read; shared with builds, never changed in place.
   std::shared_ptr<const std::vector<MeasuredLevel>> levels = std::make_shared<const std::vector<MeasuredLevel>>();
@@ -105,6 +106,9 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
     if (pumping) {
       pumpAgain = true;
       return;
+    }
+    if (location && drops != cache.drops()) {
+      enter(*location); // the cache lost the tables and walks this page held: measure the folder again
     }
     pumping = true;
     for (int round = 0; round < kPumpRounds; ++round) {
@@ -323,6 +327,7 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
     draft.reset();
     builtFrom.clear();
     ++generation;
+    drops = cache.drops();
     location = folder;
     unmeasured = !measurable(folder);
     if (unmeasured) {
@@ -449,15 +454,6 @@ void luciole::WorkbenchModel::remeasure() {
   if (m_state->location && !m_state->unmeasured && !m_state->detached) {
     m_state->walks.remeasure();
     m_state->pump();
-  }
-}
-
-void luciole::WorkbenchModel::restart() {
-  auto& state = *m_state;
-  if (state.location && !state.unmeasured && !state.detached) {
-    const auto folder = *state.location;
-    state.enter(folder);
-    state.pump();
   }
 }
 

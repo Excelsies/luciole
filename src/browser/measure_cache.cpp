@@ -114,6 +114,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   std::unordered_map<std::string, Entry> entries; // by URI
   std::map<std::uint64_t, std::function<void()>> listeners;
   std::uint64_t nextListener = 0;
+  std::uint64_t dropped = 0; // grows with each clear()
   mutable std::uint64_t tick = 0;
   mutable std::shared_ptr<const MeasureView> latestView; // null once something it shows changed
   std::unordered_map<std::string, std::size_t> leases;   // by URI, only while at least one is held
@@ -374,9 +375,12 @@ void luciole::MeasureCache::invalidate(const Location& location) {
 void luciole::MeasureCache::clear() {
   auto& state = *m_state;
   state.entries.clear(); // the handles go with their entries, and the last handle of a walk cancels it
+  ++state.dropped;
   state.touched();
   state.notify();
 }
+
+std::uint64_t luciole::MeasureCache::drops() const { return m_state->dropped; }
 
 luciole::MeasureCache::Lease luciole::MeasureCache::lease(const Location& folder) {
   Lease lease;

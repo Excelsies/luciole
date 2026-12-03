@@ -38,6 +38,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <linux/input-event-codes.h>
 #include <map>
 #include <memory>
@@ -64,7 +65,7 @@ namespace {
   struct Rig {
     const luciole::test::preview::PreviewFiles& files;
     ::test::SceneCapture& capture;
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::TextTileService text;
     luciole::ThumbnailService thumbnails;
     luciole::FileIconCache icons;

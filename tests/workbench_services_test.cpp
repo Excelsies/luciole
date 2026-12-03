@@ -13,6 +13,7 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <limits>
 #include <memory>
 #include <mutex>
 #include <poll.h>
@@ -86,7 +87,7 @@ namespace {
 
   // The cache serves what the service walks, and the service runs two walks at once, never more.
   void measuresThroughTheCache(const fs::path& base) {
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     Pump pump;
     std::vector<Location> folders;
     folders.reserve(6);
@@ -114,7 +115,7 @@ namespace {
     const auto folder = tree(base / "busy", 60, 60);
     Pump pump;
     {
-      WorkbenchServices services;
+      WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
       TEST_CHECK(services.measureCache().measure(folder, MeasurePriority::Current).measuring);
       const auto status = services.measureService().status();
       TEST_CHECK(status.queued + status.running == 1);
@@ -125,7 +126,7 @@ namespace {
   // Two pages on one folder share one walk.
   void sharedWalk(const fs::path& base) {
     const auto folder = tree(base / "shared", 10, 10);
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     Driven first(services.measureCache());
     Driven second(services.measureCache());
     const Tables tables(services.measureCache(), folder);
@@ -177,7 +178,7 @@ namespace {
     for (int i = 0; i < 50; ++i) {
       folders.push_back(tree(base / "sweep" / std::format("s{:02}", i), 1, 1));
     }
-    WorkbenchServices services;
+    WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     Driven page(services.measureCache());
     Pump pump;
     for (const auto& folder : folders) {

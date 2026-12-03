@@ -19,6 +19,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <glib.h>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <print>
@@ -40,7 +41,7 @@ namespace {
     for (const char* variable : {"HOME", "XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_DATA_DIRS"}) {
       g_setenv(variable, home.path().c_str(), TRUE);
     }
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::FileIconCache icons;
     ::test::MetricsRenderer renderer;
     Node body; // the page body: the pane between two siblings
@@ -109,7 +110,7 @@ namespace {
   // mounted on the pane with the tab's room kept.
   struct TabRig {
     luciole::test::TempFolder home{"luciole-workbench-pane-tab"};
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::FileIconCache icons;
     ::test::MetricsRenderer renderer;
     Rows rows;

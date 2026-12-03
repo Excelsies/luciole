@@ -12,6 +12,7 @@
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <limits>
 #include <memory>
 #include <poll.h>
 #include <string>
@@ -60,7 +61,7 @@ namespace luciole::test {
   struct Rig {
     Fixture fixture;
     GlibPollSource source;
-    luciole::WorkbenchServices services;
+    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
     luciole::FileIconCache icons;
     luciole::BrowserController browser{{}, false};
     Node parent;

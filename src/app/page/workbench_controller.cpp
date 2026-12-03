@@ -240,12 +240,6 @@ void WorkbenchController::applySettings(
   if (m_session && geometry) {
     applyGeometry();
   }
-  if (m_services != nullptr && before.folderSizeLimit != settings.folderSizeLimit) {
-    m_services->setFolderSizeLimit(luciole::folderSizeItemLimit(settings.folderSizeLimit));
-    if (m_session) {
-      m_session->model().restart();
-    }
-  }
 }
 
 void WorkbenchController::visitsChanged() {
