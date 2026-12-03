@@ -136,8 +136,8 @@ namespace luciole {
     std::uint32_t detailDepth = 3; // records for the root and this many levels below it
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
-    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 16 bytes and a name
-    // each, this many cost about 3 MB.
+    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 40 bytes and a name
+    // each, this many cost 4 MB and their names.
     std::uint32_t foldedCap = 100'000;
     // Entries examined before the walk stops; the caller sets it from a setting. The walker clamps it to its own
     // ceiling, which no tree reaches.
