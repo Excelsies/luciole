@@ -138,7 +138,8 @@ namespace luciole {
     // trace, so while this is not zero every record is a lower bound.
     std::uint64_t changed = 0;
     // The hard-linked files counted, so a later walk of another folder can leave out the ones counted here. Every one
-    // is kept: the walk's entry budget and the root's own entries bound them.
+    // is kept. Below the root the entry budget bounds them; each hard-linked file directly in the root adds its entry
+    // (32 bytes) and its name, whatever the budget.
     std::shared_ptr<const HardLinks> hardLinks = nullptr;
     std::optional<FileError> error; // the root could not be measured; records is empty
   };
@@ -154,8 +155,10 @@ namespace luciole {
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
     // Folded children kept by name and size, largest first; the rest are only in the remainder. At 56 bytes and a name
-    // each, this many cost 5.6 MB and their names. The entry budget does not bound the root's own folders: each one
-    // costs a record during the walk, and past the caps the rest are only counted in the remainder.
+    // each, this many cost 5.6 MB and their names. The entry budget does not bound the root's own folders. While the
+    // walk runs each costs about 0.55 KB and its name: a record state (120 bytes), a gathered slot (168), a queued task
+    // (240) and the pointers to them. After it, 512 stay as records, `foldedCap` are kept by name and the rest are only
+    // counted in the remainder.
     std::uint32_t foldedCap = 100'000;
     // Entries examined below the root before the walk stops; the caller sets it from a setting. The root's own direct
     // entries are all listed and do not count against it, so a walk examines at most the root's entries plus this

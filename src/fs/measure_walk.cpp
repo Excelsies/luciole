@@ -1,4 +1,5 @@
 #include "fs/measure_totals.h"
+#include "fs/measure_walk_entries.h"
 #include "fs/measure_walk_progress.h"
 #include "fs/measure_walk_records.h"
 #include "fs/measure_walk_state.h"
@@ -49,6 +50,35 @@ namespace {
 
   luciole::MeasureTable failure(luciole::FileError error) { return {.records = {}, .error = std::move(error)}; }
 
+  // The state of a folder's record as the walk meets it; one never entered is closed at once.
+  std::unique_ptr<RecordState> newRecordState(
+      std::string_view name, std::uint32_t parent, std::uint32_t depth, const struct stat& info, bool other,
+      bool tooDeep
+  ) {
+    auto state = std::make_unique<RecordState>();
+    state->name = std::string(name);
+    state->parent = parent;
+    state->depth = depth;
+    state->stamp = stampOf(info);
+    state->otherFilesystem = other;
+    state->tooDeep = tooDeep;
+    if (!other) {
+      state->ownAllocated = blockBytes(static_cast<std::uint64_t>(info.st_blocks));
+      state->ownNewest = info.st_mtim.tv_sec;
+    }
+    if (other || tooDeep) {
+      state->close(Closed::Exact); // never entered, so nothing more will happen to it
+    }
+    return state;
+  }
+
+  // The pointer every folder met in one listing is stashed with: it pins the listed folder and holds that folder's
+  // completion. The stash only ever holds the folders of the listing in progress, so its last task has it.
+  std::shared_ptr<const luciole::OpenFolder>
+  stashPin(const Worker& worker, const FolderTask& listed, const std::shared_ptr<const luciole::OpenFolder>& folder) {
+    return worker.stash.empty() ? completion::pin(folder, completion::doneOf(listed)) : worker.stash.back().parent;
+  }
+
   // Holds a thread's mutex while a progress callback exists, so a snapshot never reads what the thread is writing.
   class Hold {
   public:
@@ -70,15 +100,14 @@ namespace {
   //  - m_workers: appended under its own mutex at a thread's first call; read by snapshots under the same mutex.
   //  - each Worker's accumulators: written by its own thread, under its mutex while a progress callback exists.
   //  - m_lists and the progress callback: under the lock of m_pace.
-  //  - m_entryFailures, m_tooDeep, m_rootEntries: atomics.
+  //  - m_entryFailures, m_tooDeep, m_entries: atomics.
   class Walker final : public luciole::TreeWalkVisitor, public luciole::FolderDoneSink {
   public:
     Walker(const luciole::MeasureOptions& options, const luciole::MeasureProgress& progress)
-        : m_options(options), m_pace(options, progress),
-          m_budget(static_cast<std::size_t>(std::min(options.entryBudget, kMaxEntries))),
+        : m_options(options), m_pace(options, progress), m_entries(options.entryBudget, kMaxEntries),
           m_walk(
               *this, options.cancel,
-              {.items = m_budget + 1, // one above the budget, so a budget of 0 lists the root's entries
+              {.items = m_entries.traversalLimit(),
                .depth = static_cast<std::size_t>(options.maxDepth) + 1,
                .deadline = options.deadline == std::chrono::steady_clock::time_point::max()
                    ? std::nullopt
@@ -161,11 +190,7 @@ namespace {
       if (m_walk.stopped()) {
         return;
       }
-      // The root's own entries are not reserved: the budget bounds what lies below them.
-      if (listed.depth == 0) {
-        m_rootEntries.fetch_add(1, std::memory_order_relaxed);
-      } else if (const auto item = m_walk.reserveItem(); !item || *item >= m_budget) {
-        m_walk.markLimited(); // the entry past the budget; the engine's limit is one above it
+      if (!m_entries.admit(m_walk, listed.depth)) {
         return;
       }
       std::optional<FolderTask> next;
@@ -255,21 +280,7 @@ namespace {
         std::string_view name, std::uint32_t parent, std::uint32_t depth, const struct stat& info, bool other,
         bool tooDeep
     ) {
-      auto state = std::make_unique<RecordState>();
-      state->name = std::string(name);
-      state->parent = parent;
-      state->depth = depth;
-      state->stamp = stampOf(info);
-      state->otherFilesystem = other;
-      state->tooDeep = tooDeep;
-      if (!other) {
-        state->ownAllocated = blockBytes(static_cast<std::uint64_t>(info.st_blocks));
-        state->ownNewest = info.st_mtim.tv_sec;
-      }
-      if (other || tooDeep) {
-        state->close(Closed::Exact); // never entered, so nothing more will happen to it
-      }
-      return m_records.add(std::move(state));
+      return m_records.add(newRecordState(name, parent, depth, info, other, tooDeep));
     }
 
     // A folder met in `listed`. Returns the task that lists it, or nothing when it is not entered.
@@ -318,13 +329,6 @@ namespace {
       };
     }
 
-    // The pointer every folder met in one listing is stashed with: it pins the listed folder and holds that folder's
-    // completion. The stash only ever holds the folders of the listing in progress, so its last task has it.
-    static std::shared_ptr<const luciole::OpenFolder>
-    stashPin(const Worker& worker, const FolderTask& listed, const std::shared_ptr<const luciole::OpenFolder>& folder) {
-      return worker.stash.empty() ? completion::pin(folder, completion::doneOf(listed)) : worker.stash.back().parent;
-    }
-
     // A folder with a record of its own finishes when everything below it has: it is given its completion when it is
     // entered, below its parent's.
     void attachCompletion(FolderTask& task) {
@@ -356,7 +360,7 @@ namespace {
       const auto records = m_records.all();
       const auto workers = m_workers.all();
       luciole::measure_walk::WalkFacts facts{
-          .entries = m_rootEntries.load(std::memory_order_relaxed) + std::min(m_walk.reservedItems(), m_budget),
+          .entries = m_entries.examined(m_walk),
           .changed = final ? m_walk.takeChanges() : 0,
           .entryFailures = m_entryFailures.load(std::memory_order_relaxed),
           .limited = m_walk.limited(),
@@ -369,13 +373,12 @@ namespace {
 
     const luciole::MeasureOptions& m_options;
     ProgressPace m_pace;
-    const std::size_t m_budget; // entries examined below the root before the walk stops
+    luciole::measure_walk::EntryCount m_entries;
     dev_t m_rootDevice = 0;
     Records m_records;
     WorkerList m_workers;
     luciole::measure_walk::FileLists m_lists; // read and written by partial tables under the pace's lock only
     std::atomic<std::uint64_t> m_entryFailures = 0;
-    std::atomic<std::uint64_t> m_rootEntries = 0; // entries met in the root's own listing, not reserved
     std::atomic<bool> m_tooDeep = false;
     // Declared before the walk, so the helpers that read it through m_workers are joined before it is destroyed.
     Worker m_main;

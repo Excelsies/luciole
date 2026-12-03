@@ -370,13 +370,13 @@ namespace {
         table.records[0].flags.truncated && !table.records[0].flags.partial && !table.records[0].flags.entriesCut
     );
     TEST_CHECK(table.records[0].totals.items == 5);
-    // The tree has 3 entries below the root. A budget of exactly 3 may cut before the empty folder, which is not read
-    // to find out it is empty, or not, by the order the filesystem lists its folders in; one more always finishes.
+    // The tree has 3 entries below the root. A budget of exactly 3 fits them: the walk is limited only by an entry
+    // found past the budget, so it finishes whichever order the filesystem lists the folders in, and so does one more.
     options.entryBudget = 3;
     const auto atCount = measure(root, options);
     TEST_CHECK(atCount.entries == 8);
-    TEST_CHECK(atCount.truncated == atCount.records[0].flags.truncated);
-    TEST_CHECK(atCount.truncated || atCount.records[0].totals.files == 5);
+    TEST_CHECK(!atCount.records[0].flags.truncated);
+    TEST_CHECK(!atCount.truncated && atCount.records[0].totals.files == 5);
     options.entryBudget = 4;
     const auto exact = measure(root, options);
     TEST_CHECK(!exact.truncated && exact.records[0].totals.files == 5);
