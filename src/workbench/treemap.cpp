@@ -315,9 +315,13 @@ namespace luciole::workbench {
         small.push_back(i);
       }
     }
-    if (small.size() == 1 && !pinned(items[small.front()])) {
-      flexible[small.front()] = true;
-      small.clear();
+    // A single short item that is not pinned is not merged: a merged tail stands for two or more.
+    const auto unpinned =
+        static_cast<std::size_t>(std::ranges::count_if(small, [&](std::size_t i) { return !pinned(items[i]); }));
+    if (unpinned == 1) {
+      const auto one = std::ranges::find_if(small, [&](std::size_t i) { return !pinned(items[i]); });
+      flexible[*one] = true;
+      small.erase(one);
     }
     std::vector<double> lengths(count, 0.0);
     std::vector<std::size_t> pinnedSmall;

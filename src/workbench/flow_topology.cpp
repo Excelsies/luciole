@@ -184,7 +184,9 @@ namespace luciole::workbench {
       ColumnPlan plan;
       plan.fileCount = part.fileCount;
       plan.files = part.files;
-      const auto shown = std::min(options.firstMax, part.folders.size());
+      // "+N more" stands for two or more folders: one folder over the maximum is drawn as itself.
+      auto shown = std::min(options.firstMax, part.folders.size());
+      shown = part.folders.size() == shown + 1 ? part.folders.size() : shown;
       for (std::size_t i = 0; i < shown; ++i) {
         plan.records.push_back(folderRecord(tree, part.folders[i], 1, 0));
       }
@@ -226,7 +228,8 @@ namespace luciole::workbench {
         plan.files.visits += part.files.visits;
         plan.files.modified = std::max(plan.files.modified, part.files.modified);
         if (!part.folders.empty()) {
-          const auto quota = std::min(kQuota[column], part.folders.size());
+          auto quota = std::min(kQuota[column], part.folders.size());
+          quota = part.folders.size() == quota + 1 ? part.folders.size() : quota; // not a "+1 more"
           Group group;
           group.parent = parent;
           group.kids.assign(part.folders.begin(), part.folders.begin() + static_cast<std::ptrdiff_t>(quota));

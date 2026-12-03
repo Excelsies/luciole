@@ -98,7 +98,8 @@ namespace luciole::workbench {
   };
 
   // Splits `length` among items (heaviest first) by share. Every item gets at least minLength; items that would be
-  // shorter merge into one trailing segment, except the pinned key. A single short item is not merged. Segments
+  // shorter merge into one trailing segment, except the pinned key. A single short item other than the pinned one is
+  // not merged, so a merged segment holds two or more. Segments
   // cover [0, length] exactly once; empty for no items or a length that is not positive and finite.
   std::vector<BandSegment> partition(std::span<const BandItem> items, double length, const PartitionOptions& options);
 

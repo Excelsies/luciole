@@ -35,6 +35,7 @@ namespace luciole::workbench {
     struct FillPlan {
       std::vector<double> widths;
       std::size_t hidden = 0;
+      std::size_t hiddenFirst = 0; // the entry a remainder of one stands for
       double tailW = 0;
       double minW = std::numeric_limits<double>::infinity();
       std::optional<LadderForce> tail;
@@ -55,6 +56,7 @@ namespace luciole::workbench {
         shown += shares[i];
       }
       plan.hidden = entryCount - count - (tail ? 1 : 0);
+      plan.hiddenFirst = tail && tail->index == count ? count + 1 : count;
       const double restFrac = plan.hidden > 0
           ? std::min(options.restCap, std::max(options.min / width, 1 - shown - (tail ? tail->share : 0.0)))
           : 0.0;
@@ -121,7 +123,11 @@ namespace luciole::workbench {
       if (plan.tail) {
         place(plan.tail->index, plan.tailW);
       }
-      if (plan.hidden > 0) {
+      if (plan.hidden == 1) { // a remainder of one entry is that entry, in the width the remainder had
+        result.segs.push_back(
+            {.index = plan.hiddenFirst, .x = roundHalfUp(cum), .w = std::max(plan.width - roundHalfUp(cum), 1.0)}
+        );
+      } else if (plan.hidden > 1) {
         const double x = roundHalfUp(cum);
         result.rest = LadderRest{.x = x, .w = std::max(plan.width - x, 1.0), .count = plan.hidden};
       }

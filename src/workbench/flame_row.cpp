@@ -148,12 +148,14 @@ namespace luciole::workbench {
       RestSplit split;
       split.mergedW = k < rest.size() ? sliverAt(k) : 0.0;
       split.shown.assign(rest.begin(), rest.begin() + static_cast<std::ptrdiff_t>(k));
-      if (split.mergedW > 0) {
+      // A merged piece of one entry is that entry, at the width the piece had.
+      const bool lone = k + 1 == rest.size();
+      const double loneW = lone ? split.mergedW : 0.0;
+      if (lone) {
+        split.mergedW = 0;
+      } else if (split.mergedW > 0) {
         split.hasMerged = true;
         split.merged.assign(rest.begin() + static_cast<std::ptrdiff_t>(k), rest.end());
-      }
-      if (split.shown.empty()) {
-        return split;
       }
       std::vector<double> shownShares;
       std::vector<double> shownWant;
@@ -161,7 +163,13 @@ namespace luciole::workbench {
         shownShares.push_back(shares[i]);
         shownWant.push_back(wantAt(want, i));
       }
-      split.widths = fitWidths(shownShares, room - split.mergedW, min, want.empty() ? nullptr : &shownWant);
+      if (!split.shown.empty()) {
+        split.widths = fitWidths(shownShares, room - loneW - split.mergedW, min, want.empty() ? nullptr : &shownWant);
+      }
+      if (lone) {
+        split.shown.push_back(rest.back());
+        split.widths.push_back(loneW);
+      }
       return split;
     }
   } // namespace

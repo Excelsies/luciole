@@ -108,6 +108,9 @@ namespace luciole::workbench::ring {
     // One try per shown count, fewest last.
     for (std::size_t shown = first; shown >= 1; --shown) {
       const bool hasMore = more || shown < count;
+      if (hasMore && count - shown == 1) {
+        continue; // a "+1 more" arc would stand for one entry
+      }
       auto angles = arcAngles(weights.first(shown), minDegrees, hasMore ? 360.0 - moreDegrees : 360.0);
       if (hasMore) {
         angles.push_back(moreDegrees);
@@ -136,6 +139,9 @@ namespace luciole::workbench::ring {
       }
       return {.shown = shown, .more = hasMore, .angles = std::move(angles), .split = static_cast<std::size_t>(split)};
     }
+    if (count == 2) {
+      return {.shown = 2, .more = false, .angles = arcAngles(weights, minDegrees), .split = 1};
+    }
     if (count > 1) {
       return {.shown = 1, .more = true, .angles = {360.0 - moreDegrees, moreDegrees}, .split = 1};
     }
@@ -148,7 +154,7 @@ namespace luciole::workbench::ring {
       return {};
     }
     const auto wanted = std::max<std::size_t>(count, 1);
-    const bool more = total > wanted;
+    const bool more = total > wanted + 1; // one entry over the count is shown too, not merged
     const auto shown = more ? wanted : total;
     auto angles = arcAngles(weights.first(shown), minDegrees, more ? 360.0 - moreDegrees : 360.0);
     if (more) {
@@ -174,6 +180,10 @@ namespace luciole::workbench::ring {
       } else {
         split.merged.push_back(i);
       }
+    }
+    if (split.merged.size() == 1) { // a merged segment of one entry is that entry
+      keep.insert(std::ranges::lower_bound(keep, split.merged.front()), split.merged.front());
+      split.merged.clear();
     }
     std::vector<double> kept;
     kept.reserve(keep.size() + 1);
@@ -214,15 +224,21 @@ namespace luciole::workbench::ring {
       return {};
     }
     std::vector<std::size_t> keep;
+    std::vector<std::size_t> small;
+    for (std::size_t i = 0; i < clean.size(); ++i) {
+      ((clean[i] / sum) * width >= minDegrees ? keep : small).push_back(i);
+    }
+    if (small.size() == 1) { // a merged piece of one entry is that entry
+      keep.insert(std::ranges::lower_bound(keep, small.front()), small.front());
+      small.clear();
+    }
     std::vector<double> kept;
     double rest = 0;
-    for (std::size_t i = 0; i < clean.size(); ++i) {
-      if ((clean[i] / sum) * width >= minDegrees) {
-        keep.push_back(i);
-        kept.push_back(clean[i]);
-      } else {
-        rest += clean[i];
-      }
+    for (const auto i : keep) {
+      kept.push_back(clean[i]);
+    }
+    for (const auto i : small) {
+      rest += clean[i];
     }
     if (rest > 0) {
       kept.push_back(rest);

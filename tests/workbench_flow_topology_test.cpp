@@ -370,7 +370,7 @@ namespace {
     }
     const auto tree = flowTree(specs, 2, 1);
     const auto five = buildFlowTopology(tree, 0, {}, {.perColumn = 5});
-    TEST_CHECK(describe(tree, five, 2) == "more(a,4,1) b/b0 b/b1 b/b2 more(b,1,0)");
+    TEST_CHECK(describe(tree, five, 2) == "more(a,4,1) b/b0 b/b1 b/b2 b/b3");
     const auto one = buildFlowTopology(tree, 0, {}, {.perColumn = 1});
     TEST_CHECK(describe(tree, one, 2) == "more(b,4,1)");
   }

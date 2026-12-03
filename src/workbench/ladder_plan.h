@@ -33,6 +33,7 @@ namespace luciole::workbench {
     double w = 0;
   };
 
+  // The remainder of a bar: always two or more entries, since a single one left over is a segment of its own.
   struct LadderRest {
     double x = 0;
     double w = 0;

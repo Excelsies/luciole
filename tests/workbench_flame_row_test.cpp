@@ -78,14 +78,15 @@ namespace {
     TEST_CHECK(std::ranges::all_of(split.segs, [](const FlameSegment& seg) { return seg.w >= 3 - kEps; }));
   }
 
-  void testMergedPieceBelowTheCapKeepsItsShare() {
+  // One entry left over for the merged piece is shown as itself, at the width the piece would have had.
+  void testLoneLeftoverEntryIsShownNotMerged() {
     const auto split = flameRowLayout(normalized({1000, 500, 2}), 0, 1000, rowOptions(3));
-    TEST_CHECK(split.more.has_value() && split.more->indices.size() == 1);
-    TEST_CHECK(split.more->w >= 3 && split.more->w < 5);
+    TEST_CHECK(!split.more.has_value() && split.segs.size() == 3);
     TEST_NEAR(split.segs[0].w, 664.6666666666666, kEps);
     TEST_NEAR(split.segs[1].w, 332.3333333333333, kEps);
-    TEST_NEAR(split.more->x, 997.0, kEps);
-    TEST_NEAR(split.more->w, 3.0, kEps);
+    TEST_CHECK(split.segs[2].index == 2);
+    TEST_NEAR(split.segs[2].x, 997.0, kEps);
+    TEST_NEAR(split.segs[2].w, 3.0, kEps);
   }
 
   void testPinnedEntryKeepsItsMinimum() {
@@ -210,7 +211,7 @@ namespace {
 int main() {
   testRowCoversSpanHeaviestFirst();
   testTinyEntriesMergeUnderTheCap();
-  testMergedPieceBelowTheCapKeepsItsShare();
+  testLoneLeftoverEntryIsShownNotMerged();
   testPinnedEntryKeepsItsMinimum();
   testPinnedEntryNaturalWidthAndNarrowSpan();
   testRowDegenerateInputs();

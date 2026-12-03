@@ -229,8 +229,8 @@ namespace {
     TEST_CHECK(scene.rings[0].band.r0 == 125 && scene.rings[1].band.r1 == 151);
     const auto& top = scene.rings[1];
     TEST_CHECK(top.sectors.size() == 3);
-    TEST_CHECK(top.sectors[2].kind == SectorKind::Rest && top.sectors[2].node == kNoNode);
-    TEST_CHECK((top.sectors[2].merged == std::vector<NodeId>{4}));
+    TEST_CHECK(top.sectors[2].kind == SectorKind::Entry && top.sectors[2].node == 4); // one small entry is not merged
+    TEST_CHECK(top.sectors[2].merged.empty());
     for (const auto& ringItem : scene.rings) {
       const double middle = (ringItem.band.r0 + ringItem.band.r1) / 2;
       for (const auto& sector : ringItem.sectors) {

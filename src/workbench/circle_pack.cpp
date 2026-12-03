@@ -202,6 +202,11 @@ namespace luciole::workbench {
         restWeight += list.weights[i];
       }
     }
+    if (packing.rest.size() == 1) { // "+1 more" would stand for one entry: draw the entry
+      const auto at = static_cast<std::size_t>(std::ranges::find(list.ids, packing.rest.front()) - list.ids.begin());
+      shown.push_back({.node = packing.rest.front(), .weight = list.weights[at]});
+      packing.rest.clear();
+    }
     if (!packing.rest.empty()) {
       std::vector<double> weights;
       weights.reserve(shown.size());

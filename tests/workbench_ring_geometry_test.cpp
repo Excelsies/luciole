@@ -84,8 +84,8 @@ namespace {
     TEST_CHECK(single.shown == 1 && single.more && single.split == 1);
     TEST_CHECK((single.angles == std::vector{336.0, 24.0}));
     const auto noRows = fitCount(std::vector{1.0, 1.0}, 0, 1.5);
-    TEST_CHECK(noRows.shown == 1 && noRows.more && noRows.split == 1);
-    TEST_CHECK((noRows.angles == std::vector{336.0, 24.0}));
+    TEST_CHECK(noRows.shown == 2 && !noRows.more && noRows.split == 1); // "+1 more" would stand for one entry
+    TEST_CHECK((noRows.angles == std::vector{180.0, 180.0}));
     const auto lone = fitCount(std::vector{7.0}, 0, 1.5);
     TEST_CHECK(lone.shown == 1 && !lone.more && lone.split == 1);
     TEST_CHECK((lone.angles == std::vector{360.0}));
@@ -413,9 +413,12 @@ namespace {
     TEST_CHECK(!small.more);
     TEST_NEAR(sum(small.angles), 360.0, kClose);
     TEST_CHECK(fitCompact(std::vector<double>{}, 7, 1.5).angles.empty());
-    const auto none = fitCompact(std::vector{5.0, 3.0}, 0, 1.5);
+    const auto none = fitCompact(std::vector{5.0, 3.0, 2.0}, 0, 1.5);
     TEST_CHECK(none.shown == 1 && none.more);
     TEST_CHECK((none.angles == std::vector{330.0, 30.0}));
+    const auto one = fitCompact(std::vector{5.0, 3.0}, 0, 1.5); // "+1 more" would stand for one entry
+    TEST_CHECK(one.shown == 2 && !one.more && one.split == 2);
+    TEST_CHECK((one.angles == std::vector{225.0, 135.0}));
   }
 
   void testArcAnglesSumAndMinimum() {

@@ -58,6 +58,7 @@ namespace luciole::workbench {
   double labelTextWidth(std::string_view text, const LabelFont& font);
 
   // Divides [x0, x1] among entries whose `shares` sum to 1, heaviest first. Entries too small for `min` merge into
-  // one piece at the end; the shown entries divide what is left by weight. The last piece ends exactly at x1.
+  // one piece at the end, unless that piece would hold one entry, which is shown instead; the shown entries divide
+  // what is left by weight. The last piece ends exactly at x1.
   FlameRowSplit flameRowLayout(std::span<const double> shares, double x0, double x1, const FlameRowOptions& options);
 } // namespace luciole::workbench

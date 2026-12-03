@@ -55,7 +55,8 @@ namespace luciole::workbench {
 
   // The first 60 visible entries plus `extra` (children of `folder` that must be shown wherever they rank;
   // other ids are ignored), and a "+N more" bubble for the others, packed into a circle of radius 0.9 that
-  // sits 0.06 below the center. Empty for an unknown folder.
+  // sits 0.06 below the center. The "+N more" bubble stands for two or more entries: a single one left over is drawn
+  // as itself. Empty for an unknown folder.
   FolderPacking
   packFolder(const Tree& tree, NodeId folder, const LayoutSettings& settings, std::span<const NodeId> extra);
 

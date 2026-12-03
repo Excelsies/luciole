@@ -255,17 +255,17 @@ namespace {
   }
 
   void partitionMatchesKnownLengths() {
-    // A short pinned entry follows the long ones, before the merged tail.
+    // A short pinned entry follows the long ones; the one other short entry is not merged alone.
     const std::vector<BandItem> pinned{
         {.key = 0, .share = 0.5}, {.key = 1, .share = 0.001}, {.key = 2, .share = 0.002}, {.key = 3, .share = 0.497}
     };
     auto segments = partition(pinned, 1000, {.minLength = 6, .pinKey = 2, .pinMinimum = 10});
     TEST_CHECK(segments.size() == 4);
-    TEST_CHECK(segments[0].key == 0 && segments[1].key == 3 && segments[2].key == 2);
-    TEST_CHECK(segments[3].merged && segments[3].keys == std::vector<NodeId>{1});
+    TEST_CHECK(segments[0].key == 0 && segments[1].key == 1 && segments[2].key == 3 && segments[3].key == 2);
+    TEST_CHECK(!segments[0].merged && !segments[1].merged && !segments[2].merged && !segments[3].merged);
     TEST_NEAR(segments[0].s1, 493.480441, kEps);
-    TEST_NEAR(segments[1].s1, 984.0, kEps);
-    TEST_NEAR(segments[2].s1, 994.0, kEps);
+    TEST_NEAR(segments[1].s1, 499.480441, kEps);
+    TEST_NEAR(segments[2].s1, 990.0, kEps);
     TEST_NEAR(segments[3].s1, 1000.0, kEps);
     // Two short entries merge into one tail of at least the minimum.
     const std::vector<BandItem> tail{

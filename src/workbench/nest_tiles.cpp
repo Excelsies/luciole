@@ -175,8 +175,23 @@ namespace luciole::workbench {
         break;
       }
     }
-    const std::size_t shown = low;
-    const auto rects = rectsFor(shown);
+    std::size_t shown = low;
+    auto rects = rectsFor(shown);
+    if (!rects.empty() && shown + 1 == count) {
+      // A "+1 more" tile would stand for one entry, so that entry gets its tile, though its name may not fit it; when
+      // even that does not fit, one more entry folds.
+      auto all = minimumTiles(chosenFor(count), rect, min, names.first(std::min(count - 1, names.size())));
+      if (!all.empty()) {
+        shown = count;
+        rects = std::move(all);
+      } else {
+        rects.clear();
+        for (std::size_t fewer = shown - 1; fewer >= 1 && rects.empty(); --fewer) {
+          rects = rectsFor(fewer);
+          shown = fewer;
+        }
+      }
+    }
     if (rects.empty()) {
       if (count == 1) {
         return {}; // a weight that cannot be laid out
@@ -187,6 +202,9 @@ namespace luciole::workbench {
       }
       const TreemapRect top{.x = rect.x, .y = rect.y, .w = rect.w, .h = rect.h - strip};
       const TreemapRect bottom{.x = rect.x, .y = rect.y + top.h, .w = rect.w, .h = strip};
+      if (count == 2) { // the strip holds the one other entry, which "+1 more" would not name
+        return {.tiles = {inset(top, kTileEdge / 2), inset(bottom, kTileEdge / 2)}, .more = std::nullopt};
+      }
       return {.tiles = {inset(top, kTileEdge / 2)}, .more = inset(bottom, kTileEdge / 2)};
     }
     NestTileLayout layout;
