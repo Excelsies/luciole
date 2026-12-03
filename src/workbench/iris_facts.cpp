@@ -25,7 +25,7 @@ namespace luciole::workbench::iris {
       if (const auto items = itemsLabel(tree, id); node.folder && items != facts) {
         facts += std::string(kFactsDot) + items;
       }
-      return {.text = displayName(node), .facts = std::move(facts)};
+      return {.text = entryName(node), .facts = std::move(facts)};
     }
 
     // The merged sector that `id` stands for: the main ring's "+N more" for the folder, else a context ring's.

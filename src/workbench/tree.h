@@ -45,6 +45,10 @@ namespace luciole::workbench {
     bool notMeasured = false; // the location is not a local folder, so nothing below it is measured
   };
 
+  // The piece that stands for the files the measure folded into one node: it has no name, is not a folder and sits
+  // below one. Its `items` is how many files it holds and its `modified` the newest of them.
+  inline bool isFileRemainder(const Node& node) { return !node.folder && node.name.empty() && node.parent != kNoNode; }
+
   // One immutable snapshot that every layout reads.
   struct Tree {
     std::vector<Node> nodes;
