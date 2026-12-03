@@ -369,6 +369,22 @@ namespace {
     }
   }
 
+  // A row kept from an entry the old table folded takes the files the entry owned, as the root does, so the files of
+  // the rows still add up to the root's.
+  void rowFromFoldedEntryCountsItsFiles() {
+    const auto old = snapshotOf({}, listOf({{"d", 1000, 0, 700, 4}, {"e", 900, 0, 500, 2}}), 0);
+    auto tree = snapshotOf({never("d"), never("e"), sized("x", 10)}).tree;
+    tree.nodes[tree.root].files = 3; // what the walk counted: x
+    std::shared_ptr<const FoldedChildren> none;
+    luciole::carryPreviousSizes(tree, none, old);
+    double rows = 0;
+    for (const auto child : tree.children) {
+      rows += tree.nodes[child].files;
+    }
+    TEST_CHECK(tree.nodes[1].files == 4 && tree.nodes[2].files == 2 && tree.nodes[3].files == 3);
+    TEST_CHECK(tree.nodes[tree.root].files == 4 + 2 + 3 && rows == tree.nodes[tree.root].files);
+  }
+
   // A folder the old snapshot also knew nothing of stays blank.
   void blankStaysBlank() {
     auto tree = snapshotOf({never("a")}).tree;
@@ -387,5 +403,6 @@ int main() {
   markCarriesWithTheSizes();
   sharedFileCountsOnceAtTheRoot();
   sharedFileAcrossEnteredAndCarriedKeepsTheRootLower();
+  rowFromFoldedEntryCountsItsFiles();
   return 0;
 }

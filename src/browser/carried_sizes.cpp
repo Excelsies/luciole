@@ -52,6 +52,7 @@ namespace {
     }
     return Shown{
         .bytes = static_cast<double>(entry->apparentBytes),
+        .files = static_cast<double>(entry->ownedFiles), // all the entry keeps of its files
         .sharedBytes =
             std::max(0.0, static_cast<double>(entry->apparentBytes) - static_cast<double>(entry->ownedBytes)),
         .ownedBytes = static_cast<double>(entry->ownedBytes),
@@ -119,8 +120,8 @@ void luciole::carryPreviousSizes(
         addedFiles += gain(shown->ownedFiles, node.files - node.sharedFiles);
         node.bytes = shown->bytes;
         node.sharedBytes = shown->sharedBytes;
-        node.sharedFiles = shown->fromNode ? shown->sharedFiles : node.sharedFiles;
-        node.files = shown->fromNode ? shown->files : node.files;
+        node.sharedFiles = shown->sharedFiles;
+        node.files = shown->files;
         node.items = shown->fromNode ? shown->items : node.items;
         node.modified = shown->fromNode ? std::max(node.modified, shown->modified) : node.modified;
         node.lowerBound = shown->lowerBound;
