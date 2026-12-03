@@ -6,9 +6,7 @@
 
 #include <algorithm>
 #include <numeric>
-#include <optional>
 #include <unordered_map>
-#include <unordered_set>
 
 namespace {
   using luciole::FoldedChildren;
@@ -139,9 +137,8 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       addLinked(root.linked, amendment.linked, again);
       record.totals = amendment.totals;
       record.linked = amendment.linked;
-      record.owned = {
-          .apparentBytes = amendment.totals.apparentBytes, .files = amendment.totals.files
-      }; // links take files off
+      // All the folder counted; the claims then take off what the table counted at another owner.
+      record.owned = {.apparentBytes = amendment.totals.apparentBytes, .files = amendment.totals.files};
       record.stamp = amendment.root ? amendment.root->stamp : DirectoryStamp{};
       record.flags.notEntered = false;
       record.flags.partial = false;

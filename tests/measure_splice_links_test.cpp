@@ -114,7 +114,6 @@ namespace {
         files +=
             withOwners ? std::format(" {} {} {}]", file.apparentBytes, file.allocatedBytes, file.repeatedLink) : "]";
       }
-      std::ranges::sort(files);
       found[luciole::test::measurePathOf(table, i)] = std::format(
           "depth {} children {} | {} | {} | linked {} {} {} | stamp {} {} | files{} | other files {} | other dirs {}"
           " | {}{}",
