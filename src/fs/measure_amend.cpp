@@ -232,10 +232,11 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
     std::ranges::sort(counted->kept, {}, &HardLinkEntry::inode);
     out->hardLinks = std::make_shared<const HardLinks>(HardLinks{.entries = std::move(counted->kept)});
   }
-  // The root is a lower bound while any child, kept or folded, still is.
+  // The root is a lower bound while any child, kept or folded, still is; a folder on another filesystem is not counted
+  // by design and cuts nothing.
   bool cut = root.flags.unreadable;
   for (auto c = root.firstChild; c < root.firstChild + root.childCount && !cut; ++c) {
-    cut = out->records[c].flags.truncated;
+    cut = out->records[c].flags.truncated && !out->records[c].flags.otherFilesystem;
   }
   if (root.folded) {
     cut = cut || std::ranges::any_of(root.folded->entries, [](const FoldedChildren::Entry& entry) {

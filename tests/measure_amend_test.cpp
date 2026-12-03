@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <memory>
 #include <ranges>
 #include <span>
 #include <string>
@@ -397,10 +398,74 @@ namespace {
       TEST_CHECK(record.flags.otherFilesystemBelow == (record.name == amendments[0].name));
     }
   }
+
+  // Turns the never-entered child `name` of the root into what a walk makes of a mount point: listed, not entered,
+  // marked, a lower bound by construction.
+  void makeMount(MeasureTable& table, const std::string& name) {
+    auto& top = table.records[0];
+    for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
+      auto& record = table.records[c];
+      if (record.name == name) {
+        record.flags.notEntered = false;
+        record.flags.otherFilesystem = true;
+        record.flags.truncated = true;
+      }
+    }
+    top.flags.otherFilesystemBelow = true;
+  }
+
+  // A mount point among the root's children does not make the root a lower bound once every folder the walk never
+  // entered is filled in; a folder cut for another reason still does.
+  void mountChildKeepsTheRootExact(const fs::path& base) {
+    const auto root = tree(base, "mount-kept", 3);
+    MeasureOptions options;
+    options.entryBudget = 4; // the root's four entries: no child is entered
+    auto table = measure(root, options);
+    TEST_CHECK(neverEnteredCount(table) == 3 && table.records[0].flags.truncated);
+    makeMount(table, "s001");
+    auto amendments = amendmentsFor(root, table);
+    TEST_CHECK(amendments.size() == 2);
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr);
+    TEST_CHECK(!amended->records[0].flags.truncated && amended->records[0].flags.otherFilesystemBelow);
+    TEST_CHECK(std::ranges::count_if(amended->records, [](const auto& r) { return r.flags.truncated; }) == 1);
+    // One of the amended folders was cut itself: that still counts.
+    amendments[1].flags.truncated = true;
+    const auto cut = luciole::amendedTable(table, amendments);
+    TEST_CHECK(cut != nullptr && cut->records[0].flags.truncated);
+  }
+
+  // The same for a mount point folded into the remainder.
+  void mountChildFoldedKeepsTheRootExact(const fs::path& base) {
+    const auto root = base / "mount-folded";
+    for (int i = 0; i < 4; ++i) {
+      writeFile(root / std::format("s{}", i) / "own", 100);
+    }
+    MeasureOptions options;
+    options.entryBudget = 4;
+    options.childCap = 1;
+    auto table = measure(root, options);
+    TEST_CHECK(table.records[0].folded != nullptr && table.records[0].folded->entries.size() == 3);
+    auto list = std::make_shared<luciole::FoldedChildren>(*table.records[0].folded);
+    using F = luciole::FoldedChildren;
+    list->entries[1].flags = F::kTruncated | F::kOtherFilesystem; // listed, never entered, on another filesystem
+    table.records[0].folded = list;
+    table.records[0].flags.otherFilesystemBelow = true;
+    auto amendments = amendmentsFor(root, table);
+    TEST_CHECK(amendments.size() == 3);
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr);
+    TEST_CHECK(!amended->records[0].flags.truncated && amended->records[0].flags.otherFilesystemBelow);
+    amendments.back().flags.truncated = true; // a folded folder cut for another reason
+    const auto cut = luciole::amendedTable(table, amendments);
+    TEST_CHECK(cut != nullptr && cut->records[0].flags.truncated);
+  }
 } // namespace
 
 int main() {
   const Scratch scratch;
+  mountChildKeepsTheRootExact(scratch.path());
+  mountChildFoldedKeepsTheRootExact(scratch.path());
   otherFilesystemBelowIsCarried(scratch.path());
   namedChildren(scratch.path());
   rootBecomesExact(scratch.path());

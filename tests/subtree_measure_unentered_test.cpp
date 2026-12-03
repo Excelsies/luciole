@@ -1,3 +1,4 @@
+#include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -9,6 +10,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <vector>
 
 // A directory the walk did not enter, or could not read, is a lower bound with nothing counted, and every directory
 // above it is a lower bound too.
@@ -164,6 +166,57 @@ namespace {
     TEST_CHECK(siblings > 0 && table.otherFilesystems >= 1);
   }
 
+  // A limit-stopped walk of /dev, then every folder it never entered filled in: the mount point beside them does not
+  // make /dev a lower bound again, and /dev says another filesystem lies below.
+  void mountChildAfterTheSecondPass() {
+    const fs::path parent = "/dev";
+    std::error_code error;
+    std::size_t entries = 0;
+    bool mounted = false;
+    for (fs::directory_iterator it(parent, error), end; !error && it != end; it.increment(error)) {
+      ++entries;
+      struct stat value{};
+      struct stat outer{};
+      mounted = mounted
+          || (::lstat(it->path().c_str(), &value) == 0
+              && ::stat(parent.c_str(), &outer) == 0
+              && S_ISDIR(value.st_mode)
+              && value.st_dev != outer.st_dev);
+    }
+    if (error || !mounted) {
+      std::println("skipped: mount child after the second pass (/dev has no mount point or cannot be listed)");
+      return;
+    }
+    luciole::MeasureOptions options;
+    options.entryBudget = entries; // the listing of /dev takes the whole budget: no folder below it is entered
+    const auto table = measure(parent, options);
+    if (table.error || table.unreadable != 0) {
+      std::println("skipped: mount child after the second pass (/dev could not be read whole)");
+      return;
+    }
+    const auto& root = table.records[0];
+    TEST_CHECK(root.flags.truncated && table.truncated);
+    std::vector<luciole::MeasureAmendment> amendments;
+    bool mountSeen = false;
+    for (auto c = root.firstChild; c < root.firstChild + root.childCount; ++c) {
+      const auto& record = table.records[c];
+      mountSeen = mountSeen || record.flags.otherFilesystem;
+      if (record.flags.notEntered) {
+        amendments.push_back(luciole::amendmentOf(record.name, measure(parent / record.name)));
+      }
+    }
+    TEST_CHECK(mountSeen && !amendments.empty());
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr);
+    for (const auto& amendment : amendments) {
+      if (amendment.flags.truncated) { // a folder under /dev that could not be read whole: its cut stands
+        std::println("skipped: mount child after the second pass ({} could not be read whole)", amendment.name);
+        return;
+      }
+    }
+    TEST_CHECK(!amended->records[0].flags.truncated && amended->records[0].flags.otherFilesystemBelow);
+  }
+
   // A folder that another walk skipped for its device reads exact when it is the walk's own root.
   void otherFilesystemRoot() {
     struct stat shm{};
@@ -187,5 +240,6 @@ int main() {
   otherFilesystemChild();
   otherFilesystemTwoLevelsDown();
   otherFilesystemRoot();
+  mountChildAfterTheSecondPass();
   return 0;
 }

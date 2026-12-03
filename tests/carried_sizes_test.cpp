@@ -195,6 +195,49 @@ namespace {
     TEST_CHECK(!tree.nodes[tree.root].lowerBound); // a whole folded folder does not
   }
 
+  // A tree node for a mount point: listed, never entered, a lower bound by construction.
+  Child mount(const std::string& name) {
+    Node node;
+    node.lowerBound = true;
+    node.otherFilesystem = true;
+    return {name, node};
+  }
+
+  // A mount point among the root's rows, kept or folded, does not keep the root a lower bound once every folder never
+  // entered is carried; a folder cut for another reason still does.
+  void mountChildDoesNotCutTheRoot() {
+    const auto previous = snapshotOf({sized("a", 1000)});
+    {
+      auto tree = snapshotOf({never("a"), mount("m")}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, previous);
+      TEST_CHECK(!tree.nodes[tree.root].lowerBound);
+    }
+    {
+      auto tree = snapshotOf({never("a"), mount("m"), sized("c", 5, true)}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, previous);
+      TEST_CHECK(tree.nodes[tree.root].lowerBound); // the row that was cut still counts
+    }
+    const std::uint8_t mounted = FoldedChildren::kTruncated | FoldedChildren::kOtherFilesystem;
+    {
+      auto tree = snapshotOf({never("a")}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      auto folded = listOf({{"m", 0, mounted}});
+      luciole::carryPreviousSizes(tree, folded, previous);
+      TEST_CHECK(!tree.nodes[tree.root].lowerBound);
+    }
+    {
+      auto tree = snapshotOf({never("a")}).tree;
+      tree.nodes[tree.root].lowerBound = true;
+      auto folded = listOf({{"m", 0, mounted}, {"d", 100, FoldedChildren::kTruncated}});
+      luciole::carryPreviousSizes(tree, folded, previous);
+      TEST_CHECK(tree.nodes[tree.root].lowerBound);
+    }
+  }
+
   // A tree node for a folder that shows its `du` bytes and files, `shared` and `sharedFiles` of them owned by a
   // sibling.
   Child sharing(const std::string& name, double bytes, double shared, double files, double sharedFiles) {
@@ -270,6 +313,7 @@ int main() {
   blankStaysBlank();
   rootFollowsTheRows();
   foldedCutKeepsTheRootLower();
+  mountChildDoesNotCutTheRoot();
   sharedFileCountsOnceAtTheRoot();
   return 0;
 }

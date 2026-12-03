@@ -103,7 +103,7 @@ void luciole::carryPreviousSizes(
         node.partial = false;
       }
     } else {
-      lower = lower || node.lowerBound;
+      lower = lower || (node.lowerBound && !node.otherFilesystem); // a mount point is not counted by design
     }
   }
   if (folded) {
