@@ -83,6 +83,9 @@ namespace {
                    : std::optional(options.deadline),
                .threads = luciole::WalkThreads::PerCore}
           ) {}
+    // Tasks an exception left in the main thread's stash release their pins here, while the walk their completions
+    // read is still alive.
+    ~Walker() { m_main.stash.clear(); }
     Walker(const Walker&) = delete;
     Walker& operator=(const Walker&) = delete;
 
@@ -249,7 +252,12 @@ namespace {
       if (worker.last == nullptr || worker.lastRecord != record) {
         const auto [slot, fresh] = worker.slots.try_emplace(record, worker.accs.size());
         if (fresh) {
-          worker.accs.push_back({.record = record, .acc = {}});
+          try {
+            worker.accs.push_back({.record = record, .acc = {}});
+          } catch (...) {
+            worker.slots.erase(slot); // no slot may point past the end
+            throw;
+          }
         }
         worker.last = &worker.accs[slot->second].acc;
         worker.lastRecord = record;
@@ -415,13 +423,18 @@ namespace {
       if (m_options.cancel.cancelled()) {
         return;
       }
-      const auto now = std::chrono::steady_clock::now();
-      if (now.time_since_epoch().count() < m_nextProgress.load(std::memory_order_relaxed)) {
+      if (std::chrono::steady_clock::now().time_since_epoch().count()
+          < m_nextProgress.load(std::memory_order_relaxed)) {
         return;
       }
       std::unique_lock lock(m_progressMutex, std::try_to_lock);
       if (!lock.owns_lock()) {
         return; // another thread is publishing
+      }
+      // Read again under the lock: a thread that passed the check with this one may have published since.
+      const auto now = std::chrono::steady_clock::now();
+      if (now.time_since_epoch().count() < m_nextProgress.load(std::memory_order_relaxed)) {
+        return;
       }
       m_progress(snapshot(false));
       const auto ended = std::chrono::steady_clock::now();

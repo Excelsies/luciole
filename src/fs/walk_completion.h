@@ -33,7 +33,7 @@ namespace luciole {
   };
 
   // One per folder that reports. Each child keeps its parent's alive, so a folder reports after every folder below
-  // it. Its destructor reports once.
+  // it. Its destructor reports once. A folder that was met and never entered has none, so its record stays open.
   class FolderDone {
   public:
     FolderDone(std::shared_ptr<FolderDone> parent, FolderDoneSink& sink, CompletionSlot& slot)

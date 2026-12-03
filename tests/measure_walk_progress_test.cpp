@@ -1,7 +1,7 @@
 // The measure walk of a folder with thousands of subfolders while a progress callback exists. A table costs time
 // proportional to the records, so tables must be spaced by what they cost: the walk ends, its final table equals the
 // one a walk without progress gives, partial tables arrive, none of them says exact what the final table contradicts,
-// and the tables are spaced at least as far apart as a multiple of what each took.
+// and each table starts no sooner after the previous one ended than four times what the previous one took.
 #include "fs/subtree_measure_walk.h"
 #include "measure_table_text.h"
 #include "temp_folder.h"
@@ -23,8 +23,16 @@ namespace {
   // Past the 4,096 items after which helper threads share folders.
   constexpr int kFolders = 5000;
   constexpr std::chrono::milliseconds kCallbackCost{20};
-  // A table costs at least its callback, and the next one starts at least this many costs after it ends.
-  constexpr int kLeastGapInCosts = 2;
+  // The next table starts at least this many costs after the previous one ended; a literal, not the option's value.
+  constexpr int kPace = 4;
+
+  constexpr int kFlatFolders = 20000;
+  constexpr std::chrono::milliseconds kFlatCallbackCost{5};
+
+  struct Call {
+    Clock::time_point start;
+    Clock::time_point end;
+  };
 
   fs::path makeWideTree(const fs::path& base) {
     const auto root = base / "wide";
@@ -75,12 +83,14 @@ namespace {
     );
 
     std::vector<MeasureTable> partials;
-    const auto start = Clock::now();
+    std::vector<Call> calls;
     const auto final = luciole::measureSubtree(location, optionsWithEveryChild(), [&](MeasureTable table) {
+      Call call{.start = Clock::now(), .end = {}};
       partials.push_back(std::move(table));
       std::this_thread::sleep_for(kCallbackCost);
+      call.end = Clock::now();
+      calls.push_back(call);
     });
-    const auto elapsed = Clock::now() - start;
 
     TEST_CHECK(!final.error && !final.partial && !final.truncated && !final.cancelled);
     TEST_CHECK(luciole::test::measureTableText(final) == luciole::test::measureTableText(plain));
@@ -93,15 +103,42 @@ namespace {
     for (const auto& partial : partials) {
       checkNoContradiction(partial, finalRecords);
     }
-    // Each table took at least the callback's sleep and was followed by a gap of at least twice that, so n tables
-    // need n - 1 periods of three costs each.
-    const auto leastPeriod = kCallbackCost * (1 + kLeastGapInCosts);
-    TEST_CHECK(static_cast<long long>(partials.size()) - 1 <= elapsed / leastPeriod);
+    // A table costs at least its callback, which the test sees; the walk's cost also holds building the table.
+    TEST_CHECK(calls.size() == partials.size());
+    for (std::size_t i = 1; i < calls.size(); ++i) {
+      const auto cost = calls[i - 1].end - calls[i - 1].start;
+      TEST_CHECK(calls[i].start - calls[i - 1].end >= cost * kPace);
+    }
+  }
+
+  // With one record a table costs next to nothing, so the callback is almost all of a table's cost and a walker that
+  // waits only twice as long as a table took gives a gap well short of four callbacks.
+  void paceOfCheapTables(const fs::path& base) {
+    const auto root = base / "flat";
+    for (int d = 0; d < kFlatFolders; ++d) {
+      fs::create_directories(root / std::format("d{:05}", d));
+    }
+    luciole::MeasureOptions options;
+    options.detailDepth = 0;
+    options.progressInterval = std::chrono::milliseconds(0);
+    std::vector<Call> calls;
+    const auto final = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](MeasureTable) {
+      Call call{.start = Clock::now(), .end = {}};
+      std::this_thread::sleep_for(kFlatCallbackCost);
+      call.end = Clock::now();
+      calls.push_back(call);
+    });
+    TEST_CHECK(!final.error && !final.truncated && final.records.size() == 1);
+    TEST_CHECK(calls.size() >= 2);
+    for (std::size_t i = 1; i < calls.size(); ++i) {
+      TEST_CHECK(calls[i].start - calls[i - 1].end >= (calls[i - 1].end - calls[i - 1].start) * kPace);
+    }
   }
 } // namespace
 
 int main() {
   const luciole::test::TempFolder folder("measure-walk-progress");
   wideFolderWithProgress(folder.path());
+  paceOfCheapTables(folder.path());
   return 0;
 }

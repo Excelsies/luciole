@@ -80,7 +80,10 @@ namespace luciole {
   // with several names counts at its owner only, so pieces add up as MeasureOwned does.
   struct MeasureRemainder {
     std::uint64_t count = 0;
-    MeasureTotals totals; // items sums the direct entries of folded directories
+    // For folded folders, apparentBytes and files are the sums they own, and allocatedBytes the sum of their
+    // `du`-kind totals, which a hard link shared with another folder counts in both. Nothing reads it. items sums the
+    // direct entries of folded directories.
+    MeasureTotals totals;
   };
 
   struct MeasureRecord {

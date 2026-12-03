@@ -378,6 +378,7 @@ test_table = [
   {'name': 'walk-completion', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-links', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
+  # Proves anything only under a sanitizer: without one, a use after free of the walk still passes.
   {'name': 'measure-walk-lifetime', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-parallel', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'measure-walk-progress', 'deps': [fs_dep], 'timeout': 120, 'env': gio_env},
