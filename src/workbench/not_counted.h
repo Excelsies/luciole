@@ -22,6 +22,7 @@ namespace luciole::workbench {
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap = kNotCountedVisitCap);
 
   // The same for the sum of several nodes, such as the entries a "+N more" piece stands for: the nodes that are lower
-  // bounds count, the others and unknown ids are skipped. Empty when none is one.
+  // bounds count, the others and unknown ids are skipped. The sentence about another filesystem inside ends it once
+  // when any node has one below. Empty when no node is a lower bound or has one.
   std::string notCountedText(const Tree& tree, std::span<const NodeId> ids, std::size_t cap = kNotCountedVisitCap);
 } // namespace luciole::workbench

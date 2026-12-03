@@ -34,6 +34,7 @@ namespace luciole::workbench {
   std::string entryText(const EntryFacts& facts);
 
   // The tooltip text of a merged piece that stands for `nodes`: "N more entries", their summed size and why it reads
-  // "at least". Empty unless that size is a lower bound; an amount that is exact or still measuring needs no reason.
+  // "at least". Empty unless that size is a lower bound or an entry has another filesystem below it; an amount that
+  // is exact or still measuring needs no other reason.
   std::string mergedText(const Tree& tree, std::span<const NodeId> nodes);
 } // namespace luciole::workbench

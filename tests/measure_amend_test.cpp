@@ -460,10 +460,41 @@ namespace {
     const auto cut = luciole::amendedTable(table, amendments);
     TEST_CHECK(cut != nullptr && cut->records[0].flags.truncated);
   }
+
+  // A folded folder with another filesystem below it keeps the mark in its entry, from the walk and from an amendment.
+  void foldedMarkFollowsTheFolder(const fs::path& base) {
+    using F = luciole::FoldedChildren;
+    luciole::MeasureFlags flags;
+    TEST_CHECK((luciole::foldedFlagsOf(flags) & F::kOtherFilesystemBelow) == 0);
+    flags.otherFilesystemBelow = true;
+    TEST_CHECK((luciole::foldedFlagsOf(flags) & F::kOtherFilesystemBelow) != 0);
+    TEST_CHECK(!F::cut(F::kOtherFilesystemBelow)); // the mark cuts nothing
+    const auto root = base / "mark-folded";
+    for (int i = 0; i < 4; ++i) {
+      writeFile(root / std::format("s{}", i) / "own", 100);
+    }
+    MeasureOptions options;
+    options.entryBudget = 4;
+    options.childCap = 1;
+    const auto table = measure(root, options);
+    auto amendments = amendmentsFor(root, table);
+    TEST_CHECK(amendments.size() == 4);
+    const std::string folded(table.records[0].folded->nameOf(1));
+    for (auto& amendment : amendments) {
+      amendment.flags.otherFilesystemBelow = amendment.name == folded;
+    }
+    const auto amended = luciole::amendedTable(table, amendments);
+    TEST_CHECK(amended != nullptr && amended->records[0].flags.otherFilesystemBelow);
+    const auto& list = *amended->records[0].folded;
+    for (std::size_t i = 0; i < list.entries.size(); ++i) {
+      TEST_CHECK(((list.entries[i].flags & F::kOtherFilesystemBelow) != 0) == (list.nameOf(i) == folded));
+    }
+  }
 } // namespace
 
 int main() {
   const Scratch scratch;
+  foldedMarkFollowsTheFolder(scratch.path());
   mountChildKeepsTheRootExact(scratch.path());
   mountChildFoldedKeepsTheRootExact(scratch.path());
   otherFilesystemBelowIsCarried(scratch.path());

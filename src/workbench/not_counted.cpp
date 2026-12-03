@@ -115,17 +115,14 @@ namespace luciole::workbench {
   } // namespace
 
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap) {
-    auto text = notCountedText(tree, std::span<const NodeId>(&id, 1), cap);
-    if (hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow) {
-      text += (text.empty() ? "" : " ") + i18n::tr("workbench.not-counted.other-filesystem-inside");
-    }
-    return text;
+    return notCountedText(tree, std::span<const NodeId>(&id, 1), cap);
   }
 
   std::string notCountedText(const Tree& tree, std::span<const NodeId> ids, std::size_t cap) {
     Found found;
     std::size_t visited = 0;
     bool any = false;
+    std::string text;
     // One walk per lower bound among `ids`; the visits are shared, so the whole call reads at most `cap` nodes.
     for (const auto id : ids) {
       if (!hasNode(tree, id) || measureState(tree.nodes[id]) != MeasureState::LowerBound) {
@@ -134,13 +131,21 @@ namespace luciole::workbench {
       any = true;
       if (std::ranges::contains(tree.ancestors, id)) {
         // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
-        return i18n::tr("workbench.not-counted.above");
+        text = i18n::tr("workbench.not-counted.above");
+        any = false;
+        break;
       }
       walk(tree, id, cap, visited, found);
       if (found.capped) {
         break;
       }
     }
-    return any ? sentence(found) : std::string{};
+    if (any) {
+      text = sentence(found);
+    }
+    if (std::ranges::any_of(ids, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; })) {
+      text += (text.empty() ? "" : " ") + i18n::tr("workbench.not-counted.other-filesystem-inside");
+    }
+    return text;
   }
 } // namespace luciole::workbench

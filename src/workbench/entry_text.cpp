@@ -99,7 +99,9 @@ namespace luciole::workbench {
         state = worseState(state, measureState(tree.nodes[id]));
       }
     }
-    if (state != MeasureState::LowerBound) {
+    const bool mounted =
+        std::ranges::any_of(nodes, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; });
+    if (state != MeasureState::LowerBound && !mounted) {
       return {};
     }
     return i18n::tr(

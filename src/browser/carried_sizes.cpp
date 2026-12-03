@@ -22,6 +22,7 @@ namespace {
     double items = 0;
     double modified = 0;
     bool lowerBound = false;
+    bool otherFilesystemBelow = false;
     bool fromNode = false;
   };
 
@@ -41,6 +42,7 @@ namespace {
           .items = node.items,
           .modified = node.modified,
           .lowerBound = node.lowerBound || node.partial,
+          .otherFilesystemBelow = node.otherFilesystemBelow,
           .fromNode = true
       };
     }
@@ -55,6 +57,7 @@ namespace {
         .ownedBytes = static_cast<double>(entry->ownedBytes),
         .ownedFiles = static_cast<double>(entry->ownedFiles),
         .lowerBound = (entry->flags & FoldedChildren::kTruncated) != 0,
+        .otherFilesystemBelow = (entry->flags & FoldedChildren::kOtherFilesystemBelow) != 0,
         .fromNode = false
     };
   }
@@ -76,6 +79,8 @@ void luciole::carryPreviousSizes(
   bool carriedAny = false;
   bool notCarried = false;
   bool lower = false; // a row that is a lower bound
+  bool below = false; // a carried folder has another filesystem below it
+  bool belowInRest = false;
   double addedToRemainder = 0;
   double addedToRemainderFiles = 0;
   const auto root = tree.root;
@@ -99,6 +104,8 @@ void luciole::carryPreviousSizes(
         node.items = shown->fromNode ? shown->items : node.items;
         node.modified = shown->fromNode ? std::max(node.modified, shown->modified) : node.modified;
         node.lowerBound = shown->lowerBound;
+        node.otherFilesystemBelow = shown->otherFilesystemBelow;
+        below = below || shown->otherFilesystemBelow;
         node.notEntered = false;
         node.partial = false;
       }
@@ -127,7 +134,12 @@ void luciole::carryPreviousSizes(
       entry.apparentBytes = static_cast<std::uint64_t>(shown->bytes);
       entry.ownedBytes = static_cast<std::uint64_t>(shown->ownedBytes);
       entry.ownedFiles = static_cast<std::uint64_t>(shown->ownedFiles);
-      entry.flags = shown->lowerBound ? FoldedChildren::kTruncated : 0;
+      entry.flags = static_cast<std::uint8_t>(
+          (shown->lowerBound ? FoldedChildren::kTruncated : 0)
+          | (shown->otherFilesystemBelow ? FoldedChildren::kOtherFilesystemBelow : 0)
+      );
+      below = below || shown->otherFilesystemBelow;
+      belowInRest = belowInRest || shown->otherFilesystemBelow;
     }
     if (copy) {
       folded = std::move(copy);
@@ -136,8 +148,10 @@ void luciole::carryPreviousSizes(
   if (remainder != kNoNode) {
     tree.nodes[remainder].bytes += addedToRemainder;
     tree.nodes[remainder].files += addedToRemainderFiles;
+    tree.nodes[remainder].otherFilesystemBelow = tree.nodes[remainder].otherFilesystemBelow || belowInRest;
   }
   auto& top = tree.nodes[root];
+  top.otherFilesystemBelow = top.otherFilesystemBelow || below;
   top.bytes += added + addedToRemainder;
   top.files += addedFiles + addedToRemainderFiles;
   if (carriedAny && !notCarried) { // every unknown folder is known again: the root is as exact as the rows

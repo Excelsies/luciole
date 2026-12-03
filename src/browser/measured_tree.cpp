@@ -7,6 +7,7 @@
 #include <optional>
 #include <ranges>
 #include <span>
+#include <string_view>
 #include <tuple>
 #include <utility>
 #include <vector>
@@ -85,6 +86,20 @@ namespace {
       rest.bytes = std::max(0.0, rest.bytes - static_cast<double>(entry->ownedBytes));
       rest.files = std::max(0.0, rest.files - static_cast<double>(entry->ownedFiles));
     }
+  }
+
+  // Whether a folder folded into the list, other than `left`, has another filesystem below it.
+  bool markedBelow(const luciole::FoldedChildren* folded, std::string_view left) {
+    if (folded == nullptr) {
+      return false;
+    }
+    for (std::size_t i = 0; i < folded->entries.size(); ++i) {
+      if ((folded->entries[i].flags & luciole::FoldedChildren::kOtherFilesystemBelow) != 0
+          && (left.empty() || folded->nameOf(i) != left)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   class Builder {
@@ -212,9 +227,12 @@ namespace {
       }
       if (record.otherDirectories.count > 0) {
         auto rest = remainderNode(record.otherDirectories, true, record.flags.partial, record.flags.truncated);
-        if (onPath != kNoNode && !adopted) {
+        const bool leaves = onPath != kNoNode && !adopted;
+        if (leaves) {
           leaveOut(rest, record.folded.get(), m_result.tree.nodes[onPath]);
         }
+        rest.otherFilesystemBelow =
+            markedBelow(record.folded.get(), leaves ? std::string_view(m_result.tree.nodes[onPath].name) : "");
         if (rest.items > 0) {
           m_result.remainders.push_back(add(std::move(rest), node, {}));
         }

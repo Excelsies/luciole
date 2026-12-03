@@ -115,6 +115,18 @@ namespace {
     TEST_CHECK(mergedText(tree, std::vector<NodeId>{}).empty());
   }
 
+  // A merged piece that is exact still says another filesystem lies inside one of its entries.
+  void aMergedPieceSaysAMountInside() {
+    auto tree = system();
+    const std::vector<NodeId> exact{2, 3};
+    tree.nodes[2].otherFilesystemBelow = true;
+    TEST_CHECK(
+        mergedText(tree, exact) == "2 more entries\n6.0\u00A0GiB\nAnother filesystem inside this folder is not counted."
+    );
+    tree.nodes[2].otherFilesystemBelow = false;
+    TEST_CHECK(mergedText(tree, exact).empty());
+  }
+
   // The summed size of a merged piece is what its entries own: usr shares a quarter of its bytes with a name outside
   // it.
   void aMergedPieceSumsWhatItsEntriesOwn() {
@@ -168,6 +180,7 @@ int main() {
   measuringHasNoSentence();
   aMergedPieceSaysWhyItsTotalIsALowerBound();
   aMergedPieceSumsWhatItsEntriesOwn();
+  aMergedPieceSaysAMountInside();
   aFolderAboveTheOpenOneHasNoShare();
   anUnknownIdHasNothing();
   aTopWithoutAnameIsASlash();

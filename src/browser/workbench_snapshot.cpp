@@ -59,6 +59,7 @@ namespace {
       folder.modified = std::max(folder.modified, now->modified);
       folder.partial = folder.partial || now->partial;
       folder.lowerBound = folder.lowerBound || now->lowerBound;
+      folder.otherFilesystemBelow = folder.otherFilesystemBelow || now->otherFilesystemBelow;
     }
   }
 

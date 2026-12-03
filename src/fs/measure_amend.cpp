@@ -207,6 +207,7 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       flags.truncated = amendment.flags.truncated;
       flags.unreadable = amendment.flags.unreadable;
       flags.otherFilesystem = amendment.flags.otherFilesystem;
+      flags.otherFilesystemBelow = amendment.flags.otherFilesystemBelow;
       entry.flags = foldedFlagsOf(flags);
       root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
       changed = true;

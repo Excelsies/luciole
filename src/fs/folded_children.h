@@ -14,7 +14,8 @@ namespace luciole {
     static constexpr std::uint8_t kTruncated = 1;  // entered and cut, or never entered: the size is a lower bound
     static constexpr std::uint8_t kNotEntered = 2; // listed, and the walk ended first
     static constexpr std::uint8_t kUnreadable = 4;
-    static constexpr std::uint8_t kOtherFilesystem = 8; // not entered, another filesystem
+    static constexpr std::uint8_t kOtherFilesystem = 8;       // not entered, another filesystem
+    static constexpr std::uint8_t kOtherFilesystemBelow = 16; // another filesystem lies inside; not a cut
     // Whether a child with these flags was entered and not counted whole: the folder holding it is a lower bound. A
     // child on another filesystem is never entered by design and cuts nothing.
     static constexpr bool cut(std::uint8_t flags) {

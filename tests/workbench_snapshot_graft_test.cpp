@@ -135,6 +135,16 @@ namespace {
     TEST_CHECK(wb::measureState(rootOf(*full)) == wb::MeasureState::Done);
   }
 
+  // A refreshed child with another filesystem below it passes the mark to the root, which has no other reason for it.
+  void markedChild(const fs::path& root) {
+    TEST_CHECK(!rootOf(*snapshotWith(root, nullptr)).otherFilesystemBelow);
+    auto marked = *childTree(root / "a", {}, true);
+    marked.tree.nodes[marked.tree.root].otherFilesystemBelow = true;
+    const auto snapshot = snapshotWith(root, std::make_shared<const luciole::MeasuredTree>(std::move(marked)));
+    TEST_CHECK(childOf(*snapshot, "a").otherFilesystemBelow && rootOf(*snapshot).otherFilesystemBelow);
+    TEST_CHECK(!rootOf(*snapshot).lowerBound); // the mark is not a cut
+  }
+
   void measuringChild(const fs::path& root) {
     const auto snapshot = snapshotWith(root, childTree(root / "a", {}, false));
     TEST_CHECK(childOf(*snapshot, "a").partial);
@@ -209,6 +219,7 @@ int main() {
   const Scratch scratch;
   const auto root = fixture(scratch.path());
   lowerBoundChild(root);
+  markedChild(root);
   measuringChild(root);
   flagOnlyChange(root);
   unreadableFolder(scratch.path());

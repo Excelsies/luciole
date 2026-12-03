@@ -238,6 +238,47 @@ namespace {
     }
   }
 
+  // A tree node for a folder that shows its size and has another filesystem below it.
+  Child marked(const std::string& name, double bytes) {
+    auto child = sized(name, bytes);
+    child.node.otherFilesystemBelow = true;
+    return child;
+  }
+
+  // The mark travels with the number a folder shows: into the carried row, the folded entry, the remainder and the
+  // root; a folder without it adds none.
+  void markCarriesWithTheSizes() {
+    constexpr std::uint8_t kBelow = FoldedChildren::kOtherFilesystemBelow;
+    const auto previous =
+        snapshotOf({marked("a", 1000), sized("b", 500)}, listOf({{"d", 3072, kBelow}, {"e", 1024, 0}}), 4096);
+    { // kept rows
+      auto tree = snapshotOf({never("a"), never("b")}).tree;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, previous);
+      TEST_CHECK(tree.nodes[1].otherFilesystemBelow && !tree.nodes[2].otherFilesystemBelow);
+      TEST_CHECK(tree.nodes[tree.root].otherFilesystemBelow && !tree.nodes[tree.root].lowerBound);
+    }
+    { // only the folder without the mark
+      auto tree = snapshotOf({never("b")}).tree;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::carryPreviousSizes(tree, none, previous);
+      TEST_CHECK(!tree.nodes[tree.root].otherFilesystemBelow);
+    }
+    { // folded entries and their remainder
+      auto tree = snapshotOf({}, nullptr, 0).tree;
+      auto folded = listOf({{"d", 0, kNever}, {"e", 0, kNever}});
+      luciole::carryPreviousSizes(tree, folded, previous);
+      TEST_CHECK((folded->find("d")->flags & kBelow) != 0 && (folded->find("e")->flags & kBelow) == 0);
+      TEST_CHECK(tree.nodes[tree.root].otherFilesystemBelow && tree.nodes[tree.children.back()].otherFilesystemBelow);
+    }
+    { // a folded entry carried from a kept row
+      auto tree = snapshotOf({}, nullptr, 0).tree;
+      auto folded = listOf({{"a", 0, kNever}});
+      luciole::carryPreviousSizes(tree, folded, previous);
+      TEST_CHECK((folded->find("a")->flags & kBelow) != 0 && tree.nodes[tree.root].otherFilesystemBelow);
+    }
+  }
+
   // A tree node for a folder that shows its `du` bytes and files, `shared` and `sharedFiles` of them owned by a
   // sibling.
   Child sharing(const std::string& name, double bytes, double shared, double files, double sharedFiles) {
@@ -314,6 +355,7 @@ int main() {
   rootFollowsTheRows();
   foldedCutKeepsTheRootLower();
   mountChildDoesNotCutTheRoot();
+  markCarriesWithTheSizes();
   sharedFileCountsOnceAtTheRoot();
   return 0;
 }
