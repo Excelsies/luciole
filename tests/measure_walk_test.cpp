@@ -317,22 +317,23 @@ namespace {
     TEST_CHECK(whole == 1 && notEntered == 3 && top.totals.apparentBytes == 50);
     options.entryBudget = 4 + 5 + 2; // the whole folder, then a folder read for two files
     table = measure(root, options);
-    // The folder the walk was inside is given back as never entered with nothing counted, like the ones it never
-    // reached.
+    // The folder the walk was inside is given back as never entered, like the ones it never reached.
     notEntered = 0;
     whole = 0;
     for (std::uint32_t i = 0; i < 4; ++i) {
       const auto& entry = table.records[table.records[0].firstChild + i];
       if (entry.flags.notEntered) {
         ++notEntered;
-        TEST_CHECK(entry.flags.truncated && entry.totals.apparentBytes == 0 && entry.totals.items == 0);
+        // The folder the walk was inside keeps its two files; the ones it never reached count nothing.
+        TEST_CHECK(entry.flags.truncated && entry.totals.apparentBytes <= 20 && entry.totals.items == 0);
+        TEST_CHECK(entry.owned.apparentBytes == entry.totals.apparentBytes);
         TEST_CHECK(entry.stamp.inode == 0 && entry.files == nullptr);
       } else {
         ++whole;
         TEST_CHECK(!entry.flags.truncated && entry.totals.apparentBytes == 50);
       }
     }
-    TEST_CHECK(whole == 1 && notEntered == 3 && table.records[0].totals.apparentBytes == 50);
+    TEST_CHECK(whole == 1 && notEntered == 3 && table.records[0].totals.apparentBytes == 70);
     options.entryBudget = 2'000'000;
     options.deadline = std::chrono::steady_clock::now();
     const auto late = measure(root, options);

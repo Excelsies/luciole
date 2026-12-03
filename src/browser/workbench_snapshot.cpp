@@ -328,9 +328,11 @@ std::string luciole::WorkbenchSnapshot::folderSizeText(std::string_view name) co
   }
   if (id == kNoNode) { // a child the table folded: its entry in the compact list
     const auto* entry = folded ? folded->find(name) : nullptr;
-    constexpr std::uint8_t kBlank =
-        FoldedChildren::kNotEntered | FoldedChildren::kUnreadable | FoldedChildren::kOtherFilesystem;
-    if (entry == nullptr || (entry->flags & kBlank) != 0) {
+    constexpr std::uint8_t kBlank = FoldedChildren::kUnreadable | FoldedChildren::kOtherFilesystem;
+    // A folder held by the walk shows what it counted, as a lower bound, until the second pass measures it.
+    const bool nothingCounted =
+        entry != nullptr && (entry->flags & FoldedChildren::kNotEntered) != 0 && entry->apparentBytes == 0;
+    if (entry == nullptr || (entry->flags & kBlank) != 0 || nothingCounted) {
       return {};
     }
     return luciole::folderSizeText(entry->apparentBytes, (entry->flags & FoldedChildren::kTruncated) != 0);
@@ -338,7 +340,7 @@ std::string luciole::WorkbenchSnapshot::folderSizeText(std::string_view name) co
   const auto& found = tree.nodes[id];
   if (!found.folder
       || found.notMeasured
-      || found.notEntered
+      || (found.notEntered && found.bytes <= 0)
       || found.otherFilesystem
       || found.unreadable
       || (found.partial && found.bytes <= 0)) {

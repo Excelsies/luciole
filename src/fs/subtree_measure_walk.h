@@ -63,7 +63,9 @@ namespace luciole {
     // Something below it was not counted (stopped, not entered or unreadable): a lower bound. A folder on another
     // filesystem is never entered, so its record is final as made with this set and nothing counted.
     bool truncated = false;
-    bool notEntered = false;     // not counted: never entered, or a child of the root the budget or the deadline cut
+    // Listed and not finished: never entered, or a child of the root the budget or the deadline cut, which keeps only
+    // the sums of the files with one name counted below it.
+    bool notEntered = false;
     bool foldersOmitted = false; // at the detail depth with folders inside, which have no records
     bool hidden = false;         // the name starts with a dot
     bool operator==(const MeasureFlags&) const = default;

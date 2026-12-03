@@ -173,9 +173,10 @@ namespace luciole::measure_walk {
     }
 
     // What a walk the budget or the deadline ended did with a record. A direct child of the root that did not finish is
-    // `Held`: the table gives it back as never entered, as if the walk had not reached it, so that the walk of that
-    // folder alone, under the same limit, measures it. Its own blocks and time stay, as for any folder listed and not
-    // entered. Everything below it is `Below`: counted nowhere, not a record, no name of a linked file in it settled.
+    // `Held`: the table gives it back as never entered and a lower bound, so that the walk of that folder alone, under
+    // the same limit, measures it. It keeps what the walk counted below it of files with one name, and the root counts
+    // that too. Everything below it is `Below`: not a record, its sums rolled into the held folder, no name of a
+    // linked file in it settled.
     enum class Held : std::uint8_t { No, Child, Below };
 
     // Child record numbers of each record, sorted by name, leaving out the records below a held child; `begin` has one
@@ -226,17 +227,16 @@ namespace luciole::measure_walk {
       return held;
     }
 
-    // Takes what the walk gathered out of the held records.
+    // Takes out of the held records everything but their sums, which roll up as the walk counted them.
     void withhold(std::span<RecordState* const> records, const std::vector<Held>& held, std::vector<Acc>& accs) {
       for (std::size_t i = 1; i < records.size(); ++i) {
         if (held[i] == Held::No) {
           continue;
         }
-        accs[i] = {};
-        if (held[i] == Held::Child) {
-          accs[i].below.allocatedBytes = records[i]->ownAllocated;
-          accs[i].below.newest = records[i]->ownNewest;
-        }
+        Acc kept;
+        kept.below = accs[i].below;
+        kept.goneAllocated = accs[i].goneAllocated;
+        accs[i] = std::move(kept);
       }
     }
 

@@ -168,7 +168,10 @@ namespace {
     std::ranges::sort(names);
     const auto after = rig.cache.find(folder).table;
     for (std::size_t i = 0; i < names.size(); ++i) {
-      TEST_CHECK((sizeOf(*after, names[i]) != 0) == (i < 3));
+      // A folder the first walk was inside keeps a part of its files until it is walked.
+      TEST_CHECK(
+          (sizeOf(*after, names[i]) == 100 * static_cast<std::uint64_t>(4 + std::stoi(names[i].substr(1)))) == (i < 3)
+      );
     }
     // Each folder is walked alone under the walk's own limit, however many entries the folders count together: twelve
     // folders of at least four files each count far more than the limit of one walk.

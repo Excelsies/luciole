@@ -35,7 +35,7 @@ namespace luciole::workbench {
     bool otherFilesystem = false; // the folder is on another filesystem and was not scanned
     // Another filesystem lies below the folder and was not counted; the folder's own number is exact without it.
     bool otherFilesystemBelow = false;
-    bool notEntered = false;  // listed, and the walk ended before it was entered: nothing is known of it
+    bool notEntered = false;  // listed, and the walk ended before it finished it: only what it counted is known
     bool notMeasured = false; // the location is not a local folder, so nothing below it is measured
   };
 

@@ -68,6 +68,7 @@ namespace {
         {.name = "", .bytes = 0, .folder = true},                                         // n8 empty and measured
         {.name = "", .bytes = 1536, .folder = false},                                     // n9 a file
         {.name = "", .bytes = 0, .folder = true, .lowerBound = true, .notEntered = true}, // n10 listed, never entered
+        {.name = "", .bytes = 1536, .folder = true, .lowerBound = true, .notEntered = true}, // n11 held with a count
     });
     TEST_CHECK(snapshot.folderSizeText("n1") == "1.5\u00a0KiB");
     TEST_CHECK(snapshot.folderSizeText("n2") == "≥ 1.5\u00a0KiB");
@@ -79,6 +80,7 @@ namespace {
     TEST_CHECK(snapshot.folderSizeText("n8") == "0 bytes");
     TEST_CHECK(snapshot.folderSizeText("n9").empty());
     TEST_CHECK(snapshot.folderSizeText("n10").empty()); // a lower bound of nothing is blank, not "≥ 0 bytes"
+    TEST_CHECK(snapshot.folderSizeText("n11") == "≥ 1.5\u00a0KiB"); // what the walk counted, until the pass replaces it
     TEST_CHECK(snapshot.folderSizeText("missing").empty());
   }
 
@@ -103,12 +105,14 @@ namespace {
     add("cut", 1536, F::kTruncated);
     add("exact", 1536, 0);
     add("never", 0, F::kTruncated | F::kNotEntered);
+    add("held", 1536, F::kTruncated | F::kNotEntered);
     add("other", 1536, F::kOtherFilesystem);
     add("unreadable", 1536, F::kUnreadable);
     snapshot.folded = list;
     TEST_CHECK(snapshot.folderSizeText("exact") == "1.5\u00a0KiB");
     TEST_CHECK(snapshot.folderSizeText("cut") == "≥ 1.5\u00a0KiB");
     TEST_CHECK(snapshot.folderSizeText("never").empty());
+    TEST_CHECK(snapshot.folderSizeText("held") == "≥ 1.5\u00a0KiB");
     TEST_CHECK(snapshot.folderSizeText("other").empty());
     TEST_CHECK(snapshot.folderSizeText("unreadable").empty());
     TEST_CHECK(snapshot.folderSizeText("absent").empty());

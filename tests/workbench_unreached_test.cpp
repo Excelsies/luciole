@@ -396,8 +396,13 @@ namespace {
     model.setChangedCallback({});
     const auto& snapshot = *model.snapshot();
     // Each folder now holds 141 entries, so the walk of the root finishes at most two of them, and the pass walks five
-    // of the others; the rest are blank.
-    TEST_CHECK(filled(snapshot) < kCount && filled(snapshot) >= 2);
+    // of the others; the rest read as lower bounds of what the walk counted in them, or are blank.
+    int exact = 0;
+    for (int i = 0; i < kCount; ++i) {
+      const auto text = snapshot.folderSizeText(std::format("s{:04}", i));
+      exact += !text.empty() && !text.starts_with("≥ ") ? 1 : 0;
+    }
+    TEST_CHECK(exact >= 5 && exact < kCount && filled(snapshot) >= 5);
     for (const auto count : counts) {
       TEST_CHECK(count >= filled(snapshot)); // blank only once the pass ended, never fewer than at the end
     }

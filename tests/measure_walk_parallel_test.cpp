@@ -295,7 +295,9 @@ namespace {
       TEST_CHECK(record.totals.apparentBytes <= truth.apparent);
       if (record.flags.notEntered) {
         ++seen.never;
-        TEST_CHECK(record.totals.items == 0 && record.totals.apparentBytes == 0 && record.stamp.inode == 0);
+        TEST_CHECK(
+            record.totals.items == 0 && record.stamp.inode == 0 && record.files == nullptr
+        ); // a held one keeps sums
         TEST_CHECK(record.flags.truncated && !record.flags.partial && !cancelled);
         continue;
       }

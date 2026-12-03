@@ -157,25 +157,31 @@ namespace {
     TEST_CHECK(ownedBytes + 1000 == root.owned.apparentBytes);
   }
 
-  // A top folder with more entries than the limit is cut by its own walk and stays a lower bound; the others are
-  // exact.
+  // A top folder with more entries than the limit is cut by its own walk and stays a lower bound that keeps everything
+  // that walk counted, in its folders too; the others are exact, and the root adds up to the rows.
   void aTopFolderOverTheLimitStaysALowerBound(const fs::path& base) {
     const auto folder = wide(base / "over", 5, 150);
-    for (int file = 0; file < 2600; ++file) {
-      put(folder / "big" / std::format("f{}", file), 10);
+    for (int below = 0; below < 20; ++below) {
+      for (int file = 0; file < 130; ++file) {
+        put(folder / "big" / std::format("u{}", below) / std::format("f{}", file), 10);
+      }
     }
     WorkbenchServices services(2000);
     const auto found = measure(services, folder);
     const auto* big = child(found, "big");
     TEST_CHECK(big != nullptr && big->flags.truncated && !big->flags.notEntered);
-    TEST_CHECK(big->totals.files > 0 && big->totals.files < 2600);
+    // Its walk examines 2,000 entries: the 20 folders and 1,980 files, all of which it counts.
+    TEST_CHECK(big->totals.files == 1980 && big->totals.apparentBytes == 19800);
+    std::uint64_t rows = big->totals.apparentBytes;
     for (int top = 0; top < 5; ++top) {
       const auto name = std::format("s{:04}", top);
       const auto* record = child(found, name);
       TEST_CHECK(record != nullptr && !record->flags.truncated && !record->flags.notEntered);
       TEST_CHECK(record->totals.apparentBytes == countBelow(folder / name).bytes);
+      rows += record->totals.apparentBytes;
     }
     TEST_CHECK(found.entry()->flags.truncated);
+    TEST_CHECK(found.entry()->totals.apparentBytes == rows && found.entry()->owned.apparentBytes == rows);
   }
 } // namespace
 

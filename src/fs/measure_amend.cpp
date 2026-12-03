@@ -194,11 +194,18 @@ luciole::amendedTable(const MeasureTable& table, std::span<const MeasureAmendmen
       }
       const auto again = leaveOutCounted(amendment, counted, table);
       auto& entry = list->entries[static_cast<std::size_t>(shown - list->entries.data())];
-      const MeasureTotals was{.apparentBytes = entry.apparentBytes, .allocatedBytes = entry.allocatedBytes};
+      // What the entry counted before, a folder held by the walk with the files it had counted.
+      const MeasureTotals was{
+          .apparentBytes = entry.apparentBytes, .allocatedBytes = entry.allocatedBytes, .files = entry.ownedFiles
+      };
+      const MeasureOwned wasOwned{.apparentBytes = entry.ownedBytes, .files = entry.ownedFiles};
+      const MeasureTotals piece{
+          .apparentBytes = entry.ownedBytes, .allocatedBytes = entry.allocatedBytes, .files = entry.ownedFiles
+      };
       const auto added = without(amendment.totals, again);
       replace(root.totals, was, added);
-      replaceOwned(root.owned, {}, {.apparentBytes = added.apparentBytes, .files = added.files});
-      replace(root.otherDirectories.totals, was, added);
+      replaceOwned(root.owned, wasOwned, {.apparentBytes = added.apparentBytes, .files = added.files});
+      replace(root.otherDirectories.totals, piece, added);
       entry.apparentBytes = amendment.totals.apparentBytes;
       entry.allocatedBytes = amendment.totals.allocatedBytes;
       entry.ownedBytes = added.apparentBytes;
