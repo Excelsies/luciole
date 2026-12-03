@@ -18,7 +18,8 @@ namespace luciole::workbench {
   // folders below were not counted in full", and so is everything when the walk reaches `cap` nodes. Empty unless
   // the node is a lower bound or has another filesystem below it, and for an unknown id. A folder above the open one,
   // in Tree::ancestors, is measured under a limit its flags do not show: it gets one sentence saying so, with no folder
-  // named. A node with another filesystem below it, lower bound or not, ends with the sentence that it is not counted.
+  // named. A node with another filesystem below it, lower bound or not, ends with the sentence that it is not counted,
+  // unless the text already names a mount point.
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap = kNotCountedVisitCap);
 
   // The same for the sum of several nodes, such as the entries a "+N more" piece stands for: the nodes that are lower

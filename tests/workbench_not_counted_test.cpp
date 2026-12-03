@@ -72,6 +72,29 @@ namespace {
     TEST_CHECK(notCountedText(tree, 1) == std::string(kGeneral) + " " + kInside);
   }
 
+  // A mount point among the children is named by the sentence already: the one about another filesystem inside is not
+  // told after it. When the names are not given (the cap), it is.
+  void aNamedMountIsNotToldTwice() {
+    constexpr const char* kInside = "Another filesystem inside this folder is not counted.";
+    auto tree = rootWith({"proc", "usr"});
+    mountPoint(tree, 1);
+    tree.nodes[0].otherFilesystemBelow = true;
+    TEST_CHECK(notCountedText(tree, 0) == "Not counted: proc is on another filesystem.");
+    cut(tree, 2); // a folder the snapshot cannot place
+    TEST_CHECK(
+        notCountedText(tree, 0)
+        == "Not counted: proc is on another filesystem; some folders below were not counted in full."
+    );
+    const std::vector<NodeId> ids{0};
+    TEST_CHECK(notCountedText(tree, ids).find("another filesystem inside") == std::string::npos);
+    TEST_CHECK(notCountedText(tree, 0, 1) == std::string(kGeneral) + " " + kInside);
+    // A mount point that is not among the folders flagged below still gets the sentence.
+    auto other = rootWith({"usr"});
+    other.nodes[0].otherFilesystemBelow = true;
+    cut(other, 1);
+    TEST_CHECK(notCountedText(other, 0) == std::string(kGeneral) + " " + kInside);
+  }
+
   void unreadableFoldersAreCounted() {
     auto tree = rootWith({"cache", "lost+found", "usr"});
     locked(tree, 1);
@@ -283,6 +306,7 @@ namespace {
 int main() {
   mountsAreNamedOnce();
   aMountBelowAnExactFolder();
+  aNamedMountIsNotToldTwice();
   unreadableFoldersAreCounted();
   moreThanThreeNamesTheFirstThree();
   kindsAreToldTogether();

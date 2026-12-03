@@ -23,7 +23,7 @@ namespace luciole::workbench {
     std::string share;                 // of its siblings, "about " before it when not final; empty if not asked
     std::vector<FolderReason> reasons; // folderReasons
     bool hidden = false;
-    std::string notCounted; // notCountedText; empty unless the size is a lower bound
+    std::string notCounted; // notCountedText: why the size is a lower bound, and that another filesystem is inside
   };
 
   // The facts of `id`, with its share among its siblings when `settings` is given. Empty facts for an unknown id.

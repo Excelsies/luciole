@@ -143,7 +143,11 @@ namespace luciole::workbench {
     if (any) {
       text = sentence(found);
     }
-    if (std::ranges::any_of(ids, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; })) {
+    // A sentence that names a mount point already says it; the one about another filesystem inside would repeat it.
+    const bool named = any && !found.capped && !found.mounts.empty();
+    if (!named && std::ranges::any_of(ids, [&](NodeId id) {
+          return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow;
+        })) {
       text += (text.empty() ? "" : " ") + i18n::tr("workbench.not-counted.other-filesystem-inside");
     }
     return text;
