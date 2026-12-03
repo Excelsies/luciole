@@ -45,9 +45,11 @@ namespace luciole::workbench {
     bool notMeasured = false; // the location is not a local folder, so nothing below it is measured
   };
 
-  // The piece that stands for the files the measure folded into one node: it has no name, is not a folder and sits
-  // below one. Its `items` is how many files it holds and its `modified` the newest of them.
-  inline bool isFileRemainder(const Node& node) { return !node.folder && node.name.empty() && node.parent != kNoNode; }
+  // A piece that stands for entries the measure folded into one node: it has no name and sits below a folder. Its
+  // `items` is how many entries it holds and its `modified` the newest time among them, zero when none is known.
+  inline bool isRemainder(const Node& node) { return node.name.empty() && node.parent != kNoNode; }
+  inline bool isFileRemainder(const Node& node) { return !node.folder && isRemainder(node); }
+  inline bool isFolderRemainder(const Node& node) { return node.folder && isRemainder(node); }
 
   // One immutable snapshot that every layout reads.
   struct Tree {

@@ -82,6 +82,71 @@ namespace {
     const auto line = readoutLine(tree, scene, marks, CursorStop::Marks);
     TEST_CHECK(line.text == "37 more files" && line.facts == "200.0 KiB");
   }
+
+  // "r" of 1000 KiB: ids 0 r, 1 d (a folder of 800 KiB), 2 the folders remainder (200 KiB, `count` folders holding 120
+  // files, newest `modified`).
+  Tree folderWithFolderRemainder(double count, double modified) {
+    return luciole::test::workbenchTree(
+        {{.parent = -1, .name = "r", .folder = true, .bytes = 1000 * kKiB, .items = 1 + count, .files = 123},
+         {.parent = 0, .name = "d", .folder = true, .bytes = 800 * kKiB, .items = 3, .files = 3, .modified = 100},
+         {.parent = 0,
+          .name = "",
+          .folder = true,
+          .bytes = 200 * kKiB,
+          .items = count,
+          .files = 120,
+          .modified = modified}},
+        3700
+    );
+  }
+
+  void theFolderRemainderTellsItsCountSizeShareFilesAndNewestTime() {
+    const auto tree = folderWithFolderRemainder(37, 100);
+    const auto settings = sharesBySize();
+    TEST_CHECK(
+        entryText(entryFacts(tree, 2, &settings))
+        == "37 more folders\n200.0\u00A0KiB  \u00B7  20%  \u00B7  120 files  \u00B7  newest modified 1 h ago"
+    );
+  }
+
+  void oneFolderIsSaidInTheSingularAndThousandsAreGrouped() {
+    TEST_CHECK(entryFacts(folderWithFolderRemainder(1, 100), 2).name == "1 more folder");
+    TEST_CHECK(entryFacts(folderWithFolderRemainder(12345, 100), 2).name == "12,345 more folders");
+  }
+
+  void aFolderRemainderWithoutATimeSaysNone() {
+    const auto facts = entryFacts(folderWithFolderRemainder(37, 0), 2);
+    TEST_CHECK(facts.modified.empty());
+  }
+
+  void aFolderRemainderKeepsItsSentences() {
+    auto tree = folderWithFolderRemainder(37, 100);
+    tree.nodes[2].lowerBound = true;
+    tree.nodes[2].otherFilesystemBelow = true;
+    const auto text = entryText(entryFacts(tree, 2));
+    TEST_CHECK(text.starts_with("37 more folders\nat least 200.0\u00A0KiB"));
+    TEST_CHECK(text.ends_with(" These entries include another filesystem, which is not counted."));
+  }
+
+  void aNamedFolderIsUnchanged() {
+    const auto tree = folderWithFolderRemainder(37, 100);
+    TEST_CHECK(
+        entryText(entryFacts(tree, 1))
+        == "d\n800.0\u00A0KiB  \u00B7  3 items  \u00B7  3 files  \u00B7  modified 1 h ago"
+    );
+  }
+
+  void theIrisTableAndReadoutNameTheFolderRemainder() {
+    const auto tree = folderWithFolderRemainder(37, 100);
+    const auto scene = buildScene(tree, hostInput(340, 534, true)).value();
+    const ShapeId id{.node = 2, .role = shapeRole(SceneRole::Piece)};
+    const auto tip = shapeTip(tree, scene, id);
+    TEST_CHECK(tip.rows.size() == 3 && tip.rows[0].value == "37 more folders");
+    ShapeMarks marks;
+    marks.hovered = id;
+    const auto line = readoutLine(tree, scene, marks, CursorStop::Marks);
+    TEST_CHECK(line.text == "37 more folders");
+  }
 } // namespace
 
 int main() {
@@ -92,5 +157,11 @@ int main() {
   aNamedFileIsUnchanged();
   theIrisTableNamesTheRemainder();
   theIrisReadoutNamesTheRemainder();
+  theFolderRemainderTellsItsCountSizeShareFilesAndNewestTime();
+  oneFolderIsSaidInTheSingularAndThousandsAreGrouped();
+  aFolderRemainderWithoutATimeSaysNone();
+  aFolderRemainderKeepsItsSentences();
+  aNamedFolderIsUnchanged();
+  theIrisTableAndReadoutNameTheFolderRemainder();
   return 0;
 }

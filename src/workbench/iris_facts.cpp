@@ -22,7 +22,7 @@ namespace luciole::workbench::iris {
     ReadoutLine entryLine(const Tree& tree, const Scene& scene, NodeId id) {
       const auto& node = tree.nodes[id];
       auto facts = measureLabel(tree, id, scene.settings.sizeBy);
-      if (const auto items = itemsLabel(tree, id); node.folder && items != facts) {
+      if (const auto items = itemsLabel(tree, id); node.folder && !isRemainder(node) && items != facts) {
         facts += std::string(kFactsDot) + items;
       }
       return {.text = entryName(node), .facts = std::move(facts)};

@@ -18,7 +18,7 @@ namespace luciole::workbench {
       return type.empty() ? i18n::tr("workbench.entry-text.file") : type;
     }
 
-    // A folded piece holds many files, so the time it tells is the newest of them.
+    // A folded piece holds many entries, so the time it tells is the newest of them.
     std::string modifiedText(const Tree& tree, NodeId id) {
       const auto& node = tree.nodes[id];
       // A time of zero is a folder that was never read: no time is told rather than one of 1970.
@@ -26,8 +26,8 @@ namespace luciole::workbench {
         return {};
       }
       return i18n::tr(
-          isFileRemainder(node) ? "workbench.entry-text.newest-modified-ago" : "workbench.entry-text.modified-ago",
-          "ago", agoText(age(tree, id))
+          isRemainder(node) ? "workbench.entry-text.newest-modified-ago" : "workbench.entry-text.modified-ago", "ago",
+          agoText(age(tree, id))
       );
     }
 
@@ -37,11 +37,12 @@ namespace luciole::workbench {
   } // namespace
 
   std::string entryName(const Node& node) {
-    if (isFileRemainder(node)) {
-      return i18n::tr(
-          node.items == 1 ? "workbench.entry-text.more-files" : "workbench.entry-text.more-files-plural", "count",
-          countText(node.items)
-      );
+    if (isRemainder(node)) {
+      const bool one = node.items == 1;
+      const char* key = node.folder
+          ? (one ? "workbench.entry-text.more-folders" : "workbench.entry-text.more-folders-plural")
+          : (one ? "workbench.entry-text.more-files" : "workbench.entry-text.more-files-plural");
+      return i18n::tr(key, "count", countText(node.items));
     }
     return node.name.empty() ? std::string("/") : node.name;
   }
@@ -54,9 +55,9 @@ namespace luciole::workbench {
     EntryFacts facts{
         .name = entryName(node),
         .size = measureLabel(tree, id, WorkbenchMeasure::Bytes),
-        .items = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Items) : std::string{},
+        .items = node.folder && !isRemainder(node) ? measureLabel(tree, id, WorkbenchMeasure::Items) : std::string{},
         .files = node.folder ? measureLabel(tree, id, WorkbenchMeasure::Files) : std::string{},
-        .type = node.folder || isFileRemainder(node) ? std::string{} : typeOf(node.name),
+        .type = node.folder || isRemainder(node) ? std::string{} : typeOf(node.name),
         .modified = modifiedText(tree, id),
         .opens = measureValue(tree, id, WorkbenchMeasure::Visits) > 0 ? measureLabel(tree, id, WorkbenchMeasure::Visits)
                                                                       : std::string{},

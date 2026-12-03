@@ -15,10 +15,10 @@ namespace luciole::workbench {
   struct EntryFacts {
     std::string name;                  // "/" for an unnamed top
     std::string size;                  // bytes
-    std::string items;                 // a folder's item count; empty for a file
+    std::string items;                 // a folder's item count; empty for a file or a folded piece
     std::string files;                 // a folder's file count; empty for a file
     std::string type;                  // a file's extension in capitals, or "file"; empty for a folder
-    std::string modified;              // "modified 3 h ago"; "newest modified 3 h ago" for folded files
+    std::string modified;              // "modified 3 h ago"; "newest modified 3 h ago" for folded entries
     std::string opens;                 // "5 opens"; empty when never opened
     std::string share;                 // of its siblings, "about " before it when not final; empty if not asked
     std::vector<FolderReason> reasons; // folderReasons
@@ -26,8 +26,8 @@ namespace luciole::workbench {
     std::string notCounted; // notCountedText: why the size is a lower bound, and that another filesystem is inside
   };
 
-  // What views call an entry: its name, "/" for an unnamed top, and "37 more files" for the piece that stands for
-  // the files the measure folded into one node.
+  // What views call an entry: its name, "/" for an unnamed top, and "37 more files" or "37 more folders" for the
+  // piece that stands for the entries the measure folded into one node.
   std::string entryName(const Node& node);
 
   // The facts of `id`, with its share among its siblings when `settings` is given. Empty facts for an unknown id.
