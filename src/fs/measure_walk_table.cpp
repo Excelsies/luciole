@@ -154,7 +154,8 @@ namespace luciole::measure_walk {
       bool lowerBound = acc.cut || state.otherFilesystem || state.tooDeep;
       if (facts.final) {
         lowerBound = lowerBound || facts.changed > 0 || facts.entryFailures > 0;
-        record.flags.entriesCut = record.flags.entriesCut || facts.changed > 0 || facts.entryFailures > 0;
+        record.flags.entriesCut = record.flags.entriesCut
+            || (state.parent == kNoMeasureRecord && (facts.changed > 0 || facts.entryFailures > 0));
       }
       if (!exact) {
         if (facts.final && !facts.cancelled) {

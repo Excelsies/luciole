@@ -9,14 +9,12 @@
 #include <algorithm>
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <mutex>
 #include <print>
 #include <string>
 #include <unistd.h>
-#include <vector>
 
 namespace {
   namespace fs = std::filesystem;
@@ -29,26 +27,9 @@ namespace {
     Scratch() : TempFolder("luciole-walk-held-locked") {}
   };
 
-  // Folders made unreadable, made readable again when the program ends by any path, so the cleanup of the temporary
-  // folder can enter them.
-  std::vector<fs::path>& locked() {
-    static std::vector<fs::path> paths;
-    return paths;
-  }
-
-  void restoreAll() {
-    for (const auto& path : locked()) {
-      std::error_code error;
-      fs::permissions(path, fs::perms::owner_all, error);
-    }
-  }
-
-  void makeUnreadable(const fs::path& folder) {
-    static const bool registered = std::atexit(restoreAll) == 0;
-    TEST_CHECK(registered);
-    locked().push_back(folder);
-    fs::permissions(folder, fs::perms::none);
-  }
+  // The temporary folder gives every folder its owner's rights back before it removes the tree, so these can stay
+  // unreadable to the end.
+  void makeUnreadable(const fs::path& folder) { fs::permissions(folder, fs::perms::none); }
 
   // A top folder that finished before the limit but is a lower bound for another reason, an unreadable folder below
   // it, is not held: it keeps its records. Its completion reads exact, as the walk's cuts are not part of it.
@@ -119,7 +100,6 @@ namespace {
     }
     TEST_CHECK(most == kLocked);
   }
-
 } // namespace
 
 int main() {
