@@ -363,7 +363,7 @@ namespace {
   // Amendments replace the table the cache serves, once, and only the table they were made for.
   void amending(const fs::path& base) {
     auto options = serviceOptions();
-    options.walk.entryBudget = 12 + 1; // the root's twelve entries, then the first child is cut
+    options.walk.entryBudget = 12 + 1; // the root's twelve entries, then the first child is cut and given back
     SubtreeMeasureService service(options);
     MeasureCache cache(
         service, {.recordBudget = 100'000, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
@@ -383,12 +383,12 @@ namespace {
         );
       }
     }
-    TEST_CHECK(amendments.size() == 11 && cache.find(folder).table == table);
+    TEST_CHECK(amendments.size() == 12 && cache.find(folder).table == table);
     int heard = 0;
     const auto id = cache.addListener([&heard] { ++heard; });
     const auto amended = cache.amend(folder, table, amendments);
     TEST_CHECK(amended != nullptr && cache.find(folder).table == amended);
-    TEST_CHECK(amended->records[0].totals.files == 1 + (11 * 3) && heard == 1); // one file of the cut child
+    TEST_CHECK(amended->records[0].totals.files == 12 * 3 && heard == 1);
     TEST_CHECK(!cache.find(folder).stale && !cache.find(folder).measuring);
     // The table it was made for is gone: nothing is applied twice, and a stale `from` changes nothing.
     TEST_CHECK(cache.amend(folder, table, amendments) == nullptr);

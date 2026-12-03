@@ -159,7 +159,8 @@ namespace {
         TEST_CHECK(entry->totals.apparentBytes == 50);
       }
     }
-    TEST_CHECK(finished == 1 && entered == 1 && unreached == 2);
+    // The folder cut after two files is given back as never entered, with nothing counted.
+    TEST_CHECK(finished == 1 && entered == 0 && unreached == 3);
     options.entryBudget = 2'000'000;
     for (const auto* entry : children(measure(root, options))) {
       TEST_CHECK(!entry->flags.notEntered && !entry->flags.truncated);

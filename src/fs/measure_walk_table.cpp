@@ -172,17 +172,24 @@ namespace luciole::measure_walk {
       return record;
     }
 
-    // Child record numbers of each record, sorted by name; `begin` has one more entry than there are records.
+    // What a walk the budget or the deadline ended did with a record. A direct child of the root that did not finish is
+    // `Held`: the table gives it back as never entered, as if the walk had not reached it, so that the walk of that
+    // folder alone, under the same limit, measures it. Its own blocks and time stay, as for any folder listed and not
+    // entered. Everything below it is `Below`: counted nowhere, not a record, no name of a linked file in it settled.
+    enum class Held : std::uint8_t { No, Child, Below };
+
+    // Child record numbers of each record, sorted by name, leaving out the records below a held child; `begin` has one
+    // more entry than there are records.
     struct Children {
       std::vector<std::uint32_t> order;
       std::vector<std::size_t> begin;
     };
 
-    Children childrenOf(std::span<RecordState* const> records) {
+    Children childrenOf(std::span<RecordState* const> records, const std::vector<Held>& held) {
       Children children;
       children.order.reserve(records.size());
       for (std::uint32_t i = 1; i < records.size(); ++i) {
-        if (!records[i]->gone.load(std::memory_order_relaxed)) {
+        if (!records[i]->gone.load(std::memory_order_relaxed) && held[i] != Held::Below) {
           children.order.push_back(i);
         }
       }
@@ -196,6 +203,41 @@ namespace luciole::measure_walk {
       }
       std::partial_sum(children.begin.begin(), children.begin.end(), children.begin.begin());
       return children;
+    }
+
+    std::vector<Held> heldOf(
+        std::span<RecordState* const> records, const std::vector<Closed>& closed, const std::vector<Acc>& accs,
+        const WalkFacts& facts
+    ) {
+      std::vector<Held> held(records.size(), Held::No);
+      if (!facts.final || !facts.limited || facts.cancelled) {
+        return held;
+      }
+      // Parents precede children, so a record's parent is decided before it is.
+      for (std::size_t i = 1; i < records.size(); ++i) {
+        const auto parent = records[i]->parent;
+        if (parent == 0) {
+          const bool finished = closed[i] == Closed::Exact || accs[i].unreadableSelf;
+          held[i] = finished || records[i]->gone.load(std::memory_order_relaxed) ? Held::No : Held::Child;
+        } else if (held[parent] != Held::No) {
+          held[i] = Held::Below;
+        }
+      }
+      return held;
+    }
+
+    // Takes what the walk gathered out of the held records.
+    void withhold(std::span<RecordState* const> records, const std::vector<Held>& held, std::vector<Acc>& accs) {
+      for (std::size_t i = 1; i < records.size(); ++i) {
+        if (held[i] == Held::No) {
+          continue;
+        }
+        accs[i] = {};
+        if (held[i] == Held::Child) {
+          accs[i].below.allocatedBytes = records[i]->ownAllocated;
+          accs[i].below.newest = records[i]->ownNewest;
+        }
+      }
     }
 
     // Each record's place in the numbering of the table before any record is folded away, which orders the survivors
@@ -307,10 +349,16 @@ namespace luciole::measure_walk {
     }
     lists.resize(records.size());
     auto accs = gather(records, workers, closed, lists, options, facts.final);
-    const auto children = childrenOf(records);
+    const auto held = heldOf(records, closed, accs, facts);
+    withhold(records, held, accs);
+    const auto children = childrenOf(records, held);
     Settled settled;
     if (facts.final) {
-      settled = settleLinks(records, ranksOf(children, records.size()), workers, accs, options.fileCap);
+      auto rank = ranksOf(children, records.size());
+      for (std::size_t i = 1; i < rank.size(); ++i) {
+        rank[i] = held[i] == Held::Child ? kNoMeasureRecord : rank[i]; // the names in a held folder are not settled
+      }
+      settled = settleLinks(records, rank, workers, accs, options.fileCap);
     }
     MeasureTable table;
     for (auto& acc : accs) {
@@ -333,7 +381,7 @@ namespace luciole::measure_walk {
     }
     std::vector<MeasureRecord> raw(records.size());
     for (std::size_t i = 0; i < records.size(); ++i) {
-      if (records[i]->gone.load(std::memory_order_relaxed)) {
+      if (records[i]->gone.load(std::memory_order_relaxed) || held[i] == Held::Below) {
         continue;
       }
       std::shared_ptr<const std::vector<MeasureFile>> files;

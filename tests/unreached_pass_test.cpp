@@ -126,34 +126,25 @@ namespace {
     TEST_CHECK(!pass.pending());
   }
 
-  // Whichever folder the budget cut and whichever it never entered, every other folder ends with its exact size, the
-  // cut folder stays as it was, and the root is a lower bound with the sum of what is known.
+  // The folder the budget cut is given back like the ones it never entered, so every folder, each under the walk's
+  // limit alone, ends with its exact size and the root is the whole.
   void sizesOfNeverEnteredFolders(const fs::path& base) {
     for (const int count : {1, 2, 9}) {
       Rig rig(count + 1 + 4); // the root's entries, then four files of the entered folder
       const auto folder = tree(base / std::format("many{}", count), count, 5);
       UnreachedPass pass(rig.cache);
       const auto table = rig.settle(folder);
-      TEST_CHECK(neverEntered(*table) == count - 1);
+      TEST_CHECK(neverEntered(*table) == count);
       rig.run(pass, folder, 2);
       const auto after = rig.cache.find(folder).table;
       TEST_CHECK(neverEntered(*after) == 0);
       std::uint64_t sum = 7;
-      int cut = 0;
       for (int i = 0; i < count; ++i) {
-        const auto name = std::format("s{:03}", i);
-        const auto bytes = sizeOf(*after, name);
         const auto whole = 100 * static_cast<std::uint64_t>(5 + i);
-        if (bytes == whole) {
-          sum += whole;
-        } else {
-          ++cut;
-          sum += bytes;
-          TEST_CHECK(bytes < whole);
-        }
+        TEST_CHECK(sizeOf(*after, std::format("s{:03}", i)) == whole);
+        sum += whole;
       }
-      TEST_CHECK(cut == 1);
-      TEST_CHECK(after->records[0].totals.apparentBytes == sum && after->records[0].flags.truncated);
+      TEST_CHECK(after->records[0].totals.apparentBytes == sum && !after->records[0].flags.truncated);
       TEST_CHECK(rig.peak <= 2);
     }
   }
@@ -163,10 +154,10 @@ namespace {
     Rig rig(12 + 1 + 1, 1); // the root's entries and one file of the entered folder
     const auto folder = tree(base / "limits", 12, 4);
     const auto table = rig.settle(folder);
-    TEST_CHECK(neverEntered(*table) == 11);
+    TEST_CHECK(neverEntered(*table) == 12);
     UnreachedPass capped(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(capped, folder, 1);
-    TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 11 - 3);
+    TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 12 - 3);
     // The folders it walked are the first by name among those never entered.
     std::vector<std::string> names;
     for (const auto& record : table->records) {
@@ -187,7 +178,7 @@ namespace {
     UnreachedPass budgeted(again.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     again.run(budgeted, second, 1);
     const auto after2 = again.cache.find(second).table;
-    TEST_CHECK(neverEntered(*start) == 11 && neverEntered(*after2) == 0);
+    TEST_CHECK(neverEntered(*start) == 12 && neverEntered(*after2) == 0);
     for (const auto& record : after2->records | std::views::drop(1)) {
       TEST_CHECK(record.totals.apparentBytes != 0);
     }
@@ -220,10 +211,10 @@ namespace {
         fs::create_hard_link(root / "s000" / "lnk", root / std::format("s{:03}", i) / "lnk");
       }
     }
-    Rig rig(6 + 2, 1); // the root's folders and the two files of the folder entered first
+    Rig rig(6 + 1, 1); // the root's folders and one of the two files of the folder entered first
     const auto folder = Location::fromPath(root.native());
     const auto table = rig.settle(folder);
-    TEST_CHECK(neverEntered(*table) == 5);
+    TEST_CHECK(neverEntered(*table) == 6);
     UnreachedPass pass(rig.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(pass, folder, 1);
     const auto after = rig.cache.find(folder).table;
@@ -243,13 +234,13 @@ namespace {
         fs::create_hard_link(root / "s000" / "lnk", root / std::format("s{:03}", i) / "lnk");
       }
     }
-    Rig rig(6 + 2, 1);
+    Rig rig(6 + 1, 1);
     const auto folder = Location::fromPath(root.native());
     rig.settle(folder);
     UnreachedPass first(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(first, folder, 1);
     const auto left = rig.cache.find(folder).table;
-    TEST_CHECK(neverEntered(*left) == 2 && left->hardLinks != nullptr);
+    TEST_CHECK(neverEntered(*left) == 3 && left->hardLinks != nullptr);
     UnreachedPass second(rig.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
     rig.run(second, folder, 1);
     const auto after = rig.cache.find(folder).table;
@@ -290,7 +281,7 @@ namespace {
     pass.reset();
     TEST_CHECK(!pass.pending() && pass.running() == 0);
     pumpUntil([&] { return rig.service.status().running == 0 && rig.service.status().queued == 0; });
-    TEST_CHECK(rig.cache.find(folder).table == table && neverEntered(*table) == 11);
+    TEST_CHECK(rig.cache.find(folder).table == table && neverEntered(*table) == 12);
     // A table made by a later walk is a new plan: the folders of the old one are not applied to it.
     pass.update(folder, table, 1);
     rig.cache.invalidate(folder);

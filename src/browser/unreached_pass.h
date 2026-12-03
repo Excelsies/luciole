@@ -18,12 +18,12 @@ namespace luciole {
   };
 
   // The second pass of a folder's measure. When the walk of a folder ended with its entry budget used up, the folders
-  // it listed and never entered have no size. The pass walks each of them alone, with the walk's own budget, and puts
-  // the sizes into the folder's table in the cache, so every reader of the table, the Size cells and the picture, takes
-  // them together. A folder that is itself cut by its budget ends as a lower bound; a folder the first walk entered is
-  // never walked again. The pass has no total of its own: each folder is walked alone under the same limit as a folder
-  // row's own size, so the pass is bounded by `children` folders times that limit. What it leaves out stays never
-  // entered. Main context only.
+  // it listed and did not finish, never entered or cut inside, are given back with no size. The pass walks each of
+  // them alone, with the walk's own budget, and puts the sizes into the folder's table in the cache, so every reader
+  // of the table, the Size cells and the picture, takes them together. A folder that is itself cut by its own budget
+  // ends as a lower bound; a folder the first walk finished is never walked again. The pass has no total of its own:
+  // each folder is walked alone under the same limit as a folder row's own size, so the pass is bounded by `children`
+  // folders times that limit. What it leaves out stays never entered. Main context only.
   class UnreachedPass {
   public:
     explicit UnreachedPass(MeasureCache& cache, UnreachedLimits limits = {});

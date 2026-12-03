@@ -86,19 +86,20 @@ namespace {
   // under it too.
   void aChangedSettingDropsTheTables(const fs::path& base) {
     const auto location = Location::fromPath((base / "cut").native());
-    WorkbenchServices services(folderSizeItemLimit(150));
+    WorkbenchServices services(folderSizeItemLimit(30));
     WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
     WorkbenchModel other(services.measureCache(), {.ancestorLevels = 0}); // a tab that is not shown
     Pump pump;
     model.setLocation(location);
     other.setLocation(location);
+    // Each folder alone is over the limit of 30 entries, so every walk ends as a lower bound.
     pump.until([&] { return model.snapshot() && other.snapshot() && !model.measuring() && !other.measuring(); });
     TEST_CHECK(rootOf(model).lowerBound && rootOf(other).lowerBound);
     const auto before = services.measureCache().tables();
     TEST_CHECK(before > 0);
 
     // The same limit changes nothing.
-    TEST_CHECK(!services.setFolderSizeLimit(folderSizeItemLimit(150)));
+    TEST_CHECK(!services.setFolderSizeLimit(folderSizeItemLimit(30)));
     TEST_CHECK(services.measureCache().tables() == before);
 
     constexpr double kWhole = kFolders * kFiles * 100.0;
@@ -116,13 +117,13 @@ namespace {
 
     // And back: the whole table is dropped too, and every page is cut again.
     const auto cut = [&](const WorkbenchModel& page) { return !page.measuring() && rootOf(page).lowerBound; };
-    TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(150)));
+    TEST_CHECK(services.setFolderSizeLimit(folderSizeItemLimit(30)));
     pump.until([&] { return cut(model) && cut(other) && cut(later); });
     TEST_CHECK(rootOf(model).bytes < kWhole && rootOf(other).bytes < kWhole && rootOf(later).bytes < kWhole);
   }
 
-  // The second pass walks each folder the first walk never entered under the same limit: a folder that fits is exact,
-  // one that does not stays a lower bound.
+  // The second pass walks each folder the first walk did not finish under the same limit: a folder that fits is exact,
+  // one that does not stays a lower bound, whether the first walk was inside it or never reached it.
   void theSecondPassUsesTheSetting(const fs::path& base) {
     constexpr int kCount = 8;
     // 10, 12 ... 24 files of 100 bytes, and the last one with 60.
@@ -144,9 +145,9 @@ namespace {
       TEST_CHECK(!text.empty());
       (text.starts_with("≥ ") ? cut : exact) += 1;
     }
-    // The folder with more entries than the limit stays a lower bound, as does the one the first walk was inside.
+    // Only the folder with more entries than the limit stays a lower bound.
     TEST_CHECK(model.snapshot()->folderSizeText("s0007").starts_with("≥ "));
-    TEST_CHECK(cut >= 1 && cut <= 2 && exact == kCount - cut);
+    TEST_CHECK(cut == 1 && exact == kCount - 1);
   }
 } // namespace
 

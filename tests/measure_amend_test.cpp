@@ -80,8 +80,8 @@ namespace {
     return count;
   }
 
-  // The budget ends the walk once the root is listed: one child is entered and cut, the others never entered.
-  // Which one is entered depends on the order the filesystem lists them, so every check holds for any of them.
+  // The budget ends the walk once the root is listed: one child is entered and cut, the others never entered, and
+  // the table gives all of them back as never entered.
   void namedChildren(const fs::path& base) {
     const auto root = tree(base, "named", 6);
     MeasureOptions options;
@@ -89,27 +89,18 @@ namespace {
     const auto table = measure(root, options);
     TEST_CHECK(table.records[0].flags.truncated);
     const auto amendments = amendmentsFor(root, table);
-    TEST_CHECK(amendments.size() == 5);
+    TEST_CHECK(amendments.size() == 6);
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr && amended != nullptr && amended->records.size() == table.records.size());
     std::uint64_t sum = 7;
-    int cut = 0;
     for (const auto& record : amended->records | std::views::drop(1)) {
-      if (record.flags.truncated) {
-        ++cut;
-        TEST_CHECK(!record.flags.notEntered);           // the entered child stays as the walk left it
-        TEST_CHECK(record.totals.apparentBytes == 200); // the two files it counted
-        sum += 200;
-        continue;
-      }
       TEST_CHECK(!record.flags.notEntered && !record.flags.partial);
       TEST_CHECK(record.totals.apparentBytes == expected(record.name));
       TEST_CHECK(record.totals.files == record.totals.apparentBytes / 100);
       sum += record.totals.apparentBytes;
     }
-    TEST_CHECK(cut == 1);
     TEST_CHECK(amended->records[0].totals.apparentBytes == sum);
-    TEST_CHECK(amended->records[0].flags.truncated);         // the entered child is still a lower bound
+    TEST_CHECK(!amended->records[0].flags.truncated);
     TEST_CHECK(table.records[0].totals.apparentBytes < sum); // the table that was amended is unchanged
     // Amending again, or with a child that is not never-entered, changes nothing.
     TEST_CHECK(luciole::amendedTable(*amended, amendments) == nullptr);
@@ -143,7 +134,7 @@ namespace {
     const auto& before = table.records[0];
     TEST_CHECK(before.folded != nullptr && before.otherDirectories.count == 6);
     const auto amendments = amendmentsFor(root, table);
-    TEST_CHECK(amendments.size() == 8);
+    TEST_CHECK(amendments.size() == 9);
     const auto amended = luciole::amendedTable(table, amendments);
     TEST_CHECK(amended != nullptr);
     const auto& top = amended->records[0];
@@ -382,7 +373,7 @@ namespace {
     options.entryBudget = 7 + 2;
     const auto table = measure(root, options);
     auto amendments = amendmentsFor(root, table);
-    TEST_CHECK(amendments.size() == 5 && !table.records[0].flags.otherFilesystemBelow);
+    TEST_CHECK(amendments.size() == 6 && !table.records[0].flags.otherFilesystemBelow);
     // The amendment of a folder takes the flag from the root of the table that walk made.
     auto marked = measure(root / amendments[0].name);
     marked.records[0].flags.otherFilesystemBelow = true;

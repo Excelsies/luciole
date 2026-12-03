@@ -102,8 +102,8 @@ namespace {
     return exact;
   }
 
-  // The walk of the folder ends inside one of its folders, whichever that is; the ones after it are never entered.
-  // Each gets its exact size from the pass, the folder that was cut stays a lower bound, and the totals follow.
+  // The walk of the folder ends inside some of its folders, whichever those are; the ones after it are never entered.
+  // Each gets its exact size from the pass, since each is under the limit alone, and the totals follow.
   void sizesOfFoldersTheWalkNeverEntered(const fs::path& base) {
     constexpr int kCount = 8;
     // 10, 12 ... 24 files of 100 bytes: 13,600 bytes. The budget is odd and the prefix sums of the counts are even,
@@ -115,21 +115,17 @@ namespace {
     model.setLocation(Location::fromPath(folder.native()));
     settle(pump, model);
     int cut = 0;
-    TEST_CHECK(exactCells(*model.snapshot(), kCount, 10, 2, cut) == kCount - 1 && cut == 1);
+    TEST_CHECK(exactCells(*model.snapshot(), kCount, 10, 2, cut) == kCount && cut == 0);
     const auto& tree = model.snapshot()->tree;
     const auto& root = tree.nodes[tree.root];
-    TEST_CHECK(root.lowerBound && root.bytes >= 13600 - 2400 && root.bytes < 13600);
-    // A folder the walk entered, whole or cut, is not walked again alone; the ones it never entered were.
+    TEST_CHECK(!root.lowerBound && root.bytes == 13600);
+    // A folder the walk finished is not walked again alone; the others, the one it was inside included, were.
     int walkedAlone = 0;
     for (int i = 0; i < kCount; ++i) {
       const auto place = Location::fromPath((folder / std::format("s{:04}", i)).native());
-      const bool alone = rig.cache.find(place).record == 0;
-      walkedAlone += alone ? 1 : 0;
-      if (model.snapshot()->folderSizeText(std::format("s{:04}", i)).starts_with("≥ ")) {
-        TEST_CHECK(!alone);
-      }
+      walkedAlone += rig.cache.find(place).record == 0 ? 1 : 0;
     }
-    TEST_CHECK(walkedAlone >= 5 && walkedAlone < kCount - 1);
+    TEST_CHECK(walkedAlone >= 5 && walkedAlone < kCount);
     const auto status = rig.service.status();
     TEST_CHECK(status.queued == 0 && status.running == 0);
   }
@@ -165,11 +161,11 @@ namespace {
     model.setLocation(Location::fromPath(folder.native()));
     settle(pump, model);
     int cut = 0;
-    TEST_CHECK(exactCells(*model.snapshot(), kCount, 3, 0, cut) == kCount - 1 && cut == 1);
+    TEST_CHECK(exactCells(*model.snapshot(), kCount, 3, 0, cut) == kCount && cut == 0);
   }
 
-  // A folder with one folder the walk entered and cut has nothing for the pass; with two, whichever one is entered
-  // first, one is exact and one is a lower bound.
+  // A folder over the limit that is the only one has a pass of its own walk, which ends cut too; of two, the one
+  // under the limit is exact and the one over it is a lower bound.
   void fewFolders(const fs::path& base) {
     const auto none = tree(base / "none", 1, 10);
     Rig rig(1 + 3);
@@ -248,13 +244,13 @@ namespace {
     });
     gate.armed = true;
     pump.until([&] { return gate.heldNow() > 0; });
-    TEST_CHECK(model.measuring() && neverEntered(rig.cache, place) == kCount - 2); // one whole, one cut
+    TEST_CHECK(model.measuring() && neverEntered(rig.cache, place) == kCount - 1); // one whole, the others not
     model.setLocation(Location::fromPath((base / "elsewhere").native()));
     gate.release();
     pump.until([&] { return rig.service.status().running == 0 && rig.service.status().queued == 0; });
     settle(pump, model);
     // Nothing the cancelled walks counted reached the table of the folder that was left.
-    TEST_CHECK(neverEntered(rig.cache, place) == kCount - 2 || rig.cache.find(place).entry() == nullptr);
+    TEST_CHECK(neverEntered(rig.cache, place) == kCount - 1 || rig.cache.find(place).entry() == nullptr);
   }
 
   // Refresh while the pass runs: its walks stop, the folder is measured again and the pass runs once more, ending
@@ -280,7 +276,7 @@ namespace {
     settle(pump, model);
     pump.until([&] { return rig.service.status().running == 0 && rig.service.status().queued == 0; });
     int cut = 0;
-    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount - 1 && cut == 1);
+    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount && cut == 0);
     TEST_CHECK(neverEntered(rig.cache, place) == 0);
   }
   // Refresh on a folder with never-entered folders: from F5 to the end, no cell that showed a size is blank in any
@@ -295,7 +291,7 @@ namespace {
     model.setLocation(Location::fromPath(folder.native()));
     settle(pump, model);
     int cut = 0;
-    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount - 1 && cut == 1);
+    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount && cut == 0);
     gate.paceMs = 15;
     gate.armed = true;
     std::vector<std::string> shown;
@@ -311,7 +307,7 @@ namespace {
     model.remeasure();
     settle(pump, model);
     model.setChangedCallback({});
-    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount - 1 && cut == 1);
+    TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount && cut == 0);
     for (const auto& snapshot : seen) {
       for (int i = 0; i < kCount; ++i) {
         const auto name = std::format("s{:04}", i);
@@ -360,7 +356,7 @@ namespace {
         }
       }
       int cut = 0;
-      TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount - 1 && cut == 1);
+      TEST_CHECK(exactCells(*model.snapshot(), kCount, 1500, 1, cut) == kCount && cut == 0);
     }
   }
 
@@ -369,7 +365,7 @@ namespace {
   void limitsEndThePassWithCarriedFolders(const fs::path& base) {
     constexpr int kCount = 8;
     const auto folder = tree(base / "limited", kCount, 40, 0);
-    Rig rig(kCount + 150);
+    Rig rig(kCount + 400);
     luciole::WorkbenchModel model(
         rig.cache, {.ancestorLevels = 0, .unreachedLimits = {.children = 5, .applyEvery = std::chrono::milliseconds(0)}}
     );
@@ -383,7 +379,7 @@ namespace {
       }
       return count;
     };
-    TEST_CHECK(filled(*model.snapshot()) == kCount); // 40 entries each: the pass reaches the folders the walk left
+    TEST_CHECK(filled(*model.snapshot()) == kCount); // 328 entries in all: one walk counts every folder
     for (int i = 0; i < kCount; ++i) {
       for (int file = 40; file < 140; ++file) {
         write(folder / std::format("s{:04}", i) / std::format("f{}", file), 100);
@@ -399,8 +395,8 @@ namespace {
     settle(pump, model);
     model.setChangedCallback({});
     const auto& snapshot = *model.snapshot();
-    // Each folder now holds 140 entries, so the walk of the root enters fewer of them, and the pass walks five of those
-    // it never reached; the others are blank.
+    // Each folder now holds 141 entries, so the walk of the root finishes at most two of them, and the pass walks five
+    // of the others; the rest are blank.
     TEST_CHECK(filled(snapshot) < kCount && filled(snapshot) >= 2);
     for (const auto count : counts) {
       TEST_CHECK(count >= filled(snapshot)); // blank only once the pass ended, never fewer than at the end
