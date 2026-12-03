@@ -86,8 +86,9 @@ void luciole::carryPreviousSizes(
   // A file with several names counts once at the root, and a folder the new walk held counted only its files with one
   // name, so a carried folder adds its earlier files with one name less those, though its own cell shows all it held.
   // Its files with several names stay out of the root: the root counts each of them where the new walk found it, so
-  // it never reads above the true total, and it is a lower bound when a carried folder held such a file or the new
-  // walk did not list the root whole.
+  // it never reads above the true total. The root is a lower bound when a carried folder held such a file the root
+  // does not count, which the sums of those files at the earlier root and the new one tell, or when the new walk did
+  // not list the root whole.
   bool carriedLinked = false;
   double added = 0;
   double addedFiles = 0;
@@ -180,6 +181,11 @@ void luciole::carryPreviousSizes(
   top.bytes += added + addedToRemainder;
   top.files += addedFiles + addedToRemainderFiles;
   if (carriedAny && !notCarried) { // every unknown folder is known again: the root is as exact as the rows
-    top.lowerBound = lower || previous.tree.nodes[previous.tree.root].lowerBound || carriedLinked || top.entriesCut;
+    const auto& before = previous.tree.nodes[previous.tree.root];
+    // The new root counts each file with several names below an entered folder, so an equal sum means none lives only
+    // in the carried folders.
+    const bool linkedOnlyCarried =
+        carriedLinked && (top.linkedBytes != before.linkedBytes || top.linkedFiles != before.linkedFiles);
+    top.lowerBound = lower || before.lowerBound || linkedOnlyCarried || top.entriesCut;
   }
 }

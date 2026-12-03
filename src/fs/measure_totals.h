@@ -12,6 +12,9 @@ namespace luciole::measure_totals {
     return a > std::numeric_limits<std::uint64_t>::max() - b ? std::numeric_limits<std::uint64_t>::max() : a + b;
   }
 
+  // `a` less `b`, stopping at zero.
+  inline std::uint64_t minus(std::uint64_t a, std::uint64_t b) { return b > a ? 0 : a - b; }
+
   inline std::uint64_t blockBytes(std::uint64_t blocks) {
     constexpr std::uint64_t kBlock = 512;
     return blocks > std::numeric_limits<std::uint64_t>::max() / kBlock ? std::numeric_limits<std::uint64_t>::max()

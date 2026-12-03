@@ -1,5 +1,7 @@
 #include "fs/measure_amend.h"
 
+#include "fs/measure_totals.h"
+
 #include <algorithm>
 #include <numeric>
 #include <optional>
@@ -11,9 +13,9 @@ namespace {
   using luciole::MeasureAmendment;
   using luciole::MeasureOwned;
   using luciole::MeasureTotals;
+  using luciole::measure_totals::minus;
 
   std::uint64_t plus(std::uint64_t a, std::uint64_t b) { return b > UINT64_MAX - a ? UINT64_MAX : a + b; }
-  std::uint64_t minus(std::uint64_t a, std::uint64_t b) { return b > a ? 0 : a - b; }
 
   // `total` with a child's measure `was` replaced by `now`: what lies below the child, not its direct entries.
   void replace(MeasureTotals& total, const MeasureTotals& was, const MeasureTotals& now) {

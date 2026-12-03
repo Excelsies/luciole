@@ -3,9 +3,9 @@
 // to it whenever it is not marked a lower bound.
 #include "browser/workbench_model.h"
 #include "browser/workbench_services.h"
-#include "event_loop/glib_poll_source.h"
 #include "temp_folder.h"
 #include "test_check.h"
+#include "workbench_walks_rig.h"
 
 #include <algorithm>
 #include <atomic>
@@ -26,6 +26,8 @@
 namespace {
   namespace fs = std::filesystem;
   using luciole::Location;
+  using luciole::test::walks::Gate;
+  using luciole::test::walks::Pump;
 
   constexpr int kTops = 4;
   constexpr int kFiles = 1500;
@@ -35,24 +37,6 @@ namespace {
     Scratch() : TempFolder("luciole-refresh-links") {}
   };
 
-  class Pump {
-  public:
-    void until(const std::function<bool()>& done) {
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(30);
-      while (!done()) {
-        TEST_CHECK(std::chrono::steady_clock::now() < deadline);
-        std::vector<pollfd> fds;
-        const auto start = m_source.addPollFds(fds);
-        const int requested = m_source.pollTimeoutMs();
-        TEST_CHECK(::poll(fds.data(), fds.size(), requested < 0 ? 5 : std::min(requested, 5)) >= 0);
-        m_source.dispatch(fds, start);
-      }
-    }
-
-  private:
-    GlibPollSource m_source;
-  };
-
   void write(const fs::path& path, std::size_t bytes) {
     fs::create_directories(path.parent_path());
     std::ofstream out(path, std::ios::binary);
@@ -60,24 +44,14 @@ namespace {
     TEST_CHECK(out.good());
   }
 
-  // Slows each walk after a partial table, so snapshots are built while the second pass runs.
-  struct Pace {
-    std::atomic<bool> armed = false;
-    void hold() const {
-      if (armed) {
-        std::this_thread::sleep_for(std::chrono::milliseconds(10));
-      }
-    }
-  };
-
   struct Rig {
-    explicit Rig(Pace& pace) : service(options(pace)), cache(service) {}
-    static luciole::MeasureServiceOptions options(Pace& pace) {
+    explicit Rig(Gate& gate) : service(options(gate)), cache(service) {}
+    static luciole::MeasureServiceOptions options(Gate& gate) {
       luciole::MeasureServiceOptions result;
       result.publishInterval = std::chrono::milliseconds(1);
       result.walk.progressPace = 0;
       result.walk.entryBudget = kUnlimited;
-      result.afterPartial = [&pace] { pace.hold(); };
+      result.afterPartial = [&gate] { gate.hold(); };
       return result;
     }
     luciole::SubtreeMeasureService service;
@@ -123,8 +97,30 @@ namespace {
     int carriedBesideFinished = 0; // a held folder carried while a folder sharing with it was already measured again
   };
 
-  // The held folders of the cache's table of `place`, and whether another top folder is already measured again.
-  bool carriedBesideFinished(
+  // Whether the table of `place` holds a folder the walk did not finish beside one it did, and the number of held ones.
+  struct Held {
+    int held = 0;
+    bool finished = false;
+  };
+
+  Held heldIn(const luciole::MeasureCache& cache, const Location& place) {
+    Held result;
+    const auto found = cache.find(place);
+    const auto* top = found.entry();
+    if (top == nullptr || found.table == nullptr || found.record != 0 || found.measuring || found.stale) {
+      return result;
+    }
+    for (auto c = top->firstChild; c < top->firstChild + top->childCount; ++c) {
+      const auto& record = found.table->records[c];
+      result.held += record.flags.notEntered ? 1 : 0;
+      result.finished =
+          result.finished || (!record.flags.notEntered && !record.flags.partial && record.totals.files > 0);
+    }
+    return result;
+  }
+
+  // Whether a held folder of the table shows a size in the snapshot, though the walk of it has not been applied.
+  bool heldFolderCarried(
       const luciole::MeasureCache& cache, const Location& place, const luciole::WorkbenchSnapshot& snapshot
   ) {
     const auto found = cache.find(place);
@@ -132,8 +128,6 @@ namespace {
     if (top == nullptr || found.table == nullptr) {
       return false;
     }
-    bool held = false;
-    bool finished = false;
     for (auto c = top->firstChild; c < top->firstChild + top->childCount; ++c) {
       const auto& record = found.table->records[c];
       const auto id = snapshot.node(record.name);
@@ -141,19 +135,28 @@ namespace {
           && id != luciole::workbench::kNoNode
           && !snapshot.tree.nodes[id].notEntered
           && snapshot.tree.nodes[id].bytes > 0) {
-        held = true;
+        return true;
       }
-      finished = finished || (!record.flags.notEntered && !record.flags.partial && record.totals.files > 0);
     }
-    return held && finished;
+    return false;
   }
 
+  // Measures `root` whole, then again under `limit`. The second pass is held at its first partial table once the new
+  // walk's table has held folders, so the snapshot made from that table is the one looked at, whatever the timing.
   void refreshUnder(const fs::path& root, std::uint64_t limit, Observed& observed) {
-    Pace pace;
-    Rig rig(pace);
+    Gate gate;
+    Rig rig(gate);
+    const auto place = Location::fromPath(root.native());
+    // First among the cache's listeners, so the gate is armed before the model starts the pass's walks.
+    bool armedOnce = false;
+    const auto arming = rig.cache.addListener([&] {
+      if (!armedOnce && heldIn(rig.cache, place).held > 0) {
+        armedOnce = true;
+        gate.armed = true;
+      }
+    });
     luciole::WorkbenchModel model(rig.cache, {.ancestorLevels = 0});
     Pump pump;
-    const auto place = Location::fromPath(root.native());
     const auto truth = truthOf(root);
     model.setLocation(place);
     pump.until([&] { return model.snapshot() && !model.measuring(); });
@@ -162,17 +165,26 @@ namespace {
       TEST_CHECK(!top.lowerBound && top.bytes == truth);
     }
     rig.service.setEntryBudget(limit);
-    pace.armed = true;
     std::vector<std::shared_ptr<const luciole::WorkbenchSnapshot>> seen;
     model.setChangedCallback([&] {
       if (const auto latest = model.snapshot(); latest && (seen.empty() || seen.back() != latest)) {
         seen.push_back(latest);
-        observed.carriedBesideFinished += carriedBesideFinished(rig.cache, place, *latest) ? 1 : 0;
       }
     });
     model.remeasure();
+    pump.until([&] { return gate.heldNow() > 0 || (model.snapshot() && !model.measuring()); });
+    if (gate.heldNow() > 0) {
+      const auto table = heldIn(rig.cache, place);
+      TEST_CHECK(table.held > 0);
+      if (table.finished) {
+        pump.until([&] { return heldFolderCarried(rig.cache, place, *model.snapshot()); });
+        ++observed.carriedBesideFinished;
+      }
+      gate.release();
+    }
     pump.until([&] { return model.snapshot() && !model.measuring(); });
     model.setChangedCallback({});
+    rig.cache.removeListener(arming);
     for (const auto& snapshot : seen) {
       const auto& top = snapshot->tree.nodes[snapshot->tree.root];
       TEST_CHECK(top.bytes <= truth);

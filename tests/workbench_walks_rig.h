@@ -5,17 +5,21 @@
 #include "test_check.h"
 
 #include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <mutex>
 #include <poll.h>
 #include <span>
+#include <thread>
 #include <vector>
 
-// What the tests of the Workbench's walks share: a pump for the main context, folder trees, and a page's walks that
-// update when the cache notifies.
+// What the tests of the Workbench's walks share: a pump for the main context, folder trees, a gate that holds the walks
+// of a measure, and a page's walks that update when the cache notifies.
 namespace luciole::test::walks {
   namespace fs = std::filesystem;
   using luciole::Location;
@@ -62,6 +66,40 @@ namespace luciole::test::walks {
     options.workers = workers;
     return options;
   }
+
+  // Once armed, holds a walk after each partial table until released; with `paceMs` set, only slows it by that long.
+  struct Gate {
+    std::mutex mutex;
+    std::condition_variable changed;
+    std::atomic<bool> armed = false;
+    bool open = false;
+    int held = 0;
+    std::atomic<int> paced = 0;  // partial tables seen while paced
+    std::atomic<int> paceMs = 0; // when set, a partial table only waits this long
+    void hold() {
+      if (!armed) {
+        return;
+      }
+      if (paceMs > 0) {
+        ++paced;
+        std::this_thread::sleep_for(std::chrono::milliseconds(paceMs));
+        return;
+      }
+      std::unique_lock lock(mutex);
+      ++held;
+      changed.wait_for(lock, std::chrono::seconds(30), [&] { return open; });
+    }
+    void release() {
+      const std::lock_guard lock(mutex);
+      open = true;
+      armed = false;
+      changed.notify_all();
+    }
+    int heldNow() {
+      const std::lock_guard lock(mutex);
+      return held;
+    }
+  };
 
   // Updates the walks whenever the cache notifies, as a page's model does.
   class Driven {

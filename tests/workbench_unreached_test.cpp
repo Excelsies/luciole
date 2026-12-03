@@ -4,6 +4,7 @@
 #include "event_loop/glib_poll_source.h"
 #include "temp_folder.h"
 #include "test_check.h"
+#include "workbench_walks_rig.h"
 
 #include <algorithm>
 #include <atomic>
@@ -24,6 +25,7 @@
 namespace {
   namespace fs = std::filesystem;
   using luciole::Location;
+  using luciole::test::walks::Gate;
 
   struct Scratch : luciole::test::TempFolder {
     Scratch() : TempFolder("luciole-unreached-model") {}
@@ -182,40 +184,6 @@ namespace {
     settle(pump, again);
     TEST_CHECK(exactCells(*again.snapshot(), 2, 10, 10, cut) == 1 && cut == 1);
   }
-
-  // Walks the pass started stop when the page goes to another folder, and what they counted is not applied.
-  struct Gate {
-    std::mutex mutex;
-    std::condition_variable changed;
-    std::atomic<bool> armed = false;
-    bool open = false;
-    int held = 0;
-    std::atomic<int> paced = 0;  // partial tables seen while paced
-    std::atomic<int> paceMs = 0; // when set, a partial table only waits this long
-    void hold() {
-      if (!armed) {
-        return;
-      }
-      if (paceMs > 0) {
-        ++paced;
-        std::this_thread::sleep_for(std::chrono::milliseconds(paceMs));
-        return;
-      }
-      std::unique_lock lock(mutex);
-      ++held;
-      changed.wait_for(lock, std::chrono::seconds(30), [&] { return open; });
-    }
-    void release() {
-      const std::lock_guard lock(mutex);
-      open = true;
-      armed = false;
-      changed.notify_all();
-    }
-    int heldNow() {
-      const std::lock_guard lock(mutex);
-      return held;
-    }
-  };
 
   int neverEntered(const luciole::MeasureCache& cache, const Location& folder) {
     const auto found = cache.find(folder);

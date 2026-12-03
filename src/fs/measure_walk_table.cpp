@@ -15,6 +15,7 @@ namespace luciole::measure_walk {
     using measure_totals::add;
     using measure_totals::addBelow;
     using measure_totals::larger;
+    using measure_totals::minus;
     using measure_totals::totalsOf;
   } // namespace
 
@@ -57,8 +58,6 @@ namespace luciole::measure_walk {
   }
 
   namespace {
-    std::uint64_t minus(std::uint64_t a, std::uint64_t b) { return b > a ? 0 : a - b; }
-
     // The entries of one worker a partial table reads under one hold of its mutex.
     constexpr std::size_t kChunk = 256;
 

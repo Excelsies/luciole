@@ -1,5 +1,6 @@
 #include "fs/folded_children.h"
 
+#include "fs/measure_totals.h"
 #include "fs/subtree_measure_walk.h"
 
 #include <algorithm>
@@ -51,8 +52,8 @@ std::shared_ptr<const luciole::FoldedChildren> luciole::foldedChildren(
          .allocatedBytes = record.totals.allocatedBytes,
          .ownedBytes = record.owned.apparentBytes,
          .ownedFiles = record.owned.files,
-         .singleBytes = record.totals.apparentBytes - record.linked.apparentBytes,
-         .singleFiles = record.totals.files - record.linked.files,
+         .singleBytes = measure_totals::minus(record.totals.apparentBytes, record.linked.apparentBytes),
+         .singleFiles = measure_totals::minus(record.totals.files, record.linked.files),
          .flags = foldedFlagsOf(record.flags)}
     );
   }
