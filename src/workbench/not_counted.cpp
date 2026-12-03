@@ -114,42 +114,54 @@ namespace luciole::workbench {
     }
   } // namespace
 
+  namespace {
+    std::string textOf(const Tree& tree, std::span<const NodeId> ids, std::size_t cap, bool entries) {
+      Found found;
+      std::size_t visited = 0;
+      bool any = false;
+      std::string text;
+      // One walk per lower bound among `ids`; the visits are shared, so the whole call reads at most `cap` nodes.
+      for (const auto id : ids) {
+        if (!hasNode(tree, id) || measureState(tree.nodes[id]) != MeasureState::LowerBound) {
+          continue;
+        }
+        any = true;
+        if (std::ranges::contains(tree.ancestors, id)) {
+          // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
+          text = i18n::tr("workbench.not-counted.above");
+          any = false;
+          break;
+        }
+        walk(tree, id, cap, visited, found);
+        if (found.capped) {
+          break;
+        }
+      }
+      if (any) {
+        text = sentence(found);
+      }
+      // A sentence that names a mount point already says it; the one about another filesystem inside would repeat it.
+      const bool named = any && !found.capped && !found.mounts.empty();
+      if (!named && std::ranges::any_of(ids, [&](NodeId id) {
+            return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow;
+          })) {
+        text += (text.empty() ? "" : " ")
+            + i18n::tr(
+                    entries ? "workbench.not-counted.entries-include-other-filesystem"
+                            : "workbench.not-counted.other-filesystem-inside"
+            );
+      }
+      return text;
+    }
+  } // namespace
+
   std::string notCountedText(const Tree& tree, NodeId id, std::size_t cap) {
-    return notCountedText(tree, std::span<const NodeId>(&id, 1), cap);
+    // A folder remainder stands for the folders folded into it.
+    const bool remainder = hasNode(tree, id) && tree.nodes[id].name.empty() && tree.nodes[id].parent != kNoNode;
+    return textOf(tree, std::span<const NodeId>(&id, 1), cap, remainder);
   }
 
   std::string notCountedText(const Tree& tree, std::span<const NodeId> ids, std::size_t cap) {
-    Found found;
-    std::size_t visited = 0;
-    bool any = false;
-    std::string text;
-    // One walk per lower bound among `ids`; the visits are shared, so the whole call reads at most `cap` nodes.
-    for (const auto id : ids) {
-      if (!hasNode(tree, id) || measureState(tree.nodes[id]) != MeasureState::LowerBound) {
-        continue;
-      }
-      any = true;
-      if (std::ranges::contains(tree.ancestors, id)) {
-        // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
-        text = i18n::tr("workbench.not-counted.above");
-        any = false;
-        break;
-      }
-      walk(tree, id, cap, visited, found);
-      if (found.capped) {
-        break;
-      }
-    }
-    if (any) {
-      text = sentence(found);
-    }
-    // A sentence that names a mount point already says it; the one about another filesystem inside would repeat it.
-    const bool named = any && !found.capped && !found.mounts.empty();
-    if (!named && std::ranges::any_of(ids, [&](NodeId id) {
-          return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow;
-        })) {
-      text += (text.empty() ? "" : " ") + i18n::tr("workbench.not-counted.other-filesystem-inside");
-    }
-    return text;
+    return textOf(tree, ids, cap, true);
   }
 } // namespace luciole::workbench

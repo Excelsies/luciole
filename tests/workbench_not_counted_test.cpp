@@ -95,6 +95,26 @@ namespace {
     TEST_CHECK(notCountedText(other, 0) == std::string(kGeneral) + " " + kInside);
   }
 
+  // A piece that stands for several entries, a folder remainder or a merged piece, says its entries include another
+  // filesystem; a folder keeps its own sentence. Nothing is said when no entry has one.
+  void aPieceOfSeveralEntriesSaysEntries() {
+    constexpr const char* kEntries = "These entries include another filesystem, which is not counted.";
+    auto tree = workbenchTree(
+        {{.parent = -1, .name = "r", .folder = true, .bytes = 3e9, .items = 3},
+         {.parent = 0, .name = "a", .folder = true, .bytes = 1e9, .items = 1, .otherFilesystemBelow = true},
+         {.parent = 0, .name = "", .folder = true, .bytes = 2e9, .items = 2, .otherFilesystemBelow = true},
+         {.parent = 0, .name = "", .folder = true, .bytes = 1e9, .items = 1}},
+        0
+    );
+    TEST_CHECK(notCountedText(tree, 1) == "Another filesystem inside this folder is not counted.");
+    TEST_CHECK(notCountedText(tree, 2) == kEntries);
+    TEST_CHECK(notCountedText(tree, 3).empty());
+    const std::vector<NodeId> merged{1, 3};
+    TEST_CHECK(notCountedText(tree, merged) == kEntries);
+    const std::vector<NodeId> none{3};
+    TEST_CHECK(notCountedText(tree, none).empty());
+  }
+
   void unreadableFoldersAreCounted() {
     auto tree = rootWith({"cache", "lost+found", "usr"});
     locked(tree, 1);
@@ -307,6 +327,7 @@ int main() {
   mountsAreNamedOnce();
   aMountBelowAnExactFolder();
   aNamedMountIsNotToldTwice();
+  aPieceOfSeveralEntriesSaysEntries();
   unreadableFoldersAreCounted();
   moreThanThreeNamesTheFirstThree();
   kindsAreToldTogether();

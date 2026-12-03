@@ -121,7 +121,8 @@ namespace {
     const std::vector<NodeId> exact{2, 3};
     tree.nodes[2].otherFilesystemBelow = true;
     TEST_CHECK(
-        mergedText(tree, exact) == "2 more entries\n6.0\u00A0GiB\nAnother filesystem inside this folder is not counted."
+        mergedText(tree, exact)
+        == "2 more entries\n6.0\u00A0GiB\nThese entries include another filesystem, which is not counted."
     );
     tree.nodes[2].otherFilesystemBelow = false;
     TEST_CHECK(mergedText(tree, exact).empty());
