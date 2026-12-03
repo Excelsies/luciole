@@ -76,8 +76,11 @@ namespace luciole::workbench {
   // `state`, the most doubtful state among the entries.
   NestMoreLabel nestMoreLabel(std::size_t count, double bytes, MeasureState state, TreemapRect rect);
 
+  // The least room fitNestText gives a text; a box narrower than this shows nothing.
+  inline constexpr double kNestFitMinimum = 18;
+
   // `text` whole when it fits maxWidth, else cut in the middle to the most code points `measure` says fit, keeping at
   // least three on each side of the ellipsis and an extension of up to eight characters whole after it. Empty when
-  // maxWidth is under 18 or no such cut fits. Calls `measure` at most once per halving step.
+  // maxWidth is under kNestFitMinimum or no such cut fits. Calls `measure` at most once per halving step.
   std::string fitNestText(std::string_view text, double maxWidth, const NestTextMeasure& measure);
 } // namespace luciole::workbench

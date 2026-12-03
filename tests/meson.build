@@ -470,6 +470,7 @@ test_table = [
   {'name': 'workbench-ring-geometry', 'deps': [workbench_dep]},
   {'name': 'workbench-ring-leaders', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-scene', 'deps': [workbench_dep]},
+  {'name': 'workbench-iris-names', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-hit', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-facts', 'deps': [workbench_dep]},
   {'name': 'workbench-measuring-text', 'deps': [workbench_dep]},

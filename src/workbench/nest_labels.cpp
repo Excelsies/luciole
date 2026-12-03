@@ -15,7 +15,6 @@
 namespace luciole::workbench {
   namespace {
     constexpr double kLabelPad = 8;
-    constexpr double kFitMinimum = 18;
     constexpr std::size_t kSideChars = 3;        // a cut text keeps at least this many code points on each side
     constexpr std::size_t kLongestExtension = 8; // code points after the dot of an extension kept whole
 
@@ -150,7 +149,7 @@ namespace luciole::workbench {
   }
 
   std::string fitNestText(std::string_view text, double maxWidth, const NestTextMeasure& measure) {
-    if (!(maxWidth >= kFitMinimum)) {
+    if (!(maxWidth >= kNestFitMinimum)) {
       return {};
     }
     if (measure(text) <= maxWidth) {

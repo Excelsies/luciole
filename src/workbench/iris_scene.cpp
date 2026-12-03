@@ -2,6 +2,7 @@
 
 #include "i18n/i18n.h"
 #include "workbench/format.h"
+#include "workbench/nest_labels.h"
 
 #include <algorithm>
 #include <cmath>
@@ -214,7 +215,8 @@ namespace luciole::workbench::iris {
       return columns;
     }
 
-    // Names inside the arcs, as long as they fit and never under 3 code points: at most 38 tries per arc.
+    // Names inside the arcs, as long as they fit and never under 3 code points: at most 38 tries per arc. A box is at
+    // least as wide as fitNestText needs to show a text in it, so a short name is shown.
     std::vector<ArcLabel> arcLabels(const Tree& tree, const Scene& scene, double advance) {
       std::vector<ArcLabel> labels;
       for (std::size_t i = 0; i < scene.main.sectors.size(); ++i) {
@@ -230,7 +232,8 @@ namespace luciole::workbench::iris {
         const auto shortest = std::min<std::size_t>(3, full);
         for (std::size_t count = full; count >= shortest; --count) {
           auto text = middleEllipsis(name, count);
-          const double width = std::ceil(advance * static_cast<double>(codePointCount(text))) + 2.0;
+          const double width =
+              std::max(std::ceil(advance * static_cast<double>(codePointCount(text))) + 2.0, kNestFitMinimum);
           const auto spot = ring::labelSpot(scene.dial, sector.arc, width, kArcLabelHeight);
           if (spot.has_value()) {
             labels.push_back(
