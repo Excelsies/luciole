@@ -33,6 +33,27 @@ struct luciole::detail::MeasureJob {
   std::size_t handles = 0;
 };
 
+// Two sequential walks and no loop, so at most two walks run.
+luciole::MeasureTable
+luciole::measureSubtreeStable(const Location& root, const MeasureOptions& options, const MeasureProgress& progress) {
+  const auto started = std::chrono::steady_clock::now();
+  auto first = measureSubtree(root, options, progress);
+  if (first.changed == 0 || first.cancelled || first.error || options.cancel.cancelled() || first.records.empty()) {
+    return first;
+  }
+  if (progress) {
+    first.partial = true;
+    first.hardLinks = nullptr;
+    first.records[0].flags.partial = true;
+    progress(std::move(first));
+  }
+  auto again = options;
+  if (options.deadline != std::chrono::steady_clock::time_point::max()) {
+    again.deadline = std::chrono::steady_clock::now() + (options.deadline - started);
+  }
+  return measureSubtree(root, again);
+}
+
 namespace {
   using luciole::detail::MeasureJob;
 
@@ -82,7 +103,7 @@ namespace {
     };
     luciole::MeasureTable result;
     try {
-      result = luciole::measureSubtree(job.location, options, [&](luciole::MeasureTable table) {
+      result = luciole::measureSubtreeStable(job.location, options, [&](luciole::MeasureTable table) {
         store(std::move(table), false);
         if (service.afterPartial) {
           service.afterPartial();
