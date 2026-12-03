@@ -394,6 +394,7 @@ test_table = [
   {'name': 'measure-amend-mount', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'workbench-refresh-links', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'unreached-pass', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measured-tree', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measured-tree-mount', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},

@@ -49,6 +49,7 @@ namespace {
     node.unreadable = record.flags.unreadable;
     node.otherFilesystem = record.flags.otherFilesystem;
     node.otherFilesystemBelow = record.flags.otherFilesystemBelow;
+    node.entriesCut = record.flags.entriesCut;
     node.notEntered = record.flags.notEntered;
     return node;
   }

@@ -67,20 +67,32 @@ namespace {
   }
 
   std::shared_ptr<const FoldedChildren>
-  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t, double, double>>& items) {
+  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t, double, double, double, double>>& items) {
     auto list = std::make_shared<FoldedChildren>();
-    for (const auto& [name, bytes, flags, owned, ownedFiles] : items) {
+    for (const auto& [name, bytes, flags, owned, ownedFiles, single, singleFiles] : items) {
       list->names += name;
       list->entries.push_back(
           {.apparentBytes = static_cast<std::uint64_t>(bytes),
            .allocatedBytes = 0,
            .ownedBytes = static_cast<std::uint64_t>(owned),
            .ownedFiles = static_cast<std::uint64_t>(ownedFiles),
+           .singleBytes = static_cast<std::uint64_t>(single),
+           .singleFiles = static_cast<std::uint64_t>(singleFiles),
            .nameEnd = static_cast<std::uint32_t>(list->names.size()),
            .flags = flags}
       );
     }
     return list;
+  }
+
+  // Folded folders with no file of several names, owning what they hold: {name, bytes, flags, owned, ownedFiles}.
+  std::shared_ptr<const FoldedChildren>
+  listOf(const std::vector<std::tuple<std::string, double, std::uint8_t, double, double>>& items) {
+    std::vector<std::tuple<std::string, double, std::uint8_t, double, double, double, double>> all;
+    for (const auto& [name, bytes, flags, owned, ownedFiles] : items) {
+      all.emplace_back(name, bytes, flags, owned, ownedFiles, owned, ownedFiles);
+    }
+    return listOf(all);
   }
 
   // Folded folders that own all the bytes they hold and no file counted: {name, bytes, flags}.
@@ -279,13 +291,13 @@ namespace {
     }
   }
 
-  // A tree node for a folder that shows its `du` bytes and files, `shared` and `sharedFiles` of them owned by a
-  // sibling.
-  Child sharing(const std::string& name, double bytes, double shared, double files, double sharedFiles) {
+  // A tree node for a folder that shows its `du` bytes and files, `linked` and `linkedFiles` of them files that
+  // have names in other folders too.
+  Child sharing(const std::string& name, double bytes, double linked, double files, double linkedFiles) {
     auto child = sized(name, bytes, false);
-    child.node.sharedBytes = shared;
+    child.node.linkedBytes = linked;
     child.node.files = files;
-    child.node.sharedFiles = sharedFiles;
+    child.node.linkedFiles = linkedFiles;
     return child;
   }
 
@@ -293,12 +305,13 @@ namespace {
     return luciole::workbench::areaValue(tree, tree.root, luciole::WorkbenchMeasure::Bytes);
   }
 
-  // Two folders never entered by the new walk both hold file F (400 bytes), which the old table gave to `a`. The root
-  // counts F once, whether the folders are kept rows, folded entries, or one of each; each folder keeps its own `du`.
-  void sharedFileCountsOnceAtTheRoot() {
+  // Two folders never entered by the new walk both hold file F (400 bytes). Each carried folder adds only its files
+  // with one name to the root, whether the folders are kept rows, folded entries, or one of each, so F is left out of
+  // the root, which reads as a lower bound, and each folder keeps its own `du`.
+  void sharedFileStaysOutOfTheRoot() {
     auto old = snapshotOf(
-        {sharing("a", 1000, 0, 4, 0), sharing("b", 900, 400, 3, 1)},
-        listOf({{"d", 1000, 0, 1000, 4}, {"e", 900, 0, 500, 2}}), 0
+        {sharing("a", 1000, 400, 4, 1), sharing("b", 900, 400, 3, 1)},
+        listOf({{"d", 1000, 0, 1000, 4, 600, 3}, {"e", 900, 0, 500, 2, 500, 2}}), 0
     );
     old.tree.nodes[old.tree.root].lowerBound = true; // the old walk was cut too
     const auto foldedNever = [] { return listOf({{"d", 0, kNever}, {"e", 0, kNever}}); };
@@ -310,8 +323,9 @@ namespace {
       luciole::carryPreviousSizes(tree, none, old);
       TEST_CHECK(cellOf(tree, none, "a") == "1000 bytes" && cellOf(tree, none, "b") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
-      TEST_CHECK(root.bytes == 1500 && root.files == 6);
-      TEST_CHECK(root.sharedBytes == 0 && root.sharedFiles == 0 && rootArea(tree) == 1500);
+      TEST_CHECK(root.bytes == 1100 && root.files == 5); // 600 and 500 bytes with one name
+      TEST_CHECK(root.sharedBytes == 0 && root.sharedFiles == 0 && rootArea(tree) == 1100);
+      TEST_CHECK(tree.nodes[1].sharedBytes == 400 && tree.nodes[1].linkedBytes == 400); // a's area is 600
       TEST_CHECK(root.lowerBound);
     }
     { // two folded entries, and their remainder
@@ -322,9 +336,9 @@ namespace {
       TEST_CHECK(cellOf(tree, folded, "d") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
       const auto& rest = tree.nodes[tree.children.back()];
-      TEST_CHECK(root.bytes == 1500 && root.files == 6 && rest.name.empty() && rest.bytes == 1500 && rest.files == 6);
-      TEST_CHECK(rootArea(tree) == 1500);
-      TEST_CHECK(folded->find("d")->ownedBytes == 1000 && folded->find("e")->ownedBytes == 500);
+      TEST_CHECK(root.bytes == 1100 && root.files == 5 && rest.name.empty() && rest.bytes == 1100 && rest.files == 5);
+      TEST_CHECK(rootArea(tree) == 1100);
+      TEST_CHECK(folded->find("d")->ownedBytes == 600 && folded->find("e")->ownedBytes == 500);
       TEST_CHECK(root.lowerBound);
     }
     { // one kept row, one folded entry
@@ -334,33 +348,34 @@ namespace {
       luciole::carryPreviousSizes(tree, folded, old);
       TEST_CHECK(cellOf(tree, folded, "a") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
-      TEST_CHECK(root.bytes == 1500 && root.files == 6 && rootArea(tree) == 1500);
+      TEST_CHECK(root.bytes == 1100 && root.files == 5 && rootArea(tree) == 1100);
       TEST_CHECK(tree.nodes[tree.children.back()].bytes == 500);
       TEST_CHECK(root.lowerBound);
     }
   }
 
-  // The old table gave file F (400 bytes) to `a`, and `b` shared it. The new walk enters `b`, which then holds F as its
-  // own, while `a` is carried and adds F again: the root cannot read as exact, with `b` kept as a row or folded.
+  // The old table gave file F (400 bytes) to `a`, and `b` shares it. The new walk enters `b`, which then holds F, while
+  // `a` is carried: the root counts F once, as `b` holds it, and cannot read as exact, with `b` kept as a row or
+  // folded.
   void sharedFileAcrossEnteredAndCarriedKeepsTheRootLower() {
-    const auto old = snapshotOf({sharing("a", 1000, 0, 4, 0), sharing("b", 900, 400, 3, 1)});
+    const auto old = snapshotOf({sharing("a", 1000, 400, 4, 1), sharing("b", 900, 400, 3, 1)});
     TEST_CHECK(!old.tree.nodes[old.tree.root].lowerBound);
     { // the entered folder is a row
       auto tree = snapshotOf({never("a"), sized("b", 900)}).tree;
       tree.nodes[tree.root].lowerBound = true;
       std::shared_ptr<const FoldedChildren> none;
       luciole::carryPreviousSizes(tree, none, old);
-      TEST_CHECK(tree.nodes[tree.root].bytes == 1900 && tree.nodes[tree.root].lowerBound);
+      TEST_CHECK(tree.nodes[tree.root].bytes == 1500 && tree.nodes[tree.root].lowerBound); // the true total is 1500
     }
     { // the entered folder is folded
       auto tree = snapshotOf({never("a")}, nullptr, 900).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = listOf({{"b", 900, 0}});
       luciole::carryPreviousSizes(tree, folded, old);
-      TEST_CHECK(tree.nodes[tree.root].bytes == 1900 && tree.nodes[tree.root].lowerBound);
+      TEST_CHECK(tree.nodes[tree.root].bytes == 1500 && tree.nodes[tree.root].lowerBound);
     }
     { // a shared part held only by a folded entry of the old table counts as well
-      const auto oldFolded = snapshotOf({sharing("a", 1000, 0, 4, 0)}, listOf({{"b", 900, 0, 500, 2}}), 500);
+      const auto oldFolded = snapshotOf({sharing("a", 1000, 400, 4, 1)}, listOf({{"b", 900, 0, 500, 2, 500, 2}}), 500);
       auto tree = snapshotOf({never("a"), sized("c", 900)}).tree;
       tree.nodes[tree.root].lowerBound = true;
       std::shared_ptr<const FoldedChildren> none;
@@ -426,7 +441,7 @@ int main() {
   foldedCutKeepsTheRootLower();
   mountChildDoesNotCutTheRoot();
   markCarriesWithTheSizes();
-  sharedFileCountsOnceAtTheRoot();
+  sharedFileStaysOutOfTheRoot();
   sharedFileAcrossEnteredAndCarriedKeepsTheRootLower();
   rowFromFoldedEntryCountsItsFiles();
   aHeldFolderAboveTheEarlierSizeIsNotCarried();
