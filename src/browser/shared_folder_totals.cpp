@@ -290,15 +290,16 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
   const auto above = m_cache->find(*parent);
   const auto* record = above.entry();
   const auto* entry = record != nullptr && record->folded ? record->folded->find(*name) : nullptr;
+  // The entry of a table handed out while the walk runs is usable once the walk finished the folder (kPartial clear),
+  // as a record is; a table that saw a folder change is not.
   if (entry == nullptr
-      || above.table->partial
       || above.table->changed != 0
       || !sameModified(waiter.root, entry->modifiedSeconds, entry->modifiedNanoseconds)) {
     return std::nullopt;
   }
   using F = FoldedChildren;
   const bool cut = (entry->flags & F::kTruncated) != 0;
-  if ((entry->flags & (F::kNotEntered | F::kOtherFilesystem)) != 0 || (cut && above.table->truncated)) {
+  if ((entry->flags & (F::kNotEntered | F::kOtherFilesystem | F::kPartial)) != 0 || (cut && above.table->truncated)) {
     return std::nullopt;
   }
   const Counted counted{

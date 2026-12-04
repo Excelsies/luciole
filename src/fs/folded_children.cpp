@@ -39,6 +39,7 @@ std::uint8_t luciole::foldedFlagsOf(const MeasureFlags& flags) {
       | (flags.unreadable ? F::kUnreadable : 0)
       | (flags.otherFilesystem ? F::kOtherFilesystem : 0)
       | (flags.otherFilesystemBelow ? F::kOtherFilesystemBelow : 0)
+      | (flags.partial ? F::kPartial : 0)
   );
 }
 
