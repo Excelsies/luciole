@@ -35,16 +35,18 @@ namespace {
     return revision ? revision->text() : std::string();
   }
   // Purpose is part of the identity: previews accept no smaller foreign thumbnail and take clean video frames.
-  // So are the theme colors a font sheet is drawn in, and whether only an installed thumbnailer is asked.
+  // So are the theme colors a font sheet is drawn in, whether only an installed thumbnailer is asked, and the content
+  // type, which picks the decoder: a failure as one type is not the answer for the same file as another.
   std::string
   cacheKey(const luciole::DirectoryEntry& source, int side, luciole::ThumbnailPurpose purpose, bool installedOnly) {
     const auto identity = source.identity();
     return std::format(
-        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", source.location().uri(), source.etag().value_or(""),
+        "{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", source.location().uri(), source.etag().value_or(""),
         source.modifiedSeconds.value_or(0), source.size.value_or(0), revisionText(source.contentRevision),
         identity ? identity->filesystem : "", identity ? identity->file : "", side,
         purpose == luciole::ThumbnailPurpose::Preview ? "preview" : "thumbnail",
-        luciole::fontSheetVariant(source.contentType.value_or("")), installedOnly ? "installed" : ""
+        luciole::fontSheetVariant(source.contentType.value_or("")), installedOnly ? "installed" : "",
+        source.contentType.value_or("")
     );
   }
 

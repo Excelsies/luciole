@@ -315,6 +315,34 @@ namespace {
     }
     rig.preview->setOpenAsArchive({});
   }
+
+  // The thumbnail service keeps a request for a file as one type apart from a request as another: the look asks
+  // again, as the picture it found, for a file whose first load, the poster of a video, may have failed, and a failure
+  // of the first must not be the answer to the second.
+  void theServiceKeepsTheTypesOfAFileApart(Rig& rig) {
+    addFile(
+        rig, "diagram.mp4",
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" width=\"40\" height=\"30\"><rect width=\"40\" height=\"30\" "
+        "fill=\"#0a78c8\"/></svg>"
+    );
+    const auto& model = rig.browser.model();
+    std::optional<luciole::DirectoryEntry> video;
+    for (const auto id : model.rows()) {
+      if (model.entry(id)->name == "diagram.mp4") {
+        video = *model.entry(id);
+      }
+    }
+    TEST_CHECK(video && video->contentType.value_or("") == "video/mp4");
+    const auto asVideo = rig.thumbnails.request(*video, 256, true, luciole::ThumbnailPurpose::Preview);
+    TEST_CHECK(asVideo != nullptr);
+    until(rig, [&] { return asVideo->ready; });
+    auto svg = *video;
+    svg.contentType = luciole::InternedText("image/svg+xml");
+    const auto asPicture = rig.thumbnails.request(svg, 256, true, luciole::ThumbnailPurpose::Preview);
+    TEST_CHECK(asPicture != nullptr && asPicture != asVideo);
+    until(rig, [&] { return asPicture->ready; });
+    TEST_CHECK(asPicture->pixels != nullptr);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -337,5 +365,6 @@ int main(int argc, char** argv) {
     theSameFormatUnderAnotherTypeName(rig);
     aRawPhotoIsNotAVideo(rig);
     aContainerNameKeepsItsSwitch(rig);
+    theServiceKeepsTheTypesOfAFileApart(rig);
   });
 }
