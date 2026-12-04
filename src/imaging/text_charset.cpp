@@ -126,10 +126,15 @@ namespace luciole {
       }
       const gchar* end = nullptr;
       const std::string copy(whole); // g_utf8_validate stops at the first bad byte
-      g_utf8_validate(copy.data(), static_cast<gssize>(copy.size()), &end);
+      if (g_utf8_validate(copy.data(), static_cast<gssize>(copy.size()), &end) != FALSE) {
+        // The two checks differ on this text: no byte can be named.
+        return std::unexpected(
+            i18n::tr("imaging.text-charset.this-file-is-not-valid-charset-text", "charset", "UTF-8")
+        );
+      }
       return std::unexpected(
           i18n::tr(
-              "imaging.text-charset.this-file-is-not-valid-charset-text", "charset", "UTF-8", "offset",
+              "imaging.text-charset.this-file-is-not-valid-charset-text-at-byte-offset", "charset", "UTF-8", "offset",
               std::to_string(static_cast<std::size_t>(end - copy.data()) + 1)
           )
       );
@@ -149,7 +154,7 @@ namespace luciole {
       if (error && error->code == G_CONVERT_ERROR_ILLEGAL_SEQUENCE) {
         return std::unexpected(
             i18n::tr(
-                "imaging.text-charset.this-file-is-not-valid-charset-text", "charset", label, "offset",
+                "imaging.text-charset.this-file-is-not-valid-charset-text-at-byte-offset", "charset", label, "offset",
                 std::to_string(read + 1)
             )
         );
@@ -183,9 +188,29 @@ namespace luciole {
       return false;
     }
 
-    bool readsCleanly(std::string_view bytes, const std::string& name, bool cut) {
-      const auto text = decodeCharset(bytes, name, cut);
-      return text && !looksMisread(*text);
+    // The text `bytes` read as `name`, or none when they do not read cleanly.
+    std::optional<std::string> cleanText(std::string_view bytes, const std::string& name, bool cut) {
+      auto text = decodeCharset(bytes, name, cut);
+      if (!text || looksMisread(*text)) {
+        return std::nullopt;
+      }
+      return std::move(*text);
+    }
+
+    // The seven-bit ISO-2022 encoding the detector names for valid UTF-8 `bytes` that hold an escape, or none; such
+    // text reads as UTF-8 with escape sequences in it.
+    std::expected<std::optional<std::string>, std::string> escapedEncoding(std::string_view bytes, bool cut) {
+      if (!bytes.contains('\x1b')) {
+        return std::optional<std::string>();
+      }
+      const auto guess = detectedCharset(bytes.substr(0, std::min(bytes.size(), kCharsetSampleBytes)));
+      if (!guess) {
+        return std::unexpected(guess.error());
+      }
+      if (!guess->starts_with("ISO-2022") || !converterAccepts(*guess) || !cleanText(bytes, *guess, cut)) {
+        return std::optional<std::string>();
+      }
+      return std::optional<std::string>(*guess);
     }
   } // namespace
 
@@ -255,7 +280,11 @@ namespace luciole {
       return std::vector<std::string>{};
     }
     if (formats::textFacts(cut ? wholeUtf8Characters(bytes) : bytes).validUtf8) {
-      return std::vector<std::string>{"UTF-8"};
+      auto escaped = escapedEncoding(bytes, cut);
+      if (!escaped) {
+        return std::unexpected(escaped.error());
+      }
+      return *escaped ? std::vector<std::string>{"UTF-8", **escaped} : std::vector<std::string>{"UTF-8"};
     }
     const auto guess = detectedCharset(bytes.substr(0, std::min(bytes.size(), kCharsetSampleBytes)));
     if (!guess) {
@@ -273,13 +302,16 @@ namespace luciole {
       }
     }
     std::vector<std::string> readable;
+    std::vector<std::string> texts; // what each candidate reads; a later one that reads the same is left out
     // Bounded by the names, and it stops at the cap.
     for (const auto& name : names) {
       if (readable.size() == kMaxCharsetCandidates) {
         break;
       }
-      if (readsCleanly(bytes, name, cut)) {
+      auto text = cleanText(bytes, name, cut);
+      if (text && std::ranges::find(texts, *text) == texts.end()) {
         readable.push_back(name);
+        texts.push_back(std::move(*text));
       }
     }
     return readable;

@@ -109,6 +109,32 @@ namespace {
     TEST_CHECK(same.state == State::Shown && shownText(same) == "caf\xC3\xA9\n");
   }
 
+  // UTF-16 text read as a legacy encoding is NUL bytes between the characters: a key in it is still refused.
+  void testWideKeyIsRefusedWhateverIsChosen() {
+    const std::string key = "-----BEGIN PRIVATE KEY-----\nabc\n-----END PRIVATE KEY-----\n";
+    std::string wide;
+    for (const char c : key) {
+      wide += c;
+      wide += '\0';
+    }
+    TEST_CHECK(made(wide, "notes.txt").state == State::PrivateKey);
+    for (const auto* charset : {"WINDOWS-1252", "ISO-8859-1", "KOI8-R", "UTF-8"}) {
+      const auto refused = made(wide, "notes.txt", {}, charset);
+      TEST_CHECK(refused.state == State::PrivateKey);
+      TEST_CHECK(refused.document == nullptr);
+    }
+  }
+
+  // A chosen encoding that gives bytes keeps the choice open: the facts still name the encoding and its candidates.
+  void testChosenEncodingGivingBytesKeepsTheChoice() {
+    const auto bytes = "c\0a\0f\0\xE9\0\n\0"s; // UTF-16 LE without a mark
+    const auto shown = made(bytes, "notes.txt");
+    TEST_CHECK(shown.state == State::Shown && shown.facts.charsets == std::vector<std::string>{"UTF-16LE"});
+    const auto hex = made(bytes, "notes.txt", {}, "WINDOWS-1252");
+    TEST_CHECK(hex.state == State::NotText);
+    TEST_CHECK(hex.facts.charset == "WINDOWS-1252" && hex.facts.charsets == std::vector<std::string>{"UTF-16LE"});
+  }
+
   void testCutRead() {
     // Shift_JIS text cut after the lead byte of its last character.
     const std::string line = "\x93\xFA\x96\x7B\x8C\xEA\x82\xCC\x83\x65\x83\x4C\x83\x58\x83\x67\n";
@@ -119,6 +145,8 @@ namespace {
 } // namespace
 
 int main() {
+  testWideKeyIsRefusedWhateverIsChosen();
+  testChosenEncodingGivingBytesKeepsTheChoice();
   testLegacyTextIsShown();
   testOtherKindsStayBytes();
   testUnicodeFormsAndUtf8();

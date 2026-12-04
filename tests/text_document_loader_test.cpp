@@ -70,6 +70,7 @@ namespace {
     // Bytes that are not UTF-8 are read in a legacy encoding, so the text shown is valid UTF-8.
     TEST_CHECK(latin.state == State::Shown && latin.facts.text.validUtf8);
     TEST_CHECK(!latin.facts.charset.empty() && latin.facts.charset != "UTF-8");
+    TEST_CHECK(formats::joinedText(latin.document->blocks[0].lines[0]) == "caf\xC3\xA9");
     const auto empty = made("", "empty.txt");
     TEST_CHECK(empty.state == State::Shown && empty.facts.bytes == 0 && empty.facts.lines == 0);
     TEST_CHECK(empty.document != nullptr);

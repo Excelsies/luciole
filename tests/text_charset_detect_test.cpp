@@ -67,6 +67,18 @@ namespace {
       TEST_CHECK(alike || right != names.end());
     }
   }
+
+  // Seven-bit ISO-2022-JP text is valid UTF-8 with escape sequences in it; the detector names it, and it is offered
+  // after UTF-8.
+  void testIso2022() {
+    const std::string bytes = "\x1b$B$3$s$K$A$O\x1b(B\n"; // "こんにちは"
+    const auto names = candidatesOf(bytes, false);
+    TEST_CHECK((names == std::vector<std::string>{"UTF-8", "ISO-2022-JP"}));
+    const auto text = decodeCharset(bytes, "ISO-2022-JP", false);
+    TEST_CHECK(text && *text == "こんにちは\n");
+    // Plain ASCII, with no escape, has only UTF-8.
+    TEST_CHECK(candidatesOf("hello\n", false) == std::vector<std::string>{"UTF-8"});
+  }
 } // namespace
 
 int main() {
@@ -75,5 +87,6 @@ int main() {
     return 77;
   }
   testFirstCandidates();
+  testIso2022();
   return 0;
 }

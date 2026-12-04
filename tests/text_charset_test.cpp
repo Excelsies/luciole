@@ -76,12 +76,43 @@ namespace {
           "{}: {} candidates, the right one at {}, first {}", sample.label, names.size(),
           at < names.size() ? std::to_string(at) : "none", names.empty() ? "none" : names.front()
       );
-      TEST_CHECK(at < names.size());
       TEST_CHECK(names.size() <= kMaxCharsetCandidates);
+      // The right encoding is listed, or an earlier one that reads the bytes to the same text stands for it.
       const auto decoded = decodeCharset(sample.bytes, sample.charset, false);
       TEST_CHECK(decoded.has_value());
       TEST_CHECK(*decoded == twiceText(sample.text));
+      bool listed = at < names.size();
+      for (std::size_t i = 0; i < names.size() && !listed; ++i) {
+        listed = decodeCharset(sample.bytes, names[i], false) == decoded;
+      }
+      TEST_CHECK(listed);
     }
+  }
+
+  // No two candidates read the bytes to the same text.
+  void testCandidatesReadDifferently() {
+    for (const auto& bytes :
+         {"caf\xE9\n"s, "caf\xE9 \xA4 \xBD\n"s, "\xC4\xD6\xDC\xDF \xE4\xF6\xFC\n"s, samples()[3].bytes,
+          samples()[5].bytes}) {
+      const auto names = candidatesOf(bytes, false);
+      TEST_CHECK(!names.empty());
+      std::vector<std::string> texts;
+      for (const auto& name : names) {
+        const auto text = decodeCharset(bytes, name, false);
+        TEST_CHECK(text.has_value());
+        TEST_CHECK(std::ranges::find(texts, *text) == texts.end());
+        texts.push_back(*text);
+      }
+    }
+    // Many encodings read an e with an acute the same: of all of them one is listed.
+    const auto names = candidatesOf("caf\xE9\n"s, false);
+    const auto cafe = std::ranges::count_if(names, [](const std::string& name) {
+      return decodeCharset("caf\xE9\n"s, name, false) == std::string("caf\xC3\xA9\n");
+    });
+    TEST_CHECK(cafe == 1);
+    // A byte A4 is a currency sign in Windows-1252 and a euro sign in ISO-8859-15: both are listed.
+    const auto euro = candidatesOf("5 \xA4\n"s, false);
+    TEST_CHECK(euro.size() >= 2 && std::ranges::find(euro, "ISO-8859-15") != euro.end());
   }
 
   void testUtf8() {
@@ -175,6 +206,7 @@ namespace {
 
 int main() {
   testLegacyEncodings();
+  testCandidatesReadDifferently();
   testUtf8();
   testWideText();
   testNotText();

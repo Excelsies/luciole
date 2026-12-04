@@ -112,7 +112,11 @@ namespace luciole {
       return out;
     }
 
-    TextDocument hexDocument(const UserFileContent& content, const formats::FileKind& kind) {
+    // `charset` and `charsets` are those of an encoding chosen for the bytes, which the choice may be changed from.
+    TextDocument hexDocument(
+        const UserFileContent& content, const formats::FileKind& kind, std::string charset = {},
+        std::vector<std::string> charsets = {}
+    ) {
       auto dump = formats::hexDump(content.bytes);
       const bool cut = content.truncated || dump.bytesCapped;
       return {
@@ -125,8 +129,8 @@ namespace luciole {
                .text = {},
                .cut = cut,
                .encoding = TextEncoding::Utf8,
-               .charset = {},
-               .charsets = {}},
+               .charset = std::move(charset),
+               .charsets = std::move(charsets)},
           .identity = content.identity,
           .message = {},
       };
@@ -152,7 +156,11 @@ namespace luciole {
     readAs(const UserFileContent& content, bool textual, std::string_view chosen) {
       auto names = charsetCandidates(content.bytes, content.truncated);
       if (!names) {
-        return std::unexpected(stateDocument(TextDocumentState::Unreadable, names.error()));
+        // The encoding row stays, to choose an encoding by hand.
+        auto failed = stateDocument(TextDocumentState::Unreadable, names.error());
+        failed.facts.bytes = content.bytes.size();
+        failed.facts.charset = chosen.empty() ? "UTF-8" : std::string(chosen);
+        return std::unexpected(std::move(failed));
       }
       if (!names->empty() && !names->front().starts_with("UTF-") && !textual) {
         names->clear(); // bytes of a picture or sound that happen to be free of control characters
@@ -199,6 +207,15 @@ namespace luciole {
       refused.state = TextDocumentState::Container;
       return refused;
     }
+    // Wide text read as bytes or in another encoding is NUL bytes between characters: a key in it is refused, found
+    // with them left out, before any text or hex is made.
+    if (detectWideText(content.bytes)) {
+      std::string stripped(content.bytes);
+      std::erase(stripped, '\0');
+      if (containsPrivateKey(stripped)) {
+        return stateDocument(TextDocumentState::PrivateKey);
+      }
+    }
     auto kind = formats::fileKind(name);
     if (kind.content == formats::ContentKind::Other) {
       kind = kindOfType(contentType);
@@ -211,14 +228,6 @@ namespace luciole {
     }
     const auto& [converted, charset, charsets] = *read8;
     if (!converted && chosen.empty() && charset.empty()) {
-      // Damaged wide text is shown as bytes: a key in it is refused first, found with its NUL bytes left out.
-      if (detectWideText(content.bytes)) {
-        std::string stripped(content.bytes);
-        std::erase(stripped, '\0');
-        if (containsPrivateKey(stripped)) {
-          return stateDocument(TextDocumentState::PrivateKey);
-        }
-      }
       // A NUL byte or other control characters in bytes that no listed encoding reads: bytes, not text. Valid UTF-8
       // keeps its reading, control characters and all.
       if (!formats::textFacts(content.truncated ? wholeUtf8Characters(content.bytes) : content.bytes).validUtf8) {
@@ -245,7 +254,7 @@ namespace luciole {
       kind = formats::fileKind("a.txt");
     }
     if (kind.content != formats::ContentKind::Text || text.contains('\0')) {
-      return hexDocument(content, kind);
+      return chosen.empty() ? hexDocument(content, kind) : hexDocument(content, kind, charset, charsets);
     }
     auto document = formats::styledText(text, kind);
     const bool cut = content.truncated || document.bytesCapped || document.linesCapped;
