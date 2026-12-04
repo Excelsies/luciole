@@ -38,6 +38,7 @@ namespace luciole {
 // holds no texture and runs no timer; an idle one runs only the caret's blink while it has the keyboard.
 //
 // The owner calls update() once per frame before layout; onFrameNeeded asks for that frame.
+// A caret in view stays in view when the view's size changes: the text scrolls to keep its line whole.
 class CodeEditorView final : public Node, public TextInputClient {
 public:
   static constexpr std::chrono::microseconds kDrawBudget{4000};

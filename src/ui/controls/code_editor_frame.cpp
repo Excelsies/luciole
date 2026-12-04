@@ -157,7 +157,9 @@ void CodeEditorView::doLayout(Renderer& renderer) {
   const double pixelScale = std::isfinite(scale) && scale > 0 ? scale : 1.0;
   const float w = width();
   const float h = height();
-  if (w != m_viewportWidth || h != m_viewportHeight || pixelScale != m_scale) {
+  const bool resized = w != m_viewportWidth || h != m_viewportHeight || pixelScale != m_scale;
+  const bool caretShown = resized && place().caretShown;
+  if (resized) {
     m_viewportWidth = w;
     m_viewportHeight = h;
     m_scale = pixelScale;
@@ -166,6 +168,10 @@ void CodeEditorView::doLayout(Renderer& renderer) {
   }
   m_scrollX = std::min(m_scrollX, maxScrollX());
   m_scrollY = std::min(m_scrollY, maxScrollY());
+  // A caret that was in view stays in view when the room for the text changes.
+  if (caretShown) {
+    reveal();
+  }
   m_background->setFrameSize(w, h);
   m_layer->setFrameSize(w, h);
   m_area->setFrameSize(w, h);
