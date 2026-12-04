@@ -22,9 +22,10 @@ namespace luciole {
   //  - one of three or more non-ASCII characters in a row, with no space, that hold Latin letters and signs and no
   //    other script's letters;
   //  - a symbol or number sign touching a letter, or punctuation or a dash between two letters; but a degree after a
-  //    digit, a multiplication sign between two letters or digits, a superscript digit after a digit or a letter or
-  //    two, a trade mark, registered or copyright sign ending a word, a middle dot between Latin letters, a maqaf
-  //    between Hebrew letters and punctuation beside Han characters are ordinary;
+  //    digit, a cent, pound, not, minus, parallel or fullwidth tilde sign beside Han or kana, a
+  //    multiplication sign between two letters or digits, a superscript digit after a digit or a letter or two, a trade
+  //    mark, registered or copyright sign ending a word, a middle dot between Latin letters, a maqaf between Hebrew
+  //    letters and punctuation beside Han characters are ordinary;
   //  - a box drawing, block or shape character, a half-width katakana in a text with no other Japanese in it, or a
   //    private use, unassigned, surrogate or control code point.
   // Han, Hiragana, Katakana and Bopomofo count as one script. Only the first kScoredCharacters characters are

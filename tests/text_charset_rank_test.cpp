@@ -110,6 +110,25 @@ namespace {
       TEST_CHECK(names.front() == "CP932");
       TEST_CHECK(std::ranges::find(names, "SHIFT_JIS") != names.end());
     }
+    // A code where only the two encodings' tables differ (a wave dash, a double vertical line, a minus, a cent, a pound
+    // and a not sign) is no reason to leave Shift_JIS without a backslash or tilde; with one, CP932 leads.
+    for (const auto* code : {"8160", "8161", "817c", "8191", "8192", "81ca"}) {
+      const std::string lines = std::string("82b182f1") + code + "82c982bf82cd0a";
+      const auto sjis = candidatesOf(fromHex(lines));
+      std::println("{}: {}", lines, join(sjis));
+      TEST_CHECK(sjis.front() == "SHIFT_JIS");
+      const auto both = candidatesOf(fromHex("433a5c" + lines));
+      std::println("{}: {}", "433a5c" + lines, join(both));
+      TEST_CHECK(both.front() == "CP932");
+    }
+    // A full list with CP932 in its last place: Shift_JIS still follows it, the entry before them goes.
+    for (const auto* hex : {"955c955c7eb2", "8ea0b181605c82f1", "b10a5c6282f1"}) {
+      const auto full = candidatesOf(fromHex(hex));
+      std::println("{}: {}", hex, join(full));
+      TEST_CHECK(full.size() == kShortListLimit);
+      const auto cp = std::ranges::find(full, "CP932");
+      TEST_CHECK(cp != full.end() && cp + 1 != full.end() && *(cp + 1) == "SHIFT_JIS");
+    }
     // 5C as the second byte of a two-byte character is no backslash: one reading, under the first name.
     const auto trail = candidatesOf(fromHex("955c82b182f10a"));
     TEST_CHECK(trail.front() == "SHIFT_JIS");
@@ -218,6 +237,13 @@ namespace {
     TEST_CHECK(score("API를 사용해서 Windows에서 실행합니다. GitHub에 push한 뒤") == kMaxPlausibility);
     // Half-width katakana is ordinary beside other Japanese and rare alone.
     TEST_CHECK(score("ﾃﾞｰﾀ入力ﾌｫｰﾑの確認です") == kMaxPlausibility);
+    // The signs of the codes where Shift_JIS and CP932 differ (cent, pound, not, minus, parallel, wave dash) are
+    // ordinary between Japanese characters.
+    for (const char* text :
+         {"こん～にちは", "こん∥にちは", "こん−にちは", "こん¢にちは", "こん£にちは", "こん¬にちは", "こん\uFFE0にちは",
+          "こん\uFFE1にちは", "こん\uFFE2にちは"}) {
+      TEST_CHECK(score(text) == kMaxPlausibility);
+    }
     // Three signs and one letter run together are Shift_JIS read as a Western, Cyrillic, Greek or Hebrew code page; the
     // same bytes are kana.
     TEST_CHECK(score("こん") == kMaxPlausibility);

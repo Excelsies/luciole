@@ -293,11 +293,12 @@ namespace luciole {
     }
 
     // Strict Shift_JIS reads the single bytes 5C and 7E as a yen sign and an overline; CP932 reads them as the
-    // backslash and tilde that Windows-made Japanese files mean. Where the bytes hold either, the two readings differ,
-    // and CP932 takes the place Shift_JIS would have had: its score where that is higher, the detector's mark, and the
-    // place in the order. Shift_JIS follows it in the list, one pick away. Returns whether the two readings were both
-    // there.
-    bool cp932TakesShiftJisPlace(std::vector<ScoredReading>& readings) {
+    // backslash and tilde that Windows-made Japanese files mean. Where the bytes hold either (the strict text has a
+    // yen sign or an overline, which nothing else gives), CP932 takes the place Shift_JIS would have had: its score
+    // where that is higher, the detector's mark, and the place in the order. The two tables differ at a few more codes
+    // (a wave dash, a double vertical line), but those are no sign of a Windows file. Shift_JIS follows CP932 in the
+    // list, one pick away. Returns whether CP932 took the place.
+    bool cp932TakesShiftJisPlace(std::vector<ScoredReading>& readings, std::string_view bytes, bool cut) {
       const auto indexOf = [&](std::string_view name) {
         return static_cast<std::size_t>(
             std::ranges::find_if(readings, [&](const ScoredReading& reading) { return reading.name == name; })
@@ -307,6 +308,10 @@ namespace luciole {
       const std::size_t shiftJis = indexOf("SHIFT_JIS");
       const std::size_t cp932 = indexOf("CP932");
       if (shiftJis >= readings.size() || cp932 >= readings.size()) {
+        return false;
+      }
+      const auto strict = cleanText(bytes, "SHIFT_JIS", cut);
+      if (!strict || !(strict->contains("\xC2\xA5") || strict->contains("\xE2\x80\xBE"))) {
         return false;
       }
       // CP932 comes after Shift_JIS in the table: the readings between them move back one.
@@ -326,12 +331,17 @@ namespace luciole {
             {.name = std::move(reading.name), .plausibility = reading.plausibility, .detected = reading.detected}
         );
       }
-      const bool both = cp932TakesShiftJisPlace(scored);
+      const bool both = cp932TakesShiftJisPlace(scored, bytes, cut);
       auto names = selectCandidates(std::move(scored));
       const auto cp932 = std::ranges::find(names, "CP932");
       if (both && cp932 != names.end() && std::ranges::find(names, "SHIFT_JIS") == names.end()) {
         names.insert(cp932 + 1, "SHIFT_JIS");
-        names.resize(std::min(names.size(), kMaxCharsetCandidates));
+        // Room for it: the last entry that is neither of the two goes. Bounded by the list.
+        for (std::size_t i = names.size(); names.size() > kMaxCharsetCandidates && i-- > 0;) {
+          if (names[i] != "CP932" && names[i] != "SHIFT_JIS") {
+            names.erase(names.begin() + static_cast<std::ptrdiff_t>(i));
+          }
+        }
       }
       return names;
     }

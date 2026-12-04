@@ -120,6 +120,29 @@ namespace {
     }
   }
 
+  // A wave dash with no backslash is no reason to leave Shift_JIS: a typed U+301C saves as 81 60. With a backslash the
+  // file opens as CP932, which reads 81 60 as the fullwidth tilde and cannot write U+301C: the save is refused.
+  void testWaveDashStaysShiftJis(::test::SceneCapture& capture) {
+    const Files files;
+    const auto wave = fromHex("82b182f1816082c982bf82cd0a");
+    const auto both = fromHex("433a5c82b182f1816082c982bf82cd0a");
+    files.write("wave.txt", wave);
+    files.write("both.txt", both);
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "wave.txt", "SHIFT_JIS", false);
+    typeCharacter(rig, 0x301C);
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice.empty());
+    TEST_CHECK(files.read("wave.txt") == "\x81\x60" + wave);
+    stopEditing(rig);
+    editAs(rig, "both.txt", "CP932", false);
+    typeCharacter(rig, 0x301C);
+    rig.saveKeys();
+    std::println("both: {}", rig.bar().notice);
+    TEST_CHECK(rig.bar().notice == "“〜” (U+301C) on line 1 is not in CP932.");
+    TEST_CHECK(files.read("both.txt") == both);
+  }
+
   // UTF-16 with a byte order mark: the mark, the byte order and the line endings stay.
   void testUtf16(::test::SceneCapture& capture) {
     const Files files;
@@ -375,6 +398,7 @@ int main() {
   testWindows1252(*capture);
   testDetectedEncodings(*capture);
   testBackslashFileOpensAsCp932(*capture);
+  testWaveDashStaysShiftJis(*capture);
   testUtf16(*capture);
   testCharacterThatIsNotInTheEncoding(*capture);
   testRefusalInTheQuestion(*capture);

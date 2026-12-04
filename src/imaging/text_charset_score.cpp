@@ -3,6 +3,7 @@
 #include "imaging/text_charset.h"
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <glib.h>
 #include <string>
@@ -105,6 +106,13 @@ namespace luciole {
       return letters;
     }
 
+    // Signs that Japanese text sets between its characters, as Shift_JIS and CP932 write the cent, pound and not signs,
+    // the minus, the parallel sign and the wave dash.
+    bool japaneseSign(gunichar c) {
+      constexpr std::array kSigns{0xA2U, 0xA3U, 0xACU, 0x2212U, 0x2225U, 0xFF5EU, 0xFFE0U, 0xFFE1U, 0xFFE2U};
+      return std::ranges::find(kSigns, c) != kSigns.end();
+    }
+
     // The signs that ordinary text sets against letters and digits: a degree after a digit or a letter ("20°C", "N°5"),
     // a multiplication sign between two ("a×b"), and a superscript, trademark, registered or copyright sign at the end
     // of one ("x²", "Name®").
@@ -112,6 +120,9 @@ namespace luciole {
       const gunichar c = text[i].c;
       const bool before = i > 0 && alnum(text[i - 1]);
       const bool after = i + 1 < count && alnum(text[i + 1]);
+      if (japaneseSign(c)) {
+        return besideHan(text, i, count);
+      }
       if (c == kMultiply) {
         return before && after;
       }
