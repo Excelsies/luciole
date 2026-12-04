@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cctype>
+#include <functional>
 #include <glib.h>
 #include <memory>
 #include <optional>
@@ -78,9 +79,6 @@ namespace luciole {
     };
 
     constexpr std::size_t kLongestIncompleteSequence = 3;
-    // A reading is offered when its plausibility is at least this share of the best reading's.
-    constexpr int kKeptShareNumerator = 3;
-    constexpr int kKeptShareDenominator = 4;
 
     bool sameName(std::string_view a, std::string_view b) {
       return std::ranges::equal(a, b, [](char x, char y) {
@@ -209,23 +207,31 @@ namespace luciole {
         return std::nullopt;
       }
       const auto guess = detectedCharset(bytes.substr(0, std::min(bytes.size(), kCharsetSampleBytes)));
-      if (!guess || !guess->starts_with("ISO-2022") || !converterAccepts(*guess) || !cleanText(bytes, *guess, cut)) {
+      if (!guess || !guess->starts_with("ISO-2022") || !converterAccepts(*guess)) {
+        return std::nullopt;
+      }
+      // Escapes that only switch to ASCII (the terminal's "reset") give the same text as UTF-8: no other reading.
+      const auto text = cleanText(bytes, *guess, cut);
+      if (!text || std::ranges::none_of(*text, [](char c) { return static_cast<unsigned char>(c) >= 0x80; })) {
         return std::nullopt;
       }
       return *guess;
     }
 
-    // One distinct reading of the bytes: the first encoding in the table that gives the text.
+    // One distinct reading of the bytes: the first encoding in the table that gives the text. The text itself is not
+    // kept, only its hash and length, which tell two readings apart before any full comparison.
     struct Reading {
       std::string name;
-      std::string text;
+      std::size_t hash;
+      std::size_t length;
       int plausibility;
       bool detected; // the detector's guess is this encoding or one that reads the same text
     };
 
     // The distinct readings of `bytes`, in table order. A reading is named by the first table encoding that gives
     // it, so the detector's own name is not shown for a text that a more usual name also gives; the detector's guess
-    // is the one place it counts, as the reading it marks. Bounded by the table, plus the guess.
+    // is the one place it counts, as the reading it marks. A text with the hash and length of an earlier one is
+    // compared with it in full, by reading the earlier encoding again. Bounded by the table, plus the guess.
     std::vector<Reading> distinctReadings(std::string_view bytes, bool cut, const std::string& guess) {
       std::vector<std::string> names;
       for (const auto& entry : kTable) {
@@ -239,44 +245,39 @@ namespace luciole {
       }
       std::vector<Reading> readings;
       for (const auto& name : names) {
-        auto text = cleanText(bytes, name, cut);
+        const auto text = cleanText(bytes, name, cut);
         if (!text) {
           continue;
         }
         const bool isGuess = guessUsable && sameName(name, guess);
-        const auto same = std::ranges::find(readings, *text, &Reading::text);
+        const std::size_t hash = std::hash<std::string_view>{}(*text);
+        const auto same = std::ranges::find_if(readings, [&](const Reading& earlier) {
+          return earlier.hash == hash && earlier.length == text->size() && cleanText(bytes, earlier.name, cut) == text;
+        });
         if (same != readings.end()) {
           same->detected = same->detected || isGuess;
           continue;
         }
-        const int plausibility = textPlausibility(*text);
-        readings.push_back({.name = name, .text = std::move(*text), .plausibility = plausibility, .detected = isGuess});
+        readings.push_back(
+            {.name = name,
+             .hash = hash,
+             .length = text->size(),
+             .plausibility = textPlausibility(*text),
+             .detected = isGuess}
+        );
       }
       return readings;
     }
 
-    // The encodings to offer for `bytes` that are not UTF-8: the detector's reading first, then the readings in
-    // order of plausibility (equal ones keep table order), leaving out those below kKeptPlausibilityShare of the best
-    // and any past kMaxCharsetCandidates.
+    // The encodings to offer for `bytes` that are not UTF-8: see selectCandidates.
     std::vector<std::string> shortList(std::string_view bytes, bool cut, const std::string& guess) {
-      auto readings = distinctReadings(bytes, cut, guess);
-      int best = 0;
-      for (const auto& reading : readings) {
-        best = std::max(best, reading.plausibility);
+      std::vector<ScoredReading> scored;
+      for (auto& reading : distinctReadings(bytes, cut, guess)) {
+        scored.push_back(
+            {.name = std::move(reading.name), .plausibility = reading.plausibility, .detected = reading.detected}
+        );
       }
-      std::ranges::stable_sort(readings, [](const Reading& a, const Reading& b) {
-        return a.detected != b.detected ? a.detected : a.plausibility > b.plausibility;
-      });
-      std::vector<std::string> names;
-      for (const auto& reading : readings) {
-        if (names.size() == kMaxCharsetCandidates) {
-          break;
-        }
-        if (reading.detected || reading.plausibility * kKeptShareDenominator >= best * kKeptShareNumerator) {
-          names.push_back(reading.name);
-        }
-      }
-      return names;
+      return selectCandidates(std::move(scored));
     }
   } // namespace
 

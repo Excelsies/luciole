@@ -1,8 +1,12 @@
 #include "imaging/text_charset_score.h"
 
-#include <array>
+#include "imaging/text_charset.h"
+
+#include <algorithm>
 #include <cstddef>
 #include <glib.h>
+#include <string>
+#include <vector>
 
 namespace luciole {
   namespace {
@@ -25,7 +29,7 @@ namespace luciole {
       int weight;
     };
 
-    using Text = std::array<Scored, kScoredCharacters>;
+    using Text = std::vector<Scored>;
 
     // Han, Hiragana, Katakana and Bopomofo are written together; any other script stands alone.
     int family(gunichar c) {
@@ -193,20 +197,21 @@ namespace luciole {
   } // namespace
 
   int textPlausibility(std::string_view utf8) {
-    Text text{};
-    std::size_t count = 0;
+    Text text;
+    text.reserve(std::min(utf8.size(), kScoredCharacters));
     std::size_t at = 0;
     // Bounded by the cap on characters, and each step takes at least one byte.
-    while (at < utf8.size() && count < kScoredCharacters) {
+    while (at < utf8.size() && text.size() < kScoredCharacters) {
       const gunichar c = g_utf8_get_char_validated(utf8.data() + at, static_cast<gssize>(utf8.size() - at));
       if (c == static_cast<gunichar>(-1) || c == static_cast<gunichar>(-2)) {
-        text[count++] = {.c = 0xFFFD, .kind = Kind::Other, .weight = kSitsBadly};
+        text.push_back({.c = 0xFFFD, .kind = Kind::Other, .weight = kSitsBadly});
         ++at;
         continue;
       }
-      text[count++] = {.c = c, .kind = kindOf(c), .weight = kSitsWell};
+      text.push_back({.c = c, .kind = kindOf(c), .weight = kSitsWell});
       at += static_cast<std::size_t>(g_utf8_next_char(utf8.data() + at) - (utf8.data() + at));
     }
+    const std::size_t count = text.size();
     weighWords(text, count, countLetters(text, count));
     std::size_t outsideAscii = 0;
     std::size_t sum = 0;
@@ -223,5 +228,33 @@ namespace luciole {
       return kMaxPlausibility;
     }
     return static_cast<int>(sum * kMaxPlausibility / (outsideAscii * kSitsWell));
+  }
+} // namespace luciole
+
+namespace luciole {
+  namespace {
+    // A reading is offered when its plausibility is at least this share of the best reading's.
+    constexpr int kKeptShareNumerator = 3;
+    constexpr int kKeptShareDenominator = 4;
+  } // namespace
+
+  std::vector<std::string> selectCandidates(std::vector<ScoredReading> readings) {
+    int best = 0;
+    for (const auto& reading : readings) {
+      best = std::max(best, reading.plausibility);
+    }
+    std::ranges::stable_sort(readings, [](const ScoredReading& a, const ScoredReading& b) {
+      return a.detected != b.detected ? a.detected : a.plausibility > b.plausibility;
+    });
+    std::vector<std::string> names;
+    for (auto& reading : readings) {
+      if (names.size() == kMaxCharsetCandidates) {
+        break;
+      }
+      if (reading.detected || reading.plausibility * kKeptShareDenominator >= best * kKeptShareNumerator) {
+        names.push_back(std::move(reading.name));
+      }
+    }
+    return names;
   }
 } // namespace luciole

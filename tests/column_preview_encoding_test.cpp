@@ -11,6 +11,7 @@
 #include <cmath>
 #include <linux/input-event-codes.h>
 #include <memory>
+#include <print>
 #include <string>
 #include <vector>
 
@@ -255,8 +256,10 @@ namespace {
         if (textSize > 0) {
           rig.view->setTextSize(textSize);
         }
-        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
+        rig.set(kWestern);
         auto& row = rig.view->encodingRow();
+        const float oneLine = row.height(); // the first dropdown alone, which may sit under the label in a narrow pane
+        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
         TEST_CHECK(row.otherShown() && shown(row.otherSelect()));
         for (const Node* part :
              {static_cast<const Node*>(&row.label()), static_cast<const Node*>(&row.candidateSelect()),
@@ -284,6 +287,11 @@ namespace {
           TEST_CHECK(otherY >= firstY + row.candidateSelect().height() - 0.5F);
         }
         TEST_CHECK(buttonY >= otherY + row.otherSelect().height() - 0.5F);
+        // Hiding the second dropdown again brings the row back to one line.
+        rig.set(kWestern);
+        TEST_CHECK(!shown(row.otherSelect()));
+        TEST_CHECK(std::abs(row.height() - oneLine) < 0.5F);
+        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
         // The second dropdown shows its whole label: it keeps its own width.
         TEST_CHECK(row.otherSelect().width() >= 12 * (textSize > 0 ? textSize : 12.0F));
       }

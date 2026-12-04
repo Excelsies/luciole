@@ -413,13 +413,6 @@ namespace luciole {
     refresh();
   }
 
-  void PreviewEditController::setShownEncoding(std::string_view encoding) {
-    if (encoding != m_shownEncoding) {
-      m_shownEncoding = encoding;
-      refresh();
-    }
-  }
-
   void PreviewEditController::enable() {
     if (!m_offer
         || !m_offer->checked

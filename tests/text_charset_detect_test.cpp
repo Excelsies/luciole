@@ -103,7 +103,9 @@ namespace {
   // Colored terminal output holds escapes too, but the detector does not call it ISO-2022: UTF-8 alone.
   void testAnsiColorStaysUtf8() {
     for (const auto& log :
-         {"\x1b[31mred\x1b[0m text\n"s, "caf\xC3\xA9 \x1b[1mbold\x1b[0m \xE6\x97\xA5\n"s,
+         {"\x1b(B\x1b[m ready\n"s, "caf\xC3\xA9 \x1b(B\x1b[m\n"s,
+          // "ESC ( B" is what `tput sgr0` writes, and also ISO-2022-JP's switch to ASCII.
+          "\x1b[31mred\x1b[0m text\n"s, "caf\xC3\xA9 \x1b[1mbold\x1b[0m \xE6\x97\xA5\n"s,
           "\x1b[32m[ok]\x1b[0m done\n"s}) {
       TEST_CHECK(candidatesOf(log, false) == std::vector<std::string>{"UTF-8"});
     }

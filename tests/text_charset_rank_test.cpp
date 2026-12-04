@@ -104,6 +104,37 @@ namespace {
     }
   }
 
+  // The choice of what to list, from scores given by hand: the detector's reading first whatever it scores, the rest
+  // by score with ties in the order given, those under three quarters of the best left out, six at most.
+  void testSelectionRules() {
+    const auto pick = [](std::vector<ScoredReading> readings) { return selectCandidates(std::move(readings)); };
+    using Names = std::vector<std::string>;
+    // Exactly three quarters of the best stays, one point less goes.
+    TEST_CHECK((pick({{"A", 20, false}, {"B", 15, false}, {"C", 14, false}}) == Names{"A", "B"}));
+    // Ties keep the order given; a higher score comes before an earlier one.
+    TEST_CHECK(
+        (pick({{"A", 18, false}, {"B", 18, false}, {"C", 20, false}, {"D", 18, false}}) == Names{"C", "A", "B", "D"})
+    );
+    // The detector's reading leads even when it is far below the best, and counts toward the six.
+    TEST_CHECK((pick({{"A", 20, false}, {"B", 3, true}, {"C", 19, false}}) == Names{"B", "A", "C"}));
+    TEST_CHECK(
+        (pick(
+             {{"A", 20, false},
+              {"B", 20, false},
+              {"C", 20, false},
+              {"D", 20, false},
+              {"E", 20, false},
+              {"F", 20, false},
+              {"G", 20, false},
+              {"H", 1, true}}
+         )
+         == Names{"H", "A", "B", "C", "D", "E"})
+    );
+    // Nothing scores: the best is zero and every reading ties with it.
+    TEST_CHECK((pick({{"A", 0, false}, {"B", 0, false}}) == Names{"A", "B"}));
+    TEST_CHECK(pick({}).empty());
+  }
+
   void testPlausibilityOrdersReadings() {
     const auto score = [](std::string_view text) { return textPlausibility(text); };
     TEST_CHECK(score("") == kMaxPlausibility);
@@ -122,6 +153,7 @@ namespace {
 
 int main() {
   testFixturesAreWhatTheyClaim();
+  testSelectionRules();
   testPlausibilityOrdersReadings();
   testShortListHoldsTheRightReading();
   testNoTwoCandidatesReadAlike();

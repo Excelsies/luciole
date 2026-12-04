@@ -1,7 +1,9 @@
 #pragma once
 
 #include <cstddef>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace luciole {
   // The plausibility of a reading is a whole number from 0 to this.
@@ -24,4 +26,17 @@ namespace luciole {
   // Han, Hiragana, Katakana and Bopomofo count as one script. Only the first kScoredCharacters characters are
   // scored, so the work is linear in a bounded size. Text with no non-ASCII character scores the maximum.
   int textPlausibility(std::string_view utf8);
+
+  // A distinct reading of some bytes: the encoding named for it and how plausible its text is. `detected`: the
+  // detector's guess is this encoding or one that reads the same text.
+  struct ScoredReading {
+    std::string name;
+    int plausibility;
+    bool detected;
+  };
+
+  // The readings to list, by name: the detected one first, however it scores, then the others by score, equal scores
+  // in the order given, leaving out those scoring under three quarters of the best, and no more than
+  // kMaxCharsetCandidates in all.
+  std::vector<std::string> selectCandidates(std::vector<ScoredReading> readings);
 } // namespace luciole
