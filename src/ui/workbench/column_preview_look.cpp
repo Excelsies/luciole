@@ -1,5 +1,6 @@
 #include "ui/workbench/column_preview_look.h"
 
+#include "core/log.h"
 #include "fs/archive_container.h"
 #include "fs/cancel_token.h"
 #include "fs/file_metadata.h"
@@ -23,6 +24,8 @@
 
 namespace luciole {
   namespace {
+    const Logger kLog("column-preview-look");
+
     constexpr std::string_view kNamedKey = "ui.column-preview-look.this-file-is-named-as-name-but-holds-actual";
     constexpr std::string_view kUnnamedKey = "ui.column-preview-look.this-file-holds-actual-which-its-name-does";
 
@@ -201,6 +204,9 @@ namespace luciole {
               m_phase = Phase::Done;
               if (read) {
                 look(read->bytes);
+              } else {
+                // The load of the name has said what it could; a file whose head cannot be read keeps that.
+                kLog.debug("the first bytes of {} could not be read: {}", m_request.entry.name, read.error().message);
               }
               mirror();
               needFrame();

@@ -343,6 +343,16 @@ namespace {
     until(rig, [&] { return asPicture->ready; });
     TEST_CHECK(asPicture->pixels != nullptr);
   }
+
+  // A file whose first bytes cannot be read for the look keeps the sentence its own load gave, and no note is made.
+  void aFileTheLookCannotReadKeepsItsSentence(Rig& rig) {
+    addFile(rig, "locked.png", "\x89PNG\r\n\x1a\n not a picture"s);
+    std::filesystem::permissions(rig.files.folder() / "locked.png", std::filesystem::perms::none);
+    rig.show("locked.png");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(!rig.view->noteLabel().visible() && !rig.view->message().empty());
+    std::filesystem::permissions(rig.files.folder() / "locked.png", std::filesystem::perms::owner_all);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -366,5 +376,6 @@ int main(int argc, char** argv) {
     aRawPhotoIsNotAVideo(rig);
     aContainerNameKeepsItsSwitch(rig);
     theServiceKeepsTheTypesOfAFileApart(rig);
+    aFileTheLookCannotReadKeepsItsSentence(rig);
   });
 }
