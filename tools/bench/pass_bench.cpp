@@ -1,6 +1,8 @@
 // Headless benchmark of the second pass: a folder whose walk ends at the item limit with many unfinished subfolders,
-// then the pass that measures them. Usage: luciole-pass-bench FOLDER LIMIT. Prints one line with the time of the
-// first walk and of the pass, the folders held, left and measured, the CPU time and the peak memory of the process.
+// then the pass that measures them. Usage: luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...], the optional
+// folders being measured into the cache first. It gives up after five minutes. Prints one line with the time of the
+// first walk and of the pass, the folders held, left and measured, the CPU time of the process and of the main thread,
+// and the peak memory.
 
 #include "browser/workbench_model.h"
 #include "browser/workbench_services.h"
@@ -27,6 +29,14 @@ namespace {
     return (static_cast<double>(value.tv_sec) * 1e3) + (static_cast<double>(value.tv_nsec) / 1e6);
   }
 
+  double threadCpuMs() {
+    timespec value{};
+    clock_gettime(CLOCK_THREAD_CPUTIME_ID, &value);
+    return (static_cast<double>(value.tv_sec) * 1e3) + (static_cast<double>(value.tv_nsec) / 1e6);
+  }
+
+  constexpr std::chrono::minutes kDeadline{5};
+
   std::size_t neverEntered(const luciole::MeasureTable& table) {
     std::size_t count = 0;
     for (const auto& record : table.records) {
@@ -42,8 +52,8 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  if (argc != 3) {
-    std::println(stderr, "usage: luciole-pass-bench FOLDER LIMIT");
+  if (argc < 3) {
+    std::println(stderr, "usage: luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...]");
     return 2;
   }
   const auto place = luciole::Location::fromPath(argv[1]);
@@ -57,13 +67,34 @@ int main(int argc, char** argv) {
     ::poll(fds.data(), fds.size(), requested < 0 ? 5 : std::min(requested, 5));
     source.dispatch(fds, start);
   };
+  const auto settled = [&](const luciole::Location& folder) {
+    const auto found = services.measureCache().find(folder);
+    return found.entry() != nullptr && !found.measuring;
+  };
+  const auto deadline = Clock::now() + kDeadline;
+  for (int i = 3; i < argc; ++i) { // tables in the cache first, as a page that has been open for a while holds
+    const auto warm = luciole::Location::fromPath(argv[i]);
+    static_cast<void>(services.measureCache().measure(warm, luciole::MeasurePriority::Current));
+    while (!settled(warm)) {
+      if (Clock::now() > deadline) {
+        std::println(stderr, "error: a warm folder was not measured in time");
+        return 1;
+      }
+      pumpOnce();
+    }
+  }
   const auto startedAt = Clock::now();
   const double cpuAtStart = processCpuMs();
+  const double mainAtStart = threadCpuMs();
   model.setLocation(place);
   Clock::time_point firstEnded{};
   std::shared_ptr<const luciole::MeasureTable> last;
   std::size_t held = 0;
   for (;;) {
+    if (Clock::now() > deadline) {
+      std::println(stderr, "error: the folder did not settle in time");
+      return 1;
+    }
     pumpOnce();
     const auto table = services.measureCache().find(place).table;
     if (table && table != last) {
@@ -81,12 +112,14 @@ int main(int argc, char** argv) {
   rusage usage{};
   getrusage(RUSAGE_SELF, &usage);
   const auto left = neverEntered(*last);
-  const auto measured = held - left;
+  const auto measured = held > left ? held - left : 0;
   const double passMs = milliseconds(endedAt - firstEnded);
   std::println(
-      "first walk {:.1f} ms, pass {:.1f} ms, held {} left {} measured {} per folder {:.2f} ms, cpu {:.1f} ms, peak {} "
+      "first walk {:.1f} ms, pass {:.1f} ms, held {} left {} measured {} per folder {:.2f} ms, cpu {:.1f} ms, main "
+      "thread {:.1f} ms, peak {} "
       "MiB",
       milliseconds(firstEnded - startedAt), passMs, held, left, measured,
-      measured == 0 ? 0.0 : passMs / static_cast<double>(measured), processCpuMs() - cpuAtStart, usage.ru_maxrss / 1024
+      measured == 0 ? 0.0 : passMs / static_cast<double>(measured), processCpuMs() - cpuAtStart,
+      threadCpuMs() - mainAtStart, usage.ru_maxrss / 1024
   );
 }

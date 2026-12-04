@@ -154,9 +154,8 @@ namespace luciole::workbench {
       const double half = box.w / 2;
       auto measure = measureLabel(b.tree, item.node, by);
       const auto items = itemsLabel(b.tree, item.node);
-      // Under Size by Items the measure is the count: told once. A remainder's name has its count.
-      const auto info =
-          measure == items || isRemainder(b.tree.nodes[item.node]) ? measure : measure + std::string(kFactsDot) + items;
+      // Under Size by Items the measure is the count: told once.
+      const auto info = measure == items ? measure : measure + std::string(kFactsDot) + items;
       const double area = box.w * h;
       if (auto* facts = b.label(
               item.node, info, box.x + half, middle, half - kBarInfoPad, p.onSurfaceVariant, area, LabelAlign::End,

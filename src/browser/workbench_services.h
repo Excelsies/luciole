@@ -56,7 +56,8 @@ namespace luciole {
 
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated
   // children, then Jump ahead folders once the folder's walk ended, then the ancestors, nearest first, once the Jump
-  // folders were planned. At most kWalks are queued or running at once. Each started walk holds a cache lease, so a
+  // folders were planned. At most kWalks of its own are queued or running at once; the pass below queues up to its free
+  // slots plus UnreachedLimits::ahead more. Each started walk holds a cache lease, so a
   // walk the page drops, by leaving its folder or by going, is cancelled unless another page holds it too. A walk is
   // not started again because it ended stale, unless its own folder was invalidated while it ran. A walk asked again
   // starts no sooner than kAgainGap after its last one ended, nor sooner than kAgainFactor times as long as that one

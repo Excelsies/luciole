@@ -142,7 +142,7 @@ namespace luciole::workbench {
     auto line = stateText(state, bytes, sizeText(bytes));
     if (settings != nullptr) {
       line += kFactsDot;
-      line += approximateText(shared, shareText(std::min(sharesSum, 1.0)));
+      line += approximateText(shared, shareText(sharesSum));
     }
     auto text =
         i18n::tr("workbench.entry-text.more-entries", "count", countText(static_cast<double>(held))) + "\n" + line;
