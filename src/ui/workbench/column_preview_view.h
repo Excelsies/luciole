@@ -55,6 +55,9 @@ namespace luciole {
     // kind, wrapped: the target's path, or a sentence about a target that cannot be shown. Empty clears both; the
     // next file and clear() clear them too.
     void setLink(std::string_view line);
+    // A sentence about the file under the facts and the link line, wrapped; empty hides it. The next file and clear()
+    // drop it.
+    void setNote(std::string_view sentence);
     // Ignores sizes that are not positive and finite.
     void setTextSize(float size);
     // Shows `content` below the facts and frees what was there; null leaves the area empty. Text, a text tile view or
@@ -91,6 +94,7 @@ namespace luciole {
     const Label& kindLabel() const noexcept { return *m_kind; }
     const Label& factsLabel() const noexcept { return *m_facts; }
     const Label& linkLabel() const noexcept { return *m_link; }
+    const Label& noteLabel() const noexcept { return *m_note; }
     const Label& messageLabel() const noexcept { return *m_messageLabel; }
     // The sentence is on show.
     bool messageShown() const noexcept;
@@ -137,6 +141,7 @@ namespace luciole {
     Label* m_kind = nullptr;
     Label* m_facts = nullptr;
     Label* m_link = nullptr;
+    Label* m_note = nullptr;
     bool m_linked = false;
     StatusBadge m_badge;
     std::string m_badgeText;

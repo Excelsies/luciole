@@ -331,9 +331,40 @@ namespace {
     rig.view->setLink({});
     TEST_CHECK(!badge.pill->visible() && !rig.view->linkLabel().visible());
   }
+
+  // A note is one wrapped sentence under the facts and the link line, at the view's text size; the next file, clear()
+  // and an empty note drop it, and it takes no room while empty.
+  void noteLine() {
+    Rig rig;
+    rig.view->setFile("clip.mp4", "MP4 video");
+    rig.layout();
+    TEST_CHECK(!rig.view->noteLabel().visible());
+    const float bare = rig.view->headerHeight();
+    rig.view->setNote("This file is named as MP4 video but holds a PDF document.");
+    rig.layout();
+    TEST_CHECK(rig.view->noteLabel().visible());
+    TEST_CHECK(rig.view->noteLabel().text() == "This file is named as MP4 video but holds a PDF document.");
+    TEST_CHECK(rig.view->noteLabel().fontSize() == rig.view->textSize());
+    TEST_CHECK(rig.view->headerHeight() > bare);
+    rig.view->setLink("/data/clip.mp4");
+    rig.layout();
+    TEST_CHECK(rig.view->linkLabel().visible() && rig.view->noteLabel().visible());
+    rig.view->setNote({});
+    rig.layout();
+    TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->noteLabel().text().empty());
+    rig.view->setNote("A note");
+    rig.view->setFile("other.txt", "Plain text document");
+    TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->noteLabel().text().empty());
+    rig.view->setNote("A note");
+    rig.view->clear();
+    TEST_CHECK(!rig.view->noteLabel().visible());
+    rig.view->setTextSize(20);
+    TEST_CHECK(rig.view->noteLabel().fontSize() == 20);
+  }
 } // namespace
 
 int main() {
+  noteLine();
   statusBadge();
   linkBadgeAndLine();
   showsTheFile();

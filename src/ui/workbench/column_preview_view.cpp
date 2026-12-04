@@ -111,6 +111,7 @@ namespace luciole {
                 {.out = &m_facts, .color = quiet, .maxLines = 1, .ellipsize = TextEllipsize::End, .configure = literal}
             ),
             ui::label({.out = &m_link, .color = quiet, .maxLines = kLinkLines, .configure = literal}),
+            ui::label({.out = &m_note, .color = quiet, .maxLines = kLinkLines, .configure = literal}),
             std::move(encoding),
             ui::row(
                 {.out = &m_editRow, .align = FlexAlign::Center, .gap = Style::spaceSm},
@@ -190,6 +191,7 @@ namespace luciole {
     m_editRow->setWrap(true); // the unsaved mark goes under the buttons rather than being cut
     show(*m_facts, false);
     show(*m_link, false);
+    show(*m_note, false);
     show(*m_messageBox, false);
     applyTextSize();
     applySizeControls();
@@ -251,7 +253,13 @@ namespace luciole {
     m_kind->setText(kind);
     m_encodingRow->setEncoding({}); // the next file's text brings its own
     setLink({});
+    setNote({});
     setStatus({}, false);
+  }
+
+  void ColumnPreviewView::setNote(std::string_view sentence) {
+    show(*m_note, !sentence.empty());
+    m_note->setText(sentence);
   }
 
   void ColumnPreviewView::setLink(std::string_view line) {
@@ -290,7 +298,7 @@ namespace luciole {
   }
 
   void ColumnPreviewView::applyTextSize() {
-    for (auto* label : {m_name, m_kind, m_facts, m_link, m_unsaved, m_notice}) {
+    for (auto* label : {m_name, m_kind, m_facts, m_link, m_note, m_unsaved, m_notice}) {
       label->setFontSize(m_textSize);
     }
     m_messageLabel->setFontSize(messageSize());
