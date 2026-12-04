@@ -9,6 +9,7 @@
 #include "ui/controls/code_editor_view.h"
 
 #include <format>
+#include <glib.h>
 #include <optional>
 #include <utility>
 
@@ -272,6 +273,15 @@ namespace luciole {
     if (missing.kind != EncodeError::Kind::Character) {
       return std::unexpected(
           i18n::tr("app.preview-edit-text.this-system-cannot-write-charset-text", "charset", charsetLabel(m_charset))
+      );
+    }
+    // A control, format or unassigned character shows as nothing: the code point names it alone.
+    if (g_unichar_isprint(static_cast<gunichar>(missing.codePoint)) == FALSE) {
+      return std::unexpected(
+          i18n::tr(
+              "app.preview-edit-text.code-point-on-line-is-not-in-charset", "code", codePointText(missing.codePoint),
+              "line", std::to_string(missing.line), "charset", charsetLabel(m_charset)
+          )
       );
     }
     return std::unexpected(

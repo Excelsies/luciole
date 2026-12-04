@@ -365,6 +365,7 @@
     },
     "preview-edit-text": {
       "character-on-line-is-not-in-charset": "“{character}” ({code}) on line {line} is not in {charset}.",
+      "code-point-on-line-is-not-in-charset": "{code} on line {line} is not in {charset}.",
       "file-changed-on-disk-since-it-was": "The file changed on disk since it was read, so it was not saved.",
       "file-changed-while-it-was-read": "The file changed while it was read.",
       "file-has-other-hard-links-so-it": "The file has other hard links, so it was not saved.",

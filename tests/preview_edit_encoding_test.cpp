@@ -231,9 +231,87 @@ namespace {
     TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
   }
 
+  // UTF-32 with a byte order mark, saved as UTF-32 with the same mark and order.
+  void testUtf32(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("w32.txt", "\xFF\xFE\0\0h\0\0\0i\0\0\0"s);
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "w32.txt", "UTF-32LE", false);
+    typeCharacter(rig, 0x1F600);
+    rig.saveKeys();
+    TEST_CHECK(files.read("w32.txt") == "\xFF\xFE\0\0\x00\xF6\x01\0h\0\0\0i\0\0\0"s);
+    TEST_CHECK(rig.bar().notice.empty());
+  }
+
+  // ISO-2022 text keeps its escapes: the file ends back in ASCII (JP) or shifted in again (KR), where it did.
+  void testIso2022(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("jp.txt", "\x1B$B$\"\x1B(B\n");
+    files.write(
+        "kr.txt",
+        "\x1B$)C\x0E"
+        "0!\x0F\n"
+    );
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "jp.txt", "ISO-2022-JP");
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(files.read("jp.txt") == "X\x1B$B$\"\x1B(B\n");
+    stopEditing(rig);
+    editAs(rig, "kr.txt", "ISO-2022-KR");
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(
+        files.read("kr.txt")
+        == "\x1B$)CX\x0E"
+           "0!\x0F\n"
+    );
+  }
+
+  // Mixed endings are written as the most common one, as for UTF-8, with the notice that says so.
+  void testMixedEndingsThroughAnEncoding(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("mixed.txt", "a\xE9\r\nb\nc\r\n");
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "mixed.txt", "WINDOWS-1252");
+    TEST_CHECK(rig.bar().notice.contains("CRLF"));
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(files.read("mixed.txt") == "Xa\xE9\r\nb\r\nc\r\n");
+  }
+
+  // Vietnamese in Windows-1258: a precomposed letter is written as the base letter and the mark that the file has; a
+  // text that has the base letter and the mark apart reads as one letter, so it would be written differently.
+  void testWindows1258(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("vi.txt", "\xE2\xEC\n");
+    files.write("apart.txt", "a\xEC\n");
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "vi.txt", "WINDOWS-1258");
+    typeCharacter(rig, 0x1EA5);
+    rig.saveKeys();
+    TEST_CHECK(files.read("vi.txt") == "\xE2\xEC\xE2\xEC\n");
+    stopEditing(rig);
+    showsAs(rig, "apart.txt", "WINDOWS-1258", true);
+    TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == "Saving would change parts you did not edit.");
+  }
+
+  // A character that shows as nothing is named by its code point alone.
+  void testInvisibleCharacterIsNamedByItsCodePoint(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("plain.txt", "one\n");
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "plain.txt", "WINDOWS-1252");
+    typeCharacter(rig, 0x200B);
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice == "U+200B on line 1 is not in Windows-1252.");
+    TEST_CHECK(files.read("plain.txt") == "one\n");
+  }
+
   // A table in a legacy encoding is not edited: the table editor works on UTF-8 bytes.
   void testLegacyTableIsNotEdited(::test::SceneCapture& capture) {
     const Files files;
+    files.write("wide.csv", "\xFF\xFEn\0,\0m\0\n\0"s);
     files.write("data.csv", "name,city\ncaf\xE9,Z\xFCrich\n");
     Rig rig(files, capture, files.folder);
     rig.select("data.csv");
@@ -241,6 +319,14 @@ namespace {
     rig.skew += luciole::WorkbenchPreview::kDwell;
     rig.frames([&] { return rig.bar().shown && !rig.bar().reason.empty(); });
     TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == "This file is not UTF-8 text.");
+    // UTF-16 is refused as it is for any table: the table editor works on UTF-8 bytes.
+    rig.select("wide.csv");
+    rig.frame();
+    rig.skew += luciole::WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.bar().shown && rig.bar().reason.contains("UTF-16"); });
+    TEST_CHECK(
+        !rig.bar().enableAvailable && rig.bar().reason == "This file is UTF-16 LE text, which cannot be edited."
+    );
   }
 } // namespace
 
@@ -264,6 +350,11 @@ int main() {
   testHandChosenEncodings(*capture);
   testEncodingStaysAfterTheSave(*capture);
   testFileThatWouldChange(*capture);
+  testUtf32(*capture);
+  testIso2022(*capture);
+  testMixedEndingsThroughAnEncoding(*capture);
+  testWindows1258(*capture);
+  testInvisibleCharacterIsNamedByItsCodePoint(*capture);
   testLegacyTableIsNotEdited(*capture);
   std::println("preview-edit-encoding: all checks passed");
   return 0;
