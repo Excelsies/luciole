@@ -206,6 +206,36 @@ namespace {
     TEST_CHECK(after.records[0].totals.items == top.totals.items);
   }
 
+  // Folders below the detail depth have no record to show them pending, but the walk meets every folder of a listing
+  // before it enters one: the first progress table, built after the 64th entry of the one folder that holds 100, finds
+  // them all met and not opened. Taking them all away then leaves the folders that were met as gone, not counted.
+  void vanishedBelowTheDetailDepth(const fs::path& base) {
+    const auto root = base / "gone-deep";
+    for (int i = 0; i < 100; ++i) {
+      fs::create_directories(root / "d" / std::format("v{:03}", i));
+      writeFile(root / "d" / std::format("v{:03}", i) / "a", 10);
+    }
+    MeasureOptions options;
+    options.detailDepth = 1;
+    options.progressInterval = std::chrono::milliseconds(0);
+    options.progressPace = 0;
+    settle(root / "d");
+    bool acted = false;
+    const auto table =
+        luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {
+          if (!acted) {
+            acted = true;
+            for (int i = 0; i < 100; ++i) {
+              fs::remove_all(root / "d" / std::format("v{:03}", i));
+            }
+          }
+        });
+    TEST_CHECK(acted && !table.error && !table.partial && table.unreadable == 0);
+    const auto* inner = child(table, 0, "d");
+    TEST_CHECK(inner != nullptr && table.records.size() == 2);
+    TEST_CHECK(inner->kinds.folders == 0 && table.records[0].kinds.folders == 1);
+  }
+
   // A folder replaced between its stat and its open is skipped without a trace; only the walk's change count says so,
   // and then no record can claim to be exact.
   void replacedFolder(const fs::path& base) {
@@ -438,6 +468,7 @@ int main() {
   ownerIsTheLowestRecord(base);
   settledChangeShowsInTimes(base);
   vanishedFolder(base);
+  vanishedBelowTheDetailDepth(base);
   replacedFolder(base);
   limitedWalk(base);
   cancelledWalk(base);
