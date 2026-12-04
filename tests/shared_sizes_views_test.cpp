@@ -8,13 +8,16 @@
 #include "test_check.h"
 #include "workbench_session_rig.h"
 
+#include <chrono>
 #include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <memory>
 #include <optional>
+#include <print>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace {
@@ -188,9 +191,56 @@ namespace {
     removeFolderTotalsSource(source.get());
     source->close();
   }
+
+  // `bench <tree> shared|upstream`: the time until the first and until every Size cell of a List of the tree has its
+  // number, with the rows asking as bound rows do, and the tables the cache holds then.
+  int bench(const fs::path& tree, bool shared) {
+    namespace clock = std::chrono;
+    WorkbenchServices services(kMost);
+    if (shared) {
+      services.shareFolderTotals();
+    }
+    BrowserController browser{{}, false};
+    browser.setFolderSizeEnabled(true);
+    browser.open(Location::fromPath(tree.native()));
+    test::shared::pumpUntil([&] { return browser.model().snapshot().status == DirectoryStatus::Ready; });
+    const auto rows = browser.model().rows().size();
+    const auto start = clock::steady_clock::now();
+    ListedFolderSizes listed(services.measureCache(), [&browser] { browser.forgetFolderSizes(); });
+    if (shared) {
+      listed.sync(Location::fromPath(tree.native()));
+    }
+    clock::steady_clock::duration first{};
+    std::size_t done = 0;
+    test::shared::pumpUntil(
+        [&] {
+          done = 0;
+          for (const auto id : browser.model().rows()) {
+            browser.requestFolderSize(id);
+            const auto* totals = browser.folderSize(id);
+            done += totals != nullptr && totals->phase == FolderTotalsPhase::Complete ? 1U : 0U;
+          }
+          if (done > 0 && first == clock::steady_clock::duration{}) {
+            first = clock::steady_clock::now() - start;
+          }
+          return done == rows;
+        },
+        std::chrono::seconds(600)
+    );
+    const auto all = clock::steady_clock::now() - start;
+    std::println(
+        "{}: {} rows, first cell {:.0f} ms, all cells {:.0f} ms, {} tables in the cache",
+        shared ? "shared" : "upstream", rows, clock::duration<double, std::milli>(first).count(),
+        clock::duration<double, std::milli>(all).count(), services.measureCache().tables()
+    );
+    return 0;
+  }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc == 4 && std::string_view(argv[1]) == "bench") {
+    return bench(argv[2], std::string_view(argv[3]) == "shared");
+  }
   listThenWorkbench();
   workbenchThenList();
   deepChangeReachesTheCell();
