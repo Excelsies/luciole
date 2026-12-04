@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstddef>
+#include <cstdint>
 #include <expected>
 #include <string>
 #include <string_view>
@@ -37,6 +38,25 @@ namespace luciole {
   // UTF-32 lose theirs. An incomplete character at the end is dropped when `cut`, an error otherwise. The error is
   // one plain sentence: the byte at which the text stops being `charset`, or that the converter lacks it.
   std::expected<std::string, std::string> decodeCharset(std::string_view bytes, std::string_view charset, bool cut);
+
+  // Why text could not be written in an encoding.
+  struct EncodeError {
+    enum class Kind : std::uint8_t {
+      Character, // the encoding has no such character: the fields below name the first one
+      Converter  // this system cannot write the encoding, or the text is not valid UTF-8
+    };
+    Kind kind = Kind::Converter;
+    std::string character; // in UTF-8
+    char32_t codePoint = 0;
+    std::size_t line = 0;   // of the text, from 1; a line ends at LF
+    std::size_t column = 0; // in characters, from 1
+  };
+
+  // The bytes of `text`, UTF-8, written as `charset`, or the first character that `charset` does not have. Nothing is
+  // replaced, dropped or approximated. `byteOrderMark` puts the mark of UTF-16 or UTF-32 text in front; it is only for
+  // those (std::invalid_argument otherwise).
+  std::expected<std::string, EncodeError>
+  encodeCharset(std::string_view text, std::string_view charset, bool byteOrderMark);
 
   // Every encoding the converter on this system accepts from a fixed list, UTF-8 and the Unicode forms first and
   // then the legacy ones in the order candidates use. An entry the converter refuses is left out.

@@ -598,6 +598,7 @@ test_table = [
   {'name': 'text-encoding', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-document-charset', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'text-charset-encode', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-detect', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-rank', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-tile-service', 'deps': [imaging_dep], 'timeout': 120},

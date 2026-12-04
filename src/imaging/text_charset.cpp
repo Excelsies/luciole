@@ -13,6 +13,7 @@
 #include <glib.h>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 
 namespace luciole {
   namespace {
@@ -104,21 +105,43 @@ namespace luciole {
       return out != nullptr;
     }
 
-    // The bytes of the byte order mark `encoding` starts with; zero when `bytes` has none of its own.
-    std::size_t markBytes(std::string_view bytes, TextEncoding encoding) {
+    // The byte order mark of a UTF-16 or UTF-32 form; none for UTF-8.
+    std::string_view markOf(TextEncoding encoding) {
       switch (encoding) {
       case TextEncoding::Utf16Le:
-        return bytes.starts_with("\xFF\xFE") ? 2 : 0;
+        return "\xFF\xFE";
       case TextEncoding::Utf16Be:
-        return bytes.starts_with("\xFE\xFF") ? 2 : 0;
+        return "\xFE\xFF";
       case TextEncoding::Utf32Le:
-        return bytes.starts_with(std::string_view("\xFF\xFE\0\0", 4)) ? 4 : 0;
+        return std::string_view("\xFF\xFE\0\0", 4);
       case TextEncoding::Utf32Be:
-        return bytes.starts_with(std::string_view("\0\0\xFE\xFF", 4)) ? 4 : 0;
+        return std::string_view("\0\0\xFE\xFF", 4);
       case TextEncoding::Utf8:
         break;
       }
-      return 0;
+      return {};
+    }
+
+    // The bytes of the byte order mark `encoding` starts with; zero when `bytes` has none of its own.
+    std::size_t markBytes(std::string_view bytes, TextEncoding encoding) {
+      const auto mark = markOf(encoding);
+      return !mark.empty() && bytes.starts_with(mark) ? mark.size() : 0;
+    }
+
+    // The character of valid UTF-8 `text` that starts at byte `offset`, with its place in the text.
+    EncodeError characterAt(const std::string& text, std::size_t offset) {
+      const gchar* at = text.data() + offset;
+      const gchar* next = g_utf8_next_char(at);
+      const auto before = std::string_view(text).substr(0, offset);
+      const auto lineStart = before.rfind('\n');
+      const auto lineText = lineStart == std::string_view::npos ? before : before.substr(lineStart + 1);
+      return {
+          .kind = EncodeError::Kind::Character,
+          .character = std::string(at, static_cast<std::size_t>(next - at)),
+          .codePoint = static_cast<char32_t>(g_utf8_get_char(at)),
+          .line = static_cast<std::size_t>(std::ranges::count(before, '\n')) + 1,
+          .column = static_cast<std::size_t>(g_utf8_strlen(lineText.data(), static_cast<gssize>(lineText.size()))) + 1,
+      };
     }
 
     std::expected<std::string, std::string> decodeUtf8(std::string_view bytes, bool cut) {
@@ -331,6 +354,40 @@ namespace luciole {
       return wideTextToUtf8(bytes, {.encoding = *wide, .markBytes = markBytes(bytes, *wide)}, cut);
     }
     return decodeConverted(bytes, charset, cut);
+  }
+
+  std::expected<std::string, EncodeError>
+  encodeCharset(std::string_view text, std::string_view charset, bool byteOrderMark) {
+    const auto wide = textEncodingOfCharset(charset);
+    const bool unicodeForm = wide && *wide != TextEncoding::Utf8;
+    if (byteOrderMark && !unicodeForm) {
+      throw std::invalid_argument("A byte order mark belongs to UTF-16 and UTF-32 text only.");
+    }
+    const std::string input(text);
+    if (g_utf8_validate(input.data(), static_cast<gssize>(input.size()), nullptr) == FALSE) {
+      return std::unexpected(EncodeError{});
+    }
+    // No fallback characters and no //TRANSLIT or //IGNORE: a character the encoding lacks is an error.
+    const std::string name(charset);
+    GError* raw = nullptr;
+    gsize read = 0;
+    gsize written = 0;
+    const std::unique_ptr<gchar, GlibDelete> out(
+        g_convert(input.data(), static_cast<gssize>(input.size()), name.c_str(), "UTF-8", &read, &written, &raw)
+    );
+    const std::unique_ptr<GError, GlibDelete> error(raw);
+    if (error) {
+      const bool missing = error->code == G_CONVERT_ERROR_ILLEGAL_SEQUENCE && read < input.size();
+      return std::unexpected(missing ? characterAt(input, read) : EncodeError{});
+    }
+    // The widest form takes four bytes a character; a stateful one adds a few bytes of escapes.
+    constexpr std::size_t kEscapeAllowance = 16;
+    if (out == nullptr || written > input.size() * 4 + kEscapeAllowance) {
+      return std::unexpected(EncodeError{});
+    }
+    std::string bytes(unicodeForm && byteOrderMark ? markOf(*wide) : std::string_view());
+    bytes.append(out.get(), written);
+    return bytes;
   }
 
   std::expected<std::vector<std::string>, std::string> charsetCandidates(std::string_view bytes, bool cut) {
