@@ -112,6 +112,31 @@ namespace {
     TEST_CHECK(mergedText(tree, merged, &settings) == "2 more entries\n1.6\u00A0MiB  ·  37 files  ·  92%");
   }
 
+  // Folders still being measured tell it once on the line of a merged piece, whatever Size by says.
+  void aMergedPieceTellsTheStateOnce() {
+    auto tree = luciole::test::workbenchTree(
+        {{.parent = -1, .name = "r", .folder = true, .items = 2},
+         {.parent = 0, .name = "x", .folder = true},
+         {.parent = 0, .name = "y", .folder = true}},
+        7200
+    );
+    tree.nodes[0].partial = true;
+    tree.nodes[1].partial = true;
+    tree.nodes[2].partial = true;
+    const auto state = measureLabel(tree, 1, luciole::WorkbenchMeasure::Bytes);
+    const std::vector<NodeId> merged{1, 2};
+    for (const auto measure : {luciole::WorkbenchMeasure::Bytes, luciole::WorkbenchMeasure::Files}) {
+      LayoutSettings settings;
+      settings.sizeBy = measure;
+      TEST_CHECK(mergedText(tree, merged, &settings) == "2 more entries\n" + state);
+    }
+    // The items of a folder still being measured are told too, with the same single state before them.
+    LayoutSettings byItems;
+    byItems.sizeBy = luciole::WorkbenchMeasure::Items;
+    const auto text = mergedText(tree, merged, &byItems);
+    TEST_CHECK(text.starts_with("2 more entries\n" + state) && text.find(state, text.find(state) + 1) == text.npos);
+  }
+
   void filesAndItemsUseTheirCounts() {
     const auto tree = folder();
     LayoutSettings settings;
@@ -137,6 +162,7 @@ int main() {
   noPercentageWhereATotalHasNoMeaning();
   aMeasuringFolderGivesAnAboutPercentage();
   aMergedPieceUnderACountShowsTheCount();
+  aMergedPieceTellsTheStateOnce();
   filesAndItemsUseTheirCounts();
   noPercentageForAZeroTotal();
   return 0;

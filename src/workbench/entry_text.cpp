@@ -169,7 +169,8 @@ namespace luciole::workbench {
     auto line = stateText(state, bytes, sizeText(bytes));
     if (settings != nullptr) {
       // Under a count the percentage is of that count, so the piece tells the count it is a share of.
-      if (const auto counted = countedPart(tree, nodes, *settings); !counted.empty()) {
+      if (const auto counted = countedPart(tree, nodes, *settings);
+          !counted.empty() && !(tellsState(counted) && tellsState(line))) {
         line += kFactsDot;
         line += counted;
       }
