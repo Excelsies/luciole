@@ -22,6 +22,9 @@ namespace luciole {
     // When the cache took the table of a finished walk, on the main context; zero until it has. An amendment of the
     // table leaves it. Not a file time: never compare it with one.
     std::chrono::steady_clock::time_point measured{};
+    // The table was walked under the ancestor budget, which is not the limit of the setting: when it is truncated, it
+    // is cut by that budget, not by the limit.
+    bool ancestorBudget = false;
     // Null when nothing is known.
     const MeasureRecord* entry() const {
       return table && record < table->records.size() ? &table->records[record] : nullptr;
@@ -85,7 +88,8 @@ namespace luciole {
     MeasureFind measure(const Location& folder, MeasurePriority priority);
     // Known measure only, from the folder's own table or one of up to eight ancestors' tables.
     MeasureFind find(const Location& folder) const;
-    // The folder's own table only, never a record of an ancestor's table; nothing known when it has none.
+    // The folder's own table only, never a record of an ancestor's table; no table when it has none, though `measuring`
+    // still says whether its walk is queued or running.
     MeasureFind own(const Location& folder) const;
     // The folder's record in the table of its nearest cached ancestor, up to eight levels up, whether or not it has a
     // table of its own; nothing known when no ancestor's table records it.

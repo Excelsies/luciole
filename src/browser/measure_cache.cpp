@@ -123,7 +123,8 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
         .record = record,
         .stale = entry.stale,
         .measuring = entry.walk.valid(),
-        .measured = entry.measuredAt
+        .measured = entry.measuredAt,
+        .ancestorBudget = entry.walked == luciole::MeasurePriority::Ancestor
     };
   }
 
@@ -307,8 +308,17 @@ luciole::MeasureFind luciole::MeasureCache::find(const Location& folder) const {
 luciole::MeasureFind luciole::MeasureCache::own(const Location& folder) const {
   const auto& state = *m_state;
   const auto found = state.entries.find(folder.uri());
-  const bool known = found != state.entries.end() && found->second.table && !found->second.table->records.empty();
-  return known ? state.view(found->second, 0) : MeasureFind{};
+  if (found == state.entries.end()) {
+    return {};
+  }
+  const auto& table = found->second.table;
+  if (table && !table->records.empty()) {
+    return state.view(found->second, 0);
+  }
+  // A walk that has published no table yet is still told.
+  MeasureFind walking;
+  walking.measuring = found->second.walk.valid();
+  return walking;
 }
 
 luciole::MeasureFind luciole::MeasureCache::inAncestor(const Location& folder) const {
@@ -354,7 +364,8 @@ std::shared_ptr<const luciole::MeasureView> luciole::MeasureCache::view() const 
                 .record = 0,
                 .stale = entry.stale,
                 .measuring = entry.walk.valid(),
-                .measured = entry.measuredAt
+                .measured = entry.measuredAt,
+                .ancestorBudget = entry.walked == MeasurePriority::Ancestor
             }
         );
       }

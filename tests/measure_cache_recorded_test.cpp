@@ -97,6 +97,20 @@ namespace {
     TEST_CHECK(cache.own(parent.child("nothing")).entry() == nullptr);
   }
 
+  // A walk that has not published a table yet is still told: the folder is measuring, with nothing known of it.
+  void ownTellsAWalkWithoutATable(const fs::path& base) {
+    SubtreeMeasureService service(serviceOptions());
+    MeasureCache cache(service, cacheOptions());
+    const auto parent = tree(base / "unpublished");
+    TEST_CHECK(!cache.own(parent).measuring);
+    (void)cache.measure(parent, MeasurePriority::Current);
+    const auto walking = cache.own(parent);
+    TEST_CHECK(walking.measuring && walking.table == nullptr && walking.entry() == nullptr);
+    TEST_CHECK(!cache.own(parent.child("d0")).measuring);
+    settle(cache, parent);
+    TEST_CHECK(!cache.own(parent).measuring);
+  }
+
   void refreshMarksOneFolder(const fs::path& base) {
     SubtreeMeasureService service(serviceOptions());
     MeasureCache cache(service, cacheOptions());
@@ -228,6 +242,7 @@ namespace {
 int main() {
   const luciole::test::TempFolder folder("measure-cache-recorded");
   ownAndAncestor(folder.path());
+  ownTellsAWalkWithoutATable(folder.path());
   refreshMarksOneFolder(folder.path());
   walkTimeFollowsWalks(folder.path());
   refreshDuringAWalk(folder.path());
