@@ -89,6 +89,37 @@ namespace {
     }
   }
 
+  // A Shift_JIS text with a single-byte backslash or tilde opens as CP932: the typed backslash is the byte 5C, and the
+  // bytes that were not touched stay. One with 5C only inside a two-byte character stays Shift_JIS.
+  void testBackslashFileOpensAsCp932(::test::SceneCapture& capture) {
+    const Files files;
+    struct Case {
+      const char* name;
+      const char* hex;
+      const char* charset;
+    };
+    const Case cases[] = {
+        {"path.txt", "433a5c6469725c82b182f10a", "CP932"},
+        {"tilde.txt", "7e82b182f10a", "CP932"},
+        {"ibm.txt", "433a5c2082b182f182c982bf82cdfbfc0a", "CP932"}, // a backslash and a code only CP932 has
+        {"trail.txt", "955c82b182f10a", "SHIFT_JIS"},
+    };
+    for (const auto& item : cases) {
+      files.write(item.name, fromHex(item.hex));
+    }
+    Rig rig(files, capture, files.folder);
+    for (const auto& item : cases) {
+      const auto original = fromHex(item.hex);
+      editAs(rig, item.name, item.charset, false);
+      const bool windows = std::string(item.charset) == "CP932";
+      rig.type(windows ? "\\~" : "X");
+      rig.saveKeys();
+      TEST_CHECK(rig.bar().notice.empty());
+      TEST_CHECK(files.read(item.name) == (windows ? "\\~" : "X") + original);
+      stopEditing(rig);
+    }
+  }
+
   // UTF-16 with a byte order mark: the mark, the byte order and the line endings stay.
   void testUtf16(::test::SceneCapture& capture) {
     const Files files;
@@ -343,6 +374,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   testWindows1252(*capture);
   testDetectedEncodings(*capture);
+  testBackslashFileOpensAsCp932(*capture);
   testUtf16(*capture);
   testCharacterThatIsNotInTheEncoding(*capture);
   testRefusalInTheQuestion(*capture);

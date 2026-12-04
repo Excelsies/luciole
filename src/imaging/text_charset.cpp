@@ -292,6 +292,32 @@ namespace luciole {
       return readings;
     }
 
+    // Strict Shift_JIS reads the single bytes 5C and 7E as a yen sign and an overline; CP932 reads them as the
+    // backslash and tilde that Windows-made Japanese files mean. Where the bytes hold either, the two readings differ,
+    // and CP932 takes the place Shift_JIS would have had: its score where that is higher, the detector's mark, and the
+    // place in the order. Shift_JIS follows it in the list, one pick away. Returns whether the two readings were both
+    // there.
+    bool cp932TakesShiftJisPlace(std::vector<ScoredReading>& readings) {
+      const auto indexOf = [&](std::string_view name) {
+        return static_cast<std::size_t>(
+            std::ranges::find_if(readings, [&](const ScoredReading& reading) { return reading.name == name; })
+            - readings.begin()
+        );
+      };
+      const std::size_t shiftJis = indexOf("SHIFT_JIS");
+      const std::size_t cp932 = indexOf("CP932");
+      if (shiftJis >= readings.size() || cp932 >= readings.size()) {
+        return false;
+      }
+      // CP932 comes after Shift_JIS in the table: the readings between them move back one.
+      ScoredReading taken = std::move(readings[cp932]);
+      taken.plausibility = std::max(taken.plausibility, readings[shiftJis].plausibility);
+      taken.detected = taken.detected || readings[shiftJis].detected;
+      readings.erase(readings.begin() + static_cast<std::ptrdiff_t>(cp932));
+      readings.insert(readings.begin() + static_cast<std::ptrdiff_t>(shiftJis), std::move(taken));
+      return true;
+    }
+
     // The encodings to offer for `bytes` that are not UTF-8: see selectCandidates.
     std::vector<std::string> shortList(std::string_view bytes, bool cut, const std::string& guess) {
       std::vector<ScoredReading> scored;
@@ -300,7 +326,14 @@ namespace luciole {
             {.name = std::move(reading.name), .plausibility = reading.plausibility, .detected = reading.detected}
         );
       }
-      return selectCandidates(std::move(scored));
+      const bool both = cp932TakesShiftJisPlace(scored);
+      auto names = selectCandidates(std::move(scored));
+      const auto cp932 = std::ranges::find(names, "CP932");
+      if (both && cp932 != names.end() && std::ranges::find(names, "SHIFT_JIS") == names.end()) {
+        names.insert(cp932 + 1, "SHIFT_JIS");
+        names.resize(std::min(names.size(), kMaxCharsetCandidates));
+      }
+      return names;
     }
   } // namespace
 

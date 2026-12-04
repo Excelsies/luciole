@@ -101,6 +101,33 @@ namespace {
     TEST_CHECK(std::ranges::none_of(names, [](const std::string& name) { return name.starts_with("IBM"); }));
   }
 
+  // Shift_JIS reads the single bytes 5C and 7E as a yen sign and an overline; CP932 reads them as the backslash and the
+  // tilde a Windows-made file means, and is listed first where the two differ. Shift_JIS stays in the list.
+  void testBackslashAndTildeReadAsCp932() {
+    for (const auto* hex : {"433a5c6469725c82b182f10a", "7e82b182f10a", "433a5c7e82b182f10a"}) {
+      const auto names = candidatesOf(fromHex(hex));
+      std::println("{}: {}", hex, join(names));
+      TEST_CHECK(names.front() == "CP932");
+      TEST_CHECK(std::ranges::find(names, "SHIFT_JIS") != names.end());
+    }
+    // 5C as the second byte of a two-byte character is no backslash: one reading, under the first name.
+    const auto trail = candidatesOf(fromHex("955c82b182f10a"));
+    TEST_CHECK(trail.front() == "SHIFT_JIS");
+    TEST_CHECK(std::ranges::find(trail, "CP932") == trail.end());
+    // A text with no such byte reads the same in both.
+    const auto plain = candidatesOf(fromHex("82b182f10a"));
+    TEST_CHECK(std::ranges::find(plain, "CP932") == plain.end());
+    // A backslash with a code only CP932 has (the IBM extension) is CP932 alone: Shift_JIS cannot read it.
+    const auto nec = candidatesOf(fromHex("433a5c2082b182f182c982bf82cdfbfc0a"));
+    std::println("{}", join(nec));
+    TEST_CHECK(nec.front() == "CP932");
+    TEST_CHECK(std::ranges::find(nec, "SHIFT_JIS") == nec.end());
+    // EUC-JP bytes with backslashes stay EUC-JP.
+    const auto euc = candidatesOf(fromHex("433a5c6469725ca4aba4ca0a"));
+    std::println("{}", join(euc));
+    TEST_CHECK(euc.front() == "EUC-JP");
+  }
+
   void testNoTwoCandidatesReadAlike() {
     for (const auto& sample : charsetSamples()) {
       const auto bytes = fromHex(sample.hex);
@@ -215,5 +242,6 @@ int main() {
   testNoTwoCandidatesReadAlike();
   testShortAmbiguousText();
   testMachineDependentCode();
+  testBackslashAndTildeReadAsCp932();
   return 0;
 }

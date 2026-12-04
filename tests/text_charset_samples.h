@@ -221,6 +221,11 @@ namespace luciole::test {
         {"Russian two words 1251", "WINDOWS-1251", "cff0e8e2e5f220ece8f00a", "Привет мир\n", 0, 0, true},
         {"Greek words 1253", "WINDOWS-1253", "a2edede120eae1e920b8ebebe70a", "Άννα και Έλλη\n", 0, 2, true},
         {"Greek words 8859-7", "ISO-8859-7", "b6edede120eae1e920b8ebebe70a", "Άννα και Έλλη\n", 0, 3, true},
+        // A Shift_JIS text with a single-byte backslash or tilde reads as CP932, which writes them as such; one with
+        // only the byte 5C as the second byte of a two-byte character stays Shift_JIS.
+        {"CP932 path", "CP932", "433a5c6469725c82b182f10a", "C:\\dir\\こん\n", 0, 0, true},
+        {"CP932 tilde", "CP932", "7e82b182f10a", "~こん\n", 0, 0, true},
+        {"Shift_JIS trail 5C", "SHIFT_JIS", "955c82b182f10a", "表こん\n", 0, 0, true},
     };
     return list;
   }
