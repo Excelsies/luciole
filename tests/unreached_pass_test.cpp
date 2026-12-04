@@ -357,6 +357,38 @@ namespace {
     TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 0);
   }
 
+  // A table the cache no longer serves takes no amendment: the pass gives up on it and stays idle, however often the
+  // caller hands it the same table, instead of planning and walking its folders again.
+  void anOldTableIsGivenUpOn(const fs::path& base) {
+    Rig rig(1, 1);
+    const auto folder = tree(base / "old", 6, 4);
+    const auto old = rig.settle(folder);
+    UnreachedPass pass(rig.cache, {.applyEvery = std::chrono::milliseconds(0)});
+    pass.update(folder, old, 1);
+    TEST_CHECK(pass.pending());
+    rig.cache.invalidate(folder);
+    luciole::MeasureFind found;
+    pumpUntil([&] {
+      found = rig.cache.measure(folder, luciole::MeasurePriority::Current);
+      return !found.measuring && !found.stale;
+    });
+    TEST_CHECK(found.table != old);
+    // The old table's walks end and their amendments find another table in the cache.
+    pumpUntil([&] {
+      pass.update(folder, old, 1);
+      return !pass.pending();
+    });
+    for (int again = 0; again < 20; ++again) {
+      pass.update(folder, old, 1);
+      TEST_CHECK(!pass.pending() && pass.running() == 0);
+      std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    TEST_CHECK(rig.service.status().running == 0 && rig.service.status().queued == 0);
+    // The table the cache serves is planned as usual.
+    rig.run(pass, folder, 1);
+    TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 0);
+  }
+
   // The pass takes walks as they end, however long the service waits between partial tables: `count` small folders,
   // each walked in well under a millisecond, are done in a tenth of the time two walks per interval would take.
   void finishedWalksNeedNoTick(const fs::path& base) {
@@ -409,5 +441,6 @@ int main() {
   reset(scratch.path());
   finishedWalksNeedNoTick(scratch.path());
   walksQueuedAhead(scratch.path());
+  anOldTableIsGivenUpOn(scratch.path());
   return 0;
 }

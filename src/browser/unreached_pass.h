@@ -73,6 +73,7 @@ namespace luciole {
     MeasureCache& m_cache;
     UnreachedLimits m_limits;
     std::shared_ptr<const MeasureTable> m_table; // what the plan was made for, then what the last batch made
+    std::weak_ptr<const MeasureTable> m_old;     // a table whose amendments did not apply: never planned again
     std::deque<std::string> m_queue;
     std::vector<Child> m_running;
     std::vector<MeasureAmendment> m_batch;

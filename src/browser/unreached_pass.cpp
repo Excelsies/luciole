@@ -74,7 +74,8 @@ bool luciole::UnreachedPass::apply(const Location& folder, bool last) {
   if (amended) {
     m_table = amended;
   } else {
-    reset(); // the cache serves another table: the plan is over
+    m_old = m_table;
+    reset(); // the cache serves another table: the plan is over, and so is any plan for this one
   }
   return amended != nullptr;
 }
@@ -101,6 +102,10 @@ void luciole::UnreachedPass::update(
     reset();
     return;
   }
+  if (!m_old.owner_before(table) && !table.owner_before(m_old)) { // a table the cache gave up serving
+    reset();
+    return;
+  }
   if (table != m_table) {
     plan(table);
   }
@@ -111,8 +116,9 @@ void luciole::UnreachedPass::update(
   }
   // The round is done: the next one takes the folders the amended table still holds never entered. Every round plans
   // folders that are never entered and each amendment applied makes its folder entered, whether it ended exact or a
-  // lower bound, so the never-entered folders shrink by at least one a round; a round that plans none, or whose
-  // amendments do not apply, ends the pass.
+  // lower bound, so the never-entered folders shrink by at least one a round; a round that plans none ends the pass.
+  // Amendments that do not apply mean the cache serves another table: the plan is dropped (in apply), the table is
+  // remembered as given up, and the next update plans from the table the cache serves.
   if (applied && m_queue.empty() && m_running.empty()) {
     plan(m_table);
   }
