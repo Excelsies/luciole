@@ -102,7 +102,7 @@ namespace {
   }
 
   void failuresAreSentences(Rig& rig) {
-    addFile(rig, "layers.psd", text("8BPS\x00\x01 a format no loader reads"));
+    addFile(rig, "layers.psd", text(std::string_view("8BPS\x00\x01 a format no loader reads", 31)));
     saysWhy(rig, "layers.psd", "This picture format is not supported.", "Unsupported");
     addFile(rig, "layers.ora", text("PK\x03\x04 a zip of layers"));
     saysWhy(rig, "layers.ora", "This picture format is not supported.", "Unsupported");

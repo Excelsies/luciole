@@ -210,7 +210,8 @@ namespace {
     TEST_CHECK(!rig.view->message().empty());
   }
 
-  // Sound and archives and workbooks under picture names go to their own loaders; a sound needs the player.
+  // Sound under a picture name, and archives and workbooks under no name, go to their own loaders; a sound needs the
+  // player.
   void otherFormatsUnderPictureNames(Rig& rig) {
     addFile(rig, "tone.png", luciole::test::preview::wavBytes(1600));
     rig.show("tone.png");
@@ -223,13 +224,13 @@ namespace {
       TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->content() == nullptr);
     }
     luciole::test::table::writeZip(
-        rig.files.folder() / "pack.png", {{"docs/readme.txt", "hello archive\n"}, {"src/main.cpp", "int main() {}\n"}}
+        rig.files.folder() / "pack.bin", {{"docs/readme.txt", "hello archive\n"}, {"src/main.cpp", "int main() {}\n"}}
     );
-    std::ifstream zip(rig.files.folder() / "pack.png", std::ios::binary);
-    addFile(rig, "pack.png", std::string(std::istreambuf_iterator<char>(zip), {}));
-    rig.show("pack.png");
+    std::ifstream zip(rig.files.folder() / "pack.bin", std::ios::binary);
+    addFile(rig, "pack.bin", std::string(std::istreambuf_iterator<char>(zip), {}));
+    rig.show("pack.bin");
     until(rig, [&] { return rig.shown() && dynamic_cast<const luciole::TableView*>(rig.view->content()); });
-    TEST_CHECK(note(rig) == "This file is named as PNG image but holds a ZIP archive.");
+    TEST_CHECK(note(rig) == "This file holds a ZIP archive, which its name does not say.");
     TEST_CHECK(rig.view->factsLabel().text().contains("2 entries"));
     luciole::test::table::writeZip(
         rig.files.folder() / "book.bin",

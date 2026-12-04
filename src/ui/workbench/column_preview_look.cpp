@@ -58,12 +58,19 @@ namespace luciole {
           || kind == ColumnPreviewKind::Mesh;
     }
 
-    // A file that is text or a model in its own right is not shown as text because it failed: its sentence says why.
+    // A text target is for the binary pictures, sound, video and PDF: a document, table, model or archive that fails
+    // says why it fails, whatever its bytes read as.
     bool mayBecomeText(ColumnPreviewKind kind) {
-      return kind != ColumnPreviewKind::Mesh
-          && kind != ColumnPreviewKind::Text
-          && kind != ColumnPreviewKind::Binary
-          && kind != ColumnPreviewKind::Sniffed;
+      return kind == ColumnPreviewKind::Picture
+          || kind == ColumnPreviewKind::Animation
+          || kind == ColumnPreviewKind::Media
+          || kind == ColumnPreviewKind::Pdf;
+    }
+
+    // An archive is a target only for a file whose name says nothing: the Archive-Like Files switch and the
+    // sentences of a named format are not overridden by a ZIP that happens to hold it.
+    bool mayBecomeArchive(ColumnPreviewKind kind) {
+      return kind == ColumnPreviewKind::Binary || kind == ColumnPreviewKind::Text;
     }
 
     // The reader of a model format the signatures name.
@@ -99,7 +106,7 @@ namespace luciole {
           : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_workers(workers),
             m_frameNeeded(std::move(frameNeeded)) {
         m_view.setNote({});
-        m_inner = startKindLoad(m_view, m_request, m_workers, m_frameNeeded);
+        m_inner = startKindLoad(m_view, m_request, m_workers, innerFrameNeeded());
         if (!m_inner) {
           throw std::invalid_argument("a look needs a kind that has a load");
         }
@@ -182,7 +189,8 @@ namespace luciole {
         if (namedFormatNeedsHead(m_request.entry.name) && namedFormatNotice(m_request.entry.name, head)) {
           return;
         }
-        if (*kind == ColumnPreviewKind::Text && !mayBecomeText(m_request.kind)) {
+        if ((*kind == ColumnPreviewKind::Text && !mayBecomeText(m_request.kind))
+            || (*kind == ColumnPreviewKind::Archive && !mayBecomeArchive(m_request.kind))) {
           return;
         }
         if (*kind == m_request.kind && !goesByType(*kind)) {
@@ -214,13 +222,24 @@ namespace luciole {
           return;
         }
         try {
-          m_inner = startKindLoad(m_view, m_request, m_workers, m_frameNeeded);
+          m_inner = startKindLoad(m_view, m_request, m_workers, innerFrameNeeded());
         } catch (const std::invalid_argument&) {
           fail(
               i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"),
               i18n::tr("thumbnails.preview-service.read-error")
           );
         }
+      }
+
+      // What the inner load asks the owner for, after this load has taken its facts and status: they are read at once,
+      // not only when the next frame calls update().
+      std::function<void()> innerFrameNeeded() {
+        return [this] {
+          mirror();
+          if (m_frameNeeded) {
+            m_frameNeeded();
+          }
+        };
       }
 
       void mirror() {
