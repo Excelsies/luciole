@@ -188,6 +188,19 @@ namespace {
     TEST_CHECK(!rig.view->noteLabel().visible());
   }
 
+  // A damaged document of the family its name says is no mismatch, though the system's type names another member of
+  // the family: a Word template that cannot be read is not "named as a Word template but a Word document".
+  void aDamagedDocumentOfItsOwnFamily(Rig& rig) {
+    luciole::test::table::writeZip(
+        rig.files.folder() / "broken.dotx", {{"[Content_Types].xml", "<Types/>"}, {"word/styles.xml", "<styles/>"}}
+    );
+    std::ifstream in(rig.files.folder() / "broken.dotx", std::ios::binary);
+    addFile(rig, "broken.dotx", std::string(std::istreambuf_iterator<char>(in), {}));
+    rig.show("broken.dotx");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(!rig.view->noteLabel().visible());
+  }
+
   // A model that cannot be read says so; its source is not shown in its place.
   void aModelThatFailsStaysAModel(Rig& rig) {
     addFile(rig, "broken.stl", "just some words that are no model\n");
@@ -339,6 +352,7 @@ int main(int argc, char** argv) {
   aModelUnderAPictureName(rig);
   aFontUnderAPictureName(rig);
   aLinkTakesTheLookOfItsTarget(rig);
+  aDamagedDocumentOfItsOwnFamily(rig);
   aModelThatFailsStaysAModel(rig);
   aDamagedPictureUnderAnotherName(rig);
   std::println("column-preview-look: all checks passed");

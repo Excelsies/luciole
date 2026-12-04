@@ -5,6 +5,8 @@
 #include "fs/user_file_save.h"
 #include "i18n/i18n.h"
 #include "imaging/content_signature.h"
+#include "thumbnails/document_preview.h"
+#include "thumbnails/table_loader.h"
 #include "ui/workbench/column_preview_notice.h"
 #include "ui/workbench/column_preview_view.h"
 
@@ -67,6 +69,23 @@ namespace luciole {
     // The reader of a model format the signatures name.
     MeshFormat meshReaderFor(std::string_view mime) {
       return mime == "model/gltf-binary" ? MeshFormat::Gltf : MeshFormat::Ply;
+    }
+
+    // Whether the type the file has and the format its bytes name are one format to the loader of `kind`: a Word
+    // template and a Word document, or a CSV and a TSV, are not a mismatch.
+    bool sameFormat(ColumnPreviewKind kind, std::string_view name, std::string_view type, std::string_view mime) {
+      if (type == mime) {
+        return true;
+      }
+      if (kind == ColumnPreviewKind::Document) {
+        const auto named = documentFormat(name, type);
+        return named && named == documentFormat({}, mime);
+      }
+      if (kind == ColumnPreviewKind::Table) {
+        const auto named = tableSource(name, type);
+        return named && named == tableSource({}, mime);
+      }
+      return false;
     }
 
     bool unknownType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
@@ -156,7 +175,7 @@ namespace luciole {
         }
         const std::string type(m_request.entry.contentType.value_or(""));
         const auto kind = kindFor(found->kind, m_request.playback);
-        if (!kind || found->mime == type) {
+        if (!kind || sameFormat(m_request.kind, m_request.entry.name, type, found->mime)) {
           return;
         }
         // The bytes carry the signature of a format the name says and this build cannot show: its notice stands.
