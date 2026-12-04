@@ -145,8 +145,8 @@ namespace {
     settle(cache, root);
     const auto* top = cache.find(Location::fromPath(root.native())).entry();
     TEST_CHECK(top != nullptr && top->folded != nullptr && top->folded->find("child") != nullptr);
-    std::this_thread::sleep_for(std::chrono::milliseconds(30)); // past the clock's tick
     put(root / "child" / "added", 50);
+    markChanged(root / "child");
     {
       const auto answer = Call(rowOf(root / "child")).wait();
       TEST_CHECK(answer.has_value() && answer->bytes == 100 + 1 + 7 + 50 && answer->files == 3);
@@ -187,8 +187,8 @@ namespace {
     Gate gate;
     Rig rig(gate);
     settle(rig.cache, root);
-    std::this_thread::sleep_for(std::chrono::milliseconds(30)); // past the clock's tick
     put(root / "child" / "added", 50);
+    markChanged(root / "child");
     const auto row = rowOf(root / "child");
     Call call(row);
     const auto answer = call.wait();
@@ -197,8 +197,8 @@ namespace {
     // The parent's table is untouched, still the older number, and not marked.
     TEST_CHECK(!rig.cache.own(Location::fromPath(root.native())).stale);
     // The child's own table fails the match too once the folder changes again.
-    std::this_thread::sleep_for(std::chrono::milliseconds(30));
     put(root / "child" / "added-too", 5);
+    markChanged(root / "child");
     Call later(rowOf(root / "child"));
     const auto next = later.wait();
     TEST_CHECK(next.has_value() && next->bytes == 100 + 1 + 7 + 50 + 5 && next->files == 4);
@@ -306,10 +306,14 @@ namespace {
     Gate gate;
     auto rig = std::make_unique<Rig>(gate);
     Call late(rowOf(root / "a"));
-    std::this_thread::sleep_for(std::chrono::milliseconds(150)); // it has handed itself over; nothing runs it
+    // The call has handed itself over once the main context has work pending; nothing runs it.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+    while (!g_main_context_pending(nullptr)) {
+      TEST_CHECK(std::chrono::steady_clock::now() < deadline);
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     const auto source = rig->source;
     rig.reset();
-    pumpFor(std::chrono::milliseconds(100));
     TEST_CHECK(!late.wait().has_value());
     TEST_CHECK(source->waiting() == 0);
   }
@@ -422,10 +426,13 @@ namespace {
     (void)rig.cache.measure(parent, MeasurePriority::Current);
     auto page = rig.cache.lease(parent);
     pumpUntil([&] { return gate.heldNow() > 0; });
+    // The call waits only while the walk has not closed the child; a first partial table that holds it closed fails
+    // here.
+    const auto early = rig.cache.inAncestor(Location::fromPath((root / "child").native())).entry();
+    TEST_CHECK(early == nullptr || early->flags.partial);
     Call call(rowOf(root / "child"));
     pumpUntil([&] { return rig.source->waiting() == 1; }, std::chrono::seconds(5));
-    page.reset(); // the page leaves its folder
-    pumpFor(std::chrono::milliseconds(100));
+    page.reset(); // the page leaves its folder: the call's own hold keeps the walk, and the release is synchronous
     TEST_CHECK(rig.source->waiting() == 1 && rig.cache.tables() == 1 && rig.service.status().running == 1);
     gate.release();
     const auto answer = call.wait();

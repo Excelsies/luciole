@@ -53,6 +53,14 @@ namespace luciole::test::shared {
     return result;
   }
 
+  // Moves the folder's modification time two seconds on, as a change after the walk that saw it leaves it, whatever the
+  // resolution of the clock.
+  inline void markChanged(const fs::path& folder) {
+    std::error_code error;
+    fs::last_write_time(folder, fs::last_write_time(folder) + std::chrono::seconds(2), error);
+    TEST_CHECK(!error);
+  }
+
   inline void put(const fs::path& path, std::size_t bytes) {
     fs::create_directories(path.parent_path());
     std::ofstream out(path, std::ios::binary);
