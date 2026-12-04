@@ -16,6 +16,7 @@
 #include <chrono>
 #include <glib.h>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -61,13 +62,19 @@ namespace luciole::test::preview {
       TimerManager::instance().tick();
     }
 
-    void show(std::string_view name) {
+    // Follows the file `name`. `type` stands in for the content type the listing gave it: the type of a file whose
+    // contents the listing has not read yet.
+    void show(std::string_view name, std::optional<std::string_view> type = std::nullopt) {
       const auto& model = browser.model();
       for (const auto id : model.rows()) {
         if (model.entry(id)->name == name) {
+          auto entry = *model.entry(id);
+          if (type) {
+            entry.contentType = luciole::InternedText(*type);
+          }
           preview->follow(
               luciole::WorkbenchPreviewTarget{
-                  .previewed = {.entry = *model.entry(id), .typeLabel = std::string(model.typeLabel(id))},
+                  .previewed = {.entry = std::move(entry), .typeLabel = std::string(model.typeLabel(id))},
                   .slot = 0,
                   .rested = true,
                   .posterPixels = 512,
