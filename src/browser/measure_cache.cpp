@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -119,6 +120,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   mutable std::uint64_t tick = 0;
   mutable std::shared_ptr<const MeasureView> latestView; // null once something it shows changed
   std::unordered_map<std::string, std::size_t> leases;   // by URI, only while at least one is held
+  std::unordered_set<std::string> walking;               // URIs of entries with a walk; a gone one is dropped when met
   std::size_t charged = 0;                               // the sum of every entry's `charged`
 
   void touched() { latestView.reset(); }
@@ -172,6 +174,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
     entry.priority = priority;
     entry.stale = entry.stale || entry.complete;
     entry.walk = service.request(entry.location, priority);
+    walking.insert(entry.location.uri());
     touched();
   }
 
@@ -206,10 +209,13 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   // Takes what the service published. Tables only grow in place while no complete table exists.
   void published() {
     bool changed = false;
-    for (auto& [uri, entry] : entries) {
-      if (!entry.walk.valid()) {
+    for (auto at = walking.begin(); at != walking.end();) {
+      const auto found = entries.find(*at);
+      if (found == entries.end() || !found->second.walk.valid()) {
+        at = walking.erase(at);
         continue;
       }
+      auto& entry = found->second;
       const auto table = entry.walk.table();
       if (entry.walk.done()) {
         entry.table = table;
@@ -220,11 +226,15 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
         entry.measuredAt = entry.checkedAt = Clock::now();
         entry.walk.reset();
         changed = true;
-      } else if (table && !entry.complete && table != entry.table) {
+        at = walking.erase(at);
+        continue;
+      }
+      if (table && !entry.complete && table != entry.table) {
         entry.table = table;
         recharge(entry);
         changed = true;
       }
+      ++at;
     }
     evict();
     if (changed) {
@@ -388,6 +398,7 @@ void luciole::MeasureCache::clear() {
   auto& state = *m_state;
   state.entries.clear(); // the handles go with their entries, and the last handle of a walk cancels it
   state.charged = 0;
+  state.walking.clear();
   ++state.dropped;
   state.touched();
   state.notify();
