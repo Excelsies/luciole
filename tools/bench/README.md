@@ -57,7 +57,7 @@ For diagnosis only; both slow the app, so never compare their numbers across bui
 
 ## luciole-pass-bench
 
-Built with `-Dbenchmarks=true`. `luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...]` first measures the optional warm folders into the cache, then opens FOLDER in a Workbench model with an item limit of LIMIT and prints, on one line, the time of the first walk, the time the second pass takes to measure the subfolders that walk left unfinished, how many it held, left and measured, the time per measured folder, the CPU time of the process and of the main thread, and the peak memory. It gives up after five minutes. A folder of 2,000 subfolders of 30 small files each, with a limit of 1,000, holds 1,000 of them for the pass.
+Built with `-Dbenchmarks=true`. `luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...]` first measures the optional warm folders into the cache, then opens FOLDER in a Workbench model with an item limit of LIMIT and prints, on one line, the time of the first walk, the time the second pass takes to measure the subfolders that walk left unfinished, how many it held, left and measured, the time per measured folder, the CPU time of the process and of the main thread, and the peak memory. It gives up after five minutes. The pass plans its rounds by itself, so `left` is 0 unless a folder is beyond the walk's named folders. A folder of 2,000 subfolders of 30 small files each, with a limit of 1,000, holds about 1,970 of them for the pass.
 
 ## Fixtures
 

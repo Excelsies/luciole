@@ -221,9 +221,9 @@ namespace {
     TEST_CHECK(root.totals.apparentBytes == whole.bytes && root.totals.files == whole.files);
   }
 
-  // More unfinished folders than the pass takes (its limit on folders is set to 10 here): it measures the first ones by
-  // name and the rest stay out, so the root stays a lower bound for that reason alone and every folder keeps its row.
-  void foldersBeyondThePassKeepTheRootALowerBound(const fs::path& base) {
+  // More unfinished folders than a round takes (its size is set to 10 here): the pass plans round after round on its
+  // own, so a fresh open ends with every folder exact and the root the whole, with no other step.
+  void foldersBeyondARoundAreMeasuredByTheNextRounds(const fs::path& base) {
     const auto folder = base / "many";
     for (int file = 0; file < 5; ++file) {
       put(folder / std::format("r{}", file), 10);
@@ -243,11 +243,16 @@ namespace {
     const auto found = services.measureCache().find(place);
     const auto& root = *found.entry();
     const auto whole = countBelow(folder);
-    TEST_CHECK(!root.flags.entriesCut && root.flags.truncated);
+    TEST_CHECK(!root.flags.entriesCut && !root.flags.truncated);
     TEST_CHECK(root.childCount == kFolders);
-    // The first walk finishes 33 folders, the pass 10 more: 17 stay out.
-    TEST_CHECK(root.totals.files < whole.files);
-    TEST_CHECK(root.totals.files >= 5 + (43 * 3) && root.totals.files <= 5 + (44 * 3) + 1);
+    // The first walk finishes 33 folders; the pass measures the other 27 in three rounds.
+    TEST_CHECK(root.totals.files == whole.files && root.totals.apparentBytes == whole.bytes);
+    for (int sub = 0; sub < kFolders; ++sub) {
+      const auto* record = child(found, std::format("d{:04}", sub));
+      TEST_CHECK(
+          record != nullptr && !record->flags.truncated && !record->flags.notEntered && record->totals.files == 3
+      );
+    }
   }
 
   // Until the pass runs, a row of a held top folder from a real table reads as a lower bound of what the walk counted,
@@ -291,7 +296,7 @@ int main() {
   linksAcrossTopFolders(folder.path());
   aTopFolderOverTheLimitStaysALowerBound(folder.path());
   aRootOverTheLimitInItsOwnEntriesEndsExact(folder.path());
-  foldersBeyondThePassKeepTheRootALowerBound(folder.path());
+  foldersBeyondARoundAreMeasuredByTheNextRounds(folder.path());
   heldRowsReadAsLowerBounds(folder.path());
   return 0;
 }

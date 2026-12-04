@@ -14,8 +14,9 @@ void luciole::UnreachedPass::reset() {
   m_batch.clear();
 }
 
-// The never-entered folders of the root, by name, kept and folded alike; bounded by the cap.
-void luciole::UnreachedPass::plan(const std::shared_ptr<const MeasureTable>& table) {
+// One round: the first `children` by name of the never-entered folders of the root, kept and folded alike. The names
+// come from the table's records and its folded list, which the walk caps; bounded by that cap.
+void luciole::UnreachedPass::plan(std::shared_ptr<const MeasureTable> table) {
   reset();
   m_table = table;
   m_next = std::chrono::steady_clock::now() + m_limits.applyEvery;
@@ -36,8 +37,9 @@ void luciole::UnreachedPass::plan(const std::shared_ptr<const MeasureTable>& tab
       }
     }
   }
-  std::ranges::sort(names);
-  names.resize(std::min(names.size(), m_limits.children));
+  const auto round = std::min(names.size(), m_limits.children);
+  std::partial_sort(names.begin(), names.begin() + static_cast<std::ptrdiff_t>(round), names.end());
+  names.resize(round);
   m_queue.assign(names.begin(), names.end());
 }
 
@@ -60,10 +62,10 @@ void luciole::UnreachedPass::harvest() {
   }
 }
 
-void luciole::UnreachedPass::apply(const Location& folder, bool last) {
+bool luciole::UnreachedPass::apply(const Location& folder, bool last) {
   const auto now = std::chrono::steady_clock::now();
   if (m_batch.empty() || (!last && now < m_next)) {
-    return;
+    return false;
   }
   const auto amended = m_cache.amend(folder, m_table, m_batch);
   m_batch.clear();
@@ -74,6 +76,7 @@ void luciole::UnreachedPass::apply(const Location& folder, bool last) {
   } else {
     reset(); // the cache serves another table: the plan is over
   }
+  return amended != nullptr;
 }
 
 void luciole::UnreachedPass::start(const Location& folder, std::size_t slots) {
@@ -102,9 +105,16 @@ void luciole::UnreachedPass::update(
     plan(table);
   }
   harvest();
-  apply(folder, m_queue.empty() && m_running.empty());
+  const bool applied = apply(folder, m_queue.empty() && m_running.empty());
   if (!m_table) { // applying found the table replaced
     return;
+  }
+  // The round is done: the next one takes the folders the amended table still holds never entered. Every round plans
+  // folders that are never entered and each amendment applied makes its folder entered, whether it ended exact or a
+  // lower bound, so the never-entered folders shrink by at least one a round; a round that plans none, or whose
+  // amendments do not apply, ends the pass.
+  if (applied && m_queue.empty() && m_running.empty()) {
+    plan(m_table);
   }
   start(folder, slots);
 }

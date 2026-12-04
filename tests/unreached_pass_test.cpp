@@ -152,32 +152,82 @@ namespace {
     }
   }
 
-  // Past the cap of children, the rest stay never entered; the folders it walks are not limited by a total.
-  void limits(const fs::path& base) {
+  // The pass plans `children` folders a round and rounds follow until none is left never entered: every folder ends
+  // exact and the root equals the sum of the files, with no other update than the pass's own.
+  void roundsFinishEveryFolder(const fs::path& base) {
     Rig rig(1, 1); // one file of the entered folder, below the root's entries
-    const auto folder = tree(base / "limits", 12, 4);
+    const auto folder = tree(base / "rounds", 12, 4);
     const auto table = rig.settle(folder);
     TEST_CHECK(neverEntered(*table) == 12);
-    UnreachedPass capped(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
-    rig.run(capped, folder, 1);
-    TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 12 - 3);
-    // The folders it walked are the first by name among those never entered.
-    std::vector<std::string> names;
-    for (const auto& record : table->records) {
-      if (record.flags.notEntered) {
-        names.push_back(record.name);
+    UnreachedPass pass(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
+    rig.run(pass, folder, 1);
+    const auto after = rig.cache.find(folder).table;
+    TEST_CHECK(neverEntered(*after) == 0 && !after->records[0].flags.truncated);
+    std::uint64_t sum = 0;
+    for (const auto& entry : fs::recursive_directory_iterator(base / "rounds")) {
+      sum += entry.is_regular_file() ? entry.file_size() : 0;
+    }
+    TEST_CHECK(after->records[0].totals.apparentBytes == sum);
+    for (int i = 0; i < 12; ++i) {
+      TEST_CHECK(sizeOf(*after, std::format("s{:03}", i)) == 100 * static_cast<std::uint64_t>(4 + i));
+    }
+    TEST_CHECK(!pass.pending());
+  }
+
+  // Each round ends the pass or measures a folder, and a folder is planned once because its record is no longer never
+  // entered once it is amended, so the rounds are at most the folders: a folder its own walk cannot finish stays a
+  // lower bound and the pass ends with the table unchanged by later updates.
+  void cutFoldersAreNotPlannedAgain(const fs::path& base) {
+    const auto root = base / "cut";
+    for (int i = 0; i < 6; ++i) {
+      for (int d = 0; d < 3; ++d) {
+        for (int file = 0; file < 3; ++file) {
+          writeFile(root / std::format("s{:03}", i) / std::format("d{}", d) / std::format("f{}", file), 100);
+        }
       }
     }
-    std::ranges::sort(names);
+    Rig rig(4, 1); // each folder holds 9 entries below its own
+    const auto folder = Location::fromPath(root.native());
+    const auto table = rig.settle(folder);
+    TEST_CHECK(neverEntered(*table) == 6);
+    UnreachedPass pass(rig.cache, {.children = 2, .applyEvery = std::chrono::milliseconds(0)});
+    rig.run(pass, folder, 1);
     const auto after = rig.cache.find(folder).table;
-    for (std::size_t i = 0; i < names.size(); ++i) {
-      // A folder the first walk was inside keeps a part of its files until it is walked.
-      TEST_CHECK(
-          (sizeOf(*after, names[i]) == 100 * static_cast<std::uint64_t>(4 + std::stoi(names[i].substr(1)))) == (i < 3)
-      );
+    TEST_CHECK(neverEntered(*after) == 0 && after->records[0].flags.truncated);
+    for (int i = 0; i < 6; ++i) {
+      const auto size = sizeOf(*after, std::format("s{:03}", i));
+      TEST_CHECK(size > 0 && size < 900);
     }
-    // Each folder is walked alone under the walk's own limit, however many entries the folders count together: twelve
-    // folders of at least four files each count far more than the limit of one walk.
+    for (int again = 0; again < 5; ++again) {
+      pass.update(folder, rig.cache.find(folder).table, 2);
+      TEST_CHECK(!pass.pending() && pass.running() == 0);
+    }
+    TEST_CHECK(rig.cache.find(folder).table == after);
+  }
+
+  // A round ends with its folders applied at once, the first three by name, and the next round takes the next three.
+  void roundsTakeFoldersByName(const fs::path& base) {
+    Rig rig(1, 1); // one file of the entered folder, below the root's entries
+    const auto folder = tree(base / "byname", 12, 4);
+    const auto table = rig.settle(folder);
+    UnreachedPass pass(rig.cache, {.children = 3, .applyEvery = std::chrono::hours(1)});
+    for (const int left : {9, 6, 3}) {
+      pumpUntil([&] {
+        pass.update(folder, rig.cache.find(folder).table, 1);
+        return neverEntered(*rig.cache.find(folder).table) <= left;
+      });
+      const auto after = rig.cache.find(folder).table;
+      TEST_CHECK(neverEntered(*after) == left);
+      for (int i = 0; i < 12; ++i) {
+        const auto exact = sizeOf(*after, std::format("s{:03}", i)) == 100 * static_cast<std::uint64_t>(4 + i);
+        TEST_CHECK(exact == (i < 12 - left));
+      }
+    }
+  }
+
+  // Each folder is walked alone under the walk's own limit, however many entries the folders count together.
+  void limits(const fs::path& base) {
+    // Twelve folders of at least four files each count far more than the limit of one walk.
     Rig again(12 + 1 + 1, 1);
     const auto second = tree(base / "limits2", 12, 4);
     const auto start = again.settle(second);
@@ -203,8 +253,8 @@ namespace {
     const auto settled = std::chrono::steady_clock::now() + std::chrono::milliseconds(100);
     pumpUntil([&] { return std::chrono::steady_clock::now() > settled; }); // the cache takes the finished table
     pass.update(folder, rig.cache.find(folder).table, 1);
-    TEST_CHECK(!pass.pending());
     TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == neverEntered(*table) - 1);
+    TEST_CHECK(pass.pending() && pass.running() == 1); // the next round is planned in the same update
   }
 
   // A file with a name in several folders counts once, though the folders come in different batches.
@@ -229,7 +279,7 @@ namespace {
     TEST_CHECK(after->hardLinks != nullptr); // kept after the last batch
   }
 
-  // A second pass over a table a first one left folders in, as a second view of the folder starts, counts a linked file
+  // A second pass over a table a first one left folders in, as when the folder is entered again, counts a linked file
   // once: the first keeps what it counted while folders are left.
   void linksAcrossTwoPasses(const fs::path& base) {
     const auto root = base / "twopasses";
@@ -243,8 +293,12 @@ namespace {
     Rig rig(1, 1);
     const auto folder = Location::fromPath(root.native());
     rig.settle(folder);
-    UnreachedPass first(rig.cache, {.children = 3, .applyEvery = std::chrono::milliseconds(0)});
-    rig.run(first, folder, 1);
+    UnreachedPass first(rig.cache, {.children = 3, .applyEvery = std::chrono::hours(1)});
+    pumpUntil([&] {
+      first.update(folder, rig.cache.find(folder).table, 1);
+      return neverEntered(*rig.cache.find(folder).table) <= 3;
+    });
+    first.reset(); // the folder is left with the second round not applied
     const auto left = rig.cache.find(folder).table;
     TEST_CHECK(neverEntered(*left) == 3 && left->hardLinks != nullptr);
     UnreachedPass second(rig.cache, {.children = 100, .applyEvery = std::chrono::milliseconds(0)});
@@ -344,6 +398,9 @@ int main() {
   const Scratch scratch;
   nothingNeverEntered(scratch.path());
   sizesOfNeverEnteredFolders(scratch.path());
+  roundsFinishEveryFolder(scratch.path());
+  cutFoldersAreNotPlannedAgain(scratch.path());
+  roundsTakeFoldersByName(scratch.path());
   limits(scratch.path());
   linksAcrossBatches(scratch.path());
   sizesAfterAChange(scratch.path());

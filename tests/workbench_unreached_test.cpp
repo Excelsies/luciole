@@ -340,9 +340,9 @@ namespace {
     }
   }
 
-  // The pass's own limit ends it before it reaches a folder that showed a size: that cell goes blank when the pass
-  // ends, and the root is a lower bound that counts exactly the rows still shown.
-  void limitsEndThePassWithCarriedFolders(const fs::path& base) {
+  // The pass plans five folders a round and goes on until none is left: a folder that showed a size keeps it until its
+  // round, and every cell ends exact with the root equal to the rows.
+  void roundsReplaceCarriedFolders(const fs::path& base) {
     constexpr int kCount = 8;
     const auto folder = tree(base / "limited", kCount, 40, 0);
     Rig rig(400);
@@ -375,28 +375,20 @@ namespace {
     settle(pump, model);
     model.setChangedCallback({});
     const auto& snapshot = *model.snapshot();
-    // Each folder now holds 141 entries, so the walk of the root finishes at most two of them, and the pass walks five
-    // of the others; the rest read as lower bounds of what the walk counted in them, or are blank.
-    int exact = 0;
+    // Each folder now holds 141 entries, so the walk of the root finishes at most two of them; the pass walks the
+    // others, five a round, and ends with every row exact.
     for (int i = 0; i < kCount; ++i) {
-      const auto text = snapshot.folderSizeText(std::format("s{:04}", i));
-      exact += !text.empty() && !text.starts_with("≥ ") ? 1 : 0;
-    }
-    TEST_CHECK(exact >= 5 && exact < kCount && filled(snapshot) >= 5);
-    // Whatever a row says is true: a plain number is the folder's size, anything else is blank or a lower bound.
-    for (int i = 0; i < kCount; ++i) {
-      const auto text = snapshot.folderSizeText(std::format("s{:04}", i));
-      TEST_CHECK(text.empty() || text.starts_with("≥ ") || text == whole(i, 140, 0));
+      TEST_CHECK(snapshot.folderSizeText(std::format("s{:04}", i)) == whole(i, 140, 0));
     }
     for (const auto count : counts) {
-      TEST_CHECK(count >= filled(snapshot)); // blank only once the pass ended, never fewer than at the end
+      TEST_CHECK(count <= filled(snapshot)); // a cell shown stays shown
     }
     const auto& root = snapshot.tree.nodes[snapshot.tree.root];
     double rows = 0;
     for (const auto child : luciole::workbench::children(snapshot.tree, snapshot.tree.root)) {
       rows += snapshot.tree.nodes[child].bytes;
     }
-    TEST_CHECK(root.lowerBound && root.bytes == rows && root.bytes > 0);
+    TEST_CHECK(!root.lowerBound && root.bytes == rows && root.bytes > 0);
   }
 
   // Refresh while a walk runs: the next walk starts when that one ends, not after the wait a changing folder gets.
@@ -448,6 +440,6 @@ int main() {
   refreshStartsAtOnce(scratch.path());
   sizesStayThroughRefresh(scratch.path());
   sizesStayThroughTwoRefreshes(scratch.path());
-  limitsEndThePassWithCarriedFolders(scratch.path());
+  roundsReplaceCarriedFolders(scratch.path());
   return 0;
 }

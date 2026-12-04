@@ -13,7 +13,7 @@
 
 namespace luciole {
   struct UnreachedLimits {
-    std::size_t children = 1000;
+    std::size_t children = 1000; // folders planned in one round
     // Sizes reach the table in batches, at most this often; the last batch at once.
     std::chrono::milliseconds applyEvery{100};
     // A batch costs time proportional to the records of the table. The next one waits at least this many times the
@@ -30,9 +30,14 @@ namespace luciole {
   // them. The pass walks each of them alone, with the walk's own budget, and puts the sizes into the folder's table in
   // the cache, so every reader of the table, the Size cells and the picture, takes them together. A folder that is
   // itself cut by its own budget ends as a lower bound; a folder the first walk finished is never walked again. The
-  // pass has no total of its own: each folder is walked alone under the same limit as a folder row's own size, so the
-  // pass is bounded by `children` folders times that limit plus each folder's own direct entries, which the limit does
-  // not count. What it leaves out stays never entered. Main context only.
+  // pass has no total of its own: each folder is walked alone under the same limit as a folder row's own size.
+  //
+  // The pass plans in rounds of at most `children` folders, the first by name, which bounds the memory of a round. When
+  // a round is applied, the next one takes the folders the amended table still holds never entered, until none is
+  // left, so a folder ends measured whatever the number of its subfolders. Each folder applied stops being never
+  // entered, exact or a lower bound, and is not planned again, so a round measures at least one folder or ends the
+  // pass. Folders past the walk's cap of named folded folders have no name to plan and stay counted in the remainder.
+  // Leaving the folder or measuring it again ends the pass. Main context only.
   class UnreachedPass {
   public:
     explicit UnreachedPass(MeasureCache& cache, UnreachedLimits limits = {});
@@ -60,9 +65,9 @@ namespace luciole {
       MeasureCache::Lease lease;
     };
 
-    void plan(const std::shared_ptr<const MeasureTable>& table);
+    void plan(std::shared_ptr<const MeasureTable> table);
     void harvest();
-    void apply(const Location& folder, bool last);
+    bool apply(const Location& folder, bool last); // whether the cache took a batch
     void start(const Location& folder, std::size_t slots);
 
     MeasureCache& m_cache;
