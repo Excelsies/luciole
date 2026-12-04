@@ -7,11 +7,13 @@
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "thumbnails/document_preview.h"
+#include "thumbnails/mesh_preview.h"
 #include "thumbnails/sheet_preview.h"
 #include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/animated_image_view.h"
 #include "ui/controls/label.h"
 #include "ui/controls/media_view.h"
+#include "ui/controls/mesh_view.h"
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
@@ -241,6 +243,30 @@ namespace {
     TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->message().empty());
   }
 
+  // A model with a reader is shown as one, whatever its name says.
+  void aModelUnderAPictureName(Rig& rig) {
+    addFile(
+        rig, "scene.png",
+        "ply\nformat ascii 1.0\nelement vertex 4\nproperty float x\nproperty float y\nproperty float z\n"
+        "element face 4\nproperty list uchar int vertex_indices\nend_header\n"
+        "0 0 0\n1 0 0\n0 1 0\n0 0 1\n3 0 1 2\n3 0 1 3\n3 0 2 3\n3 1 2 3\n"
+    );
+    rig.show("scene.png");
+    until(rig, [&] { return rig.shown() && dynamic_cast<const MeshView*>(rig.view->content()) != nullptr; });
+    TEST_CHECK(note(rig) == "This file is named as PNG image but holds a PLY model.");
+    TEST_CHECK(rig.view->factsLabel().text().contains("4 triangles"));
+  }
+
+  // A font is left to the page's own preview, with the note: no load stays and the card has the font's type.
+  void aFontUnderAPictureName(Rig& rig) {
+    addFile(rig, "face.bmp", "\0\x01\0\0\0\x0A\0\x80\0\x03\0\x20 and nothing of a font after"s);
+    rig.show("face.bmp");
+    until(rig, [&] { return rig.preview->load() == nullptr && rig.preview->overlaid(); });
+    TEST_CHECK(note(rig) == "This file is named as Windows BMP image but holds a TrueType font.");
+    TEST_CHECK(rig.preview->cardEntry() && rig.preview->cardEntry()->contentType.value_or("") == "font/ttf");
+    TEST_CHECK(rig.preview->cardEntry()->name == "face.bmp");
+  }
+
   // A link is shown as its target, so its target takes the same look.
   void aLinkTakesTheLookOfItsTarget(Rig& rig) {
     if (!luciole::MediaPlayer::available()) {
@@ -283,6 +309,9 @@ int main(int argc, char** argv) {
   if (!args.empty() && args.front() == "--document-preview-worker") {
     return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
   }
+  if (!args.empty() && args.front() == "--mesh-preview-worker") {
+    return luciole::runMeshPreviewWorker(std::span(args).subspan(1));
+  }
   if (!args.empty() && args.front() == "--sheet-preview-worker") {
     return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
   }
@@ -307,6 +336,8 @@ int main(int argc, char** argv) {
   whatIsNotRecognizedKeepsItsSentence(rig);
   otherFormatsUnderPictureNames(rig);
   aSoundThatPlaysIsLeftAlone(rig);
+  aModelUnderAPictureName(rig);
+  aFontUnderAPictureName(rig);
   aLinkTakesTheLookOfItsTarget(rig);
   aModelThatFailsStaysAModel(rig);
   aDamagedPictureUnderAnotherName(rig);

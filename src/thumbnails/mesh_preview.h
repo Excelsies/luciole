@@ -80,8 +80,10 @@ namespace luciole {
   // helper, with the reader its name selects and kMeshPreviewLimits, and checks the answer. The error is a sentence
   // fit to show, without the file name; a reader's refusal says the model is too large, that a glTF file is not
   // version 2.0, that a glTF buffer beside it could not be read, or else that the file is damaged or not of its
-  // format.
-  MeshPreview loadMeshPreview(const Location& location, const CancelToken& token);
+  // format. `as` names the reader for a file whose bytes are known to be of a format its name does not say; without it
+  // the reader comes from the name.
+  MeshPreview
+  loadMeshPreview(const Location& location, const CancelToken& token, std::optional<MeshFormat> as = std::nullopt);
 
   // The helper's answer for `mesh`: its geometry, or its error when mesh.error is set. The format is private to
   // this process and its helper: "NMR1", then little-endian u32 flags, vertex count and index count, six f32

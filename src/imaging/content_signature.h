@@ -19,6 +19,8 @@ namespace luciole {
     Document,    // Word or OpenDocument text
     Spreadsheet, // XLSX or ODS
     Archive,
+    Model, // a 3D model with a reader: glTF binary, PLY
+    Font,
     Text,
   };
 

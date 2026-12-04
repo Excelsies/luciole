@@ -106,6 +106,15 @@ namespace {
          "application/x-xz", ContentClass::Archive},
         {"7z", pad("7z\xBC\xAF\x27\x1C\0\x04"s), "application/x-7z-compressed", ContentClass::Archive},
         {"RAR", pad("Rar!\x1A\x07\0"s), "application/vnd.rar", ContentClass::Archive},
+        {"GLB", pad("glTF\x02\0\0\0\x20\0\0\0"s), "model/gltf-binary", ContentClass::Model},
+        {"PLY", "ply\nformat ascii 1.0\nelement vertex 3\n", "application/x-ply", ContentClass::Model},
+        {"PLY with CRLF", "ply\r\nformat binary_little_endian 1.0\r\n", "application/x-ply", ContentClass::Model},
+        {"TrueType", pad("\0\x01\0\0\0\x0A\0\x80\0\x03\0\x20"s), "font/ttf", ContentClass::Font},
+        {"TrueType by name", pad("true\0\x0A\0\x80"s), "font/ttf", ContentClass::Font},
+        {"OpenType", pad("OTTO\0\x0A\0\x80"s), "font/otf", ContentClass::Font},
+        {"font collection", pad("ttcf\0\x01\0\0\0\0\0\x02"s), "font/collection", ContentClass::Font},
+        {"WOFF", pad("wOFF\0\x01\0\0"s), "font/woff", ContentClass::Font},
+        {"WOFF2", pad("wOF2\0\x01\0\0"s), "font/woff2", ContentClass::Font},
         {"UTF-8 text", "just some words\nand a second line\n", "text/plain", ContentClass::Text},
         {"UTF-8 text with a mark", "\xEF\xBB\xBFwords\n", "text/plain", ContentClass::Text},
         {"UTF-16 text", "\xFF\xFEw\0o\0r\0d\0s\0"s, "text/plain", ContentClass::Text},
@@ -148,7 +157,10 @@ namespace {
              pad("BM\0\0\0\0\0\0\0\0\0\0\0\0\x07\0\0\0"s), // no DIB header size
              "\xFF\xFB\xFF\xFF"s,                          // a frame header whose bitrate index is 15
              pad("RIFF\0\0\0\0WAVX"s),
-             pad("\0\0\x01\0\0\0"s), // an icon directory of no images
+             pad("\0\0\x01\0\0\0"s),     // an icon directory of no images
+             pad("glTF\x01\0\0\0"s),     // a glTF version no reader knows
+             pad("\0\x01\0\0\0\0\0\0"s), // a TrueType tag with no tables
+             "ply\0 and other words\n"s, // not a header line
              std::string(300, '\0'),
              "binary \x01\x02\x03 controls"s,
              "\xC3\x28 not utf-8"s,

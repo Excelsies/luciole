@@ -24,7 +24,9 @@ namespace luciole {
         m_view.showMessage(i18n::tr(kLoadingKey));
         runJob<MeshPreview>(
             m_token,
-            [location = request.entry.location(), token = m_token] { return loadMeshPreview(location, token); },
+            [location = request.entry.location(), token = m_token, as = request.meshAs] {
+              return loadMeshPreview(location, token, as);
+            },
             [this, alive = lifetime()](JobResult<MeshPreview> mesh) {
               if (!alive.expired()) {
                 arrived(std::move(mesh));

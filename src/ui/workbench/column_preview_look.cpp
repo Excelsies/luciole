@@ -37,6 +37,10 @@ namespace luciole {
         return ColumnPreviewKind::Table;
       case ContentClass::Archive:
         return ColumnPreviewKind::Archive;
+      case ContentClass::Model:
+        return ColumnPreviewKind::Mesh;
+      case ContentClass::Font:
+        return ColumnPreviewKind::Still; // the page's own preview draws fonts
       case ContentClass::Text:
         return ColumnPreviewKind::Text;
       }
@@ -48,7 +52,8 @@ namespace luciole {
       return kind == ColumnPreviewKind::Picture
           || kind == ColumnPreviewKind::Animation
           || kind == ColumnPreviewKind::Document
-          || kind == ColumnPreviewKind::Table;
+          || kind == ColumnPreviewKind::Table
+          || kind == ColumnPreviewKind::Mesh;
     }
 
     // A file that is text or a model in its own right is not shown as text because it failed: its sentence says why.
@@ -57,6 +62,11 @@ namespace luciole {
           && kind != ColumnPreviewKind::Text
           && kind != ColumnPreviewKind::Binary
           && kind != ColumnPreviewKind::Sniffed;
+    }
+
+    // The reader of a model format the signatures name.
+    MeshFormat meshReaderFor(std::string_view mime) {
+      return mime == "model/gltf-binary" ? MeshFormat::Gltf : MeshFormat::Ply;
     }
 
     bool unknownType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
@@ -69,16 +79,14 @@ namespace luciole {
       )
           : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_workers(workers),
             m_frameNeeded(std::move(frameNeeded)) {
+        m_view.setNote({});
         m_inner = startKindLoad(m_view, m_request, m_workers, m_frameNeeded);
         if (!m_inner) {
           throw std::invalid_argument("a look needs a kind that has a load");
         }
         mirror();
       }
-      ~LookLoad() override {
-        m_token.cancel();
-        m_view.setNote({});
-      }
+      ~LookLoad() override { m_token.cancel(); }
       LookLoad(const LookLoad&) = delete;
       LookLoad& operator=(const LookLoad&) = delete;
       LookLoad(LookLoad&&) = delete;
@@ -177,7 +185,15 @@ namespace luciole {
         m_request.kind = kind;
         m_request.fallback = ColumnPreviewKind::Still;
         m_request.entry.contentType = InternedText(found.mime);
+        m_request.meshAs = kind == ColumnPreviewKind::Mesh ? std::optional(meshReaderFor(found.mime)) : std::nullopt;
         m_inner.reset();
+        m_switched = true;
+        if (kind == ColumnPreviewKind::Still) {
+          m_facts = {};
+          m_stillEntry = m_request.entry;
+          m_status = ColumnPreviewStatus::Still;
+          return;
+        }
         try {
           m_inner = startKindLoad(m_view, m_request, m_workers, m_frameNeeded);
         } catch (const std::invalid_argument&) {
@@ -186,7 +202,6 @@ namespace luciole {
               i18n::tr("thumbnails.preview-service.read-error")
           );
         }
-        m_switched = true;
       }
 
       void mirror() {

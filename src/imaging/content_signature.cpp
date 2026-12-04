@@ -84,6 +84,15 @@ namespace luciole {
         "application/vnd.rar", ContentClass::Archive, "imaging.content-signature.rar-archive"
     };
     constexpr DetectedContent kTar{"application/x-tar", ContentClass::Archive, "imaging.content-signature.tar-archive"};
+    constexpr DetectedContent kGlb{"model/gltf-binary", ContentClass::Model, "imaging.content-signature.gltf-model"};
+    constexpr DetectedContent kPly{"application/x-ply", ContentClass::Model, "imaging.content-signature.ply-model"};
+    constexpr DetectedContent kTrueType{"font/ttf", ContentClass::Font, "imaging.content-signature.truetype-font"};
+    constexpr DetectedContent kOpenType{"font/otf", ContentClass::Font, "imaging.content-signature.opentype-font"};
+    constexpr DetectedContent kCollection{
+        "font/collection", ContentClass::Font, "imaging.content-signature.font-collection"
+    };
+    constexpr DetectedContent kWoff{"font/woff", ContentClass::Font, "imaging.content-signature.woff-font"};
+    constexpr DetectedContent kWoff2{"font/woff2", ContentClass::Font, "imaging.content-signature.woff2-font"};
     constexpr DetectedContent kText{"text/plain", ContentClass::Text, "imaging.content-signature.text"};
 
     bool at(Head head, std::size_t offset, Head bytes) {
@@ -296,6 +305,47 @@ namespace luciole {
       return transportStream(head) ? std::optional(kMpegTransport) : std::nullopt;
     }
 
+    std::uint16_t be16(Head head, std::size_t offset) {
+      return static_cast<std::uint16_t>(
+          (static_cast<unsigned char>(head[offset]) << 8U) | static_cast<unsigned char>(head[offset + 1])
+      );
+    }
+
+    // The first four bytes of a font's table directory or flavor: TrueType, OpenType or the legacy Apple tag.
+    bool sfntFlavor(Head head) {
+      return at(head, 0, Head("\0\x01\0\0", 4)) || at(head, 0, "OTTO") || at(head, 0, "true");
+    }
+
+    // A glTF binary container of version 2, or a PLY header: the magic, a line break, then the format line.
+    std::optional<DetectedContent> model(Head head) {
+      if (at(head, 0, "glTF") && head.size() >= 12 && le32(head, 4) == 2) {
+        return kGlb;
+      }
+      if (at(head, 0, "ply\n") && at(head, 4, "format ")) {
+        return kPly;
+      }
+      return at(head, 0, "ply\r\n") && at(head, 5, "format ") ? std::optional(kPly) : std::nullopt;
+    }
+
+    // A font file: an sfnt with a table directory of up to 64 tables, a collection of up to 64 fonts, or a web font
+    // that wraps an sfnt.
+    std::optional<DetectedContent> font(Head head) {
+      if (head.size() >= 12 && sfntFlavor(head) && be16(head, 4) >= 1 && be16(head, 4) <= 64) {
+        return at(head, 0, "OTTO") ? kOpenType : kTrueType;
+      }
+      if (head.size() >= 12
+          && at(head, 0, "ttcf")
+          && be16(head, 8) == 0
+          && be16(head, 10) >= 1
+          && be16(head, 10) <= 64) {
+        return kCollection;
+      }
+      if (head.size() >= 8 && (at(head, 0, "wOFF") || at(head, 0, "wOF2")) && sfntFlavor(head.substr(4))) {
+        return at(head, 0, "wOFF") ? kWoff : kWoff2;
+      }
+      return std::nullopt;
+    }
+
     std::optional<DetectedContent> archive(Head head) {
       if (const auto found = zip(head)) {
         return found;
@@ -337,6 +387,12 @@ namespace luciole {
       return found;
     }
     if (const auto found = media(head)) {
+      return found;
+    }
+    if (const auto found = model(head)) {
+      return found;
+    }
+    if (const auto found = font(head)) {
       return found;
     }
     if (const auto found = archive(head)) {

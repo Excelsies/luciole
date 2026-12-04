@@ -431,13 +431,14 @@ int luciole::runMeshPreviewWorker(std::span<const std::string_view> arguments) {
   }
 }
 
-luciole::MeshPreview luciole::loadMeshPreview(const Location& location, const CancelToken& token) {
+luciole::MeshPreview
+luciole::loadMeshPreview(const Location& location, const CancelToken& token, std::optional<MeshFormat> as) {
   const auto path = location.nativePath();
   if (!path) {
     return std::unexpected(i18n::tr("thumbnails.mesh-preview.only-local-files-are-shown-as-models"));
   }
   const std::filesystem::path file(*path);
-  const auto format = meshFormat(file.filename().string());
+  const auto format = as ? as : meshFormat(file.filename().string());
   if (!format) {
     return std::unexpected(i18n::tr("thumbnails.mesh-preview.this-file-is-not-model-format-luciole"));
   }
