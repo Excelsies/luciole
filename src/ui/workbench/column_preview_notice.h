@@ -15,6 +15,9 @@ namespace luciole {
     std::string badge;
   };
 
+  // Whether the system has no type for the file: none, or application/octet-stream.
+  bool unknownContentType(std::string_view type);
+
   // The bytes a notice checks for its format's signature.
   inline constexpr std::size_t kNoticeHeadBytes = 4096;
 

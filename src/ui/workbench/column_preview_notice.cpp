@@ -73,8 +73,6 @@ namespace luciole {
       return row != kFormats.end() ? std::optional(Named{std::string(row->sentenceKey), row->matches}) : std::nullopt;
     }
 
-    bool unknownType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
-
     PreviewNotice cannot(const Named& format) { return {i18n::tr(format.sentenceKey), i18n::tr(kUnsupportedKey)}; }
 
     // Shows the sentence once the first bytes confirm the format, else the load the file had before.
@@ -216,6 +214,8 @@ namespace luciole {
     };
   } // namespace
 
+  bool unknownContentType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
+
   std::optional<PreviewNotice> unsupportedFormatNotice(std::string_view fileName) {
     const auto format = named(fileName);
     return format ? std::optional(cannot(*format)) : std::nullopt;
@@ -223,7 +223,7 @@ namespace luciole {
 
   bool formatNoticeMayApply(std::string_view fileName, std::string_view contentType) {
     const auto format = named(fileName);
-    return format && (format->matches != nullptr || unknownType(contentType));
+    return format && (format->matches != nullptr || unknownContentType(contentType));
   }
 
   bool formatNoticePrecedesArchive(std::string_view fileName) { return formats::lowerExtension(fileName) == "blend"; }
@@ -234,7 +234,7 @@ namespace luciole {
     if (!format) {
       return std::nullopt;
     }
-    const bool confirmed = format->matches != nullptr ? format->matches(head) : unknownType(contentType);
+    const bool confirmed = format->matches != nullptr ? format->matches(head) : unknownContentType(contentType);
     return confirmed ? std::optional(cannot(*format)) : std::nullopt;
   }
 

@@ -1,16 +1,21 @@
 #include "ui/workbench/column_preview_look.h"
 
+#include "fs/archive_container.h"
 #include "fs/cancel_token.h"
 #include "fs/file_metadata.h"
+#include "fs/gio_ptr.h"
 #include "fs/user_file_save.h"
 #include "i18n/i18n.h"
 #include "imaging/content_signature.h"
 #include "thumbnails/document_preview.h"
+#include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
 #include "ui/workbench/column_preview_notice.h"
 #include "ui/workbench/column_preview_view.h"
 
+#include <cstdint>
 #include <expected>
+#include <gio/gio.h>
 #include <optional>
 #include <stdexcept>
 #include <string>
@@ -67,10 +72,12 @@ namespace luciole {
           || kind == ColumnPreviewKind::Pdf;
     }
 
-    // An archive is a target only for a file whose name says nothing: the Archive-Like Files switch and the
-    // sentences of a named format are not overridden by a ZIP that happens to hold it.
-    bool mayBecomeArchive(ColumnPreviewKind kind) {
-      return kind == ColumnPreviewKind::Binary || kind == ColumnPreviewKind::Text;
+    // An archive is a target only for a file whose name says nothing: the sentences of a named format are not
+    // overridden by a ZIP that happens to hold it, and a container name (xapk, whl) the Archive-Like Files switch
+    // left off stays closed.
+    bool mayBecomeArchive(ColumnPreviewKind kind, const DirectoryEntry& entry) {
+      return (kind == ColumnPreviewKind::Binary || kind == ColumnPreviewKind::Text)
+          && !archiveContainerType(entry.location(), "");
     }
 
     // The reader of a model format the signatures name.
@@ -79,23 +86,48 @@ namespace luciole {
     }
 
     // Whether the type the file has and the format its bytes name are one format to the loader of `kind`: a Word
-    // template and a Word document, or a CSV and a TSV, are not a mismatch.
-    bool sameFormat(ColumnPreviewKind kind, std::string_view name, std::string_view type, std::string_view mime) {
-      if (type == mime) {
+    // template and a Word document, a CSV and a TSV, or an animated PNG and a PNG are not a mismatch. A model is the
+    // same when the name's reader is the signature's. A Sniffed file has no loader of its own for a type, so its type
+    // is never the format.
+    bool
+    sameFormat(ColumnPreviewKind kind, std::string_view name, std::string_view type, const DetectedContent& found) {
+      if (kind == ColumnPreviewKind::Sniffed) {
+        return false;
+      }
+      if (type == found.mime
+          || g_content_type_is_a(std::string(type).c_str(), std::string(found.mime).c_str()) != FALSE) {
         return true;
       }
       if (kind == ColumnPreviewKind::Document) {
         const auto named = documentFormat(name, type);
-        return named && named == documentFormat({}, mime);
+        return named && named == documentFormat({}, found.mime);
       }
       if (kind == ColumnPreviewKind::Table) {
         const auto named = tableSource(name, type);
-        return named && named == tableSource({}, mime);
+        return named && named == tableSource({}, found.mime);
       }
-      return false;
+      return kind == ColumnPreviewKind::Mesh
+          && found.kind == ContentClass::Model
+          && meshFormat(name) == meshReaderFor(found.mime);
     }
 
-    bool unknownType(std::string_view type) { return type.empty() || type == "application/octet-stream"; }
+    // Whether the name alone gives no type: no glob of the system's database matches it, or one that only says
+    // "binary data" (.bin, .dat). The listing reads the contents of such a file for its type. A name that is an
+    // archive container's counts as saying something.
+    bool nameSaysNothing(const DirectoryEntry& entry) {
+      const GString guess(g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr));
+      return (!guess || g_content_type_is_unknown(guess.get()) != FALSE) && !isBrowsableArchive(entry.location(), "");
+    }
+
+    // A ZIP type the listing read from the contents of a file whose name says nothing: a Word, Excel or OpenDocument
+    // file is a ZIP to the system when its name does not say what it is. The Archive-Like Files switch is not asked:
+    // it decides for the container names it lists, and the preview shows a document as a document under its own name
+    // whatever it says.
+    bool zipOfNoName(const ColumnPreviewRequest& request) {
+      return request.kind == ColumnPreviewKind::Archive
+          && request.entry.contentType.value_or("") == "application/zip"
+          && nameSaysNothing(request.entry);
+    }
 
     class LookLoad final : public ColumnPreviewLoad {
     public:
@@ -151,11 +183,12 @@ namespace luciole {
     private:
       enum class Phase : std::uint8_t { Watching, Reading, Done };
 
-      // The load of the name could not read the file as its format.
+      // The load of the name could not read the file as its format, or it read it as what the name does not say.
       bool unread() const {
         return m_inner->status() == ColumnPreviewStatus::Failed
             || m_inner->showsRawBytes()
-            || (m_request.kind == ColumnPreviewKind::Sniffed && m_inner->status() == ColumnPreviewStatus::Still);
+            || (m_request.kind == ColumnPreviewKind::Sniffed && m_inner->status() == ColumnPreviewStatus::Still)
+            || zipOfNoName(m_request);
       }
 
       void readHead() {
@@ -182,7 +215,7 @@ namespace luciole {
         }
         const std::string type(m_request.entry.contentType.value_or(""));
         const auto kind = kindFor(found->kind, m_request.playback);
-        if (!kind || sameFormat(m_request.kind, m_request.entry.name, type, found->mime)) {
+        if (!kind || sameFormat(m_request.kind, m_request.entry.name, type, *found)) {
           return;
         }
         // The bytes carry the signature of a format the name says and this build cannot show: its notice stands.
@@ -190,7 +223,7 @@ namespace luciole {
           return;
         }
         if ((*kind == ColumnPreviewKind::Text && !mayBecomeText(m_request.kind))
-            || (*kind == ColumnPreviewKind::Archive && !mayBecomeArchive(m_request.kind))) {
+            || (*kind == ColumnPreviewKind::Archive && !mayBecomeArchive(m_request.kind, m_request.entry))) {
           return;
         }
         if (*kind == m_request.kind && !goesByType(*kind)) {
@@ -202,7 +235,7 @@ namespace luciole {
       void switchTo(ColumnPreviewKind kind, const DetectedContent& found, const std::string& type) {
         const std::string actual = i18n::tr(found.phraseKey);
         m_view.setNote(
-            unknownType(type)
+            unknownContentType(type) || nameSaysNothing(m_request.entry)
                 ? i18n::tr(kUnnamedKey, "actual", actual)
                 : i18n::tr(
                       kNamedKey, "named", fileTypeDescription(FileType::Regular, false, m_request.entry.contentType),

@@ -46,14 +46,15 @@ namespace {
     TEST_CHECK(rig.view->factsLabel().text().contains("2 pages"));
   }
 
-  // A file of a name no loader knows holds a format one does: the bytes decide, once.
+  // A file of a name no loader knows holds a format one does: the listing types it by its bytes as it does in a window,
+  // so the picture it names is shown without a note. A named format that the bytes do not hold is a mismatch.
   void hexIsNotShownForAKnownFormat(Rig& rig) {
     addFile(rig, "report.bin", jpeg());
+    TEST_CHECK(typeOf(rig, "report.bin") == "image/jpeg");
     rig.show("report.bin");
     until(rig, [&] { return rig.shown() && picture(rig) != nullptr; });
-    TEST_CHECK(note(rig) == "This file holds a JPEG picture, which its name does not say.");
+    TEST_CHECK(!rig.view->noteLabel().visible());
     TEST_CHECK(badge(rig).empty() && rig.view->factsLabel().text().contains("64 × 48"));
-    // A named format that the bytes do not hold, as a text file: the bytes are PNG.
     addFile(rig, "words.txt", text(::test::stillPng(12, 8, {1, 2, 3, 255})));
     rig.show("words.txt");
     until(rig, [&] { return rig.shown() && picture(rig) != nullptr; });
@@ -154,7 +155,7 @@ namespace {
     addFile(rig, "pack.bin", std::string(std::istreambuf_iterator<char>(zip), {}));
     rig.show("pack.bin");
     until(rig, [&] { return rig.shown() && dynamic_cast<const luciole::TableView*>(rig.view->content()); });
-    TEST_CHECK(note(rig) == "This file holds a ZIP archive, which its name does not say.");
+    TEST_CHECK(!rig.view->noteLabel().visible());
     TEST_CHECK(rig.view->factsLabel().text().contains("2 entries"));
     luciole::test::table::writeZip(
         rig.files.folder() / "book.bin",

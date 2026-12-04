@@ -61,9 +61,32 @@ namespace luciole::test::look {
     TEST_CHECK(luciole::rowOf(rig.browser.model(), location).has_value());
   }
 
+  // The listing has the file and has read the contents of every file whose name does not decide its type, so the
+  // entry a preview is given has the type the real listing gives it, as it has in a window.
+  void noticed(Rig& rig, std::string_view name) {
+    waitForRow(rig, name);
+    for (int round = 0; round < 4000 && rig.browser.model().snapshot().contentTypesPending; ++round) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(!rig.browser.model().snapshot().contentTypesPending);
+  }
+
   void addFile(Rig& rig, std::string_view name, std::string_view bytes) {
     luciole::test::preview::writeFile(rig.files.folder() / name, bytes);
-    waitForRow(rig, name);
+    noticed(rig, name);
+  }
+
+  // The type the listing gives the file.
+  std::string typeOf(const Rig& rig, std::string_view name) {
+    const auto& model = rig.browser.model();
+    for (const auto id : model.rows()) {
+      if (model.entry(id)->name == name) {
+        return std::string(model.entry(id)->contentType.value_or(""));
+      }
+    }
+    TEST_CHECK(false);
+    return {};
   }
 
   void

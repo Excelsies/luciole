@@ -31,12 +31,18 @@ namespace luciole::test::table {
   using ZipMember = std::pair<std::string, std::string>;
 
   // Writes a ZIP archive of deflated members in the given order. Without `sizes`, file members are streamed: their
-  // sizes follow the data instead of preceding it.
-  inline void writeZip(const std::filesystem::path& path, const std::vector<ZipMember>& members, bool sizes = true) {
+  // sizes follow the data instead of preceding it. Without `deflate` the members are stored as they are, as the
+  // mimetype member of an OpenDocument file must be for the file to be told by its first bytes.
+  inline void writeZip(
+      const std::filesystem::path& path, const std::vector<ZipMember>& members, bool sizes = true, bool deflate = true
+  ) {
     archive* out = archive_write_new();
     TEST_CHECK(out != nullptr);
     TEST_CHECK(archive_write_set_format_zip(out) == ARCHIVE_OK);
-    TEST_CHECK(archive_write_zip_set_compression_deflate(out) == ARCHIVE_OK);
+    TEST_CHECK(
+        (deflate ? archive_write_zip_set_compression_deflate(out) : archive_write_zip_set_compression_store(out))
+        == ARCHIVE_OK
+    );
     TEST_CHECK(archive_write_open_filename(out, path.c_str()) == ARCHIVE_OK);
     for (const auto& [name, bytes] : members) {
       archive_entry* entry = archive_entry_new();
