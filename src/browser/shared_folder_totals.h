@@ -19,7 +19,7 @@ namespace luciole {
   //     closed exact and the row still has the stamp the walk saw;
   //  2. its own table, when it is complete, not stale, not being walked and has the row's stamp (otherwise the table
   //     is marked for a new walk);
-  //  3. wait while its parent is being walked;
+  //  3. wait while its parent is being walked, holding a lease on that walk;
   //  4. a walk of its own, held by a lease for as long as the call waits.
   // An answer cut by the item limit is declined when the caller's limit is larger than the cache's: the caller then
   // counts the folder in full itself. Folders the measure cannot answer (an error table) are declined too.
@@ -50,7 +50,8 @@ namespace luciole {
       std::shared_ptr<Call> call;
       DirectoryEntry root;
       std::size_t itemLimit = 0;
-      MeasureCache::Lease lease; // while its own walk is wanted
+      MeasureCache::Lease lease;       // while its own walk is wanted
+      MeasureCache::Lease parentLease; // while the walk of its parent is waited for
     };
     struct Verdict;
 

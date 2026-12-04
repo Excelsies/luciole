@@ -34,6 +34,14 @@ namespace {
     g_source_unref(source);
   }
 
+  // Whether the row has the modification time the walk saw, when the row knows it.
+  bool sameModified(const luciole::DirectoryEntry& row, std::int64_t seconds, std::int64_t nanoseconds) {
+    const auto& tags = row.tags;
+    return !tags.etag
+        || (tags.etagSeconds == static_cast<std::uint64_t>(seconds)
+            && tags.etagNanoseconds == static_cast<std::uint64_t>(nanoseconds));
+  }
+
   // Whether the row still is the folder the walk saw: the same device and inode, and the same modification time, when
   // the row knows them.
   bool sameStamp(const luciole::DirectoryEntry& row, const luciole::DirectoryStamp& stamp) {
@@ -41,16 +49,15 @@ namespace {
     if (tags.identity && (tags.device != stamp.device || tags.inode != stamp.inode)) {
       return false;
     }
-    return !tags.etag
-        || (tags.etagSeconds == static_cast<std::uint64_t>(stamp.modifiedSeconds)
-            && tags.etagNanoseconds == static_cast<std::uint64_t>(stamp.modifiedNanoseconds));
+    return sameModified(row, stamp.modifiedSeconds, stamp.modifiedNanoseconds);
   }
 
   struct Counted {
     std::uint64_t bytes = 0;
     std::uint64_t files = 0;
     luciole::MeasureKinds kinds;
-    bool cut = false; // the measure marks it a lower bound
+    bool cut = false;        // the measure marks it a lower bound
+    bool unreadable = false; // the folder itself could not be read
   };
 
   FolderTotalsSnapshot snapshotOf(const Counted& counted, const luciole::MeasureTable& table) {
@@ -64,14 +71,22 @@ namespace {
     snapshot.other = counted.kinds.special;
     snapshot.unavailable = counted.kinds.unreadable;
     snapshot.changed = table.changed;
-    // A cut that the walk's limit made, not an unreadable folder or a folder that changed.
-    snapshot.limited = counted.cut && (table.truncated || (counted.kinds.unreadable == 0 && table.changed == 0));
+    // A cut that the walk's limit made, not an unreadable folder, an entry that could not be inspected or a folder that
+    // changed. A cut that nothing else explains is counted as an unreadable folder, so the answer stays a lower bound.
+    snapshot.limited = counted.cut && (table.truncated || (table.unreadable == 0 && table.changed == 0));
+    if (counted.cut && !snapshot.limited && snapshot.unavailable == 0 && snapshot.changed == 0) {
+      snapshot.unavailable = 1;
+    }
     return snapshot;
   }
 
-  // The answer from a table: declined when the table's limit cut it and the caller's limit is larger.
+  // The answer from a table: declined when the folder itself could not be read, so that upstream's walk reports why,
+  // and when the table's limit cut it and the caller's limit is larger.
   std::optional<FolderTotalsSnapshot>
   answerOf(const Counted& counted, const luciole::MeasureTable& table, std::size_t itemLimit, std::size_t limit) {
+    if (counted.unreadable) {
+      return std::nullopt;
+    }
     auto snapshot = snapshotOf(counted, table);
     if (snapshot.limited && itemLimit > limit) {
       return std::nullopt;
@@ -92,6 +107,10 @@ struct luciole::SharedFolderTotals::Call {
   bool done = false;
   std::optional<FolderTotalsSnapshot> answer;
 
+  bool finished() {
+    const std::scoped_lock lock(mutex);
+    return done;
+  }
   void finish(std::optional<FolderTotalsSnapshot> result) {
     {
       const std::scoped_lock lock(mutex);
@@ -171,11 +190,14 @@ luciole::SharedFolderTotals::totals(const DirectoryEntry& root, std::size_t item
 void luciole::SharedFolderTotals::enlist(
     const std::shared_ptr<Call>& call, const DirectoryEntry& root, std::size_t itemLimit
 ) {
+  if (call->finished()) {
+    return; // cancelled before the main context got to it: no lease, no walk
+  }
   if (m_closed.load()) {
     call->finish(std::nullopt);
     return;
   }
-  m_waiters.push_back({.call = call, .root = root, .itemLimit = itemLimit, .lease = {}});
+  m_waiters.push_back({.call = call, .root = root, .itemLimit = itemLimit, .lease = {}, .parentLease = {}});
   retry();
 }
 
@@ -223,9 +245,15 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
     }
     const auto parent = waiter.root.location().parent();
     if (parent && m_cache->own(*parent).measuring) {
-      return std::nullopt; // the parent's table may record the folder when its walk ends
+      // The parent's table may record the folder when its walk ends. The lease keeps that walk wanted while the call
+      // waits, so the page that asked for it leaving cannot cancel the walk and strand the call.
+      if (!waiter.parentLease.valid()) {
+        waiter.parentLease = m_cache->lease(*parent);
+      }
+      return std::nullopt;
     }
   }
+  waiter.parentLease.reset();
   return fromOwnWalk(waiter);
 }
 
@@ -246,7 +274,8 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
           .bytes = record->totals.apparentBytes,
           .files = record->totals.files,
           .kinds = record->kinds,
-          .cut = flags.truncated
+          .cut = flags.truncated,
+          .unreadable = flags.unreadable
       };
       return Verdict{answerOf(counted, *found.table, waiter.itemLimit, m_limit)};
     }
@@ -261,7 +290,10 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
   const auto above = m_cache->find(*parent);
   const auto* record = above.entry();
   const auto* entry = record != nullptr && record->folded ? record->folded->find(*name) : nullptr;
-  if (entry == nullptr || above.table->partial || above.table->changed != 0) {
+  if (entry == nullptr
+      || above.table->partial
+      || above.table->changed != 0
+      || !sameModified(waiter.root, entry->modifiedSeconds, entry->modifiedNanoseconds)) {
     return std::nullopt;
   }
   using F = FoldedChildren;
@@ -269,7 +301,13 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
   if ((entry->flags & (F::kNotEntered | F::kOtherFilesystem)) != 0 || (cut && above.table->truncated)) {
     return std::nullopt;
   }
-  const Counted counted{.bytes = entry->apparentBytes, .files = entry->files, .kinds = entry->kinds, .cut = cut};
+  const Counted counted{
+      .bytes = entry->apparentBytes,
+      .files = entry->files,
+      .kinds = entry->kinds,
+      .cut = cut,
+      .unreadable = (entry->flags & F::kUnreadable) != 0
+  };
   return Verdict{answerOf(counted, *above.table, waiter.itemLimit, m_limit)};
 }
 
@@ -280,6 +318,9 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
   if (record == nullptr || found.measuring || found.stale || found.table->partial) {
     return std::nullopt;
   }
+  if (found.ancestorBudget && found.table->truncated) {
+    return std::nullopt; // cut by the ancestor budget, not by the limit the caller agreed to: its own walk counts it
+  }
   if (!sameStamp(waiter.root, record->stamp)) {
     m_cache->refresh(folder); // the next try walks it
     return std::nullopt;
@@ -288,7 +329,8 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
       .bytes = record->totals.apparentBytes,
       .files = record->totals.files,
       .kinds = record->kinds,
-      .cut = record->flags.truncated
+      .cut = record->flags.truncated,
+      .unreadable = record->flags.unreadable
   };
   return Verdict{answerOf(counted, *found.table, waiter.itemLimit, m_limit)};
 }
@@ -298,7 +340,7 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
   if (!waiter.lease.valid()) {
     waiter.lease = m_cache->lease(folder);
   }
-  const auto found = m_cache->measure(folder, MeasurePriority::Current);
+  const auto found = m_cache->measure(folder, MeasurePriority::Ahead);
   if (found.measuring || found.stale || found.table == nullptr) {
     return std::nullopt;
   }
@@ -310,7 +352,8 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
       .bytes = record.totals.apparentBytes,
       .files = record.totals.files,
       .kinds = record.kinds,
-      .cut = record.flags.truncated
+      .cut = record.flags.truncated,
+      .unreadable = record.flags.unreadable
   };
   return Verdict{answerOf(counted, *found.table, waiter.itemLimit, m_limit)};
 }

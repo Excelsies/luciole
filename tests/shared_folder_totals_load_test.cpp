@@ -119,7 +119,8 @@ namespace {
   }
 } // namespace
 
-// With counts as arguments only those are parked; without, the cases the suite keeps.
+// With counts as arguments only those are parked (24 shows the pool growing, and takes seconds); without, the cases
+// the suite keeps.
 int main(int argc, char** argv) {
   const luciole::test::TempFolder folder("shared-folder-totals-load");
   const auto& base = folder.path();
@@ -131,6 +132,5 @@ int main(int argc, char** argv) {
   }
   handOverCost(base);
   parkedCalls(base, 8);
-  parkedCalls(base, 24);
   return 0;
 }

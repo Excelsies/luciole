@@ -1,7 +1,6 @@
 #pragma once
 
 #include "browser/measure_cache.h"
-#include "browser/shared_folder_totals.h"
 #include "browser/unreached_pass.h"
 #include "fs/subtree_measure.h"
 
@@ -16,6 +15,7 @@
 #include <vector>
 
 namespace luciole {
+  class SharedFolderTotals;
   class TextTileService;
   class ThumbnailService;
 

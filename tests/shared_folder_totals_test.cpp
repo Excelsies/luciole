@@ -8,12 +8,18 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <format>
 #include <limits>
+#include <print>
+#include <string>
+#include <string_view>
 #include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -112,8 +118,8 @@ namespace {
     pumpUntil([&] { return gate.heldNow() > 0; });
     Call first(rowOf(root / "a"));
     Call second(rowOf(root / "b"));
-    pumpFor(std::chrono::milliseconds(200));
-    TEST_CHECK(!first.done() && !second.done() && rig.source->waiting() == 2);
+    pumpUntil([&] { return rig.source->waiting() == 2; });
+    TEST_CHECK(!first.done() && !second.done());
     gate.release();
     const auto a = first.wait();
     const auto b = second.wait();
@@ -121,6 +127,33 @@ namespace {
     expectChild(*a);
     expectChild(*b);
     TEST_CHECK(rig.cache.tables() == 1);
+  }
+
+  // A folder folded into its parent's list that was touched since the walk fails the stamp match and is walked alone.
+  void touchedFoldedChildIsWalkedAgain(const fs::path& base) {
+    const auto root = base / "folded-touched";
+    childTree(root / "child");
+    put(root / "big1" / "f", 5000);
+    put(root / "big2" / "f", 6000);
+    Gate gate;
+    auto options = serviceOptions(gate, kMost);
+    options.walk.childCap = 2;
+    SubtreeMeasureService service(options);
+    MeasureCache cache(service);
+    auto source = SharedFolderTotals::make(cache, kMost);
+    installFolderTotalsSource(source);
+    settle(cache, root);
+    const auto* top = cache.find(Location::fromPath(root.native())).entry();
+    TEST_CHECK(top != nullptr && top->folded != nullptr && top->folded->find("child") != nullptr);
+    std::this_thread::sleep_for(std::chrono::milliseconds(30)); // past the clock's tick
+    put(root / "child" / "added", 50);
+    {
+      const auto answer = Call(rowOf(root / "child")).wait();
+      TEST_CHECK(answer.has_value() && answer->bytes == 100 + 1 + 7 + 50 && answer->files == 3);
+    }
+    TEST_CHECK(cache.tables() == 2);
+    removeFolderTotalsSource(source.get());
+    source->close();
   }
 
   // A child the walk of its parent held back gets one walk of its own.
@@ -190,10 +223,13 @@ namespace {
     TEST_CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(1));
     TEST_CHECK(answer.has_value() && answer->phase == FolderTotalsPhase::Cancelled);
     pumpUntil([&] { return rig.source->waiting() == 0; });
+    // The call's lease went with it: the folder's unfinished walk is forgotten while the gate still holds its thread.
+    TEST_CHECK(
+        rig.cache.tables() == 1 && rig.cache.own(Location::fromPath((root / "child").native())).table == nullptr
+    );
     gate.release();
     pumpUntil([&] { return rig.service.status().running == 0 && rig.service.status().queued == 0; });
-    const auto found = rig.cache.own(Location::fromPath((root / "child").native()));
-    TEST_CHECK(found.entry() == nullptr || !found.measuring); // the walk stopped with its lease
+    TEST_CHECK(rig.cache.tables() == 1);
   }
 
   // Trash, other protocols, links, several rows and no source are all left to the walk.
@@ -260,30 +296,197 @@ namespace {
     TEST_CHECK(!first.wait().has_value() && !second.wait().has_value());
     TEST_CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(1));
     TEST_CHECK(!Call(rowOf(root / "a")).wait().has_value());
-    // The cache goes while handed-over work may still be queued on the main context: nothing touches it.
-    Call late(rowOf(root / "a"));
-    const auto source = rig->source;
     gate.release();
-    pumpFor(std::chrono::milliseconds(50));
+  }
+
+  // A call handed over to the main context that has not run it yet meets a closed source and a cache that is gone.
+  void queuedCallMeetsAClosedSource(const fs::path& base) {
+    const auto root = base / "queued";
+    childTree(root / "a");
+    Gate gate;
+    auto rig = std::make_unique<Rig>(gate);
+    Call late(rowOf(root / "a"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(150)); // it has handed itself over; nothing runs it
+    const auto source = rig->source;
     rig.reset();
-    pumpFor(std::chrono::milliseconds(200));
+    pumpFor(std::chrono::milliseconds(100));
     TEST_CHECK(!late.wait().has_value());
     TEST_CHECK(source->waiting() == 0);
   }
+
+  // A table the ancestor budget cut is a lower bound whatever the setting allows: the row's own walk counts it in full.
+  void ancestorCutTableIsNotServed(const fs::path& base) {
+    const auto root = base / "ancestor";
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 10; ++j) {
+        put(root / "top" / std::format("d{}", i) / std::format("f{}", j), 10);
+      }
+    }
+    Gate gate;
+    Rig rig(gate, kMost, 250'000, 10);
+    const auto top = Location::fromPath((root / "top").native());
+    pumpUntil([&] {
+      const auto found = rig.cache.measure(top, MeasurePriority::Ancestor);
+      return found.entry() != nullptr && !found.measuring && !found.stale;
+    });
+    TEST_CHECK(rig.cache.own(top).table->truncated);
+    const auto answer = Call(rowOf(root / "top")).wait();
+    TEST_CHECK(answer.has_value());
+    TEST_CHECK(answer->files == 30 && answer->folders == 3 && answer->bytes == 300 && !answer->limited);
+    TEST_CHECK(!rig.cache.own(top).table->truncated);
+  }
+
+  // Puts a folder's mode back when it goes out of scope.
+  struct Unlocked {
+    fs::path folder;
+    ~Unlocked() {
+      std::error_code ignored;
+      fs::permissions(folder, fs::perms::owner_all, ignored);
+    }
+  };
+
+  // A folder the walk could not open is left to upstream's walk, which reports why, through every way to answer.
+  void unreadableFolderIsDeclined(const fs::path& base) {
+    if (::geteuid() == 0) {
+      std::println("unreadable folder: skipped, mode 000 does not stop the superuser");
+      return;
+    }
+    const auto root = base / "unreadable";
+    put(root / "big" / "f", 9000);
+    put(root / "locked" / "secret", 40);
+    const Unlocked guard{root / "locked"};
+    fs::permissions(root / "locked", fs::perms::none);
+    const auto place = Location::fromPath(root.native());
+    {
+      // Its record in the parent's table.
+      Gate gate;
+      Rig rig(gate);
+      settle(rig.cache, root);
+      TEST_CHECK(rig.cache.inAncestor(Location::fromPath((root / "locked").native())).entry() != nullptr);
+      TEST_CHECK(!Call(rowOf(root / "locked")).wait().has_value());
+    }
+    {
+      // Its entry in the folded list of the parent's table.
+      Gate gate;
+      auto options = serviceOptions(gate, kMost);
+      options.walk.childCap = 1;
+      SubtreeMeasureService service(options);
+      MeasureCache cache(service);
+      auto source = SharedFolderTotals::make(cache, kMost);
+      installFolderTotalsSource(source);
+      settle(cache, root);
+      const auto* top = cache.find(place).entry();
+      TEST_CHECK(top != nullptr && top->folded != nullptr && top->folded->find("locked") != nullptr);
+      TEST_CHECK(!Call(rowOf(root / "locked")).wait().has_value());
+      removeFolderTotalsSource(source.get());
+      source->close();
+    }
+    {
+      // Its own walk, which ends in a table without records and an error.
+      Gate gate;
+      Rig rig(gate);
+      TEST_CHECK(!Call(rowOf(root / "locked")).wait().has_value());
+    }
+  }
+
+  // A folder whose entries cannot be inspected (it can be listed and not searched) is a lower bound the limit did not
+  // make: the answer says unreadable, not limited.
+  void unsearchableFolderIsNotALimit(const fs::path& base) {
+    if (::geteuid() == 0) {
+      std::println("unsearchable folder: skipped, mode 400 does not stop the superuser");
+      return;
+    }
+    const auto root = base / "unsearchable";
+    put(root / "closed" / "f", 40);
+    put(root / "other" / "f", 5);
+    const Unlocked guard{root / "closed"};
+    fs::permissions(root / "closed", fs::perms::owner_read);
+    Gate gate;
+    Rig rig(gate);
+    settle(rig.cache, root);
+    const auto answer = Call(rowOf(root / "closed")).wait();
+    TEST_CHECK(answer.has_value());
+    TEST_CHECK(!answer->limited && answer->unavailable >= 1 && answer->partial());
+  }
+
+  // A call waiting for its parent's walk keeps that walk wanted: the page that asked for it leaving does not cancel it
+  // and strand the call, and a call that ends lets the walk go.
+  void waiterKeepsTheParentsWalk(const fs::path& base) {
+    const auto root = base / "kept";
+    childTree(root / "child");
+    put(root / "other" / "f", 5);
+    Gate gate;
+    Rig rig(gate);
+    gate.armed = true;
+    const auto parent = Location::fromPath(root.native());
+    (void)rig.cache.measure(parent, MeasurePriority::Current);
+    auto page = rig.cache.lease(parent);
+    pumpUntil([&] { return gate.heldNow() > 0; });
+    Call call(rowOf(root / "child"));
+    pumpUntil([&] { return rig.source->waiting() == 1; }, std::chrono::seconds(5));
+    page.reset(); // the page leaves its folder
+    pumpFor(std::chrono::milliseconds(100));
+    TEST_CHECK(rig.source->waiting() == 1 && rig.cache.tables() == 1 && rig.service.status().running == 1);
+    gate.release();
+    const auto answer = call.wait();
+    TEST_CHECK(answer.has_value());
+    expectChild(*answer);
+    TEST_CHECK(rig.cache.tables() == 1);
+  }
+
+  // A call that ends while it waits drops its hold: the parent's unfinished walk stops and its table is forgotten.
+  void endedCallReleasesTheParentsWalk(const fs::path& base) {
+    const auto root = base / "released";
+    childTree(root / "child");
+    put(root / "other" / "f", 5);
+    Gate gate;
+    Rig rig(gate);
+    gate.armed = true;
+    const auto parent = Location::fromPath(root.native());
+    (void)rig.cache.measure(parent, MeasurePriority::Current);
+    auto page = rig.cache.lease(parent);
+    pumpUntil([&] { return gate.heldNow() > 0; });
+    Call call(rowOf(root / "child"));
+    pumpUntil([&] { return rig.source->waiting() == 1; }, std::chrono::seconds(5));
+    page.reset();
+    call.cancel();
+    TEST_CHECK(call.wait()->phase == FolderTotalsPhase::Cancelled);
+    pumpUntil([&] { return rig.source->waiting() == 0 && rig.cache.tables() == 0; }, std::chrono::seconds(5));
+    gate.release();
+  }
 } // namespace
 
-int main() {
+// With case names as arguments only those run.
+int main(int argc, char** argv) {
   const luciole::test::TempFolder folder("shared-folder-totals");
   const auto& base = folder.path();
-  exactFolderFollowsDu(base);
-  recordedChildNeedsNoWalk(base);
-  foldedChildNeedsNoWalk(base);
-  childrenShareTheParentsWalk(base);
-  heldChildIsWalkedOnce(base);
-  touchedChildIsWalkedAgain(base);
-  cancelDuringAGatedWalk(base);
-  declined(base);
-  limitCutAnswers(base);
-  closingEndsWaitingCalls(base);
+  const std::vector<std::string_view> chosen(argv + 1, argv + argc);
+  const auto wanted = [&chosen](std::string_view name) {
+    return chosen.empty() || std::ranges::contains(chosen, name);
+  };
+  const std::pair<std::string_view, void (*)(const fs::path&)> cases[] = {
+      {"exactFolderFollowsDu", exactFolderFollowsDu},
+      {"recordedChildNeedsNoWalk", recordedChildNeedsNoWalk},
+      {"foldedChildNeedsNoWalk", foldedChildNeedsNoWalk},
+      {"childrenShareTheParentsWalk", childrenShareTheParentsWalk},
+      {"heldChildIsWalkedOnce", heldChildIsWalkedOnce},
+      {"touchedChildIsWalkedAgain", touchedChildIsWalkedAgain},
+      {"touchedFoldedChildIsWalkedAgain", touchedFoldedChildIsWalkedAgain},
+      {"cancelDuringAGatedWalk", cancelDuringAGatedWalk},
+      {"declined", declined},
+      {"limitCutAnswers", limitCutAnswers},
+      {"closingEndsWaitingCalls", closingEndsWaitingCalls},
+      {"queuedCallMeetsAClosedSource", queuedCallMeetsAClosedSource},
+      {"ancestorCutTableIsNotServed", ancestorCutTableIsNotServed},
+      {"unreadableFolderIsDeclined", unreadableFolderIsDeclined},
+      {"unsearchableFolderIsNotALimit", unsearchableFolderIsNotALimit},
+      {"waiterKeepsTheParentsWalk", waiterKeepsTheParentsWalk},
+      {"endedCallReleasesTheParentsWalk", endedCallReleasesTheParentsWalk},
+  };
+  for (const auto& [name, run] : cases) {
+    if (wanted(name)) {
+      run(base);
+    }
+  }
   return 0;
 }

@@ -1,5 +1,6 @@
 #include "browser/workbench_services.h"
 
+#include "browser/shared_folder_totals.h"
 #include "fs/directory_watch.h"
 #include "fs/location_within.h"
 

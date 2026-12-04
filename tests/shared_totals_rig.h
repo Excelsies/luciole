@@ -87,8 +87,10 @@ namespace luciole::test::shared {
     }
   };
 
-  inline MeasureServiceOptions serviceOptions(Gate& gate, std::uint64_t entryBudget) {
+  inline MeasureServiceOptions
+  serviceOptions(Gate& gate, std::uint64_t entryBudget, std::uint64_t ancestorBudget = 200'000) {
     MeasureServiceOptions options;
+    options.ancestorBudget = ancestorBudget;
     options.publishInterval = std::chrono::milliseconds(0);
     options.walk.progressPace = 0;
     options.walk.entryBudget = entryBudget;
@@ -99,9 +101,10 @@ namespace luciole::test::shared {
   // A measure service and cache with the source installed. Closing and removing the source comes first when it goes.
   struct Rig {
     explicit Rig(
-        Gate& gate, std::size_t limit = std::numeric_limits<std::size_t>::max(), std::size_t recordBudget = 250'000
+        Gate& gate, std::size_t limit = std::numeric_limits<std::size_t>::max(), std::size_t recordBudget = 250'000,
+        std::uint64_t ancestorBudget = 200'000
     )
-        : service(serviceOptions(gate, limit)),
+        : service(serviceOptions(gate, limit, ancestorBudget)),
           cache(
               service,
               {.recordBudget = recordBudget, .checkAge = std::chrono::hours(1), .maxAge = std::chrono::hours(1)}
