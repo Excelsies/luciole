@@ -112,6 +112,9 @@ namespace luciole {
       if (!text) {
         return std::unexpected(text.error());
       }
+      if (containsPrivateKey(*text)) {
+        return std::unexpected(i18n::tr("app.preview-edit-text.this-file-holds-private-key"));
+      }
       if (!writesBackUnchanged(read.bytes, *text, charset)) {
         return std::unexpected(i18n::tr(kChangesUneditedPartsKey));
       }

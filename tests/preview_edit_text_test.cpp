@@ -165,6 +165,30 @@ namespace {
     );
   }
 
+  // Key material in text read through an encoding is found in the decoded text, wherever it stands in the file.
+  void testPrivateKeyThroughAnEncoding() {
+    const Fixture fixture;
+    std::string pad;
+    for (int i = 0; i < 1000; ++i) {
+      pad += std::string(79, 'a') + "\n";
+    }
+    const std::string key = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n";
+    const std::string text = pad + key;
+    const auto widen = [](const std::string& ascii, std::size_t unit) {
+      std::string out;
+      for (const char c : ascii) {
+        out += c;
+        out.append(unit - 1, '\0');
+      }
+      return out;
+    };
+    const std::string sentence = i18n::tr("app.preview-edit-text.this-file-holds-private-key");
+    TEST_CHECK(refusalAs(fixture.write("k16.txt", "\xFF\xFE" + widen(text, 2)), "UTF-16LE") == sentence);
+    TEST_CHECK(refusalAs(fixture.write("k32.txt", widen(text, 4)), "UTF-32LE") == sentence);
+    TEST_CHECK(refusalAs(fixture.write("k1252.txt", "caf\xE9\n" + text), "WINDOWS-1252") == sentence);
+    TEST_CHECK(refusalAs(fixture.write("kjis.txt", "\x82\xB1\n" + text), "SHIFT_JIS") == sentence);
+  }
+
   void testMixedEndingsAreNamed() {
     const Fixture fixture;
     const auto text = read(fixture.write("mixed.txt", "a\r\nb\r\nc\nd\r\n"));
@@ -267,6 +291,7 @@ int main() {
   testWholeTextKeepsItsBytes();
   testReadThroughAnEncoding();
   testBytesThatWouldChangeAreRefused();
+  testPrivateKeyThroughAnEncoding();
   testMixedEndingsAreNamed();
   testSizeLimit();
   testEachRefusalIsOneSentence();
