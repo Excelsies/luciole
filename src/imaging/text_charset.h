@@ -52,9 +52,10 @@ namespace luciole {
     std::size_t column = 0; // in characters, from 1
   };
 
-  // The bytes of `text`, UTF-8, written as `charset`, or the first character that `charset` does not have. Nothing is
-  // replaced, dropped or approximated. `byteOrderMark` puts the mark of UTF-16 or UTF-32 text in front; it is only for
-  // those (std::invalid_argument otherwise).
+  // The bytes of `text`, UTF-8, written as `charset`, or the first character that `charset` does not have. Text the
+  // converter reads back as the same canonical characters (a letter and its mark as one letter) is written in the
+  // converter's own form; any other change on reading back is refused, naming the character. `byteOrderMark` puts the
+  // mark of UTF-16 or UTF-32 text in front; it is only for those (std::invalid_argument otherwise).
   std::expected<std::string, EncodeError>
   encodeCharset(std::string_view text, std::string_view charset, bool byteOrderMark);
 
