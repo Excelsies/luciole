@@ -156,7 +156,7 @@ namespace {
       TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
     };
     reason("big.txt", "larger than 1 MiB");
-    reason("latin.txt", "Editing needs it shown as UTF-8");
+    reason("latin.txt", "Editing needs this file shown as UTF-8.");
     reason("long.txt", "longer than 16 KiB");
     reason("secret.txt", "private key");
     reason("locked.txt", "read-only");
@@ -187,7 +187,7 @@ namespace {
     rig.slot().encodingRow().onChosen("WINDOWS-1252");
     rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == "WINDOWS-1252" && rig.offered(); });
     TEST_CHECK(!rig.bar().enableAvailable && !rig.slot().enableEditingButton().enabled());
-    TEST_CHECK(rig.bar().reason.contains("shown as Windows-1252") && rig.bar().reason.contains("UTF-8"));
+    TEST_CHECK(rig.bar().reason == "Editing needs this file shown as UTF-8.");
     TEST_CHECK(rig.bar().notice == rig.bar().reason);
     rig.click(rig.slot().enableEditingButton());
     TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
@@ -204,8 +204,7 @@ namespace {
     Rig rig(files, capture, files.folder);
     rig.visit("wide.txt");
     TEST_CHECK(!rig.bar().enableAvailable);
-    TEST_CHECK(rig.bar().reason.contains("UTF-16 LE"));
-    TEST_CHECK(!rig.bar().reason.contains("needs it shown as UTF-8"));
+    TEST_CHECK(rig.bar().reason == "Only UTF-8 files can be edited.");
     TEST_CHECK(rig.bar().notice == rig.bar().reason);
   }
 

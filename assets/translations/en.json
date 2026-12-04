@@ -347,9 +347,9 @@
       "previewed-item-changed-select-it-again": "The previewed item changed. Select it again."
     },
     "preview-edit-controller": {
-      "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused.",
-      "this-file-is-shown-as-encoding-editing-needs-it": "This file is shown as {encoding}. Editing needs it shown as UTF-8.",
-      "this-file-is-shown-as-encoding-only-utf-8-is-edited": "This file is shown as {encoding}. Only UTF-8 files can be edited."
+      "editing-needs-this-file-shown-as-utf-8": "Editing needs this file shown as UTF-8.",
+      "only-utf-8-files-can-be-edited": "Only UTF-8 files can be edited.",
+      "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused."
     },
     "preview-edit-question": {
       "no": "No",

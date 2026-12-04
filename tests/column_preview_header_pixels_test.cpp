@@ -1,9 +1,11 @@
+#include "i18n/i18n.h"
 #include "png_writer.h"
 #include "scene_capture.h"
 #include "test_check.h"
 #include "text_clear.h"
 #include "text_tile_view_rig.h"
 #include "ui/controls/button.h"
+#include "ui/controls/flex.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/workbench/column_preview_content.h"
@@ -14,6 +16,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <format>
+#include <memory>
 #include <print>
 #include <string>
 
@@ -93,6 +96,42 @@ namespace {
       TEST_CHECK(label.width() + 0.5F >= capture.textWidth("148 bytes · UTF-16 LE", label.fontSize()));
     }
   }
+  // The sentences under the Enable Editing button of a file shown through another encoding, at the room a preview has
+  // in the three window sizes, with the encoding row above them: each is one line, and the text area keeps three
+  // lines of text.
+  void editNoticeIsOneLine(::test::SceneCapture& capture) {
+    struct Pane {
+      const char* window;
+      int width;
+      int height;
+    };
+    for (const char* key :
+         {"app.preview-edit-controller.editing-needs-this-file-shown-as-utf-8",
+          "app.preview-edit-controller.only-utf-8-files-can-be-edited"}) {
+      const std::string sentence = i18n::tr(key);
+      for (const auto& pane : {Pane{"1400x900", 265, 798}, Pane{"1150x800", 340, 241}, Pane{"1000x700", 302, 203}}) {
+        ColumnPreviewView view;
+        view.setTextSize(luciole::quietTextSize(kListText, 0));
+        view.setFile("notes.txt", "Plain text document");
+        view.setFacts("1.0 KiB · 2026-11-18 09:30 · Windows-1252");
+        view.encodingRow().setEncoding({.candidates = {"WINDOWS-1252", "ISO-8859-1"}, .chosen = "WINDOWS-1252"});
+        view.setContent(std::make_unique<Flex>());
+        view.setEditBar({.shown = true, .enableAvailable = false, .reason = sentence, .notice = sentence});
+        (void)capture.capture(view, pane.width, pane.height, 1);
+        const auto& notice = view.noticeLabel();
+        const float line = notice.fontSize();
+        std::println(
+            "{} pane {}x{}: \"{}\" text width {}, notice {}x{}, text area {}", pane.window, pane.width, pane.height,
+            sentence, capture.textWidth(sentence, line), notice.width(), notice.height(), view.content()->height()
+        );
+        TEST_CHECK(capture.textWidth(sentence, line) <= notice.width());
+        TEST_CHECK(notice.height() < 2.0F * line);
+        if (pane.height < 250) {
+          TEST_CHECK(view.content()->height() >= 3.0F * 1.5F * line);
+        }
+      }
+    }
+  }
 } // namespace
 
 int main() {
@@ -119,6 +158,8 @@ int main() {
   }
   sentencesWrapWhole(*capture);
   encodingSurvivesNarrowFacts(*capture);
+  capture->setTextScale(1.0F);
+  editNoticeIsOneLine(*capture);
   std::println("column-preview-header-pixels: all checks passed");
   return 0;
 }
