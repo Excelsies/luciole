@@ -3,6 +3,7 @@
 #include "imaging/text_charset.h"
 #include "imaging/text_encoding.h"
 
+#include <cstddef>
 #include <glib.h>
 #include <string>
 #include <string_view>

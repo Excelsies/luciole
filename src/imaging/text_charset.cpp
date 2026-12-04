@@ -14,7 +14,6 @@
 #include <glib.h>
 #include <memory>
 #include <optional>
-#include <stdexcept>
 
 namespace luciole {
   using namespace charset_detail;

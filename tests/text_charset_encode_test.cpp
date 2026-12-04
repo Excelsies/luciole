@@ -156,6 +156,19 @@ namespace {
     }
   }
 
+  // A letter and a combining mark are two characters, and a column counts characters as the editor does. EUC-JP has no
+  // combining mark, so the mark is the first character refused (column 2), before the yen sign that follows it (column
+  // 3); no listed encoding has both a combining mark and a character it writes as another.
+  void testRefusalAfterAComposedLetter() {
+    const auto mark = refused("e\xCC\x81\xC2\xA5", "EUC-JP");
+    TEST_CHECK(mark.kind == EncodeError::Kind::Character);
+    TEST_CHECK(mark.codePoint == 0x301 && mark.line == 1 && mark.column == 2);
+    const auto yen = refused("\xC3\xA9\xC2\xA5", "EUC-JP");
+    TEST_CHECK(yen.codePoint == 0xA5 && yen.column == 2); // EUC-JP has the precomposed letter
+    const auto after = refused("e \xC2\xA5", "EUC-JP");
+    TEST_CHECK(after.codePoint == 0xA5 && after.column == 3);
+  }
+
   // Every sample text, typed as base letters and combining marks (NFD), is written as bytes that write back unchanged
   // and read as the same text up to canonical equivalence; where the encoding lacks a combining mark the text is
   // refused, naming it.
@@ -368,6 +381,7 @@ int main() {
   testNoCharacterIsWrittenAsAnother();
   testCanonicallyEquivalentTextIsWritten();
   testDecomposedSamplesWriteBack();
+  testRefusalAfterAComposedLetter();
   testLargeTextTime();
   testLateRefusalTime();
   testConverterErrors();
