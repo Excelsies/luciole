@@ -3,6 +3,7 @@
 #include "imaging/text_charset_internal.h"
 #include "imaging/text_encoding.h"
 
+#include <array>
 #include <glib.h>
 #include <memory>
 #include <optional>
@@ -21,18 +22,44 @@ namespace luciole {
       return out ? std::string(out.get()) : std::string();
     }
 
+    // The size in bytes of the composed form of `cluster`, a base and its marks; a lone character that has no
+    // decomposition is its own composed form and is not normalized.
+    std::size_t composedSize(std::string_view cluster) {
+      const gchar* next = g_utf8_next_char(cluster.data());
+      if (static_cast<std::size_t>(next - cluster.data()) == cluster.size()) {
+        const gunichar c = g_utf8_get_char(cluster.data());
+        std::array<gunichar, 4> parts{};
+        if (g_unichar_fully_decompose(c, FALSE, parts.data(), parts.size()) == 1 && parts[0] == c) {
+          return cluster.size();
+        }
+      }
+      return composed(cluster).size();
+    }
+
     // The offset in `input` of the character that gives the byte at `target` of its composed form: the cluster of a
     // base and its combining marks is composed as one.
+    // Starters that compose with each other across clusters (Hangul jamo) can shift the place to a neighbor; the text
+    // is refused either way.
     std::optional<std::size_t> originOf(const std::string& input, std::size_t target) {
       std::size_t cluster = 0;
       std::size_t composedBefore = 0;
       // Bounded by the input: each pass moves to the next cluster.
       while (cluster < input.size()) {
+        // An ASCII character with no mark after it composes to itself.
+        if (static_cast<unsigned char>(input[cluster]) < 0x80
+            && (cluster + 1 == input.size() || static_cast<unsigned char>(input[cluster + 1]) < 0x80)) {
+          if (composedBefore + 1 > target) {
+            return cluster;
+          }
+          ++composedBefore;
+          ++cluster;
+          continue;
+        }
         std::size_t end = static_cast<std::size_t>(g_utf8_next_char(input.data() + cluster) - input.data());
         while (end < input.size() && g_unichar_combining_class(g_utf8_get_char(input.data() + end)) != 0) {
           end = static_cast<std::size_t>(g_utf8_next_char(input.data() + end) - input.data());
         }
-        composedBefore += composed(std::string_view(input).substr(cluster, end - cluster)).size();
+        composedBefore += composedSize(std::string_view(input).substr(cluster, end - cluster));
         if (composedBefore > target) {
           return cluster;
         }

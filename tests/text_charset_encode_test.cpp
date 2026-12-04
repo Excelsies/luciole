@@ -190,6 +190,23 @@ namespace {
     }
   }
 
+  // A character the encoding writes as another one, at the end of a 1 MiB text: the refusal names it; the time is
+  // printed for the build that runs it.
+  void testLateRefusalTime() {
+    const std::string line = "cafe \xE3\x81\x93\xE3\x82\x93\xE3\x81\xAB\xE3\x81\xA1\xE3\x81\xAF line of text\n";
+    std::string big;
+    while (big.size() + line.size() <= 1024 * 1024 - 8) {
+      big += line;
+    }
+    big += "end \xC2\xA5\n"; // a yen sign: EUC-JP would write it as a backslash
+    const auto start = std::chrono::steady_clock::now();
+    const auto bytes = encodeCharset(big, "EUC-JP", false);
+    const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    std::println("refuse a character at the end of {} bytes as EUC-JP: {:.2f} ms", big.size(), ms);
+    TEST_CHECK(!bytes.has_value() && bytes.error().kind == EncodeError::Kind::Character);
+    TEST_CHECK(bytes.error().codePoint == 0xA5 && bytes.error().column == 5);
+  }
+
   void testConverterErrors() {
     TEST_CHECK(refused("a", "NO-SUCH-CHARSET").kind == EncodeError::Kind::Converter);
     TEST_CHECK(refused("a\xFF", "WINDOWS-1252").kind == EncodeError::Kind::Converter);
@@ -305,6 +322,7 @@ int main() {
   testNoCharacterIsWrittenAsAnother();
   testCanonicallyEquivalentTextIsWritten();
   testLargeTextTime();
+  testLateRefusalTime();
   testConverterErrors();
   testSampleTextsWriteBack();
   testShiftJisBackslashByteStillWritesBack();
