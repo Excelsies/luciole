@@ -86,8 +86,8 @@ namespace {
   using Rank = std::tuple<int, std::uint32_t, bool>;
 } // namespace
 
-luciole::MeasureTotals luciole::AmendLinks::claim(std::uint32_t target, const MeasureAmendment& amendment) {
-  MeasureTotals again;
+luciole::CountedAgain luciole::AmendLinks::claim(std::uint32_t target, const MeasureAmendment& amendment) {
+  CountedAgain again;
   if (!amendment.table || !amendment.table->hardLinks) {
     return again;
   }
@@ -99,9 +99,12 @@ luciole::MeasureTotals luciole::AmendLinks::claim(std::uint32_t target, const Me
     m_claims.push_back({.target = target, .source = source, .entry = entry});
     const auto known = std::ranges::lower_bound(before, entry.inode, {}, &HardLinkEntry::inode);
     if ((known != before.end() && known->inode == entry.inode) || !m_counted.insert(entry.inode).second) {
-      again.apparentBytes = measure_totals::add(again.apparentBytes, entry.apparentBytes);
-      again.allocatedBytes = measure_totals::add(again.allocatedBytes, entry.allocatedBytes);
-      again.files = measure_totals::add(again.files, 1);
+      auto& totals = again.totals;
+      totals.apparentBytes = measure_totals::add(totals.apparentBytes, entry.apparentBytes);
+      totals.allocatedBytes = measure_totals::add(totals.allocatedBytes, entry.allocatedBytes);
+      totals.files = measure_totals::add(totals.files, 1);
+      again.kinds.links = measure_totals::add(again.kinds.links, entry.kind == LinkKind::Symlink ? 1 : 0);
+      again.kinds.special = measure_totals::add(again.kinds.special, entry.kind == LinkKind::Special ? 1 : 0);
     }
   }
   return again;
@@ -158,7 +161,8 @@ std::shared_ptr<const luciole::HardLinks> luciole::AmendLinks::settle(MeasureTab
              .allocatedBytes = claim.entry.allocatedBytes,
              .record = place.record,
              .direct = claim.entry.direct && place.exact,
-             .folded = claim.target == kNoMeasureRecord || (claim.entry.folded && place.exact)}
+             .folded = claim.target == kNoMeasureRecord || (claim.entry.folded && place.exact),
+             .kind = claim.entry.kind}
         );
       } else if (claim.target != kNoMeasureRecord) {
         takes.take(place.record, place.exact, claim.entry);

@@ -5,6 +5,7 @@
 #include "fs/folded_children.h"
 #include "fs/hard_links.h"
 #include "fs/location.h"
+#include "fs/measure_kinds.h"
 
 #include <chrono>
 #include <cstddef>
@@ -61,16 +62,6 @@ namespace luciole {
     std::uint64_t allocatedBytes = 0;
     std::uint64_t files = 0;
     bool operator==(const MeasureLinked&) const = default;
-  };
-
-  // The kinds of entry below a folder, counted per record like `totals`: a file with several names once in each folder
-  // that has a name of it below. `files` of the totals less `links` and `special` is the regular files.
-  struct MeasureKinds {
-    std::uint64_t folders = 0;    // below, folders on other filesystems and unreadable ones included; not the folder
-    std::uint64_t links = 0;      // symlinks among `files`
-    std::uint64_t special = 0;    // fifos, sockets and devices among `files`
-    std::uint64_t unreadable = 0; // folders, the record's own included, that could not be opened or read
-    bool operator==(const MeasureKinds&) const = default;
   };
 
   struct MeasureFlags {
@@ -165,8 +156,8 @@ namespace luciole {
     std::uint32_t detailDepth = 3; // records for the root and this many levels below it
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
-    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 56 bytes and a name
-    // each, this many cost 5.6 MB and their names. The entry budget does not bound the root's own folders. While the
+    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 96 bytes and a name
+    // each, this many cost 9.6 MB and their names. The entry budget does not bound the root's own folders. While the
     // walk runs each costs about 0.55 KB and its name: a record state (120 bytes), a gathered slot (168), a queued task
     // (240) and the pointers to them. After it, 512 stay as records, `foldedCap` are kept by name and the rest are only
     // counted in the remainder.

@@ -17,6 +17,7 @@ namespace luciole {
     std::uint32_t record = 0;
     bool direct = false; // the owning name is in the folder of `record` itself
     bool folded = false; // the owning name is in a folder folded into the remainder of `record`
+    LinkKind kind = LinkKind::Regular;
   };
   static_assert(sizeof(HardLinkEntry) == 32);
 

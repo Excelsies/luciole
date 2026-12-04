@@ -1,5 +1,7 @@
 #pragma once
 
+#include "fs/measure_kinds.h"
+
 #include <cstddef>
 #include <cstdint>
 #include <memory>
@@ -9,7 +11,7 @@
 
 namespace luciole {
   // The name and size of every child folder a record folded into its remainder, as the Size column needs them: found by
-  // name, with no records below. Names are one string, entries sorted by name, so a child costs 56 bytes and its name.
+  // name, with no records below. Names are one string, entries sorted by name, so a child costs 96 bytes and its name.
   struct FoldedChildren {
     static constexpr std::uint8_t kTruncated = 1;  // entered and cut, or never entered: the size is a lower bound
     static constexpr std::uint8_t kNotEntered = 2; // listed, and the walk ended first
@@ -33,10 +35,14 @@ namespace luciole {
       // files with several names, which also count in other folders.
       std::uint64_t singleBytes = 0;
       std::uint64_t singleFiles = 0;
+      std::uint64_t files = 0;   // every file the folder counts
+      MeasureKinds kinds{};      // what lies below the folder, as its own record would say
       std::uint32_t nameEnd = 0; // where its name ends in `names`
       std::uint8_t flags = 0;
       bool operator==(const Entry&) const = default;
     };
+
+    static_assert(sizeof(Entry) == 96);
 
     std::string names;          // raw name bytes, one after another in the order of `entries`
     std::vector<Entry> entries; // sorted by name
@@ -74,6 +80,8 @@ namespace luciole {
       std::uint64_t ownedFiles = 0;
       std::uint64_t singleBytes = 0;
       std::uint64_t singleFiles = 0;
+      std::uint64_t files = 0;
+      MeasureKinds kinds{};
       std::uint8_t flags = 0;
     };
     // The list of `sources` in any order, sorted by name; null for none.

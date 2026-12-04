@@ -66,7 +66,7 @@ namespace {
       }
     }
     SubtreeMeasureService service(options());
-    MeasureCache cache(service, {.recordBudget = 24});
+    MeasureCache cache(service, {.recordBudget = 32});
     const auto folder = Location::fromPath(root.native());
     luciole::MeasureFind found;
     pumpUntil([&] {

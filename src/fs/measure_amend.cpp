@@ -45,6 +45,22 @@ namespace {
     totals.files = minus(totals.files, counted.files);
     return totals;
   }
+
+  // The kinds a folder walked alone counts that the table it joins did not count already: the files with several
+  // names it has are in `again`; its folders and unreadable folders are its own.
+  luciole::MeasureKinds without(luciole::MeasureKinds kinds, const luciole::MeasureKinds& again) {
+    kinds.links = minus(kinds.links, again.links);
+    kinds.special = minus(kinds.special, again.special);
+    return kinds;
+  }
+
+  // `total` with a child's kinds `was` replaced by `now`.
+  void replaceKinds(luciole::MeasureKinds& total, const luciole::MeasureKinds& was, const luciole::MeasureKinds& now) {
+    total.folders = plus(minus(total.folders, was.folders), now.folders);
+    total.links = plus(minus(total.links, was.links), now.links);
+    total.special = plus(minus(total.special, was.special), now.special);
+    total.unreadable = plus(minus(total.unreadable, was.unreadable), now.unreadable);
+  }
 } // namespace
 
 namespace {
@@ -52,7 +68,8 @@ namespace {
   struct Own {
     MeasureTotals totals;
     luciole::MeasureLinked linked; // the part of `totals` that is files with several names
-    luciole::MeasureFlags flags;   // truncated, unreadable, otherFilesystem and otherFilesystemBelow as that walk ended
+    luciole::MeasureKinds kinds;
+    luciole::MeasureFlags flags; // truncated, unreadable, otherFilesystem and otherFilesystemBelow as that walk ended
     std::shared_ptr<const std::vector<luciole::MeasureFile>> files;
     luciole::MeasureRemainder otherFiles;
     bool hasFolders = false;                      // folders lie inside
@@ -65,11 +82,13 @@ namespace {
     if (!table || table->error || table->records.empty()) {
       own.flags.truncated = true;
       own.flags.unreadable = true;
+      own.kinds.unreadable = 1;
       return own;
     }
     const auto& root = table->records[0];
     own.totals = root.totals;
     own.linked = root.linked;
+    own.kinds = root.kinds;
     own.flags.truncated = root.flags.truncated;
     own.flags.unreadable = root.flags.unreadable;
     own.flags.otherFilesystem = root.flags.otherFilesystem;
@@ -130,13 +149,15 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       const auto again = links.claim(found->second, amendments[at]);
       auto& record = out->records[found->second];
       // The folder shows everything it counts; the table above and its pictures take what they did not have.
-      const auto added = without(amendment.totals, again);
+      const auto added = without(amendment.totals, again.totals);
+      replaceKinds(root.kinds, record.kinds, without(amendment.kinds, again.kinds));
       const MeasureOwned owns{.apparentBytes = added.apparentBytes, .files = added.files};
       replace(root.totals, record.totals, added);
       replaceOwned(root.owned, record.owned, owns);
-      addLinked(root.linked, amendment.linked, again);
+      addLinked(root.linked, amendment.linked, again.totals);
       record.totals = amendment.totals;
       record.linked = amendment.linked;
+      record.kinds = amendment.kinds;
       // All the folder counted; the claims then take off what the table counted at another owner.
       record.owned = {.apparentBytes = amendment.totals.apparentBytes, .files = amendment.totals.files};
       record.stamp = amendment.root ? amendment.root->stamp : DirectoryStamp{};
@@ -181,7 +202,8 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       const MeasureTotals piece{
           .apparentBytes = entry.ownedBytes, .allocatedBytes = entry.allocatedBytes, .files = entry.ownedFiles
       };
-      const auto added = without(amendment.totals, again);
+      const auto added = without(amendment.totals, again.totals);
+      replaceKinds(root.kinds, entry.kinds, without(amendment.kinds, again.kinds));
       replace(root.totals, was, added);
       replaceOwned(root.owned, wasOwned, {.apparentBytes = added.apparentBytes, .files = added.files});
       replace(root.otherDirectories.totals, piece, added);
@@ -191,7 +213,9 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       entry.ownedFiles = added.files;
       entry.singleBytes = minus(amendment.totals.apparentBytes, amendment.linked.apparentBytes);
       entry.singleFiles = minus(amendment.totals.files, amendment.linked.files);
-      addLinked(root.linked, amendment.linked, again);
+      addLinked(root.linked, amendment.linked, again.totals);
+      entry.files = amendment.totals.files;
+      entry.kinds = amendment.kinds;
       MeasureFlags flags;
       flags.truncated = amendment.flags.truncated;
       flags.unreadable = amendment.flags.unreadable;

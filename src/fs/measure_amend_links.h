@@ -14,6 +14,13 @@ namespace luciole {
   // a record's own folder before one below it. An owner the table had from a walk or an earlier call changes only to a
   // name in a record with a lower number; the owner of a file in a folder folded away is never changed, since its
   // number is not known.
+  // The files with several names an amendment has that were counted already: their sums, and how many of them are
+  // symlinks or special files.
+  struct CountedAgain {
+    MeasureTotals totals;
+    MeasureKinds kinds;
+  };
+
   class AmendLinks {
   public:
     explicit AmendLinks(const MeasureTable& table) : m_table(table) {}
@@ -21,7 +28,7 @@ namespace luciole {
     // Takes the files of the amended folder's table. `target` is the record of the folder in the table before it is
     // renumbered, or kNoMeasureRecord for a folder only the root's list names. Gives what of its totals is files that
     // were counted already, which the root must not count again.
-    MeasureTotals claim(std::uint32_t target, const MeasureAmendment& amendment);
+    CountedAgain claim(std::uint32_t target, const MeasureAmendment& amendment);
 
     // Decides the owners in the renumbered table `table`, takes each file off the records of the folders that do not
     // own it, and gives the set the table keeps, with record numbers of `table`; null when it has and takes none.
