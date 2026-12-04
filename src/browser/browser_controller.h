@@ -133,6 +133,8 @@ namespace luciole {
     // Drops cached sizes and running walks so visible rows count again under the new limit.
     void setFolderSizeLimit(std::size_t items);
     std::size_t folderSizeLimit() const { return m_folderSizeLimit; }
+    // Drops cached sizes and running walks and asks for the visible rows again: what they were answered from changed.
+    void forgetFolderSizes();
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
 
     std::uint64_t contextSerial() const { return m_contextSerial; }

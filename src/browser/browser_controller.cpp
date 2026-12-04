@@ -881,6 +881,14 @@ void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
   notify();
 }
 
+void luciole::BrowserController::forgetFolderSizes() {
+  cancelFolderSizes();
+  m_folderSizeCache.clear();
+  resortFolderSizes();
+  requestSortFolderSizes();
+  notify();
+}
+
 const luciole::FolderTotalsSnapshot* luciole::BrowserController::folderSize(EntryId id) const {
   const auto found = m_folderSizeCache.find(id);
   return found == m_folderSizeCache.end() ? nullptr : &found->second.totals;

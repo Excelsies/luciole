@@ -216,6 +216,7 @@ WorkspaceApplication::WorkspaceApplication(
     }
   });
   m_workbench.setPreviewWorkers({.text = &m_textTiles, .thumbnails = &m_thumbnails});
+  m_workbench.shareFolderTotals(); // before the first page: no folder totals call takes upstream's walk by chance
   updateIconColorScheme();
   m_paletteConnection = paletteChanged().connect([this] {
     if (updateIconColorScheme()) {

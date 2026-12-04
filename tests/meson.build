@@ -212,6 +212,7 @@ test_table = [
   {'name': 'preview-size', 'deps': [ui_dep]},
   {'name': 'workbench-session', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-row-lookup', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
+  {'name': 'shared-sizes-views', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-folder-sizes', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-session-choices', 'deps': [app_workbench_dep], 'env': gio_env},
   {'name': 'workbench-pane-area', 'deps': [app_workbench_dep], 'env': gio_env},

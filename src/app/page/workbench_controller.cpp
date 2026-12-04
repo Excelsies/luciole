@@ -86,13 +86,36 @@ WorkbenchController::~WorkbenchController() = default;
 
 void WorkbenchController::load(const luciole::BrowserSettings& settings) { m_settings = settings; }
 
-void WorkbenchController::setServices(luciole::WorkbenchServices& services) { m_services = &services; }
+void WorkbenchController::setServices(luciole::WorkbenchServices& services) {
+  m_services = &services;
+  m_listed = std::make_unique<luciole::ListedFolderSizes>(services.measureCache(), [this] {
+    m_page.browser().forgetFolderSizes();
+  });
+}
+
+// The Size cells of a List, the Size sort of any view and the Workbench's list answer from the walk of the listed
+// folder. It is held in every one of those views, so a switch between them leaves no gap that cancels the walk.
+void WorkbenchController::syncListedSizes() {
+  if (!m_listed) {
+    return;
+  }
+  const auto& browser = m_page.browser();
+  const auto mode = m_page.viewMode();
+  const bool asked = m_settings.calculateFolderSizes
+      && (mode == luciole::ViewMode::List
+          || mode == luciole::ViewMode::Workbench
+          || browser.model().sort().field == luciole::SortField::Size);
+  const auto& folder = browser.model().snapshot().location;
+  const bool measurable = folder && folder->isNative() && !folder->isTrash();
+  m_listed->sync(asked && measurable ? folder : std::nullopt);
+}
 
 void WorkbenchController::onFrame() {
   if (const auto& folder = m_page.browser().model().snapshot().location; folder && folder != m_visited) {
     m_trail.visit(*folder);
     m_visited = folder;
   }
+  syncListedSizes();
   const bool wanted =
       m_page.viewMode() == luciole::ViewMode::Workbench && m_services != nullptr && m_page.fileList() != nullptr;
   if (wanted && !m_session) {
@@ -120,6 +143,9 @@ void WorkbenchController::onFrame() {
 void WorkbenchController::remeasure() {
   if (m_session) {
     m_session->model().remeasure();
+  }
+  if (m_listed) {
+    m_listed->remeasure();
   }
 }
 

@@ -1,0 +1,200 @@
+// The Size cells of a List and the Workbench answer from one folder measure: the folder is walked once whichever view
+// asks first, a folder of a thousand subfolders leaves one table in the cache, a deeper change measured in the
+// Workbench shows in the List's cell, and a page that leaves its folder while rows wait for the folder's walk does not
+// strand them. Real trees, the real browser controller, folder totals service and measure cache.
+#include "app/page/listed_folder_sizes.h"
+#include "browser/browser_controller.h"
+#include "shared_totals_rig.h"
+#include "test_check.h"
+#include "workbench_session_rig.h"
+
+#include <cstdint>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace {
+  using namespace luciole;
+  using luciole::test::Rig;
+  namespace fs = std::filesystem;
+  constexpr auto kMost = std::numeric_limits<std::size_t>::max();
+
+  // The row of the folder `name`.
+  EntryId rowNamed(BrowserController& browser, const std::string& name) {
+    for (const auto id : browser.model().rows()) {
+      if (browser.model().entry(id)->name == name) {
+        return id;
+      }
+    }
+    TEST_CHECK(false);
+    return 0;
+  }
+
+  // Asks as a bound row asks until the cell of the folder shows `bytes`.
+  void cellShows(Rig& rig, const std::string& name, std::uint64_t bytes) {
+    const auto id = rowNamed(rig.browser, name);
+    rig.until([&] {
+      rig.browser.requestFolderSize(id);
+      const auto* totals = rig.browser.folderSize(id);
+      return totals != nullptr && totals->phase == FolderTotalsPhase::Complete && totals->bytes == bytes;
+    });
+  }
+
+  // The cache's table of the folder and its walk time, and no table of the rows' folders.
+  struct Mark {
+    std::shared_ptr<const MeasureTable> table;
+    std::chrono::steady_clock::time_point measured;
+  };
+
+  Mark markOf(Rig& rig) {
+    const auto found = rig.services.measureCache().own(rig.fixture.at(""));
+    TEST_CHECK(found.table != nullptr && found.measured != std::chrono::steady_clock::time_point{});
+    return {found.table, found.measured};
+  }
+
+  void expectUntouched(Rig& rig, const Mark& before) {
+    const auto after = markOf(rig);
+    TEST_CHECK(after.table == before.table && after.measured == before.measured);
+    for (const char* name : {"big", "small"}) {
+      TEST_CHECK(rig.services.measureCache().own(rig.fixture.at(name)).table == nullptr);
+    }
+  }
+
+  void prepare(Rig& rig) {
+    rig.services.shareFolderTotals();
+    rig.browser.setFolderSizeEnabled(true);
+  }
+
+  // A List first: its cells walk the folder, and the Workbench that opens on it finds the walk done.
+  void listThenWorkbench() {
+    Rig rig;
+    prepare(rig);
+    ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
+    listed.sync(rig.fixture.at(""));
+    cellShows(rig, "big", 4000);
+    cellShows(rig, "small", 100);
+    const auto before = markOf(rig);
+    TEST_CHECK(rig.services.measureCache().tables() == 1);
+    const auto session = rig.mount();
+    rig.settle(*session);
+    expectUntouched(rig, before);
+  }
+
+  // A Workbench first: the List that follows asks the table the Workbench holds.
+  void workbenchThenList() {
+    Rig rig;
+    prepare(rig);
+    const auto session = rig.mount();
+    rig.settle(*session);
+    const auto before = markOf(rig);
+    ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
+    listed.sync(rig.fixture.at(""));
+    cellShows(rig, "big", 4000);
+    cellShows(rig, "small", 100);
+    expectUntouched(rig, before);
+  }
+
+  // A deeper change and a new measure in the Workbench reach the List's cell, whose row did not change itself.
+  void deepChangeReachesTheCell() {
+    Rig rig;
+    prepare(rig);
+    ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
+    listed.sync(rig.fixture.at(""));
+    cellShows(rig, "big", 4000);
+    const auto before = markOf(rig);
+    const auto session = rig.mount();
+    rig.settle(*session);
+    std::ofstream(rig.fixture.root / "big" / "deep" / "more.bin") << std::string(500, 'x');
+    session->model().remeasure();
+    rig.until([&] { return rig.services.measureCache().own(rig.fixture.at("")).measured != before.measured; });
+    cellShows(rig, "big", 4500);
+  }
+
+  // A thousand subfolders ask for their totals, two at a time, and the cache keeps the one table of their folder.
+  void manySubfoldersLeaveOneTable() {
+    Rig rig;
+    prepare(rig);
+    const auto many = rig.fixture.root / "many";
+    for (int i = 0; i < 1000; ++i) {
+      fs::create_directories(many / std::format("d{:04}", i));
+      std::ofstream(many / std::format("d{:04}", i) / "f") << "0123456789";
+    }
+    rig.browser.open(Location::fromPath(many.native()));
+    rig.until([&] {
+      return rig.browser.model().snapshot().status == DirectoryStatus::Ready
+          && rig.browser.model().rows().size() == 1000;
+    });
+    ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
+    listed.sync(Location::fromPath(many.native()));
+    rig.until([&] {
+      std::size_t done = 0;
+      for (const auto id : rig.browser.model().rows()) {
+        rig.browser.requestFolderSize(id);
+        const auto* totals = rig.browser.folderSize(id);
+        done += totals != nullptr && totals->phase == FolderTotalsPhase::Complete && totals->bytes == 10 ? 1U : 0U;
+      }
+      return done == 1000;
+    });
+    TEST_CHECK(rig.services.measureCache().tables() == 1);
+  }
+
+  // The page leaves its folder while rows wait for the folder's walk: the walk goes on for them and they are answered.
+  void leavingTheFolderDoesNotStrandRows() {
+    luciole::test::Fixture fixture;
+    const auto many = fixture.root / "many";
+    for (int i = 0; i < 30; ++i) {
+      fs::create_directories(many / std::format("d{:02}", i));
+      std::ofstream(many / std::format("d{:02}", i) / "f") << "0123456789";
+    }
+    test::shared::Gate gate;
+    SubtreeMeasureService service(test::shared::serviceOptions(gate, kMost));
+    MeasureCache cache(service);
+    const auto source = SharedFolderTotals::make(cache, kMost);
+    installFolderTotalsSource(source);
+    BrowserController browser{{}, false};
+    browser.setFolderSizeEnabled(true);
+    browser.open(Location::fromPath(many.native()));
+    test::shared::pumpUntil([&] {
+      return browser.model().snapshot().status == DirectoryStatus::Ready && browser.model().rows().size() == 30;
+    });
+    gate.armed = true;
+    {
+      ListedFolderSizes listed(cache, [&browser] { browser.forgetFolderSizes(); });
+      listed.sync(Location::fromPath(many.native()));
+      test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
+      for (const auto id : browser.model().rows()) {
+        browser.requestFolderSize(id);
+      }
+      test::shared::pumpUntil([&] { return source->waiting() == 2; });
+      listed.sync(std::nullopt); // another tab, another folder: the page's own hold goes
+    }
+    test::shared::pumpFor(std::chrono::milliseconds(200));
+    TEST_CHECK(source->waiting() == 2);
+    gate.release();
+    test::shared::pumpUntil([&] {
+      std::size_t done = 0;
+      for (const auto id : browser.model().rows()) {
+        browser.requestFolderSize(id);
+        const auto* totals = browser.folderSize(id);
+        done += totals != nullptr && totals->phase == FolderTotalsPhase::Complete && totals->bytes == 10 ? 1U : 0U;
+      }
+      return done == 30;
+    });
+    TEST_CHECK(cache.tables() == 1);
+    removeFolderTotalsSource(source.get());
+    source->close();
+  }
+} // namespace
+
+int main() {
+  listThenWorkbench();
+  workbenchThenList();
+  deepChangeReachesTheCell();
+  manySubfoldersLeaveOneTable();
+  leavingTheFolderDoesNotStrandRows();
+  return 0;
+}

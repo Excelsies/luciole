@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/page/listed_folder_sizes.h"
 #include "app/page/preview_edit_page.h"
 #include "app/page/workbench_folder_sizes.h"
 #include "app/page/workbench_session.h"
@@ -159,6 +160,8 @@ private:
   };
 
   void mount();
+  // Registers the page's folder for the sizes of its rows while the setting asks for them in this view.
+  void syncListedSizes();
   void unmount();
   void wire();
   void applyGeometry();
@@ -193,6 +196,7 @@ private:
   int m_listIcon = 0;
   bool m_gutters = false;
   luciole::WorkbenchServices* m_services = nullptr;
+  std::unique_ptr<luciole::ListedFolderSizes> m_listed; // the walk the List's and the Size sort's cells answer from
   luciole::BrowserSettings m_settings; // with the choices and geometry this page saved since
   luciole::FolderTrail m_trail;        // every folder this page entered while it lives, in any mode
   std::optional<luciole::Location> m_visited;
