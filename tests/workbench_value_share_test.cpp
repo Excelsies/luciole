@@ -102,6 +102,16 @@ namespace {
     TEST_CHECK(secondLine(entryText(entryFacts(tree, 2, &settings))).contains("25.0\u00A0MiB  ·  about 20%"));
   }
 
+  // The remainder of 37 files and the folder-less rest: the line shows the summed bytes, then the count of the
+  // chosen measure, then its share, as a single folder shows its size, counts and share.
+  void aMergedPieceUnderACountShowsTheCount() {
+    const auto tree = folder();
+    LayoutSettings settings;
+    settings.sizeBy = luciole::WorkbenchMeasure::Files;
+    const std::vector<NodeId> merged{3, 4};
+    TEST_CHECK(mergedText(tree, merged, &settings) == "2 more entries\n1.6\u00A0MiB  ·  37 files  ·  92%");
+  }
+
   void filesAndItemsUseTheirCounts() {
     const auto tree = folder();
     LayoutSettings settings;
@@ -126,6 +136,7 @@ int main() {
   sharedFilesCanAddUpToMoreThanTheWhole();
   noPercentageWhereATotalHasNoMeaning();
   aMeasuringFolderGivesAnAboutPercentage();
+  aMergedPieceUnderACountShowsTheCount();
   filesAndItemsUseTheirCounts();
   noPercentageForAZeroTotal();
   return 0;

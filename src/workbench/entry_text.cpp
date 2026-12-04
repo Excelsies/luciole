@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <format>
 #include <ranges>
+#include <span>
 #include <utility>
 
 namespace luciole::workbench {
@@ -115,6 +116,36 @@ namespace luciole::workbench {
     return text;
   }
 
+  namespace {
+    // The summed items or files of the folders and remainders in `nodes` under Size by Items or Files, as the
+    // percentage counts them; empty under any other measure and when no member shows a count.
+    std::string countedPart(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings& settings) {
+      const auto measure = settings.sizeBy;
+      if (measure != WorkbenchMeasure::Items && measure != WorkbenchMeasure::Files) {
+        return {};
+      }
+      double count = 0;
+      bool shown = false;
+      auto state = MeasureState::Done;
+      for (const auto id : nodes) {
+        if (hasNode(tree, id) && (tree.nodes[id].folder || isRemainder(tree.nodes[id]))) {
+          count += areaValue(tree, id, measure);
+          state = worseState(state, measureState(tree.nodes[id]));
+          shown = true;
+        }
+      }
+      if (!shown) {
+        return {};
+      }
+      return stateText(
+          state, count,
+          measure == WorkbenchMeasure::Items
+              ? itemsText(count)
+              : countedText(count, "workbench.measure.count-file", "workbench.measure.count-files")
+      );
+    }
+  } // namespace
+
   std::string mergedText(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings* settings) {
     double bytes = 0;
     auto state = MeasureState::Done;
@@ -137,6 +168,11 @@ namespace luciole::workbench {
     }
     auto line = stateText(state, bytes, sizeText(bytes));
     if (settings != nullptr) {
+      // Under a count the percentage is of that count, so the piece tells the count it is a share of.
+      if (const auto counted = countedPart(tree, nodes, *settings); !counted.empty()) {
+        line += kFactsDot;
+        line += counted;
+      }
       if (const auto shown = mergedShare(tree, nodes, *settings)) {
         line += kFactsDot;
         line += approximateText(shown->state, shareText(shown->share));
