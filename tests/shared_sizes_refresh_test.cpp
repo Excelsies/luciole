@@ -7,7 +7,6 @@
 #include "test_check.h"
 #include "workbench_session_rig.h"
 
-#include <atomic>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -82,34 +81,40 @@ namespace {
     luciole::test::Fixture fixture;
     const auto many = fixture.root / "many";
     constexpr int kFolders = 300;
+    constexpr int kBig = 30'000; // files of the folder that keeps the walk running
     for (int i = 0; i < kFolders; ++i) {
       for (int file = 0; file < 3; ++file) {
         test::shared::put(many / std::format("d{:03}", i) / std::format("f{}", file), 10);
       }
     }
-    // The walk is held after its third partial table, when the folder's listing has been read.
+    for (int file = 0; file < kBig; ++file) {
+      test::shared::put(many / "zz" / std::format("f{:05}", file), 10);
+    }
     test::shared::Gate gate;
-    std::atomic<int> partials = 0;
-    auto options = test::shared::serviceOptions(gate, std::numeric_limits<std::size_t>::max());
-    options.afterPartial = [&] {
-      if (++partials == 3) {
-        gate.armed = true;
-        gate.hold();
-      }
-    };
-    SubtreeMeasureService service(options);
+    SubtreeMeasureService service(test::shared::serviceOptions(gate, std::numeric_limits<std::size_t>::max()));
     MeasureCache cache(service);
     const auto place = Location::fromPath(many.native());
     ListedFolderSizes listed(cache, [] {});
     listed.sync(&place, true);
-    test::shared::pumpUntil([&] { return gate.heldNow() > 0 && cache.own(place).table != nullptr; });
+    // Once the cache has a folder the walk finished, the walk is held at its next partial table.
+    std::string finished;
+    test::shared::pumpUntil([&] {
+      const auto found = cache.own(place);
+      for (std::size_t i = 1; found.table && i < found.table->records.size() && finished.empty(); ++i) {
+        const auto& record = found.table->records[i];
+        if (!record.flags.partial && record.name != "zz") {
+          finished = record.name;
+        }
+      }
+      return !finished.empty();
+    });
+    gate.armed = true;
+    test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
+    TEST_CHECK(cache.own(place).measuring);
     listed.remeasure(nullptr);
-    test::shared::put(many / "extra", 700);
-    for (int i = 0; i < kFolders; ++i) {
-      test::shared::put(many / std::format("d{:03}", i) / "g", 5);
-    }
+    test::shared::put(many / finished / "g", 5);
     gate.release();
-    constexpr std::uint64_t kAll = (kFolders * 35ULL) + 700;
+    constexpr std::uint64_t kAll = (kFolders * 30ULL) + (kBig * 10ULL) + 5;
     test::shared::pumpUntil([&] {
       const auto found = cache.own(place);
       return found.table && !found.measuring && !found.stale && found.table->records[0].totals.apparentBytes == kAll;
@@ -118,7 +123,7 @@ namespace {
 } // namespace
 
 int main() {
-  listRefreshDuringTheWalkWalksAgain();
   workbenchRefreshKeepsThePass();
+  listRefreshDuringTheWalkWalksAgain();
   return 0;
 }
