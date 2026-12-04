@@ -46,7 +46,7 @@ namespace {
     result.publishInterval = std::chrono::milliseconds(1);
     result.walk.progressPace = 0;
     result.workers = 1;
-    result.walk.entryBudget = 1;
+    result.walk.entryBudget = 3; // a folder of two files ends exact alone; the twelve folders together do not
     result.walk.childCap = 2;
     result.walk.foldedCap = 3;
     return result;
@@ -69,7 +69,7 @@ namespace {
   void foldersWithoutANameKeepTheRootALowerBound(const fs::path& base) {
     const auto root = base / "capped";
     for (int i = 0; i < 12; ++i) {
-      for (int file = 0; file < 4 + i; ++file) {
+      for (int file = 0; file < 2; ++file) {
         writeFile(root / std::format("s{:03}", i) / std::format("f{}", file), 100);
       }
     }
@@ -90,7 +90,14 @@ namespace {
     const auto after = cache.find(folder).table;
     TEST_CHECK(neverEntered(*after) == 0);
     const auto& top = after->records[0];
+    // Every folder with a name is measured exact, so only the folders without a name keep the root a lower bound.
     TEST_CHECK(top.flags.truncated && top.folded && top.folded->capped);
+    for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
+      TEST_CHECK(!after->records[c].flags.truncated && !after->records[c].flags.notEntered);
+    }
+    for (const auto& entry : top.folded->entries) {
+      TEST_CHECK(!luciole::FoldedChildren::cut(entry.flags));
+    }
     // The readers of the root say it is a lower bound and why.
     luciole::MeasuredTreeInput input{.current = folder, .entries = {}, .ancestors = {}, .visits = {}, .now = 1000};
     const auto measured = luciole::buildMeasuredTree(input, *cache.view());
