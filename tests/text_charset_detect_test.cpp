@@ -1,5 +1,6 @@
 #include "imaging/text_charset.h"
 #include "test_check.h"
+#include "text_charset_samples.h"
 
 #include <algorithm>
 #include <print>
@@ -12,6 +13,8 @@
 // listed order; a guess that reads the bytes differently still leaves the right encoding in the list.
 namespace {
   using namespace luciole;
+  using luciole::test::fromHex;
+  using namespace std::string_literals;
 
   struct Sample {
     std::string_view charset;
@@ -68,16 +71,42 @@ namespace {
     }
   }
 
+  // A guess that is no name of the table and reads the bytes differently from every one of them stays first, under its
+  // own name.
+  void testGuessOutsideTheTable() {
+    const auto bytes = fromHex(
+        "8ff0e8e2e5f22c20ece8f021209df2ee20ede5e1eeebfcf8eee920f2e5ea"
+        "f1f220ede020f0f3f1f1eaeeec20dfe7fbeae52e0a91e5e3eee4eddf20f5"
+        "eef0eef8e0df20efeee3eee4e02c20e820ecfb20e8e4deec20e3f3ebdff2"
+        "fc20e220efe0f0ea2e0a"
+    );
+    const std::string_view text =
+        "Привет, мир! Это небольшой текст на русском языке.\nСегодня хорошая погода, и мы идём гулять в парк.\n";
+    const auto names = candidatesOf(bytes, false);
+    TEST_CHECK(!names.empty() && names.front() == "MAC-CYRILLIC");
+    TEST_CHECK(decodeCharset(bytes, names.front(), false) == std::string(text));
+    TEST_CHECK(std::ranges::count(names, "MAC-CYRILLIC") == 1);
+  }
+
   // Seven-bit ISO-2022-JP text is valid UTF-8 with escape sequences in it; the detector names it, and it is offered
-  // after UTF-8.
+  // first, UTF-8 second.
   void testIso2022() {
     const std::string bytes = "\x1b$B$3$s$K$A$O\x1b(B\n"; // "こんにちは"
     const auto names = candidatesOf(bytes, false);
-    TEST_CHECK((names == std::vector<std::string>{"UTF-8", "ISO-2022-JP"}));
+    TEST_CHECK((names == std::vector<std::string>{"ISO-2022-JP", "UTF-8"}));
     const auto text = decodeCharset(bytes, "ISO-2022-JP", false);
     TEST_CHECK(text && *text == "こんにちは\n");
     // Plain ASCII, with no escape, has only UTF-8.
     TEST_CHECK(candidatesOf("hello\n", false) == std::vector<std::string>{"UTF-8"});
+  }
+
+  // Colored terminal output holds escapes too, but the detector does not call it ISO-2022: UTF-8 alone.
+  void testAnsiColorStaysUtf8() {
+    for (const auto& log :
+         {"\x1b[31mred\x1b[0m text\n"s, "caf\xC3\xA9 \x1b[1mbold\x1b[0m \xE6\x97\xA5\n"s,
+          "\x1b[32m[ok]\x1b[0m done\n"s}) {
+      TEST_CHECK(candidatesOf(log, false) == std::vector<std::string>{"UTF-8"});
+    }
   }
 } // namespace
 
@@ -87,6 +116,8 @@ int main() {
     return 77;
   }
   testFirstCandidates();
+  testGuessOutsideTheTable();
   testIso2022();
+  testAnsiColorStaysUtf8();
   return 0;
 }

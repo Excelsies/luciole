@@ -22,14 +22,15 @@ namespace luciole {
 
   // The encodings `bytes` can be read as without error, most likely first; `cut` says the read stopped inside the
   // file, so an incomplete character at the end is not an error. UTF-16 and UTF-32 text (with a byte order mark, or
-  // unambiguous without one) and valid UTF-8 (a byte order mark included) are each the only candidate. Other bytes
-  // go to the detector and to the supported legacy encodings, each kept when it converts every byte and gives no
-  // control characters and no replacement characters; encodings that give the same text are one candidate, named by
-  // the first of them in the listed order. The detector's guess, when it reads the bytes, comes first; the rest follow
-  // by the plausibility of their text (textPlausibility, ties in the listed order), and those below three quarters of
-  // the best are left out, up to kMaxCharsetCandidates in all. Bytes with a control character that is not a tab, line
-  // break, form feed or escape (a NUL included) are not text: no candidates. Empty bytes are UTF-8. The error is the
-  // detector's.
+  // unambiguous without one) and valid UTF-8 (a byte order mark included) are each the only candidate, except that
+  // valid UTF-8 holding an escape that the detector takes for seven-bit ISO-2022 text, read cleanly in it, lists that
+  // encoding first and UTF-8 second. Other bytes go to the detector and to the supported legacy encodings, each kept
+  // when it converts every byte and gives no control characters and no replacement characters; encodings that give the
+  // same text are one candidate, named by the first of them in the listed order. The detector's guess, when it reads
+  // the bytes, comes first; the rest follow by the plausibility of their text (textPlausibility, ties in the listed
+  // order), and those below three quarters of the best are left out, up to kMaxCharsetCandidates in all. Bytes with a
+  // control character that is not a tab, line break, form feed or escape (a NUL included) are not text: no candidates.
+  // Empty bytes are UTF-8. The error is the detector's.
   std::expected<std::vector<std::string>, std::string> charsetCandidates(std::string_view bytes, bool cut);
 
   // The UTF-8 text of `bytes` read as `charset`. UTF-8 is returned as it is, a byte order mark kept; UTF-16 and

@@ -202,19 +202,17 @@ namespace luciole {
     }
 
     // The seven-bit ISO-2022 encoding the detector names for valid UTF-8 `bytes` that hold an escape, or none; such
-    // text reads as UTF-8 with escape sequences in it.
-    std::expected<std::optional<std::string>, std::string> escapedEncoding(std::string_view bytes, bool cut) {
+    // text reads as UTF-8 with escape sequences in it. A detector failure is none too: the bytes are valid UTF-8, so
+    // that reading stands.
+    std::optional<std::string> escapedEncoding(std::string_view bytes, bool cut) {
       if (!bytes.contains('\x1b')) {
-        return std::optional<std::string>();
+        return std::nullopt;
       }
       const auto guess = detectedCharset(bytes.substr(0, std::min(bytes.size(), kCharsetSampleBytes)));
-      if (!guess) {
-        return std::unexpected(guess.error());
+      if (!guess || !guess->starts_with("ISO-2022") || !converterAccepts(*guess) || !cleanText(bytes, *guess, cut)) {
+        return std::nullopt;
       }
-      if (!guess->starts_with("ISO-2022") || !converterAccepts(*guess) || !cleanText(bytes, *guess, cut)) {
-        return std::optional<std::string>();
-      }
-      return std::optional<std::string>(*guess);
+      return *guess;
     }
 
     // One distinct reading of the bytes: the first encoding in the table that gives the text.
@@ -348,11 +346,8 @@ namespace luciole {
       return std::vector<std::string>{};
     }
     if (formats::textFacts(cut ? wholeUtf8Characters(bytes) : bytes).validUtf8) {
-      auto escaped = escapedEncoding(bytes, cut);
-      if (!escaped) {
-        return std::unexpected(escaped.error());
-      }
-      return *escaped ? std::vector<std::string>{"UTF-8", **escaped} : std::vector<std::string>{"UTF-8"};
+      const auto escaped = escapedEncoding(bytes, cut);
+      return escaped ? std::vector<std::string>{*escaped, "UTF-8"} : std::vector<std::string>{"UTF-8"};
     }
     const auto guess = detectedCharset(bytes.substr(0, std::min(bytes.size(), kCharsetSampleBytes)));
     if (!guess) {

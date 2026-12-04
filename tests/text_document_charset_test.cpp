@@ -1,3 +1,4 @@
+#include "imaging/text_charset.h"
 #include "imaging/text_document_loader.h"
 #include "test_check.h"
 
@@ -135,6 +136,24 @@ namespace {
     TEST_CHECK(hex.facts.charset == "WINDOWS-1252" && hex.facts.charsets == std::vector<std::string>{"UTF-16LE"});
   }
 
+  // Seven-bit ISO-2022-JP text opens as ISO-2022-JP when the build has a detector, UTF-8 second; colored terminal
+  // output with escapes stays UTF-8 in either build.
+  void testEscapesDefault() {
+    const std::string jis = "\x1b$B$3$s$K$A$O\x1b(B\n";
+    const auto log = made("\x1b[31mred\x1b[0m text\n", "build.log");
+    TEST_CHECK(log.state == State::Shown && log.facts.charset == "UTF-8");
+    TEST_CHECK(log.facts.charsets == std::vector<std::string>{"UTF-8"});
+    const auto raw = made(jis, "jis.txt", {}, "UTF-8");
+    TEST_CHECK(raw.state == State::Shown && shownText(raw).contains("$B$3$s$K$A$O"));
+    if (!charsetDetectionAvailable()) {
+      return;
+    }
+    const auto shown = made(jis, "jis.txt");
+    TEST_CHECK(shown.state == State::Shown && shown.facts.charset == "ISO-2022-JP");
+    TEST_CHECK(shownText(shown) == "こんにちは\n");
+    TEST_CHECK((shown.facts.charsets == std::vector<std::string>{"ISO-2022-JP", "UTF-8"}));
+  }
+
   void testCutRead() {
     // Shift_JIS text cut after the lead byte of its last character.
     const std::string line = "\x93\xFA\x96\x7B\x8C\xEA\x82\xCC\x83\x65\x83\x4C\x83\x58\x83\x67\n";
@@ -151,6 +170,7 @@ int main() {
   testOtherKindsStayBytes();
   testUnicodeFormsAndUtf8();
   testChosenEncoding();
+  testEscapesDefault();
   testCutRead();
   return 0;
 }

@@ -155,11 +155,14 @@ namespace luciole {
     std::expected<TextReading, TextDocument>
     readAs(const UserFileContent& content, bool textual, std::string_view chosen) {
       auto names = charsetCandidates(content.bytes, content.truncated);
+      if (!names && !chosen.empty()) {
+        names = std::vector<std::string>{}; // the detector failed, but the choice needs no candidates
+      }
       if (!names) {
         // The encoding row stays, to choose an encoding by hand.
         auto failed = stateDocument(TextDocumentState::Unreadable, names.error());
         failed.facts.bytes = content.bytes.size();
-        failed.facts.charset = chosen.empty() ? "UTF-8" : std::string(chosen);
+        failed.facts.charset = "UTF-8";
         return std::unexpected(std::move(failed));
       }
       if (!names->empty() && !names->front().starts_with("UTF-") && !textual) {
