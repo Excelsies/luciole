@@ -369,10 +369,11 @@ namespace {
   void flags(const fs::path& base) {
     const auto root = base / "flags";
     fs::create_directories(root / "locked");
+    writeFile(root / "locked" / "inside", 1); // an entry a budget of 0 refuses, also where permissions stop nothing
     fs::permissions(root / "locked", fs::perms::none);
     const auto open = measuredAlone(root, {});
     luciole::MeasureServiceOptions small;
-    small.walk.entryBudget = 0; // nothing below the root's one entry
+    small.walk.entryBudget = 0; // nothing below the root's own entries
     const auto limited = measuredAlone(root, small);
     fs::permissions(root / "locked", fs::perms::owner_all);
     const bool blocked = ::geteuid() != 0; // permission bits do not stop the superuser
