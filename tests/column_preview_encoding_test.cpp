@@ -216,6 +216,54 @@ namespace {
     TEST_CHECK(row.candidateSelect().selectedText() == "ISO-8859-1");
   }
 
+  // The encoding in use is not suggested, so the full list shows; "Suggested…" shows the short list with "Other…"
+  // selected, and "Other…" picked again shows the full list again.
+  void otherCanBePickedAgainAfterSuggested() {
+    Rig rig;
+    rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
+    const auto& row = rig.view->encodingRow();
+    TEST_CHECK(row.otherShown());
+    rig.click(rig.view->encodingRow().otherSelect());
+    rig.popup.choose(0);
+    rig.layout();
+    TEST_CHECK(!row.otherShown() && shown(row.candidateSelect()) && !shown(row.otherSelect()));
+    TEST_CHECK(row.candidateSelect().selectedText() == "Other…");
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.popup.choose(3);
+    rig.layout();
+    TEST_CHECK(row.otherShown() && shown(row.otherSelect()) && !shown(row.candidateSelect()));
+    TEST_CHECK(row.otherSelect().selectedText() == "KOI8-R");
+    TEST_CHECK(rig.chosen.empty());
+  }
+
+  // Picking the candidate in use asks for nothing and leaves the short list as it was.
+  void theCandidateInUseCanBePickedAgain() {
+    Rig rig;
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.popup.choose(0);
+    rig.layout();
+    const auto& row = rig.view->encodingRow();
+    TEST_CHECK(rig.chosen.empty() && !row.otherShown() && shown(row.candidateSelect()));
+    TEST_CHECK(row.candidateSelect().selectedText() == "Windows-1252");
+  }
+
+  // Picking the encoding in use in the full list, when it is also suggested, goes back to the short list.
+  void theEncodingInUseFromTheFullListComesBackToTheList() {
+    Rig rig;
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.popup.choose(3);
+    rig.layout();
+    rig.click(rig.view->encodingRow().otherSelect());
+    rig.popup.choose(fullListIndex("WINDOWS-1252"));
+    rig.layout();
+    const auto& row = rig.view->encodingRow();
+    TEST_CHECK(rig.chosen.empty() && !row.otherShown());
+    TEST_CHECK(shown(row.candidateSelect()) && !shown(row.otherSelect()));
+    TEST_CHECK(row.candidateSelect().selectedText() == "Windows-1252");
+  }
+
   // The list opens on the encoding in use, which the popup scrolls into view: a suggested one has its own place in the
   // short list, and one that is not suggested has its place in the full list.
   void listOpensOnTheCurrentChoice() {
@@ -401,5 +449,8 @@ int main() {
   textAreaLosesOneLineAtMost();
   suggestedReturnsToTheList();
   aSuggestedChoiceFromTheFullListComesBackToTheList();
+  otherCanBePickedAgainAfterSuggested();
+  theCandidateInUseCanBePickedAgain();
+  theEncodingInUseFromTheFullListComesBackToTheList();
   return 0;
 }

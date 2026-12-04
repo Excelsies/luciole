@@ -53,6 +53,7 @@ namespace luciole {
 
   private:
     void apply();
+    bool notSuggested() const;
     void candidateChosen(std::size_t index);
     void allChosen(std::size_t index);
 

@@ -58,6 +58,7 @@ namespace luciole {
         ui::select(
             {.out = &m_candidates,
              .horizontalPadding = Style::spaceSm,
+             .notifyOnReselect = true, // "Other…" stays pickable while it is the selected entry
              .onSelectionChanged = [this](std::size_t index, std::string_view) { candidateChosen(index); }}
         )
     );
@@ -65,6 +66,7 @@ namespace luciole {
         ui::select(
             {.out = &m_all,
              .horizontalPadding = Style::spaceSm,
+             .notifyOnReselect = true, // the encoding in use can be picked to go back to the short list
              .onSelectionChanged = [this](std::size_t index, std::string_view) { allChosen(index); }}
         )
     );
@@ -92,8 +94,13 @@ namespace luciole {
       popup->closeSelectDropdown();
     }
     m_encoding = encoding;
-    m_other = !encoding.chosen.empty() && indexOf(encoding.candidates, encoding.chosen) == encoding.candidates.size();
+    m_other = notSuggested();
     apply();
+  }
+
+  bool ColumnPreviewEncodingRow::notSuggested() const {
+    return !m_encoding.chosen.empty()
+        && indexOf(m_encoding.candidates, m_encoding.chosen) == m_encoding.candidates.size();
   }
 
   void ColumnPreviewEncodingRow::setHidden(bool hidden) {
@@ -161,7 +168,13 @@ namespace luciole {
       return;
     }
     const auto& every = supportedCharsets();
-    if (index <= every.size() && every[index - 1].name != m_encoding.chosen && onChosen) {
+    if (index > every.size()) {
+      return;
+    }
+    if (charsetLabel(every[index - 1].name) == charsetLabel(m_encoding.chosen)) {
+      m_other = notSuggested(); // the encoding in use: the short list when it has a place there
+      apply();
+    } else if (onChosen) {
       onChosen(std::string(every[index - 1].name));
     }
   }
