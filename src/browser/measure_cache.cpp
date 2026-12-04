@@ -262,8 +262,13 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
 
   // Drops least recently used tables over the budget, never the most recent one. Bounded by the entry count.
   void evict() {
-    while (charged > options.recordBudget && entries.size() > 1) {
-      erase(entries.find(recent.back()));
+    while (charged > options.recordBudget && entries.size() > 1 && !recent.empty()) {
+      const auto oldest = entries.find(recent.back());
+      if (oldest == entries.end()) { // a list node without an entry: drop it
+        recent.pop_back();
+        continue;
+      }
+      erase(oldest);
       touched();
     }
   }
