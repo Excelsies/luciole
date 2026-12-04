@@ -348,7 +348,8 @@
     },
     "preview-edit-controller": {
       "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused.",
-      "this-file-is-shown-as-encoding-editing-needs-it": "This file is shown as {encoding}. Editing needs it shown as UTF-8."
+      "this-file-is-shown-as-encoding-editing-needs-it": "This file is shown as {encoding}. Editing needs it shown as UTF-8.",
+      "this-file-is-shown-as-encoding-only-utf-8-is-edited": "This file is shown as {encoding}. Only UTF-8 files can be edited."
     },
     "preview-edit-question": {
       "no": "No",

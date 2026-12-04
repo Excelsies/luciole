@@ -196,6 +196,19 @@ namespace {
     TEST_CHECK(rig.bar().reason.empty());
   }
 
+  // UTF-16 text is not UTF-8 either, but switching the encoding row to UTF-8 would not help there: its sentence does
+  // not say the file needs to be shown as UTF-8.
+  void testUnicodeFormsHaveTheirOwnSentence(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("wide.txt", std::string("\xFF\xFEh\0i\0\n\0", 8));
+    Rig rig(files, capture, files.folder);
+    rig.visit("wide.txt");
+    TEST_CHECK(!rig.bar().enableAvailable);
+    TEST_CHECK(rig.bar().reason.contains("UTF-16 LE"));
+    TEST_CHECK(!rig.bar().reason.contains("needs it shown as UTF-8"));
+    TEST_CHECK(rig.bar().notice == rig.bar().reason);
+  }
+
   void testReadOnlyFolderReason(::test::SceneCapture& capture) {
     const Files files;
     files.write("shut/inside.txt", "text\n");
@@ -288,6 +301,7 @@ int main() {
   testMixedEndings(*capture);
   testDisabledReasons(*capture);
   testShownEncodingBlocksEditing(*capture);
+  testUnicodeFormsHaveTheirOwnSentence(*capture);
   testReadOnlyFolderReason(*capture);
   testRefusedSaves(*capture);
   testTextSizeFollowsSizeControl(*capture);

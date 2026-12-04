@@ -169,6 +169,19 @@ namespace {
     TEST_CHECK(rig.view->encodingRow().candidateSelect().selectedText() == "Other…");
   }
 
+  // The list opens on the encoding in use, which the popup scrolls into view: for one that is not a candidate that is
+  // "Other…", the last entry, and for a candidate its own place.
+  void listOpensOnTheCurrentChoice() {
+    Rig rig;
+    rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
+    rig.click(rig.view->encodingRow().candidateSelect());
+    TEST_CHECK(rig.popup.request().selectedIndex == kWestern.candidates.size());
+    rig.popup.closeSelectDropdown();
+    rig.set({.candidates = kWestern.candidates, .chosen = "ISO-8859-1"});
+    rig.click(rig.view->encodingRow().candidateSelect());
+    TEST_CHECK(rig.popup.request().selectedIndex == 1);
+  }
+
   void utf8OnlyStillOffersOther() {
     Rig rig;
     rig.set({.candidates = {"UTF-8"}, .chosen = "UTF-8"});
@@ -283,6 +296,7 @@ int main() {
   listsCandidatesInOrderThenOther();
   choosingACandidateAsksForIt();
   otherListsEverySupportedEncoding();
+  listOpensOnTheCurrentChoice();
   utf8OnlyStillOffersOther();
   changingTheEncodingClosesTheOpenList();
   endsWithTheFileAndWhileEditing();
