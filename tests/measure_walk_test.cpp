@@ -198,7 +198,7 @@ namespace {
     const auto& top = table.records[0];
     // The root's listing changed under the walk, so the engine counts one change and the root reads as a lower bound.
     TEST_CHECK(table.changed == 1 && top.flags.truncated && !top.flags.unreadable && !top.flags.partial);
-    TEST_CHECK(top.childCount == 99);
+    TEST_CHECK(top.childCount == 99 && top.kinds.folders == 99); // the vanished folder is not counted
     TEST_CHECK(top.totals.items == 99 && top.totals.files == 198 && top.totals.apparentBytes == 99 * 30);
     // The same tree walked again says the same, apart from the times the removal changed.
     const auto after = measure(root);
@@ -247,6 +247,7 @@ namespace {
       const auto& top = table.records[0];
       // The folder is not opened, so only the root's changed listing is counted.
       TEST_CHECK(table.changed == 1 && top.flags.truncated && top.childCount == 99);
+      TEST_CHECK(top.kinds.folders == 99);
       TEST_CHECK(!top.flags.unreadable && !top.flags.partial);
       TEST_CHECK(top.totals.items == 99 && top.totals.files == 198 && top.totals.apparentBytes == 99 * 30);
     }
