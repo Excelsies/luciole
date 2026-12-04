@@ -59,8 +59,9 @@ namespace luciole {
     // A folder or child walked before is walked again no sooner than its WorkbenchWalks due time.
     void invalidateChild(const std::string& name);
     // The user asked to reload: the folder is measured again, at once and not for a changed entry alone. The numbers
-    // shown stay until the new ones arrive; a request while the walk runs makes at most one more walk.
-    void remeasure();
+    // shown stay until the new ones arrive; a request while the walk runs makes at most one more walk. False, and
+    // nothing happens, when the model shows no measurable folder.
+    bool remeasure();
     // A cache that drops its tables (MeasureCache::clear(), for a changed limit) makes the page measure the folder and
     // its ancestors again from nothing, as when it enters the folder; the page needs no call for it.
     // The drive at `root` is being removed: no walk of it or of a folder below it runs or starts.

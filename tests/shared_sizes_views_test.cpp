@@ -27,6 +27,9 @@ namespace {
   namespace fs = std::filesystem;
   constexpr auto kMost = std::numeric_limits<std::size_t>::max();
 
+  // The page lists `folder` with sizes wanted.
+  void watch(ListedFolderSizes& listed, const Location& folder) { listed.sync(&folder, true); }
+
   // The row of the folder `name`.
   EntryId rowNamed(BrowserController& browser, const std::string& name) {
     for (const auto id : browser.model().rows()) {
@@ -78,7 +81,7 @@ namespace {
     Rig rig;
     prepare(rig);
     ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
-    listed.sync(rig.fixture.at(""));
+    watch(listed, rig.fixture.at(""));
     cellShows(rig, "big", 4000);
     cellShows(rig, "small", 100);
     const auto before = markOf(rig);
@@ -96,7 +99,7 @@ namespace {
     rig.settle(*session);
     const auto before = markOf(rig);
     ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
-    listed.sync(rig.fixture.at(""));
+    watch(listed, rig.fixture.at(""));
     cellShows(rig, "big", 4000);
     cellShows(rig, "small", 100);
     expectUntouched(rig, before);
@@ -107,7 +110,7 @@ namespace {
     Rig rig;
     prepare(rig);
     ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
-    listed.sync(rig.fixture.at(""));
+    watch(listed, rig.fixture.at(""));
     cellShows(rig, "big", 4000);
     const auto before = markOf(rig);
     const auto session = rig.mount();
@@ -124,7 +127,7 @@ namespace {
     Rig rig;
     prepare(rig);
     ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
-    listed.sync(rig.fixture.at(""));
+    watch(listed, rig.fixture.at(""));
     rig.browser.model().setSort({.field = SortField::Size});
     const auto session = rig.mount();
     rig.settle(*session);
@@ -136,6 +139,10 @@ namespace {
     for (const char* name : {"big", "small"}) {
       TEST_CHECK(rig.services.measureCache().own(rig.fixture.at(name)).table == nullptr);
     }
+    // The cache holds the folder's table and one more: the Jump ahead walk of the largest deep folder, which the
+    // Workbench model asks for itself once its picture is complete. No row of the list asked for it.
+    TEST_CHECK(rig.services.measureCache().tables() == 2);
+    TEST_CHECK(rig.services.measureCache().own(rig.fixture.at("big/deep")).table != nullptr);
   }
 
   // A thousand subfolders ask for their totals, two at a time, and the cache keeps the one table of their folder.
@@ -153,7 +160,7 @@ namespace {
           && rig.browser.model().rows().size() == 1000;
     });
     ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
-    listed.sync(Location::fromPath(many.native()));
+    watch(listed, Location::fromPath(many.native()));
     rig.until([&] {
       std::size_t done = 0;
       for (const auto id : rig.browser.model().rows()) {
@@ -188,16 +195,15 @@ namespace {
     gate.armed = true;
     {
       ListedFolderSizes listed(cache, [&browser] { browser.forgetFolderSizes(); });
-      listed.sync(Location::fromPath(many.native()));
+      watch(listed, Location::fromPath(many.native()));
       test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
       for (const auto id : browser.model().rows()) {
         browser.requestFolderSize(id);
       }
       test::shared::pumpUntil([&] { return source->waiting() == 2; });
-      listed.sync(std::nullopt); // another tab, another folder: the page's own hold goes
+      listed.sync(nullptr, false); // another tab, another folder: the page's own hold goes
     }
-    test::shared::pumpFor(std::chrono::milliseconds(200));
-    TEST_CHECK(source->waiting() == 2);
+    TEST_CHECK(source->waiting() == 2 && cache.own(Location::fromPath(many.native())).measuring);
     gate.release();
     test::shared::pumpUntil([&] {
       std::size_t done = 0;
@@ -214,7 +220,7 @@ namespace {
   }
 
   // `bench <tree> shared|upstream`: the time until the first and until every Size cell of a List of the tree has its
-  // number, with the rows asking as bound rows do, and the tables the cache holds then.
+  // number (and until half of them have), with the rows asking as bound rows do, and the tables the cache holds then.
   int bench(const fs::path& tree, bool shared) {
     namespace clock = std::chrono;
     WorkbenchServices services(kMost);
@@ -229,9 +235,12 @@ namespace {
     const auto start = clock::steady_clock::now();
     ListedFolderSizes listed(services.measureCache(), [&browser] { browser.forgetFolderSizes(); });
     if (shared) {
-      listed.sync(Location::fromPath(tree.native()));
+      watch(listed, Location::fromPath(tree.native()));
     }
     clock::steady_clock::duration first{};
+    clock::steady_clock::duration half{};
+    clock::steady_clock::duration ended{}; // the folder's own walk ended (shared only)
+    std::size_t doneThen = 0;
     std::size_t done = 0;
     test::shared::pumpUntil(
         [&] {
@@ -244,15 +253,27 @@ namespace {
           if (done > 0 && first == clock::steady_clock::duration{}) {
             first = clock::steady_clock::now() - start;
           }
+          if (2 * done >= rows && half == clock::steady_clock::duration{}) {
+            half = clock::steady_clock::now() - start;
+          }
+          if (shared && ended == clock::steady_clock::duration{}) {
+            const auto found = services.measureCache().own(Location::fromPath(tree.native()));
+            if (found.table && !found.measuring) {
+              ended = clock::steady_clock::now() - start;
+              doneThen = done;
+            }
+          }
           return done == rows;
         },
         std::chrono::seconds(600)
     );
     const auto all = clock::steady_clock::now() - start;
     std::println(
-        "{}: {} rows, first cell {:.0f} ms, all cells {:.0f} ms, {} tables in the cache",
+        "{}: {} rows, first cell {:.0f} ms, half the cells {:.0f} ms, all cells {:.0f} ms, the folder's walk ended at "
+        "{:.0f} ms with {} cells, {} tables in the cache",
         shared ? "shared" : "upstream", rows, clock::duration<double, std::milli>(first).count(),
-        clock::duration<double, std::milli>(all).count(), services.measureCache().tables()
+        clock::duration<double, std::milli>(half).count(), clock::duration<double, std::milli>(all).count(),
+        clock::duration<double, std::milli>(ended).count(), doneThen, services.measureCache().tables()
     );
     return 0;
   }

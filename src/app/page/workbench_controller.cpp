@@ -105,10 +105,8 @@ void WorkbenchController::syncListedSizes(const luciole::Location* entering) {
       && (mode == luciole::ViewMode::List
           || mode == luciole::ViewMode::Workbench
           || browser.model().sort().field == luciole::SortField::Size);
-  const std::optional<Location> folder =
-      entering != nullptr ? std::optional(*entering) : browser.model().snapshot().location;
-  const bool measurable = folder && folder->isNative() && !folder->isTrash();
-  m_listed->sync(asked && measurable ? folder : std::nullopt);
+  const auto& shown = browser.model().snapshot().location;
+  m_listed->sync(entering != nullptr ? entering : (shown ? &*shown : nullptr), asked);
 }
 
 void WorkbenchController::onFrame() {
@@ -142,11 +140,8 @@ void WorkbenchController::onFrame() {
 }
 
 void WorkbenchController::remeasure() {
-  if (m_session) {
-    m_session->model().remeasure();
-  }
   if (m_listed) {
-    m_listed->remeasure();
+    m_listed->remeasure(m_session ? &m_session->model() : nullptr);
   }
 }
 

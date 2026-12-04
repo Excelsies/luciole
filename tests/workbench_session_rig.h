@@ -61,14 +61,14 @@ namespace luciole::test {
   struct Rig {
     Fixture fixture;
     GlibPollSource source;
-    luciole::WorkbenchServices services{std::numeric_limits<std::size_t>::max()};
+    luciole::WorkbenchServices services;
     luciole::FileIconCache icons;
     luciole::BrowserController browser{{}, false};
     Node parent;
     Node* pane = nullptr;
     InputArea* focus = nullptr;
 
-    Rig() {
+    explicit Rig(std::size_t limit = std::numeric_limits<std::size_t>::max()) : services(limit) {
       parent.addChild(std::make_unique<Node>());
       auto made = std::make_unique<Node>();
       made->setFlexGrow(1);

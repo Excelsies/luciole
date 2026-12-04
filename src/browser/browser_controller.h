@@ -42,6 +42,9 @@ namespace luciole {
     // Called with each folder entered by open, back or forward once it has loaded. A folder that fails to load or is
     // left before it loads, a refresh and a duplicated history are not entries.
     void setEnteredCallback(std::function<void(const Location&)> callback);
+    // Called just before the controller queues the totals of listed folders for the sort by Size, so the owner can make
+    // its totals ready before the first of them asks.
+    void setSizesWantedCallback(std::function<void()> callback) { m_sizesWanted = std::move(callback); }
     // The folder still loading is not reported as an entry.
     void skipPendingEntry() { m_entryPending = false; }
     void open(const Location& location);
@@ -263,6 +266,7 @@ namespace luciole {
     std::function<void()> m_changed;
     std::function<void(const Location&)> m_fileActivated;
     std::function<void(const Location&)> m_entered;
+    std::function<void()> m_sizesWanted;
     // The current history entry was entered and has not loaded yet.
     bool m_entryPending = false;
   };

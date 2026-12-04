@@ -226,6 +226,7 @@ BrowserPage::BrowserPage(
     m_workbench.recordVisit(location);
     m_workbench.entered(location);
   });
+  m_browser.setSizesWantedCallback([this] { m_workbench.sizesWanted(); });
   m_folderIconController.setOnChanged([this](const luciole::Location& folder) {
     m_propertiesController.refreshFolderIcon(folder);
   });

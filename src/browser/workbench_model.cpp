@@ -450,11 +450,13 @@ void luciole::WorkbenchModel::setVisits(WorkbenchVisits visits) {
 
 void luciole::WorkbenchModel::releaseLocation(const Location& root) { m_state->walks.release(root); }
 
-void luciole::WorkbenchModel::remeasure() {
-  if (m_state->location && !m_state->unmeasured && !m_state->detached) {
-    m_state->walks.remeasure();
-    m_state->pump();
+bool luciole::WorkbenchModel::remeasure() {
+  if (!m_state->location || m_state->unmeasured || m_state->detached) {
+    return false;
   }
+  m_state->walks.remeasure();
+  m_state->pump();
+  return true;
 }
 
 void luciole::WorkbenchModel::invalidateChild(const std::string& name) {

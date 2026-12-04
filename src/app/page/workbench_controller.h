@@ -74,6 +74,8 @@ public:
   // The page's browser entered `folder`: its rows may ask for sizes as soon as the listing is published, so the
   // folder's walk is registered before that.
   void entered(const luciole::Location& folder) { syncListedSizes(&folder); }
+  // The sort became Size: the folder's walk is registered before the first row asks for its total.
+  void sizesWanted() { syncListedSizes(); }
   // The application's shared measures; the mode shows the view once they are set.
   void setServices(luciole::WorkbenchServices& services);
   // Receives each folder the page's browser enters and each file it opens; unset, nothing is recorded.

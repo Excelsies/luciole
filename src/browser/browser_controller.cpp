@@ -939,6 +939,9 @@ void luciole::BrowserController::requestSortFolderSizes() {
   if (wanted.empty()) {
     return;
   }
+  if (m_sizesWanted) {
+    m_sizesWanted(); // the owner readies its totals before the first of these rows asks
+  }
   // Queued under the bound rows: the queue runs newest first.
   m_folderSizeQueue.insert(m_folderSizeQueue.begin(), wanted.begin(), wanted.end());
   pumpFolderSizes();
