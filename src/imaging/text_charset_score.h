@@ -39,8 +39,8 @@ namespace luciole {
     bool detected;
   };
 
-  // The readings to list, by name: the detected one first, however it scores, then the others by score, equal scores
-  // in the order given, leaving out those scoring under three quarters of the best, and no more than
-  // kMaxCharsetCandidates in all.
+  // The readings to list, by name: those scoring at least three quarters of the best, no more than
+  // kMaxCharsetCandidates. The detector's reading, when it is among them, comes first, however it compares with the
+  // best; the others follow by score, equal scores in the order given.
   std::vector<std::string> selectCandidates(std::vector<ScoredReading> readings);
 } // namespace luciole

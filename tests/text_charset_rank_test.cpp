@@ -77,7 +77,7 @@ namespace {
           charsetDetectionAvailable() ? sample.maxRankWithDetector : sample.maxRankWithoutDetector;
       const bool fine = !names.empty()
           && names.size() <= kShortListLimit
-          && std::ranges::none_of(names, nonsenseReading)
+          && (sample.ambiguous || std::ranges::none_of(names, nonsenseReading))
           && rank <= allowed
           // The detector's guess is first and reads the bytes.
           && decodeCharset(bytes, names.front(), false).has_value();
@@ -89,6 +89,16 @@ namespace {
       std::println("off: {}", label);
     }
     TEST_CHECK(failures.empty());
+  }
+
+  // A Shift_JIS machine-dependent code (CP932 NEC row 13, "a" and an approximate-equal sign) that GBK reads as one Han
+  // character and Mac Roman as two accented letters: the detector names no encoding, and the list holds those readings.
+  void testMachineDependentCode() {
+    const auto names = candidatesOf(fromHex("6187900a"));
+    std::println("{}", join(names));
+    TEST_CHECK(!names.empty());
+    TEST_CHECK(names.size() <= kShortListLimit);
+    TEST_CHECK(std::ranges::none_of(names, [](const std::string& name) { return name.starts_with("IBM"); }));
   }
 
   void testNoTwoCandidatesReadAlike() {
@@ -121,8 +131,9 @@ namespace {
     }
   }
 
-  // The choice of what to list, from scores given by hand: the detector's reading first whatever it scores, the rest
-  // by score with ties in the order given, those under three quarters of the best left out, six at most.
+  // The choice of what to list, from scores given by hand: the detector's reading leads when it scores at least three
+  // quarters of the best and otherwise takes its place by score, the rest by score with ties in the order given (a tie
+  // with the detector's reading goes to it), those under three quarters of the best left out, six at most.
   void testSelectionRules() {
     const auto pick = [](std::vector<ScoredReading> readings) { return selectCandidates(std::move(readings)); };
     using Names = std::vector<std::string>;
@@ -132,8 +143,13 @@ namespace {
     TEST_CHECK(
         (pick({{"A", 18, false}, {"B", 18, false}, {"C", 20, false}, {"D", 18, false}}) == Names{"C", "A", "B", "D"})
     );
-    // The detector's reading leads even when it is far below the best, and counts toward the six.
-    TEST_CHECK((pick({{"A", 20, false}, {"B", 3, true}, {"C", 19, false}}) == Names{"B", "A", "C"}));
+    // The detector's reading leads while it scores at least three quarters of the best, even below it.
+    TEST_CHECK((pick({{"A", 20, false}, {"B", 15, true}, {"C", 19, false}}) == Names{"B", "A", "C"}));
+    // Under three quarters it is left out, as any other reading is.
+    TEST_CHECK((pick({{"A", 20, false}, {"B", 14, true}, {"C", 19, false}}) == Names{"A", "C"}));
+    TEST_CHECK((pick({{"A", 6, true}, {"B", 20, false}}) == Names{"B"}));
+    // It wins a tie for the best place.
+    TEST_CHECK((pick({{"A", 20, false}, {"B", 20, true}, {"C", 20, false}}) == Names{"B", "A", "C"}));
     TEST_CHECK(
         (pick(
              {{"A", 20, false},
@@ -143,12 +159,13 @@ namespace {
               {"E", 20, false},
               {"F", 20, false},
               {"G", 20, false},
-              {"H", 1, true}}
+              {"H", 19, true}}
          )
          == Names{"H", "A", "B", "C", "D", "E"})
     );
-    // Nothing scores: the best is zero and every reading ties with it.
+    // Nothing scores: the best is zero and every reading ties with it, the detector's first.
     TEST_CHECK((pick({{"A", 0, false}, {"B", 0, false}}) == Names{"A", "B"}));
+    TEST_CHECK((pick({{"A", 0, false}, {"B", 0, true}}) == Names{"B", "A"}));
     TEST_CHECK(pick({}).empty());
   }
 
@@ -174,6 +191,14 @@ namespace {
     TEST_CHECK(score("API를 사용해서 Windows에서 실행합니다. GitHub에 push한 뒤") == kMaxPlausibility);
     // Half-width katakana is ordinary beside other Japanese and rare alone.
     TEST_CHECK(score("ﾃﾞｰﾀ入力ﾌｫｰﾑの確認です") == kMaxPlausibility);
+    // Three signs and one letter run together are Shift_JIS read as a Western, Cyrillic, Greek or Hebrew code page; the
+    // same bytes are kana.
+    TEST_CHECK(score("こん") == kMaxPlausibility);
+    for (const char* text : {"‚±‚с", "‚±‚ρ", "‚±‚ס", "‚©‚И", "‚±‚ñ"}) {
+      TEST_CHECK(score(text) < 10);
+    }
+    // Quotation marks around an ellipsis are ordinary.
+    TEST_CHECK(score("y “…” en el texto") == kMaxPlausibility);
     // Signs run together with Latin letters are bytes of another script read as Mac Roman.
     TEST_CHECK(score("«·ÿﬁ” Ã„Ì· «·ÌÊ„° ·–·ﬂ") < 10);
     // A cap on the work: a long text is scored on its start.
@@ -189,5 +214,6 @@ int main() {
   testShortListHoldsTheRightReading();
   testNoTwoCandidatesReadAlike();
   testShortAmbiguousText();
+  testMachineDependentCode();
   return 0;
 }

@@ -248,9 +248,11 @@ namespace luciole {
       return mixed || flips || allAccented || text[first].kind == Kind::Mark;
     }
 
-    // Three or more non-ASCII characters in a row, no space among them, that hold Latin letters and nothing but Latin
-    // letters and other signs: Arabic, Thai or East Asian bytes read as Mac Roman. Real text keeps such runs to
-    // letters of one language ("được") or to non-Latin scripts.
+    // Three or more non-ASCII characters in a row, no space among them, that are Latin letters and signs and no other
+    // script's letters (Arabic, Thai or East Asian bytes read as Mac Roman; real text keeps such runs to letters of one
+    // language, "được", or to non-Latin scripts), or that hold three signs or more and more signs than letters
+    // (Shift_JIS read as a Western, Cyrillic, Greek or Hebrew code page: "‚±‚с"; real text sets signs apart from the
+    // letters they quote).
     void weighSignRuns(Text& text, std::size_t count) {
       // Bounded by the characters read: each pass over a run moves past it.
       for (std::size_t i = 0; i < count;) {
@@ -261,16 +263,18 @@ namespace luciole {
         std::size_t end = i;
         bool latinLetter = false;
         bool otherLetter = false;
-        bool sign = false;
+        std::size_t signs = 0;
+        std::size_t wordCharacters = 0;
         while (end < count && text[end].c >= kAsciiLimit && g_unichar_isspace(text[end].c) == FALSE) {
           if (text[end].kind == Kind::Letter) {
             (isLatin(text[end].c) ? latinLetter : otherLetter) = true;
-          } else {
-            sign = true;
           }
+          ++(inWord(text[end].kind) ? wordCharacters : signs);
           ++end;
         }
-        if (end - i >= kShortestAccentedWord && latinLetter && sign && !otherLetter) {
+        const bool latinAndSigns = latinLetter && signs > 0 && !otherLetter;
+        const bool signsCrowd = signs >= kShortestAccentedWord && signs > wordCharacters && wordCharacters > 0;
+        if (end - i >= kShortestAccentedWord && (latinAndSigns || signsCrowd)) {
           for (std::size_t at = i; at < end; ++at) {
             text[at].weight = kSitsBadly;
           }
@@ -355,15 +359,25 @@ namespace luciole {
     for (const auto& reading : readings) {
       best = std::max(best, reading.plausibility);
     }
-    std::ranges::stable_sort(readings, [](const ScoredReading& a, const ScoredReading& b) {
-      return a.detected != b.detected ? a.detected : a.plausibility > b.plausibility;
+    const auto kept = [best](const ScoredReading& reading) {
+      return reading.plausibility * kKeptShareDenominator >= best * kKeptShareNumerator;
+    };
+    // The detector's reading leads while it is kept, a better score taking the lead only from a reading that is not;
+    // the others follow by score.
+    std::ranges::stable_sort(readings, [&](const ScoredReading& a, const ScoredReading& b) {
+      const bool aLeads = a.detected && kept(a);
+      const bool bLeads = b.detected && kept(b);
+      if (aLeads != bLeads) {
+        return aLeads;
+      }
+      return a.plausibility > b.plausibility;
     });
     std::vector<std::string> names;
     for (auto& reading : readings) {
       if (names.size() == kMaxCharsetCandidates) {
         break;
       }
-      if (reading.detected || reading.plausibility * kKeptShareDenominator >= best * kKeptShareNumerator) {
+      if (kept(reading)) {
         names.push_back(std::move(reading.name));
       }
     }

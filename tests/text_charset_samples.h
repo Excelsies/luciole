@@ -21,6 +21,9 @@ namespace luciole::test {
     // as Western, Czech in ISO-8859-2 as Latin-1, and a word or two with the detector guessing another encoding.
     std::size_t maxRankWithDetector;
     std::size_t maxRankWithoutDetector;
+    // A few bytes that read as sensible text in other encodings too, so the list may hold DOS and Mac readings; only
+    // the right reading's place is held.
+    bool ambiguous = false;
   };
 
   inline std::string fromHex(std::string_view hex) {
@@ -207,6 +210,17 @@ namespace luciole::test {
         {"Czech short 8859-2", "ISO-8859-2", "ae6c75bb6f75e86bfd206bf9f20a", "Žluťoučký kůň\n", 4, 3},
         {"Polish short", "WINDOWS-1250", "5a61bff3b3e62067ea9c6cb90a", "Zażółć gęślą\n", 1, 0},
         {"Turkish short", "WINDOWS-1254", "de69fe6c6920e761f06c6179616e0a", "Şişli çağlayan\n", 0, 4},
+        // Short inputs.
+        {"Naive euro lines", "WINDOWS-1252", "6e61ef766520800d0a626574610d0a776569df0d0a",
+         "na\u00efve \u20ac\r\nbeta\r\nwei\u00df\r\n", 0, 0},
+        {"Shift_JIS two kana", "SHIFT_JIS", "82b182f10a", "こん\n", 0, 0, true},
+        {"Shift_JIS two kana 2", "SHIFT_JIS", "82a982c80a", "かな\n", 0, 0, true},
+        {"EUC-JP two kana", "EUC-JP", "a4aba4ca0a", "かな\n", 0, 0, true},
+        {"One accented word", "WINDOWS-1252", "636166e90a", "café\n", 0, 0},
+        {"Russian two words KOI8-R", "KOI8-R", "f0d2c9d7c5d420cdc9d20a", "Привет мир\n", 0, 0, true},
+        {"Russian two words 1251", "WINDOWS-1251", "cff0e8e2e5f220ece8f00a", "Привет мир\n", 0, 0, true},
+        {"Greek words 1253", "WINDOWS-1253", "a2edede120eae1e920b8ebebe70a", "Άννα και Έλλη\n", 0, 2, true},
+        {"Greek words 8859-7", "ISO-8859-7", "b6edede120eae1e920b8ebebe70a", "Άννα και Έλλη\n", 0, 3, true},
     };
     return list;
   }
