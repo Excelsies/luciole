@@ -3,6 +3,8 @@
 #include "text_charset_samples.h"
 
 #include <chrono>
+#include <glib.h>
+#include <memory>
 #include <print>
 #include <stdexcept>
 #include <string>
@@ -136,11 +138,62 @@ namespace {
     TEST_CHECK(encoded("\\~", "CP932") == "\\~");
   }
 
-  // Text that composes to what the converter reads back is written as the converter writes it: a base letter and its
-  // combining mark in a code page that has the mark.
+  // Decoding all of `bytes` as `charset` and writing the text back.
+  bool writesBack(std::string_view bytes, std::string_view charset) {
+    const auto text = decodeCharset(bytes, charset, false);
+    TEST_CHECK(text.has_value());
+    return text && writesBackUnchanged(bytes, *text, charset);
+  }
+
+  // Text that composes to what the converter reads back is written as the bytes of the text read back, so the file
+  // writes back unchanged when it is opened again: a base letter and its combining mark in a code page that has the
+  // mark are one precomposed letter on disk.
   void testCanonicallyEquivalentTextIsWritten() {
-    TEST_CHECK(encoded("e\xCC\x81", "WINDOWS-1258") == "e\xEC");
-    TEST_CHECK(encoded("Vie\xCC\x81t nam\n", "WINDOWS-1258") == "Vie\xECt nam\n");
+    TEST_CHECK(encoded("e\xCC\x81", "WINDOWS-1258") == "\xE9");
+    TEST_CHECK(encoded("Vie\xCC\x81t nam\n", "WINDOWS-1258") == "Vi\xE9t nam\n");
+    for (const auto* text : {"e\xCC\x81", "Vie\xCC\x81t nam\n", "\xE1\xBA\xA5"}) {
+      TEST_CHECK(writesBack(encoded(text, "WINDOWS-1258"), "WINDOWS-1258"));
+    }
+  }
+
+  // Every sample text, typed as base letters and combining marks (NFD), is written as bytes that write back unchanged
+  // and read as the same text up to canonical equivalence; where the encoding lacks a combining mark the text is
+  // refused, naming it.
+  void testDecomposedSamplesWriteBack() {
+    std::size_t written = 0;
+    for (const auto& sample : charsetSamples()) {
+      const std::unique_ptr<gchar, decltype(&g_free)> nfd(
+          g_utf8_normalize(sample.text.data(), static_cast<gssize>(sample.text.size()), G_NORMALIZE_NFD), &g_free
+      );
+      TEST_CHECK(nfd != nullptr);
+      const auto bytes = encodeCharset(nfd.get(), sample.charset, false);
+      if (!bytes) {
+        std::println("{}: the decomposed text is refused", sample.label);
+        TEST_CHECK(bytes.error().kind == EncodeError::Kind::Character);
+        continue;
+      }
+      ++written;
+      TEST_CHECK(writesBack(*bytes, sample.charset));
+      const auto back = decodeCharset(*bytes, sample.charset, false);
+      TEST_CHECK(back.has_value());
+      const std::unique_ptr<gchar, decltype(&g_free)> want(
+          g_utf8_normalize(sample.text.data(), static_cast<gssize>(sample.text.size()), G_NORMALIZE_NFC), &g_free
+      );
+      const std::unique_ptr<gchar, decltype(&g_free)> got(
+          g_utf8_normalize(back->data(), static_cast<gssize>(back->size()), G_NORMALIZE_NFC), &g_free
+      );
+      TEST_CHECK(std::string_view(want.get()) == std::string_view(got.get()));
+    }
+    // Samples with nothing to decompose are written as they are; the others lack the combining marks.
+    TEST_CHECK(written >= 3);
+    // An encoding that has the marks writes them as the letters they make, whatever is typed.
+    for (const auto* text :
+         {"a\xCC\x80 e\xCC\x81 o\xCC\x83 u\xCC\xA3\n",
+          "e\xCC\x81"
+          "e\xCC\x81\xCC\x80"}) {
+      const auto bytes = encodeCharset(text, "WINDOWS-1258", false);
+      TEST_CHECK(bytes.has_value() && writesBack(*bytes, "WINDOWS-1258"));
+    }
   }
 
   // For every encoding the program lists, no character of the blocks people type is written and read back as another.
@@ -217,13 +270,6 @@ namespace {
       threw = true;
     }
     TEST_CHECK(threw);
-  }
-
-  // Decoding all of `bytes` as `charset` and writing the text back.
-  bool writesBack(std::string_view bytes, std::string_view charset) {
-    const auto text = decodeCharset(bytes, charset, false);
-    TEST_CHECK(text.has_value());
-    return text && writesBackUnchanged(bytes, *text, charset);
   }
 
   void testSampleTextsWriteBack() {
@@ -321,6 +367,7 @@ int main() {
   testOneWayCharactersAreRefused();
   testNoCharacterIsWrittenAsAnother();
   testCanonicallyEquivalentTextIsWritten();
+  testDecomposedSamplesWriteBack();
   testLargeTextTime();
   testLateRefusalTime();
   testConverterErrors();

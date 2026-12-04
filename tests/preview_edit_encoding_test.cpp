@@ -350,6 +350,23 @@ namespace {
     TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == "Saving would change parts you did not edit.");
   }
 
+  // A letter typed as a base and a combining mark is saved as the letter the code page has, so the saved file is
+  // offered for editing again and reads as the same text.
+  void testDecomposedLetterSavesAsOneLetter(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("viet.txt", "\xE2\xEC\n");
+    Rig rig(files, capture, files.folder);
+    editAs(rig, "viet.txt", "WINDOWS-1258");
+    typeCharacter(rig, 'e');
+    typeCharacter(rig, 0x301);
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice.empty());
+    TEST_CHECK(files.read("viet.txt") == "\xE9\xE2\xEC\n");
+    stopEditing(rig);
+    editAs(rig, "viet.txt", "WINDOWS-1258");
+    TEST_CHECK(rig.bar().enableAvailable || rig.bar().editing);
+  }
+
   // A character that shows as nothing is named by its code point alone.
   void testInvisibleCharacterIsNamedByItsCodePoint(::test::SceneCapture& capture) {
     const Files files;
@@ -410,6 +427,7 @@ int main() {
   testIso2022(*capture);
   testMixedEndingsThroughAnEncoding(*capture);
   testWindows1258(*capture);
+  testDecomposedLetterSavesAsOneLetter(*capture);
   testInvisibleCharacterIsNamedByItsCodePoint(*capture);
   testLegacyTableIsNotEdited(*capture);
   std::println("preview-edit-encoding: all checks passed");

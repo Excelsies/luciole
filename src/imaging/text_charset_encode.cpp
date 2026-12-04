@@ -68,11 +68,8 @@ namespace luciole {
       return std::nullopt;
     }
 
-    // A converter may write a character as the bytes of another one (a yen sign as a backslash); reading `bytes` back
-    // must give `input` again, or text that composes to the same characters. The error names the first character
-    // that changed; the converter's own when the text read is only shorter than the input.
-    std::optional<EncodeError>
-    changedByWriting(const std::string& input, const std::string& bytes, const std::string& name) {
+    // The text `bytes` read as `name`; none when the converter refuses them.
+    std::optional<std::string> readBack(const std::string& bytes, const std::string& name) {
       GError* raw = nullptr;
       gsize written = 0;
       const std::unique_ptr<gchar, GlibDelete> back(
@@ -80,20 +77,30 @@ namespace luciole {
       );
       const std::unique_ptr<GError, GlibDelete> error(raw);
       if (error || back == nullptr) {
-        return EncodeError{};
-      }
-      const std::string_view read(back.get(), written);
-      if (read == input) {
         return std::nullopt;
       }
-      const std::string want = composed(input);
-      const std::string got = composed(read);
-      if (want.empty() != input.empty() || got.empty() != read.empty()) {
-        return EncodeError{};
-      }
-      if (want == got) {
+      return std::string(back.get(), written);
+    }
+
+    // The bytes `text` is written as when that is stable: they read back as `text` exactly. None otherwise.
+    std::optional<std::string> stableBytes(const std::string& text, const std::string& name) {
+      GError* raw = nullptr;
+      gsize written = 0;
+      const std::unique_ptr<gchar, GlibDelete> out(
+          g_convert(text.data(), static_cast<gssize>(text.size()), name.c_str(), "UTF-8", nullptr, &written, &raw)
+      );
+      const std::unique_ptr<GError, GlibDelete> error(raw);
+      if (error || out == nullptr) {
         return std::nullopt;
       }
+      std::string bytes(out.get(), written);
+      const auto back = readBack(bytes, name);
+      return back && *back == text ? std::optional(std::move(bytes)) : std::nullopt;
+    }
+
+    // The error naming the first character of `input` that `read` has otherwise, once both are composed; the
+    // converter's own when `read` is only shorter than the input.
+    EncodeError firstChange(const std::string& input, const std::string& want, const std::string& got) {
       std::size_t same = 0;
       // Bounded by the shorter text.
       while (same < want.size() && same < got.size() && want[same] == got[same]) {
@@ -104,6 +111,34 @@ namespace luciole {
       }
       const auto origin = same < want.size() ? originOf(input, same) : std::nullopt;
       return origin ? characterAt(input, *origin) : EncodeError{};
+    }
+
+    // A converter may write a character as the bytes of another one (a yen sign as a backslash); reading `bytes` back
+    // must give `input` again. Text that composes to the same characters (a letter and its combining mark, read back as
+    // one letter) is written as the bytes of the text read back, so the file writes back unchanged when it is opened
+    // again, if those bytes read back as that text. Returns the bytes to write instead of `bytes`, or none to write
+    // `bytes`; the error names the first character that changed, the converter's own when the text read is only
+    // shorter than the input. The common case, bytes that read back as the input, normalizes nothing.
+    std::expected<std::optional<std::string>, EncodeError>
+    checkedBytes(const std::string& input, const std::string& bytes, const std::string& name) {
+      const auto read = readBack(bytes, name);
+      if (!read) {
+        return std::unexpected(EncodeError{});
+      }
+      if (*read == input) {
+        return std::nullopt;
+      }
+      const std::string want = composed(input);
+      const std::string got = composed(*read);
+      if (want.empty() != input.empty() || got.empty() != read->empty()) {
+        return std::unexpected(EncodeError{});
+      }
+      if (want == got) {
+        if (auto stable = stableBytes(*read, name)) {
+          return stable;
+        }
+      }
+      return std::unexpected(firstChange(input, want, got));
     }
   } // namespace
 
@@ -136,13 +171,17 @@ namespace luciole {
     if (out == nullptr || written > input.size() * 4 + kEscapeAllowance) {
       return std::unexpected(EncodeError{});
     }
-    if (!wide) {
-      if (const auto changed = changedByWriting(input, std::string(out.get(), written), name)) {
-        return std::unexpected(*changed);
-      }
-    }
     std::string bytes(unicodeForm && byteOrderMark ? markOf(*wide) : std::string_view());
-    bytes.append(out.get(), written);
+    if (wide) {
+      bytes.append(out.get(), written);
+      return bytes;
+    }
+    const std::string produced(out.get(), written);
+    const auto checked = checkedBytes(input, produced, name);
+    if (!checked) {
+      return std::unexpected(checked.error());
+    }
+    bytes.append(*checked ? **checked : produced);
     return bytes;
   }
 
