@@ -357,8 +357,37 @@ namespace luciole {
   }
 
   namespace {
+    // The text in canonical composed form; empty for text that is not valid UTF-8.
+    std::string composed(std::string_view text) {
+      const std::unique_ptr<gchar, GlibDelete> out(
+          g_utf8_normalize(text.data(), static_cast<gssize>(text.size()), G_NORMALIZE_NFC)
+      );
+      return out ? std::string(out.get()) : std::string();
+    }
+
+    // The offset in `input` of the character that gives the byte at `target` of its composed form: the cluster of a
+    // base and its combining marks is composed as one.
+    std::optional<std::size_t> originOf(const std::string& input, std::size_t target) {
+      std::size_t cluster = 0;
+      std::size_t composedBefore = 0;
+      // Bounded by the input: each pass moves to the next cluster.
+      while (cluster < input.size()) {
+        std::size_t end = static_cast<std::size_t>(g_utf8_next_char(input.data() + cluster) - input.data());
+        while (end < input.size() && g_unichar_combining_class(g_utf8_get_char(input.data() + end)) != 0) {
+          end = static_cast<std::size_t>(g_utf8_next_char(input.data() + end) - input.data());
+        }
+        composedBefore += composed(std::string_view(input).substr(cluster, end - cluster)).size();
+        if (composedBefore > target) {
+          return cluster;
+        }
+        cluster = end;
+      }
+      return std::nullopt;
+    }
+
     // A converter may write a character as the bytes of another one (a yen sign as a backslash); reading `bytes` back
-    // must give `input` again. The error names the first character that changed.
+    // must give `input` again, or text that composes to the same characters. The error names the first character
+    // that changed; the converter's own when the text read is only shorter than the input.
     std::optional<EncodeError>
     changedByWriting(const std::string& input, const std::string& bytes, const std::string& name) {
       GError* raw = nullptr;
@@ -374,19 +403,24 @@ namespace luciole {
       if (read == input) {
         return std::nullopt;
       }
-      // Walks both texts a character at a time, at most the length of the input.
-      const gchar* want = input.data();
-      const gchar* got = read.data();
-      const gchar* wantEnd = input.data() + input.size();
-      const gchar* gotEnd = read.data() + read.size();
-      while (want < wantEnd && got < gotEnd) {
-        if (g_utf8_get_char(want) != g_utf8_get_char(got)) {
-          return characterAt(input, static_cast<std::size_t>(want - input.data()));
-        }
-        want = g_utf8_next_char(want);
-        got = g_utf8_next_char(got);
+      const std::string want = composed(input);
+      const std::string got = composed(read);
+      if (want.empty() != input.empty() || got.empty() != read.empty()) {
+        return EncodeError{};
       }
-      return EncodeError{};
+      if (want == got) {
+        return std::nullopt;
+      }
+      std::size_t same = 0;
+      // Bounded by the shorter text.
+      while (same < want.size() && same < got.size() && want[same] == got[same]) {
+        ++same;
+      }
+      while (same > 0 && (static_cast<unsigned char>(want[same]) & 0xC0U) == 0x80U) {
+        --same; // back to the start of the character
+      }
+      const auto origin = same < want.size() ? originOf(input, same) : std::nullopt;
+      return origin ? characterAt(input, *origin) : EncodeError{};
     }
   } // namespace
 
