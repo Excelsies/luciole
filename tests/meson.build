@@ -182,6 +182,7 @@ test_table = [
   {'name': 'ribbon-view', 'deps': [ui_dep]},
   {'name': 'workbench-entry-tooltips', 'deps': [ui_dep]},
   {'name': 'workbench-piece-tooltips', 'deps': [ui_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'workbench-remainder-tooltips', 'deps': [ui_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'flow-view-hits', 'deps': [ui_dep]},
   {'name': 'quiet-column-view', 'deps': [ui_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'quiet-column-view-input', 'deps': [ui_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},

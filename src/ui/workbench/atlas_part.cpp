@@ -220,6 +220,11 @@ namespace luciole {
         if (m_tree == nullptr || moving() || m_dragging) {
           return {};
         }
+        if (role == SceneRole::More) {
+          // The bubble stands for the entries its folder leaves out of the packing the scene was made from.
+          const auto packing = m_nav.packing(*m_tree, id.node, m_settings, workbench::pathFromTop(*m_tree, m_cwd));
+          return m_tips.merged(m_tree, id, packing->rest, &m_settings);
+        }
         return m_tips.entry(m_tree, &m_settings, id);
       }
 
@@ -478,7 +483,7 @@ namespace luciole {
       std::uint64_t m_cwdMoves = 0;           // counts changes of m_cwd
       NodeId m_askedCwd = workbench::kNoNode; // the latest layout asked for
       workbench::Camera m_askedCamera;
-      workbench::PackingCache m_nav;                         // for the rules, on the main context
+      mutable workbench::PackingCache m_nav;                 // for the rules, on the main context
       std::unique_ptr<workbench::PackingCache> m_packings;   // for layouts; with the worker while one runs
       std::shared_ptr<const workbench::Tree> m_packingsTree; // the snapshot m_packings was filled from
       bool m_again = false;
