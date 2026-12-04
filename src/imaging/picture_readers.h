@@ -12,4 +12,7 @@ namespace luciole {
   PictureResult readPcx(PictureBytes bytes, std::uint64_t maxPixels);
   PictureResult readSgi(PictureBytes bytes, std::uint64_t maxPixels);
   PictureResult readSunRaster(PictureBytes bytes, std::uint64_t maxPixels);
+  PictureResult readWbmp(PictureBytes bytes, std::uint64_t maxPixels);
+  PictureResult readXbm(PictureBytes bytes, std::uint64_t maxPixels);
+  PictureResult readXwd(PictureBytes bytes, std::uint64_t maxPixels);
 } // namespace luciole

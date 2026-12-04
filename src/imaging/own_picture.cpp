@@ -27,6 +27,10 @@ namespace luciole {
         Reader{"image/x-rgb", readSgi},
         Reader{"image/x-cmu-raster", readSunRaster},
         Reader{"image/x-sun-raster", readSunRaster},
+        Reader{"image/vnd.wap.wbmp", readWbmp},
+        Reader{"image/x-xbitmap", readXbm},
+        Reader{"image/x-xbm", readXbm},
+        Reader{"image/x-xwindowdump", readXwd},
     };
 
     // The picture at its own size is wrapped, not copied, for the resizer the other loaders' pictures go through.
