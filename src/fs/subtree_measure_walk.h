@@ -156,8 +156,8 @@ namespace luciole {
     std::uint32_t detailDepth = 3; // records for the root and this many levels below it
     std::uint32_t fileCap = 24;    // largest files kept per record
     std::uint32_t childCap = 512;  // largest child records kept per record
-    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 96 bytes and a name
-    // each, this many cost 9.6 MB and their names. The entry budget does not bound the root's own folders. While the
+    // Folded children kept by name and size, largest first; the rest are only in the remainder. At 112 bytes and a name
+    // each, this many cost 11.2 MB and their names. The entry budget does not bound the root's own folders. While the
     // walk runs each costs about 0.58 KB and its name: a record state (120 bytes), a gathered slot (200), a queued task
     // (240) and the pointers to them. After it, 512 stay as records, `foldedCap` are kept by name and the rest are only
     // counted in the remainder.

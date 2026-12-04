@@ -6,6 +6,7 @@
 #include <format>
 #include <fstream>
 #include <string>
+#include <sys/stat.h>
 #include <vector>
 
 namespace {
@@ -62,6 +63,9 @@ namespace {
     const auto* d1 = top.folded->find("d1");
     TEST_CHECK(d0 != nullptr && d0->apparentBytes == 11 && d0->flags == 0);
     TEST_CHECK(d1 != nullptr && d1->apparentBytes == 21 && top.folded->find("d2") == nullptr);
+    struct stat info{};
+    TEST_CHECK(::stat((root / "d0").c_str(), &info) == 0);
+    TEST_CHECK(d0->modifiedSeconds == info.st_mtim.tv_sec && d0->modifiedNanoseconds == info.st_mtim.tv_nsec);
     TEST_CHECK(top.otherDirectories.totals.apparentBytes == d0->apparentBytes + d1->apparentBytes);
     const auto* d5 = child(table, 0, "d5");
     TEST_CHECK(d5 != nullptr && d5->folded != nullptr && d5->folded->entries.size() == 3);

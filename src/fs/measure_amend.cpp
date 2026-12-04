@@ -216,6 +216,9 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       addLinked(root.linked, amendment.linked, again.totals);
       entry.files = amendment.totals.files;
       entry.kinds = amendment.kinds;
+      entry.modifiedSeconds = amendment.root ? amendment.root->stamp.modifiedSeconds : 0;
+      entry.modifiedNanoseconds =
+          amendment.root ? static_cast<std::uint32_t>(amendment.root->stamp.modifiedNanoseconds) : 0;
       MeasureFlags flags;
       flags.truncated = amendment.flags.truncated;
       flags.unreadable = amendment.flags.unreadable;

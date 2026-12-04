@@ -95,7 +95,7 @@ namespace {
     }
   }
 
-  // Every folded entry has the kinds and the file count of its folder's own walk.
+  // Every folded entry has the kinds, the file count and the modification time of its folder's own walk.
   void checkFolded(const fs::path& root, const MeasureTable& table, std::size_t expectedEntries) {
     const auto& folded = table.records[0].folded;
     TEST_CHECK(folded != nullptr && folded->entries.size() == expectedEntries);
@@ -103,6 +103,8 @@ namespace {
       const auto own = measure(root / std::string(folded->nameOf(i))).records[0];
       TEST_CHECK(folded->entries[i].kinds == own.kinds);
       TEST_CHECK(folded->entries[i].files == own.totals.files);
+      TEST_CHECK(folded->entries[i].modifiedSeconds == own.stamp.modifiedSeconds);
+      TEST_CHECK(folded->entries[i].modifiedNanoseconds == own.stamp.modifiedNanoseconds);
     }
   }
 
