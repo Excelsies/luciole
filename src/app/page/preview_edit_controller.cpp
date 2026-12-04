@@ -256,43 +256,12 @@ namespace luciole {
     m_hooks.frameNeeded();
   }
 
-  void PreviewEditController::save() {
-    if (m_session) {
-      settle();
-      apply(m_gate.save());
-    }
-  }
-
   void PreviewEditController::stop() {
     if (m_session) {
       settle();
       noteRequest(false);
       apply(m_gate.stop());
     }
-  }
-
-  void PreviewEditController::saved(UserFileSaveResult result) {
-    if (!m_session) {
-      return;
-    }
-    if (result.status != UserFileSaveStatus::Saved && result.status != UserFileSaveStatus::SavedNotFlushed) {
-      if (m_listed) {
-        m_listed->saveRefused();
-      }
-      apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
-      return;
-    }
-    if (result.identity) {
-      m_identity = *result.identity;
-      if (m_listed) {
-        m_listed->saved(*result.identity);
-      }
-    }
-    m_session->saved(m_saveRevision);
-    m_savedShape = m_savingShape;
-    m_hooks.saved(*m_file);
-    m_notice = saveSentence(result);
-    apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
   }
 
   void PreviewEditController::questionClosed() {
@@ -328,19 +297,7 @@ namespace luciole {
       m_notice = i18n::tr(kChangedOnDiskKey);
     }
     if (result.startSave) {
-      m_saveRevision = m_session->revision();
-      m_listed.value().saveStarted();
-      m_saveToken = CancelToken{};
-      auto bytes = m_session->fileBytes();
-      m_savingShape = m_session->shape(bytes);
-      startUserFileSave(
-          *m_file, std::move(bytes), m_identity, m_saveToken,
-          [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
-            if (!alive.expired()) {
-              saved(std::move(saveResult));
-            }
-          }
-      );
+      startSave();
     }
     if (result.closeEditor) {
       close();

@@ -65,6 +65,9 @@ namespace luciole {
     std::optional<std::size_t> lines = std::nullopt;      // of text
     // Of text that is not UTF-8, as "UTF-16 LE"; else empty.
     std::string encoding = {}; // NOLINT(readability-redundant-member-init)
+    // The converter's name of that encoding ("WINDOWS-1252"), which an editor reads and writes the file in; empty with
+    // `encoding`.
+    std::string charset = {}; // NOLINT(readability-redundant-member-init)
     std::optional<std::pair<std::size_t, std::size_t>> cells = std::nullopt; // rows and columns of a table
     std::optional<std::size_t> entries = std::nullopt;                       // of an archive
     std::optional<std::size_t> pages = std::nullopt;                         // of a PDF

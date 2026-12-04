@@ -164,7 +164,7 @@ namespace {
       settle();
     }
 
-    std::string bytes() const { return session->fileBytes(); }
+    std::string bytes() const { return session->fileBytes().value(); }
   };
 
   // At most 4000 rounds of the main context, until `done`.

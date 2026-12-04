@@ -8,6 +8,7 @@
 #include "model/private_key.h"
 #include "ui/controls/code_editor_view.h"
 
+#include <format>
 #include <optional>
 #include <utility>
 
@@ -64,6 +65,11 @@ namespace luciole {
     formats::FileKind kindOf(std::string_view name) {
       auto kind = formats::fileKind(name);
       return kind.content == formats::ContentKind::Text ? kind : formats::fileKind("a.txt");
+    }
+
+    // "U+0151", "U+1F600": at least four hexadecimal digits.
+    std::string codePointText(char32_t codePoint) {
+      return std::format("U+{:04X}", static_cast<std::uint32_t>(codePoint));
     }
 
     std::string_view endingName(formats::LineEnding ending) {
@@ -148,12 +154,15 @@ namespace luciole {
   }
 
   void startEditableTextRead(
-      Location location, const CancelToken& token,
+      Location location, const CancelToken& token, std::string charset,
       std::move_only_function<void(std::expected<EditableText, std::string>)> done
   ) {
     using Reply = std::expected<EditableText, std::string>;
     runJob<Reply>(
-        token, [location = std::move(location), token] { return readEditableText(location, token); },
+        token,
+        [location = std::move(location), token, charset = std::move(charset)] {
+          return readEditableText(location, token, charset);
+        },
         [done = std::move(done)](JobResult<Reply> reply) mutable {
           done(reply ? std::move(*reply) : std::unexpected(readRefusal(reply.error())));
         }
@@ -197,7 +206,8 @@ namespace luciole {
   }
 
   TextEditSession::TextEditSession(EditableText text, std::string_view name)
-      : m_buffer(std::move(text.buffer)), m_facts(text.facts),
+      : m_buffer(std::move(text.buffer)), m_facts(text.facts), m_charset(std::move(text.charset)),
+        m_byteOrderMark(text.byteOrderMark),
         m_styles(kindOf(name), m_buffer.lineCount(), [this](std::size_t index) { return m_buffer.line(index); }) {}
 
   TextEditSession::~TextEditSession() = default;
@@ -244,7 +254,30 @@ namespace luciole {
     }
   }
 
-  std::string TextEditSession::fileBytes() const { return formats::fileBytes(m_buffer.text(), m_facts); }
+  std::expected<std::string, std::string> TextEditSession::fileBytes() const {
+    auto utf8 = formats::fileBytes(m_buffer.text(), m_facts);
+    if (m_charset.empty()) {
+      return utf8;
+    }
+    auto bytes = encodeCharset(utf8, m_charset, m_byteOrderMark);
+    if (bytes) {
+      return std::move(*bytes);
+    }
+    // The place is told in the editor's lines, which end at LF whatever ending the file has.
+    const auto inEditor = encodeCharset(m_buffer.text(), m_charset, m_byteOrderMark);
+    const auto& missing = inEditor ? bytes.error() : inEditor.error();
+    if (missing.kind != EncodeError::Kind::Character) {
+      return std::unexpected(
+          i18n::tr("app.preview-edit-text.this-system-cannot-write-charset-text", "charset", charsetLabel(m_charset))
+      );
+    }
+    return std::unexpected(
+        i18n::tr(
+            kCharacterNotInEncodingKey, "character", missing.character, "code", codePointText(missing.codePoint),
+            "line", std::to_string(missing.line), "charset", charsetLabel(m_charset)
+        )
+    );
+  }
 
   FileShape TextEditSession::shape(std::string_view bytes) const {
     std::size_t lines = 0;

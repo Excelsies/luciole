@@ -241,7 +241,7 @@ namespace {
     const Fixture fixture;
     const auto path = fixture.write("notes.txt", "hello\n");
     std::optional<std::expected<luciole::EditableText, std::string>> got;
-    luciole::startEditableTextRead(at(path), {}, [&](auto result) { got.emplace(std::move(result)); });
+    luciole::startEditableTextRead(at(path), {}, {}, [&](auto result) { got.emplace(std::move(result)); });
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
     while (!got && std::chrono::steady_clock::now() < deadline) {
       g_main_context_iteration(nullptr, FALSE);
@@ -251,7 +251,7 @@ namespace {
     CancelToken cancelled;
     cancelled.cancel();
     got.reset();
-    luciole::startEditableTextRead(at(path), cancelled, [&](auto result) { got.emplace(std::move(result)); });
+    luciole::startEditableTextRead(at(path), cancelled, {}, [&](auto result) { got.emplace(std::move(result)); });
     while (!got && std::chrono::steady_clock::now() < deadline) {
       g_main_context_iteration(nullptr, FALSE);
       std::this_thread::sleep_for(std::chrono::milliseconds(1));

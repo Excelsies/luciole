@@ -74,7 +74,7 @@ namespace luciole {
     void update(float textSize) override;
     bool modified() const override { return m_session.modified(); }
     std::uint64_t revision() const override { return m_session.revision(); }
-    std::string fileBytes() const override { return m_session.bytes(); }
+    std::expected<std::string, std::string> fileBytes() const override { return m_session.bytes(); }
     void saved(std::uint64_t revision) override { m_session.markSaved(revision); }
     // The rows below a header row and the columns of the session's table.
     FileShape shape(std::string_view bytes) const override;

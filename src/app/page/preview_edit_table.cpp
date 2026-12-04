@@ -31,25 +31,6 @@ namespace luciole {
     std::optional<std::string> refusal(const std::expected<void, editing::TableError>& result) {
       return result ? std::nullopt : std::optional(result.error().message);
     }
-
-    // The same entry with the same facts; names are compared before the locations, which cost more.
-    bool sameListing(const DirectoryEntry& a, const DirectoryEntry& b) {
-      return a.name == b.name
-          && a.size == b.size
-          && a.modifiedSeconds == b.modifiedSeconds
-          && a.location() == b.location();
-    }
-
-    // Reads a file for editing on a worker: a CSV or TSV file as a table, any other as text. `done` takes either
-    // answer on the main context, also after cancellation.
-    template <typename Done> void startEditableRead(const DirectoryEntry& entry, const CancelToken& token, Done done) {
-      const auto table = tableSource(entry.name, entry.contentType.value_or(""));
-      if (table) {
-        startEditableTableRead(entry.location(), table == TableSource::Tsv, token, std::move(done));
-      } else {
-        startEditableTextRead(entry.location(), token, std::move(done));
-      }
-    }
   } // namespace
 
   std::expected<EditableTable, std::string>
@@ -369,89 +350,5 @@ namespace luciole {
         .deleteRow = rows > header + 1,
         .deleteColumn = m_session.columnCount() > 1,
     };
-  }
-
-  // The controller's table half: a shown file is read for editing as a table or as text, and a table's open cell
-  // field commits before anything asks about changes.
-
-  void PreviewEditController::offer(const DirectoryEntry* entry) {
-    if ((entry == nullptr && !m_offer) || (entry != nullptr && m_offer && sameListing(m_offer->entry, *entry))) {
-      return;
-    }
-    m_probe.cancel();
-    if (m_opening) {
-      m_opening->cancel();
-      m_opening.reset();
-    }
-    m_offer.reset();
-    if (entry != nullptr && !m_session) {
-      m_offer = Offer{.entry = *entry, .checked = false, .reason = {}};
-      const auto table = tableSource(entry->name, entry->contentType.value_or(""));
-      if (entry->symlink || entry->type == FileType::Symlink) {
-        m_offer->checked = true;
-        m_offer->reason = i18n::tr(kLinkReadOnlyKey);
-      } else if (table == TableSource::Xlsx || table == TableSource::Ods) {
-        m_offer->checked = true;
-        m_offer->reason = i18n::tr(kSpreadsheetReadOnlyKey);
-      } else if (entry->size && *entry->size > editing::kEditByteLimit) {
-        m_offer->checked = true;
-        m_offer->reason = i18n::tr(kTooLargeToEditKey);
-      } else {
-        // The same read and checks as enabling, so the button says why before it is pressed.
-        m_probe = CancelToken{};
-        startEditableRead(*entry, m_probe, [this, alive = std::weak_ptr<int>(m_alive), token = m_probe](auto read) {
-          if (alive.expired() || token.cancelled() || !m_offer) {
-            return;
-          }
-          m_offer->checked = true;
-          m_offer->reason = read ? std::string() : std::move(read.error());
-          refresh();
-          m_hooks.frameNeeded();
-        });
-      }
-    }
-    refresh();
-  }
-
-  void PreviewEditController::enable() {
-    if (!m_offer
-        || !m_offer->checked
-        || !m_offer->reason.empty()
-        || !m_shownEncoding.empty()
-        || m_opening
-        || m_session) {
-      return;
-    }
-    m_opening = CancelToken{};
-    startEditableRead(
-        m_offer->entry, *m_opening, [this, alive = std::weak_ptr<int>(m_alive), token = *m_opening](auto read) {
-          if (!alive.expired() && !token.cancelled()) {
-            opened(std::move(read));
-          }
-        }
-    );
-    refresh();
-  }
-
-  void PreviewEditController::opened(std::expected<EditableTable, std::string> table) {
-    if (refusedOpening(table ? nullptr : &table.error())) {
-      return;
-    }
-    const auto identity = table->identity;
-    auto session =
-        std::make_unique<TableEditSession>(std::move(*table), [this](InputArea& area) { m_hooks.focus(area); });
-    m_table = session.get();
-    begin(std::move(session), identity, {});
-  }
-
-  void PreviewEditController::settle() {
-    if (m_table != nullptr) {
-      m_table->commitField();
-    }
-  }
-
-  bool PreviewEditController::unsaved() {
-    settle();
-    return m_gate.editing() && m_gate.dirty();
   }
 } // namespace luciole

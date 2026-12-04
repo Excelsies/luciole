@@ -115,12 +115,14 @@ namespace luciole {
         const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
         m_facts.lines.reset();
         m_facts.encoding.clear();
+        m_facts.charset.clear();
         if (document.state == TextDocumentState::Shown) {
           m_facts.lines = document.facts.lines; // a cut text counts only the part read
         }
         // A text names its encoding unless it is UTF-8; an encoding that cannot read the file is named whichever it is.
         if ((text && document.facts.charset != "UTF-8") || document.state == TextDocumentState::NotInEncoding) {
           m_facts.encoding = std::string(charsetLabel(document.facts.charset));
+          m_facts.charset = document.facts.charset;
         }
         m_view.encodingRow().setEncoding({.candidates = document.facts.charsets, .chosen = document.facts.charset});
         // A choice is kept for the file only while it gives text.

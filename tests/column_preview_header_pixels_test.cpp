@@ -96,41 +96,53 @@ namespace {
       TEST_CHECK(label.width() + 0.5F >= capture.textWidth("148 bytes · UTF-16 LE", label.fontSize()));
     }
   }
-  // The sentences under the Enable Editing button of a file shown through another encoding, at the room a preview has
-  // in the three window sizes, with the encoding row above them: each is one line, and the text area keeps three
-  // lines of text.
-  void editNoticeIsOneLine(::test::SceneCapture& capture) {
-    struct Pane {
-      const char* window;
-      int width;
-      int height;
-    };
-    for (const char* key :
-         {"app.preview-edit-controller.editing-needs-this-file-shown-as-utf-8",
-          "app.preview-edit-controller.only-utf-8-files-can-be-edited"}) {
-      const std::string sentence = i18n::tr(key);
-      for (const auto& pane : {Pane{"1400x900", 265, 798}, Pane{"1150x800", 340, 241}, Pane{"1000x700", 302, 203}}) {
-        ColumnPreviewView view;
-        view.setTextSize(luciole::quietTextSize(kListText, 0));
-        view.setFile("notes.txt", "Plain text document");
-        view.setFacts("1.0 KiB · 2026-11-18 09:30 · Windows-1252");
-        view.encodingRow().setEncoding({.candidates = {"WINDOWS-1252", "ISO-8859-1"}, .chosen = "WINDOWS-1252"});
-        view.setContent(std::make_unique<Flex>());
-        view.setEditBar({.shown = true, .enableAvailable = false, .reason = sentence, .notice = sentence});
-        (void)capture.capture(view, pane.width, pane.height, 1);
-        const auto& notice = view.noticeLabel();
-        const float line = notice.fontSize();
-        std::println(
-            "{} pane {}x{}: \"{}\" text width {}, notice {}x{}, text area {}", pane.window, pane.width, pane.height,
-            sentence, capture.textWidth(sentence, line), notice.width(), notice.height(), view.content()->height()
-        );
+  struct Pane {
+    const char* window;
+    int width;
+    int height;
+  };
+
+  // `sentence` under the Enable Editing button of a file shown as Windows-1252, at the room a preview has in the three
+  // window sizes, with the encoding row above it: it takes at most `lines` lines, and the text area keeps three lines
+  // of text less the lines the notice takes beyond one.
+  void noticeFits(::test::SceneCapture& capture, const std::string& sentence, float lines) {
+    for (const auto& pane : {Pane{"1400x900", 265, 798}, Pane{"1150x800", 340, 241}, Pane{"1000x700", 302, 203}}) {
+      ColumnPreviewView view;
+      view.setTextSize(luciole::quietTextSize(kListText, 0));
+      view.setFile("notes.txt", "Plain text document");
+      view.setFacts("1.0 KiB \u00B7 2026-11-18 09:30 \u00B7 Windows-1252");
+      view.encodingRow().setEncoding({.candidates = {"WINDOWS-1252", "ISO-8859-1"}, .chosen = "WINDOWS-1252"});
+      view.setContent(std::make_unique<Flex>());
+      view.setEditBar({.shown = true, .enableAvailable = false, .reason = sentence, .notice = sentence});
+      (void)capture.capture(view, pane.width, pane.height, 1);
+      const auto& notice = view.noticeLabel();
+      const float line = notice.fontSize();
+      std::println(
+          "{} pane {}x{}: \"{}\" text width {}, notice {}x{}, text area {}", pane.window, pane.width, pane.height,
+          sentence, capture.textWidth(sentence, line), notice.width(), notice.height(), view.content()->height()
+      );
+      if (lines <= 1.0F) {
         TEST_CHECK(capture.textWidth(sentence, line) <= notice.width());
-        TEST_CHECK(notice.height() < 2.0F * line);
-        if (pane.height < 250) {
-          TEST_CHECK(view.content()->height() >= 3.0F * 1.5F * line);
-        }
+      }
+      TEST_CHECK(notice.height() < (lines + 1.0F) * line);
+      if (pane.height < 250) {
+        TEST_CHECK(view.content()->height() >= (4.0F - lines) * 1.5F * line);
       }
     }
+  }
+
+  // The sentence an encoding that cannot be saved back says is one line; the one naming a character in a text takes at
+  // most two, at the widest names and code points.
+  void editNoticesFit(::test::SceneCapture& capture) {
+    noticeFits(capture, i18n::tr("app.preview-edit-text.saving-would-change-parts-you-did-not"), 1.0F);
+    noticeFits(
+        capture,
+        i18n::tr(
+            "app.preview-edit-text.character-on-line-is-not-in-charset", "character", "\xF0\x9F\x98\x80", "code",
+            "U+1F600", "line", "99999", "charset", "Windows-1252"
+        ),
+        2.0F
+    );
   }
 } // namespace
 
@@ -159,7 +171,7 @@ int main() {
   sentencesWrapWhole(*capture);
   encodingSurvivesNarrowFacts(*capture);
   capture->setTextScale(1.0F);
-  editNoticeIsOneLine(*capture);
+  editNoticesFit(*capture);
   std::println("column-preview-header-pixels: all checks passed");
   return 0;
 }

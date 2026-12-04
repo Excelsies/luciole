@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdint>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -59,8 +60,11 @@ namespace luciole {
     virtual bool modified() const = 0;
     // Grows with every change, undo and redo included.
     virtual std::uint64_t revision() const = 0;
-    // The file's new bytes, written as the file was read.
-    virtual std::string fileBytes() const = 0;
+    // The file's new bytes, written as the file was read; or one plain sentence saying why the text cannot be written
+    // so, with nothing changed.
+    virtual std::expected<std::string, std::string> fileBytes() const = 0;
+    // The converter's name of the encoding the bytes are written in; empty for UTF-8.
+    virtual std::string_view charset() const { return {}; }
     // The bytes of `revision` were written to the file.
     virtual void saved(std::uint64_t revision) = 0;
     // The shape of the file `bytes` make, the bytes fileBytes() returned just now.

@@ -16,6 +16,12 @@
 
 namespace luciole {
   namespace {
+    // The modification time the listing shows of a file just saved, in whole seconds.
+    std::optional<std::uint64_t> savedSeconds(const UserFileIdentity& identity) {
+      return identity.modifiedSeconds >= 0 ? std::optional(static_cast<std::uint64_t>(identity.modifiedSeconds))
+                                           : std::nullopt;
+    }
+
     constexpr int kSmallestPoster = 64;
     constexpr int kLargestPoster = 4096;
 
@@ -228,8 +234,14 @@ namespace luciole {
   void WorkbenchPreview::update() {
     if (m_editor != nullptr) {
       const bool offered = m_load && m_shown && m_target && (m_load->showsText() || m_load->showsTable());
+      // The encoding first: the offer reads the file as the encoding set.
+      m_editor->setShownEncoding(offered ? std::string_view(m_load->facts().charset) : std::string_view());
       m_editor->offer(offered ? &m_target->previewed.entry : nullptr);
-      m_editor->setShownEncoding(offered && m_load ? std::string_view(m_load->facts().encoding) : std::string_view());
+      if (const auto kept = m_editor->takeSavedEncoding()) {
+        m_charsets.choose(
+            kept->file.uri(), {.size = kept->identity.size, .modified = savedSeconds(kept->identity)}, kept->charset
+        );
+      }
       m_editor->update(contentTextSize());
     }
     if (m_due && m_shown && m_hooks.clock() >= *m_due) {

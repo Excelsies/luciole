@@ -17,6 +17,8 @@ class CodeEditorView;
 
 namespace luciole {
   inline constexpr std::string_view kTooLargeToEditKey = "app.preview-edit-text.only-part-of-this-file-fits";
+  inline constexpr std::string_view kCharacterNotInEncodingKey =
+      "app.preview-edit-text.character-on-line-is-not-in-charset";
   inline constexpr std::string_view kChangesUneditedPartsKey =
       "app.preview-edit-text.saving-would-change-parts-you-did-not";
 
@@ -39,7 +41,7 @@ namespace luciole {
 
   // readEditableText on a worker; done runs on the calling thread's main context, also after cancellation.
   void startEditableTextRead(
-      Location location, const CancelToken& token,
+      Location location, const CancelToken& token, std::string charset,
       std::move_only_function<void(std::expected<EditableText, std::string>)> done
   );
 
@@ -50,7 +52,7 @@ namespace luciole {
   std::string saveSentence(const UserFileSaveResult& result);
 
   // A text file edited in the code editor: its lines in a buffer, styled as source by the kind its name gives, and
-  // written back with the line endings, byte order mark and final newline it was read with.
+  // written back in the encoding it was read in, with the line endings, byte order mark and final newline it had.
   class TextEditSession final : public PreviewEditSession {
   public:
     TextEditSession(EditableText text, std::string_view name);
@@ -68,7 +70,9 @@ namespace luciole {
     void update(float textSize) override;
     bool modified() const override { return m_buffer.modified(); }
     std::uint64_t revision() const override { return m_buffer.revision(); }
-    std::string fileBytes() const override;
+    // In the file's own encoding; refused with a sentence naming the first character the encoding does not have.
+    std::expected<std::string, std::string> fileBytes() const override;
+    std::string_view charset() const override { return m_charset; }
     void saved(std::uint64_t revision) override;
     // LF, CRLF and CR each end a line; a last line without one counts too.
     FileShape shape(std::string_view bytes) const override;
@@ -76,6 +80,8 @@ namespace luciole {
   private:
     editing::TextBuffer m_buffer;
     formats::TextFacts m_facts;
+    std::string m_charset;
+    bool m_byteOrderMark = false;
     editing::SourceStyles m_styles; // over m_buffer, which never moves
     CodeEditorView* m_view = nullptr;
     float m_textSize = 0;

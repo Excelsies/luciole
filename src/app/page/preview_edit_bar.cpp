@@ -1,25 +1,14 @@
 #include "app/page/preview_edit_controller.h"
-#include "i18n/i18n.h"
 
 #include <string>
 #include <string_view>
 
 // What the edit bar under a text preview's header says: whether editing is offered, and why not.
 namespace luciole {
-  namespace {
-    // Why a file shown as `encoding` is not edited. Showing a UTF-16 or UTF-32 file as UTF-8 is not possible, so
-    // those do not say the file needs to be. The encoding is named by the row and the facts line.
-    std::string shownEncodingReason(const std::string& encoding) {
-      return encoding.starts_with("UTF-")
-          ? i18n::tr("app.preview-edit-controller.only-utf-8-files-can-be-edited")
-          : i18n::tr("app.preview-edit-controller.editing-needs-this-file-shown-as-utf-8");
-    }
-  } // namespace
-
-  void PreviewEditController::setShownEncoding(std::string_view encoding) {
-    if (encoding != m_shownEncoding) {
-      m_shownEncoding = encoding;
-      refresh();
+  void PreviewEditController::setShownEncoding(std::string_view charset) {
+    if (charset != m_shownEncoding) {
+      m_shownEncoding = charset;
+      restartProbe();
     }
   }
 
@@ -38,7 +27,7 @@ namespace luciole {
     if (!m_offer) {
       return {};
     }
-    const auto reason = m_shownEncoding.empty() ? m_offer->reason : shownEncodingReason(m_shownEncoding);
+    const auto& reason = m_offer->reason;
     return {
         .shown = true,
         .editing = false,

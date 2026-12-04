@@ -132,7 +132,6 @@ namespace {
       big[at] = '\n';
     }
     files.write("big.txt", big);
-    files.write("latin.txt", "caf\xE9\n");
     files.write("long.txt", "short\n" + std::string((16 * 1024) + 1, 'x') + "\n");
     files.write("secret.txt", "-----BEGIN PRIVATE KEY-----\nMIIB\n-----END PRIVATE KEY-----\n");
     files.write("locked.txt", "text\n", 0444);
@@ -156,7 +155,6 @@ namespace {
       TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
     };
     reason("big.txt", "larger than 1 MiB");
-    reason("latin.txt", "Editing needs this file shown as UTF-8.");
     reason("long.txt", "longer than 16 KiB");
     reason("secret.txt", "private key");
     reason("locked.txt", "read-only");
@@ -177,8 +175,9 @@ namespace {
     keepForViewing(rig.pixels, "preview-edit-offered.png");
   }
 
-  // A file shown through another encoding is not edited while it is shown that way, however the encoding was chosen.
-  void testShownEncodingBlocksEditing(::test::SceneCapture& capture) {
+  // A file shown through another encoding is offered for editing as it is shown, however the encoding was chosen, and
+  // switching the encoding back offers it as UTF-8 again.
+  void testShownEncodingIsEdited(::test::SceneCapture& capture) {
     const Files files;
     files.write("utf8.txt", "caf\xC3\xA9\n");
     Rig rig(files, capture, files.folder);
@@ -186,26 +185,19 @@ namespace {
     TEST_CHECK(rig.bar().enableAvailable);
     rig.slot().encodingRow().onChosen("WINDOWS-1252");
     rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == "WINDOWS-1252" && rig.offered(); });
-    TEST_CHECK(!rig.bar().enableAvailable && !rig.slot().enableEditingButton().enabled());
-    TEST_CHECK(rig.bar().reason == "Editing needs this file shown as UTF-8.");
-    TEST_CHECK(rig.bar().notice == rig.bar().reason);
-    rig.click(rig.slot().enableEditingButton());
-    TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
+    TEST_CHECK(rig.bar().enableAvailable && rig.slot().enableEditingButton().enabled() && rig.bar().reason.empty());
     rig.slot().encodingRow().onChosen("UTF-8");
     rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == "UTF-8" && rig.bar().enableAvailable; });
     TEST_CHECK(rig.bar().reason.empty());
   }
 
-  // UTF-16 text is not UTF-8 either, but switching the encoding row to UTF-8 would not help there: its sentence does
-  // not say the file needs to be shown as UTF-8.
-  void testUnicodeFormsHaveTheirOwnSentence(::test::SceneCapture& capture) {
+  // UTF-16 text is offered for editing.
+  void testUnicodeFormsAreEdited(::test::SceneCapture& capture) {
     const Files files;
     files.write("wide.txt", std::string("\xFF\xFEh\0i\0\n\0", 8));
     Rig rig(files, capture, files.folder);
     rig.visit("wide.txt");
-    TEST_CHECK(!rig.bar().enableAvailable);
-    TEST_CHECK(rig.bar().reason == "Only UTF-8 files can be edited.");
-    TEST_CHECK(rig.bar().notice == rig.bar().reason);
+    TEST_CHECK(rig.bar().enableAvailable && rig.bar().reason.empty() && rig.bar().notice.empty());
   }
 
   void testReadOnlyFolderReason(::test::SceneCapture& capture) {
@@ -299,8 +291,8 @@ int main() {
   testUnchangedNeverWritten(*capture);
   testMixedEndings(*capture);
   testDisabledReasons(*capture);
-  testShownEncodingBlocksEditing(*capture);
-  testUnicodeFormsHaveTheirOwnSentence(*capture);
+  testShownEncodingIsEdited(*capture);
+  testUnicodeFormsAreEdited(*capture);
   testReadOnlyFolderReason(*capture);
   testRefusedSaves(*capture);
   testTextSizeFollowsSizeControl(*capture);

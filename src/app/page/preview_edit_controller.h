@@ -92,10 +92,19 @@ namespace luciole {
     void attach(ColumnPreviewView& view, Slot slot);
     // The view goes: when a file is edited this is a leave, and the question opens from the next onFrame().
     void detach();
-    // The encoding the preview shows the file in when it is not UTF-8, as its label ("Windows-1252"); empty when it is
-    // UTF-8 or the preview shows no text. While it is set the file cannot be edited, with a sentence saying why: the
-    // editor works on the file as UTF-8, and saving would write it as such.
-    void setShownEncoding(std::string_view encoding);
+    // The encoding the preview shows the file in when it is not UTF-8, by its converter's name ("WINDOWS-1252"); empty
+    // when it is UTF-8 or the preview shows no text. The file is edited as text in that encoding and saved back in it,
+    // when all of it reads and writes back as the same bytes; the read for editing says if not. Call it before offer(),
+    // which reads for the encoding set.
+    void setShownEncoding(std::string_view charset);
+    // What a save wrote in an encoding that is not UTF-8, once: the file, the revision written and the encoding. The
+    // preview keeps it as the encoding the file is shown in, at the size and time the save gave the file.
+    struct SavedEncoding {
+      Location file;
+      UserFileIdentity identity;
+      std::string charset;
+    };
+    std::optional<SavedEncoding> takeSavedEncoding();
     // The file the slot shows as text or as a table now, or none; a new file is checked for editing off the main
     // context. CSV and TSV files are edited as tables, XLSX and ODS files are not edited.
     void offer(const DirectoryEntry* entry);
@@ -152,11 +161,14 @@ namespace luciole {
     struct Offer {
       DirectoryEntry entry;
       bool checked = false;
-      std::string reason; // why it cannot be edited; empty when it can
+      std::string reason;  // why it cannot be edited; empty when it can
+      bool probes = false; // the reason comes from reading the file, which depends on the encoding shown
     };
 
     // offer(), enable(), unsaved(), the table's opened() and settle() are in preview_edit_table.cpp.
     void enable();
+    void startProbe();
+    void restartProbe();
     // Gives the editor the keyboard.
     void refocus();
     void opened(std::expected<EditableText, std::string> text);
@@ -167,6 +179,8 @@ namespace luciole {
     // Commits text typed into a table's cell field, before a save or a leave asks about changes.
     void settle();
     void save();
+    // Writes the session's bytes; a text that cannot be written as the file is ends the save with its sentence.
+    void startSave();
     void stop();
     void saved(UserFileSaveResult result);
     void questionClosed();
@@ -191,6 +205,7 @@ namespace luciole {
     Slot m_slot;
     std::optional<Offer> m_offer;
     std::string m_shownEncoding;
+    std::optional<SavedEncoding> m_savedEncoding;
     CancelToken m_probe;
     std::optional<CancelToken> m_opening; // the read that enables editing
     // The file being edited.

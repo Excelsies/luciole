@@ -1,8 +1,6 @@
 {
   "app": {
     "preview-edit-controller": {
-      "editing-needs-this-file-shown-as-utf-8": "Editing needs this file shown as UTF-8.",
-      "only-utf-8-files-can-be-edited": "Only UTF-8 files can be edited.",
       "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused."
     },
     "preview-edit-question": {
@@ -20,6 +18,7 @@
       "xlsx-and-ods-spreadsheets-are-read-only": "XLSX and ODS spreadsheets are read-only here."
     },
     "preview-edit-text": {
+      "character-on-line-is-not-in-charset": "“{character}” ({code}) on line {line} is not in {charset}.",
       "file-changed-on-disk-since-it-was": "The file changed on disk since it was read, so it was not saved.",
       "file-changed-while-it-was-read": "The file changed while it was read.",
       "file-has-other-hard-links-so-it": "The file has other hard links, so it was not saved.",
@@ -44,7 +43,8 @@
       "this-file-is-encoding-text-which-cannot": "This file is {encoding} text, which cannot be edited.",
       "this-file-is-not-utf-8-text": "This file is not UTF-8 text.",
       "this-file-is-read-only": "This file is read-only.",
-      "this-file-mixes-line-endings-saving-writes": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
+      "this-file-mixes-line-endings-saving-writes": "This file mixes line endings. Saving writes {ending}, its most common one, throughout.",
+      "this-system-cannot-write-charset-text": "This system cannot write {charset} text, so the file was not saved."
     },
     "sidebar-drive-removal": {
       "answer-open-question-first": "Answer the open question first, then try again."
