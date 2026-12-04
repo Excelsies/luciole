@@ -6,6 +6,8 @@
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <utility>
+#include <vector>
 
 // UTF-8 text written in a named encoding, and the first character an encoding does not have. The expected bytes are
 // written out, not converted by the code under test.
@@ -92,6 +94,71 @@ namespace {
     TEST_CHECK(at.codePoint == 0x151 && at.line == 2 && at.column == 1);
   }
 
+  std::string utf8Of(char32_t codePoint) {
+    std::string out;
+    if (codePoint < 0x80) {
+      out += static_cast<char>(codePoint);
+    } else if (codePoint < 0x800) {
+      out += static_cast<char>(0xC0 | (codePoint >> 6));
+      out += static_cast<char>(0x80 | (codePoint & 0x3F));
+    } else if (codePoint < 0x10000) {
+      out += static_cast<char>(0xE0 | (codePoint >> 12));
+      out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+      out += static_cast<char>(0x80 | (codePoint & 0x3F));
+    } else {
+      out += static_cast<char>(0xF0 | (codePoint >> 18));
+      out += static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F));
+      out += static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F));
+      out += static_cast<char>(0x80 | (codePoint & 0x3F));
+    }
+    return out;
+  }
+
+  // The converters map some characters one way: written as the byte of another character. Those are refused, named.
+  void testOneWayCharactersAreRefused() {
+    const std::pair<const char*, std::vector<char32_t>> cases[] = {
+        {"EUC-JP", {0xA5, 0x203E}},
+        {"SHIFT_JIS", {0x5C, 0x7E, 0xFFE0, 0xFFE1, 0xFFE2}},
+        {"CP932", {0xA2, 0xA3, 0xA5, 0xAC, 0x2014, 0x2016, 0x203E, 0x2212, 0x301C}},
+        {"EUC-KR", {0x20A9}},
+    };
+    for (const auto& [charset, characters] : cases) {
+      for (const auto codePoint : characters) {
+        const auto at = refused("ab\n " + utf8Of(codePoint), charset);
+        TEST_CHECK(at.kind == EncodeError::Kind::Character);
+        TEST_CHECK(at.codePoint == codePoint && at.line == 2 && at.column == 2);
+      }
+    }
+    // Where the byte and the character agree, they are written.
+    TEST_CHECK(encoded("\xC2\xA5\xE2\x80\xBE", "SHIFT_JIS") == "\x5C\x7E");
+    TEST_CHECK(encoded("\\~", "EUC-JP") == "\\~");
+    TEST_CHECK(encoded("\\~", "CP932") == "\\~");
+  }
+
+  // For every encoding the program lists, no character of the blocks people type is written and read back as another.
+  void testNoCharacterIsWrittenAsAnother() {
+    const std::pair<char32_t, char32_t> blocks[] = {{0x20, 0x7E},     {0xA0, 0xFF},     {0x2000, 0x206F},
+                                                    {0x20A0, 0x20CF}, {0x2190, 0x22FF}, {0x2500, 0x25FF},
+                                                    {0x3000, 0x303F}, {0xFF00, 0xFFEF}};
+    for (const auto& charset : supportedCharsets()) {
+      for (const auto& [first, last] : blocks) {
+        for (char32_t codePoint = first; codePoint <= last; ++codePoint) {
+          const auto text = utf8Of(codePoint);
+          const auto bytes = encodeCharset(text, charset.name, false);
+          if (bytes) {
+            const auto back = decodeCharset(*bytes, charset.name, false);
+            if (!back || *back != text) {
+              std::println(
+                  "{}: U+{:04X} is written as another character", charset.name, static_cast<unsigned>(codePoint)
+              );
+            }
+            TEST_CHECK(back && *back == text);
+          }
+        }
+      }
+    }
+  }
+
   void testConverterErrors() {
     TEST_CHECK(refused("a", "NO-SUCH-CHARSET").kind == EncodeError::Kind::Converter);
     TEST_CHECK(refused("a\xFF", "WINDOWS-1252").kind == EncodeError::Kind::Converter);
@@ -118,6 +185,14 @@ namespace {
   }
 
   // Encodings with several byte forms for one character: the bytes of another form would be written.
+  // Shift_JIS reads the byte 5C as a yen sign and 7E as an overline; the file still writes back as it was.
+  void testShiftJisBackslashByteStillWritesBack() {
+    TEST_CHECK(decodeCharset("a\\~", "SHIFT_JIS", false) == std::string("a\xC2\xA5\xE2\x80\xBE"));
+    TEST_CHECK(writesBack("a\\~\n", "SHIFT_JIS"));
+    TEST_CHECK(writesBack("a\\~\n", "EUC-JP"));
+    TEST_CHECK(writesBack("a\\~\n", "CP932"));
+  }
+
   void testDuplicateCodesDoNotWriteBack() {
     // CP932 row 13 (NEC) has the approximately-equals sign that row 2 has too; the NEC-selected IBM extension has the
     // characters of the IBM extension.
@@ -195,8 +270,11 @@ int main() {
   testUnicodeForms();
   testEmptyText();
   testFirstMissingCharacter();
+  testOneWayCharactersAreRefused();
+  testNoCharacterIsWrittenAsAnother();
   testConverterErrors();
   testSampleTextsWriteBack();
+  testShiftJisBackslashByteStillWritesBack();
   testDuplicateCodesDoNotWriteBack();
   testEscapeStateDoesNotWriteBack();
   testUnicodeFormsWriteBack();

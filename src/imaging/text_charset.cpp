@@ -356,6 +356,40 @@ namespace luciole {
     return decodeConverted(bytes, charset, cut);
   }
 
+  namespace {
+    // A converter may write a character as the bytes of another one (a yen sign as a backslash); reading `bytes` back
+    // must give `input` again. The error names the first character that changed.
+    std::optional<EncodeError>
+    changedByWriting(const std::string& input, const std::string& bytes, const std::string& name) {
+      GError* raw = nullptr;
+      gsize written = 0;
+      const std::unique_ptr<gchar, GlibDelete> back(
+          g_convert(bytes.data(), static_cast<gssize>(bytes.size()), "UTF-8", name.c_str(), nullptr, &written, &raw)
+      );
+      const std::unique_ptr<GError, GlibDelete> error(raw);
+      if (error || back == nullptr) {
+        return EncodeError{};
+      }
+      const std::string_view read(back.get(), written);
+      if (read == input) {
+        return std::nullopt;
+      }
+      // Walks both texts a character at a time, at most the length of the input.
+      const gchar* want = input.data();
+      const gchar* got = read.data();
+      const gchar* wantEnd = input.data() + input.size();
+      const gchar* gotEnd = read.data() + read.size();
+      while (want < wantEnd && got < gotEnd) {
+        if (g_utf8_get_char(want) != g_utf8_get_char(got)) {
+          return characterAt(input, static_cast<std::size_t>(want - input.data()));
+        }
+        want = g_utf8_next_char(want);
+        got = g_utf8_next_char(got);
+      }
+      return EncodeError{};
+    }
+  } // namespace
+
   std::expected<std::string, EncodeError>
   encodeCharset(std::string_view text, std::string_view charset, bool byteOrderMark) {
     const auto wide = textEncodingOfCharset(charset);
@@ -384,6 +418,11 @@ namespace luciole {
     constexpr std::size_t kEscapeAllowance = 16;
     if (out == nullptr || written > input.size() * 4 + kEscapeAllowance) {
       return std::unexpected(EncodeError{});
+    }
+    if (!wide) {
+      if (const auto changed = changedByWriting(input, std::string(out.get(), written), name)) {
+        return std::unexpected(*changed);
+      }
     }
     std::string bytes(unicodeForm && byteOrderMark ? markOf(*wide) : std::string_view());
     bytes.append(out.get(), written);
