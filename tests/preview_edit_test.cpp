@@ -156,7 +156,7 @@ namespace {
       TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
     };
     reason("big.txt", "larger than 1 MiB");
-    reason("latin.txt", "not UTF-8");
+    reason("latin.txt", "Editing needs it shown as UTF-8");
     reason("long.txt", "longer than 16 KiB");
     reason("secret.txt", "private key");
     reason("locked.txt", "read-only");
@@ -175,6 +175,25 @@ namespace {
     TEST_CHECK(rig.bar().enableAvailable && rig.bar().reason.empty() && rig.bar().notice.empty());
     rig.idle();
     keepForViewing(rig.pixels, "preview-edit-offered.png");
+  }
+
+  // A file shown through another encoding is not edited while it is shown that way, however the encoding was chosen.
+  void testShownEncodingBlocksEditing(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("utf8.txt", "caf\xC3\xA9\n");
+    Rig rig(files, capture, files.folder);
+    rig.visit("utf8.txt");
+    TEST_CHECK(rig.bar().enableAvailable);
+    rig.slot().encodingRow().onChosen("WINDOWS-1252");
+    rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == "WINDOWS-1252" && rig.offered(); });
+    TEST_CHECK(!rig.bar().enableAvailable && !rig.slot().enableEditingButton().enabled());
+    TEST_CHECK(rig.bar().reason.contains("shown as Windows-1252") && rig.bar().reason.contains("UTF-8"));
+    TEST_CHECK(rig.bar().notice == rig.bar().reason);
+    rig.click(rig.slot().enableEditingButton());
+    TEST_CHECK(!rig.editor->gate().editing() && rig.codeEditor() == nullptr);
+    rig.slot().encodingRow().onChosen("UTF-8");
+    rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == "UTF-8" && rig.bar().enableAvailable; });
+    TEST_CHECK(rig.bar().reason.empty());
   }
 
   void testReadOnlyFolderReason(::test::SceneCapture& capture) {
@@ -268,6 +287,7 @@ int main() {
   testUnchangedNeverWritten(*capture);
   testMixedEndings(*capture);
   testDisabledReasons(*capture);
+  testShownEncodingBlocksEditing(*capture);
   testReadOnlyFolderReason(*capture);
   testRefusedSaves(*capture);
   testTextSizeFollowsSizeControl(*capture);

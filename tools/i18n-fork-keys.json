@@ -1,7 +1,8 @@
 {
   "app": {
     "preview-edit-controller": {
-      "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused."
+      "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused.",
+      "this-file-is-shown-as-encoding-editing-needs-it": "This file is shown as {encoding}. Editing needs it shown as UTF-8."
     },
     "preview-edit-question": {
       "no": "No",

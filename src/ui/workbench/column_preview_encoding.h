@@ -32,8 +32,9 @@ namespace luciole {
     ColumnPreviewEncodingRow(ColumnPreviewEncodingRow&&) = delete;
     ColumnPreviewEncodingRow& operator=(ColumnPreviewEncodingRow&&) = delete;
 
-    // Shows `encoding`, or hides the row when it names none. The second dropdown is on show while the encoding in use
-    // is not among the candidates, and from the choice "Other…" until another encoding is set.
+    // Shows `encoding`, or hides the row when it names none. A list that is open closes when the encoding changes. The
+    // second dropdown is on show while the encoding in use is not among the candidates, and from the choice "Other…"
+    // until another encoding is set.
     void setEncoding(const ColumnPreviewEncoding& encoding);
     // Ignores sizes that are not positive and finite.
     void setTextSize(float size);

@@ -75,9 +75,6 @@ namespace luciole {
     void clear();
     // The edit bar under the header and its buttons; a bar that is not shown takes no room.
     void setEditBar(const ColumnPreviewEditBar& bar);
-    // The encoding a text is read as, with the others it can be read as, in a row above the edit bar; none hides the
-    // row. The next file and clear() drop it, and a file being edited hides it.
-    void setEncoding(const ColumnPreviewEncoding& encoding);
     // While true, a click in the view that is no text field of its own, on a button enabled or dimmed, a label or the
     // space between them, leaves the keyboard focus where it was. The buttons still act. The owner sets it while an
     // editor of the content holds the keyboard.
@@ -103,6 +100,8 @@ namespace luciole {
     Button& sizeButton() const noexcept { return *m_size; }
     Button& largerButton() const noexcept { return *m_larger; }
     const ColumnPreviewEditBar& editBar() const noexcept { return m_bar; }
+    // The row of the encodings a text is read as; its owner sets what it shows and takes the user's choice.
+    ColumnPreviewEncodingRow& encodingRow() noexcept { return *m_encodingRow; }
     const ColumnPreviewEncodingRow& encodingRow() const noexcept { return *m_encodingRow; }
     Button& enableEditingButton() const noexcept { return *m_enable; }
     Button& saveButton() const noexcept { return *m_save; }
@@ -119,9 +118,6 @@ namespace luciole {
     std::function<void()> onEnableEditing;
     std::function<void()> onSave;
     std::function<void()> onStopEditing;
-    // The user chose another encoding in the encoding row, by its converter name; the row keeps showing the one set
-    // until its owner sets the new one.
-    std::function<void(const std::string& charset)> onEncodingChosen;
 
   private:
     std::unique_ptr<Node> makeNameRow();

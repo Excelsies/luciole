@@ -4,6 +4,7 @@
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "ui/controls/label.h"
+#include "ui/controls/select.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
 
@@ -50,19 +51,19 @@ namespace {
     TEST_CHECK(rig.preview->load()->showsText());
 
     // Another encoding reads the same bytes again.
-    rig.view->onEncodingChosen("ISO-8859-1");
+    rig.view->encodingRow().onChosen("ISO-8859-1");
     waitForEncoding(rig, "ISO-8859-1");
     TEST_CHECK(rig.view->factsLabel().text().contains("ISO-8859-1"));
 
     // One that cannot read them says where the bytes stop being it, and the row stays to choose again.
-    rig.view->onEncodingChosen("UTF-8");
+    rig.view->encodingRow().onChosen("UTF-8");
     waitForEncoding(rig, "UTF-8");
     const auto* tiles = dynamic_cast<const TextTileView*>(rig.view->content());
     TEST_CHECK(tiles != nullptr && tiles->message().contains("byte 4"));
     TEST_CHECK(row.encoding().candidates.size() > 1);
 
     // The choice is kept for the file: another file in between does not lose it.
-    rig.view->onEncodingChosen("KOI8-R");
+    rig.view->encodingRow().onChosen("KOI8-R");
     waitForEncoding(rig, "KOI8-R");
     rig.show("plain.txt");
     waitForEncoding(rig, "UTF-8");
@@ -70,6 +71,55 @@ namespace {
     TEST_CHECK(!rig.view->factsLabel().text().contains("UTF-8"));
     rig.show("latin.txt");
     waitForEncoding(rig, "KOI8-R");
+  }
+
+  // The listing's entry of `name` with another size, as a file replaced under the same name lists.
+  void showChanged(Rig& rig, std::string_view name) {
+    const auto& model = rig.browser.model();
+    for (const auto id : model.rows()) {
+      if (model.entry(id)->name == name) {
+        auto entry = *model.entry(id);
+        entry.size = entry.size.value_or(0) + 1;
+        rig.preview->follow(
+            luciole::WorkbenchPreviewTarget{
+                .previewed = {.entry = entry, .typeLabel = std::string(model.typeLabel(id))},
+                .slot = 0,
+                .rested = true,
+                .posterPixels = 512,
+            },
+            true
+        );
+        return;
+      }
+    }
+    TEST_CHECK(false);
+  }
+
+  void forgetsAChoiceForAChangedFile(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    write(files, "latin.txt", kLatin);
+    Rig rig(capture, files);
+    rig.show("latin.txt");
+    waitForEncoding(rig, "WINDOWS-1252");
+    rig.view->encodingRow().onChosen("KOI8-R");
+    waitForEncoding(rig, "KOI8-R");
+    showChanged(rig, "latin.txt");
+    waitForEncoding(rig, "WINDOWS-1252");
+  }
+
+  // A choice that gives bytes keeps the row, and is not kept for the next time.
+  void forgetsAChoiceThatGivesBytes(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    write(files, "wide.txt", std::string("c\0a\0f\0\xE9\0\n\0", 10));
+    write(files, "plain.txt", "caf\xC3\xA9\n");
+    Rig rig(capture, files);
+    rig.show("wide.txt");
+    waitForEncoding(rig, "UTF-16LE");
+    rig.view->encodingRow().onChosen("WINDOWS-1252");
+    waitForEncoding(rig, "WINDOWS-1252");
+    TEST_CHECK(rig.view->encodingRow().candidateSelect().selectedText() == "Other…");
+    rig.show("plain.txt");
+    waitForEncoding(rig, "UTF-8");
+    rig.show("wide.txt");
+    waitForEncoding(rig, "UTF-16LE");
   }
 
   void zoomsDecodedText(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
@@ -104,6 +154,8 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   static const luciole::test::preview::PreviewFiles files;
   readsLegacyTextAndSwapsEncodings(*capture, files);
+  forgetsAChoiceForAChangedFile(*capture, files);
+  forgetsAChoiceThatGivesBytes(*capture, files);
   zoomsDecodedText(*capture, files);
   binaryHasNoRow(*capture, files);
   std::println("column-preview-charset: all checks passed");

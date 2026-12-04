@@ -1351,6 +1351,10 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
 }
 
 void BrowserPage::keyboard(const KeyboardEvent& event) {
+  // An open dropdown has the keys, whether it belongs to a dialog or to the window.
+  if (m_dialogDropdown.key(event)) {
+    return;
+  }
   if (m_sidebar.key(event)) {
     return;
   }
@@ -1379,9 +1383,6 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
       return;
     }
     if (m_previewController.quickPreviewKey(event)) {
-      return;
-    }
-    if (m_dialogDropdown.key(event)) {
       return;
     }
     if (m_folderIconController.escapeKey(event)) {
@@ -3886,6 +3887,7 @@ void BrowserPage::openPopup(
     std::unique_ptr<Flex> scene, Flex* content, ContextMenuControl* menu, PopupSurfaceConfig config,
     PopupDismiss dismiss
 ) {
+  m_dialogDropdown.closeSelectDropdown(); // a dropdown of the window does not stay under a menu or a dialog
   m_renameController.commitOrCancelInline();
   m_fileKeys.clearTypeahead();
   m_locationBar.clearCompletions();

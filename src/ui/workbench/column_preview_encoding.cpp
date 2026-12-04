@@ -5,6 +5,7 @@
 #include "ui/builders.h"
 #include "ui/controls/label.h"
 #include "ui/controls/select.h"
+#include "ui/controls/select_popup_context.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -82,6 +83,10 @@ namespace luciole {
   void ColumnPreviewEncodingRow::setEncoding(const ColumnPreviewEncoding& encoding) {
     if (encoding == m_encoding) {
       return;
+    }
+    // An open list belongs to the options it was opened with.
+    if (auto* popup = popupContext(); popup != nullptr && (m_candidates->open() || m_all->open())) {
+      popup->closeSelectDropdown();
     }
     m_encoding = encoding;
     m_other = !encoding.chosen.empty() && indexOf(encoding.candidates, encoding.chosen) == encoding.candidates.size();

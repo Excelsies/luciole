@@ -413,8 +413,20 @@ namespace luciole {
     refresh();
   }
 
+  void PreviewEditController::setShownEncoding(std::string_view encoding) {
+    if (encoding != m_shownEncoding) {
+      m_shownEncoding = encoding;
+      refresh();
+    }
+  }
+
   void PreviewEditController::enable() {
-    if (!m_offer || !m_offer->checked || !m_offer->reason.empty() || m_opening || m_session) {
+    if (!m_offer
+        || !m_offer->checked
+        || !m_offer->reason.empty()
+        || !m_shownEncoding.empty()
+        || m_opening
+        || m_session) {
       return;
     }
     m_opening = CancelToken{};

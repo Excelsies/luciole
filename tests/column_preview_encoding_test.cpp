@@ -28,7 +28,12 @@ namespace {
       m_open = true;
       ++opened;
     }
-    void closeSelectDropdown() override { m_open = false; }
+    void closeSelectDropdown() override {
+      m_open = false;
+      if (m_callbacks.onDismiss) {
+        m_callbacks.onDismiss(); // the popup tells its dropdown it went
+      }
+    }
     bool isSelectDropdownOpen() const override { return m_open; }
     void choose(std::size_t index) {
       m_open = false;
@@ -55,7 +60,7 @@ namespace {
       view->setPopupContext(&popup);
       dispatcher.setSceneRoot(view.get());
       view->setFile("notes.txt", "Plain text document");
-      view->onEncodingChosen = [this](const std::string& charset) { chosen.push_back(charset); };
+      view->encodingRow().onChosen = [this](const std::string& charset) { chosen.push_back(charset); };
       layout();
     }
 
@@ -74,7 +79,7 @@ namespace {
     }
 
     void set(ColumnPreviewEncoding encoding) {
-      view->setEncoding(encoding);
+      view->encodingRow().setEncoding(encoding);
       layout();
     }
   };
@@ -170,6 +175,25 @@ namespace {
     TEST_CHECK((rig.popup.request().options == std::vector<std::string>{"UTF-8", "Other…"}));
   }
 
+  // An open list belongs to the options it was opened with: new options close it, so a click on the old list
+  // cannot pick from the new one.
+  void changingTheEncodingClosesTheOpenList() {
+    Rig rig;
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    TEST_CHECK(rig.popup.isSelectDropdownOpen());
+    rig.set({.candidates = {"UTF-8"}, .chosen = "UTF-8"});
+    TEST_CHECK(!rig.popup.isSelectDropdownOpen());
+    rig.click(rig.view->encodingRow().candidateSelect());
+    TEST_CHECK(rig.popup.isSelectDropdownOpen());
+    rig.view->setFile("next.txt", "Plain text document");
+    TEST_CHECK(!rig.popup.isSelectDropdownOpen());
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.set(kWestern); // the same encoding again changes nothing
+    TEST_CHECK(rig.popup.isSelectDropdownOpen());
+  }
+
   void endsWithTheFileAndWhileEditing() {
     Rig rig;
     rig.set(kWestern);
@@ -207,6 +231,7 @@ int main() {
   choosingACandidateAsksForIt();
   otherListsEverySupportedEncoding();
   utf8OnlyStillOffersOther();
+  changingTheEncodingClosesTheOpenList();
   endsWithTheFileAndWhileEditing();
   sizedLikeTheButtonsNextToIt();
   return 0;

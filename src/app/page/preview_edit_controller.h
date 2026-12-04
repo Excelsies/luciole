@@ -92,6 +92,10 @@ namespace luciole {
     void attach(ColumnPreviewView& view, Slot slot);
     // The view goes: when a file is edited this is a leave, and the question opens from the next onFrame().
     void detach();
+    // The encoding the preview shows the file in when it is not UTF-8, as its label ("Windows-1252"); empty when it is
+    // UTF-8 or the preview shows no text. While it is set the file cannot be edited, with a sentence saying why: the
+    // editor works on the file as UTF-8, and saving would write it as such.
+    void setShownEncoding(std::string_view encoding);
     // The file the slot shows as text or as a table now, or none; a new file is checked for editing off the main
     // context. CSV and TSV files are edited as tables, XLSX and ODS files are not edited.
     void offer(const DirectoryEntry* entry);
@@ -186,6 +190,7 @@ namespace luciole {
     ColumnPreviewView* m_view = nullptr;
     Slot m_slot;
     std::optional<Offer> m_offer;
+    std::string m_shownEncoding;
     CancelToken m_probe;
     std::optional<CancelToken> m_opening; // the read that enables editing
     // The file being edited.

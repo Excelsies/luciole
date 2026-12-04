@@ -229,6 +229,7 @@ namespace luciole {
     if (m_editor != nullptr) {
       const bool offered = m_load && m_shown && m_target && (m_load->showsText() || m_load->showsTable());
       m_editor->offer(offered ? &m_target->previewed.entry : nullptr);
+      m_editor->setShownEncoding(offered && m_load ? std::string_view(m_load->facts().encoding) : std::string_view());
       m_editor->update(contentTextSize());
     }
     if (m_due && m_shown && m_hooks.clock() >= *m_due) {
@@ -309,6 +310,12 @@ namespace luciole {
 
   bool WorkbenchPreview::overlaid() const { return m_kind && (*m_kind == ColumnPreviewKind::Still || m_still); }
 
+  namespace {
+    ColumnPreviewFileStamp stampOf(const DirectoryEntry& entry) {
+      return {.size = entry.size, .modified = entry.modifiedSeconds};
+    }
+  } // namespace
+
   void WorkbenchPreview::start() {
     m_due.reset();
     m_dwellTimer.stop();
@@ -342,10 +349,12 @@ namespace luciole {
                }
              },
          .modifiers = m_hooks.modifiers,
-         .charset = std::string(m_charsets.of(m_target->previewed.entry.location().uri())),
-         .charsetChosen = [this, file = m_target->previewed.entry.location().uri()](
+         .charset =
+             std::string(m_charsets.of(m_target->previewed.entry.location().uri(), stampOf(m_target->previewed.entry))),
+         .charsetChosen = [this, file = m_target->previewed.entry.location().uri(),
+                           stamp = stampOf(m_target->previewed.entry)](
                               const std::string& charset
-                          ) { m_charsets.choose(file, charset); }},
+                          ) { m_charsets.choose(file, stamp, charset); }},
         m_workers, [this] { needFrame(); }
     );
     ++m_loadsStarted;

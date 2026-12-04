@@ -270,6 +270,7 @@ test_table = [
   {'name': 'column-preview-header-layout', 'deps': [ui_dep]},
   {'name': 'column-preview-edit-bar', 'deps': [ui_dep]},
   {'name': 'column-preview-encoding', 'deps': [ui_dep]},
+  {'name': 'column-preview-charsets', 'deps': [ui_dep]},
   {'name': 'preview-edit-listing', 'deps': [app_workbench_dep], 'env': gio_env},
   {'name': 'preview-edit-text', 'deps': [app_workbench_dep], 'env': gio_env},
   {'name': 'preview-edit-table', 'cpu_budget': true, 'deps': [app_workbench_dep], 'env': gio_env},

@@ -64,7 +64,7 @@ Fedora's `ffmpeg-free` omits some patent-encumbered codecs. The `ffmpeg` package
 
 ### Text encoding detection
 
-The optional `uchardet` build option (`auto` by default) detects the encoding of legacy text files, such as Windows-1252 or Shift_JIS, for the Workbench preview. It needs the uchardet library: `uchardet` on Arch Linux, `uchardet-devel` on Fedora. A build without it still shows UTF-8 and, with a byte order mark or in an unambiguous form, UTF-16 and UTF-32 text as before, and lists the legacy encodings to choose from, but proposes none of them by itself. Set `-Duchardet=disabled` to build without it or `-Duchardet=enabled` to make the build fail when the library is missing.
+The optional `uchardet` build option (`auto` by default) detects the encoding of legacy text files, such as Windows-1252 or Shift_JIS, for the Workbench preview. It needs the uchardet library: `uchardet` on Arch Linux, `uchardet-devel` on Fedora. A build without it shows UTF-8 and, with a byte order mark or in an unambiguous form, UTF-16 and UTF-32 text, and lists the legacy encodings to choose from, but proposes none of them by itself. Set `-Duchardet=disabled` to build without it or `-Duchardet=enabled` to make the build fail when the library is missing.
 
 ### Other distributions
 

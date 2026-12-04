@@ -13,6 +13,7 @@
 #include "ui/style.h"
 #include "ui/workbench/column_preview_card.h"
 #include "ui/workbench/column_preview_header.h"
+#include "ui/workbench/column_preview_keeper.h"
 #include "ui/workbench/list_rows.h"
 #include "ui/workbench/workbench_preferences.h"
 
@@ -35,31 +36,6 @@ namespace luciole {
     constexpr auto kSmallerKey = "ui.column-preview-view.smaller";
     constexpr auto kLargerKey = "ui.column-preview-view.larger";
     constexpr auto kResetKey = "ui.column-preview-view.back-to-100";
-
-    // Holds the view's parts and stands behind every control in them: where no control takes a press, this takes it,
-    // and a press on an area that does not ask for the keyboard leaves it where it was.
-    class Keeper final : public InputArea {
-    protected:
-      LayoutSize doMeasure(Renderer& renderer, const LayoutConstraints& constraints) override {
-        // Fills a bounded space; with a side unbounded, that side is as large as the parts.
-        LayoutSize parts{};
-        if (!constraints.hasMaxWidth || !constraints.hasMaxHeight) {
-          for (const auto& child : children()) {
-            const auto size = child->measure(renderer, constraints);
-            parts = {std::max(parts.width, size.width), std::max(parts.height, size.height)};
-          }
-        }
-        return constraints.constrain(
-            {constraints.hasMaxWidth ? constraints.maxWidth : parts.width,
-             constraints.hasMaxHeight ? constraints.maxHeight : parts.height}
-        );
-      }
-      void doLayout(Renderer& renderer) override {
-        for (const auto& child : children()) {
-          child->arrange(renderer, {0, 0, width(), height()});
-        }
-      }
-    };
 
     void show(Node& node, bool shown) {
       node.setVisible(shown);
@@ -103,12 +79,7 @@ namespace luciole {
     const auto quiet = colorSpecFromRole(ColorRole::OnSurfaceVariant);
     auto encoding = std::make_unique<ColumnPreviewEncodingRow>();
     m_encodingRow = encoding.get();
-    m_encodingRow->onChosen = [this](const std::string& charset) {
-      if (onEncodingChosen) {
-        onEncodingChosen(charset);
-      }
-    };
-    auto keeper = std::make_unique<Keeper>();
+    auto keeper = std::make_unique<ColumnPreviewKeeper>();
     keeper->setEnabled(false);
     keeper->setFlexGrow(1);
     auto frame = std::make_unique<Flex>();
@@ -278,7 +249,7 @@ namespace luciole {
     }
     m_name->setText(name);
     m_kind->setText(kind);
-    setEncoding({});
+    m_encodingRow->setEncoding({}); // the next file's text brings its own
     setLink({});
     setStatus({}, false);
   }
@@ -455,8 +426,6 @@ namespace luciole {
     m_bar = bar;
     applyEditBar();
   }
-
-  void ColumnPreviewView::setEncoding(const ColumnPreviewEncoding& encoding) { m_encodingRow->setEncoding(encoding); }
 
   void ColumnPreviewView::applyEditBar() {
     m_encodingRow->setHidden(m_bar.editing);

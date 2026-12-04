@@ -65,13 +65,13 @@ namespace luciole {
         m_tiles->setTextSize(request.textSize * request.scale);
         m_tiles->onFrameNeeded = [this] { needFrame(); };
         m_view.setContent(std::move(tiles));
-        m_view.onEncodingChosen = [this](const std::string& charset) { choose(charset); };
+        m_view.encodingRow().onChosen = [this](const std::string& charset) { choose(charset); };
         begin();
       }
       ~TextLoad() override {
         m_token.cancel();
-        m_view.onEncodingChosen = {};
-        m_view.setEncoding({});
+        m_view.encodingRow().onChosen = {};
+        m_view.encodingRow().setEncoding({});
         m_tiles->onFrameNeeded = {};
         m_tiles->setShown(false);
       }
@@ -102,9 +102,6 @@ namespace luciole {
 
       void choose(const std::string& charset) {
         m_charset = charset;
-        if (m_charsetChosen) {
-          m_charsetChosen(charset);
-        }
         begin();
       }
 
@@ -124,7 +121,11 @@ namespace luciole {
         if (text && document.facts.charset != "UTF-8") {
           m_facts.encoding = std::string(charsetLabel(document.facts.charset));
         }
-        m_view.setEncoding({.candidates = document.facts.charsets, .chosen = document.facts.charset});
+        m_view.encodingRow().setEncoding({.candidates = document.facts.charsets, .chosen = document.facts.charset});
+        // A choice is kept for the file only while it gives text.
+        if (m_charsetChosen && !m_charset.empty()) {
+          m_charsetChosen(text ? m_charset : std::string());
+        }
         const bool refused =
             document.state == TextDocumentState::PrivateKey || document.state == TextDocumentState::Container;
         const bool words = text || document.state == TextDocumentState::NotText || refused;

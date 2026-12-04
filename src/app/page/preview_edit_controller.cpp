@@ -471,14 +471,19 @@ namespace luciole {
     if (!m_offer) {
       return {};
     }
+    const auto reason = m_shownEncoding.empty()
+        ? m_offer->reason
+        : i18n::tr(
+              "app.preview-edit-controller.this-file-is-shown-as-encoding-editing-needs-it", "encoding", m_shownEncoding
+          );
     return {
         .shown = true,
         .editing = false,
-        .enableAvailable = m_offer->checked && m_offer->reason.empty() && !m_opening,
-        .reason = m_offer->reason,
+        .enableAvailable = m_offer->checked && reason.empty() && !m_opening,
+        .reason = reason,
         .saveAvailable = false,
         .unsaved = false,
-        .notice = m_offer->reason,
+        .notice = reason,
     };
   }
 } // namespace luciole
