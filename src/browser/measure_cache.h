@@ -19,8 +19,8 @@ namespace luciole {
     std::uint32_t record = kNoMeasureRecord;
     bool stale = false;     // the folder changed or the table aged; a new walk will replace it
     bool measuring = false; // a walk of the table's root is queued or running
-    // When the walk that made the table ended; zero until a walk of the table's root has ended. An amendment of the
-    // table leaves it.
+    // When the cache took the table of a finished walk, on the main context; zero until it has. An amendment of the
+    // table leaves it. Not a file time: never compare it with one.
     std::chrono::steady_clock::time_point measured{};
     // Null when nothing is known.
     const MeasureRecord* entry() const {
