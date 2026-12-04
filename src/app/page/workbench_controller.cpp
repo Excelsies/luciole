@@ -121,61 +121,6 @@ void WorkbenchController::onFrame() {
   restAt();
 }
 
-void WorkbenchController::mount() {
-  m_session = std::make_unique<luciole::WorkbenchSession>(
-      m_page.filePane(), m_page.fileList()->focusArea(), m_services->measureCache(), m_icons, m_hooks.modifiers
-  );
-  m_session->previewSlot().setPopupContext(&m_page.dialogDropdown());
-  m_session->keepTabRoom(*m_page.fileList());
-  m_sizes.mount(*m_session);
-  m_columnPreview = std::make_unique<luciole::WorkbenchPreview>(
-      m_session->previewSlot(), m_services->previewWorkers(), luciole::MediaPlayer::available(),
-      luciole::WorkbenchPreview::Hooks{
-          .frameNeeded = [this] { frameNeeded(); },
-          .open = [this](const luciole::DirectoryEntry& entry) { openFile(entry.location()); },
-          .overlay =
-              [this](const auto& placement, float textSize, float scale) { overlay(placement, textSize, scale); },
-          .previewSizeChosen =
-              [this](int percent) {
-                m_settings.workbench.previewSize = percent;
-                m_preferences.submit({{luciole::BrowserPreference::WorkbenchPreviewSize, percent}});
-              },
-          .audioVisualChosen =
-              [this](const auto& c) { m_preferences.submit(chooseAudioVisual(m_settings.workbench, c)); },
-          .mediaLoopChosen = [this](bool on) { m_preferences.submit(chooseMediaLoop(m_settings.workbench, on)); },
-          .modifiers = m_hooks.modifiers,
-      }
-  );
-  m_columnPreview->setListTextSize(Style::fontSizeBody);
-  m_columnPreview->setEditor(editor());
-  wire();
-  applyGeometry();
-  auto& view = m_session->view();
-  view.setTrail(&m_trail);
-  view.setListTextSize(Style::fontSizeBody);
-  setListIconSize(m_listIcon);
-  setGutters(m_gutters);
-  view.setPalette(luciole::workbenchPalette(palette));
-  m_paletteConn = paletteChanged().connect([this] {
-    if (m_session) {
-      m_session->view().setPalette(luciole::workbenchPalette(palette));
-      frameNeeded();
-    }
-  });
-}
-
-void WorkbenchController::unmount() {
-  m_paletteConn.disconnect();
-  m_restTimer.stop();
-  m_restDeadline.reset();
-  m_pointerInList = false;
-  markList(std::nullopt);
-  m_preview.setTarget(std::nullopt);
-  m_columnPreview.reset();
-  m_sizes.unmount();
-  m_session.reset();
-}
-
 void WorkbenchController::remeasure() {
   if (m_session) {
     m_session->model().remeasure();
@@ -186,44 +131,6 @@ void WorkbenchController::close() {
   if (m_session) {
     unmount();
   }
-}
-
-void WorkbenchController::wire() {
-  auto& view = m_session->view();
-  view.onGo = [this](const luciole::WorkbenchEntryRequest& request) { go(request); };
-  view.onSelect = [this](const luciole::WorkbenchEntryRequest& request) { select(request); };
-  view.onActivate = [this](const luciole::WorkbenchEntryRequest& request) {
-    if (request.button != BTN_MIDDLE) {
-      openFile(request.location);
-    }
-  };
-  view.onContextMenu = [this](const luciole::WorkbenchContextRequest& request) { contextMenu(request); };
-  view.onShowMore = [this](const luciole::WorkbenchMoreRequest& request) { showMore(request); };
-  view.onInstrumentChosen = [this](luciole::WorkbenchInstrument kind) {
-    m_settings.workbench.instrument = kind;
-    m_preferences.submit({{luciole::BrowserPreference::WorkbenchInstrument, kind}});
-  };
-  view.onRibbonChosen = [this](luciole::WorkbenchRibbon kind) {
-    m_settings.workbench.ribbon = kind;
-    m_preferences.submit({{luciole::BrowserPreference::WorkbenchRibbon, kind}});
-  };
-  view.onGeometry = [this](const luciole::WorkbenchGeometry& geometry) { saveGeometry(geometry); };
-  view.onPreview = [this](const std::optional<luciole::LookaheadPreview>& preview) {
-    if (!preview) {
-      m_columnPreview->follow(std::nullopt, false); // the slot was parked: what it showed goes now
-    }
-    frameNeeded();
-  };
-  view.onListPointed = [this](const std::optional<Location>& location) { markList(location); };
-  view.onFocus = [this](InputArea* area) {
-    if (area != nullptr && m_page.active()) {
-      m_page.dispatcher().setFocus(area);
-    }
-  };
-  view.onFrameNeeded = [this] { frameNeeded(); };
-  m_session->model().setChangedCallback([this] { frameNeeded(); });
-  m_session->lookahead().setChangedCallback([this] { frameNeeded(); });
-  visitsChanged();
 }
 
 void WorkbenchController::applyGeometry() {
