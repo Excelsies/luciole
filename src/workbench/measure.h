@@ -6,6 +6,8 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -88,6 +90,24 @@ namespace luciole::workbench {
 
   // The more doubtful state of two: measuring, then a lower bound, then done. For sums of folders.
   MeasureState worseState(MeasureState left, MeasureState right);
+
+  // What the percentage beside an entry says: the value the entry shows over the total its folder shows, under the
+  // chosen measure, and how far it can be trusted. Hard-linked files shared between folders are counted by each, as
+  // the sizes shown are, so the percentages of siblings can add up to more than the whole.
+  struct ValueShare {
+    double share = 0;
+    MeasureState state = MeasureState::Done;
+  };
+
+  // The percentage of `id`: 1 for the root. None for Modified and Equal, where a total has no meaning, for a count a
+  // file does not show, and when the folder's total is zero. A hidden entry that is not shown has 0. The state is
+  // the worst of the folder, the entry and its siblings.
+  std::optional<ValueShare> valueShare(const Tree& tree, NodeId id, const LayoutSettings& settings);
+
+  // The percentage of a merged piece: the summed size the piece shows, which leaves out what a name outside a folder
+  // owns, over the total of the folder that holds `nodes`.
+  std::optional<ValueShare>
+  mergedShare(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings& settings);
 
   // How far a node's share can be trusted: the worst state of the node and of every sibling in the share's total.
   // Done for the root, a hidden entry that is not shown and an unknown id.

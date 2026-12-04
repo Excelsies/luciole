@@ -69,7 +69,9 @@ namespace luciole::workbench {
     };
     // Siblings of a folder above the open one are only listed, so a share among them says nothing.
     if (settings != nullptr && !std::ranges::contains(tree.ancestors, id)) {
-      facts.share = approximateText(shareState(tree, id, *settings), shareText(share(tree, id, *settings)));
+      if (const auto shown = valueShare(tree, id, *settings)) {
+        facts.share = approximateText(shown->state, shareText(shown->share));
+      }
     }
     // The sentence names the folders on another filesystem and the unreadable ones, so their tags would repeat it.
     if (!facts.notCounted.empty()) {
@@ -115,9 +117,7 @@ namespace luciole::workbench {
 
   std::string mergedText(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings* settings) {
     double bytes = 0;
-    double sharesSum = 0;
     auto state = MeasureState::Done;
-    auto shared = MeasureState::Done;
     std::size_t held = 0;
     for (const auto id : nodes) {
       if (!hasNode(tree, id)) {
@@ -126,10 +126,6 @@ namespace luciole::workbench {
       ++held;
       bytes += areaValue(tree, id, WorkbenchMeasure::Bytes);
       state = worseState(state, measureState(tree.nodes[id]));
-      if (settings != nullptr) {
-        sharesSum += share(tree, id, *settings);
-        shared = worseState(shared, shareState(tree, id, *settings));
-      }
     }
     if (held == 0) {
       return {};
@@ -141,8 +137,10 @@ namespace luciole::workbench {
     }
     auto line = stateText(state, bytes, sizeText(bytes));
     if (settings != nullptr) {
-      line += kFactsDot;
-      line += approximateText(shared, shareText(sharesSum));
+      if (const auto shown = mergedShare(tree, nodes, *settings)) {
+        line += kFactsDot;
+        line += approximateText(shown->state, shareText(shown->share));
+      }
     }
     auto text =
         i18n::tr("workbench.entry-text.more-entries", "count", countText(static_cast<double>(held))) + "\n" + line;

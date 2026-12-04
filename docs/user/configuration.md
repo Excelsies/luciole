@@ -168,7 +168,7 @@ Name accepts `0` for automatic sizing or an integer from `160` through `16384`. 
 | `workbench_strips` | `true` | Ancestor Strips beside the list |
 | `workbench_size_by` | `"size"` | What sizes shapes and orders entries: `"size"` (bytes), `"files"` (files below), `"items"` (direct entries), `"modified"` (recent changes weigh more), `"visits"`, `"equal"` |
 | `workbench_color_by` | `"type"` | `"type"`, `"size"`, `"visits"`, `"modified"` (the newest change is at the top of the ramp) |
-| `workbench_emphasis` | `0.5` | Number from `0` to `1`; every weight is raised to this power, so `0` makes all entries equal and `1` keeps true proportion |
+| `workbench_emphasis` | `0.5` | Number from `0` to `1`; every weight is raised to this power, so `0` makes all entries equal and `1` keeps true proportion; it shapes the pictures only, not the percentages in the tooltips |
 | `workbench_audio_visualizer` | `true` | A sound file in the preview shows a visual while it plays |
 | `workbench_preview_place` | `"jump_ahead_when_narrow"` | Where a file's preview is shown. `"jump_ahead_when_narrow"`: in its column, and in the place of Jump Ahead when no column has room for it, as in a small window or at a high output scale. `"jump_ahead_always"`: in the place of Jump Ahead at every window size, with no preview column. `"hidden_when_narrow"`: in its column, and not shown when no column has room |
 | `workbench_media_loop` | `false` | A video or sound file in the preview plays again from the start when it ends |

@@ -265,6 +265,61 @@ namespace luciole::workbench {
     return state;
   }
 
+  namespace {
+    // What `node` shows under `measure` for the percentage; none when it shows no number there.
+    std::optional<double> shownValue(const Tree& tree, NodeId id, WorkbenchMeasure measure, bool area) {
+      const auto& node = tree.nodes[id];
+      const bool counts = measure == WorkbenchMeasure::Files || measure == WorkbenchMeasure::Items;
+      if (counts && !node.folder && !isRemainder(node)) {
+        return std::nullopt;
+      }
+      return area ? areaValue(tree, id, measure) : measureValue(tree, id, measure);
+    }
+
+    std::optional<ValueShare>
+    shareOf(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings& settings, bool area) {
+      const auto measure = settings.sizeBy;
+      if (measure == WorkbenchMeasure::Modified || measure == WorkbenchMeasure::Equal) {
+        return std::nullopt;
+      }
+      const auto first = std::ranges::find_if(nodes, [&tree](NodeId id) { return hasNode(tree, id); });
+      if (first == nodes.end()) {
+        return std::nullopt;
+      }
+      const auto parent = tree.nodes[*first].parent;
+      if (!hasNode(tree, parent)) {
+        return ValueShare{.share = 1.0, .state = MeasureState::Done};
+      }
+      double value = 0;
+      bool counted = false;
+      for (const auto id : nodes) {
+        if (hasNode(tree, id) && visibleEntry(tree.nodes[id], settings.showHidden)) {
+          if (const auto shown = shownValue(tree, id, measure, area)) {
+            value += *shown;
+            counted = true;
+          }
+        }
+      }
+      const double total = measureValue(tree, parent, measure);
+      if (!counted || total <= 0.0) {
+        return std::nullopt;
+      }
+      return ValueShare{
+          .share = value / total,
+          .state = worseState(shareState(tree, *first, settings), measureState(tree.nodes[parent]))
+      };
+    }
+  } // namespace
+
+  std::optional<ValueShare> valueShare(const Tree& tree, NodeId id, const LayoutSettings& settings) {
+    return shareOf(tree, std::span(&id, 1), settings, false);
+  }
+
+  std::optional<ValueShare>
+  mergedShare(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings& settings) {
+    return shareOf(tree, nodes, settings, true);
+  }
+
   std::string approximateText(MeasureState state, std::string_view text) {
     return state == MeasureState::Done || text.empty() ? std::string(text) : i18n::tr(kAboutKey, "text", text);
   }

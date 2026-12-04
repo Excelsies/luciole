@@ -479,6 +479,7 @@ test_table = [
   {'name': 'workbench-iris-scene', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-names', 'deps': [ui_dep]},
   {'name': 'workbench-remainder-text', 'deps': [workbench_dep]},
+  {'name': 'workbench-value-share', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-hit', 'deps': [workbench_dep]},
   {'name': 'workbench-iris-facts', 'deps': [workbench_dep]},
   {'name': 'workbench-measuring-text', 'deps': [workbench_dep]},

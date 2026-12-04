@@ -87,9 +87,9 @@ namespace {
     TEST_CHECK(line.text == "iris" && line.facts == "measuring…");
     const auto tip = shapeTip(tree, scene, pieceOf(1));
     TEST_CHECK(!tip.rows.empty() && tip.rows[1].key == "Size" && tip.rows[1].value == kMeasuring);
-    // A share beside a size that is still being measured is approximate, for the node and for its siblings.
-    TEST_CHECK(tip.rows[2].key == "Share" && tip.rows[2].value.starts_with("about "));
-    TEST_CHECK(shapeTip(tree, scene, pieceOf(2)).rows[2].value.starts_with("about "));
+    // A folder still being measured has no total, so no entry of it shows a percentage.
+    TEST_CHECK(tip.rows.size() == 2);
+    TEST_CHECK(shapeTip(tree, scene, pieceOf(2)).rows.size() == 2);
     ShapeMarks onDone;
     onDone.hovered = pieceOf(2);
     TEST_CHECK(readoutLine(tree, scene, onDone, CursorStop::Marks).facts == "700 bytes  ·  2 items");
@@ -174,19 +174,22 @@ namespace {
     TEST_CHECK(
         readoutLine(tree, scene, onBig, CursorStop::Marks).facts == "at least 2.0\u00A0KiB  ·  at least 4 items"
     );
-    // A cut short folder says so in a sentence, so its tooltip is text: the size and the share are the table's values.
+    // A cut short folder says so in a sentence, so its tooltip is text. Its folder counted no bytes, so there is no
+    // total and no percentage.
     const auto tip = shapeTip(tree, scene, pieceOf(1));
-    TEST_CHECK(tip.rows.empty() && tip.text.starts_with(std::string("iris\n") + kNotMeasured + "  ·  about "));
+    TEST_CHECK(tip.rows.empty() && tip.text.starts_with(std::string("iris\n") + kNotMeasured + "  ·  "));
+    TEST_CHECK(!tip.text.contains("%") && !tip.text.contains("about"));
     const auto bigTip = shapeTip(tree, scene, pieceOf(2));
-    TEST_CHECK(bigTip.rows.empty() && bigTip.text.starts_with("big\nat least 2.0\u00A0KiB  ·  about "));
-    // A finished folder beside finished siblings states its share plainly.
+    TEST_CHECK(bigTip.rows.empty() && bigTip.text.starts_with("big\nat least 2.0\u00A0KiB  ·  "));
+    TEST_CHECK(!bigTip.text.contains("%"));
+    // A finished folder without a total has no percentage row.
     auto finished = cutShortTree();
     for (auto& node : finished.nodes) {
       node.lowerBound = false;
       node.partial = false;
     }
     const auto finishedScene = buildScene(finished, hostInput(340, 534, true)).value();
-    TEST_CHECK(!shapeTip(finished, finishedScene, pieceOf(2)).rows[2].value.starts_with("about "));
+    TEST_CHECK(shapeTip(finished, finishedScene, pieceOf(2)).rows.size() == 2);
   }
 
   // The state is said once, never as a chain of contradicting facts.
@@ -241,7 +244,7 @@ namespace {
     TEST_CHECK(textOf(1).starts_with("mnt\nnot measured"));
     TEST_CHECK(textOf(2).ends_with("\nNot counted: 1 unreadable folder (locked)."));
     TEST_CHECK(textOf(3).contains("not expanded") && textOf(3).ends_with("were not counted in full."));
-    TEST_CHECK(shapeTip(tree, scene, pieceOf(4)).rows.size() == 3);
+    TEST_CHECK(shapeTip(tree, scene, pieceOf(4)).rows.size() == 2);
     // Nest says the same words, once, and not "not expanded" beside a size that says it is not measured.
     const auto mnt = entryText(entryFacts(tree, 1));
     TEST_CHECK(

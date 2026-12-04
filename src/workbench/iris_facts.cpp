@@ -125,10 +125,12 @@ namespace luciole::workbench::iris {
       Tip tip{
           .rows =
               {{.key = i18n::tr("workbench.iris-facts.name"), .value = facts.name},
-               {.key = i18n::tr("workbench.iris-facts.size"), .value = facts.size},
-               {.key = i18n::tr("workbench.iris-facts.share"), .value = facts.share}},
+               {.key = i18n::tr("workbench.iris-facts.size"), .value = facts.size}},
           .text = {},
       };
+      if (!facts.share.empty()) { // a folder without a total has no percentage
+        tip.rows.push_back({.key = i18n::tr("workbench.iris-facts.share"), .value = facts.share});
+      }
       std::string reasons;
       for (const auto reason : facts.reasons) {
         reasons += reasons.empty() ? "" : ", ";

@@ -156,7 +156,7 @@ namespace {
     TEST_CHECK(entry.text.empty() && entry.rows.size() == 3);
     TEST_CHECK(entry.rows[0].key == "Name" && entry.rows[0].value == "deep");
     TEST_CHECK(entry.rows[1].key == "Size" && entry.rows[1].value == sizeText(400));
-    TEST_CHECK(entry.rows[2].key == "Share" && entry.rows[2].value == shareText(share(tree, 7, scene.settings)));
+    TEST_CHECK(entry.rows[2].key == "Share" && entry.rows[2].value == "80%"); // 400 of the 500 bytes of x
     // Size means apparent bytes whatever the scene measures.
     auto files = folderX();
     files.nodes[7].files = 9;

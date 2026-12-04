@@ -250,7 +250,9 @@ namespace {
 
   // The Flame's merged piece of crowded folders says what it is too.
   void theFlamesMergedPieceTellsItsCount() {
-    std::vector<fixture::WorkbenchRow> rows{{.parent = -1, .name = "top", .folder = true, .items = 300}};
+    std::vector<fixture::WorkbenchRow> rows{
+        {.parent = -1, .name = "top", .folder = true, .bytes = 400000, .items = 300}
+    };
     std::vector<std::string> names;
     names.reserve(300);
     for (int i = 0; i < 300; ++i) {

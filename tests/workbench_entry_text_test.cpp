@@ -50,12 +50,13 @@ namespace {
     );
   }
 
-  // The share of an entry beside a sibling that is a lower bound is approximate.
-  void aLowerBoundSiblingMakesTheShareApproximate() {
+  // The percentage of an entry whose folder or sibling is a lower bound is approximate.
+  void aLowerBoundFolderOrSiblingMakesThePercentageApproximate() {
     const auto tree = system();
     const LayoutSettings settings;
     TEST_CHECK(entryFacts(tree, 2, &settings).share.starts_with("about "));
     auto exact = system();
+    exact.nodes[0].lowerBound = false;
     exact.nodes[1].lowerBound = false;
     TEST_CHECK(!entryFacts(exact, 2, &settings).share.starts_with("about "));
   }
@@ -196,7 +197,7 @@ namespace {
 
 int main() {
   anExactFolderHasNoSentence();
-  aLowerBoundSiblingMakesTheShareApproximate();
+  aLowerBoundFolderOrSiblingMakesThePercentageApproximate();
   aLowerBoundSaysWhyOnALineOfItsOwn();
   aTimeThatWasNeverReadIsNotSaid();
   aTagThatTheSentenceTellsIsNotRepeated();
