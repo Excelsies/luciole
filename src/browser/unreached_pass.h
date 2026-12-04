@@ -37,7 +37,9 @@ namespace luciole {
   // left, so a folder ends measured whatever the number of its subfolders. Each folder applied stops being never
   // entered, exact or a lower bound, and is not planned again, so a round measures at least one folder or ends the
   // pass. Folders past the walk's cap of named folded folders have no name to plan and stay counted in the remainder.
-  // Leaving the folder or measuring it again ends the pass. Main context only.
+  // Their folder stays a lower bound. A batch the cache does not take, because it serves another table, drops the plan
+  // and marks that table as given up, so a caller that keeps passing it starts no walk; the next table is planned as
+  // usual. Leaving the folder or measuring it again ends the pass. Main context only.
   class UnreachedPass {
   public:
     explicit UnreachedPass(MeasureCache& cache, UnreachedLimits limits = {});
