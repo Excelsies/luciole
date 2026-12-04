@@ -18,7 +18,6 @@
 #include "workbench/atlas_scene.h"
 #include "workbench/circle_pack.h"
 
-#include <array>
 #include <chrono>
 #include <cmath>
 #include <cstddef>
@@ -26,7 +25,6 @@
 #include <functional>
 #include <memory>
 #include <optional>
-#include <string>
 #include <utility>
 
 namespace luciole {
@@ -55,10 +53,6 @@ namespace luciole {
     public:
       explicit AtlasPart(std::function<void()> ready)
           : m_ready(std::move(ready)), m_packings(std::make_unique<workbench::PackingCache>()) {}
-      AtlasPart(const AtlasPart&) = delete;
-      AtlasPart& operator=(const AtlasPart&) = delete;
-      AtlasPart(AtlasPart&&) = delete;
-      AtlasPart& operator=(AtlasPart&&) = delete;
       ~AtlasPart() override { m_token.cancel(); }
 
       bool layout(const PartFrame& frame) override {
@@ -220,8 +214,7 @@ namespace luciole {
         if (m_tree == nullptr || moving() || m_dragging) {
           return {};
         }
-        if (role == SceneRole::More) {
-          // The bubble stands for the entries its folder leaves out of the packing the scene was made from.
+        if (role == SceneRole::More) { // the entries the folder's packing leaves out
           const auto packing = m_nav.packing(*m_tree, id.node, m_settings, workbench::pathFromTop(*m_tree, m_cwd));
           return m_tips.merged(m_tree, id, packing->rest, &m_settings);
         }
