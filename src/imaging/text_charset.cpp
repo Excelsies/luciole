@@ -3,6 +3,7 @@
 #include "formats/text_facts.h"
 #include "i18n/i18n.h"
 #include "imaging/text_charset_detect.h"
+#include "imaging/text_charset_score.h"
 #include "imaging/text_encoding.h"
 
 #include <algorithm>
@@ -77,6 +78,9 @@ namespace luciole {
     };
 
     constexpr std::size_t kLongestIncompleteSequence = 3;
+    // A reading is offered when its plausibility is at least this share of the best reading's.
+    constexpr int kKeptShareNumerator = 3;
+    constexpr int kKeptShareDenominator = 4;
 
     bool sameName(std::string_view a, std::string_view b) {
       return std::ranges::equal(a, b, [](char x, char y) {
@@ -212,6 +216,70 @@ namespace luciole {
       }
       return std::optional<std::string>(*guess);
     }
+
+    // One distinct reading of the bytes: the first encoding in the table that gives the text.
+    struct Reading {
+      std::string name;
+      std::string text;
+      int plausibility;
+      bool detected; // the detector's guess is this encoding or one that reads the same text
+    };
+
+    // The distinct readings of `bytes`, in table order. A reading is named by the first table encoding that gives
+    // it, so the detector's own name is not shown for a text that a more usual name also gives; the detector's guess
+    // is the one place it counts, as the reading it marks. Bounded by the table, plus the guess.
+    std::vector<Reading> distinctReadings(std::string_view bytes, bool cut, const std::string& guess) {
+      std::vector<std::string> names;
+      for (const auto& entry : kTable) {
+        if (entry.legacy) {
+          names.emplace_back(entry.name);
+        }
+      }
+      const bool guessUsable = !guess.empty() && !sameName(guess, "UTF-8") && converterAccepts(guess);
+      if (guessUsable && std::ranges::none_of(names, [&](const std::string& name) { return sameName(name, guess); })) {
+        names.push_back(guess);
+      }
+      std::vector<Reading> readings;
+      for (const auto& name : names) {
+        auto text = cleanText(bytes, name, cut);
+        if (!text) {
+          continue;
+        }
+        const bool isGuess = guessUsable && sameName(name, guess);
+        const auto same = std::ranges::find(readings, *text, &Reading::text);
+        if (same != readings.end()) {
+          same->detected = same->detected || isGuess;
+          continue;
+        }
+        const int plausibility = textPlausibility(*text);
+        readings.push_back({.name = name, .text = std::move(*text), .plausibility = plausibility, .detected = isGuess});
+      }
+      return readings;
+    }
+
+    // The encodings to offer for `bytes` that are not UTF-8: the detector's reading first, then the readings in
+    // order of plausibility (equal ones keep table order), leaving out those below kKeptPlausibilityShare of the best
+    // and any past kMaxCharsetCandidates.
+    std::vector<std::string> shortList(std::string_view bytes, bool cut, const std::string& guess) {
+      auto readings = distinctReadings(bytes, cut, guess);
+      int best = 0;
+      for (const auto& reading : readings) {
+        best = std::max(best, reading.plausibility);
+      }
+      std::ranges::stable_sort(readings, [](const Reading& a, const Reading& b) {
+        return a.detected != b.detected ? a.detected : a.plausibility > b.plausibility;
+      });
+      std::vector<std::string> names;
+      for (const auto& reading : readings) {
+        if (names.size() == kMaxCharsetCandidates) {
+          break;
+        }
+        if (reading.detected || reading.plausibility * kKeptShareDenominator >= best * kKeptShareNumerator) {
+          names.push_back(reading.name);
+        }
+      }
+      return names;
+    }
   } // namespace
 
   std::string_view wholeUtf8Characters(std::string_view bytes) {
@@ -290,30 +358,6 @@ namespace luciole {
     if (!guess) {
       return std::unexpected(guess.error());
     }
-    std::vector<std::string> names;
-    if (!guess->empty() && !sameName(*guess, "UTF-8") && converterAccepts(*guess)) {
-      names.push_back(*guess);
-    }
-    // Bounded by the table's size.
-    for (const auto& entry : kTable) {
-      if (entry.legacy
-          && std::ranges::none_of(names, [&](const std::string& name) { return sameName(name, entry.name); })) {
-        names.emplace_back(entry.name);
-      }
-    }
-    std::vector<std::string> readable;
-    std::vector<std::string> texts; // what each candidate reads; a later one that reads the same is left out
-    // Bounded by the names, and it stops at the cap.
-    for (const auto& name : names) {
-      if (readable.size() == kMaxCharsetCandidates) {
-        break;
-      }
-      auto text = cleanText(bytes, name, cut);
-      if (text && std::ranges::find(texts, *text) == texts.end()) {
-        readable.push_back(name);
-        texts.push_back(std::move(*text));
-      }
-    }
-    return readable;
+    return shortList(bytes, cut, *guess);
   }
 } // namespace luciole

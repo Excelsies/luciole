@@ -1,0 +1,27 @@
+#pragma once
+
+#include <cstddef>
+#include <string_view>
+
+namespace luciole {
+  // The plausibility of a reading is a whole number from 0 to this.
+  inline constexpr int kMaxPlausibility = 20;
+  // Only this many leading characters of a text are scored.
+  inline constexpr std::size_t kScoredCharacters = 4096;
+
+  // How much `utf8` reads as text in some language, from 0 (gibberish) to kMaxPlausibility, judged from GLib's Unicode
+  // tables alone: the share of its non-ASCII characters that sit well, a Latin letter beyond Latin-1 counting half.
+  // A character sits badly when it is
+  //  - a letter in a word that mixes scripts, switches case inside the word (a lower-case letter followed by an
+  //    upper-case one, with an accented letter in the word), is mostly accented Latin letters (three letters or
+  //    more), or follows a combining mark that starts the word;
+  //  - a letter in a text where over half the Latin letters are accented, or where over three quarters of the cased
+  //    non-ASCII letters are capitals;
+  //  - a symbol or number sign touching a letter, or punctuation or a dash between two letters (a quotation mark
+  //    and punctuation beside Han characters excepted);
+  //  - a box drawing, block or shape character, a half-width katakana, or a private use, unassigned, surrogate or
+  //    control code point.
+  // Han, Hiragana, Katakana and Bopomofo count as one script. Only the first kScoredCharacters characters are
+  // scored, so the work is linear in a bounded size. Text with no non-ASCII character scores the maximum.
+  int textPlausibility(std::string_view utf8);
+} // namespace luciole
