@@ -13,11 +13,15 @@
 #include <filesystem>
 #include <format>
 #include <fstream>
+#include <print>
 #include <string>
 #include <sys/stat.h>
+#include <system_error>
+#include <unistd.h>
 #include <vector>
 
 namespace {
+  constexpr int kSkipExitCode = 77;
   namespace fs = std::filesystem;
   using luciole::MeasureKinds;
   using luciole::MeasureOptions;
@@ -85,7 +89,9 @@ namespace {
     for (std::uint32_t i = 0; i < table.records.size(); ++i) {
       const auto path = luciole::test::measurePathOf(table, i);
       const auto own = measure(root / fs::path(path).relative_path());
-      TEST_CHECK(table.records[i].kinds == own.records[0].kinds);
+      // A folder that cannot be opened has no table of its own: it counts itself as unreadable and nothing else.
+      const MeasureKinds want = own.records.empty() ? MeasureKinds{.unreadable = 1} : own.records[0].kinds;
+      TEST_CHECK(table.records[i].kinds == want);
     }
   }
 
@@ -130,6 +136,170 @@ namespace {
     checkFolded(root, table, 3);
     checkRecords(root, table);
   }
+
+  // Held records that kept some of one kind: the walk entered and cut them.
+  bool keepsPartial(const MeasureTable& cut, std::uint64_t MeasureKinds::* kind) {
+    const auto& top = cut.records[0];
+    for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
+      if (cut.records[c].flags.notEntered && cut.records[c].kinds.*kind > 0) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // Amends every held folder of `cut`, checks the root against an unlimited walk and that a second call with the same
+  // amendments changes nothing.
+  void amendAndCheck(const fs::path& root, const MeasureTable& cut, const MeasureKinds& whole) {
+    const auto amendments = amendmentsFor(root, cut);
+    const auto amended = luciole::amendedTable(cut, amendments);
+    TEST_CHECK(amended != nullptr);
+    TEST_CHECK(amended->records[0].kinds == whole);
+    TEST_CHECK(luciole::amendedTable(*amended, amendments) == nullptr);
+    checkRecords(root, *amended);
+  }
+
+  // Four folders, each with a folder, a symlink and a fifo of its own before files that a small budget cuts.
+  fs::path partialTree(const fs::path& base) {
+    const auto root = base / "partial";
+    for (int i = 0; i < 4; ++i) {
+      const auto folder = root / std::format("p{}", i);
+      write(folder / "in" / "x", 3);
+      fs::create_symlink("x", folder / "ln");
+      TEST_CHECK(::mkfifo((folder / "pipe").c_str(), 0600) == 0);
+      for (int f = 0; f < 4; ++f) {
+        write(folder / std::format("f{}", f), 2);
+      }
+    }
+    return root;
+  }
+
+  // A budget that enters and cuts a folder leaves its held record with the kinds counted so far; the amendment takes
+  // those out and puts the folder's own back. Each kind is kept in part by some budget.
+  void partialHeldKinds(const fs::path& base) {
+    const auto root = partialTree(base);
+    const auto whole = measure(root).records[0].kinds;
+    for (const auto kind : {&MeasureKinds::folders, &MeasureKinds::links, &MeasureKinds::special}) {
+      int reached = 0;
+      for (std::uint64_t budget = 1; budget <= 14; ++budget) {
+        MeasureOptions options;
+        options.entryBudget = budget;
+        const auto cut = measure(root, options);
+        if (keepsPartial(cut, kind)) {
+          ++reached;
+          amendAndCheck(root, cut, whole);
+        }
+      }
+      TEST_CHECK(reached > 0);
+    }
+  }
+
+  // A symlink with a name in the root's own folder and another in a held folder counts once in the root.
+  void linkSharedWithRootEntry(const fs::path& base) {
+    const auto root = base / "root-link";
+    write(root / "t", 4);
+    fs::create_symlink("t", root / "rootlink");
+    write(root / "h0" / "f", 3);
+    fs::create_hard_link(root / "rootlink", root / "h0" / "again");
+    write(root / "h1" / "f", 3);
+    const auto whole = measure(root).records[0].kinds;
+    TEST_CHECK(whole.links == 1 && whole.folders == 2);
+    MeasureOptions options;
+    options.entryBudget = 0;
+    const auto cut = measure(root, options);
+    TEST_CHECK(cut.records[0].kinds.links == 1);
+    amendAndCheck(root, cut, whole);
+  }
+
+  // A symlink and a fifo with names in a finished folder and in a held one count once each.
+  void linksBetweenFinishedAndHeld(const fs::path& base) {
+    const auto root = base / "finished-held";
+    for (const char* folder : {"a", "b"}) {
+      write(root / folder / "f", 2);
+    }
+    fs::create_symlink("f", root / "a" / "ln");
+    fs::create_hard_link(root / "a" / "ln", root / "b" / "ln");
+    TEST_CHECK(::mkfifo((root / "a" / "pipe").c_str(), 0600) == 0);
+    fs::create_hard_link(root / "a" / "pipe", root / "b" / "pipe");
+    write(root / "c" / "f", 2);
+    const auto whole = measure(root).records[0].kinds;
+    TEST_CHECK(whole.links == 1 && whole.special == 1);
+    int reached = 0;
+    for (std::uint64_t budget = 1; budget <= 10; ++budget) {
+      MeasureOptions options;
+      options.entryBudget = budget;
+      const auto cut = measure(root, options);
+      const auto& top = cut.records[0];
+      int finished = 0;
+      int held = 0;
+      for (auto c = top.firstChild; c < top.firstChild + top.childCount; ++c) {
+        const auto& record = cut.records[c];
+        const bool shares = record.name != "c";
+        finished += shares && !record.flags.notEntered && !record.flags.truncated ? 1 : 0;
+        held += shares && record.flags.notEntered ? 1 : 0;
+      }
+      if (finished == 1 && held == 1) {
+        ++reached;
+        amendAndCheck(root, cut, whole);
+      }
+    }
+    TEST_CHECK(reached > 0);
+  }
+
+  // Puts a folder's mode back when it goes out of scope, so a failed check leaves nothing a cleanup cannot remove.
+  struct Unlocked {
+    fs::path folder;
+    ~Unlocked() {
+      std::error_code ignored;
+      fs::permissions(folder, fs::perms::owner_all, ignored);
+    }
+  };
+
+  // A held folder that cannot be read is unreadable, and the root counts it once. False where mode 000 does not stop
+  // the reader.
+  bool unreadableHeldFolder(const fs::path& base) {
+    if (::geteuid() == 0) {
+      std::println("unreadable held folder: skipped, mode 000 does not stop the superuser");
+      return false;
+    }
+    const auto root = base / "locked-held";
+    write(root / "open" / "f", 3);
+    write(root / "locked" / "inside" / "g", 3);
+    const Unlocked guard{root / "locked"};
+    fs::permissions(root / "locked", fs::perms::none);
+    const auto whole = measure(root).records[0].kinds;
+    TEST_CHECK(whole.unreadable == 1 && whole.folders == 2);
+    MeasureOptions options;
+    options.entryBudget = 0;
+    const auto cut = measure(root, options);
+    const auto amendments = amendmentsFor(root, cut);
+    const auto amended = luciole::amendedTable(cut, amendments);
+    TEST_CHECK(amended != nullptr && amended->records[0].kinds == whole);
+    TEST_CHECK(luciole::amendedTable(*amended, amendments) == nullptr);
+    // A held folder cut after an unreadable folder in it keeps that count, which the amendment replaces.
+    const auto cutRoot = base / "locked-cut";
+    for (int f = 0; f < 4; ++f) {
+      write(cutRoot / "h" / "b" / std::format("f{}", f), 2);
+    }
+    write(cutRoot / "h" / "a-locked" / "x", 3);
+    write(cutRoot / "open" / "f", 2);
+    const Unlocked inner{cutRoot / "h" / "a-locked"};
+    fs::permissions(cutRoot / "h" / "a-locked", fs::perms::none);
+    const auto wholeCut = measure(cutRoot).records[0].kinds;
+    TEST_CHECK(wholeCut.unreadable == 1);
+    int reached = 0;
+    for (std::uint64_t budget = 1; budget <= 8; ++budget) {
+      MeasureOptions options;
+      options.entryBudget = budget;
+      const auto cut = measure(cutRoot, options);
+      if (keepsPartial(cut, &MeasureKinds::unreadable)) {
+        ++reached;
+        amendAndCheck(cutRoot, cut, wholeCut);
+      }
+    }
+    TEST_CHECK(reached > 0);
+    return true;
+  }
 } // namespace
 
 int main() {
@@ -139,5 +309,8 @@ int main() {
   amendAll(root, 2, 3);   // two stay records, three are folded
   amendAll(root, 0, 5);   // every folder is folded
   foldedWhole(root);
-  return 0;
+  partialHeldKinds(folder.path());
+  linkSharedWithRootEntry(folder.path());
+  linksBetweenFinishedAndHeld(folder.path());
+  return unreadableHeldFolder(folder.path()) ? 0 : kSkipExitCode;
 }
