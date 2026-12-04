@@ -407,6 +407,7 @@ test_table = [
   {'name': 'subtree-measure-publish', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache-amend', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'measure-cache-total', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-refresh-links', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'unreached-pass', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'unreached-pass-pace', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},

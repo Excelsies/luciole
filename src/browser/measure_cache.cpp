@@ -23,6 +23,7 @@ namespace {
     luciole::MeasureHandle walk;
     luciole::MeasurePriority priority = luciole::MeasurePriority::Current;
     luciole::MeasurePriority walked = luciole::MeasurePriority::Current; // the priority the table was walked with
+    std::size_t charged = 1; // what the entry counts against the record budget, kept in step with its table
     bool complete = false;
     bool stale = false;
     bool changedDuringWalk = false; // invalidated while a walk ran, so its result is stale on arrival
@@ -118,8 +119,22 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   mutable std::uint64_t tick = 0;
   mutable std::shared_ptr<const MeasureView> latestView; // null once something it shows changed
   std::unordered_map<std::string, std::size_t> leases;   // by URI, only while at least one is held
+  std::size_t charged = 0;                               // the sum of every entry's `charged`
 
   void touched() { latestView.reset(); }
+
+  // Counts a new entry, and an entry whose table changed, at its cost; every change of an entry's table or its
+  // removal goes through these three.
+  void recharge(Entry& entry) {
+    charged -= entry.charged;
+    entry.charged = cost(entry);
+    charged += entry.charged;
+  }
+
+  void erase(std::unordered_map<std::string, Entry>::iterator found) {
+    charged -= found->second.charged;
+    entries.erase(found);
+  }
 
   // The last lease of a folder cancels its walk: the service ends it once no other handle holds it.
   void release(const std::string& uri) {
@@ -136,7 +151,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
     entry.walk.reset();
     entry.changedDuringWalk = false;
     if (!entry.complete) {
-      entries.erase(found);
+      erase(found);
     }
     touched();
   }
@@ -198,6 +213,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
       const auto table = entry.walk.table();
       if (entry.walk.done()) {
         entry.table = table;
+        recharge(entry);
         entry.walked = entry.walk.walkPriority();
         entry.complete = true;
         entry.stale = std::exchange(entry.changedDuringWalk, false);
@@ -206,6 +222,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
         changed = true;
       } else if (table && !entry.complete && table != entry.table) {
         entry.table = table;
+        recharge(entry);
         changed = true;
       }
     }
@@ -216,17 +233,9 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
     }
   }
 
-  std::size_t recordCount() const {
-    std::size_t total = 0;
-    for (const auto& [uri, entry] : entries) {
-      total += cost(entry);
-    }
-    return total;
-  }
-
   // Drops least recently used tables over the budget, never the most recent one. Bounded by the entry count.
   void evict() {
-    for (auto total = recordCount(); total > options.recordBudget && entries.size() > 1;) {
+    while (charged > options.recordBudget && entries.size() > 1) {
       const auto newest = std::ranges::max_element(entries, {}, [](const auto& item) { return item.second.lastUse; });
       auto oldest = entries.end();
       for (auto it = entries.begin(); it != entries.end(); ++it) {
@@ -234,8 +243,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
           oldest = it;
         }
       }
-      total -= cost(oldest->second);
-      entries.erase(oldest);
+      erase(oldest);
       touched();
     }
   }
@@ -259,6 +267,7 @@ luciole::MeasureFind luciole::MeasureCache::measure(const Location& folder, Meas
   auto& state = *m_state;
   auto [found, inserted] = state.entries.try_emplace(folder.uri(), folder);
   auto& entry = found->second;
+  state.charged += inserted ? entry.charged : 0;
   const auto now = Clock::now();
   if (entry.walk.valid()) {
     if (priority < entry.priority) {
@@ -300,6 +309,7 @@ std::shared_ptr<const luciole::MeasureTable> luciole::MeasureCache::amend(
     return nullptr;
   }
   entry.table = amended;
+  state.recharge(entry);
   entry.lastUse = ++state.tick; // the newest use: an amendment that grows the table never evicts it
   state.touched();
   state.evict();
@@ -315,7 +325,7 @@ void luciole::MeasureCache::discardBefore(const Location& folder, const Location
       || found == state.entries.end()
       || found->second.measuredAt < newer->second.measuredAt;
   if (older && found != state.entries.end() && !found->second.walk.valid()) {
-    state.entries.erase(found);
+    state.erase(found);
     state.touched();
   }
 }
@@ -377,6 +387,7 @@ void luciole::MeasureCache::invalidate(const Location& location) {
 void luciole::MeasureCache::clear() {
   auto& state = *m_state;
   state.entries.clear(); // the handles go with their entries, and the last handle of a walk cancels it
+  state.charged = 0;
   ++state.dropped;
   state.touched();
   state.notify();
@@ -427,4 +438,4 @@ void luciole::MeasureCache::removeListener(std::uint64_t id) { m_state->listener
 
 std::size_t luciole::MeasureCache::tables() const { return m_state->entries.size(); }
 
-std::size_t luciole::MeasureCache::records() const { return m_state->recordCount(); }
+std::size_t luciole::MeasureCache::records() const { return m_state->charged; }
