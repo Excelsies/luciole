@@ -219,7 +219,7 @@
       "the-encoding-detector-failed-on-this-file": "The encoding detector failed on this file.",
       "the-file-ends-inside-character-of-charset": "The file ends inside a character of {charset} text.",
       "this-file-is-not-valid-charset-text": "This file is not valid {charset} text.",
-      "this-file-is-not-valid-charset-text-at-byte-offset": "This file is not valid {charset} text: byte {offset} cannot be read in it.",
+      "this-file-is-not-valid-charset-text-at-byte-offset": "This file is not valid {charset} text: it stops being {charset} at byte {offset}.",
       "this-system-cannot-convert-charset-text": "This system cannot convert {charset} text."
     },
     "text-encoding": {
@@ -486,7 +486,8 @@
       "this-archive-is-damaged-so-its-entries": "This archive is damaged, so its entries are not listed.",
       "this-archive-or-part-of-it-is": "This archive, or a part of it, is missing.",
       "too-large": "Too large",
-      "unsupported": "Unsupported"
+      "unsupported": "Unsupported",
+      "wrong-encoding": "Wrong encoding"
     },
     "column-preview-encoding": {
       "all-encodings": "All encodings…",

@@ -3,6 +3,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "test_check.h"
 #include "ui/controls/button.h"
+#include "ui/controls/label.h"
 #include "ui/controls/select.h"
 #include "ui/controls/select_popup_context.h"
 #include "ui/workbench/column_preview_view.h"
@@ -64,7 +65,9 @@ namespace {
       layout();
     }
 
-    void layout() { view->arrange(renderer, {0, 0, 480, 480}); }
+    void layout() { view->arrange(renderer, {0, 0, paneWidth, 480}); }
+
+    float paneWidth = 480;
 
     void click(const Node& node) {
       float x = 0;
@@ -223,6 +226,56 @@ namespace {
       );
     }
   }
+
+  // The row's parts end inside the pane, whatever its width: the narrowest the preview takes is 208 px, the Workbench's
+  // own is 265 px at 1400x900, and at 1150x800 and 1000x700 the docked preview has the same width or the narrowest.
+  // With "Other…" chosen both dropdowns show; the second goes on a line of its own when the first does not leave
+  // room.
+  void staysInsideThePane() {
+    for (const float paneWidth : {208.0F, 265.0F, 400.0F}) {
+      for (const float textSize : {0.0F, 18.0F}) {
+        if (textSize > 0 && paneWidth < 265) {
+          continue; // a zoom that leaves one dropdown wider than the narrowest pane is not asked for
+        }
+        Rig rig;
+        rig.paneWidth = paneWidth;
+        if (textSize > 0) {
+          rig.view->setTextSize(textSize);
+        }
+        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
+        auto& row = rig.view->encodingRow();
+        TEST_CHECK(row.otherShown() && shown(row.otherSelect()));
+        for (const Node* part :
+             {static_cast<const Node*>(&row.label()), static_cast<const Node*>(&row.candidateSelect()),
+              static_cast<const Node*>(&row.otherSelect())}) {
+          float x = 0;
+          float y = 0;
+          Node::absolutePosition(part, x, y);
+          TEST_CHECK(x >= 0);
+          TEST_CHECK(x + part->width() <= paneWidth + 0.5F);
+        }
+        // Where the two dropdowns do not fit side by side the second is below the first, and the row's own height holds
+        // both: the buttons under it stay clear.
+        rig.view->setEditBar({.shown = true, .enableAvailable = true});
+        rig.layout();
+        float firstX = 0;
+        float firstY = 0;
+        float otherX = 0;
+        float otherY = 0;
+        float buttonX = 0;
+        float buttonY = 0;
+        Node::absolutePosition(&row.candidateSelect(), firstX, firstY);
+        Node::absolutePosition(&row.otherSelect(), otherX, otherY);
+        Node::absolutePosition(&rig.view->enableEditingButton(), buttonX, buttonY);
+        if (paneWidth <= 265.0F) {
+          TEST_CHECK(otherY >= firstY + row.candidateSelect().height() - 0.5F);
+        }
+        TEST_CHECK(buttonY >= otherY + row.otherSelect().height() - 0.5F);
+        // The second dropdown shows its whole label: it keeps its own width.
+        TEST_CHECK(row.otherSelect().width() >= 12 * (textSize > 0 ? textSize : 12.0F));
+      }
+    }
+  }
 } // namespace
 
 int main() {
@@ -234,5 +287,6 @@ int main() {
   changingTheEncodingClosesTheOpenList();
   endsWithTheFileAndWhileEditing();
   sizedLikeTheButtonsNextToIt();
+  staysInsideThePane();
   return 0;
 }

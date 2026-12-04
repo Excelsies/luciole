@@ -70,6 +70,11 @@ namespace {
     rig.view->show(refused(TextDocumentState::Unreadable, "Permission denied"));
     rig.frame();
     TEST_CHECK(rig.view->message() == "This file could not be read: Permission denied");
+    rig.view->show(
+        refused(TextDocumentState::NotInEncoding, "This file is not valid UTF-8 text: it stops being UTF-8 at byte 4.")
+    );
+    rig.frame();
+    TEST_CHECK(rig.view->message() == "This file is not valid UTF-8 text: it stops being UTF-8 at byte 4.");
     rig.view->show(refused(TextDocumentState::Changed));
     rig.frame();
     TEST_CHECK(rig.view->message().contains("changed while it was read"));

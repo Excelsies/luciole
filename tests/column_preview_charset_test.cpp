@@ -59,7 +59,9 @@ namespace {
     rig.view->encodingRow().onChosen("UTF-8");
     waitForEncoding(rig, "UTF-8");
     const auto* tiles = dynamic_cast<const TextTileView*>(rig.view->content());
-    TEST_CHECK(tiles != nullptr && tiles->message().contains("byte 4"));
+    TEST_CHECK(
+        tiles != nullptr && tiles->message() == "This file is not valid UTF-8 text: it stops being UTF-8 at byte 4."
+    );
     TEST_CHECK(row.encoding().candidates.size() > 1);
 
     // The choice is kept for the file: another file in between does not lose it.

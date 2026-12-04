@@ -20,8 +20,8 @@ namespace luciole {
 
   // The row under a text preview's header that names the encoding the text is read as: a dropdown of the encodings
   // that read the whole file, most likely first, then "Other…", which brings up a second dropdown of every supported
-  // encoding. Choosing one calls onChosen; the row shows the choice once its owner sets it. It stays out of layout
-  // while no encoding is set.
+  // encoding, on a line of its own where the pane is too narrow for both. Choosing one calls onChosen; the row shows
+  // the choice once its owner sets it. It stays out of layout while no encoding is set.
   class ColumnPreviewEncodingRow final : public Flex {
   public:
     // The encodings listed in the second dropdown are those of supportedCharsets().

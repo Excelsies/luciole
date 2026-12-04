@@ -45,6 +45,7 @@ namespace luciole {
     setDirection(FlexDirection::Horizontal);
     setAlign(FlexAlign::Center);
     setGap(Style::spaceSm);
+    setWrap(true); // the second dropdown goes on a line of its own where the first leaves no room
     addChild(
         ui::label(
             {.out = &m_label,

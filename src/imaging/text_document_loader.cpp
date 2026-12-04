@@ -176,7 +176,7 @@ namespace luciole {
       }
       auto text = decodeCharset(content.bytes, out.charset, content.truncated);
       if (!text) {
-        auto failed = stateDocument(TextDocumentState::Unreadable, text.error());
+        auto failed = stateDocument(TextDocumentState::NotInEncoding, text.error());
         failed.facts.bytes = content.bytes.size();
         failed.facts.charset = out.charset;
         failed.facts.charsets = std::move(out.charsets);

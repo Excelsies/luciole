@@ -24,13 +24,14 @@ namespace luciole {
   inline constexpr std::size_t kTextDocumentReadBytes = formats::kStyledTextBytes;
 
   enum class TextDocumentState : std::uint8_t {
-    Shown,      // the whole text
-    Cut,        // the first part of a file too large to show in full
-    NotText,    // a hex dump of the first bytes
-    PrivateKey, // the bytes hold private key material; nothing is shown
-    Container,  // a binary certificate or key container; nothing is shown, not even as hex
-    Unreadable, // message holds the reason
-    Changed,    // the file changed while it was read
+    Shown,         // the whole text
+    Cut,           // the first part of a file too large to show in full
+    NotText,       // a hex dump of the first bytes
+    PrivateKey,    // the bytes hold private key material; nothing is shown
+    Container,     // a binary certificate or key container; nothing is shown, not even as hex
+    Unreadable,    // message holds the reason
+    NotInEncoding, // an encoding chosen for the bytes cannot read them; message is the sentence that says where
+    Changed,       // the file changed while it was read
     Cancelled,
   };
 

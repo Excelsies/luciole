@@ -405,6 +405,7 @@ namespace {
     TEST_CHECK(text(TextDocumentState::PrivateKey) == "Private key");
     TEST_CHECK(text(TextDocumentState::Container) == "Key container");
     TEST_CHECK(text(TextDocumentState::Unreadable) == "Read error");
+    TEST_CHECK(text(TextDocumentState::NotInEncoding) == "Wrong encoding");
     TEST_CHECK(text(TextDocumentState::Changed) == "File changed");
     TEST_CHECK(text(TextDocumentState::Cancelled).empty());
     luciole::formats::TableGrid grid;

@@ -386,6 +386,8 @@ namespace luciole {
       return i18n::tr("ui.column-preview-content.key-container");
     case TextDocumentState::Unreadable:
       return i18n::tr("thumbnails.preview-service.read-error");
+    case TextDocumentState::NotInEncoding:
+      return i18n::tr("ui.column-preview-content.wrong-encoding");
     case TextDocumentState::Changed:
       return i18n::tr("thumbnails.preview-service.file-changed");
     case TextDocumentState::Cancelled:

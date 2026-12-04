@@ -98,13 +98,13 @@ namespace {
     TEST_CHECK(lists(cyrillic, "WINDOWS-1252")); // the candidates stay those of the bytes
     // An encoding the bytes cannot be read as says where they stop being it.
     const auto refused = made(kWindows1252, "notes.txt", {}, "UTF-8");
-    TEST_CHECK(refused.state == State::Unreadable);
-    TEST_CHECK(refused.message.contains("UTF-8") && refused.message.contains("byte 4"));
+    TEST_CHECK(refused.state == State::NotInEncoding);
+    TEST_CHECK(refused.message == "This file is not valid UTF-8 text: it stops being UTF-8 at byte 4.");
     TEST_CHECK(refused.facts.charset == "UTF-8" && lists(refused, "WINDOWS-1252"));
     const auto jis = made("caf\xE9 ok\n", "notes.txt", {}, "SHIFT_JIS");
-    TEST_CHECK(jis.state == State::Unreadable && jis.message.contains("Shift_JIS"));
+    TEST_CHECK(jis.state == State::NotInEncoding && jis.message.contains("Shift_JIS"));
     const auto unknown = made("abc\n", "notes.txt", {}, "NO-SUCH-CHARSET");
-    TEST_CHECK(unknown.state == State::Unreadable && !unknown.message.empty());
+    TEST_CHECK(unknown.state == State::NotInEncoding && !unknown.message.empty());
     // UTF-8 chosen for UTF-8 bytes is the reading it has anyway.
     const auto same = made("caf\xC3\xA9\n", "notes.txt", {}, "UTF-8");
     TEST_CHECK(same.state == State::Shown && shownText(same) == "caf\xC3\xA9\n");

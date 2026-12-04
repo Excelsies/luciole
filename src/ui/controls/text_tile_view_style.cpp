@@ -99,6 +99,8 @@ namespace luciole::text_tile_view {
               : i18n::tr("ui.text-tile-view-style.this-file-could-not-be-read-reason", "reason", source.message),
           false
       };
+    case TextDocumentState::NotInEncoding:
+      return {source.message, false};
     case TextDocumentState::Changed:
       return {i18n::tr("ui.text-tile-view-style.this-file-changed-while-it-was-read"), false};
     case TextDocumentState::Cancelled:
