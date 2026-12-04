@@ -2,6 +2,7 @@
 
 #include "column_preview_fixture.h"
 #include "column_preview_rig.h"
+#include "fs/file_metadata.h"
 #include "fs/gio_ptr.h"
 #include "fs/location.h"
 #include "media/media_player.h"
@@ -110,6 +111,16 @@ namespace luciole::test::look {
 
   const AnimatedImageView* picture(const Rig& rig) {
     return dynamic_cast<const AnimatedImageView*>(rig.view->content());
+  }
+
+  // The sentence for a file the system types `type` that holds `actual` ("a PDF document"). The system's own name for
+  // the type is not spelled out: it is whatever this machine's type database says.
+  inline std::string namedNote(std::string_view type, std::string_view actual) {
+    return "This file is named as "
+        + luciole::fileTypeDescription(luciole::FileType::Regular, false, luciole::InternedText(type))
+        + " but holds "
+        + std::string(actual)
+        + ".";
   }
 
   std::string note(const Rig& rig) { return std::string(rig.view->noteLabel().text()); }

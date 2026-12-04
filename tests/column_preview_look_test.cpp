@@ -42,7 +42,7 @@ namespace {
     }
     until(rig, [&] { return rig.shown() && dynamic_cast<const luciole::PdfPagesView*>(rig.view->content()); });
     TEST_CHECK(rig.view->noteLabel().visible());
-    TEST_CHECK(note(rig) == "This file is named as MPEG-4 video but holds a PDF document.");
+    TEST_CHECK(note(rig) == namedNote("video/mp4", "a PDF document"));
     TEST_CHECK(rig.view->message().empty());
     TEST_CHECK(rig.view->factsLabel().text().contains("2 pages"));
   }
@@ -59,7 +59,7 @@ namespace {
     addFile(rig, "words.txt", text(::test::stillPng(12, 8, {1, 2, 3, 255})));
     rig.show("words.txt");
     until(rig, [&] { return rig.shown() && picture(rig) != nullptr; });
-    TEST_CHECK(note(rig) == "This file is named as Plain text document but holds a PNG picture.");
+    TEST_CHECK(note(rig) == namedNote("text/plain", "a PNG picture"));
     TEST_CHECK(!rig.preview->load()->showsText() && !rig.preview->load()->showsTable());
   }
 
@@ -80,7 +80,7 @@ namespace {
     addFile(rig, "notes.png", "just some words\nand more\n");
     rig.show("notes.png");
     until(rig, [&] { return rig.shown() && dynamic_cast<const TextTileView*>(rig.view->content()); });
-    TEST_CHECK(note(rig) == "This file is named as PNG image but holds text.");
+    TEST_CHECK(note(rig) == namedNote("image/png", "text"));
     TEST_CHECK(rig.preview->load()->showsText());
     addFile(rig, "plain.bin", "words in a file named bin\n");
     rig.show("plain.bin");
@@ -143,7 +143,7 @@ namespace {
     rig.show("tone.png");
     if (luciole::MediaPlayer::available()) {
       until(rig, [&] { return rig.shown() && note(rig).contains("holds a WAV sound file"); });
-      TEST_CHECK(note(rig) == "This file is named as PNG image but holds a WAV sound file.");
+      TEST_CHECK(note(rig) == namedNote("image/png", "a WAV sound file"));
       TEST_CHECK(dynamic_cast<const MediaView*>(rig.view->content()) != nullptr);
     } else {
       until(rig, [&] { return failed(rig); });
@@ -193,7 +193,7 @@ namespace {
     );
     rig.show("scene.png");
     until(rig, [&] { return rig.shown() && dynamic_cast<const MeshView*>(rig.view->content()) != nullptr; });
-    TEST_CHECK(note(rig) == "This file is named as PNG image but holds a PLY model.");
+    TEST_CHECK(note(rig) == namedNote("image/png", "a PLY model"));
     TEST_CHECK(rig.view->factsLabel().text().contains("4 triangles"));
   }
 
@@ -202,7 +202,7 @@ namespace {
     addFile(rig, "face.bmp", "\0\x01\0\0\0\x0A\0\x80\0\x03\0\x20 and nothing of a font after"s);
     rig.show("face.bmp");
     until(rig, [&] { return rig.preview->load() == nullptr && rig.preview->overlaid(); });
-    TEST_CHECK(note(rig) == "This file is named as Windows BMP image but holds a TrueType font.");
+    TEST_CHECK(note(rig) == namedNote("image/bmp", "a TrueType font"));
     TEST_CHECK(rig.preview->cardEntry() && rig.preview->cardEntry()->contentType.value_or("") == "font/ttf");
     TEST_CHECK(rig.preview->cardEntry()->name == "face.bmp");
   }
@@ -216,7 +216,7 @@ namespace {
     waitForRow(rig, "alias.mp4");
     rig.show("alias.mp4");
     until(rig, [&] { return rig.shown() && dynamic_cast<const luciole::PdfPagesView*>(rig.view->content()); });
-    TEST_CHECK(note(rig) == "This file is named as MPEG-4 video but holds a PDF document.");
+    TEST_CHECK(note(rig) == namedNote("video/mp4", "a PDF document"));
   }
 
   // A damaged PNG under a name the previews know but cannot show is a picture that could not be read.
