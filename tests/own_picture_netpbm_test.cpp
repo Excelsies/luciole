@@ -6,7 +6,7 @@
 #include <vector>
 
 // The Netpbm family and its neighbors the readers of the application's own decode: farbfeld, PAM and PFM; PBM, PGM and
-// PPM go through the system loader, which the last checks confirm.
+// PPM go through the system loader (raster_decode_formats_test).
 namespace {
   using namespace luciole::test::own;
   using luciole::ImageFailure;
@@ -204,23 +204,9 @@ namespace {
     expectFailure(pfm("PF\n2 2 \n-1.0\n", std::vector<float>(12, 0.5F), false), kPfm, ImageFailure::Unreadable);
   }
 
-  // PBM, PGM and PPM, plain and raw, come through the system loader.
-  void portableMapsStillRead() {
-    constexpr std::string_view kPnm = "image/x-portable-pixmap";
-    const std::array<Pixel, 2> black_white{{{0, 0, 0, 255}, {255, 255, 255, 255}}};
-    expectPixels(pam("P1\n2 1\n1 0\n", {}), kPnm, 2, 1, black_white);
-    expectPixels(pam("P4\n2 1\n", {0x80}), kPnm, 2, 1, black_white);
-    const std::array<Pixel, 2> grays{{{0, 0, 0, 255}, {255, 255, 255, 255}}};
-    expectPixels(pam("P2\n2 1\n255\n0 255\n", {}), kPnm, 2, 1, grays);
-    expectPixels(pam("P5\n2 1\n255\n", {0, 255}), kPnm, 2, 1, grays);
-    const std::array<Pixel, 2> colors{{{255, 0, 0, 255}, {0, 0, 255, 255}}};
-    expectPixels(pam("P3\n2 1\n255\n255 0 0 0 0 255\n", {}), kPnm, 2, 1, colors);
-    expectPixels(pam("P6\n2 1\n255\n", {255, 0, 0, 0, 0, 255}), kPnm, 2, 1, colors);
-  }
 } // namespace
 
 int main() {
-  portableMapsStillRead();
   farbfeldReads();
   farbfeldRefuses();
   pamReads();

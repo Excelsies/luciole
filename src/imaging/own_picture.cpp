@@ -20,6 +20,13 @@ namespace luciole {
         Reader{"image/farbfeld", readFarbfeld},
         Reader{"image/x-portable-arbitrarymap", readPam},
         Reader{"image/x-pfm", readPfm},
+        Reader{"image/vnd.zbrush.pcx", readPcx},
+        Reader{"image/x-pcx", readPcx},
+        Reader{"image/x-sgi", readSgi},
+        Reader{"image/sgi", readSgi},
+        Reader{"image/x-rgb", readSgi},
+        Reader{"image/x-cmu-raster", readSunRaster},
+        Reader{"image/x-sun-raster", readSunRaster},
     };
 
     // The picture at its own size is wrapped, not copied, for the resizer the other loaders' pictures go through.

@@ -58,6 +58,7 @@ test_table = [
   {'name': 'raster-fit', 'deps': [imaging_dep], 'env': gio_env},
   {'name': 'raster-decode-formats', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'own-picture-netpbm', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-raster', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'preview-service', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'private-key', 'deps': [model_dep]},
   {'name': 'view-mode', 'deps': [model_dep]},

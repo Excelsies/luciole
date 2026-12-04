@@ -107,12 +107,35 @@ namespace {
     TEST_CHECK(luciole::imageFailureOf("anything else") == ImageFailure::Unreadable);
     TEST_CHECK(luciole::imageFailureOf("") == ImageFailure::Unreadable);
   }
+
+  // PBM, PGM and PPM, plain and raw, come through the system loader.
+  void portableMapsStillRead() {
+    const auto map = [](std::string_view header, const Bytes& body = {}) {
+      Bytes out(header.begin(), header.end());
+      out.insert(out.end(), body.begin(), body.end());
+      return out;
+    };
+    const auto reads = [&](const Bytes& bytes, int width, std::vector<std::uint8_t> rgba) {
+      const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, "image/x-portable-pixmap");
+      TEST_CHECK(image && image->width == width && image->height == 1);
+      TEST_CHECK(image && image->rgba == rgba);
+    };
+    const std::vector<std::uint8_t> blackWhite{0, 0, 0, 255, 255, 255, 255, 255};
+    reads(map("P1\n2 1\n1 0\n"), 2, blackWhite);
+    reads(map("P4\n2 1\n", {0x80}), 2, blackWhite);
+    reads(map("P2\n2 1\n255\n0 255\n"), 2, blackWhite);
+    reads(map("P5\n2 1\n255\n", {0, 255}), 2, blackWhite);
+    const std::vector<std::uint8_t> colors{255, 0, 0, 255, 0, 0, 255, 255};
+    reads(map("P3\n2 1\n255\n255 0 0 0 0 255\n"), 2, colors);
+    reads(map("P6\n2 1\n255\n", {255, 0, 0, 0, 0, 255}), 2, colors);
+  }
 } // namespace
 
 int main() {
   formatsOnlyTheSystemLoadersKnow();
   theApplicationDoesNotUseGlycin();
   failuresSayWhy();
+  portableMapsStillRead();
   std::println("raster-decode-formats: all checks passed");
   return 0;
 }
