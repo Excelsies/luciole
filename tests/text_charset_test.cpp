@@ -73,8 +73,12 @@ namespace {
       const auto names = candidatesOf(sample.bytes, false);
       const auto at = indexOf(names, sample.charset);
       std::println(
-          "{}: {} candidates, the right one at {}, first {}", sample.label, names.size(),
-          at < names.size() ? std::to_string(at) : "none", names.empty() ? "none" : names.front()
+          "{}: {} candidates, the right one at {}: {}", sample.label, names.size(),
+          at < names.size() ? std::to_string(at) : "none",
+          std::ranges::fold_left(
+              names, std::string(),
+              [](std::string joined, const std::string& name) { return joined.empty() ? name : joined + " " + name; }
+          )
       );
       TEST_CHECK(names.size() <= kMaxCharsetCandidates);
       // The right encoding is listed, or an earlier one that reads the bytes to the same text stands for it.
