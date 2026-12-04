@@ -2,6 +2,7 @@
 
 #include "fs/background_job.h"
 #include "fs/folder_totals_walk.h"
+#include "fs/shared_folder_totals.h"
 
 #include <algorithm>
 #include <glib.h>
@@ -111,6 +112,9 @@ bool luciole::FolderTotalsService::start(std::span<const DirectoryEntry> entries
             progress->value = snapshot;
           }
           return snapshot;
+        }
+        if (const auto shared = sharedFolderTotals(roots, token, items, *progress)) { // fork: one scan for all views
+          return *shared;
         }
         return walkFolderTotals(
             std::move(roots), token,

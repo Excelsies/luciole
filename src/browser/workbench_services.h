@@ -1,6 +1,7 @@
 #pragma once
 
 #include "browser/measure_cache.h"
+#include "browser/shared_folder_totals.h"
 #include "browser/unreached_pass.h"
 #include "fs/subtree_measure.h"
 
@@ -38,9 +39,13 @@ namespace luciole {
     // WorkbenchModel on the cache measures again by itself. False, and nothing changes, when it is the limit already.
     // The application calls it once for each change of the setting.
     bool setFolderSizeLimit(std::size_t entryLimit);
+    ~WorkbenchServices();
     WorkbenchServices(const WorkbenchServices&) = delete;
     WorkbenchServices& operator=(const WorkbenchServices&) = delete;
 
+    // Installs the source that answers FolderTotalsService from the cache's measures (see SharedFolderTotals), until
+    // this object goes. Once only.
+    void shareFolderTotals();
     SubtreeMeasureService& measureService() { return m_service; }
     MeasureCache& measureCache() { return m_cache; }
     // Borrowed; they must outlive every page.
@@ -52,6 +57,7 @@ namespace luciole {
     MeasureCache m_cache;
     WorkbenchPreviewWorkers m_previewWorkers;
     std::size_t m_limit;
+    std::shared_ptr<SharedFolderTotals> m_sharedTotals; // closed before the cache goes
   };
 
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated

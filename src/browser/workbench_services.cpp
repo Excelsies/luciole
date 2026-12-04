@@ -7,6 +7,7 @@
 #include <filesystem>
 #include <glib.h>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 namespace {
@@ -66,11 +67,29 @@ namespace {
 luciole::WorkbenchServices::WorkbenchServices(std::size_t entryLimit)
     : m_service(serviceOptions(entryLimit)), m_cache(m_service, cacheOptions()), m_limit(entryLimit) {}
 
+luciole::WorkbenchServices::~WorkbenchServices() {
+  if (m_sharedTotals) {
+    removeFolderTotalsSource(m_sharedTotals.get());
+    m_sharedTotals->close();
+  }
+}
+
+void luciole::WorkbenchServices::shareFolderTotals() {
+  if (m_sharedTotals) {
+    throw std::logic_error("the folder totals are already shared");
+  }
+  m_sharedTotals = SharedFolderTotals::make(m_cache, m_limit);
+  installFolderTotalsSource(m_sharedTotals);
+}
+
 bool luciole::WorkbenchServices::setFolderSizeLimit(std::size_t entryLimit) {
   if (entryLimit == m_limit) {
     return false;
   }
   m_limit = entryLimit;
+  if (m_sharedTotals) {
+    m_sharedTotals->setLimit(entryLimit);
+  }
   m_service.setEntryBudget(entryLimit);
   m_cache.clear();
   return true;
