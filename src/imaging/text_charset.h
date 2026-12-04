@@ -43,7 +43,7 @@ namespace luciole {
   struct EncodeError {
     enum class Kind : std::uint8_t {
       Character, // the encoding has no such character: the fields below name the first one
-      Converter  // this system cannot write the encoding, or the text is not valid UTF-8
+      Converter  // this system cannot write the encoding, or the text is not valid UTF-8 (a NUL is valid)
     };
     Kind kind = Kind::Converter;
     std::string character; // in UTF-8
@@ -57,6 +57,15 @@ namespace luciole {
   // those (std::invalid_argument otherwise).
   std::expected<std::string, EncodeError>
   encodeCharset(std::string_view text, std::string_view charset, bool byteOrderMark);
+
+  // Whether `bytes` start with the byte order mark of the UTF-16 or UTF-32 form `charset`; false for any other name.
+  bool startsWithByteOrderMark(std::string_view bytes, std::string_view charset);
+
+  // Whether `text`, `bytes` read whole as `charset` (decodeCharset, not cut), is written as exactly `bytes` again,
+  // with the byte order mark the bytes start with. False where an encoding has several byte forms for one character,
+  // where ISO-2022 escapes could be written otherwise, and where the read dropped or replaced bytes: saving such a
+  // file would change parts that were not edited.
+  bool writesBackUnchanged(std::string_view bytes, std::string_view text, std::string_view charset);
 
   // Every encoding the converter on this system accepts from a fixed list, UTF-8 and the Unicode forms first and
   // then the legacy ones in the order candidates use. An entry the converter refuses is left out.

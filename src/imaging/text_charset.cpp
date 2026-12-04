@@ -364,7 +364,7 @@ namespace luciole {
       throw std::invalid_argument("A byte order mark belongs to UTF-16 and UTF-32 text only.");
     }
     const std::string input(text);
-    if (g_utf8_validate(input.data(), static_cast<gssize>(input.size()), nullptr) == FALSE) {
+    if (!formats::textFacts(input).validUtf8) {
       return std::unexpected(EncodeError{});
     }
     // No fallback characters and no //TRANSLIT or //IGNORE: a character the encoding lacks is an error.
@@ -388,6 +388,16 @@ namespace luciole {
     std::string bytes(unicodeForm && byteOrderMark ? markOf(*wide) : std::string_view());
     bytes.append(out.get(), written);
     return bytes;
+  }
+
+  bool startsWithByteOrderMark(std::string_view bytes, std::string_view charset) {
+    const auto wide = textEncodingOfCharset(charset);
+    return wide && markBytes(bytes, *wide) > 0;
+  }
+
+  bool writesBackUnchanged(std::string_view bytes, std::string_view text, std::string_view charset) {
+    const auto written = encodeCharset(text, charset, startsWithByteOrderMark(bytes, charset));
+    return written && *written == bytes;
   }
 
   std::expected<std::vector<std::string>, std::string> charsetCandidates(std::string_view bytes, bool cut) {

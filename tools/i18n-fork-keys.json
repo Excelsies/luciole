@@ -35,6 +35,7 @@
       "only-regular-files-can-be-edited": "Only regular files can be edited.",
       "only-regular-files-can-be-saved": "Only regular files can be saved.",
       "save-was-cancelled": "The save was cancelled.",
+      "saving-would-change-parts-you-did-not": "Saving would change parts you did not edit.",
       "the-file-was-not-saved-reason": "The file was not saved: {reason}.",
       "there-is-no-space-left-on-disk": "There is no space left on the disk, so the file was not saved.",
       "this-file-cannot-be-read-reason": "This file cannot be read: {reason}.",

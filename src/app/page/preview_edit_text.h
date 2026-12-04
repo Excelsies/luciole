@@ -17,19 +17,25 @@ class CodeEditorView;
 
 namespace luciole {
   inline constexpr std::string_view kTooLargeToEditKey = "app.preview-edit-text.only-part-of-this-file-fits";
+  inline constexpr std::string_view kChangesUneditedPartsKey =
+      "app.preview-edit-text.saving-would-change-parts-you-did-not";
 
   // A text file read whole for editing: its text, the facts that write it back, and the revision read.
   struct EditableText {
     editing::TextBuffer buffer;
     formats::TextFacts facts;
     UserFileIdentity identity;
+    std::string charset;        // the converter's name of the encoding the file is in; empty for UTF-8
+    bool byteOrderMark = false; // the file starts with the mark of its UTF-16 or UTF-32 form
   };
 
   // Blocking; run on a worker. Refuses, without reading, a file a save may not replace (userFileSaveRefusal). Then
   // reads the whole file, at most editing::kEditByteLimit bytes, and takes it for editing when all of it was read, it
-  // holds no private key material and it is UTF-8 text the buffer accepts (no NUL, no line over
-  // editing::kEditLineBytes). Otherwise one plain sentence says why not.
-  std::expected<EditableText, std::string> readEditableText(const Location& location, const CancelToken& token);
+  // holds no private key material and it is text the buffer accepts (no NUL, no line over editing::kEditLineBytes).
+  // The text is UTF-8, or the whole file read as `charset` when that is not UTF-8 and writing it back gives exactly the
+  // bytes read (writesBackUnchanged). Otherwise one plain sentence says why not.
+  std::expected<EditableText, std::string>
+  readEditableText(const Location& location, const CancelToken& token, std::string_view charset = {});
 
   // readEditableText on a worker; done runs on the calling thread's main context, also after cancellation.
   void startEditableTextRead(

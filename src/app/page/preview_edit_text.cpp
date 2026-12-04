@@ -3,6 +3,7 @@
 #include "formats/file_kind.h"
 #include "fs/background_job.h"
 #include "i18n/i18n.h"
+#include "imaging/text_charset.h"
 #include "imaging/text_encoding.h"
 #include "model/private_key.h"
 #include "ui/controls/code_editor_view.h"
@@ -79,7 +80,41 @@ namespace luciole {
     }
   } // namespace
 
-  std::expected<EditableText, std::string> readEditableText(const Location& location, const CancelToken& token) {
+  namespace {
+    // The editor's text and facts of `text`, UTF-8 read from a file in `charset` (empty for UTF-8) whose revision is
+    // `identity`.
+    std::expected<EditableText, std::string>
+    editableOf(std::string_view text, const UserFileIdentity& identity, std::string_view charset, bool byteOrderMark) {
+      const auto facts = formats::textFacts(text);
+      auto buffer = editing::TextBuffer::create(formats::editorText(text));
+      if (!buffer) {
+        return std::unexpected(std::move(buffer.error()));
+      }
+      return EditableText{
+          .buffer = std::move(*buffer),
+          .facts = facts,
+          .identity = identity,
+          .charset = std::string(charset),
+          .byteOrderMark = byteOrderMark,
+      };
+    }
+
+    // The file read through `charset`, a legacy encoding or a Unicode form: all of it must read as that encoding and
+    // be written back as the very same bytes.
+    std::expected<EditableText, std::string> editableThrough(const UserFileContent& read, std::string_view charset) {
+      const auto text = decodeCharset(read.bytes, charset, false);
+      if (!text) {
+        return std::unexpected(text.error());
+      }
+      if (!writesBackUnchanged(read.bytes, *text, charset)) {
+        return std::unexpected(i18n::tr(kChangesUneditedPartsKey));
+      }
+      return editableOf(*text, read.identity, charset, startsWithByteOrderMark(read.bytes, charset));
+    }
+  } // namespace
+
+  std::expected<EditableText, std::string>
+  readEditableText(const Location& location, const CancelToken& token, std::string_view charset) {
     // The checks that need no read come first, so a file they refuse is not read.
     if (auto refused = editRefusal(location)) {
       return std::unexpected(std::move(*refused));
@@ -94,6 +129,9 @@ namespace luciole {
     if (containsPrivateKey(read->bytes)) {
       return std::unexpected(i18n::tr("app.preview-edit-text.this-file-holds-private-key"));
     }
+    if (!charset.empty() && textEncodingOfCharset(charset) != TextEncoding::Utf8) {
+      return editableThrough(*read, charset);
+    }
     // The loader shows such text converted; saving it would rewrite the file as UTF-8, so it is not offered.
     if (const auto wide = detectWideText(read->bytes)) {
       return std::unexpected(
@@ -103,15 +141,10 @@ namespace luciole {
           )
       );
     }
-    const auto facts = formats::textFacts(read->bytes);
-    if (!facts.validUtf8) {
+    if (!formats::textFacts(read->bytes).validUtf8) {
       return std::unexpected(i18n::tr("app.preview-edit-text.this-file-is-not-utf-8-text"));
     }
-    auto buffer = editing::TextBuffer::create(formats::editorText(read->bytes));
-    if (!buffer) {
-      return std::unexpected(std::move(buffer.error()));
-    }
-    return EditableText{.buffer = std::move(*buffer), .facts = facts, .identity = read->identity};
+    return editableOf(read->bytes, read->identity, {}, false);
   }
 
   void startEditableTextRead(

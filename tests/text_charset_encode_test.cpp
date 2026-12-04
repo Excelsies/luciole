@@ -60,6 +60,7 @@ namespace {
   }
 
   void testEmptyText() {
+    TEST_CHECK(encoded("a\0b\n"s, "WINDOWS-1252") == "a\0b\n"s);
     TEST_CHECK(encoded("", "WINDOWS-1252").empty());
     TEST_CHECK(encoded("", "UTF-16LE", true) == "\xFF\xFE"s);
   }
@@ -102,6 +103,86 @@ namespace {
     }
     TEST_CHECK(threw);
   }
+
+  // Decoding all of `bytes` as `charset` and writing the text back.
+  bool writesBack(std::string_view bytes, std::string_view charset) {
+    const auto text = decodeCharset(bytes, charset, false);
+    TEST_CHECK(text.has_value());
+    return text && writesBackUnchanged(bytes, *text, charset);
+  }
+
+  void testSampleTextsWriteBack() {
+    for (const auto& sample : charsetSamples()) {
+      TEST_CHECK(writesBack(fromHex(sample.hex), sample.charset));
+    }
+  }
+
+  // Encodings with several byte forms for one character: the bytes of another form would be written.
+  void testDuplicateCodesDoNotWriteBack() {
+    // CP932 row 13 (NEC) has the approximately-equals sign that row 2 has too; the NEC-selected IBM extension has the
+    // characters of the IBM extension.
+    TEST_CHECK(!writesBack("a\x87\x90\n", "CP932"));
+    TEST_CHECK(writesBack("a\x81\xE0\n", "CP932"));
+    TEST_CHECK(!writesBack("\xED\x40", "CP932"));
+    TEST_CHECK(writesBack("\xFA\x5C", "CP932"));
+    TEST_CHECK(writesBack("\x82\xA0\x82\xA2", "SHIFT_JIS"));
+  }
+
+  // ISO-2022 holds a state: a text that ends in another state or switches to the current one writes differently.
+  void testEscapeStateDoesNotWriteBack() {
+    TEST_CHECK(writesBack("\x1B$B$\"\x1B(B", "ISO-2022-JP"));
+    TEST_CHECK(!writesBack("\x1B$B$\"", "ISO-2022-JP"));
+    TEST_CHECK(!writesBack("\x1B$B$\"\x1B(B\x1B(B", "ISO-2022-JP"));
+  }
+
+  void testUnicodeFormsWriteBack() {
+    TEST_CHECK(writesBack(
+        "\xFF\xFE"
+        "A\0\n\0"s,
+        "UTF-16LE"
+    ));
+    TEST_CHECK(writesBack("A\0\n\0"s, "UTF-16LE"));
+    TEST_CHECK(writesBack("\xFE\xFF\0A\0\n"s, "UTF-16BE"));
+    TEST_CHECK(writesBack(
+        "\xFF\xFE\0\0"
+        "A\0\0\0"s,
+        "UTF-32LE"
+    ));
+    TEST_CHECK(writesBack("\0\0\xFE\xFF\0\0\0A"s, "UTF-32BE"));
+    // A lone surrogate reads as a replacement character, and an odd last byte is dropped.
+    TEST_CHECK(!writesBack(
+        "\xFF\xFE\x00\xD8"
+        "A\0"s,
+        "UTF-16LE"
+    ));
+    TEST_CHECK(!writesBack(
+        "\xFF\xFE"
+        "A\0\x42"s,
+        "UTF-16LE"
+    ));
+  }
+
+  void testByteOrderMark() {
+    TEST_CHECK(startsWithByteOrderMark(
+        "\xFF\xFE"
+        "A\0"s,
+        "UTF-16LE"
+    ));
+    TEST_CHECK(!startsWithByteOrderMark(
+        "\xFF\xFE"
+        "A\0"s,
+        "UTF-16BE"
+    ));
+    TEST_CHECK(startsWithByteOrderMark("\xFF\xFE\0\0"s, "UTF-32LE"));
+    TEST_CHECK(!startsWithByteOrderMark("\xFF\xFE\0\0"s, "UTF-32BE"));
+    TEST_CHECK(!startsWithByteOrderMark("A\0"s, "UTF-16LE"));
+    TEST_CHECK(!startsWithByteOrderMark(
+        "\xEF\xBB\xBF"
+        "a",
+        "UTF-8"
+    ));
+    TEST_CHECK(!startsWithByteOrderMark("\xFF\xFE", "WINDOWS-1252"));
+  }
 } // namespace
 
 int main() {
@@ -110,6 +191,11 @@ int main() {
   testEmptyText();
   testFirstMissingCharacter();
   testConverterErrors();
+  testSampleTextsWriteBack();
+  testDuplicateCodesDoNotWriteBack();
+  testEscapeStateDoesNotWriteBack();
+  testUnicodeFormsWriteBack();
+  testByteOrderMark();
   std::println("text-charset-encode: all checks passed");
   return 0;
 }

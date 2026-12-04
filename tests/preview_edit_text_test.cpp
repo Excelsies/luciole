@@ -43,6 +43,12 @@ namespace {
     return luciole::readEditableText(at(path), {});
   }
 
+  std::string refusalAs(const fs::path& path, std::string_view charset) {
+    const auto text = luciole::readEditableText(at(path), {}, charset);
+    TEST_CHECK(!text.has_value());
+    return text ? std::string() : text.error();
+  }
+
   std::string refusal(const fs::path& path) {
     const auto text = read(path);
     TEST_CHECK(!text.has_value());
@@ -85,6 +91,78 @@ namespace {
       TEST_CHECK(text->identity.inode == info.st_ino && text->identity.size == item.bytes.size());
       TEST_CHECK(!text->buffer.modified());
     }
+  }
+
+  std::expected<luciole::EditableText, std::string> readAs(const fs::path& path, std::string_view charset) {
+    return luciole::readEditableText(at(path), {}, charset);
+  }
+
+  // A file read as the encoding it is shown in gives that encoding's text, with the endings and mark it has.
+  void testReadThroughAnEncoding() {
+    const Fixture fixture;
+    auto text = readAs(fixture.write("latin.txt", "caf\xE9\r\nna\xEFve\r\n"), "WINDOWS-1252");
+    TEST_CHECK(text.has_value());
+    if (text) {
+      TEST_CHECK(text->buffer.text() == "caf\xC3\xA9\nna\xC3\xAFve\n");
+      TEST_CHECK(text->facts.lineEnding == LineEnding::CrLf && text->charset == "WINDOWS-1252");
+      TEST_CHECK(!text->byteOrderMark && !text->buffer.modified());
+    }
+    text = readAs(fixture.write("sjis.txt", "\x82\xB1\x82\xF1\n"), "SHIFT_JIS");
+    TEST_CHECK(text && text->buffer.text() == "\xE3\x81\x93\xE3\x82\x93\n");
+    text = readAs(
+        fixture.write(
+            "wide.txt",
+            std::string(
+                "\xFF\xFE"
+                "h\0i\0\n\0",
+                8
+            )
+        ),
+        "UTF-16LE"
+    );
+    TEST_CHECK(text && text->buffer.text() == "hi\n" && text->byteOrderMark && text->charset == "UTF-16LE");
+    text = readAs(fixture.write("wide-bare.txt", std::string("\0h\0i", 4)), "UTF-16BE");
+    TEST_CHECK(text && text->buffer.text() == "hi" && !text->byteOrderMark);
+    text = readAs(fixture.write("empty.txt", ""), "WINDOWS-1252");
+    TEST_CHECK(text && text->buffer.text().empty());
+    // UTF-8 stays what it was, whether it is named or not.
+    text = readAs(fixture.write("utf8.txt", "caf\xC3\xA9\n"), "UTF-8");
+    TEST_CHECK(text && text->charset.empty() && text->buffer.text() == "caf\xC3\xA9\n");
+  }
+
+  // A file whose bytes would change on a save is not edited, however it reads.
+  void testBytesThatWouldChangeAreRefused() {
+    const Fixture fixture;
+    // Two byte forms of one character: a save would write the other.
+    const auto dup = refusalAs(fixture.write("dup.txt", "a\x87\x90\n"), "CP932");
+    TEST_CHECK(dup == "Saving would change parts you did not edit.");
+    // A lone surrogate reads as a replacement character.
+    TEST_CHECK(
+        refusalAs(
+            fixture.write(
+                "lone.txt",
+                std::string(
+                    "\xFF\xFE\x00\xD8"
+                    "A\0",
+                    6
+                )
+            ),
+            "UTF-16LE"
+        )
+        == dup
+    );
+    // The converter's own sentence says where the text stops being the encoding.
+    const auto wrong = refusalAs(fixture.write("wrong.txt", "ab\x81\n"), "SHIFT_JIS");
+    TEST_CHECK(wrong.contains("Shift_JIS") && wrong.contains("byte"));
+    // Text with a NUL is not text in any encoding.
+    TEST_CHECK(refusalAs(fixture.write("nul.txt", std::string("a\0b\n", 4)), "WINDOWS-1252").contains("NUL"));
+    const std::string key = "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n";
+    TEST_CHECK(refusalAs(fixture.write("id_test", key), "WINDOWS-1252").contains("private key"));
+    // The limit of the read holds for every encoding.
+    TEST_CHECK(
+        refusalAs(fixture.write("big.txt", std::string(luciole::editing::kEditByteLimit + 1, 'a')), "WINDOWS-1252")
+        == i18n::tr(luciole::kTooLargeToEditKey)
+    );
   }
 
   void testMixedEndingsAreNamed() {
@@ -187,6 +265,8 @@ int main() {
     return 77; // root writes read-only files, so those refusals cannot be shown
   }
   testWholeTextKeepsItsBytes();
+  testReadThroughAnEncoding();
+  testBytesThatWouldChangeAreRefused();
   testMixedEndingsAreNamed();
   testSizeLimit();
   testEachRefusalIsOneSentence();
