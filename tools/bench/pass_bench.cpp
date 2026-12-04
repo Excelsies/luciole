@@ -2,7 +2,7 @@
 // then the pass that measures them. Usage: luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...], the optional
 // folders being measured into the cache first. It gives up after five minutes. Prints one line with the time of the
 // first walk and of the pass, the folders held, left and measured, the CPU time of the process and of the main thread,
-// and the peak memory.
+// and the peak memory; then the tables the cache served after the first walk, its records and what the root reads.
 
 #include "browser/workbench_model.h"
 #include "browser/workbench_services.h"
@@ -90,6 +90,7 @@ int main(int argc, char** argv) {
   Clock::time_point firstEnded{};
   std::shared_ptr<const luciole::MeasureTable> last;
   std::size_t held = 0;
+  std::size_t tables = 0; // tables the cache served after the first walk: the batches of the pass
   for (;;) {
     if (Clock::now() > deadline) {
       std::println(stderr, "error: the folder did not settle in time");
@@ -99,6 +100,7 @@ int main(int argc, char** argv) {
     const auto table = services.measureCache().find(place).table;
     if (table && table != last) {
       last = table;
+      tables += firstEnded == Clock::time_point{} ? 0 : 1;
       if (firstEnded == Clock::time_point{} && !table->partial) {
         firstEnded = Clock::now();
         held = neverEntered(*table);
@@ -121,5 +123,9 @@ int main(int argc, char** argv) {
       milliseconds(firstEnded - startedAt), passMs, held, left, measured,
       measured == 0 ? 0.0 : passMs / static_cast<double>(measured), processCpuMs() - cpuAtStart,
       threadCpuMs() - mainAtStart, usage.ru_maxrss / 1024
+  );
+  std::println(
+      "tables after the first walk {}, cache records {}, root {}", tables, services.measureCache().records(),
+      last->records.empty() || !last->records[0].flags.truncated ? "exact" : "a lower bound"
   );
 }
