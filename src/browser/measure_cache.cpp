@@ -1,9 +1,9 @@
 #include "browser/measure_cache.h"
 
+#include "browser/measure_cache_find.h"
 #include "fs/background_job.h"
 
 #include <algorithm>
-#include <deque>
 #include <list>
 #include <map>
 #include <optional>
@@ -11,11 +11,8 @@
 #include <unordered_map>
 #include <unordered_set>
 #include <utility>
-#include <vector>
 
 namespace {
-  constexpr std::size_t kSearchLevels = 8;
-
   using Clock = std::chrono::steady_clock;
 
   struct Entry {
@@ -36,52 +33,6 @@ namespace {
     std::list<std::string>::iterator recent; // its place in the cache's list of uses
   };
 
-  // The record reached from `record` by following child names; kNoMeasureRecord when one is missing.
-  std::uint32_t
-  descend(const luciole::MeasureTable& table, std::uint32_t record, const std::deque<std::string>& names) {
-    for (const auto& name : names) {
-      const auto& parent = table.records[record];
-      record = luciole::kNoMeasureRecord;
-      for (std::uint32_t i = 0; i < parent.childCount; ++i) {
-        if (table.records[parent.firstChild + i].name == name) {
-          record = parent.firstChild + i;
-          break;
-        }
-      }
-      if (record == luciole::kNoMeasureRecord) {
-        break;
-      }
-    }
-    return record;
-  }
-
-  struct Located {
-    std::string uri;
-    std::uint32_t record = luciole::kNoMeasureRecord;
-  };
-
-  // The nearest of the folder and up to kSearchLevels ancestors whose table records the folder: that table's key and
-  // the folder's record in it. `tableOf(uri)` gives the table kept under a key, or null.
-  std::optional<Located> locate(const luciole::Location& folder, const auto& tableOf) {
-    std::deque<std::string> names;
-    std::optional<luciole::Location> level = folder;
-    for (std::size_t up = 0; level && up <= kSearchLevels; ++up) {
-      if (const luciole::MeasureTable* table = tableOf(level->uri())) {
-        const auto record = table->records.empty() ? luciole::kNoMeasureRecord : descend(*table, 0, names);
-        if (record != luciole::kNoMeasureRecord) {
-          return Located{.uri = level->uri(), .record = record};
-        }
-      }
-      const auto name = level->basename();
-      if (!name) {
-        break;
-      }
-      names.push_front(*name);
-      level = level->parent();
-    }
-    return std::nullopt;
-  }
-
   // A table the ancestor budget cut short, asked for by a request that runs without that budget.
   bool cutShort(const Entry& entry, luciole::MeasurePriority priority) {
     return entry.table
@@ -90,22 +41,6 @@ namespace {
         && priority != luciole::MeasurePriority::Ancestor;
   }
 
-  // What an entry costs against the record budget: a table without records counts as one, and the compact lists of
-  // folded children count at their size in records.
-  std::size_t cost(const Entry& entry) {
-    if (!entry.table) {
-      return 1;
-    }
-    std::size_t listBytes = 0;
-    for (const auto& record : entry.table->records) {
-      listBytes += record.folded ? record.folded->heapBytes() : 0;
-    }
-    if (entry.table->hardLinks) {
-      listBytes += entry.table->hardLinks->entries.capacity() * sizeof(luciole::HardLinkEntry);
-    }
-    constexpr auto kRecordBytes = sizeof(luciole::MeasureRecord);
-    return std::max<std::size_t>(1, entry.table->records.size()) + ((listBytes + kRecordBytes - 1) / kRecordBytes);
-  }
 } // namespace
 
 struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
@@ -141,7 +76,7 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   // Counts the entry at its cost: after its table changed, and for a new entry, which costs one.
   void recharge(Entry& entry) {
     charged -= entry.charged;
-    entry.charged = cost(entry);
+    entry.charged = luciole::measure_cache::cost(entry.table.get());
     charged += entry.charged;
   }
 
@@ -356,7 +291,7 @@ void luciole::MeasureCache::discardBefore(const Location& folder, const Location
 
 luciole::MeasureFind luciole::MeasureCache::find(const Location& folder) const {
   const auto& state = *m_state;
-  const auto found = locate(folder, [&state](const std::string& uri) -> const MeasureTable* {
+  const auto found = luciole::measure_cache::locate(folder, [&state](const std::string& uri) -> const MeasureTable* {
     const auto entry = state.entries.find(uri);
     return entry != state.entries.end() ? entry->second.table.get() : nullptr;
   });
@@ -381,7 +316,7 @@ std::shared_ptr<const luciole::MeasureView> luciole::MeasureCache::view() const 
 }
 
 luciole::MeasureFind luciole::MeasureView::find(const Location& folder) const {
-  const auto found = locate(folder, [this](const std::string& uri) -> const MeasureTable* {
+  const auto found = luciole::measure_cache::locate(folder, [this](const std::string& uri) -> const MeasureTable* {
     const auto table = m_tables.find(uri);
     return table != m_tables.end() ? table->second.table.get() : nullptr;
   });
