@@ -31,6 +31,8 @@ namespace luciole {
         Reader{"image/x-xbitmap", readXbm},
         Reader{"image/x-xbm", readXbm},
         Reader{"image/x-xwindowdump", readXwd},
+        Reader{"image/fits", readFits},
+        Reader{"image/dpx", readDpx},
     };
 
     // The picture at its own size is wrapped, not copied, for the resizer the other loaders' pictures go through.

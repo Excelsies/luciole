@@ -15,4 +15,6 @@ namespace luciole {
   PictureResult readWbmp(PictureBytes bytes, std::uint64_t maxPixels);
   PictureResult readXbm(PictureBytes bytes, std::uint64_t maxPixels);
   PictureResult readXwd(PictureBytes bytes, std::uint64_t maxPixels);
+  PictureResult readFits(PictureBytes bytes, std::uint64_t maxPixels);
+  PictureResult readDpx(PictureBytes bytes, std::uint64_t maxPixels);
 } // namespace luciole
