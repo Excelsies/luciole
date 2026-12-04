@@ -119,7 +119,7 @@ namespace {
   }
 
   // In the Workbench with the setting on, a list sorted by Size orders its folders by their recursive totals, answered
-  // from the Workbench's one table.
+  // from the open folder's table, with none of their own.
   void workbenchSortsFoldersBySize() {
     Rig rig;
     prepare(rig);
@@ -133,7 +133,9 @@ namespace {
       return std::ranges::find(rows, rowNamed(rig.browser, name)) - rows.begin();
     };
     rig.until([&] { return position("small") < position("big"); }); // 100 bytes before 4000
-    TEST_CHECK(rig.services.measureCache().tables() == 1);
+    for (const char* name : {"big", "small"}) {
+      TEST_CHECK(rig.services.measureCache().own(rig.fixture.at(name)).table == nullptr);
+    }
   }
 
   // A thousand subfolders ask for their totals, two at a time, and the cache keeps the one table of their folder.
