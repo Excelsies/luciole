@@ -260,6 +260,8 @@ namespace {
     TEST_CHECK(!rig.geometries.back().panes.expanded && !rig.state.expanded());
     TEST_CHECK(rig.focuses.size() == 2 && rig.focuses.back() == rig.list);
     TEST_CHECK(shown(&rig.view->ribbon()) && shown(&rig.view->center()));
+    // The ribbon fades from the scene it showed to the one it has now, and the pieces of a fading scene take no hits.
+    rig.finishTransitions();
     TEST_CHECK(rig.piece(rig.view->ribbon(), rig.node("mid/sub")).has_value());
     TEST_CHECK(!shown(&rig.view->resetButton(wb::Pane::Instrument)));
 
