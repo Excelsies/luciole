@@ -214,7 +214,9 @@ namespace {
       }
       return done == 30;
     });
-    TEST_CHECK(cache.tables() == 1);
+    // The two calls that waited were answered from tables of the running walk; once they went, nobody wanted that walk
+    // any more, and the rows that asked after them were answered by walks of their own.
+    TEST_CHECK(source->waiting() == 0);
     removeFolderTotalsSource(source.get());
     source->close();
   }
