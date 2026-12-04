@@ -22,12 +22,13 @@ namespace luciole::measure_cache {
   };
 
   // The nearest of the folder and up to kSearchLevels ancestors whose table records the folder: that table's key and
-  // the folder's record in it. `tableOf(uri)` gives the table kept under a key, or null.
-  std::optional<Located> locate(const Location& folder, const auto& tableOf) {
+  // the folder's record in it; `ownTable` false leaves the folder's own table out. `tableOf(uri)` gives the table kept
+  // under a key, or null.
+  std::optional<Located> locate(const Location& folder, const auto& tableOf, bool ownTable = true) {
     std::deque<std::string> names;
     std::optional<Location> level = folder;
     for (std::size_t up = 0; level && up <= kSearchLevels; ++up) {
-      if (const MeasureTable* table = tableOf(level->uri())) {
+      if (const MeasureTable* table = up > 0 || ownTable ? tableOf(level->uri()) : nullptr) {
         const auto record = table->records.empty() ? kNoMeasureRecord : descend(*table, 0, names);
         if (record != kNoMeasureRecord) {
           return Located{.uri = level->uri(), .record = record};

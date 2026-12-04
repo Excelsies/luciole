@@ -19,6 +19,9 @@ namespace luciole {
     std::uint32_t record = kNoMeasureRecord;
     bool stale = false;     // the folder changed or the table aged; a new walk will replace it
     bool measuring = false; // a walk of the table's root is queued or running
+    // When the walk that made the table ended; zero until a walk of the table's root has ended. An amendment of the
+    // table leaves it.
+    std::chrono::steady_clock::time_point measured{};
     // Null when nothing is known.
     const MeasureRecord* entry() const {
       return table && record < table->records.size() ? &table->records[record] : nullptr;
@@ -82,10 +85,18 @@ namespace luciole {
     MeasureFind measure(const Location& folder, MeasurePriority priority);
     // Known measure only, from the folder's own table or one of up to eight ancestors' tables.
     MeasureFind find(const Location& folder) const;
+    // The folder's own table only, never a record of an ancestor's table; nothing known when it has none.
+    MeasureFind own(const Location& folder) const;
+    // The folder's record in the table of its nearest cached ancestor, up to eight levels up, whether or not it has a
+    // table of its own; nothing known when no ancestor's table records it.
+    MeasureFind inAncestor(const Location& folder) const;
     // The tables as they are now; the same view until a table, a stale flag or a walk changes.
     std::shared_ptr<const MeasureView> view() const;
     // Marks the location and every cached ancestor stale; for change notifications.
     void invalidate(const Location& location);
+    // Marks only the folder's own table stale, so the next measure() of it walks it again, while the tables of the
+    // folders above stay as they are. Listeners hear of it when a table was marked; a folder without a table is left.
+    void refresh(const Location& folder);
     // Replaces the folder's complete table `from`, as long as it is the one served, not stale and not being walked
     // again, by a copy with `amendments` applied, and returns that copy; listeners hear of it. Null when it was not
     // replaced, also when no amendment applied.

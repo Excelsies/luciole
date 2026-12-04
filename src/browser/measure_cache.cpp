@@ -118,7 +118,13 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
 
   MeasureFind view(const Entry& entry, std::uint32_t record) const {
     used(entry);
-    return {.table = entry.table, .record = record, .stale = entry.stale, .measuring = entry.walk.valid()};
+    return {
+        .table = entry.table,
+        .record = record,
+        .stale = entry.stale,
+        .measuring = entry.walk.valid(),
+        .measured = entry.measuredAt
+    };
   }
 
   void startWalk(Entry& entry, MeasurePriority priority) {
@@ -298,6 +304,42 @@ luciole::MeasureFind luciole::MeasureCache::find(const Location& folder) const {
   return found ? state.view(state.entries.at(found->uri), found->record) : MeasureFind{};
 }
 
+luciole::MeasureFind luciole::MeasureCache::own(const Location& folder) const {
+  const auto& state = *m_state;
+  const auto found = state.entries.find(folder.uri());
+  const bool known = found != state.entries.end() && found->second.table && !found->second.table->records.empty();
+  return known ? state.view(found->second, 0) : MeasureFind{};
+}
+
+luciole::MeasureFind luciole::MeasureCache::inAncestor(const Location& folder) const {
+  const auto& state = *m_state;
+  const auto found = measure_cache::locate(
+      folder,
+      [&state](const std::string& uri) -> const MeasureTable* {
+        const auto entry = state.entries.find(uri);
+        return entry != state.entries.end() ? entry->second.table.get() : nullptr;
+      },
+      false
+  );
+  return found ? state.view(state.entries.at(found->uri), found->record) : MeasureFind{};
+}
+
+void luciole::MeasureCache::refresh(const Location& folder) {
+  auto& state = *m_state;
+  const auto found = state.entries.find(folder.uri());
+  if (found == state.entries.end() || !found->second.table) {
+    return;
+  }
+  auto& entry = found->second;
+  const bool changed = !entry.stale;
+  entry.stale = true;
+  entry.changedDuringWalk = entry.walk.valid();
+  if (changed) {
+    state.touched();
+    state.notify();
+  }
+}
+
 std::shared_ptr<const luciole::MeasureView> luciole::MeasureCache::view() const {
   const auto& state = *m_state;
   if (!state.latestView) {
@@ -306,7 +348,14 @@ std::shared_ptr<const luciole::MeasureView> luciole::MeasureCache::view() const 
     for (const auto& [uri, entry] : state.entries) {
       if (entry.table) {
         view->m_tables.emplace(
-            uri, MeasureFind{.table = entry.table, .record = 0, .stale = entry.stale, .measuring = entry.walk.valid()}
+            uri,
+            MeasureFind{
+                .table = entry.table,
+                .record = 0,
+                .stale = entry.stale,
+                .measuring = entry.walk.valid(),
+                .measured = entry.measuredAt
+            }
         );
       }
     }
