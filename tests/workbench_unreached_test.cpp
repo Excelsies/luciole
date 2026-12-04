@@ -380,9 +380,11 @@ namespace {
     for (int i = 0; i < kCount; ++i) {
       TEST_CHECK(snapshot.folderSizeText(std::format("s{:04}", i)) == whole(i, 140, 0));
     }
-    for (const auto count : counts) {
-      TEST_CHECK(count <= filled(snapshot)); // a cell shown stays shown
+    TEST_CHECK(!counts.empty());
+    for (std::size_t i = 0; i + 1 < counts.size(); ++i) {
+      TEST_CHECK(counts[i] <= counts[i + 1]); // a cell shown stays shown
     }
+    TEST_CHECK(counts.back() <= filled(snapshot));
     const auto& root = snapshot.tree.nodes[snapshot.tree.root];
     double rows = 0;
     for (const auto child : luciole::workbench::children(snapshot.tree, snapshot.tree.root)) {
