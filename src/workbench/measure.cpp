@@ -279,7 +279,9 @@ namespace luciole::workbench {
     std::optional<ValueShare>
     shareOf(const Tree& tree, std::span<const NodeId> nodes, const LayoutSettings& settings, bool area) {
       const auto measure = settings.sizeBy;
-      if (measure == WorkbenchMeasure::Modified || measure == WorkbenchMeasure::Equal) {
+      if (measure == WorkbenchMeasure::Modified
+          || measure == WorkbenchMeasure::Equal
+          || measure == WorkbenchMeasure::Visits) {
         return std::nullopt;
       }
       const auto first = std::ranges::find_if(nodes, [&tree](NodeId id) { return hasNode(tree, id); });

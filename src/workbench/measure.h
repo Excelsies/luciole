@@ -99,9 +99,10 @@ namespace luciole::workbench {
     MeasureState state = MeasureState::Done;
   };
 
-  // The percentage of `id`: 1 for the root. None for Modified and Equal, where a total has no meaning, for a count a
-  // file does not show, and when the folder's total is zero. A hidden entry that is not shown has 0. The state is
-  // the worst of the folder, the entry and its siblings.
+  // The percentage of `id`: 1 for the root. None for Modified and Equal, where a total has no meaning, for Visits, which
+  // are counted per folder and not summed up the tree, for a count a file does not show, and when the folder's total
+  // is zero. A hidden entry that is not shown adds nothing, and one alone gets none. The state is the worst of the
+  // folder, the entry and its siblings.
   std::optional<ValueShare> valueShare(const Tree& tree, NodeId id, const LayoutSettings& settings);
 
   // The percentage of a merged piece: the summed size the piece shows, which leaves out what a name outside a folder

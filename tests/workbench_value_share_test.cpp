@@ -79,8 +79,12 @@ namespace {
   }
 
   void noPercentageWhereATotalHasNoMeaning() {
-    const auto tree = folder();
-    for (const auto measure : {luciole::WorkbenchMeasure::Modified, luciole::WorkbenchMeasure::Equal}) {
+    auto tree = folder();
+    tree.nodes[0].visits = 2; // the open folder opened twice, a file in it ten times
+    tree.nodes[1].visits = 10;
+    // Visits are counted per folder and not summed up the tree, so a child can have more than its parent.
+    for (const auto measure :
+         {luciole::WorkbenchMeasure::Modified, luciole::WorkbenchMeasure::Equal, luciole::WorkbenchMeasure::Visits}) {
       LayoutSettings settings;
       settings.sizeBy = measure;
       TEST_CHECK(entryFacts(tree, 1, &settings).share.empty());
