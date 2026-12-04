@@ -66,7 +66,9 @@ namespace {
       }
     }
     SubtreeMeasureService service(options());
-    MeasureCache cache(service, {.recordBudget = 32});
+    // The root's table with its folded list costs about 20 records and the pass keeps up to twelve walks beside it, so
+    // the budget has room for both and is still below the sixty folders.
+    MeasureCache cache(service, {.recordBudget = 40});
     const auto folder = Location::fromPath(root.native());
     luciole::MeasureFind found;
     pumpUntil([&] {

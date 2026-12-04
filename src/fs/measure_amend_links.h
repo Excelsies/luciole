@@ -9,11 +9,6 @@
 #include <vector>
 
 namespace luciole {
-  // The files with several names that the folders of one amendment call counted, against the ones the table counted
-  // already. Each file has one owning name in the table made: the one in the record with the lowest number, a name in
-  // a record's own folder before one below it. An owner the table had from a walk or an earlier call changes only to a
-  // name in a record with a lower number; the owner of a file in a folder folded away is never changed, since its
-  // number is not known.
   // The files with several names an amendment has that were counted already: their sums, and how many of them are
   // symlinks or special files.
   struct CountedAgain {
@@ -21,6 +16,11 @@ namespace luciole {
     MeasureKinds kinds;
   };
 
+  // The files with several names that the folders of one amendment call counted, against the ones the table counted
+  // already. Each file has one owning name in the table made: the one in the record with the lowest number, a name in
+  // a record's own folder before one below it. An owner the table had from a walk or an earlier call changes only to a
+  // name in a record with a lower number; the owner of a file in a folder folded away is never changed, since its
+  // number is not known.
   class AmendLinks {
   public:
     explicit AmendLinks(const MeasureTable& table) : m_table(table) {}

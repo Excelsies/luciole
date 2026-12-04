@@ -1,4 +1,5 @@
 #include "fs/measure_totals.h"
+#include "fs/measure_walk_records.h"
 #include "fs/measure_walk_state.h"
 
 #include <algorithm>
@@ -21,6 +22,8 @@ luciole::measure_walk::Acc& luciole::measure_walk::accOf(Worker& worker, std::ui
   return *worker.last;
 }
 
+static_assert(luciole::measure_walk::Records::kMost < luciole::measure_walk::kRecordLimit);
+
 void luciole::measure_walk::addFile(
     Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value,
     std::uint32_t fileCap
@@ -36,7 +39,7 @@ void luciole::measure_walk::addFile(
   if (value.st_nlink > 1) {
     acc.linked = true;
     LinkName link{.inode = value.st_ino, .apparentBytes = apparent, .allocatedBytes = allocated};
-    link.record = listed.node; // below kRecordLimit: a record needs an examined entry
+    link.record = listed.node;
     link.kind = static_cast<std::uint32_t>(kind);
     if (listed.path.empty()) {
       worker.links.addDirect(link, name, modified, S_ISLNK(value.st_mode));

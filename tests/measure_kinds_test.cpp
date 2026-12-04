@@ -112,9 +112,19 @@ namespace {
     }
   }
 
+  // Puts a folder's mode back when it goes out of scope, so a failed check leaves nothing a cleanup cannot remove.
+  struct Unlocked {
+    fs::path folder;
+    ~Unlocked() {
+      std::error_code ignored;
+      fs::permissions(folder, fs::perms::owner_all, ignored);
+    }
+  };
+
   void worked(const fs::path& base, bool locked) {
     const auto root = base / (locked ? "locked-tree" : "open-tree");
     build(root, locked);
+    const Unlocked guard{root / "locked"};
     const bool linkedSymlink = addLinkedSymlink(root);
     for (const std::uint32_t depth : {0U, 1U, 3U}) {
       luciole::MeasureOptions options;
@@ -136,9 +146,6 @@ namespace {
     TEST_CHECK(table.records[0].totals.files == (locked ? 4U : 5U) + 1 + 2 + 2);
     if (linkedSymlink) {
       std::println("hard-linked symlink: counted once");
-    }
-    if (locked) {
-      fs::permissions(root / "locked", fs::perms::owner_all);
     }
   }
 
