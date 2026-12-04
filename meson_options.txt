@@ -3,3 +3,4 @@ option('native_optimizations', type: 'boolean', value: false, description: 'Opti
 option('build_revision', type: 'string', value: 'unknown', description: 'Build revision (unknown: git describe of the checkout)')
 option('benchmarks', type: 'boolean', value: false, description: 'Build the headless benchmark drivers in tools/bench')
 option('media', type: 'feature', value: 'auto', description: 'Play video and audio through GStreamer')
+option('uchardet', type: 'feature', value: 'auto', description: 'Detect the encoding of legacy text files with uchardet')

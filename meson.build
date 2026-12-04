@@ -463,6 +463,9 @@ operations_dep = declare_dependency(link_with: operations_lib, include_directori
 )
 
 libpng = dependency('libpng')
+# Legacy text encodings are detected with uchardet when it is found; without it only byte order marks and UTF-8
+# validation propose an encoding, and the choice of any supported encoding stays with the user.
+uchardet_dep = dependency('uchardet', required: get_option('uchardet'))
 imaging_lib = static_library('luciole-imaging',
   files(
     'src/imaging/animation_frames.cpp',
@@ -473,6 +476,7 @@ imaging_lib = static_library('luciole-imaging',
     'src/imaging/png_decoder.cpp',
     'src/imaging/raster_decoder.cpp',
     'src/imaging/svg_rasterizer.cpp',
+    'src/imaging/text_charset.cpp',
     'src/imaging/text_document_loader.cpp',
     'src/imaging/text_encoding.cpp',
     'src/imaging/text_line_glyphs.cpp',
@@ -481,13 +485,14 @@ imaging_lib = static_library('luciole-imaging',
     'src/imaging/text_tile_placement.cpp',
     'src/imaging/text_tile_renderer.cpp',
     'src/imaging/text_tile_service.cpp',
+    uchardet_dep.found() ? 'src/imaging/text_charset_uchardet.cpp' : 'src/imaging/text_charset_none.cpp',
   ),
   include_directories: src_inc,
   dependencies: [model_dep, fs_dep, formats_dep, noctalia_ui_dep, gdk_pixbuf, glycin, libpng,
-    dependency('librsvg-2.0')],
+    dependency('librsvg-2.0'), uchardet_dep],
 )
 imaging_dep = declare_dependency(link_with: imaging_lib, include_directories: src_inc,
-  dependencies: [fs_dep, formats_dep, noctalia_ui_dep, gdk_pixbuf],
+  dependencies: [fs_dep, formats_dep, noctalia_ui_dep, gdk_pixbuf, uchardet_dep],
 )
 
 system_lib = static_library('luciole-system',
