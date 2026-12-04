@@ -39,10 +39,10 @@ namespace luciole::test::look {
   constexpr int kWidth = 360;
   constexpr int kHeight = 420;
 
-  std::string text(const std::vector<std::uint8_t>& bytes) { return {bytes.begin(), bytes.end()}; }
+  inline std::string text(const std::vector<std::uint8_t>& bytes) { return {bytes.begin(), bytes.end()}; }
 
   // A real JPEG made by the picture library.
-  std::string jpeg() {
+  inline std::string jpeg() {
     gchar* buffer = nullptr;
     gsize length = 0;
     const luciole::GioPtr<GdkPixbuf> rgb(gdk_pixbuf_new(GDK_COLORSPACE_RGB, false, 8, 64, 48));
@@ -53,7 +53,7 @@ namespace luciole::test::look {
     return bytes;
   }
 
-  void waitForRow(Rig& rig, std::string_view name) {
+  inline void waitForRow(Rig& rig, std::string_view name) {
     const auto location = luciole::Location::fromPath((rig.files.folder() / name).native());
     for (int round = 0; round < 4000 && !luciole::rowOf(rig.browser.model(), location); ++round) {
       Rig::pump();
@@ -62,24 +62,8 @@ namespace luciole::test::look {
     TEST_CHECK(luciole::rowOf(rig.browser.model(), location).has_value());
   }
 
-  // The listing has the file and has read the contents of every file whose name does not decide its type, so the
-  // entry a preview is given has the type the real listing gives it, as it has in a window.
-  void noticed(Rig& rig, std::string_view name) {
-    waitForRow(rig, name);
-    for (int round = 0; round < 4000 && rig.browser.model().snapshot().contentTypesPending; ++round) {
-      Rig::pump();
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    TEST_CHECK(!rig.browser.model().snapshot().contentTypesPending);
-  }
-
-  void addFile(Rig& rig, std::string_view name, std::string_view bytes) {
-    luciole::test::preview::writeFile(rig.files.folder() / name, bytes);
-    noticed(rig, name);
-  }
-
   // The type the listing gives the file.
-  std::string typeOf(const Rig& rig, std::string_view name) {
+  inline std::string typeOf(const Rig& rig, std::string_view name) {
     const auto& model = rig.browser.model();
     for (const auto id : model.rows()) {
       if (model.entry(id)->name == name) {
@@ -90,7 +74,28 @@ namespace luciole::test::look {
     return {};
   }
 
-  void
+  // The listing has the file and has read the contents of every file whose name does not decide its type, so the
+  // entry a preview is given has the type the real listing gives it, as it has in a window.
+  inline void noticed(Rig& rig, std::string_view name) {
+    waitForRow(rig, name);
+    // The row can show before the pass that reads the contents has begun: the flag alone may still be clear, so the
+    // type must also be there.
+    const auto sniffed = [&] {
+      return !rig.browser.model().snapshot().contentTypesPending && !typeOf(rig, name).empty();
+    };
+    for (int round = 0; round < 4000 && !sniffed(); ++round) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(sniffed());
+  }
+
+  inline void addFile(Rig& rig, std::string_view name, std::string_view bytes) {
+    luciole::test::preview::writeFile(rig.files.folder() / name, bytes);
+    noticed(rig, name);
+  }
+
+  inline void
   until(Rig& rig, const std::function<bool()>& done, std::source_location where = std::source_location::current()) {
     const auto deadline = Clock::now() + std::chrono::seconds(20);
     while (!done() && Clock::now() < deadline) {
@@ -109,7 +114,7 @@ namespace luciole::test::look {
     (void)rig.frame(kWidth, kHeight, 1);
   }
 
-  const AnimatedImageView* picture(const Rig& rig) {
+  inline const AnimatedImageView* picture(const Rig& rig) {
     return dynamic_cast<const AnimatedImageView*>(rig.view->content());
   }
 
@@ -123,13 +128,13 @@ namespace luciole::test::look {
         + ".";
   }
 
-  std::string note(const Rig& rig) { return std::string(rig.view->noteLabel().text()); }
+  inline std::string note(const Rig& rig) { return std::string(rig.view->noteLabel().text()); }
 
-  bool failed(const Rig& rig) {
+  inline bool failed(const Rig& rig) {
     return rig.preview->load() != nullptr && rig.preview->load()->status() == luciole::ColumnPreviewStatus::Failed;
   }
 
-  std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
+  inline std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
 
   // The main of a look test: the helper calls its workers are started by, then `checks` over one rig of the fixture
   // folder, with playback where this build has it.

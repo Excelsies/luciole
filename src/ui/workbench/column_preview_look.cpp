@@ -1,6 +1,7 @@
 #include "ui/workbench/column_preview_look.h"
 
 #include "core/log.h"
+#include "formats/file_kind.h"
 #include "fs/archive_container.h"
 #include "fs/cancel_token.h"
 #include "fs/file_metadata.h"
@@ -116,20 +117,24 @@ namespace luciole {
 
     // Whether the name alone gives no type: no glob of the system's database matches it, or one that only says
     // "binary data" (.bin, .dat). The listing reads the contents of such a file for its type. A name that is an
-    // archive container's counts as saying something.
+    // archive container's, or a format the fork knows by name (a sound, video or model such as .g722, .obu or .ply),
+    // counts as saying something.
     bool nameSaysNothing(const DirectoryEntry& entry) {
       const GString guess(g_content_type_guess(entry.name.c_str(), nullptr, 0, nullptr));
-      return (!guess || g_content_type_is_unknown(guess.get()) != FALSE) && !isBrowsableArchive(entry.location(), "");
+      return (!guess || g_content_type_is_unknown(guess.get()) != FALSE)
+          && !isBrowsableArchive(entry.location(), "")
+          && formats::fileKind(entry.name).content == formats::ContentKind::Other
+          && !modelFormat(entry.name);
     }
 
     // A ZIP type the listing read from the contents of a file whose name says nothing: a Word, Excel or OpenDocument
     // file is a ZIP to the system when its name does not say what it is. The Archive-Like Files switch is not asked:
     // it decides for the container names it lists, and the preview shows a document as a document under its own name
     // whatever it says.
-    bool zipOfNoName(const ColumnPreviewRequest& request) {
+    bool zipOfNoName(const ColumnPreviewRequest& request, bool nameless) {
       return request.kind == ColumnPreviewKind::Archive
           && request.entry.contentType.value_or("") == "application/zip"
-          && nameSaysNothing(request.entry);
+          && nameless;
     }
 
     class LookLoad final : public ColumnPreviewLoad {
@@ -138,8 +143,8 @@ namespace luciole {
           ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
           std::function<void()> frameNeeded
       )
-          : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_workers(workers),
-            m_frameNeeded(std::move(frameNeeded)) {
+          : ColumnPreviewLoad(view, frameNeeded), m_request(request), m_nameless(nameSaysNothing(request.entry)),
+            m_zipOfNoName(zipOfNoName(request, m_nameless)), m_workers(workers), m_frameNeeded(std::move(frameNeeded)) {
         m_view.setNote({});
         m_inner = startKindLoad(m_view, m_request, m_workers, innerFrameNeeded());
         if (!m_inner) {
@@ -191,7 +196,7 @@ namespace luciole {
         return m_inner->status() == ColumnPreviewStatus::Failed
             || m_inner->showsRawBytes()
             || (m_request.kind == ColumnPreviewKind::Sniffed && m_inner->status() == ColumnPreviewStatus::Still)
-            || zipOfNoName(m_request);
+            || m_zipOfNoName;
       }
 
       void readHead() {
@@ -206,7 +211,10 @@ namespace luciole {
                 look(read->bytes);
               } else {
                 // The load of the name has said what it could; a file whose head cannot be read keeps that.
-                kLog.debug("the first bytes of {} could not be read: {}", m_request.entry.name, read.error().message);
+                kLog.debug(
+                    "the first bytes of a {} file could not be read: {}", m_request.entry.contentType.value_or(""),
+                    read.error().message
+                );
               }
               mirror();
               needFrame();
@@ -241,7 +249,7 @@ namespace luciole {
       void switchTo(ColumnPreviewKind kind, const DetectedContent& found, const std::string& type) {
         const std::string actual = i18n::tr(found.phraseKey);
         m_view.setNote(
-            unknownContentType(type) || nameSaysNothing(m_request.entry)
+            unknownContentType(type) || m_nameless
                 ? i18n::tr(kUnnamedKey, "actual", actual)
                 : i18n::tr(
                       kNamedKey, "named", fileTypeDescription(FileType::Regular, false, m_request.entry.contentType),
@@ -293,6 +301,9 @@ namespace luciole {
       }
 
       ColumnPreviewRequest m_request;
+      // Asked once: the name and the first type do not change while the look lives.
+      const bool m_nameless;
+      const bool m_zipOfNoName;
       WorkbenchPreviewWorkers m_workers;
       std::function<void()> m_frameNeeded;
       CancelToken m_token;
