@@ -226,7 +226,8 @@ namespace luciole {
         }
         return body.starts_with("application/vnd.oasis.opendocument.spreadsheet") ? kOds : kZip;
       }
-      if (name == "[Content_Types].xml") {
+      // Office Open XML: the types part, wherever it sits, and a part under word/ or xl/ in the first bytes.
+      if (head.contains("[Content_Types].xml")) {
         if (head.contains("word/")) {
           return kDocx;
         }

@@ -83,6 +83,8 @@ namespace luciole {
     bool showsText() const noexcept { return m_showsText; }
     // The file is shown as a table of its own: CSV, TSV or a workbook's sheet. An edit bar is offered for these too.
     bool showsTable() const noexcept { return m_showsTable; }
+    // The file's bytes are shown raw, as a hex dump, because they do not read as the text the kind expected.
+    bool showsRawBytes() const noexcept { return m_rawBytes; }
 
   protected:
     ColumnPreviewLoad(ColumnPreviewView& view, std::function<void()> frameNeeded);
@@ -101,6 +103,7 @@ namespace luciole {
     std::optional<DirectoryEntry> m_stillEntry;
     bool m_showsText = false;
     bool m_showsTable = false;
+    bool m_rawBytes = false;
 
   private:
     std::function<void()> m_frameNeeded;
@@ -110,7 +113,14 @@ namespace luciole {
   // Starts showing `request` in `view`; null for Still, which the page's own preview shows. Text, Sniffed, Document and
   // Binary need the text service of `workers` and throw std::invalid_argument without it; a still picture and a media
   // file's poster come from its thumbnail service, and a picture without one goes back to the page's own preview.
+  // The kinds that read a file's own format take a second look at its bytes when they fail (startLookLoad).
   std::unique_ptr<ColumnPreviewLoad> startColumnPreviewLoad(
+      ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
+      std::function<void()> frameNeeded
+  );
+
+  // The same without the second look: the load of the kind exactly as the request names it.
+  std::unique_ptr<ColumnPreviewLoad> startKindLoad(
       ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
       std::function<void()> frameNeeded
   );

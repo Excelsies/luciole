@@ -2790,6 +2790,10 @@
       "this-model-could-not-be-read": "This model could not be read.",
       "this-table-could-not-be-read": "This table could not be read."
     },
+    "column-preview-look": {
+      "this-file-holds-actual-which-its-name-does": "This file holds {actual}, which its name does not say.",
+      "this-file-is-named-as-name-but-holds-actual": "This file is named as {named} but holds {actual}."
+    },
     "column-preview-notice": {
       "av1-video-stream": "This is an AV1 video stream, which this build cannot play.",
       "cri-adx-sound-file": "This is a CRI ADX sound file, which this build cannot play.",

@@ -34,6 +34,7 @@ namespace {
 
   const std::string kKra = "PK\x03\x04 a zip";
   const std::string kFbx = std::string("Kaydara FBX Binary  \0not read", 29);
+  const std::string kWords = "just some words, nothing more\n";
   const std::string kSwf = "FWS\x09 a movie";
   const std::string kPostScript = "%!PS-Adobe-3.0\n%%EOF\n";
 
@@ -106,6 +107,16 @@ namespace {
     TEST_CHECK(rig.view->message() == "This is an FBX model, which this build cannot show.");
     TEST_CHECK(std::string(rig.view->statusBadge().label->text()) == "Unsupported");
     TEST_CHECK(rig.view->content() == nullptr);
+  }
+
+  // A helper that fails for a format with no signature leaves its sentence; the bytes get no second look, though they
+  // read as text.
+  void aFailingHelperGetsNoSecondLook(Rig& rig) {
+    addFile(rig, "clip.g722", kWords);
+    rig.show("clip.g722");
+    until(rig, [&] { return failed(rig); });
+    TEST_CHECK(rig.view->message() == "This is a G.722 sound file, which this build cannot play.");
+    TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->content() == nullptr);
   }
 
   // While a helper runs the preview is loading, with no sentence and no picture; when it runs out of time the
@@ -255,6 +266,7 @@ int main() {
   const auto data = files.home();
   helpers::install(data, "kra-helper", helpers::mimeOf("paint.kra", kKra), helpers::picture(64, 32));
   helpers::install(data, "fbx-helper", helpers::mimeOf("scene.fbx", kFbx), "exit 1\n");
+  helpers::install(data, "g722-helper", helpers::mimeOf("clip.g722", kWords), "exit 1\n");
   helpers::install(data, "swf-helper", helpers::mimeOf("movie.swf", kSwf), "sleep 30\n");
   // The cases that run a helper need Bubblewrap; the rest run everywhere.
   const bool sandbox = helpers::sandboxWorks();
@@ -265,6 +277,7 @@ int main() {
     if (sandbox) {
       aHelperPictureReplacesTheSentence(rig);
       aFailingHelperKeepsTheSentence(rig);
+      aFailingHelperGetsNoSecondLook(rig);
       aStalledHelperShowsLoadingThenTheSentence(rig);
       noHelperPictureWhenThumbnailsAreOff(rig);
       noHelperPictureInAPictureLoadWhenThumbnailsAreOff(rig);

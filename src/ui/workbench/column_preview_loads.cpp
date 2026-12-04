@@ -13,6 +13,7 @@
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_card.h"
 #include "ui/workbench/column_preview_link.h"
+#include "ui/workbench/column_preview_look.h"
 #include "ui/workbench/column_preview_media.h"
 #include "ui/workbench/column_preview_mesh.h"
 #include "ui/workbench/column_preview_notice.h"
@@ -135,6 +136,7 @@ namespace luciole {
         badge(textBadge(document));
         m_status = words ? ColumnPreviewStatus::Shown : ColumnPreviewStatus::Failed;
         m_showsText = text || refused;
+        m_rawBytes = document.state == TextDocumentState::NotText && document.facts.bytes > 0;
         needFrame();
       }
 
@@ -437,6 +439,14 @@ namespace luciole {
   }
 
   std::unique_ptr<ColumnPreviewLoad> startColumnPreviewLoad(
+      ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
+      std::function<void()> frameNeeded
+  ) {
+    return takesLook(request.kind) ? startLookLoad(view, request, workers, std::move(frameNeeded))
+                                   : startKindLoad(view, request, workers, std::move(frameNeeded));
+  }
+
+  std::unique_ptr<ColumnPreviewLoad> startKindLoad(
       ColumnPreviewView& view, const ColumnPreviewRequest& request, const WorkbenchPreviewWorkers& workers,
       std::function<void()> frameNeeded
   ) {

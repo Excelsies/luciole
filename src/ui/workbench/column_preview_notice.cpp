@@ -192,7 +192,9 @@ namespace luciole {
         request.kind = kind;
         request.installedOnly = m_helperPicture;
         try {
-          m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
+          // An installed thumbnailer's picture that fails says the notice: no second look at the bytes follows.
+          m_inner = m_helperPicture ? startKindLoad(m_view, request, m_workers, m_frameNeeded)
+                                    : startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
           m_status = ColumnPreviewStatus::Loading;
         } catch (const std::invalid_argument&) {
           fail(
