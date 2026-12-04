@@ -2,7 +2,8 @@
 // then the pass that measures them. Usage: luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...], the optional
 // folders being measured into the cache first. It gives up after five minutes. Prints one line with the time of the
 // first walk and of the pass, the folders held, left and measured, the CPU time of the process and of the main thread,
-// and the peak memory; then the tables the cache served after the first walk, its records and what the root reads.
+// and the peak memory; then the tables the cache served after the first walk, its records, the longest dispatch of the
+// main context after the first walk and what the root reads.
 
 #include "browser/workbench_model.h"
 #include "browser/workbench_services.h"
@@ -60,12 +61,15 @@ int main(int argc, char** argv) {
   luciole::WorkbenchServices services(std::strtoull(argv[2], nullptr, 10));
   luciole::WorkbenchModel model(services.measureCache(), {.ancestorLevels = 0});
   GlibPollSource source;
+  double dispatchMs = 0; // the last dispatch of the main context, wall time
   const auto pumpOnce = [&] {
     std::vector<pollfd> fds;
     const auto start = source.addPollFds(fds);
     const int requested = source.pollTimeoutMs();
     ::poll(fds.data(), fds.size(), requested < 0 ? 5 : std::min(requested, 5));
+    const auto began = Clock::now();
     source.dispatch(fds, start);
+    dispatchMs = milliseconds(Clock::now() - began);
   };
   const auto settled = [&](const luciole::Location& folder) {
     const auto found = services.measureCache().find(folder);
@@ -90,6 +94,7 @@ int main(int argc, char** argv) {
   Clock::time_point firstEnded{};
   std::shared_ptr<const luciole::MeasureTable> last;
   std::size_t held = 0;
+  double longest = 0;     // the longest dispatch after the first walk
   std::size_t tables = 0; // tables the cache served after the first walk: the batches of the pass
   for (;;) {
     if (Clock::now() > deadline) {
@@ -97,6 +102,7 @@ int main(int argc, char** argv) {
       return 1;
     }
     pumpOnce();
+    longest = firstEnded == Clock::time_point{} ? longest : std::max(longest, dispatchMs);
     const auto table = services.measureCache().find(place).table;
     if (table && table != last) {
       last = table;
@@ -125,7 +131,8 @@ int main(int argc, char** argv) {
       threadCpuMs() - mainAtStart, usage.ru_maxrss / 1024
   );
   std::println(
-      "tables after the first walk {}, cache records {}, root {}", tables, services.measureCache().records(),
+      "tables after the first walk {}, cache records {}, longest dispatch {:.1f} ms, root {}", tables,
+      services.measureCache().records(), longest,
       last->records.empty() || !last->records[0].flags.truncated ? "exact" : "a lower bound"
   );
 }
