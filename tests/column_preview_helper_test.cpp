@@ -32,7 +32,7 @@ namespace {
   constexpr int kWidth = 360;
   constexpr int kHeight = 420;
 
-  const std::string kKra = "PK\x03\x04 a zip";
+  const std::string kIllustrator = "%!PS-Adobe-3.0\n%%Creator: test\n";
   const std::string kFbx = std::string("Kaydara FBX Binary  \0not read", 29);
   const std::string kWords = "just some words, nothing more\n";
   const std::string kSwf = "FWS\x09 a movie";
@@ -71,8 +71,8 @@ namespace {
 
   // The picture of the helper stands in the place of the sentence, and no sentence shows before it.
   void aHelperPictureReplacesTheSentence(Rig& rig) {
-    addFile(rig, "paint.kra", kKra);
-    rig.show("paint.kra");
+    addFile(rig, "paint.ai", kIllustrator);
+    rig.show("paint.ai");
     until(rig, [&] {
       TEST_CHECK(rig.view->message().empty()); // the answer is waited for, not guessed
       return rig.shown() && picture(rig) != nullptr;
@@ -192,9 +192,9 @@ namespace {
 
   // With thumbnails set to Never no helper runs, so the sentence of the format shows.
   void noHelperPictureWhenThumbnailsAreOff(Rig& rig) {
-    addFile(rig, "paint-off.kra", kKra);
+    addFile(rig, "paint-off.ai", kIllustrator);
     rig.thumbnails.setOptions({.policy = luciole::ThumbnailPolicy::Never});
-    rig.show("paint-off.kra");
+    rig.show("paint-off.ai");
     until(rig, [&] { return failed(rig); });
     TEST_CHECK(rig.view->content() == nullptr && !rig.view->message().empty());
     TEST_CHECK(std::string(rig.view->statusBadge().label->text()) == "Unsupported");
@@ -203,14 +203,14 @@ namespace {
 
   // With thumbnails set to Never a picture load of a type only a helper reads shows no helper picture.
   void noHelperPictureInAPictureLoadWhenThumbnailsAreOff(Rig& rig) {
-    addFile(rig, "paint-load.kra", kKra);
+    addFile(rig, "paint-load.ai", kIllustrator);
     luciole::ColumnPreviewRequest request;
     for (const auto id : rig.browser.model().rows()) {
-      if (rig.browser.model().entry(id)->name == "paint-load.kra") {
+      if (rig.browser.model().entry(id)->name == "paint-load.ai") {
         request.entry = *rig.browser.model().entry(id);
       }
     }
-    TEST_CHECK(request.entry.name == "paint-load.kra");
+    TEST_CHECK(request.entry.name == "paint-load.ai");
     request.kind = luciole::ColumnPreviewKind::Picture;
     rig.thumbnails.setOptions({.policy = luciole::ThumbnailPolicy::Never});
     luciole::ColumnPreviewView view;
@@ -238,7 +238,7 @@ namespace {
     std::filesystem::create_directories(empty);
     TEST_CHECK(::setenv("PATH", empty.c_str(), 1) == 0);
     Rig rig(capture, files);
-    const auto type = helpers::mimeOf("paint.kra", kKra);
+    const auto type = helpers::mimeOf("paint.ai", kIllustrator);
     const auto deadline = Clock::now() + std::chrono::seconds(10);
     while (!rig.thumbnails.installedThumbnailer(type).has_value() && Clock::now() < deadline) {
       Rig::pump();
@@ -246,8 +246,8 @@ namespace {
     }
     TEST_CHECK(::setenv("PATH", path.c_str(), 1) == 0);
     TEST_CHECK(rig.thumbnails.installedThumbnailer(type) == std::optional(true));
-    addFile(rig, "paint-nosandbox.kra", kKra);
-    rig.show("paint-nosandbox.kra");
+    addFile(rig, "paint-nosandbox.ai", kIllustrator);
+    rig.show("paint-nosandbox.ai");
     until(rig, [&] { return failed(rig); });
     TEST_CHECK(rig.view->content() == nullptr && !rig.view->message().empty());
     TEST_CHECK(std::string(rig.view->statusBadge().label->text()) == "Unsupported");
@@ -264,7 +264,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   const luciole::test::preview::PreviewFiles files;
   const auto data = files.home();
-  helpers::install(data, "kra-helper", helpers::mimeOf("paint.kra", kKra), helpers::picture(64, 32));
+  helpers::install(data, "kra-helper", helpers::mimeOf("paint.ai", kIllustrator), helpers::picture(64, 32));
   helpers::install(data, "fbx-helper", helpers::mimeOf("scene.fbx", kFbx), "exit 1\n");
   helpers::install(data, "g722-helper", helpers::mimeOf("clip.g722", kWords), "exit 1\n");
   helpers::install(data, "swf-helper", helpers::mimeOf("movie.swf", kSwf), "sleep 30\n");

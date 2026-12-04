@@ -6,6 +6,7 @@
 #include "fs/heap_trim.h"
 #include "fs/native_listing.h"
 #include "fs/posix_fd.h"
+#include "imaging/own_picture_type.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
 #include "thumbnails/installed_thumbnailers.h"
@@ -730,6 +731,10 @@ luciole::InternedText luciole::thumbnailContentType(const DirectoryEntry& source
     return InternedText("audio/x-luciole-named");
   case NamedMedia::None:
     break;
+  }
+  // A picture the application reads itself that the system types as something else.
+  if (const auto own = ownPictureType(type.value_or(""), source.name)) {
+    return InternedText(*own);
   }
   return type;
 }

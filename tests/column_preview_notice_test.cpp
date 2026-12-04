@@ -82,17 +82,17 @@ namespace {
     until(rig, [&] { return rig.view->messageLabel().fontSize() > base * 1.9F; });
     TEST_NEAR(rig.view->messageLabel().fontSize(), base * 2, 0.01F);
     rig.preview->setPreviewSize(100);
-    addFile(rig, "paint.kra", "PK\x03\x04 a zip");
-    rig.show("paint.kra");
+    addFile(rig, "image.miff", "id=ImageMagick  version=1.0\n");
+    rig.show("image.miff");
     until(rig, [&] { return failed(rig); });
-    TEST_CHECK(rig.view->message() == "This is a Krita picture, which this build cannot show.");
+    TEST_CHECK(rig.view->message() == "This is an ImageMagick picture, which this build cannot show.");
   }
 
   // A name alone does not make a format: ordinary text under it is text, and its own bytes say the notice.
   void namesNeedTheirBytes(Rig& rig) {
     const std::string words = "just some words, nothing more\n";
     for (const std::string_view name :
-         {"backup.off", "tune.abc", "plain.pam", "s.step", "w.wrl", "x.x3d", "d.dae", "u.usda", "a.amf", "c.fbx",
+         {"backup.off", "tune.abc", "plain.miff", "s.step", "w.wrl", "x.x3d", "d.dae", "u.usda", "a.amf", "c.fbx",
           "e.blend"}) {
       addFile(rig, name, words);
       rig.show(name);
@@ -105,7 +105,7 @@ namespace {
         {"notes.off", "OFFICE hours are posted on the door\n"},
         {"quote.off", "OFF the record, said the man\n"},
         {"short.off", "OFF\n3 1\n"},
-        {"words.pam", "P7 is the name of a Netpbm format\n"},
+        {"words.miff", "id=Image is the name of a field in such a file\n"},
         {"lines.igs", igesLike},
     };
     for (const auto& [name, bytes] : lookalikes) {
@@ -118,7 +118,7 @@ namespace {
         {"r2.off", "COFF 3 1 0\n"},
         {"r3.off", "OFF\n# a comment\n\n3 1 0\n"},
         {"r4.off", "4OFF\n4\n3 1 0\n"},
-        {"r.pam", "P7\nWIDTH 1\nHEIGHT 1\n"},
+        {"r.miff", "id=ImageMagick  version=1.0\n"},
         {"r.igs", "                                                                        S      1\n"},
         {"r0.igs", "                                                                        S0000001\n"},
         {"r.off", "OFF\n3 1 0\n"},
@@ -142,14 +142,14 @@ namespace {
 
   // A load that cannot start the preview the file had before says so, with no exception out of the read's callback.
   void aFallbackThatCannotStartIsSaid(Rig& rig) {
-    addFile(rig, "words.pam", "just some words\n");
+    addFile(rig, "words.miff", "just some words\n");
     luciole::ColumnPreviewRequest request;
     for (const auto id : rig.browser.model().rows()) {
-      if (rig.browser.model().entry(id)->name == "words.pam") {
+      if (rig.browser.model().entry(id)->name == "words.miff") {
         request.entry = *rig.browser.model().entry(id);
       }
     }
-    TEST_CHECK(request.entry.name == "words.pam");
+    TEST_CHECK(request.entry.name == "words.miff");
     request.kind = luciole::ColumnPreviewKind::Notice;
     request.fallback = luciole::ColumnPreviewKind::Text;
     luciole::ColumnPreviewView view;
@@ -197,7 +197,7 @@ namespace {
 
   // A picture the loader refuses says the notice of the format its name says when that format has no signature, or
   // the bytes carry it: the system sniffs an AV1 stream of Open Bitstream Units as a Targa picture. Bytes that
-  // refused the FITS signature keep the loader's own sentence.
+  // refused the ImageMagick signature keep the loader's own sentence.
   void aPictureThatFailsKeepsTheNoticeOfItsName(Rig& rig) {
     addFile(
         rig, "stream.obu",
@@ -211,14 +211,15 @@ namespace {
         refusedPictureSentence(rig, "stream.obu", "image/x-tga")
         == "This is an AV1 video stream, which this build cannot play."
     );
-    addFile(rig, "damaged.fits", std::string("\x89PNG\r\n\x1A\n", 8) + std::string(120, '\x07'));
+    addFile(rig, "damaged.miff", std::string("\x89PNG\r\n\x1A\n", 8) + std::string(120, '\x07'));
     TEST_CHECK(
-        refusedPictureSentence(rig, "damaged.fits", "image/png")
+        refusedPictureSentence(rig, "damaged.miff", "image/png")
         == "This picture is damaged or uses a variant this build does not decode."
     );
-    addFile(rig, "real.fits", "SIMPLE  =                    T" + std::string(120, ' '));
+    addFile(rig, "real.miff", "id=ImageMagick  version=1.0\n" + std::string(120, ' '));
     TEST_CHECK(
-        refusedPictureSentence(rig, "real.fits", "image/png") == "This is a FITS picture, which this build cannot show."
+        refusedPictureSentence(rig, "real.miff", "image/png")
+        == "This is an ImageMagick picture, which this build cannot show."
     );
   }
 

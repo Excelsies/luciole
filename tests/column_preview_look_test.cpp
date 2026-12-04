@@ -219,7 +219,7 @@ namespace {
     TEST_CHECK(note(rig) == namedNote("video/mp4", "a PDF document"));
   }
 
-  // A damaged PNG under a name the previews know but cannot show is a picture that could not be read.
+  // A damaged PNG under the name of a format the application reads itself is a picture that could not be read.
   void aDamagedPictureUnderAnotherName(Rig& rig) {
     addFile(rig, "x.fits", "\x89PNG\r\n\x1a\n not a picture"s);
     rig.show("x.fits");

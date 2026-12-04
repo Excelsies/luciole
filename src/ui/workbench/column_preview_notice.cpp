@@ -20,10 +20,7 @@ namespace luciole {
 
     using Head = std::string_view;
 
-    bool zip(Head head) { return head.starts_with("PK\x03\x04"); }
-    bool fits(Head head) { return head.starts_with("SIMPLE  ="); } // check-i18n:ignore-line
     bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
-    bool pam(Head head) { return head.starts_with("P7\n") || head.starts_with("P7\r\n"); } // check-i18n:ignore-line
     bool mng(Head head) { return head.starts_with("\x8aMNG\r\n\x1a\n"); }
     bool trueHd(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBA"; }
     bool mlp(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBB"; }
@@ -35,15 +32,12 @@ namespace luciole {
     // not at all. A format with no signature is told by its name where the system's type says nothing.
     struct FormatRow {
       Head extensions;  // space separated, lowercase
-      Head sentenceKey; // the catalog key of "This is a Krita picture, which this build cannot show."
+      Head sentenceKey; // the catalog key of "This is an ImageMagick picture, which this build cannot show."
       bool (*matches)(Head);
     };
 
     constexpr std::array kFormats{
-        FormatRow{"kra", "ui.column-preview-notice.krita-picture", zip},
-        FormatRow{"fits fts", "ui.column-preview-notice.fits-picture", fits},
         FormatRow{"miff", "ui.column-preview-notice.imagemagick-picture", miff},
-        FormatRow{"pam", "ui.column-preview-notice.pam-picture", pam},
         FormatRow{"mng", "ui.column-preview-notice.mng-animation", mng},
         FormatRow{"ps eps", "ui.column-preview-notice.postscript-document", postscript},
         FormatRow{"ai", "ui.column-preview-notice.illustrator-file", postscript},

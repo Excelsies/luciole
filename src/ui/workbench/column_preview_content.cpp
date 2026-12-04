@@ -4,6 +4,7 @@
 #include "fs/archive_container.h"
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
+#include "imaging/own_picture_type.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/font_facts.h"
@@ -190,6 +191,9 @@ namespace luciole {
       }
       if (notices && formatNoticeMayApply(*name, contentType)) {
         return ColumnPreviewKind::Notice;
+      }
+      if (ownPictureType(contentType, *name)) {
+        return ColumnPreviewKind::Picture;
       }
       if (listed(kAnimatedTypes, contentType)) {
         return ColumnPreviewKind::Animation;

@@ -75,10 +75,13 @@ namespace {
       // Blender saves compressed, which the system may call an archive: the bytes decide, and else it is listed.
       Row{"scene.blend", "application/gzip", Kind::Notice, Kind::Notice},
       Row{"scene.blend", "application/zstd", Kind::Notice, Kind::Notice},
-      Row{"paint.kra", "application/x-krita", Kind::Notice, Kind::Notice},
-      Row{"sky.fits", "application/fits", Kind::Notice, Kind::Notice},
       Row{"image.miff", "text/plain", Kind::Notice, Kind::Notice},
-      Row{"image.pam", "text/plain", Kind::Notice, Kind::Notice},
+      // Formats the application reads itself, whatever the system calls them.
+      Row{"paint.kra", "application/x-krita", Kind::Picture, Kind::Picture},
+      Row{"sky.fits", "application/fits", Kind::Picture, Kind::Picture},
+      Row{"image.pam", "text/plain", Kind::Picture, Kind::Picture},
+      Row{"image.pam", "", Kind::Picture, Kind::Picture},
+      Row{"words.pam", "image/png", Kind::Animation, Kind::Animation},
       // The name decides only where the type does not say something else.
       Row{"notes.rm", "text/plain", Kind::Text, Kind::Text},
       Row{"a.sf", "text/plain", Kind::Text, Kind::Text},
@@ -131,11 +134,13 @@ namespace {
     on.set();
     for (const auto& [name, type] :
          {std::pair<std::string_view, std::string_view>{"part.3mf", "model/3mf"},
-          {"scene.usdz", "model/vnd.usdz+zip"},
-          {"paint.kra", "application/x-krita"}}) {
+          {"scene.usdz", "model/vnd.usdz+zip"}}) {
       TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, on) == Kind::Archive);
       TEST_CHECK(luciole::columnPreviewKind(file(name), type, true, true, {}) == Kind::Notice);
     }
+    // A Krita file is a picture with the switch off.
+    TEST_CHECK(luciole::columnPreviewKind(file("paint.kra"), "application/x-krita", true, true, on) == Kind::Archive);
+    TEST_CHECK(luciole::columnPreviewKind(file("paint.kra"), "application/x-krita", true, true, {}) == Kind::Picture);
   }
 
   void notices() {
@@ -145,8 +150,12 @@ namespace {
     );
     const auto usd = luciole::unsupportedFormatNotice("a.usdz");
     TEST_CHECK(usd && usd->sentence == "This is a USD scene, which this build cannot show.");
-    const auto kra = luciole::unsupportedFormatNotice("a.kra");
-    TEST_CHECK(kra && kra->sentence == "This is a Krita picture, which this build cannot show.");
+    const auto miff = luciole::unsupportedFormatNotice("a.miff");
+    TEST_CHECK(miff && miff->sentence == "This is an ImageMagick picture, which this build cannot show.");
+    // Formats with a reader of their own say nothing.
+    for (const char* name : {"a.kra", "a.fits", "a.fts", "a.pam"}) {
+      TEST_CHECK(!luciole::unsupportedFormatNotice(name));
+    }
     // A format with a reader, a plain name and a name without an extension say nothing.
     TEST_CHECK(!luciole::unsupportedFormatNotice("a.stl"));
     TEST_CHECK(!luciole::unsupportedFormatNotice("notes.txt"));
@@ -184,11 +193,11 @@ namespace {
              Case{"a.blend", "BLENDER-v300", true},
              Case{"a.3ds", std::string_view("\x4D\x4D\x10\x00\x00\x00", 6), true},
              Case{"a.lwo", std::string_view("FORM\0\0\0\x10LWO2", 12), true},
-             Case{"a.kra", "PK\x03\x04", true},
-             Case{"a.fits", "SIMPLE  =                    T", true},
+             Case{"a.kra", "PK\x03\x04", false},
+             Case{"a.fits", "SIMPLE  =                    T", false},
              Case{"a.miff", "id=ImageMagick  version=1", true},
-             Case{"a.pam", "P7\nWIDTH 2\n", true},
-             Case{"a.pam", "words", false},
+             Case{"a.miff", "words", false},
+             Case{"a.pam", "P7\nWIDTH 2\n", false},
              Case{"a.mng", "\x8aMNG\r\n\x1a\n", true},
              Case{"a.thd", std::string_view("\0\0\0\0\xF8\x72\x6F\xBA", 8), true},
              Case{"a.swf", "FWS\x09", true},
