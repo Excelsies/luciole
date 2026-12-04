@@ -470,6 +470,7 @@ imaging_lib = static_library('luciole-imaging',
   files(
     'src/imaging/animation_frames.cpp',
     'src/imaging/animation_head.cpp',
+    'src/imaging/content_signature.cpp',
     'src/imaging/glycin_image_decoder.cpp',
     'src/imaging/image_failure.cpp',
     'src/imaging/pixbuf_image_decoder.cpp',

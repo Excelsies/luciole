@@ -603,6 +603,7 @@ test_table = [
   {'name': 'text-document-loader', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-encoding', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-document-charset', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'content-signature', 'deps': [imaging_dep], 'env': gio_env},
   {'name': 'text-charset', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-encode', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-detect', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
