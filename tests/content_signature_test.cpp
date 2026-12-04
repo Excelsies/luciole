@@ -44,6 +44,16 @@ namespace {
     return header + first + body + more;
   }
 
+  // `count` MPEG audio frames that start with `header` and are `length` bytes long: 417 is MPEG 1 layer III at
+  // 128 kbit/s and 44.1 kHz, 261 is MPEG 2 layer III at 80 kbit/s and 22.05 kHz.
+  std::string mp3Frames(int count, const std::string& header = "\xFF\xFB\x90\x64"s, std::size_t length = 417) {
+    std::string bytes;
+    for (int i = 0; i < count; ++i) {
+      bytes += header + std::string(length - header.size(), '\0');
+    }
+    return bytes;
+  }
+
   void table() {
     const Row rows[] = {
         {"PNG", pad("\x89PNG\r\n\x1a\n"s), "image/png", ContentClass::AnimatedPicture},
@@ -56,12 +66,20 @@ namespace {
         {"TIFF big endian", pad("MM\0*"s), "image/tiff", ContentClass::Picture},
         {"ICO", pad("\0\0\x01\0\x01\0\x10\x10\0\0\x01\0\x20\0"s), "image/vnd.microsoft.icon", ContentClass::Picture},
         {"AVIF", ftyp("avif"), "image/avif", ContentClass::AnimatedPicture},
-        {"HEIC", ftyp("heic"), "image/heic", ContentClass::Picture},
+        {"HEIC", ftyp("heic"), "image/heif", ContentClass::Picture},
+        {"HEIF sequence", ftyp("msf1"), "image/heif", ContentClass::Picture},
         {"SVG", "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "image/svg+xml",
          ContentClass::Picture},
         {"SVG without a declaration", "<svg width=\"1\" height=\"1\"></svg>", "image/svg+xml", ContentClass::Picture},
         {"PDF", pad("%PDF-1.7\n"), "application/pdf", ContentClass::Pdf},
         {"MP4", ftyp("isom"), "video/mp4", ContentClass::Video},
+        {"MP4 of the second ISO base", ftyp("iso5"), "video/mp4", ContentClass::Video},
+        {"MP4 version 2", ftyp("mp42"), "video/mp4", ContentClass::Video},
+        {"MP4 of AVC", ftyp("avc1"), "video/mp4", ContentClass::Video},
+        {"iTunes video", ftyp("M4V "), "video/mp4", ContentClass::Video},
+        {"3GPP", ftyp("3gp5"), "video/mp4", ContentClass::Video},
+        {"3GPP2", ftyp("3g2a"), "video/mp4", ContentClass::Video},
+        {"MPEG-DASH segment", ftyp("dash"), "video/mp4", ContentClass::Video},
         {"QuickTime", ftyp("qt  "), "video/quicktime", ContentClass::Video},
         {"M4A", ftyp("M4A "), "audio/mp4", ContentClass::Audio},
         {"Matroska", pad("\x1A\x45\xDF\xA3\x01\0\0\0\0\0\0\x1F\x42\x86\x81\x01matroska"s), "video/x-matroska",
@@ -75,8 +93,9 @@ namespace {
         {"Ogg", pad("OggS\0\x02"s), "audio/ogg", ContentClass::Audio},
         {"FLAC", pad("fLaC\0\0\0\x22"s), "audio/flac", ContentClass::Audio},
         {"MP3 with a tag", pad("ID3\x03\0\0\0\0\0\0"s), "audio/mpeg", ContentClass::Audio},
-        {"MP3 frame", pad("\xFF\xFB\x90\x64"s), "audio/mpeg", ContentClass::Audio},
-        {"AAC ADTS", pad("\xFF\xF1\x50\x80"s), "audio/aac", ContentClass::Audio},
+        {"MP3 frames", mp3Frames(2), "audio/mpeg", ContentClass::Audio},
+        {"MP3 frames of MPEG 2", mp3Frames(2, "\xFF\xF3\x90\x64"s, 261), "audio/mpeg", ContentClass::Audio},
+        {"AAC ADTS", pad("\xFF\xF1\x50\x80\x08\x1F\xFC"s), "audio/aac", ContentClass::Audio},
         {"WAV", riff("WAVEfmt "), "audio/x-wav", ContentClass::Audio},
         {"AIFF",
          pad("FORM\0\0\0\x24"
@@ -86,15 +105,18 @@ namespace {
          ContentClass::Document},
         {"ODS", zip("mimetype", "application/vnd.oasis.opendocument.spreadsheet"),
          "application/vnd.oasis.opendocument.spreadsheet", ContentClass::Spreadsheet},
-        {"DOCX", zip("[Content_Types].xml", "<Types/>", "PK\x03\x04....word/document.xml"),
+        {"DOCX", zip("[Content_Types].xml", "<Types/>", zip("word/document.xml", "")),
          "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ContentClass::Document},
-        {"XLSX", zip("[Content_Types].xml", "<Types/>", "PK\x03\x04....xl/workbook.xml"),
+        {"XLSX", zip("[Content_Types].xml", "<Types/>", zip("xl/workbook.xml", "")),
          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ContentClass::Spreadsheet},
         {"XLSX with the types part after its worksheets",
          zip("xl/worksheets/sheet1.xml", "<worksheet/>",
              zip("[Content_Types].xml", "<Types/>", zip("xl/workbook.xml", ""))),
          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ContentClass::Spreadsheet},
         {"a ZIP with parts named like a workbook but no types part", zip("xl/workbook.xml", "<workbook/>"),
+         "application/zip", ContentClass::Archive},
+        {"OOXML types part and the markers in the words of a text entry",
+         zip("[Content_Types].xml", "<Types/>", zip("readme.txt", "see word/ and xl/ in these words")),
          "application/zip", ContentClass::Archive},
         {"plain ZIP", zip("a.txt", "hello"), "application/zip", ContentClass::Archive},
         {"OOXML without its parts", zip("[Content_Types].xml", "<Types/>"), "application/zip", ContentClass::Archive},
@@ -156,6 +178,22 @@ namespace {
              "\x89PNG"s,                                   // cut short of the signature
              pad("BM\0\0\0\0\0\0\0\0\0\0\0\0\x07\0\0\0"s), // no DIB header size
              "\xFF\xFB\xFF\xFF"s,                          // a frame header whose bitrate index is 15
+             pad("\xFF\xFB\x90\x64"s),                     // one frame and no second one where its length says
+             mp3Frames(1) + "\xFF\xFB\x90"s,               // the second frame cut short by the head
+             mp3Frames(1) + "\xFF\xFB\xF0\x64"s,           // the second frame has a bitrate index of 15
+             pad("\xFF\xFB\x00\x64"s),                     // free format: no length to find the next frame by
+             pad("\xFF\xF1\x3C\x80"s),                     // AAC whose sampling frequency index is 15
+             pad("\xFF\xF1\x34\x80"s),                     // and 13
+             pad("\xFF\xF1\x50\x80"s),                     // an ADTS header whose frame length is zero
+             "\xFF\xF1\x50\x80\x08"s,                      // one cut before its seventh byte
+             pad("\xFF"s, 1),                              // a head of one byte
+             "\xFF\xFE\x01\0\x02\0\x03\0\x04\0\x05\0"s,    // a UTF-16 mark in front of control characters
+             "\xFE\xFF\xD8\x00\xD8\x00\xD8\x00"s,          // and of lone surrogates
+             "\xEF\xBB\xBF\x01\x02\x03\0\0"s,              // a UTF-8 mark in front of control characters
+             pad("\0\0\0\x18"
+                 "ftypcrx "s), // a Canon CR3 photo, whose brand is no video's
+             ftyp("XYZW"),
+             ftyp("\x01\x02\x03\x04"),
              pad("RIFF\0\0\0\0WAVX"s),
              pad("\0\0\x01\0\0\0"s),     // an icon directory of no images
              pad("glTF\x01\0\0\0"s),     // a glTF version no reader knows
@@ -165,6 +203,9 @@ namespace {
              "binary \x01\x02\x03 controls"s,
              "\xC3\x28 not utf-8"s,
          }) {
+      if (const auto found = detectContent(bytes)) {
+        std::println(stderr, "a lookalike of {} bytes is told as {}", bytes.size(), found->mime);
+      }
       TEST_CHECK(!detectContent(bytes));
     }
     for (const std::string& bytes : {
@@ -175,6 +216,29 @@ namespace {
       const auto found = detectContent(bytes);
       TEST_CHECK(found && found->kind == ContentClass::Text);
     }
+  }
+
+  // A head of one byte and a head cut at the last byte the look reads: the markers of a document sit in entry names
+  // only, and nothing reads past the head.
+  void headSizes() {
+    for (const char byte : {'\xFF', '\xFE', '\xEF', 'P', 'R', 'O', 'G'}) {
+      const auto found = detectContent(std::string(1, byte));
+      TEST_CHECK(!found || found->kind == ContentClass::Text);
+    }
+    const auto words = zip("readme.txt", "see [Content_Types].xml and word/ and xl/");
+    auto head = words + std::string(luciole::kContentHeadBytes - 1 - words.size(), ' ');
+    TEST_CHECK(head.size() == luciole::kContentHeadBytes - 1);
+    TEST_CHECK(detectContent(head)->mime == "application/zip");
+    // The name of the second entry is cut by the head: no document is told from half a name.
+    const auto cut = zip("[Content_Types].xml", "<Types/>", zip("word/document.xml", ""));
+    for (const auto size : {cut.size() - 1, cut.size() - 12}) {
+      TEST_CHECK(detectContent(cut.substr(0, size))->mime == "application/zip");
+    }
+    TEST_CHECK(detectContent(cut)->kind == ContentClass::Document);
+    // A second MPEG audio frame that starts at the last byte of the head is not there.
+    const auto frames = mp3Frames(2);
+    TEST_CHECK(detectContent(frames.substr(0, 417 + 3)) == std::nullopt);
+    TEST_CHECK(detectContent(frames.substr(0, 417 + 4))->mime == "audio/mpeg");
   }
 
   // A signature wins over the text rule, and only the first kHeadBytes are read.
@@ -192,5 +256,6 @@ int main() {
   farMarkers();
   lookalikes();
   headBound();
+  headSizes();
   return 0;
 }

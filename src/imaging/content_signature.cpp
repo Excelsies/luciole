@@ -27,7 +27,7 @@ namespace luciole {
     constexpr DetectedContent kAvif{
         "image/avif", ContentClass::AnimatedPicture, "imaging.content-signature.avif-picture"
     };
-    constexpr DetectedContent kHeic{"image/heic", ContentClass::Picture, "imaging.content-signature.heic-picture"};
+    constexpr DetectedContent kHeic{"image/heif", ContentClass::Picture, "imaging.content-signature.heic-picture"};
     constexpr DetectedContent kSvg{"image/svg+xml", ContentClass::Picture, "imaging.content-signature.svg-picture"};
     constexpr DetectedContent kPdf{"application/pdf", ContentClass::Pdf, "imaging.content-signature.pdf-document"};
     constexpr DetectedContent kMp4{"video/mp4", ContentClass::Video, "imaging.content-signature.mp4-video"};
@@ -156,6 +156,18 @@ namespace luciole {
       return !head.substr(0, tag).contains("<html");
     }
 
+    // The brands of an ISO base media file that carries video: the generic and versioned ones, AVC, the iTunes, Flash
+    // and DASH ones, and the 3GPP families.
+    bool videoBrand(Head brand) {
+      constexpr std::array<Head, 11> kNamed{"isom", "mp41", "mp42", "mp71", "avc1", "M4V ",
+                                            "M4VH", "M4VP", "f4v ", "dash", "mmp4"};
+      return std::ranges::contains(kNamed, brand)
+          || (brand.starts_with("iso") && brand[3] >= '2' && brand[3] <= '9')
+          || brand.starts_with("3gp")
+          || brand.starts_with("3g2");
+    }
+
+    // A box header with a known brand. A brand no loader here knows, such as a raw photo's (crx), names no format.
     std::optional<DetectedContent> boxed(Head head) {
       if (head.size() < 12 || !at(head, 4, "ftyp")) {
         return std::nullopt;
@@ -166,8 +178,12 @@ namespace luciole {
       }
       if (brand == "heic"
           || brand == "heix"
+          || brand == "heim"
+          || brand == "heis"
           || brand == "hevc"
           || brand == "hevx"
+          || brand == "hevm"
+          || brand == "hevs"
           || brand == "mif1"
           || brand == "msf1") {
         return kHeic;
@@ -178,8 +194,7 @@ namespace luciole {
       if (brand == "M4A " || brand == "M4B " || brand == "M4P ") {
         return kM4a;
       }
-      const bool printable = std::ranges::all_of(brand, [](char c) { return c >= ' ' && c < 0x7F; });
-      return printable ? std::optional(kMp4) : std::nullopt;
+      return videoBrand(brand) ? std::optional(kMp4) : std::nullopt;
     }
 
     std::optional<DetectedContent> riff(Head head) {
@@ -196,28 +211,82 @@ namespace luciole {
       return form == "AVI " ? std::optional(kAvi) : std::nullopt;
     }
 
-    // An MPEG audio frame of layer II or III, as an MP3 file starts without a tag; or an AAC ADTS header.
-    std::optional<DetectedContent> audioFrame(Head head) {
-      if (head.size() < 4 || !byteIs(head, 0, 0xFF)) {
+    // The length of the MPEG audio frame of layer II or III that starts at `offset`, or none where no such header is:
+    // the sync bits, a version and layer that exist, a bitrate index of a fixed rate and a sampling rate index in use.
+    std::optional<std::size_t> audioFrameLength(Head head, std::size_t offset) {
+      constexpr std::array<unsigned, 15> kMpeg1Layer2{0,   32,  48,  56,  64,  80,  96, 112,
+                                                      128, 160, 192, 224, 256, 320, 384};
+      constexpr std::array<unsigned, 15> kMpeg1Layer3{0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320};
+      constexpr std::array<unsigned, 15> kMpeg2{0, 8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160};
+      constexpr std::array<unsigned, 3> kRates{44100, 48000, 32000}; // MPEG 1; MPEG 2 halves them, 2.5 quarters
+      if (head.size() < offset + 4 || !byteIs(head, offset, 0xFF)) {
         return std::nullopt;
       }
-      const auto second = static_cast<unsigned char>(head[1]);
-      const auto third = static_cast<unsigned char>(head[2]);
-      if ((second & 0xF6U) == 0xF0U) {
-        return kAac;
-      }
-      const unsigned version = (second >> 3U) & 3U;
-      const unsigned layer = (second >> 1U) & 3U;
+      const auto second = static_cast<unsigned char>(head[offset + 1]);
+      const auto third = static_cast<unsigned char>(head[offset + 2]);
+      const unsigned version = (second >> 3U) & 3U; // 3 is MPEG 1, 2 is MPEG 2, 0 is MPEG 2.5, 1 is not used
+      const unsigned layer = (second >> 1U) & 3U;   // 2 is layer II, 1 is layer III
       const unsigned bitrate = third >> 4U;
       const unsigned rate = (third >> 2U) & 3U;
-      const bool frame =
-          (second & 0xE0U) == 0xE0U && version != 1 && (layer == 1 || layer == 2) && bitrate != 15 && rate != 3;
-      return frame ? std::optional(kMp3) : std::nullopt;
+      if ((second & 0xE0U) != 0xE0U
+          || version == 1
+          || (layer != 1 && layer != 2)
+          || bitrate == 0
+          || bitrate == 15
+          || rate == 3) {
+        return std::nullopt;
+      }
+      const bool mpeg1 = version == 3;
+      const unsigned kbps = mpeg1 ? (layer == 2 ? kMpeg1Layer2 : kMpeg1Layer3)[bitrate] : kMpeg2[bitrate];
+      const unsigned hertz = kRates[rate] >> (mpeg1 ? 0U : (version == 2 ? 1U : 2U));
+      const unsigned slots = mpeg1 || layer == 2 ? 144 : 72;
+      return (slots * kbps * 1000U) / hertz + ((third >> 1U) & 1U);
+    }
+
+    // A bare MP3 file: a frame, and a second one where the first says it ends. One header alone is four bytes that
+    // many files start with.
+    bool audioFrames(Head head) {
+      const auto length = audioFrameLength(head, 0);
+      return length && audioFrameLength(head, *length).has_value();
+    }
+
+    // An ADTS header of AAC: the sync bits, a layer of zero, a sampling frequency index in use and a frame length
+    // that holds at least the header.
+    bool adts(Head head) {
+      constexpr unsigned kLastFrequencyIndex = 12;
+      constexpr unsigned kHeaderBytes = 7;
+      if (head.size() < kHeaderBytes
+          || !byteIs(head, 0, 0xFF)
+          || (static_cast<unsigned char>(head[1]) & 0xF6U) != 0xF0U) {
+        return false;
+      }
+      const auto frequency = (static_cast<unsigned char>(head[2]) >> 2U) & 0x0FU;
+      const auto frame = ((static_cast<unsigned char>(head[3]) & 3U) << 11U)
+          | (static_cast<unsigned>(static_cast<unsigned char>(head[4])) << 3U)
+          | (static_cast<unsigned char>(head[5]) >> 5U);
+      return frequency <= kLastFrequencyIndex && frame >= kHeaderBytes;
     }
 
     // Three transport packets, each starting with the sync byte, in bytes that are not text.
     bool transportStream(Head head) {
       return head.size() >= 377 && head[0] == 'G' && head[188] == 'G' && head[376] == 'G' && !looksLikeText(head);
+    }
+
+    // Whether the head holds the local header of an entry whose name `matches`. The signature of a local header is
+    // searched for, not walked from entry to entry; the name must lie whole in the head.
+    template <class Match> bool hasEntry(Head head, Match matches) {
+      constexpr Head kLocalHeader("PK\x03\x04", 4);
+      constexpr std::size_t kFixedBytes = 30;
+      for (auto at = head.find(kLocalHeader); at != Head::npos; at = head.find(kLocalHeader, at + 1)) {
+        if (head.size() < at + kFixedBytes) {
+          return false;
+        }
+        const std::size_t length = le16(head, at + 26);
+        if (head.size() >= at + kFixedBytes + length && matches(head.substr(at + kFixedBytes, length))) {
+          return true;
+        }
+      }
+      return false;
     }
 
     std::optional<DetectedContent> zip(Head head) {
@@ -235,12 +304,12 @@ namespace luciole {
         }
         return body.starts_with("application/vnd.oasis.opendocument.spreadsheet") ? kOds : kZip;
       }
-      // Office Open XML: the types part, wherever it sits, and a part under word/ or xl/ in the first bytes.
-      if (head.contains("[Content_Types].xml")) {
-        if (head.contains("word/")) {
+      // Office Open XML: the types part, wherever it sits, and a part under word/ or xl/, each as an entry name.
+      if (hasEntry(head, [](Head entry) { return entry == "[Content_Types].xml"; })) {
+        if (hasEntry(head, [](Head entry) { return entry.starts_with("word/"); })) {
           return kDocx;
         }
-        return head.contains("xl/") ? kXlsx : kZip;
+        return hasEntry(head, [](Head entry) { return entry.starts_with("xl/"); }) ? kXlsx : kZip;
       }
       return kZip;
     }
@@ -299,8 +368,11 @@ namespace luciole {
       if (at(head, 0, "FORM") && (at(head, 8, "AIFF") || at(head, 8, "AIFC"))) {
         return kAiff;
       }
-      if (const auto found = audioFrame(head)) {
-        return found;
+      if (adts(head)) {
+        return kAac;
+      }
+      if (audioFrames(head)) {
+        return kMp3;
       }
       return transportStream(head) ? std::optional(kMpegTransport) : std::nullopt;
     }
@@ -373,9 +445,20 @@ namespace luciole {
       return at(head, 257, "ustar") ? std::optional(kTar) : std::nullopt;
     }
 
-    bool text(Head head) {
-      return at(head, 0, "\xEF\xBB\xBF") || at(head, 0, "\xFF\xFE") || at(head, 0, "\xFE\xFF") || looksLikeText(head);
+    // UTF-16 text starts with its byte order mark and reads as text, an incomplete unit at the end aside.
+    bool wideText(Head head) {
+      if (!at(head, 0, "\xFF\xFE") && !at(head, 0, "\xFE\xFF")) {
+        return false;
+      }
+      const auto charsets = charsetCandidates(head, true);
+      if (!charsets || charsets->empty()) {
+        return false;
+      }
+      const auto decoded = decodeCharset(head, charsets->front(), true);
+      return decoded && !hasBinaryControls(*decoded);
     }
+
+    bool text(Head head) { return looksLikeText(head) || wideText(head); }
   } // namespace
 
   std::optional<DetectedContent> detectContent(std::string_view head) {
