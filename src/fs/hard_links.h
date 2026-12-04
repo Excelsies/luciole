@@ -4,6 +4,9 @@
 #include <vector>
 
 namespace luciole {
+  // What a name of a file with several names is; every name of one file is the same.
+  enum class LinkKind : std::uint8_t { Regular, Symlink, Special };
+
   // A hard-linked file a walk counted, at its owning name.
   struct HardLinkEntry {
     std::uint64_t inode = 0;

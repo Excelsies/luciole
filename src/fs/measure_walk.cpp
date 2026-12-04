@@ -236,7 +236,7 @@ namespace {
         gone(worker, acc, *task);
         return;
       }
-      ++acc.unreadable;
+      ++acc.kinds.unreadable;
       acc.cut = true;
       acc.unreadableSelf = acc.unreadableSelf || task->path.empty();
     }
@@ -294,6 +294,7 @@ namespace {
       if (!other && !m_walk.firstVisit(value)) {
         return std::nullopt; // another name of a folder already met
       }
+      acc.kinds.folders = add(acc.kinds.folders, 1);
       acc.foldersOmitted = acc.foldersOmitted || (inRecord && depth > m_options.detailDepth);
       const bool tooDeep = !other && depth > m_options.maxDepth;
       Created child{.index = listed.node, .state = nullptr};
@@ -345,9 +346,14 @@ namespace {
       if (task.path.empty()) {
         RecordState* state = m_records.at(task.node);
         state->gone.store(true, std::memory_order_relaxed);
-        accOf(worker, state->parent).goneItems += 1;
-      } else if (task.path.find('\0') == std::string::npos) {
-        acc.goneItems += 1; // an entry of the record's own folder
+        auto& parent = accOf(worker, state->parent);
+        parent.goneItems += 1;
+        parent.goneFolders += 1;
+      } else {
+        acc.goneFolders += 1;
+        if (task.path.find('\0') == std::string::npos) {
+          acc.goneItems += 1; // an entry of the record's own folder
+        }
       }
     }
 

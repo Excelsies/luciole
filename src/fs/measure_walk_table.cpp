@@ -15,6 +15,7 @@ namespace luciole::measure_walk {
   namespace {
     using measure_totals::add;
     using measure_totals::addBelow;
+    using measure_totals::addKinds;
     using measure_totals::larger;
     using measure_totals::minus;
     using measure_totals::totalsOf;
@@ -39,7 +40,8 @@ namespace luciole::measure_walk {
   void merge(Acc& into, const Acc& from, std::uint32_t cap, bool withFiles) {
     addBelow(into.below, from.below);
     into.items = add(into.items, from.items);
-    into.unreadable = add(into.unreadable, from.unreadable);
+    addKinds(into.kinds, from.kinds);
+    into.goneFolders = add(into.goneFolders, from.goneFolders);
     into.otherFilesystems = add(into.otherFilesystems, from.otherFilesystems);
     into.goneAllocated = add(into.goneAllocated, from.goneAllocated);
     into.goneItems = add(into.goneItems, from.goneItems);
@@ -111,6 +113,7 @@ namespace luciole::measure_walk {
         }
         const auto up = records[i]->parent;
         addBelow(accs[up].below, accs[i].below);
+        addKinds(accs[up].kinds, accs[i].kinds);
         accs[up].cut = accs[up].cut || accs[i].cut;
         accs[up].otherFilesystemBelow = accs[up].otherFilesystemBelow || accs[i].otherFilesystemBelow;
         accs[up].linked = accs[up].linked || accs[i].linked;
@@ -142,6 +145,7 @@ namespace luciole::measure_walk {
       record.depth = state.depth;
       record.totals = acc.below;
       record.totals.items = acc.items;
+      record.kinds = acc.kinds;
       record.owned = owned;
       record.otherFiles = acc.rest;
       record.flags.hidden = state.parent != kNoMeasureRecord && state.name.starts_with('.');
@@ -207,7 +211,8 @@ namespace luciole::measure_walk {
         Acc kept;
         kept.below = accs[i].below;
         kept.goneAllocated = accs[i].goneAllocated;
-        kept.unreadable = accs[i].unreadable;
+        kept.kinds = accs[i].kinds;
+        kept.goneFolders = accs[i].goneFolders;
         kept.otherFilesystems = accs[i].otherFilesystems;
         kept.otherFilesystemBelow = accs[i].otherFilesystemBelow;
         accs[i] = std::move(kept);
@@ -242,7 +247,8 @@ namespace luciole::measure_walk {
     }
     MeasureTable table;
     for (auto& acc : accs) {
-      table.unreadable = add(table.unreadable, acc.unreadable);
+      table.unreadable = add(table.unreadable, acc.kinds.unreadable);
+      acc.kinds.folders = minus(acc.kinds.folders, acc.goneFolders);
       table.otherFilesystems = add(table.otherFilesystems, acc.otherFilesystems);
       acc.below.allocatedBytes = minus(acc.below.allocatedBytes, acc.goneAllocated);
       acc.items = minus(acc.items, acc.goneItems);
@@ -257,6 +263,7 @@ namespace luciole::measure_walk {
         owned[i].apparentBytes = add(owned[i].apparentBytes, settled.owned[i].apparentBytes);
         owned[i].files = add(owned[i].files, settled.owned[i].files);
         addBelow(accs[i].below, settled.counted[i]);
+        addKinds(accs[i].kinds, settled.countedKinds[i]);
       }
     }
     std::vector<MeasureRecord> raw(records.size());

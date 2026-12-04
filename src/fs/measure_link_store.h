@@ -1,5 +1,7 @@
 #pragma once
 
+#include "fs/hard_links.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -17,6 +19,7 @@ namespace luciole::measure_walk {
   inline constexpr std::size_t kMostStored = 0xFFFF0000U;
 
   inline constexpr std::uint32_t kNoDirect = 0xFFFFFFFFU;
+  inline constexpr std::uint32_t kRecordLimit = 1U << 30; // record numbers of a walk are below this
 
   // The number the names of the next worker start at, when `count` names follow `base`: names of all workers are
   // numbered in 32 bits, with kNoDirect meaning none. Throws std::length_error when they would not fit.
@@ -124,8 +127,12 @@ namespace luciole::measure_walk {
     std::uint64_t inode = 0; // a walk never leaves its device, so the inode identifies the file
     std::uint64_t apparentBytes = 0;
     std::uint64_t allocatedBytes = 0;
-    std::uint32_t record = 0;
+    // Record numbers stay below kRecordLimit, so the kind of name shares their word.
+    std::uint32_t record : 30 = 0;
+    std::uint32_t kind : 2 = 0;       // a LinkKind
     std::uint32_t direct = kNoDirect; // index of its DirectName when the name is in its record's own folder
+
+    LinkKind linkKind() const { return static_cast<LinkKind>(kind); }
   };
   static_assert(sizeof(LinkName) == 32);
 

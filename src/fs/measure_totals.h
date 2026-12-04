@@ -29,6 +29,14 @@ namespace luciole::measure_totals {
     into.newest = std::max(into.newest, from.newest);
   }
 
+  // Adds the kinds below a folder to those of the folder above.
+  inline void addKinds(luciole::MeasureKinds& into, const luciole::MeasureKinds& from) {
+    into.folders = add(into.folders, from.folders);
+    into.links = add(into.links, from.links);
+    into.special = add(into.special, from.special);
+    into.unreadable = add(into.unreadable, from.unreadable);
+  }
+
   // What a file adds to the totals of the folders above it.
   inline luciole::MeasureTotals totalsOf(const luciole::MeasureFile& file) {
     return {

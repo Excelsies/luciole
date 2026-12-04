@@ -25,6 +25,9 @@ void luciole::measure_walk::addFile(
     Worker& worker, Acc& acc, const FolderTask& listed, std::string_view name, const struct stat& value,
     std::uint32_t fileCap
 ) {
+  const auto kind = S_ISLNK(value.st_mode) ? LinkKind::Symlink
+      : S_ISREG(value.st_mode)             ? LinkKind::Regular
+                                           : LinkKind::Special;
   const bool sized = S_ISREG(value.st_mode) || S_ISLNK(value.st_mode);
   const std::uint64_t apparent = sized ? static_cast<std::uint64_t>(std::max<off_t>(value.st_size, 0)) : 0;
   const auto allocated = blockBytes(static_cast<std::uint64_t>(value.st_blocks));
@@ -32,13 +35,9 @@ void luciole::measure_walk::addFile(
   acc.below.newest = std::max(acc.below.newest, modified);
   if (value.st_nlink > 1) {
     acc.linked = true;
-    const LinkName link{
-        .inode = value.st_ino,
-        .apparentBytes = apparent,
-        .allocatedBytes = allocated,
-        .record = listed.node,
-        .direct = kNoDirect
-    };
+    LinkName link{.inode = value.st_ino, .apparentBytes = apparent, .allocatedBytes = allocated};
+    link.record = listed.node; // below kRecordLimit: a record needs an examined entry
+    link.kind = static_cast<std::uint32_t>(kind);
     if (listed.path.empty()) {
       worker.links.addDirect(link, name, modified, S_ISLNK(value.st_mode));
     } else {
@@ -49,6 +48,8 @@ void luciole::measure_walk::addFile(
   acc.below.apparentBytes = add(acc.below.apparentBytes, apparent);
   acc.below.allocatedBytes = add(acc.below.allocatedBytes, allocated);
   acc.below.files = add(acc.below.files, 1);
+  acc.kinds.links = add(acc.kinds.links, kind == LinkKind::Symlink ? 1 : 0);
+  acc.kinds.special = add(acc.kinds.special, kind == LinkKind::Special ? 1 : 0);
   if (listed.path.empty()) {
     offer(
         acc,

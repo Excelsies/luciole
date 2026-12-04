@@ -45,7 +45,8 @@ namespace luciole::measure_walk {
   struct Acc {
     MeasureTotals below; // `items` is not used here
     std::uint64_t items = 0;
-    std::uint64_t unreadable = 0;
+    MeasureKinds kinds;            // what was met in the record's folder and below, before the linked names settle
+    std::uint64_t goneFolders = 0; // folders that vanished, taken out of `kinds.folders`
     std::uint64_t otherFilesystems = 0;
     std::uint64_t goneAllocated = 0;  // blocks of vanished folders, taken out of `below`
     std::uint64_t goneItems = 0;      // entries that vanished, taken out of `items`
@@ -121,6 +122,7 @@ namespace luciole::measure_walk {
     // below, itself included; `owned` has it at the record of its owning name only, before it is rolled up.
     std::vector<MeasureTotals> counted;
     std::vector<MeasureOwned> owned;
+    std::vector<MeasureKinds> countedKinds; // the links and special files among `counted`, one set per record
   };
 
   // Gives each file with several names to one owning name, adds it to the records as the totals and the owned sums

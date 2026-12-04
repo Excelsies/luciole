@@ -14,8 +14,9 @@ namespace luciole::measure_walk {
   // not move once added.
   class Records {
   public:
-    // Keeps record numbers below kNoMeasureRecord: a record needs at least one examined entry.
-    static constexpr std::uint64_t kMost = 0xFFFFFFF0U;
+    // Keeps record numbers below kRecordLimit, which the names of linked files pack with their kind, and so below
+    // kNoMeasureRecord: a record needs at least one examined entry.
+    static constexpr std::uint64_t kMost = kRecordLimit - 0x10U;
 
     struct Added {
       std::uint32_t index = 0;

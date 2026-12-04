@@ -85,6 +85,9 @@ namespace luciole::measure_walk {
           sums.apparentBytes = add(sums.apparentBytes, owner->apparentBytes);
           sums.allocatedBytes = add(sums.allocatedBytes, owner->allocatedBytes);
           sums.files = add(sums.files, 1);
+          auto& kinds = in.settled.countedKinds[record];
+          kinds.links = add(kinds.links, owner->linkKind() == LinkKind::Symlink ? 1 : 0);
+          kinds.special = add(kinds.special, owner->linkKind() == LinkKind::Special ? 1 : 0);
         }
       }
       auto& owned = in.settled.owned[owner->record];
@@ -148,6 +151,7 @@ namespace luciole::measure_walk {
     settled.touched.assign(records.size(), false);
     settled.counted.assign(records.size(), {});
     settled.owned.assign(records.size(), {});
+    settled.countedKinds.assign(records.size(), {});
     const Directs directs(workers);
     // Each worker's names move into the buckets chunk by chunk, so the names are never held in full twice.
     std::array<Chunks<LinkName>, kBuckets> buckets;
