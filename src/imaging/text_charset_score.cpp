@@ -12,13 +12,18 @@ namespace luciole {
   namespace {
     constexpr gunichar kAsciiLimit = 0x80;
     constexpr gunichar kLatinExtendedFirst = 0x100;
+    constexpr gunichar kDegree = 0xB0;
+    constexpr gunichar kMultiply = 0xD7;
+    constexpr gunichar kMiddleDot = 0xB7;
     constexpr gunichar kBoxDrawingFirst = 0x2500;
     constexpr gunichar kShapesLast = 0x25FF;
     constexpr gunichar kHalfWidthKatakanaFirst = 0xFF61;
     constexpr gunichar kHalfWidthKatakanaLast = 0xFF9F;
     constexpr std::size_t kShortestAccentedWord = 3; // letters
-    constexpr int kSitsWell = 2;
-    constexpr int kSitsRarely = 1; // a Latin letter beyond Latin-1: real, but less often wanted
+    constexpr std::size_t kSmallestDenseSample = 10; // accented Latin letters; fewer may be a short word or two
+    constexpr std::size_t kLongestUnit = 2;          // letters of a unit before a superscript: "cm²"
+    constexpr int kSitsWell = 4;
+    constexpr int kSitsRarely = 3; // a Latin letter beyond Latin-1: real, but less often wanted
     constexpr int kSitsBadly = 0;
 
     enum class Kind { Ascii, Letter, Mark, Other };
@@ -61,10 +66,12 @@ namespace luciole {
 
     bool inWord(Kind kind) { return kind == Kind::Letter || kind == Kind::Mark; }
 
-    // A character that real text rarely has, whatever surrounds it.
-    bool rareAnywhere(gunichar c) {
-      if ((c >= kBoxDrawingFirst && c <= kShapesLast)
-          || (c >= kHalfWidthKatakanaFirst && c <= kHalfWidthKatakanaLast)) {
+    bool halfWidthKatakana(gunichar c) { return c >= kHalfWidthKatakanaFirst && c <= kHalfWidthKatakanaLast; }
+
+    // A character that real text rarely has, whatever surrounds it. Half-width katakana is ordinary where the text
+    // has other Japanese in it.
+    bool rareAnywhere(gunichar c, bool japanese) {
+      if ((c >= kBoxDrawingFirst && c <= kShapesLast) || (!japanese && halfWidthKatakana(c))) {
         return true;
       }
       switch (g_unichar_type(c)) {
@@ -84,10 +91,68 @@ namespace luciole {
       return (i > 0 && family(text[i - 1].c) == han) || (i + 1 < count && family(text[i + 1].c) == han);
     }
 
+    bool alnum(const Scored& at) { return inWord(at.kind) || g_unichar_isdigit(at.c) != FALSE; }
+
+    // How many letters stand together just before text[i], counted up to kLongestUnit + 1.
+    std::size_t lettersBefore(const Text& text, std::size_t i) {
+      std::size_t letters = 0;
+      // Bounded by the count's own limit.
+      while (letters <= kLongestUnit && letters < i && text[i - 1 - letters].kind == Kind::Letter) {
+        ++letters;
+      }
+      return letters;
+    }
+
+    // The signs that ordinary text sets against letters and digits: a degree after a digit ("20°C"), a multiplication
+    // sign between two ("a×b"), and a superscript, trademark, registered or copyright sign at the end of one ("x²",
+    // "Name®").
+    bool ordinarySign(const Text& text, std::size_t i, std::size_t count) {
+      const gunichar c = text[i].c;
+      const bool before = i > 0 && alnum(text[i - 1]);
+      const bool after = i + 1 < count && alnum(text[i + 1]);
+      if (c == kMultiply) {
+        return before && after;
+      }
+      if (c == kDegree) {
+        return before;
+      }
+      const bool endsWord = before && !(i + 1 < count && inWord(text[i + 1].kind));
+      switch (c) {
+      case 0xB2: // superscript two
+      case 0xB3: // superscript three
+      case 0xB9: // superscript one
+        // After a digit, or after a letter or two ("x²", "cm³"): a longer word before it is an accented letter
+        // read in a Central European encoding ("by³").
+        return endsWord && (g_unichar_isdigit(text[i - 1].c) != FALSE || lettersBefore(text, i) <= kLongestUnit);
+      case 0x2122: // trade mark
+      case 0xAE:   // registered
+      case 0xA9:   // copyright
+        return endsWord;
+      default:
+        return false;
+      }
+    }
+
+    // A middle dot between Latin letters ("col·legi") and a Hebrew maqaf between Hebrew letters join words.
+    bool joinsWord(const Text& text, std::size_t i, std::size_t count) {
+      const gunichar c = text[i].c;
+      if (i == 0 || i + 1 >= count) {
+        return false;
+      }
+      const int left = family(text[i - 1].c);
+      return family(text[i + 1].c) == left
+          && ((c == kMiddleDot && left == static_cast<int>(G_UNICODE_SCRIPT_LATIN))
+              || (g_unichar_get_script(c) == G_UNICODE_SCRIPT_HEBREW
+                  && left == static_cast<int>(G_UNICODE_SCRIPT_HEBREW)));
+    }
+
     // A non-letter that is out of place for what touches it.
     bool misplaced(const Text& text, std::size_t i, std::size_t count) {
       const bool afterWord = i > 0 && inWord(text[i - 1].kind);
       const bool beforeWord = i + 1 < count && inWord(text[i + 1].kind);
+      if (ordinarySign(text, i, count) || joinsWord(text, i, count)) {
+        return false;
+      }
       switch (g_unichar_type(text[i].c)) {
       case G_UNICODE_MATH_SYMBOL:
       case G_UNICODE_CURRENCY_SYMBOL:
@@ -111,15 +176,16 @@ namespace luciole {
     struct Letters {
       std::size_t latin = 0;
       std::size_t accentedLatin = 0;
-      std::size_t casedOutsideAscii = 0;
-      std::size_t upperOutsideAscii = 0;
+      std::size_t japanese = 0; // full-width kana and Han characters
+      std::size_t han = 0;      // Han, kana and half-width katakana
+      std::size_t all = 0;      // letters of any script
 
-      // Over half the Latin letters are accented: Cyrillic, Greek or East Asian bytes read as a Western encoding.
-      bool accentDense() const { return latin >= kShortestAccentedWord && accentedLatin * 2 > latin; }
-      // Over three quarters of the cased non-ASCII letters are capitals: lower-case text read with its case swapped.
-      bool shouting() const {
-        return casedOutsideAscii >= kShortestAccentedWord && upperOutsideAscii * 4 > casedOutsideAscii * 3;
-      }
+      // Over half the Latin letters are accented, and there are enough accents to say so: Cyrillic, Greek or East Asian
+      // bytes read as a Western encoding.
+      bool accentDense() const { return accentedLatin >= kSmallestDenseSample && accentedLatin * 2 > latin; }
+      bool hasJapanese() const { return japanese >= kShortestAccentedWord; }
+      // Han and kana make up a quarter of the letters: Latin words among them are the text's own, not a misreading.
+      bool cjkText() const { return han * 4 >= all; }
     };
 
     Letters countLetters(const Text& text, std::size_t count) {
@@ -130,49 +196,88 @@ namespace luciole {
           continue;
         }
         const gunichar c = text[i].c;
+        ++letters.all;
+        letters.han += family(c) == static_cast<int>(G_UNICODE_SCRIPT_HAN) ? 1 : 0;
         if (isLatin(c)) {
           ++letters.latin;
           letters.accentedLatin += c >= kAsciiLimit ? 1 : 0;
-        }
-        if (c >= kAsciiLimit && (g_unichar_isupper(c) != FALSE || g_unichar_islower(c) != FALSE)) {
-          ++letters.casedOutsideAscii;
-          letters.upperOutsideAscii += g_unichar_isupper(c) != FALSE ? 1 : 0;
+        } else if (family(c) == static_cast<int>(G_UNICODE_SCRIPT_HAN) && !halfWidthKatakana(c)) {
+          ++letters.japanese;
         }
       }
       return letters;
     }
 
-    // Whether the word text[first, last) reads wrong as a whole: it mixes scripts, switches case inside itself with
-    // an accented letter in it, is mostly accented Latin letters, or starts with a combining mark.
-    bool wordReadsWrong(const Text& text, std::size_t first, std::size_t last) {
-      int script = -1;
+    // Whether the word text[first, last) reads wrong as a whole: it mixes scripts (Latin letters beside Han or kana
+    // are no mix in a text that is mostly such), switches case inside itself at a non-ASCII letter ("cafÈ"; "GitHub"
+    // does not), is three letters or more that are all accented Latin, or starts with a combining mark.
+    bool wordReadsWrong(const Text& text, std::size_t first, std::size_t last, bool cjkText) {
+      const int han = static_cast<int>(G_UNICODE_SCRIPT_HAN);
+      int script = -1; // the first script other than Latin
+      bool latin = false;
       bool mixed = false;
       bool flips = false;
-      bool anyOutside = false;
       std::size_t letters = 0;
       std::size_t accentedLatin = 0;
       // Bounded by the word, which lies inside the scored characters.
       for (std::size_t i = first; i < last; ++i) {
         const gunichar c = text[i].c;
         const int own = family(c);
-        if (own != -1) {
+        if (own == static_cast<int>(G_UNICODE_SCRIPT_LATIN)) {
+          latin = true;
+        } else if (own != -1) {
           mixed = mixed || (script != -1 && own != script);
           script = script == -1 ? own : script;
         }
         if (text[i].kind == Kind::Letter) {
           ++letters;
-          anyOutside = anyOutside || c >= kAsciiLimit;
           accentedLatin += (c >= kAsciiLimit && isLatin(c)) ? 1 : 0;
-          flips = flips || (i > first && g_unichar_islower(text[i - 1].c) != FALSE && g_unichar_isupper(c) != FALSE);
+          flips = flips
+              || (i > first
+                  && (c >= kAsciiLimit || text[i - 1].c >= kAsciiLimit)
+                  && g_unichar_islower(text[i - 1].c) != FALSE
+                  && g_unichar_isupper(c) != FALSE);
         }
       }
-      const bool accentHeavy = letters >= kShortestAccentedWord && accentedLatin * 2 > letters;
-      return mixed || (flips && anyOutside) || accentHeavy || text[first].kind == Kind::Mark;
+      mixed = mixed || (latin && script != -1 && (script != han || !cjkText));
+      const bool allAccented = letters >= kShortestAccentedWord && accentedLatin == letters;
+      return mixed || flips || allAccented || text[first].kind == Kind::Mark;
+    }
+
+    // Three or more non-ASCII characters in a row, no space among them, that hold Latin letters and nothing but Latin
+    // letters and other signs: Arabic, Thai or East Asian bytes read as Mac Roman. Real text keeps such runs to
+    // letters of one language ("được") or to non-Latin scripts.
+    void weighSignRuns(Text& text, std::size_t count) {
+      // Bounded by the characters read: each pass over a run moves past it.
+      for (std::size_t i = 0; i < count;) {
+        if (text[i].c < kAsciiLimit || g_unichar_isspace(text[i].c) != FALSE) {
+          ++i;
+          continue;
+        }
+        std::size_t end = i;
+        bool latinLetter = false;
+        bool otherLetter = false;
+        bool sign = false;
+        while (end < count && text[end].c >= kAsciiLimit && g_unichar_isspace(text[end].c) == FALSE) {
+          if (text[end].kind == Kind::Letter) {
+            (isLatin(text[end].c) ? latinLetter : otherLetter) = true;
+          } else {
+            sign = true;
+          }
+          ++end;
+        }
+        if (end - i >= kShortestAccentedWord && latinLetter && sign && !otherLetter) {
+          for (std::size_t at = i; at < end; ++at) {
+            text[at].weight = kSitsBadly;
+          }
+        }
+        i = end;
+      }
     }
 
     // Gives each non-ASCII letter and mark its weight.
     void weighWords(Text& text, std::size_t count, const Letters& letters) {
-      const bool gibberish = letters.accentDense() || letters.shouting();
+      const bool gibberish = letters.accentDense();
       // Bounded by the characters read: each pass over a word moves past it.
       for (std::size_t i = 0; i < count;) {
         if (!inWord(text[i].kind)) {
@@ -183,7 +288,7 @@ namespace luciole {
         while (end < count && inWord(text[end].kind)) {
           ++end;
         }
-        const bool wrong = gibberish || wordReadsWrong(text, i, end);
+        const bool wrong = gibberish || wordReadsWrong(text, i, end, letters.cjkText());
         for (std::size_t at = i; at < end; ++at) {
           const gunichar c = text[at].c;
           if (c < kAsciiLimit) {
@@ -212,7 +317,9 @@ namespace luciole {
       at += static_cast<std::size_t>(g_utf8_next_char(utf8.data() + at) - (utf8.data() + at));
     }
     const std::size_t count = text.size();
-    weighWords(text, count, countLetters(text, count));
+    const auto letters = countLetters(text, count);
+    weighWords(text, count, letters);
+    weighSignRuns(text, count);
     std::size_t outsideAscii = 0;
     std::size_t sum = 0;
     // Bounded by the characters read.
@@ -221,7 +328,8 @@ namespace luciole {
         continue;
       }
       ++outsideAscii;
-      const bool bad = rareAnywhere(text[i].c) || (!inWord(text[i].kind) && misplaced(text, i, count));
+      const bool bad =
+          rareAnywhere(text[i].c, letters.hasJapanese()) || (!inWord(text[i].kind) && misplaced(text, i, count));
       sum += bad ? kSitsBadly : static_cast<std::size_t>(text[i].weight);
     }
     if (outsideAscii == 0) {

@@ -45,33 +45,50 @@ namespace {
     return names.size();
   }
 
-  bool nonsenseReading(const std::string& name) { return name.starts_with("IBM") || name == "MACINTOSH"; }
+  // The DOS and Mac code pages of Western text, which no file of these samples is in (IBM866 is a Cyrillic one that
+  // other Cyrillic-looking bytes can read as).
+  bool nonsenseReading(const std::string& name) {
+    return (name.starts_with("IBM") && name != "IBM866") || name == "MACINTOSH";
+  }
 
   void testFixturesAreWhatTheyClaim() {
     for (const auto& sample : charsetSamples()) {
       const auto decoded = decodeCharset(fromHex(sample.hex), sample.charset, false);
       TEST_CHECK(decoded.has_value());
+      if (*decoded != sample.text) {
+        std::println("the bytes of {} read as {:?}", sample.label, *decoded);
+      }
       TEST_CHECK(*decoded == sample.text);
     }
   }
 
+  // Every sample is listed with its place before any check fails, so a run shows all that are off.
   void testShortListHoldsTheRightReading() {
+    std::vector<std::string> failures;
     for (const auto& sample : charsetSamples()) {
       const auto bytes = fromHex(sample.hex);
       const auto names = candidatesOf(bytes);
-      std::println("{}: {} candidates: {}", sample.label, names.size(), join(names));
-      TEST_CHECK(!names.empty());
-      TEST_CHECK(names.size() <= kShortListLimit);
-      TEST_CHECK(std::ranges::none_of(names, nonsenseReading));
       const auto rank = rankOf(names, bytes, sample.text);
-      if (charsetDetectionAvailable()) {
-        TEST_CHECK(rank <= 1);
-        // The detector's guess is first and reads the bytes.
-        TEST_CHECK(decodeCharset(bytes, names.front(), false).has_value());
-      } else {
-        TEST_CHECK(rank <= sample.maxRankWithoutDetector);
+      std::println(
+          "{}: {} candidates, the right one at {}: {}", sample.label, names.size(),
+          rank < names.size() ? std::to_string(rank) : "none", join(names)
+      );
+      const std::size_t allowed =
+          charsetDetectionAvailable() ? sample.maxRankWithDetector : sample.maxRankWithoutDetector;
+      const bool fine = !names.empty()
+          && names.size() <= kShortListLimit
+          && std::ranges::none_of(names, nonsenseReading)
+          && rank <= allowed
+          // The detector's guess is first and reads the bytes.
+          && decodeCharset(bytes, names.front(), false).has_value();
+      if (!fine) {
+        failures.emplace_back(sample.label);
       }
     }
+    for (const auto& label : failures) {
+      std::println("off: {}", label);
+    }
+    TEST_CHECK(failures.empty());
   }
 
   void testNoTwoCandidatesReadAlike() {
@@ -145,6 +162,18 @@ namespace {
     TEST_CHECK(score("日本語のテキスト") > score("ﾆﾎﾝｺﾞﾉﾃｷｽﾄ"));
     TEST_CHECK(score("Straße führt über die Brücke") > score("Stra│e f║hrt"));
     TEST_CHECK(score("Windows\xEE\x80\x80 text") < kMaxPlausibility);
+    // A short text with many accents is not gibberish.
+    TEST_CHECK(score("Žluťoučký kůň") >= 15);
+    // Latin words among Japanese, capitals-only Cyrillic, and the signs of ordinary text are not misreadings.
+    TEST_CHECK(score("Pythonで書いたプログラムをLinux上で動かす。GitHubにpushして待つ。") == kMaxPlausibility);
+    TEST_CHECK(score("ГЛАВА ПЕРВАЯ. ВНИМАНИЕ! НЕ ВХОДИТЬ") == kMaxPlausibility);
+    TEST_CHECK(score("Il fait 20°C, x² m², Name® et Windows™, a×b, col·legi") == kMaxPlausibility);
+    // The same signs inside a word are letters read in the wrong encoding.
+    TEST_CHECK(score("Za³ó¿ć by³o ma¹ kra¹") < 15);
+    // Half-width katakana is ordinary beside other Japanese and rare alone.
+    TEST_CHECK(score("ﾃﾞｰﾀ入力ﾌｫｰﾑの確認です") == kMaxPlausibility);
+    // Signs run together with Latin letters are bytes of another script read as Mac Roman.
+    TEST_CHECK(score("«·ÿﬁ” Ã„Ì· «·ÌÊ„° ·–·ﬂ") < 10);
     // A cap on the work: a long text is scored on its start.
     const std::string long_text(1U << 20, 'a');
     TEST_CHECK(score(long_text + "\xE2\x94\x82\xE2\x94\x82") == kMaxPlausibility);
