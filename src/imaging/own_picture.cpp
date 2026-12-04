@@ -1,0 +1,59 @@
+#include "imaging/own_picture.h"
+
+#include "fs/gio_ptr.h"
+#include "imaging/picture_readers.h"
+#include "imaging/raster_decoder.h"
+
+#include <algorithm>
+#include <array>
+#include <gdk-pixbuf/gdk-pixbuf.h>
+
+namespace luciole {
+  namespace {
+    struct Reader {
+      std::string_view type;
+      PictureResult (*read)(PictureBytes, std::uint64_t);
+    };
+
+    constexpr std::array kReaders{
+        Reader{"image/x-farbfeld", readFarbfeld},
+        Reader{"image/farbfeld", readFarbfeld},
+        Reader{"image/x-portable-arbitrarymap", readPam},
+        Reader{"image/x-pfm", readPfm},
+    };
+
+    // The picture at its own size is wrapped, not copied, for the resizer the other loaders' pictures go through.
+    std::expected<LoadedImageFile, std::string> fit(DecodedRasterImage& picture, int target, std::uint64_t maxPixels) {
+      const GioPtr<GdkPixbuf> pixbuf(gdk_pixbuf_new_from_data(
+          picture.pixels.data(), GDK_COLORSPACE_RGB, TRUE, 8, picture.width, picture.height, picture.width * 4, nullptr,
+          nullptr
+      ));
+      if (!pixbuf) {
+        return std::unexpected("cannot hold the decoded picture");
+      }
+      auto image = fitRasterPixels(pixbuf.get(), target, maxPixels);
+      if (image) {
+        image->sourceWidth = picture.width;
+        image->sourceHeight = picture.height;
+      }
+      return image;
+    }
+  } // namespace
+
+  std::optional<std::expected<LoadedImageFile, std::string>>
+  decodeOwnPicture(std::span<const std::uint8_t> bytes, std::string_view mime, int target, std::uint64_t maxPixels) {
+    const auto* reader = std::ranges::find(kReaders, mime, &Reader::type);
+    if (reader == kReaders.end()) {
+      return std::nullopt;
+    }
+    try {
+      auto picture = reader->read(bytes, maxPixels);
+      if (!picture) {
+        return std::unexpected(picture.error());
+      }
+      return fit(*picture, target, maxPixels);
+    } catch (const PictureTruncated&) {
+      return std::unexpected(pictureDamaged(mime, "the picture ends early"));
+    }
+  }
+} // namespace luciole

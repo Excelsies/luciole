@@ -4,6 +4,7 @@
 #include "imaging/glycin_image_decoder.h"
 #include "imaging/image_failure.h"
 #include "imaging/image_limits.h"
+#include "imaging/own_picture.h"
 #include "render/core/image_orientation.h"
 #include "render/core/image_resize.h"
 
@@ -128,6 +129,9 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   // Select an explicit raster loader before handing it bytes. SVG resource loading stays excluded.
   if (!mime.starts_with("image/") || mime.starts_with("image/svg")) {
     return std::unexpected("no supported raster decoder");
+  }
+  if (auto own = decodeOwnPicture(bytes, mime, target, maxPixels)) {
+    return std::move(*own);
   }
   GError* setupError = nullptr;
   const GioPtr<GdkPixbufLoader> loader(gdk_pixbuf_loader_new_with_mime_type(mime.c_str(), &setupError));
