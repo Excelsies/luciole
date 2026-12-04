@@ -401,6 +401,7 @@ test_table = [
   {'name': 'navigation-services', 'deps': [browser_dep, platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-totals', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'shared-folder-totals', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'shared-folder-totals-cut', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'shared-folder-totals-load', 'deps': [browser_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'folder-totals-shared', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'subtree-measure-walk', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
