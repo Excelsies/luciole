@@ -306,17 +306,18 @@ namespace {
     TEST_CHECK(!hitTest(scene, ring::polar(scene.dial.center, 180, 45)).has_value());
   }
 
-  void testArcLabelsSkipEmptyNames() {
+  void testArcLabelsNameTheFoldedPiece() {
     const auto tree = luciole::test::workbenchTree(
         {{.parent = -1, .name = "r", .folder = true, .bytes = 20, .items = 2},
-         {.parent = 0, .name = "", .bytes = 10},
+         {.parent = 0, .name = "", .bytes = 10, .items = 3, .files = 3},
          {.parent = 0, .name = "x", .bytes = 10}},
         0
     );
     const auto scene = buildScene(tree, hostInput(340, 380, true)).value();
     TEST_CHECK(scene.main.sectors.size() == 2);
-    TEST_CHECK(scene.arcLabels.size() == 1 && scene.arcLabels[0].text == "x");
-    TEST_CHECK(scene.arcLabels[0].sector == 1);
+    // The piece of folded entries has no name; its arc says "3 more files", the way the other pictures do.
+    TEST_CHECK(scene.arcLabels.size() == 2 && scene.arcLabels[0].text == "3 more files");
+    TEST_CHECK(scene.arcLabels[0].sector == 0 && scene.arcLabels[1].text == "x" && scene.arcLabels[1].sector == 1);
     const auto stray = luciole::test::workbenchTree(
         {{.parent = -1, .name = "r", .folder = true, .bytes = 10, .items = 1},
          {.parent = 0, .name = "\x80", .bytes = 10}},
@@ -462,7 +463,7 @@ int main() {
   testAncestorStackCollapsesFarLevels();
   testTinyHubLeavesTextToTheReadout();
   testHiddenFolderStaysOnItsParentsRing();
-  testArcLabelsSkipEmptyNames();
+  testArcLabelsNameTheFoldedPiece();
   testHubNoteSaysWhyAFolderShowsNoArcs();
   testTrailChips();
   testInnerBandShowsAFolderArcsChildren();

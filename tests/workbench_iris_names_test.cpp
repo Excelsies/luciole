@@ -80,6 +80,42 @@ namespace {
     }
   }
 
+  // The wedge of the entries the measure folded has no name of its own and is drawn under the name the other pictures
+  // give it, shortened to the arc as any name is.
+  void aFoldedPieceIsNamedInItsArc() {
+    for (const bool folder : {false, true}) {
+      std::vector<WorkbenchRow> rows{{.parent = -1, .name = "/", .folder = true, .bytes = 900 * kMiB, .items = 1}};
+      for (int i = 0; i < 9; ++i) {
+        rows.push_back(
+            {.parent = static_cast<int>(rows.size()) - 1, .name = "up", .folder = true, .bytes = 900 * kMiB, .items = 1}
+        );
+      }
+      const int open = static_cast<int>(rows.size());
+      rows.push_back({.parent = open - 1, .name = "open", .folder = true, .bytes = 800 * kMiB, .items = 40});
+      rows.push_back(
+          {.parent = open, .name = "", .folder = folder, .bytes = 500 * kMiB, .items = 37, .files = folder ? 100.0 : 37}
+      );
+      rows.push_back({.parent = open, .name = "d0", .folder = true, .bytes = 200 * kMiB, .items = 4});
+      rows.push_back({.parent = open, .name = "d1", .folder = true, .bytes = 100 * kMiB, .items = 4});
+      auto tree = luciole::test::workbenchTree(rows, 0);
+      tree.root = static_cast<NodeId>(open);
+      tree.ancestors = parentChain(tree, tree.root);
+      auto input = hostInput(340, 470, true);
+      input.labelAdvance = kAdvance;
+      const auto scene = buildScene(tree, input).value();
+      const auto remainder = static_cast<NodeId>(open + 1);
+      bool named = false;
+      for (const auto& label : scene.arcLabels) {
+        const auto& sector = scene.main.sectors[label.sector];
+        if (sector.kind == SectorKind::Entry && sector.node == remainder) {
+          named = true;
+          TEST_CHECK(shown(label) == label.text && label.text.starts_with("37 m"));
+        }
+      }
+      TEST_CHECK(named);
+    }
+  }
+
   void aSingleCharacterNameIsShown() {
     const auto tree = openFolder({"a", "b", "c"}, {30, 20, 10});
     auto input = hostInput(340, 470, true);
@@ -123,6 +159,7 @@ namespace {
 
 int main() {
   shortNamesOfUnevenArcsAreShown();
+  aFoldedPieceIsNamedInItsArc();
   aSingleCharacterNameIsShown();
   longerNamesKeepTheirWidth();
   everyNameSurvivesTheLabelFit();

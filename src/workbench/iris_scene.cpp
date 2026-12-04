@@ -225,7 +225,7 @@ namespace luciole::workbench::iris {
         if (sector.kind != SectorKind::Entry) {
           continue;
         }
-        const auto& name = tree.nodes[sector.node].name;
+        const auto name = drawnName(tree.nodes[sector.node]);
         const auto full = std::min(codePointCount(name), kArcLabelMaxChars);
         if (full == 0) {
           continue;
