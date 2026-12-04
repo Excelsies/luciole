@@ -93,6 +93,15 @@ namespace {
     }
   }
 
+  // A folder still measuring with a total above zero: the percentage is told as "about".
+  void aMeasuringFolderGivesAnAboutPercentage() {
+    auto tree = folder();
+    tree.nodes[0].partial = true;
+    LayoutSettings settings;
+    TEST_CHECK(entryFacts(tree, 1, &settings).share == "about 79%");
+    TEST_CHECK(secondLine(entryText(entryFacts(tree, 2, &settings))).contains("25.0\u00A0MiB  ·  about 20%"));
+  }
+
   void filesAndItemsUseTheirCounts() {
     const auto tree = folder();
     LayoutSettings settings;
@@ -116,6 +125,7 @@ int main() {
   aLowerBoundIsAbout();
   sharedFilesCanAddUpToMoreThanTheWhole();
   noPercentageWhereATotalHasNoMeaning();
+  aMeasuringFolderGivesAnAboutPercentage();
   filesAndItemsUseTheirCounts();
   noPercentageForAZeroTotal();
   return 0;
