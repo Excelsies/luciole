@@ -154,6 +154,18 @@ namespace {
     TEST_CHECK((shown.facts.charsets == std::vector<std::string>{"ISO-2022-JP", "UTF-8"}));
   }
 
+  // Seven-bit ISO-2022-KR starts with "ESC $ ) C" and shifts with SO and SI, which are control bytes: the file is not
+  // offered as ISO-2022-KR and opens as raw UTF-8 text, shift bytes and all; choosing ISO-2022-KR reads it.
+  void testIso2022Kr() {
+    const std::string kr = "\x1b$)C\x0e@L0M@:\x0f 1\n";
+    const auto raw = made(kr, "kr.txt");
+    TEST_CHECK(raw.state == State::Shown && raw.facts.charset == "UTF-8" && raw.facts.charsets.empty());
+    TEST_CHECK(shownText(raw) == "\u241B$)C\u240E@L0M@:\u240F 1\n");
+    const auto chosen = made(kr, "kr.txt", {}, "ISO-2022-KR");
+    TEST_CHECK(chosen.state == State::Shown && chosen.facts.charset == "ISO-2022-KR");
+    TEST_CHECK(shownText(chosen) == "이것은 1\n");
+  }
+
   void testCutRead() {
     // Shift_JIS text cut after the lead byte of its last character.
     const std::string line = "\x93\xFA\x96\x7B\x8C\xEA\x82\xCC\x83\x65\x83\x4C\x83\x58\x83\x67\n";
@@ -172,5 +184,6 @@ int main() {
   testChosenEncoding();
   testEscapesDefault();
   testCutRead();
+  testIso2022Kr();
   return 0;
 }

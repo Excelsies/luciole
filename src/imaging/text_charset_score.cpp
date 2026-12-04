@@ -52,6 +52,8 @@ namespace luciole {
       }
     }
 
+    bool isHangul(gunichar c) { return g_unichar_get_script(c) == G_UNICODE_SCRIPT_HANGUL; }
+
     bool isLatin(gunichar c) { return family(c) == static_cast<int>(G_UNICODE_SCRIPT_LATIN); }
 
     Kind kindOf(gunichar c) {
@@ -103,9 +105,9 @@ namespace luciole {
       return letters;
     }
 
-    // The signs that ordinary text sets against letters and digits: a degree after a digit ("20°C"), a multiplication
-    // sign between two ("a×b"), and a superscript, trademark, registered or copyright sign at the end of one ("x²",
-    // "Name®").
+    // The signs that ordinary text sets against letters and digits: a degree after a digit or a letter ("20°C", "N°5"),
+    // a multiplication sign between two ("a×b"), and a superscript, trademark, registered or copyright sign at the end
+    // of one ("x²", "Name®").
     bool ordinarySign(const Text& text, std::size_t i, std::size_t count) {
       const gunichar c = text[i].c;
       const bool before = i > 0 && alnum(text[i - 1]);
@@ -177,15 +179,16 @@ namespace luciole {
       std::size_t latin = 0;
       std::size_t accentedLatin = 0;
       std::size_t japanese = 0; // full-width kana and Han characters
-      std::size_t han = 0;      // Han, kana and half-width katakana
+      std::size_t cjk = 0;      // Han, kana, half-width katakana and Hangul
       std::size_t all = 0;      // letters of any script
 
       // Over half the Latin letters are accented, and there are enough accents to say so: Cyrillic, Greek or East Asian
       // bytes read as a Western encoding.
       bool accentDense() const { return accentedLatin >= kSmallestDenseSample && accentedLatin * 2 > latin; }
       bool hasJapanese() const { return japanese >= kShortestAccentedWord; }
-      // Han and kana make up a quarter of the letters: Latin words among them are the text's own, not a misreading.
-      bool cjkText() const { return han * 4 >= all; }
+      // Han, kana and Hangul make up a quarter of the letters: Latin words among them are the text's own, not a
+      // misreading.
+      bool cjkText() const { return cjk * 4 >= all; }
     };
 
     Letters countLetters(const Text& text, std::size_t count) {
@@ -197,7 +200,7 @@ namespace luciole {
         }
         const gunichar c = text[i].c;
         ++letters.all;
-        letters.han += family(c) == static_cast<int>(G_UNICODE_SCRIPT_HAN) ? 1 : 0;
+        letters.cjk += (family(c) == static_cast<int>(G_UNICODE_SCRIPT_HAN) || isHangul(c)) ? 1 : 0;
         if (isLatin(c)) {
           ++letters.latin;
           letters.accentedLatin += c >= kAsciiLimit ? 1 : 0;
@@ -208,11 +211,12 @@ namespace luciole {
       return letters;
     }
 
-    // Whether the word text[first, last) reads wrong as a whole: it mixes scripts (Latin letters beside Han or kana
-    // are no mix in a text that is mostly such), switches case inside itself at a non-ASCII letter ("cafÈ"; "GitHub"
-    // does not), is three letters or more that are all accented Latin, or starts with a combining mark.
+    // Whether the word text[first, last) reads wrong as a whole: it mixes scripts (Latin letters beside Han, kana or
+    // Hangul are no mix in a text that is mostly such), switches case inside itself at a non-ASCII letter ("cafÈ";
+    // "GitHub" does not), is three letters or more that are all accented Latin, or starts with a combining mark.
     bool wordReadsWrong(const Text& text, std::size_t first, std::size_t last, bool cjkText) {
       const int han = static_cast<int>(G_UNICODE_SCRIPT_HAN);
+      const int hangul = static_cast<int>(G_UNICODE_SCRIPT_HANGUL);
       int script = -1; // the first script other than Latin
       bool latin = false;
       bool mixed = false;
@@ -239,7 +243,7 @@ namespace luciole {
                   && g_unichar_isupper(c) != FALSE);
         }
       }
-      mixed = mixed || (latin && script != -1 && (script != han || !cjkText));
+      mixed = mixed || (latin && script != -1 && ((script != han && script != hangul) || !cjkText));
       const bool allAccented = letters >= kShortestAccentedWord && accentedLatin == letters;
       return mixed || flips || allAccented || text[first].kind == Kind::Mark;
     }

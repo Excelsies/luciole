@@ -170,6 +170,8 @@ namespace {
     TEST_CHECK(score("Il fait 20°C, x² m², Name® et Windows™, a×b, col·legi") == kMaxPlausibility);
     // The same signs inside a word are letters read in the wrong encoding.
     TEST_CHECK(score("Za³ó¿ć by³o ma¹ kra¹") < 15);
+    // Latin words attached to Korean words are the text's own too.
+    TEST_CHECK(score("API를 사용해서 Windows에서 실행합니다. GitHub에 push한 뒤") == kMaxPlausibility);
     // Half-width katakana is ordinary beside other Japanese and rare alone.
     TEST_CHECK(score("ﾃﾞｰﾀ入力ﾌｫｰﾑの確認です") == kMaxPlausibility);
     // Signs run together with Latin letters are bytes of another script read as Mac Roman.

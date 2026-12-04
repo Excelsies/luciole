@@ -14,9 +14,10 @@ namespace luciole {
   // How much `utf8` reads as text in some language, from 0 (gibberish) to kMaxPlausibility, judged from GLib's Unicode
   // tables alone: the share of its non-ASCII characters that sit well, a Latin letter beyond Latin-1 counting three
   // quarters. A character sits badly when it is
-  //  - a letter in a word that mixes scripts (Latin letters beside Han or kana are no mix where those are a quarter of
-  //    the letters), switches case inside the word at a non-ASCII letter (a lower-case letter followed by an upper-case
-  //    one), is three letters or more that are all accented Latin, or follows a combining mark that starts the word;
+  //  - a letter in a word that mixes scripts (Latin letters beside Han, kana or Hangul are no mix where those are a
+  //    quarter of the letters), switches case inside the word at a non-ASCII letter (a lower-case letter followed by an
+  //    upper-case one), is three letters or more that are all accented Latin, or follows a combining mark that starts
+  //    the word;
   //  - a letter in a text with ten or more accented Latin letters that are over half of its Latin letters;
   //  - one of three or more non-ASCII characters in a row, with no space, that hold Latin letters and signs and no
   //    other script's letters;

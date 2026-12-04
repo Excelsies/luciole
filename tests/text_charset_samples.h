@@ -103,6 +103,11 @@ namespace luciole::test {
          "b4c3c0ba20b3afbebeb0a120c1c1bec6bcad20b0f8bff8bfa120bbeac3a5"
          "c7cfb7af20b0a9b4cfb4d92e0a",
          "이것은 한국어 텍스트입니다.\n오늘은 날씨가 좋아서 공원에 산책하러 갑니다.\n", 0, 2},
+        {"EUC-KR Latin", "EUC-KR",
+         "415049b8a620bbe7bfebc7d8bcad2057696e646f7773bfa1bcad20bdc7c7"
+         "e0c7d5b4cfb4d92e0a476974487562bfa12070757368c7d120b5da204349"
+         "b0a120b3a1b3aab1e2b8a620b1e2b4d9b8b3b4cfb4d92e0a",
+         "API를 사용해서 Windows에서 실행합니다.\nGitHub에 push한 뒤 CI가 끝나기를 기다립니다.\n", 0, 2},
         {"Czech 1250", "WINDOWS-1250",
          "50f8ed6c699a209e6c759d6f75e86bfd206bf9f220fa70ec6c20efe16265"
          "6c736be920f364792e0a446e6573206a65206b72e1736ee920706fe86173"
