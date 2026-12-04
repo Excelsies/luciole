@@ -4,9 +4,17 @@
 #include "column_preview_rig.h"
 #include "fs/gio_ptr.h"
 #include "fs/location.h"
+#include "media/media_player.h"
+#include "scene_capture.h"
 #include "test_check.h"
+#include "text_tile_view_rig.h"
+#include "thumbnails/document_preview.h"
+#include "thumbnails/mesh_preview.h"
+#include "thumbnails/sheet_preview.h"
+#include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/animated_image_view.h"
 #include "ui/controls/label.h"
+#include "ui/palette.h"
 #include "ui/workbench/list_rows.h"
 
 #include <chrono>
@@ -15,6 +23,7 @@
 #include <gdk-pixbuf/gdk-pixbuf.h>
 #include <print>
 #include <source_location>
+#include <span>
 #include <string>
 #include <string_view>
 #include <thread>
@@ -88,4 +97,36 @@ namespace luciole::test::look {
 
   std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
 
+  // The main of a look test: the helper calls its workers are started by, then `checks` over one rig of the fixture
+  // folder, with playback where this build has it.
+  inline int run(int argc, char** argv, std::string_view name, void (*checks)(Rig&)) {
+    const std::vector<std::string_view> args(argv + 1, argv + argc);
+    if (!args.empty() && args.front() == "--thumbnail-worker") {
+      return luciole::runThumbnailWorker(std::span(args).subspan(1));
+    }
+    if (!args.empty() && args.front() == "--document-preview-worker") {
+      return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
+    }
+    if (!args.empty() && args.front() == "--mesh-preview-worker") {
+      return luciole::runMeshPreviewWorker(std::span(args).subspan(1));
+    }
+    if (!args.empty() && args.front() == "--sheet-preview-worker") {
+      return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
+    }
+    if (!args.empty()) {
+      return 2; // never run the checks again from a helper call this test does not serve
+    }
+    std::string reason;
+    const auto capture = ::test::SceneCapture::create(reason);
+    if (!capture) {
+      std::println("skipped: {}", reason);
+      return ::test::kSkipExitCode;
+    }
+    setPalette(luciole::test::tiles::testPalette());
+    static const luciole::test::preview::PreviewFiles files;
+    Rig rig(*capture, files, luciole::MediaPlayer::available());
+    checks(rig);
+    std::println("{}: all checks passed", name);
+    return 0;
+  }
 } // namespace luciole::test::look

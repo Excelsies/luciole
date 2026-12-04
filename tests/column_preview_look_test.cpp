@@ -3,26 +3,20 @@
 #include "column_preview_look_support.h"
 #include "column_preview_rig.h"
 #include "media/media_player.h"
-#include "scene_capture.h"
 #include "test_check.h"
-#include "text_tile_view_rig.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/mesh_preview.h"
-#include "thumbnails/sheet_preview.h"
-#include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/label.h"
 #include "ui/controls/media_view.h"
 #include "ui/controls/mesh_view.h"
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
-#include "ui/palette.h"
 #include "ui/workbench/pdf_pages_view.h"
 
 #include <filesystem>
 #include <fstream>
 #include <iterator>
 #include <print>
-#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -246,46 +240,21 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  const std::vector<std::string_view> args(argv + 1, argv + argc);
-  if (!args.empty() && args.front() == "--thumbnail-worker") {
-    return luciole::runThumbnailWorker(std::span(args).subspan(1));
-  }
-  if (!args.empty() && args.front() == "--document-preview-worker") {
-    return luciole::runDocumentPreviewWorker(std::span(args).subspan(1));
-  }
-  if (!args.empty() && args.front() == "--mesh-preview-worker") {
-    return luciole::runMeshPreviewWorker(std::span(args).subspan(1));
-  }
-  if (!args.empty() && args.front() == "--sheet-preview-worker") {
-    return luciole::runSheetPreviewWorker(std::span(args).subspan(1));
-  }
-  if (!args.empty()) {
-    return 2; // never run the checks again from a helper call this test does not serve
-  }
-  std::string reason;
-  const auto capture = ::test::SceneCapture::create(reason);
-  if (!capture) {
-    std::println("skipped: {}", reason);
-    return ::test::kSkipExitCode;
-  }
-  setPalette(luciole::test::tiles::testPalette());
-  static const luciole::test::preview::PreviewFiles files;
-  Rig rig(*capture, files, luciole::MediaPlayer::available());
-  filesThatReadAreLeftAlone(rig);
-  pdfUnderAVideoName(rig);
-  hexIsNotShownForAKnownFormat(rig);
-  zipBasedDocumentsWithoutTheirExtension(rig);
-  textUnderAPictureName(rig);
-  aPrivateKeyStaysRefused(rig);
-  whatIsNotRecognizedKeepsItsSentence(rig);
-  otherFormatsUnderPictureNames(rig);
-  aSoundThatPlaysIsLeftAlone(rig);
-  aModelUnderAPictureName(rig);
-  aFontUnderAPictureName(rig);
-  aLinkTakesTheLookOfItsTarget(rig);
-  aDamagedDocumentOfItsOwnFamily(rig);
-  aModelThatFailsStaysAModel(rig);
-  aDamagedPictureUnderAnotherName(rig);
-  std::println("column-preview-look: all checks passed");
-  return 0;
+  return luciole::test::look::run(argc, argv, "column-preview-look", [](Rig& rig) {
+    filesThatReadAreLeftAlone(rig);
+    pdfUnderAVideoName(rig);
+    hexIsNotShownForAKnownFormat(rig);
+    zipBasedDocumentsWithoutTheirExtension(rig);
+    textUnderAPictureName(rig);
+    aPrivateKeyStaysRefused(rig);
+    whatIsNotRecognizedKeepsItsSentence(rig);
+    otherFormatsUnderPictureNames(rig);
+    aSoundThatPlaysIsLeftAlone(rig);
+    aModelUnderAPictureName(rig);
+    aFontUnderAPictureName(rig);
+    aLinkTakesTheLookOfItsTarget(rig);
+    aDamagedDocumentOfItsOwnFamily(rig);
+    aModelThatFailsStaysAModel(rig);
+    aDamagedPictureUnderAnotherName(rig);
+  });
 }
