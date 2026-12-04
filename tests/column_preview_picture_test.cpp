@@ -105,7 +105,8 @@ namespace {
     addFile(rig, "layers.psd", text(std::string_view("8BPS\x00\x01 a format no loader reads", 31)));
     saysWhy(rig, "layers.psd", "This picture format is not supported.", "Unsupported");
     addFile(rig, "layers.ora", text("PK\x03\x04 a zip of layers"));
-    saysWhy(rig, "layers.ora", "This picture format is not supported.", "Unsupported");
+    // OpenRaster is read by the application: a file that is not a picture archive is a damaged one.
+    saysWhy(rig, "layers.ora", "This picture is damaged or uses a variant this build does not decode.", "Read error");
     addFile(rig, "broken.jpg", text("\xFF\xD8\xFF\xE0 garbage after the marker"));
     saysWhy(rig, "broken.jpg", "This picture is damaged or uses a variant this build does not decode.", "Read error");
     addFile(rig, "broken.png", text("\x89PNG\r\n\x1a\n not a picture"));

@@ -154,6 +154,26 @@ namespace {
       writeFile(cut, bytes.substr(0, length));
       expectFailure(cut, "image/openraster", ImageFailure::Unreadable);
     }
+    // Every few prefixes and single-byte changes: a picture or a refusal, never a helper that died.
+    std::uint32_t state = 0x2545F491U;
+    const auto next = [&] {
+      state = state * 1664525U + 1013904223U;
+      return state >> 8;
+    };
+    const auto survives = [&](const std::string& damaged) {
+      const auto path = folder.path() / "fuzz.ora";
+      writeFile(path, damaged);
+      const auto image = render(path, "image/openraster");
+      TEST_CHECK(image.has_value() || !image.error().contains("signal"));
+    };
+    for (std::size_t length = 1; length < bytes.size(); length += 9) {
+      survives(bytes.substr(0, length));
+    }
+    for (int i = 0; i < 40; ++i) {
+      auto copy = bytes;
+      copy[next() % copy.size()] = static_cast<char>(next());
+      survives(copy);
+    }
     // A member that unpacks to more than a picture file may hold is too large, whatever its packed size.
     const auto bomb = folder.path() / "bomb.ora";
     writeZip(
