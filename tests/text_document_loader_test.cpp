@@ -67,7 +67,9 @@ namespace {
     TEST_CHECK(marked.facts.text.byteOrderMark && marked.facts.text.lineEnding == LineEnding::CrLf);
     TEST_CHECK(!marked.facts.text.finalNewline && marked.facts.lines == 3);
     const auto latin = made("caf\xE9\n", "notes.txt");
-    TEST_CHECK(latin.state == State::Shown && !latin.facts.text.validUtf8);
+    // Bytes that are not UTF-8 are read in a legacy encoding, so the text shown is valid UTF-8.
+    TEST_CHECK(latin.state == State::Shown && latin.facts.text.validUtf8);
+    TEST_CHECK(!latin.facts.charset.empty() && latin.facts.charset != "UTF-8");
     const auto empty = made("", "empty.txt");
     TEST_CHECK(empty.state == State::Shown && empty.facts.bytes == 0 && empty.facts.lines == 0);
     TEST_CHECK(empty.document != nullptr);
@@ -177,7 +179,7 @@ namespace {
   TextDocument loaded(const fs::path& file, std::string_view type, const CancelToken& token = {}) {
     std::optional<TextDocument> result;
     startTextDocumentLoad(
-        Location::fromPath(file.native()), file.filename().string(), std::string(type), token,
+        Location::fromPath(file.native()), file.filename().string(), std::string(type), std::string(), token,
         [&](TextDocument document) { result = std::move(document); }
     );
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);

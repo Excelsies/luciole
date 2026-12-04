@@ -6,7 +6,7 @@ See what a file contains and inspect its details without opening it.
 
 The side preview is on by default. `F8` toggles it, and **Settings → Appearance → Show Preview** controls it too. Drag its divider to change the saved width. Small windows collapse it temporarily when there is no room.
 
-Workbench has no side preview: `F8` does nothing there, and a file's preview shows in the view itself. It shows text (UTF-8, UTF-16 and UTF-32), tables, pictures, animations and 3D models, plays video and sound, shows every page of a PDF, and says in a sentence why a file it cannot show is not shown; see [Preview a file](workbench.md#preview-a-file).
+Workbench has no side preview: `F8` does nothing there, and a file's preview shows in the view itself. It shows text (UTF-8, UTF-16, UTF-32 and legacy encodings, with a dropdown to change the encoding), tables, pictures, animations and 3D models, plays video and sound, shows every page of a PDF, and says in a sentence why a file it cannot show is not shown; see [Preview a file](workbench.md#preview-a-file).
 
 ![The side preview of an image with its details](assets/preview-side.webp)
 

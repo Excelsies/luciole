@@ -1,0 +1,128 @@
+#include "imaging/text_document_loader.h"
+#include "test_check.h"
+
+#include <algorithm>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+// Text in a legacy encoding read as text, the encoding named in the facts, and an encoding chosen by the caller.
+namespace {
+  using namespace luciole;
+  using namespace std::string_literals;
+  using State = TextDocumentState;
+
+  TextDocument made(
+      std::string bytes, std::string_view name, std::string_view type = {}, std::string_view charset = {},
+      bool truncated = false
+  ) {
+    return textDocument(
+        UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}}, name, type, charset
+    );
+  }
+
+  std::string shownText(const TextDocument& document) {
+    std::string out;
+    for (const auto& block : document.document->blocks) {
+      for (const auto& line : block.lines) {
+        out += formats::joinedText(line);
+        out += '\n';
+      }
+    }
+    return out;
+  }
+
+  bool lists(const TextDocument& document, std::string_view charset) {
+    return std::ranges::find(document.facts.charsets, charset) != document.facts.charsets.end();
+  }
+
+  // "café “quoted” € 5" in Windows-1252, twice over.
+  const std::string kWindows1252 = "caf\xE9 \x93quoted\x94 \x80 5\ncaf\xE9 \x93quoted\x94 \x80 5\n";
+  const std::string kWindows1252Text = "café “quoted” € 5\ncafé “quoted” € 5\n";
+
+  void testLegacyTextIsShown() {
+    const auto shown = made(kWindows1252, "notes.txt");
+    TEST_CHECK(shown.state == State::Shown);
+    TEST_CHECK(shown.facts.charset == "WINDOWS-1252");
+    TEST_CHECK(shownText(shown) == kWindows1252Text);
+    TEST_CHECK(lists(shown, "WINDOWS-1252"));
+    TEST_CHECK(shown.facts.lines == 2);
+    // A name that says nothing, and a type that allows text: the bytes are text all the same.
+    const auto unnamed = made(kWindows1252, "notes");
+    TEST_CHECK(unnamed.state == State::Shown && unnamed.facts.charset == "WINDOWS-1252");
+    TEST_CHECK(shownText(unnamed) == kWindows1252Text);
+    const auto typed = made(kWindows1252, "notes", "text/plain");
+    TEST_CHECK(typed.state == State::Shown);
+  }
+
+  void testOtherKindsStayBytes() {
+    // The type says a picture: bytes free of control characters are still not text.
+    const auto picture = made(kWindows1252, "photo.jpg", "image/jpeg");
+    TEST_CHECK(picture.state == State::NotText);
+    TEST_CHECK(picture.facts.charset.empty() && picture.facts.charsets.empty());
+    std::string blob;
+    for (int i = 0; i < 600; ++i) {
+      blob += static_cast<char>(i % 256);
+    }
+    const auto binary = made(blob, "data.txt");
+    TEST_CHECK(binary.state == State::NotText && binary.facts.charset.empty());
+    const auto controls = made(
+        "a\x01"
+        "b \xE9"s,
+        "data.txt"
+    );
+    TEST_CHECK(controls.state == State::NotText);
+  }
+
+  void testUnicodeFormsAndUtf8() {
+    const auto utf8 = made("caf\xC3\xA9\n", "notes.txt");
+    TEST_CHECK(utf8.state == State::Shown && utf8.facts.charset == "UTF-8");
+    TEST_CHECK(utf8.facts.charsets == std::vector<std::string>{"UTF-8"});
+    const auto wide = made("\xFF\xFEh\0i\0\n\0"s, "notes.txt");
+    TEST_CHECK(wide.state == State::Shown && wide.facts.charset == "UTF-16LE");
+    TEST_CHECK(wide.facts.encoding == TextEncoding::Utf16Le);
+    TEST_CHECK(wide.facts.charsets == std::vector<std::string>{"UTF-16LE"});
+    const auto empty = made({}, "empty.txt");
+    TEST_CHECK(empty.state == State::Shown && empty.facts.charset == "UTF-8" && isEmptyText(empty.facts));
+  }
+
+  void testChosenEncoding() {
+    const auto latin = made(kWindows1252, "notes.txt", {}, "ISO-8859-1");
+    // The same bytes read as ISO-8859-1 hold control characters in place of the quotes, so the text differs.
+    TEST_CHECK(latin.state == State::Shown && latin.facts.charset == "ISO-8859-1");
+    TEST_CHECK(shownText(latin) != kWindows1252Text);
+    const auto cyrillic = made(kWindows1252, "notes.txt", {}, "WINDOWS-1251");
+    TEST_CHECK(cyrillic.state == State::Shown && cyrillic.facts.charset == "WINDOWS-1251");
+    TEST_CHECK(lists(cyrillic, "WINDOWS-1252")); // the candidates stay those of the bytes
+    // An encoding the bytes cannot be read as says where they stop being it.
+    const auto refused = made(kWindows1252, "notes.txt", {}, "UTF-8");
+    TEST_CHECK(refused.state == State::Unreadable);
+    TEST_CHECK(refused.message.contains("UTF-8") && refused.message.contains("byte 4"));
+    TEST_CHECK(refused.facts.charset == "UTF-8" && lists(refused, "WINDOWS-1252"));
+    const auto jis = made("caf\xE9 ok\n", "notes.txt", {}, "SHIFT_JIS");
+    TEST_CHECK(jis.state == State::Unreadable && jis.message.contains("Shift_JIS"));
+    const auto unknown = made("abc\n", "notes.txt", {}, "NO-SUCH-CHARSET");
+    TEST_CHECK(unknown.state == State::Unreadable && !unknown.message.empty());
+    // UTF-8 chosen for UTF-8 bytes is the reading it has anyway.
+    const auto same = made("caf\xC3\xA9\n", "notes.txt", {}, "UTF-8");
+    TEST_CHECK(same.state == State::Shown && shownText(same) == "caf\xC3\xA9\n");
+  }
+
+  void testCutRead() {
+    // Shift_JIS text cut after the lead byte of its last character.
+    const std::string line = "\x93\xFA\x96\x7B\x8C\xEA\x82\xCC\x83\x65\x83\x4C\x83\x58\x83\x67\n";
+    const auto cut = made(line + line + std::string("\x83"), "notes.txt", {}, "SHIFT_JIS", true);
+    TEST_CHECK(cut.state == State::Cut);
+    TEST_CHECK(shownText(cut) == "日本語のテキスト\n日本語のテキスト\n");
+  }
+} // namespace
+
+int main() {
+  testLegacyTextIsShown();
+  testOtherKindsStayBytes();
+  testUnicodeFormsAndUtf8();
+  testChosenEncoding();
+  testCutRead();
+  return 0;
+}

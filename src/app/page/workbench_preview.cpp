@@ -341,7 +341,11 @@ namespace luciole {
                  m_hooks.mediaLoopChosen(on);
                }
              },
-         .modifiers = m_hooks.modifiers},
+         .modifiers = m_hooks.modifiers,
+         .charset = std::string(m_charsets.of(m_target->previewed.entry.location().uri())),
+         .charsetChosen = [this, file = m_target->previewed.entry.location().uri()](
+                              const std::string& charset
+                          ) { m_charsets.choose(file, charset); }},
         m_workers, [this] { needFrame(); }
     );
     ++m_loadsStarted;

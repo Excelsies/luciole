@@ -3,6 +3,7 @@
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
 #include "i18n/i18n.h"
+#include "imaging/text_charset.h"
 #include "imaging/text_document_loader.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_loader.h"
@@ -57,24 +58,20 @@ namespace luciole {
           ColumnPreviewView& view, const ColumnPreviewRequest& request, TextTileService& service,
           std::function<void()> frameNeeded, bool sniffed
       )
-          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_sniffed(sniffed) {
+          : ColumnPreviewLoad(view, std::move(frameNeeded)), m_sniffed(sniffed), m_entry(request.entry),
+            m_charset(request.charset), m_charsetChosen(request.charsetChosen) {
         auto tiles = std::make_unique<TextTileView>(service);
         m_tiles = tiles.get();
         m_tiles->setTextSize(request.textSize * request.scale);
         m_tiles->onFrameNeeded = [this] { needFrame(); };
-        m_tiles->showLoading();
         m_view.setContent(std::move(tiles));
-        startTextDocumentLoad(
-            request.entry.location(), request.entry.name, contentTypeOf(request.entry), m_token,
-            [this, alive = lifetime()](const TextDocument& document) {
-              if (!alive.expired() && document.state != TextDocumentState::Cancelled) {
-                shown(document);
-              }
-            }
-        );
+        m_view.onEncodingChosen = [this](const std::string& charset) { choose(charset); };
+        begin();
       }
       ~TextLoad() override {
         m_token.cancel();
+        m_view.onEncodingChosen = {};
+        m_view.setEncoding({});
         m_tiles->onFrameNeeded = {};
         m_tiles->setShown(false);
       }
@@ -87,6 +84,30 @@ namespace luciole {
       void setSize(float textSize, float scale) override { m_tiles->setTextSize(textSize * scale); }
 
     private:
+      // Reads the file as the encoding chosen, or as the first its bytes suggest; a load in flight is given up.
+      void begin() {
+        ++m_generation;
+        m_token.cancel();
+        m_token = CancelToken{};
+        m_tiles->showLoading();
+        startTextDocumentLoad(
+            m_entry.location(), m_entry.name, contentTypeOf(m_entry), m_charset, m_token,
+            [this, alive = lifetime(), generation = m_generation](const TextDocument& document) {
+              if (!alive.expired() && generation == m_generation && document.state != TextDocumentState::Cancelled) {
+                shown(document);
+              }
+            }
+        );
+      }
+
+      void choose(const std::string& charset) {
+        m_charset = charset;
+        if (m_charsetChosen) {
+          m_charsetChosen(charset);
+        }
+        begin();
+      }
+
       void shown(const TextDocument& document) {
         if (m_sniffed && document.state == TextDocumentState::NotText) {
           m_status = ColumnPreviewStatus::Still;
@@ -95,12 +116,15 @@ namespace luciole {
         }
         m_tiles->show(document);
         const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
+        m_facts.lines.reset();
+        m_facts.encoding.clear();
         if (document.state == TextDocumentState::Shown) {
           m_facts.lines = document.facts.lines; // a cut text counts only the part read
         }
-        if (text && document.facts.encoding != TextEncoding::Utf8) {
-          m_facts.encoding = std::string(textEncodingName(document.facts.encoding));
+        if (text && document.facts.charset != "UTF-8") {
+          m_facts.encoding = std::string(charsetLabel(document.facts.charset));
         }
+        m_view.setEncoding({.candidates = document.facts.charsets, .chosen = document.facts.charset});
         const bool refused =
             document.state == TextDocumentState::PrivateKey || document.state == TextDocumentState::Container;
         const bool words = text || document.state == TextDocumentState::NotText || refused;
@@ -111,6 +135,10 @@ namespace luciole {
       }
 
       bool m_sniffed;
+      DirectoryEntry m_entry;
+      std::string m_charset; // the encoding asked for; empty for the first of those the bytes suggest
+      std::function<void(const std::string&)> m_charsetChosen;
+      std::uint64_t m_generation = 0; // a reply of an earlier read is dropped
       CancelToken m_token;
       TextTileView* m_tiles = nullptr;
     };

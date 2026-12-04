@@ -1,5 +1,6 @@
 #include "app/page/workbench_controller.h"
 
+#include "app/page/dialog_dropdown.h"
 #include "app/page/page_context.h"
 #include "app/page/preview_controller.h"
 #include "app/page/workbench_open.h"
@@ -124,6 +125,7 @@ void WorkbenchController::mount() {
   m_session = std::make_unique<luciole::WorkbenchSession>(
       m_page.filePane(), m_page.fileList()->focusArea(), m_services->measureCache(), m_icons, m_hooks.modifiers
   );
+  m_session->previewSlot().setPopupContext(&m_page.dialogDropdown());
   m_session->keepTabRoom(*m_page.fileList());
   m_sizes.mount(*m_session);
   m_columnPreview = std::make_unique<luciole::WorkbenchPreview>(

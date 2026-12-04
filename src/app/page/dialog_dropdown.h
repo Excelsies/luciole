@@ -12,8 +12,9 @@ class RenderContext;
 class SelectDropdownPopup;
 class WaylandConnection;
 
-// Select dropdowns of the open dialog: a child popup of the dialog surface. Dialog roots opt in with
-// setPopupContext(&page.dialogDropdown()); BrowserPage routes the dropdown's input and closes it with the dialog.
+// Select dropdowns of the open dialog: a child popup of the dialog surface, or of the window's surface when no dialog
+// is open. Roots opt in with setPopupContext(&page.dialogDropdown()); BrowserPage routes the dropdown's input and
+// closes it with the dialog.
 class DialogDropdown final : public SelectPopupContext {
 public:
   DialogDropdown(PageContext& page, WaylandConnection& connection, RenderContext& renderer);

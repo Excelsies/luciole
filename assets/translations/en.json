@@ -2724,6 +2724,11 @@
       "too-large": "Too large",
       "unsupported": "Unsupported"
     },
+    "column-preview-encoding": {
+      "all-encodings": "All encodings…",
+      "encoding": "Encoding",
+      "other": "Other…"
+    },
     "column-preview-link": {
       "link-points-back-to-itself": "This link points back to itself, so it has no target.",
       "links-target-changed-while-it-was-read": "This link's target changed while it was read. Select it again.",

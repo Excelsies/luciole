@@ -102,38 +102,6 @@ namespace luciole {
       return out != nullptr;
     }
 
-    std::optional<TextEncoding> wideEncoding(std::string_view name) {
-      if (sameName(name, "UTF-16LE")) {
-        return TextEncoding::Utf16Le;
-      }
-      if (sameName(name, "UTF-16BE")) {
-        return TextEncoding::Utf16Be;
-      }
-      if (sameName(name, "UTF-32LE")) {
-        return TextEncoding::Utf32Le;
-      }
-      if (sameName(name, "UTF-32BE")) {
-        return TextEncoding::Utf32Be;
-      }
-      return std::nullopt;
-    }
-
-    std::string_view wideName(TextEncoding encoding) {
-      switch (encoding) {
-      case TextEncoding::Utf16Le:
-        return "UTF-16LE";
-      case TextEncoding::Utf16Be:
-        return "UTF-16BE";
-      case TextEncoding::Utf32Le:
-        return "UTF-32LE";
-      case TextEncoding::Utf32Be:
-        return "UTF-32BE";
-      case TextEncoding::Utf8:
-        break;
-      }
-      return "UTF-8";
-    }
-
     // The bytes of the byte order mark `encoding` starts with; zero when `bytes` has none of its own.
     std::size_t markBytes(std::string_view bytes, TextEncoding encoding) {
       switch (encoding) {
@@ -267,7 +235,7 @@ namespace luciole {
     if (sameName(charset, "UTF-8")) {
       return decodeUtf8(bytes, cut);
     }
-    if (const auto wide = wideEncoding(charset)) {
+    if (const auto wide = textEncodingOfCharset(charset); wide && *wide != TextEncoding::Utf8) {
       return wideTextToUtf8(bytes, {.encoding = *wide, .markBytes = markBytes(bytes, *wide)}, cut);
     }
     return decodeConverted(bytes, charset, cut);
@@ -278,7 +246,7 @@ namespace luciole {
       return std::vector<std::string>{"UTF-8"};
     }
     if (const auto wide = detectWideText(bytes)) {
-      const std::string name(wideName(wide->encoding));
+      const std::string name(textEncodingCharset(wide->encoding));
       if (decodeCharset(bytes, name, cut)) {
         return std::vector<std::string>{name};
       }

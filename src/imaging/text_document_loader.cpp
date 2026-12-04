@@ -3,6 +3,7 @@
 #include "formats/hex_dump.h"
 #include "fs/background_job.h"
 #include "fs/file_metadata.h"
+#include "imaging/text_charset.h"
 #include "model/private_key.h"
 
 #include <algorithm>
@@ -71,27 +72,12 @@ namespace luciole {
     // Bytes that read as plain text: valid UTF-8 whose only control characters are horizontal and vertical tabs, line
     // breaks, form feeds and escapes.
     bool looksLikeText(std::string_view bytes) {
-      constexpr std::string_view kAllowed = "\t\n\v\f\r\x1b";
-      const bool clean = std::ranges::none_of(bytes, [&](char c) {
-        return static_cast<unsigned char>(c) < 0x20 && !kAllowed.contains(c);
-      });
-      return clean && formats::textFacts(bytes).validUtf8;
+      return !hasBinaryControls(bytes) && formats::textFacts(bytes).validUtf8;
     }
 
     // The bytes without an incomplete UTF-8 sequence or a lone CR at their end, where a read limit may have cut.
     std::string_view wholeCharacters(std::string_view bytes) {
-      constexpr std::size_t kLongestSequence = 4;
-      for (std::size_t back = 1; back <= std::min(bytes.size(), kLongestSequence); ++back) {
-        const auto byte = static_cast<unsigned char>(bytes[bytes.size() - back]);
-        if ((byte & 0xC0U) == 0x80U) {
-          continue; // a continuation byte: keep looking for its lead
-        }
-        const std::size_t length = byte >= 0xF0U ? 4 : byte >= 0xE0U ? 3 : byte >= 0xC0U ? 2 : 1;
-        if (length > back) {
-          bytes.remove_suffix(back);
-        }
-        break;
-      }
+      bytes = wholeUtf8Characters(bytes);
       if (bytes.ends_with('\r')) {
         bytes.remove_suffix(1);
       }
@@ -133,15 +119,72 @@ namespace luciole {
           .state = TextDocumentState::NotText,
           .document = std::make_shared<const formats::StyledDocument>(std::move(dump)),
           .kind = kind,
-          .facts = {.bytes = content.bytes.size(), .lines = 0, .text = {}, .cut = cut, .encoding = TextEncoding::Utf8},
+          .facts =
+              {.bytes = content.bytes.size(),
+               .lines = 0,
+               .text = {},
+               .cut = cut,
+               .encoding = TextEncoding::Utf8,
+               .charset = {},
+               .charsets = {}},
           .identity = content.identity,
           .message = {},
       };
     }
+
+    TextDocument stateDocument(TextDocumentState state, std::string message = {}) {
+      TextDocument out;
+      out.state = state;
+      out.message = std::move(message);
+      return out;
+    }
+
+    struct TextReading {
+      std::optional<std::string> converted; // the UTF-8 text of bytes read in another encoding
+      std::string charset;                  // empty: no encoding reads the bytes
+      std::vector<std::string> charsets;
+    };
+
+    // The encoding the bytes are read as and the text it gives. `textual`: the file's kind or type allows legacy
+    // encodings; Unicode forms need no such leave. A refused private key or a failed `chosen` encoding is the
+    // document to return.
+    std::expected<TextReading, TextDocument>
+    readAs(const UserFileContent& content, bool textual, std::string_view chosen) {
+      auto names = charsetCandidates(content.bytes, content.truncated);
+      if (!names) {
+        return std::unexpected(stateDocument(TextDocumentState::Unreadable, names.error()));
+      }
+      if (!names->empty() && !names->front().starts_with("UTF-") && !textual) {
+        names->clear(); // bytes of a picture or sound that happen to be free of control characters
+      }
+      TextReading out{.converted = std::nullopt, .charset = {}, .charsets = std::move(*names)};
+      out.charset =
+          chosen.empty() ? (out.charsets.empty() ? std::string() : out.charsets.front()) : std::string(chosen);
+      if (out.charset.empty() || (chosen.empty() && out.charset == "UTF-8")) {
+        return out;
+      }
+      auto text = decodeCharset(content.bytes, out.charset, content.truncated);
+      if (!text) {
+        auto failed = stateDocument(TextDocumentState::Unreadable, text.error());
+        failed.facts.bytes = content.bytes.size();
+        failed.facts.charset = out.charset;
+        failed.facts.charsets = std::move(out.charsets);
+        return std::unexpected(std::move(failed));
+      }
+      if (out.charset != "UTF-8" || !chosen.empty()) {
+        out.converted = std::move(*text);
+      }
+      if (out.converted && containsPrivateKey(*out.converted)) {
+        return std::unexpected(stateDocument(TextDocumentState::PrivateKey));
+      }
+      return out;
+    }
   } // namespace
 
-  TextDocument
-  textDocument(std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType) {
+  TextDocument textDocument(
+      std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType,
+      std::string_view chosen
+  ) {
     if (!read) {
       return refusal(read.error());
     }
@@ -156,34 +199,35 @@ namespace luciole {
       refused.state = TextDocumentState::Container;
       return refused;
     }
-    std::string converted;
-    auto encoding = TextEncoding::Utf8;
-    if (const auto wide = detectWideText(content.bytes)) {
-      if (auto utf8 = wideTextToUtf8(content.bytes, *wide, content.truncated)) {
-        converted = std::move(*utf8);
-        encoding = wide->encoding;
-        if (containsPrivateKey(converted)) {
-          TextDocument refused;
-          refused.state = TextDocumentState::PrivateKey;
-          return refused;
-        }
-      } else {
-        // Damaged wide text is shown as bytes: a key in it is refused first, found with its NUL bytes left out.
-        std::string stripped(content.bytes);
-        std::erase(stripped, '\0');
-        if (containsPrivateKey(stripped)) {
-          TextDocument refused;
-          refused.state = TextDocumentState::PrivateKey;
-          return refused;
-        }
-      }
-    }
-    const std::string_view source = encoding != TextEncoding::Utf8 ? std::string_view(converted) : content.bytes;
-    const auto text = content.truncated ? wholeCharacters(source) : source;
     auto kind = formats::fileKind(name);
     if (kind.content == formats::ContentKind::Other) {
       kind = kindOfType(contentType);
     }
+    const bool typeAllows =
+        contentType.empty() || contentType == "application/octet-stream" || contentTypeIsText(std::string(contentType));
+    auto read8 = readAs(content, kind.content == formats::ContentKind::Text || typeAllows, chosen);
+    if (!read8) {
+      return std::move(read8.error());
+    }
+    const auto& [converted, charset, charsets] = *read8;
+    if (!converted && chosen.empty() && charset.empty()) {
+      // Damaged wide text is shown as bytes: a key in it is refused first, found with its NUL bytes left out.
+      if (detectWideText(content.bytes)) {
+        std::string stripped(content.bytes);
+        std::erase(stripped, '\0');
+        if (containsPrivateKey(stripped)) {
+          return stateDocument(TextDocumentState::PrivateKey);
+        }
+      }
+      // A NUL byte or other control characters in bytes that no listed encoding reads: bytes, not text. Valid UTF-8
+      // keeps its reading, control characters and all.
+      if (!formats::textFacts(content.truncated ? wholeUtf8Characters(content.bytes) : content.bytes).validUtf8) {
+        return hexDocument(content, kind);
+      }
+    }
+    const auto encoding = textEncodingOfCharset(charset.empty() ? "UTF-8" : charset).value_or(TextEncoding::Utf8);
+    const std::string_view source = converted ? std::string_view(*converted) : std::string_view(content.bytes);
+    const auto text = content.truncated ? wholeCharacters(source) : source;
     if (kind.content == formats::ContentKind::Other && looksLikeText(text)) {
       kind = formats::fileKind("a.txt");
     }
@@ -192,13 +236,12 @@ namespace luciole {
       kind = formats::fileKind("a.txt");
     }
     // Bytes that are valid text are text whatever the name says, unless the system's type itself says a picture, sound
-    // or other binary kind; only bytes that are not text take a hex dump under a name alone.
-    const bool typeAllows =
-        contentType.empty() || contentType == "application/octet-stream" || contentTypeIsText(std::string(contentType));
+    // or other binary kind; only bytes that are not text take a hex dump under a name alone. Text a legacy encoding
+    // reads is text by the same rule; UTF-16 and UTF-32 text is not taken for text by its bytes under another name.
+    const bool legacy = converted && !textEncodingOfCharset(charset);
     if (kind.content != formats::ContentKind::Text
-        && encoding == TextEncoding::Utf8
         && typeAllows
-        && looksLikeText(text)) {
+        && (legacy || (encoding == TextEncoding::Utf8 && looksLikeText(text)))) {
       kind = formats::fileKind("a.txt");
     }
     if (kind.content != formats::ContentKind::Text || text.contains('\0')) {
@@ -215,24 +258,27 @@ namespace luciole {
              .lines = lineCount(text),
              .text = formats::textFacts(text),
              .cut = cut,
-             .encoding = encoding},
+             .encoding = encoding,
+             .charset = charset.empty() ? "UTF-8" : charset,
+             .charsets = charsets},
         .identity = content.identity,
         .message = {},
     };
   }
 
   void startTextDocumentLoad(
-      Location location, std::string name, std::string contentType, const CancelToken& token,
+      Location location, std::string name, std::string contentType, std::string charset, const CancelToken& token,
       std::move_only_function<void(TextDocument)> done
   ) {
     startUserFileRead(
         std::move(location), kTextDocumentReadBytes, token,
-        [name = std::move(name), contentType = std::move(contentType), token,
+        [name = std::move(name), contentType = std::move(contentType), charset = std::move(charset), token,
          done = std::move(done)](std::expected<UserFileContent, FileError> read) mutable {
           runJob<TextDocument>(
               token,
-              [read = std::move(read), name = std::move(name), contentType = std::move(contentType)] mutable {
-                return textDocument(std::move(read), name, contentType);
+              [read = std::move(read), name = std::move(name), contentType = std::move(contentType),
+               charset = std::move(charset)] mutable {
+                return textDocument(std::move(read), name, contentType, charset);
               },
               [done = std::move(done)](JobResult<TextDocument> reply) mutable {
                 done(reply ? std::move(*reply) : refusal(reply.error()));

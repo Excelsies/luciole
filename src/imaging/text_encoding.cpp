@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 
 namespace luciole {
   namespace {
@@ -70,6 +71,36 @@ namespace luciole {
       return "UTF-32 BE"; // check-i18n:ignore-line
     }
     return "UTF-8";
+  }
+
+  std::string_view textEncodingCharset(TextEncoding encoding) {
+    switch (encoding) {
+    case TextEncoding::Utf8:
+      return "UTF-8";
+    case TextEncoding::Utf16Le:
+      return "UTF-16LE";
+    case TextEncoding::Utf16Be:
+      return "UTF-16BE";
+    case TextEncoding::Utf32Le:
+      return "UTF-32LE";
+    case TextEncoding::Utf32Be:
+      return "UTF-32BE";
+    }
+    return "UTF-8";
+  }
+
+  std::optional<TextEncoding> textEncodingOfCharset(std::string_view charset) {
+    for (const auto encoding :
+         {TextEncoding::Utf8, TextEncoding::Utf16Le, TextEncoding::Utf16Be, TextEncoding::Utf32Le,
+          TextEncoding::Utf32Be}) {
+      const auto name = textEncodingCharset(encoding);
+      if (std::ranges::equal(name, charset, [](char a, char b) {
+            return std::toupper(static_cast<unsigned char>(a)) == std::toupper(static_cast<unsigned char>(b));
+          })) {
+        return encoding;
+      }
+    }
+    return std::nullopt;
   }
 
   std::optional<WideText> detectWideText(std::string_view bytes) {

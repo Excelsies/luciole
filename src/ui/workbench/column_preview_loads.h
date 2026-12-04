@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 
 namespace luciole {
   class ColumnPreviewView;
@@ -38,6 +39,10 @@ namespace luciole {
     bool mediaLoop = false;
     std::function<void(bool)> mediaLoopChosen = nullptr;
     std::function<std::uint32_t()> modifiers = nullptr;
+    // A text file's encoding: the one the user chose for it before, by its converter name, empty for the one its
+    // bytes suggest; and the user's choice made with the encoding row.
+    std::string charset = {}; // NOLINT(readability-redundant-member-init): designated initializers.
+    std::function<void(const std::string&)> charsetChosen = nullptr;
   };
 
   enum class ColumnPreviewStatus : std::uint8_t {

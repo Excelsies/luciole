@@ -17,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // A file's text read and styled off the main context, for a text preview.
 namespace luciole {
@@ -40,6 +41,12 @@ namespace luciole {
     bool cut = false; // the file holds more than the document shows
     // How the bytes were read: UTF-16 and UTF-32 text is converted to UTF-8 for the document.
     TextEncoding encoding = TextEncoding::Utf8;
+    // The encoding the text was read as, by its converter name ("UTF-8", "WINDOWS-1252"); empty for bytes that are
+    // not text.
+    std::string charset = {}; // NOLINT(readability-redundant-member-init): designated initializers.
+    // The encodings the bytes can be read as, most likely first (see charsetCandidates); empty for bytes that are not
+    // text or whose file is not of a text kind.
+    std::vector<std::string> charsets = {}; // NOLINT(readability-redundant-member-init)
   };
 
   // The file holds no text: no bytes, nothing after its byte order mark, or only a mark.
@@ -58,20 +65,26 @@ namespace luciole {
     std::string message;                      // Unreadable: the system's reason
   };
 
-  // Blocking; run on a worker. Text in UTF-16 or UTF-32, with a byte order mark or unambiguous without one, is
-  // converted to UTF-8 first (see detectWideText); the facts name the encoding. The kind comes from the name, then
-  // from the content type, then from the bytes (valid UTF-8 whose only control characters are tabs, line breaks, form
-  // feeds and escapes is plain text). Private key material is refused before anything else, in the converted text too.
-  // A file of a non-text kind, or text holding a NUL byte, is NotText with a hex dump. A read cut at its limit drops an
-  // incomplete last character or a lone final CR before the facts are taken. Text is Cut when the read or the document
-  // stops short of the file.
-  TextDocument
-  textDocument(std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType);
+  // Blocking; run on a worker. The text is read as `charset`, a converter name, or as the first of the encodings its
+  // bytes can be read as (charsetCandidates): UTF-8 or the Unicode forms with a byte order mark or unambiguous
+  // without one, or else, for a file of a text kind or a type that allows text, the legacy encoding the detector and
+  // the listed order put first. The facts name the encoding and list the others. A `charset` the bytes cannot be read
+  // as gives Unreadable with a sentence saying where they stop being it; the facts still list the candidates.
+  // Bytes no encoding reads are NotText with a hex dump. The kind comes from the name, then from the content type,
+  // then from the bytes (text with no control characters beyond tabs, line breaks, form feeds and escapes is plain
+  // text). Private key material is refused before anything else, in the converted text too. A file of a non-text
+  // kind, or text holding a NUL byte, is NotText with a hex dump. A read cut at its limit drops an incomplete last
+  // character or a lone final CR before the facts are taken. Text is Cut when the read or the document stops short
+  // of the file.
+  TextDocument textDocument(
+      std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType,
+      std::string_view charset = {}
+  );
 
   // Reads at most kTextDocumentReadBytes on a worker and builds the document on another; done runs on the calling
   // thread's main context, also after cancellation.
   void startTextDocumentLoad(
-      Location location, std::string name, std::string contentType, const CancelToken& token,
+      Location location, std::string name, std::string contentType, std::string charset, const CancelToken& token,
       std::move_only_function<void(TextDocument)> done
   );
 } // namespace luciole

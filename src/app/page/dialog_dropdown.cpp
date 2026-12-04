@@ -51,22 +51,18 @@ void DialogDropdown::reset() {
 }
 
 void DialogDropdown::openSelectDropdown(const DropdownRequest& request, DropdownCallbacks callbacks) {
+  // The open dialog's popup is the parent; with no dialog open, the dropdown belongs to the window.
   auto* dialog = m_page.popupSurface();
-  if (!dialog) {
-    if (callbacks.onDismiss) {
-      callbacks.onDismiss();
-    }
-    return;
-  }
+  auto& window = m_page.surface();
+  xdg_surface* const parentXdg = dialog != nullptr ? dialog->xdgSurface() : window.xdgSurface();
+  wl_surface* const parentSurface = dialog != nullptr ? dialog->wlSurface() : window.wlSurface();
   if (!m_dropdown) {
     m_dropdown = std::make_unique<SelectDropdownPopup>(m_connection, m_renderer);
   }
   if (!m_dialogLifetime) {
     m_dialogLifetime = std::make_shared<int>(0);
   }
-  m_dropdown->setParent(
-      dialog->xdgSurface(), dialog->wlSurface(), m_connection.outputForSurface(m_page.surface().wlSurface())
-  );
+  m_dropdown->setParent(parentXdg, parentSurface, m_connection.outputForSurface(window.wlSurface()));
   const std::weak_ptr<int> lifetime = m_dialogLifetime;
   m_dropdown->openSelectDropdown(
       request,

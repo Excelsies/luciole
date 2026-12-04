@@ -101,6 +101,13 @@ namespace luciole {
     setClipChildren(true);
     const auto literal = [](Label& label) { label.setUseMarkup(false); };
     const auto quiet = colorSpecFromRole(ColorRole::OnSurfaceVariant);
+    auto encoding = std::make_unique<ColumnPreviewEncodingRow>();
+    m_encodingRow = encoding.get();
+    m_encodingRow->onChosen = [this](const std::string& charset) {
+      if (onEncodingChosen) {
+        onEncodingChosen(charset);
+      }
+    };
     auto keeper = std::make_unique<Keeper>();
     keeper->setEnabled(false);
     keeper->setFlexGrow(1);
@@ -133,6 +140,7 @@ namespace luciole {
                 {.out = &m_facts, .color = quiet, .maxLines = 1, .ellipsize = TextEllipsize::End, .configure = literal}
             ),
             ui::label({.out = &m_link, .color = quiet, .maxLines = kLinkLines, .configure = literal}),
+            std::move(encoding),
             ui::row(
                 {.out = &m_editRow, .align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::button(
@@ -270,6 +278,7 @@ namespace luciole {
     }
     m_name->setText(name);
     m_kind->setText(kind);
+    setEncoding({});
     setLink({});
     setStatus({}, false);
   }
@@ -314,6 +323,7 @@ namespace luciole {
       label->setFontSize(m_textSize);
     }
     m_messageLabel->setFontSize(messageSize());
+    m_encodingRow->setTextSize(m_textSize);
     showBadge();
     const float height = std::round(m_textSize * kButtonHeightPerText);
     for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
@@ -446,7 +456,10 @@ namespace luciole {
     applyEditBar();
   }
 
+  void ColumnPreviewView::setEncoding(const ColumnPreviewEncoding& encoding) { m_encodingRow->setEncoding(encoding); }
+
   void ColumnPreviewView::applyEditBar() {
+    m_encodingRow->setHidden(m_bar.editing);
     show(*m_editRow, m_bar.shown);
     show(*m_enable, m_bar.shown && !m_bar.editing);
     show(*m_save, m_bar.shown && m_bar.editing);

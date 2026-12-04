@@ -4,6 +4,7 @@
 #include "browser/workbench_services.h"
 #include "browser/workbench_state.h"
 #include "core/timer_manager.h"
+#include "ui/workbench/column_preview_charsets.h"
 #include "ui/workbench/column_preview_content.h"
 #include "ui/workbench/column_preview_loads.h"
 
@@ -157,6 +158,7 @@ namespace luciole {
     int m_previewSize;
     AudioVisualChoice m_audioVisual;
     bool m_mediaLoop = false;
+    ColumnPreviewCharsets m_charsets; // the encodings chosen for text files, kept while the program runs
     ArchiveContainerSet m_openAsArchive;
     float m_overlayTop = 0;      // the header's height the overlay was last placed below
     float m_overlayTextSize = 0; // the text size the overlay was last given

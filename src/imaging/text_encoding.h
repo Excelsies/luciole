@@ -14,6 +14,12 @@ namespace luciole {
   // "UTF-8", "UTF-16 LE", "UTF-16 BE", "UTF-32 LE" or "UTF-32 BE".
   std::string_view textEncodingName(TextEncoding encoding);
 
+  // The converter's name of the encoding: "UTF-8", "UTF-16LE", "UTF-16BE", "UTF-32LE" or "UTF-32BE".
+  std::string_view textEncodingCharset(TextEncoding encoding);
+
+  // The encoding a converter name stands for, compared without regard to case; none for any other name.
+  std::optional<TextEncoding> textEncodingOfCharset(std::string_view charset);
+
   struct WideText {
     TextEncoding encoding = TextEncoding::Utf16Le;
     std::size_t markBytes = 0; // the byte order mark the file starts with; 0 when it has none
