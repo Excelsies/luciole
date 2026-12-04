@@ -7,6 +7,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <exception>
+#include <functional>
 #include <glib.h>
 #include <mutex>
 #include <pthread.h>
@@ -65,6 +66,10 @@ namespace {
     std::vector<std::shared_ptr<MeasureJob>> walking; // the jobs a worker walks now
     std::size_t running = 0;
     bool stopping = false;
+    // Created before the workers start and destroyed after they ended: a worker sets its ready time to ask the main
+    // context to publish. Setting it again before the main context ran changes nothing, so walks that end together
+    // are delivered by one dispatch.
+    GSource* relay = nullptr;
   };
 
   luciole::MeasureTable failedTable(std::string message) {
@@ -121,6 +126,7 @@ namespace {
       std::erase_if(queue.walking, [&job](const auto& walked) { return walked.get() == &job; });
     }
     store(std::move(result), true);
+    g_source_set_ready_time(queue.relay, 0);
   }
 
   // A worker thread: runs queued jobs one at a time until the service stops.
@@ -156,6 +162,7 @@ struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<Measu
   std::unordered_map<std::string, std::shared_ptr<MeasureJob>> pending; // queued or running, by URI
   std::function<void()> changed;
   GSource* timer = nullptr;
+  GSource* relay = nullptr; // ready when a walk ended
   std::uint64_t sequence = 0;
 
   void notify() const {
@@ -172,7 +179,8 @@ struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<Measu
     }
   }
 
-  // Publishes what workers stored since the last poll; bounded by the pending jobs.
+  // Publishes what workers stored since the last poll; bounded by the pending jobs. A finished walk is published by
+  // the poll that finds it, once: the job leaves `pending`.
   void poll() {
     bool any = false;
     for (auto it = pending.begin(); it != pending.end();) {
@@ -227,6 +235,38 @@ struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<Measu
     g_source_attach(timer, g_main_context_default());
   }
 
+  // A source that is never a timer or idle: it waits until a worker sets its ready time. Not g_main_context_invoke,
+  // which runs the function on the calling worker thread when the context is free.
+  void startRelay() {
+    static GSourceFuncs funcs = {
+        .prepare = nullptr,
+        .check = nullptr,
+        .dispatch = [](GSource* source, GSourceFunc callback, gpointer data) -> gboolean {
+          g_source_set_ready_time(source, -1); // before the poll: a walk ending meanwhile asks again
+          return callback(data);
+        },
+        .finalize = nullptr,
+        .closure_callback = nullptr,
+        .closure_marshal = nullptr,
+    };
+    relay = g_source_new(&funcs, sizeof(GSource));
+    g_source_set_priority(relay, G_PRIORITY_DEFAULT); // like the timer, so a busy loop does not starve it
+    g_source_set_ready_time(relay, -1);
+    g_source_set_callback(
+        relay,
+        [](gpointer data) -> gboolean {
+          if (const auto state = static_cast<std::weak_ptr<MeasureServiceState>*>(data)->lock()) {
+            state->poll();
+          }
+          return G_SOURCE_CONTINUE;
+        },
+        new std::weak_ptr<MeasureServiceState>(weak_from_this()),
+        [](gpointer data) { delete static_cast<std::weak_ptr<MeasureServiceState>*>(data); }
+    );
+    g_source_attach(relay, g_main_context_default());
+    queue->relay = relay;
+  }
+
   void startWorkers() {
     const auto count = std::clamp<std::size_t>(options.workers, 1, 2);
     while (threads.size() < count) {
@@ -269,6 +309,9 @@ struct luciole::detail::MeasureServiceState : std::enable_shared_from_this<Measu
       thread.join();
     }
     threads.clear();
+    g_source_destroy(relay);
+    g_source_unref(std::exchange(relay, nullptr));
+    queue->relay = nullptr;
     pending.clear();
     changed = {};
   }
@@ -313,6 +356,7 @@ luciole::SubtreeMeasureService::SubtreeMeasureService(MeasureServiceOptions opti
     : m_state(std::make_shared<detail::MeasureServiceState>()) {
   m_state->options = std::move(options);
   m_state->entryBudget.store(m_state->options.walk.entryBudget);
+  m_state->startRelay();
 }
 
 luciole::SubtreeMeasureService::~SubtreeMeasureService() { m_state->shutdown(); }

@@ -283,7 +283,7 @@ luciole::WorkbenchWalks::Walk* luciole::WorkbenchWalks::next(Clock::time_point n
 // Bounded by the walk count.
 void luciole::WorkbenchWalks::start() {
   const auto now = Clock::now();
-  for (std::size_t step = 0; step < m_walks.size() && running() + m_pass.running() < kWalks; ++step) {
+  for (std::size_t step = 0; step < m_walks.size() && running() < kWalks; ++step) {
     auto* walk = next(now);
     if (walk == nullptr) {
       break;

@@ -62,9 +62,9 @@ namespace luciole {
   // starts no sooner than kAgainGap after its last one ended, nor sooner than kAgainFactor times as long as that one
   // took, so a folder that keeps changing is walked a few times, not back to back. A walk without the ancestor budget
   // that ends with a table that budget cut short is walked again in full. A folder whose finished walk left folders
-  // never entered has them walked one by one by an UnreachedPass, in the walks no other want takes; it ends when the
-  // page leaves the folder or the folder is walked again, and the folder counts as waiting until it is done. Main
-  // context only.
+  // never entered has them walked one by one by an UnreachedPass, in the walks no other want takes, with more queued
+  // behind them after every other walk; it ends when the page leaves the folder or the folder is walked again, and the
+  // folder counts as waiting until it is done. Main context only.
   class WorkbenchWalks {
   public:
     using Clock = std::chrono::steady_clock;

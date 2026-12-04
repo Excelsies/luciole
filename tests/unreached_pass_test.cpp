@@ -57,10 +57,13 @@ namespace {
 
   // A service whose walk ends after `budget` entries below the root's own, which are all listed.
   struct Rig {
-    Rig(std::uint64_t budget, std::size_t workers = 2) : service(options(budget, workers)), cache(service) {}
-    static luciole::MeasureServiceOptions options(std::uint64_t budget, std::size_t workers) {
+    Rig(std::uint64_t budget, std::size_t workers = 2,
+        std::chrono::milliseconds interval = std::chrono::milliseconds(1))
+        : service(options(budget, workers, interval)), cache(service) {}
+    static luciole::MeasureServiceOptions
+    options(std::uint64_t budget, std::size_t workers, std::chrono::milliseconds interval) {
       luciole::MeasureServiceOptions result;
-      result.publishInterval = std::chrono::milliseconds(1);
+      result.publishInterval = interval;
       result.walk.progressPace = 0;
       result.workers = workers;
       result.walk.entryBudget = budget;
@@ -132,7 +135,7 @@ namespace {
     for (const int count : {1, 2, 9}) {
       Rig rig(4); // four files of the entered folder, below the root's entries
       const auto folder = tree(base / std::format("many{}", count), count, 5);
-      UnreachedPass pass(rig.cache);
+      UnreachedPass pass(rig.cache, {.ahead = 0});
       const auto table = rig.settle(folder);
       TEST_CHECK(neverEntered(*table) == count);
       rig.run(pass, folder, 2);
@@ -278,7 +281,7 @@ namespace {
     Rig rig(1, 1); // one file of the entered folder, below the root's entries
     const auto folder = tree(base / "reset", 12, 4);
     const auto table = rig.settle(folder);
-    UnreachedPass pass(rig.cache);
+    UnreachedPass pass(rig.cache, {.ahead = 0});
     pass.update(folder, table, 1);
     TEST_CHECK(pass.pending() && pass.running() == 1);
     pass.reset();
@@ -299,6 +302,42 @@ namespace {
     rig.run(pass, folder, 1);
     TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 0);
   }
+
+  // The pass takes walks as they end, however long the service waits between partial tables: `count` small folders,
+  // each walked in well under a millisecond, are done in a tenth of the time two walks per interval would take.
+  void finishedWalksNeedNoTick(const fs::path& base) {
+    constexpr int kCount = 300;
+    constexpr auto kInterval = std::chrono::milliseconds(200);
+    Rig rig(1, 2, kInterval);
+    for (int i = 0; i < kCount; ++i) {
+      for (int file = 0; file < 2; ++file) {
+        writeFile(base / "slow" / std::format("s{:03}", i) / std::format("f{}", file), 100);
+      }
+    }
+    const auto folder = Location::fromPath((base / "slow").native());
+    const auto table = rig.settle(folder);
+    TEST_CHECK(neverEntered(*table) == kCount);
+    UnreachedPass pass(rig.cache);
+    const auto started = std::chrono::steady_clock::now();
+    rig.run(pass, folder, 2);
+    TEST_CHECK(std::chrono::steady_clock::now() - started < kInterval * (kCount / 2) / 10);
+    const auto after = rig.cache.find(folder).table;
+    TEST_CHECK(neverEntered(*after) == 0 && after->records[0].totals.apparentBytes == 200 * kCount);
+  }
+
+  // Walks wait behind the free slots, up to the limit, and none start without a slot.
+  void walksQueuedAhead(const fs::path& base) {
+    Rig rig(1, 1);
+    const auto folder = tree(base / "ahead", 40, 2);
+    const auto table = rig.settle(folder);
+    UnreachedPass pass(rig.cache, {.ahead = 5});
+    pass.update(folder, table, 0);
+    TEST_CHECK(pass.pending() && pass.running() == 0);
+    pass.update(folder, table, 2);
+    TEST_CHECK(pass.running() == 7);
+    rig.run(pass, folder, 2);
+    TEST_CHECK(neverEntered(*rig.cache.find(folder).table) == 0 && rig.peak <= 7);
+  }
 } // namespace
 
 int main() {
@@ -311,5 +350,7 @@ int main() {
   linksAcrossTwoPasses(scratch.path());
   lastUpdateAppliesAtOnce(scratch.path());
   reset(scratch.path());
+  finishedWalksNeedNoTick(scratch.path());
+  walksQueuedAhead(scratch.path());
   return 0;
 }

@@ -20,6 +20,9 @@ namespace luciole {
     // time the last took, the callbacks of the cache included; 0 leaves only the interval. The last batch is never
     // held.
     std::uint32_t pace = 4;
+    // Walks queued behind the free slots, each holding a cache lease, so the workers find the next folder waiting
+    // when a walk ends. They run after every other walk of the cache.
+    std::size_t ahead = 16;
   };
 
   // The second pass of a folder's measure. When the walk of a folder ended with its entry budget used up, the folders
@@ -41,9 +44,10 @@ namespace luciole {
     void reset();
     // `table` is the finished, not stale table of `folder`, or null when there is none: another table than the
     // planned one is a new plan, and none drops the plan. Takes the sizes of finished walks, applies them, and starts
-    // walks while fewer than `slots` run.
+    // walks while fewer than `slots` plus the limits' `ahead` are queued or running; none when `slots` is 0.
     void update(const Location& folder, const std::shared_ptr<const MeasureTable>& table, std::size_t slots);
 
+    // Walks started and not taken yet: queued, running, or ended and not read.
     std::size_t running() const { return m_running.size(); }
     // Folders still to walk, walking, or walked and not applied yet.
     bool pending() const { return !m_queue.empty() || !m_running.empty() || !m_batch.empty(); }

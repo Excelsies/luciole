@@ -9,8 +9,9 @@
 #include <memory>
 
 namespace luciole {
-  // Lower values run first; equal priorities run in request order.
-  enum class MeasurePriority : std::uint8_t { Current, Ahead, Jump, Ancestor };
+  // Lower values run first; equal priorities run in request order. Held is a folder the open folder's walk left
+  // unfinished: it runs when no other request waits.
+  enum class MeasurePriority : std::uint8_t { Current, Ahead, Jump, Ancestor, Held };
 
   // measureSubtree, and when the walk found a folder changed under it (`changed` not zero) and was not cancelled, once
   // more. The first result goes to `progress` as a table still in progress, so a caller never shows it as final;
@@ -24,7 +25,7 @@ namespace luciole {
     MeasureOptions walk; // caps and budget of every walk; its deadline, interval and token are set per walk
     std::uint64_t ancestorBudget = 200'000;         // entry budget of an Ancestor walk
     std::chrono::milliseconds ancestorTime{2000};   // time budget of an Ancestor walk
-    std::chrono::milliseconds publishInterval{100}; // partial tables and main-context publication
+    std::chrono::milliseconds publishInterval{100}; // partial tables of walks still running
     std::size_t workers = 2;                        // walks at once, clamped to 1..2
     // For tests: runs on the worker thread after each partial table of a walk is stored; the walk waits for it.
     std::function<void()> afterPartial;
@@ -85,7 +86,8 @@ namespace luciole {
     MeasureServiceStatus status() const;
     // A walk of `root` or of a folder below it is queued or still reading, cancelled or not.
     bool reading(const Location& root) const;
-    // Runs on the main context after new tables were published, at most once per publish interval.
+    // Runs on the main context after new tables were published: a finished walk as soon as it ends, walks that end
+    // together in one call, and the partial tables of running walks at most once per publish interval.
     void setChangedCallback(std::function<void()> changed);
 
   private:

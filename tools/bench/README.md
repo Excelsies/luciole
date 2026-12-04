@@ -55,6 +55,10 @@ For diagnosis only; both slow the app, so never compare their numbers across bui
 - `--mode perf`: `perf record -e cpu-clock:u --user-callchains` around the sandbox (perf cannot open events inside the sandbox's user namespace), then `perf-report.md` with the top 15 functions by self and inclusive samples, our code apart from libraries, and `perf-folded.txt` (folded stacks). The release binary keeps its symbol table but is built without frame pointers, so use `--callgraph dwarf,16384` for usable call chains; the report warns when chains are short. Inlined frames and source lines need a build with `-g`.
 - `--mode heap`: the tcmalloc heap profiler preloaded (`libtcmalloc_and_profiler.so`), one dump per checkpoint (`SIGUSR1`), `heap-report.md` with the top 15 allocation sites by live bytes at each checkpoint and by total bytes allocated, a site being the innermost frame in the binary. Addresses are resolved with `addr2line` and `nm -D`; there is no `pprof` here.
 
+## luciole-pass-bench
+
+Built with `-Dbenchmarks=true`. `luciole-pass-bench FOLDER LIMIT` opens FOLDER in a Workbench model with an item limit of LIMIT and prints, on one line, the time of the first walk, the time the second pass takes to measure the subfolders that walk left unfinished, how many it held, left and measured, the time per measured folder, and the CPU time and peak memory of the process. A folder of 2,000 subfolders of 30 small files each, with a limit of 1,000, holds 1,000 of them for the pass.
+
 ## Fixtures
 
 `perf_fixtures.py` writes `small`, `flat-20k`, `tree-100k` (about 100,000 files in 10,000 folders, depth 1 to 9, sparse files with log-normal apparent sizes), `pictures-300` (4000x3000 PNGs), `pictures-rgba-300` (the same with an alpha channel of 255), `kinds` (the seed kinds plus a folder, a 20 MB log, a 100,000 row CSV and a 1080p clip), `text-big` and `video` (a 30 s 1080p H.264 clip) under `.cache/perf-fixtures`, with a marker file in each and a `manifest.json`. A second `build` does nothing; `clean` removes marked folders only.

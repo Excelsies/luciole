@@ -47,7 +47,7 @@ void luciole::UnreachedPass::harvest() {
   for (auto child = m_running.begin(); child != m_running.end();) {
     auto found = m_cache.find(child->location);
     if (found.record != 0) {
-      found = m_cache.measure(child->location, MeasurePriority::Current);
+      found = m_cache.measure(child->location, MeasurePriority::Held);
     }
     child->found = std::move(found);
     if (child->found.measuring) {
@@ -77,13 +77,14 @@ void luciole::UnreachedPass::apply(const Location& folder, bool last) {
 }
 
 void luciole::UnreachedPass::start(const Location& folder, std::size_t slots) {
-  while (m_running.size() < slots && !m_queue.empty()) {
+  const auto room = slots == 0 ? 0 : slots + m_limits.ahead;
+  while (m_running.size() < room && !m_queue.empty()) {
     auto name = std::move(m_queue.front());
     m_queue.pop_front();
     auto location = folder.child(name);
     m_cache.discardBefore(location, folder); // a table older than the folder's own may be old
     auto lease = m_cache.lease(location);
-    auto found = m_cache.measure(location, MeasurePriority::Current);
+    auto found = m_cache.measure(location, MeasurePriority::Held);
     m_running.push_back(
         {.name = std::move(name), .location = std::move(location), .found = std::move(found), .lease = std::move(lease)}
     );

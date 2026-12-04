@@ -62,7 +62,7 @@ namespace {
       found = cache.measure(folder, luciole::MeasurePriority::Current);
       return found.entry() != nullptr && !found.measuring;
     });
-    UnreachedPass pass(cache, {.children = 1000, .applyEvery = std::chrono::milliseconds(0), .pace = pace});
+    UnreachedPass pass(cache, {.children = 1000, .applyEvery = std::chrono::milliseconds(0), .pace = pace, .ahead = 0});
     std::shared_ptr<const MeasureTable> last = found.table;
     int tables = 0;
     pumpUntil([&] {
