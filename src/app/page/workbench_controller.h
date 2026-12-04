@@ -197,8 +197,8 @@ private:
   bool m_gutters = false;
   luciole::WorkbenchServices* m_services = nullptr;
   std::unique_ptr<luciole::ListedFolderSizes> m_listed; // the walk the List's and the Size sort's cells answer from
-  luciole::BrowserSettings m_settings; // with the choices and geometry this page saved since
-  luciole::FolderTrail m_trail;        // every folder this page entered while it lives, in any mode
+  luciole::BrowserSettings m_settings;                  // with the choices and geometry this page saved since
+  luciole::FolderTrail m_trail;                         // every folder this page entered while it lives, in any mode
   std::optional<luciole::Location> m_visited;
   std::unique_ptr<luciole::PreviewEditController> m_editor; // goes after the preview it is attached to
   std::unique_ptr<luciole::WorkbenchSession> m_session;
