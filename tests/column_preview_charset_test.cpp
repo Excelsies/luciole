@@ -63,6 +63,9 @@ namespace {
         tiles != nullptr && tiles->message() == "This file is not valid UTF-8 text: it stops being UTF-8 at byte 4."
     );
     TEST_CHECK(row.encoding().candidates.size() > 1);
+    // The facts line goes on naming the encoding that was chosen, and the badge says why there is no text.
+    TEST_CHECK(rig.view->factsLabel().text().contains("UTF-8"));
+    TEST_CHECK(rig.view->statusBadge().label->text() == "Wrong encoding");
 
     // The choice is kept for the file: another file in between does not lose it.
     rig.view->encodingRow().onChosen("KOI8-R");
@@ -117,7 +120,7 @@ namespace {
     waitForEncoding(rig, "UTF-16LE");
     rig.view->encodingRow().onChosen("WINDOWS-1252");
     waitForEncoding(rig, "WINDOWS-1252");
-    TEST_CHECK(rig.view->encodingRow().candidateSelect().selectedText() == "Other…");
+    TEST_CHECK(rig.view->encodingRow().otherSelect().selectedText() == "Windows-1252");
     rig.show("plain.txt");
     waitForEncoding(rig, "UTF-8");
     rig.show("wide.txt");

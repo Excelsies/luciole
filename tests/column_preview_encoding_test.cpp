@@ -1,12 +1,15 @@
+#include "app/workspace_layout.h"
 #include "imaging/text_charset.h"
 #include "metrics_renderer.h"
 #include "render/scene/input_dispatcher.h"
 #include "test_check.h"
 #include "ui/controls/button.h"
+#include "ui/controls/flex.h"
 #include "ui/controls/label.h"
 #include "ui/controls/select.h"
 #include "ui/controls/select_popup_context.h"
 #include "ui/workbench/column_preview_view.h"
+#include "ui/workbench/pane_shell.h"
 
 #include <cmath>
 #include <linux/input-event-codes.h>
@@ -139,6 +142,20 @@ namespace {
     TEST_CHECK(rig.chosen.size() == 1);
   }
 
+  // The index of `name` in the full list, whose first entry returns to the suggested ones.
+  std::size_t fullListIndex(std::string_view name) {
+    const auto& supported = luciole::supportedCharsets();
+    for (std::size_t i = 0; i < supported.size(); ++i) {
+      if (supported[i].name == name) {
+        return i + 1;
+      }
+    }
+    TEST_CHECK(false);
+    return 0;
+  }
+
+  // "Other…" puts the full list where the suggested one was, on the same line: the first dropdown goes, the second
+  // shows the encoding in use, and its list starts with the way back.
   void otherListsEverySupportedEncoding() {
     Rig rig;
     rig.set(kWestern);
@@ -146,37 +163,66 @@ namespace {
     rig.popup.choose(3); // "Other…"
     TEST_CHECK(rig.chosen.empty());
     rig.layout();
-    TEST_CHECK(rig.view->encodingRow().otherShown());
+    const auto& row = rig.view->encodingRow();
     auto& other = rig.view->encodingRow().otherSelect();
-    TEST_CHECK(shown(other));
-    TEST_CHECK(rig.view->encodingRow().candidateSelect().selectedText() == "Other…");
+    TEST_CHECK(row.otherShown() && shown(other) && !shown(row.candidateSelect()));
+    TEST_CHECK(other.selectedText() == "Windows-1252");
     rig.click(other);
     const auto& options = rig.popup.request().options;
     const auto& supported = luciole::supportedCharsets();
-    TEST_CHECK(options.size() == supported.size() && options.size() > 30);
-    std::size_t koi8 = options.size();
-    for (std::size_t i = 0; i < options.size(); ++i) {
-      TEST_CHECK(options[i] == supported[i].label);
-      if (supported[i].name == "KOI8-R") {
-        koi8 = i;
-      }
+    TEST_CHECK(options.size() == supported.size() + 1 && options.size() > 30);
+    TEST_CHECK(options.front() == "Suggested…");
+    for (std::size_t i = 0; i < supported.size(); ++i) {
+      TEST_CHECK(options[i + 1] == supported[i].label);
     }
-    TEST_CHECK(koi8 < options.size());
-    rig.popup.choose(koi8);
+    TEST_CHECK(rig.popup.request().selectedIndex == fullListIndex("WINDOWS-1252"));
+    rig.popup.choose(fullListIndex("KOI8-R"));
     TEST_CHECK(rig.chosen == std::vector<std::string>{"KOI8-R"});
-    // The owner sets the encoding that was chosen, which is not one of the candidates: the second dropdown stays.
+    // The owner sets the encoding that was chosen, which is not one of the candidates: the full list stays.
     rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
-    TEST_CHECK(rig.view->encodingRow().otherShown() && other.selectedText() == "KOI8-R");
-    TEST_CHECK(rig.view->encodingRow().candidateSelect().selectedText() == "Other…");
+    TEST_CHECK(row.otherShown() && other.selectedText() == "KOI8-R" && !shown(row.candidateSelect()));
   }
 
-  // The list opens on the encoding in use, which the popup scrolls into view: for one that is not a candidate that is
-  // "Other…", the last entry, and for a candidate its own place.
+  // "Suggested…" goes back to the short list without asking for anything.
+  void suggestedReturnsToTheList() {
+    Rig rig;
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.popup.choose(3);
+    rig.layout();
+    rig.click(rig.view->encodingRow().otherSelect());
+    rig.popup.choose(0);
+    rig.layout();
+    const auto& row = rig.view->encodingRow();
+    TEST_CHECK(rig.chosen.empty() && !row.otherShown());
+    TEST_CHECK(shown(row.candidateSelect()) && !shown(row.otherSelect()));
+    TEST_CHECK(row.candidateSelect().selectedText() == "Windows-1252");
+  }
+
+  // An encoding picked from the full list that is also a suggested one: once it is the encoding in use the row is back
+  // on the short list showing it, because the short list is where an encoding that has a place in it is shown.
+  void aSuggestedChoiceFromTheFullListComesBackToTheList() {
+    Rig rig;
+    rig.set(kWestern);
+    rig.click(rig.view->encodingRow().candidateSelect());
+    rig.popup.choose(3);
+    rig.layout();
+    rig.click(rig.view->encodingRow().otherSelect());
+    rig.popup.choose(fullListIndex("ISO-8859-1"));
+    TEST_CHECK(rig.chosen == std::vector<std::string>{"ISO-8859-1"});
+    rig.set({.candidates = kWestern.candidates, .chosen = "ISO-8859-1"});
+    const auto& row = rig.view->encodingRow();
+    TEST_CHECK(!row.otherShown() && shown(row.candidateSelect()) && !shown(row.otherSelect()));
+    TEST_CHECK(row.candidateSelect().selectedText() == "ISO-8859-1");
+  }
+
+  // The list opens on the encoding in use, which the popup scrolls into view: a suggested one has its own place in the
+  // short list, and one that is not suggested has its place in the full list.
   void listOpensOnTheCurrentChoice() {
     Rig rig;
     rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
-    rig.click(rig.view->encodingRow().candidateSelect());
-    TEST_CHECK(rig.popup.request().selectedIndex == kWestern.candidates.size());
+    rig.click(rig.view->encodingRow().otherSelect());
+    TEST_CHECK(rig.popup.request().selectedIndex == fullListIndex("KOI8-R"));
     rig.popup.closeSelectDropdown();
     rig.set({.candidates = kWestern.candidates, .chosen = "ISO-8859-1"});
     rig.click(rig.view->encodingRow().candidateSelect());
@@ -241,60 +287,102 @@ namespace {
     }
   }
 
-  // The row's parts end inside the pane, whatever its width: the narrowest the preview takes is 208 px, the Workbench's
-  // own is 265 px at 1400x900, and at 1150x800 and 1000x700 the docked preview has the same width or the narrowest.
-  // With "Other…" chosen both dropdowns show; the second goes on a line of its own when the first does not leave
-  // room.
-  void staysInsideThePane() {
+  // The row is one line in every state and ends inside the pane, whatever its width: the narrowest the preview takes
+  // is 208 px, the Workbench's own is 265 px at 1400x900, and at 1150x800 and 1000x700 the preview has the same
+  // width or the narrowest. Either dropdown is on that line, the other is gone, and the row is as high as one of them.
+  void staysOnOneLineInsideThePane() {
     for (const float paneWidth : {208.0F, 265.0F, 400.0F}) {
       for (const float textSize : {0.0F, 18.0F}) {
         if (textSize > 0 && paneWidth < 265) {
-          continue; // a zoom that leaves one dropdown wider than the narrowest pane is not asked for
+          continue; // a zoom that leaves the label and a dropdown wider than the narrowest pane is not asked for
         }
         Rig rig;
         rig.paneWidth = paneWidth;
         if (textSize > 0) {
           rig.view->setTextSize(textSize);
         }
-        rig.set(kWestern);
+        rig.view->setEditBar({.shown = true, .enableAvailable = true});
         auto& row = rig.view->encodingRow();
-        const float oneLine = row.height(); // the first dropdown alone, which may sit under the label in a narrow pane
-        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
-        TEST_CHECK(row.otherShown() && shown(row.otherSelect()));
-        for (const Node* part :
-             {static_cast<const Node*>(&row.label()), static_cast<const Node*>(&row.candidateSelect()),
-              static_cast<const Node*>(&row.otherSelect())}) {
+        float suggestedHeight = 0;
+        for (const bool other : {false, true}) {
+          rig.set(other ? ColumnPreviewEncoding{.candidates = kWestern.candidates, .chosen = "KOI8-R"} : kWestern);
+          const Select& dropdown = other ? row.otherSelect() : row.candidateSelect();
+          const Select& gone = other ? row.candidateSelect() : row.otherSelect();
+          TEST_CHECK(shown(dropdown) && !shown(gone));
+          float rowX = 0;
+          float rowY = 0;
           float x = 0;
           float y = 0;
-          Node::absolutePosition(part, x, y);
-          TEST_CHECK(x >= 0);
-          TEST_CHECK(x + part->width() <= paneWidth + 0.5F);
+          float labelX = 0;
+          float labelY = 0;
+          Node::absolutePosition(&row, rowX, rowY);
+          Node::absolutePosition(&dropdown, x, y);
+          Node::absolutePosition(&row.label(), labelX, labelY);
+          // One line: the label and the dropdown start at the same height, and the row is the dropdown's height.
+          TEST_CHECK(std::abs((y + dropdown.height() / 2) - (labelY + row.label().height() / 2)) < 1.0F);
+          TEST_CHECK(row.height() <= dropdown.height() + 0.5F);
+          TEST_CHECK(x >= 0 && x + dropdown.width() <= paneWidth + 0.5F);
+          TEST_CHECK(labelX >= 0 && labelX + row.label().width() <= x + 0.5F);
+          suggestedHeight = other ? suggestedHeight : row.height();
+          TEST_CHECK(std::abs(row.height() - suggestedHeight) < 0.5F);
+          // The buttons under the row stay clear of it.
+          float buttonX = 0;
+          float buttonY = 0;
+          Node::absolutePosition(&rig.view->enableEditingButton(), buttonX, buttonY);
+          TEST_CHECK(buttonY >= rowY + row.height() - 0.5F);
         }
-        // Where the two dropdowns do not fit side by side the second is below the first, and the row's own height holds
-        // both: the buttons under it stay clear.
-        rig.view->setEditBar({.shown = true, .enableAvailable = true});
-        rig.layout();
-        float firstX = 0;
-        float firstY = 0;
-        float otherX = 0;
-        float otherY = 0;
-        float buttonX = 0;
-        float buttonY = 0;
-        Node::absolutePosition(&row.candidateSelect(), firstX, firstY);
-        Node::absolutePosition(&row.otherSelect(), otherX, otherY);
-        Node::absolutePosition(&rig.view->enableEditingButton(), buttonX, buttonY);
-        if (paneWidth <= 265.0F) {
-          TEST_CHECK(otherY >= firstY + row.candidateSelect().height() - 0.5F);
-        }
-        TEST_CHECK(buttonY >= otherY + row.otherSelect().height() - 0.5F);
-        // Hiding the second dropdown again brings the row back to one line.
-        rig.set(kWestern);
-        TEST_CHECK(!shown(row.otherSelect()));
-        TEST_CHECK(std::abs(row.height() - oneLine) < 0.5F);
-        rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
-        // The second dropdown shows its whole label: it keeps its own width.
-        TEST_CHECK(row.otherSelect().width() >= 12 * (textSize > 0 ? textSize : 12.0F));
       }
+    }
+  }
+
+  struct Pane {
+    const char* window;
+    float width;
+    float height;
+  };
+
+  // The room a preview has in the three window sizes: docked at 1400x900 beside the columns, 265 px wide under the
+  // window's tab strip and toolbar, and in the place of Jump ahead in the left column at 1150x800 and 1000x700 (the
+  // view is the window less the sidebar's 218 px and the strip and toolbar).
+  std::vector<Pane> panes(test::MetricsRenderer& renderer) {
+    std::vector<Pane> out{{"1400x900", 265.0F, 900.0F - kTabStripHeight - kNavigationToolbarHeight}};
+    for (const auto& [width, height] : {std::pair{1150.0F, 800.0F}, std::pair{1000.0F, 700.0F}}) {
+      luciole::PaneShell shell;
+      auto* jump = shell.setContent(luciole::PaneRegion::Jump, std::make_unique<Flex>());
+      shell.arrange(renderer, {0, 0, width - 218.0F, height - kTabStripHeight - kNavigationToolbarHeight});
+      out.push_back({width == 1150.0F ? "1150x800" : "1000x700", jump->width(), jump->height()});
+    }
+    return out;
+  }
+
+  // The height the text area gets under the header, the facts and the edit bar, for a file that offers editing.
+  float textAreaHeight(const Pane& pane, int dropdowns) {
+    Rig rig;
+    rig.paneWidth = pane.width;
+    rig.view->setContent(std::make_unique<Flex>());
+    rig.view->setEditBar({.shown = true, .enableAvailable = true});
+    if (dropdowns == 1) {
+      rig.set(kWestern);
+    } else if (dropdowns == 2) {
+      rig.set({.candidates = kWestern.candidates, .chosen = "KOI8-R"});
+    }
+    rig.view->arrange(rig.renderer, {0, 0, pane.width, pane.height});
+    return rig.view->content()->height();
+  }
+
+  // The text area loses no more than the row's own height to the encoding line, in either state, in each window size.
+  void textAreaLosesOneLineAtMost() {
+    test::MetricsRenderer renderer;
+    for (const auto& pane : panes(renderer)) {
+      const float without = textAreaHeight(pane, 0);
+      const float one = textAreaHeight(pane, 1);
+      const float two = textAreaHeight(pane, 2);
+      std::println(
+          "{} pane {}x{}: text area {} without the row, {} with the suggested list, {} with the full list", pane.window,
+          pane.width, pane.height, without, one, two
+      );
+      TEST_CHECK(std::abs(one - two) < 0.5F);
+      TEST_CHECK(without - one <= 2.0F * Style::controlHeightSm);
     }
   }
 } // namespace
@@ -309,6 +397,9 @@ int main() {
   changingTheEncodingClosesTheOpenList();
   endsWithTheFileAndWhileEditing();
   sizedLikeTheButtonsNextToIt();
-  staysInsideThePane();
+  staysOnOneLineInsideThePane();
+  textAreaLosesOneLineAtMost();
+  suggestedReturnsToTheList();
+  aSuggestedChoiceFromTheFullListComesBackToTheList();
   return 0;
 }

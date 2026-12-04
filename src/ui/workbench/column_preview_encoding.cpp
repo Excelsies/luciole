@@ -14,9 +14,9 @@
 
 namespace luciole {
   namespace {
-    constexpr float kHeightPerText = 2;      // the height of the neighboring buttons in text sizes
-    constexpr float kWidthPerText = 11;      // of the first dropdown: "Windows-1252" and its chevron fit
-    constexpr float kOtherWidthPerText = 13; // of the second: "Windows-1252" and the placeholder fit
+    constexpr float kHeightPerText = 2;    // the height of the neighboring buttons in text sizes
+    constexpr float kWidthPerText = 13;    // of a dropdown at most: "Windows-1252" and its chevron fit
+    constexpr float kNarrowestPerText = 7; // and at least; a narrow pane gives it what the label leaves
 
     void show(Node& node, bool shown) {
       node.setVisible(shown);
@@ -45,7 +45,6 @@ namespace luciole {
     setDirection(FlexDirection::Horizontal);
     setAlign(FlexAlign::Center);
     setGap(Style::spaceSm);
-    setWrap(true); // the second dropdown goes on a line of its own where the first leaves no room
     addChild(
         ui::label(
             {.out = &m_label,
@@ -65,17 +64,20 @@ namespace luciole {
     addChild(
         ui::select(
             {.out = &m_all,
-             .placeholder = i18n::tr("ui.column-preview-encoding.all-encodings"),
              .horizontalPadding = Style::spaceSm,
              .onSelectionChanged = [this](std::size_t index, std::string_view) { allChosen(index); }}
         )
     );
-    std::vector<std::string> everything;
+    // The way back to the suggested list, then every encoding.
+    std::vector<std::string> everything{i18n::tr("ui.column-preview-encoding.suggested")};
     for (const auto& charset : supportedCharsets()) {
       everything.emplace_back(charset.label);
     }
     m_all->setOptions(std::move(everything));
     m_all->clearSelection();
+    for (auto* select : {m_candidates, m_all}) {
+      select->setFlexGrow(1); // the dropdown takes what the label leaves, up to its largest width
+    }
     apply();
   }
 
@@ -106,21 +108,19 @@ namespace luciole {
     m_textSize = size;
     const float height = std::round(size * kHeightPerText);
     m_label->setFontSize(size);
-    const auto width = [&](float perText) { return std::round(size * perText); };
     for (auto* select : {m_candidates, m_all}) {
       select->setFontSize(size);
       select->setControlHeight(height);
       select->setGlyphSize(size);
-    }
-    for (auto [select, perText] : {std::pair(m_candidates, kWidthPerText), std::pair(m_all, kOtherWidthPerText)}) {
-      select->setMinWidth(width(perText));
-      select->setMaxWidth(width(perText));
+      select->setMinWidth(std::round(size * kNarrowestPerText));
+      select->setMaxWidth(std::round(size * kWidthPerText));
     }
   }
 
   void ColumnPreviewEncodingRow::apply() {
     const bool shown = !m_encoding.chosen.empty() && !m_hidden;
     show(*this, shown);
+    show(*m_candidates, shown && !m_other);
     show(*m_all, shown && m_other);
     if (m_encoding.chosen.empty()) {
       return;
@@ -137,27 +137,32 @@ namespace luciole {
     if (inAll == every.end()) {
       m_all->clearSelection();
     } else {
-      m_all->setSelectedIndexSilently(static_cast<std::size_t>(inAll - every.begin()));
+      m_all->setSelectedIndexSilently(static_cast<std::size_t>(inAll - every.begin()) + 1);
     }
   }
 
   void ColumnPreviewEncodingRow::candidateChosen(std::size_t index) {
     if (index >= m_encoding.candidates.size()) {
-      m_other = true; // "Other…": the second dropdown takes over
-      show(*m_all, true);
+      m_other = true; // "Other…": the full list takes the place of this dropdown
+      apply();
       return;
     }
     m_other = false;
-    show(*m_all, false);
+    apply();
     if (m_encoding.candidates[index] != m_encoding.chosen && onChosen) {
       onChosen(m_encoding.candidates[index]);
     }
   }
 
   void ColumnPreviewEncodingRow::allChosen(std::size_t index) {
+    if (index == 0) {
+      m_other = false; // "Suggested…": back to the short list
+      apply();
+      return;
+    }
     const auto& every = supportedCharsets();
-    if (index < every.size() && every[index].name != m_encoding.chosen && onChosen) {
-      onChosen(std::string(every[index].name));
+    if (index <= every.size() && every[index - 1].name != m_encoding.chosen && onChosen) {
+      onChosen(std::string(every[index - 1].name));
     }
   }
 } // namespace luciole

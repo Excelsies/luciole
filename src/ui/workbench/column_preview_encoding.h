@@ -18,13 +18,14 @@ namespace luciole {
     bool operator==(const ColumnPreviewEncoding&) const = default;
   };
 
-  // The row under a text preview's header that names the encoding the text is read as: a dropdown of the encodings
-  // that read the whole file, most likely first, then "Other…", which brings up a second dropdown of every supported
-  // encoding, on a line of its own where the pane is too narrow for both. Choosing one calls onChosen; the row shows
+  // The row under a text preview's header that names the encoding the text is read as, on one line: a dropdown of the
+  // encodings that read the whole file, most likely first, then "Other…", which puts a dropdown of every supported
+  // encoding in its place, led by "Suggested…" to go back. The full list shows while the encoding in use is not among
+  // the suggested ones and from the choice "Other…" until another is set. Choosing one calls onChosen; the row shows
   // the choice once its owner sets it. It stays out of layout while no encoding is set.
   class ColumnPreviewEncodingRow final : public Flex {
   public:
-    // The encodings listed in the second dropdown are those of supportedCharsets().
+    // The encodings listed in the full list are those of supportedCharsets().
     ColumnPreviewEncodingRow();
     ~ColumnPreviewEncodingRow() override;
     ColumnPreviewEncodingRow(const ColumnPreviewEncodingRow&) = delete;
@@ -33,8 +34,8 @@ namespace luciole {
     ColumnPreviewEncodingRow& operator=(ColumnPreviewEncodingRow&&) = delete;
 
     // Shows `encoding`, or hides the row when it names none. A list that is open closes when the encoding changes. The
-    // second dropdown is on show while the encoding in use is not among the candidates, and from the choice "Other…"
-    // until another encoding is set.
+    // full list is on show, instead of the suggested one, while the encoding in use is not among the candidates, and
+    // from the choice "Other…" until another encoding is set.
     void setEncoding(const ColumnPreviewEncoding& encoding);
     // Ignores sizes that are not positive and finite.
     void setTextSize(float size);

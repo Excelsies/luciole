@@ -118,7 +118,8 @@ namespace luciole {
         if (document.state == TextDocumentState::Shown) {
           m_facts.lines = document.facts.lines; // a cut text counts only the part read
         }
-        if (text && document.facts.charset != "UTF-8") {
+        // A text names its encoding unless it is UTF-8; an encoding that cannot read the file is named whichever it is.
+        if ((text && document.facts.charset != "UTF-8") || document.state == TextDocumentState::NotInEncoding) {
           m_facts.encoding = std::string(charsetLabel(document.facts.charset));
         }
         m_view.encodingRow().setEncoding({.candidates = document.facts.charsets, .chosen = document.facts.charset});

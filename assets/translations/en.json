@@ -2729,9 +2729,9 @@
       "wrong-encoding": "Wrong encoding"
     },
     "column-preview-encoding": {
-      "all-encodings": "All encodings…",
       "encoding": "Encoding",
-      "other": "Other…"
+      "other": "Other…",
+      "suggested": "Suggested…"
     },
     "column-preview-link": {
       "link-points-back-to-itself": "This link points back to itself, so it has no target.",
