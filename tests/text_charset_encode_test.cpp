@@ -126,6 +126,11 @@ namespace {
     TEST_CHECK(!writesBack("\xED\x40", "CP932"));
     TEST_CHECK(writesBack("\xFA\x5C", "CP932"));
     TEST_CHECK(writesBack("\x82\xA0\x82\xA2", "SHIFT_JIS"));
+    // Big5 has the characters of A451 and A4CA a second time at A2CC and A2CE; HKSCS has A27E for what F9FA writes.
+    TEST_CHECK(!writesBack("\xA2\xCC", "BIG5"));
+    TEST_CHECK(!writesBack("\xA2\xCE", "BIG5"));
+    TEST_CHECK(writesBack("\xA4\x51\xA4\xCA", "BIG5"));
+    TEST_CHECK(!writesBack("\xA2\x7E", "BIG5-HKSCS"));
   }
 
   // ISO-2022 holds a state: a text that ends in another state or switches to the current one writes differently.
