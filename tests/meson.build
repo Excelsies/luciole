@@ -80,6 +80,7 @@ test_table = [
   {'name': 'provider-timeout', 'deps': [thumbnails_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'mesh-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'zip-members', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
+  {'name': 'own-picture-zip', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'sheet-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'document-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'table-loader', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
