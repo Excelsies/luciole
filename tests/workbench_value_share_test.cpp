@@ -125,16 +125,12 @@ namespace {
     tree.nodes[2].partial = true;
     const auto state = measureLabel(tree, 1, luciole::WorkbenchMeasure::Bytes);
     const std::vector<NodeId> merged{1, 2};
-    for (const auto measure : {luciole::WorkbenchMeasure::Bytes, luciole::WorkbenchMeasure::Files}) {
+    for (const auto measure :
+         {luciole::WorkbenchMeasure::Bytes, luciole::WorkbenchMeasure::Files, luciole::WorkbenchMeasure::Items}) {
       LayoutSettings settings;
       settings.sizeBy = measure;
       TEST_CHECK(mergedText(tree, merged, &settings) == "2 more entries\n" + state);
     }
-    // The items of a folder still being measured are told too, with the same single state before them.
-    LayoutSettings byItems;
-    byItems.sizeBy = luciole::WorkbenchMeasure::Items;
-    const auto text = mergedText(tree, merged, &byItems);
-    TEST_CHECK(text.starts_with("2 more entries\n" + state) && text.find(state, text.find(state) + 1) == text.npos);
   }
 
   void filesAndItemsUseTheirCounts() {
@@ -143,6 +139,24 @@ namespace {
     settings.sizeBy = luciole::WorkbenchMeasure::Files;
     TEST_CHECK(entryFacts(tree, 4, &settings).share == "92%"); // 37 of 40 files
     TEST_CHECK(entryFacts(tree, 1, &settings).share.empty());  // a file shows no count
+  }
+
+  // A folder's items are its direct entries, not summed up the tree, so a folder can hold more than its parent.
+  void noPercentageUnderItems() {
+    auto tree = luciole::test::workbenchTree(
+        {{.parent = -1, .name = "r", .folder = true, .bytes = 30 * kMiB, .items = 3, .files = 16},
+         {.parent = 0, .name = "a", .folder = true, .bytes = 25 * kMiB, .items = 15, .files = 15},
+         {.parent = 0, .name = "b", .folder = true, .bytes = 4 * kMiB, .items = 9, .files = 9},
+         {.parent = 0, .name = "c", .folder = true, .bytes = 1 * kMiB, .items = 4, .files = 4}},
+        7200
+    );
+    LayoutSettings settings;
+    settings.sizeBy = luciole::WorkbenchMeasure::Items;
+    TEST_CHECK(entryFacts(tree, 1, &settings).share.empty());
+    TEST_CHECK(!secondLine(entryText(entryFacts(tree, 1, &settings))).contains("%"));
+    const std::vector<NodeId> merged{2, 3};
+    const auto text = mergedText(tree, merged, &settings);
+    TEST_CHECK(!text.contains("%") && text.contains("13 items") && text.contains("5.0\u00A0MiB"));
   }
 
   void noPercentageForAZeroTotal() {
@@ -164,6 +178,7 @@ int main() {
   aMergedPieceUnderACountShowsTheCount();
   aMergedPieceTellsTheStateOnce();
   filesAndItemsUseTheirCounts();
+  noPercentageUnderItems();
   noPercentageForAZeroTotal();
   return 0;
 }

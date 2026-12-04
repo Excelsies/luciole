@@ -281,7 +281,8 @@ namespace luciole::workbench {
       const auto measure = settings.sizeBy;
       if (measure == WorkbenchMeasure::Modified
           || measure == WorkbenchMeasure::Equal
-          || measure == WorkbenchMeasure::Visits) {
+          || measure == WorkbenchMeasure::Visits
+          || measure == WorkbenchMeasure::Items) {
         return std::nullopt;
       }
       const auto first = std::ranges::find_if(nodes, [&tree](NodeId id) { return hasNode(tree, id); });
