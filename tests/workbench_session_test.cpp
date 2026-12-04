@@ -356,9 +356,8 @@ namespace {
       adapter.bindTile(*tile, index, false, false);
     };
     const auto enter = [&](luciole::ViewMode mode) {
-      const bool walks = luciole::folderSizeWalks(true, mode);
-      adapter.setFolderSizeEnabled(walks);
-      rig.browser.setFolderSizeEnabled(walks);
+      adapter.setFolderSizeEnabled(luciole::rowsMeasureFolders(mode));
+      rig.browser.setFolderSizeEnabled(true);
     };
     enter(luciole::ViewMode::List);
     bind(*big);
@@ -378,19 +377,16 @@ namespace {
     TEST_CHECK(rig.browser.folderSize(*small) != nullptr);
   }
 
-  // The controller walks folder sizes for the Size cells and for sorting by Size only with the setting on and outside
-  // Workbench. Sorted by Size, which would walk every listed folder, Workbench starts no walk.
-  void controllerWalksFollowSettingAndMode() {
+  // The controller asks for folder sizes for the Size cells and for sorting by Size with the setting on, in any view.
+  // Sorted by Size, which asks for every listed folder, it starts no walk with the setting off.
+  void controllerWalksFollowTheSetting() {
     struct Case {
-      luciole::ViewMode mode;
       bool setting;
       bool walks;
     };
-    for (const auto& c :
-         {Case{luciole::ViewMode::Workbench, true, false}, Case{luciole::ViewMode::List, true, true},
-          Case{luciole::ViewMode::List, false, false}, Case{luciole::ViewMode::Workbench, false, false}}) {
+    for (const auto& c : {Case{true, true}, Case{false, false}}) {
       Rig rig;
-      rig.browser.setFolderSizeEnabled(luciole::folderSizeWalks(c.setting, c.mode));
+      rig.browser.setFolderSizeEnabled(c.setting);
       rig.browser.model().setSort({.field = luciole::SortField::Size});
       const auto big = luciole::rowOf(rig.browser.model(), rig.fixture.at("big"));
       TEST_CHECK(big.has_value());
@@ -490,7 +486,7 @@ int main() {
   moreMenuListsTheMergedEntries();
   linkedRowIsMarked();
   folderSizesFollowTheViewMode();
-  controllerWalksFollowSettingAndMode();
+  controllerWalksFollowTheSetting();
   workbenchFillsFolderSizeCells();
   switchingTwentyTimesLeavesNothing();
   std::println("workbench session checks passed");

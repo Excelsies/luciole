@@ -32,14 +32,9 @@ namespace luciole {
   enum class ViewMode : std::uint8_t { List, Grid, Miller, Workbench };
   // List and Workbench show the current folder as details rows under a column header.
   constexpr bool showsDetailsRows(ViewMode mode) { return mode == ViewMode::List || mode == ViewMode::Workbench; }
-  // Whether rows bound for this mode start a walk for a folder's size in the Size column. Workbench measures the
-  // folders below the current one itself, so its rows do not.
+  // Whether rows bound for this mode ask for a folder's size in the Size column. Workbench shows the measure of its
+  // own session in them, so its rows do not.
   constexpr bool rowsMeasureFolders(ViewMode mode) { return mode != ViewMode::Workbench; }
-  // Whether the browser controller walks folder sizes, for the Size cells and for sorting by Size: the setting is on
-  // and the view is not Workbench.
-  constexpr bool folderSizeWalks(bool calculateFolderSizes, ViewMode mode) {
-    return calculateFolderSizes && rowsMeasureFolders(mode);
-  }
   // The mode after history reaches a visit saved in `saved`: Column view stays on. Workbench stays on too, unless
   // per-folder views are on and `saved` is the folder's own mode or the default.
   constexpr ViewMode viewModeAfterVisit(ViewMode current, bool columnView, ViewMode saved, bool folderModes = false) {

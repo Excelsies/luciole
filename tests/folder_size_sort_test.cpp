@@ -93,14 +93,14 @@ namespace {
     ready(pump, browser);
   }
 
-  // Workbench: no walk, and folders order by their own entry, with Folders First off and on.
-  void workbenchOrdersByEntrySize() {
+  // Where no totals are asked (the setting off, or the columns ahead), no walk starts and folders without a total sort
+  // by name, with Folders First off and on.
+  void noTotalsOrdersByName() {
     for (const bool first : {false, true}) {
       Fixture fixture;
       Pump pump;
       BrowserController browser({}, false);
       browser.setFolderSizeEnabled(false);
-      browser.setFolderTotalsSort(false);
       open(browser, pump, fixture, first);
       pump.spin(300ms);
       TEST_CHECK(bigFirst(browser));
@@ -111,8 +111,9 @@ namespace {
     }
   }
 
-  // List then Workbench then List: the cached totals drive the order only while the totals are on.
-  void switchingTheTotalsSwitchesTheOrder() {
+  // The cached totals drive the order after the walks are switched off, and a new limit drops them: folders then fall
+  // back to name order.
+  void totalsDriveTheOrderWhileCached() {
     Fixture fixture;
     Pump pump;
     BrowserController browser({}, false);
@@ -121,17 +122,15 @@ namespace {
     totalsKnown(pump, browser);
     TEST_CHECK(!bigFirst(browser));
     browser.setFolderSizeEnabled(false);
-    browser.setFolderTotalsSort(false);
-    TEST_CHECK(bigFirst(browser));
-    browser.setFolderSizeEnabled(true);
-    browser.setFolderTotalsSort(true);
-    pump.spin(400ms);
     TEST_CHECK(!bigFirst(browser));
+    browser.setFolderSizeLimit(browser.folderSizeLimit() - 1);
+    TEST_CHECK(bigFirst(browser));
+    TEST_CHECK(browser.folderSize(id(browser, "a-big")) == nullptr);
   }
 } // namespace
 
 int main() {
-  workbenchOrdersByEntrySize();
-  switchingTheTotalsSwitchesTheOrder();
+  noTotalsOrdersByName();
+  totalsDriveTheOrderWhileCached();
   std::println("folder size sort checks passed");
 }

@@ -222,7 +222,10 @@ BrowserPage::BrowserPage(
     m_surface->requestUpdate();
   });
   m_browser.setFileActivatedCallback([this](const luciole::Location& location) { launch(location); });
-  m_browser.setEnteredCallback([this](const luciole::Location& location) { m_workbench.recordVisit(location); });
+  m_browser.setEnteredCallback([this](const luciole::Location& location) {
+    m_workbench.recordVisit(location);
+    m_workbench.entered(location);
+  });
   m_folderIconController.setOnChanged([this](const luciole::Location& folder) {
     m_propertiesController.refreshFolderIcon(folder);
   });
@@ -2468,7 +2471,7 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     syncFolderSizes(settings.calculateFolderSizes);
     m_preview.setFolderTotals(settings.calculateFolderSizes);
     for (const auto& column : m_miller.columns()) {
-      column->browser->setFolderSizeEnabled(luciole::folderSizeWalks(settings.calculateFolderSizes, m_viewMode));
+      column->browser->setFolderSizeEnabled(settings.calculateFolderSizes);
     }
   }
   if (force || before.millerColumnWidth != settings.millerColumnWidth) {
@@ -2639,10 +2642,8 @@ void BrowserPage::setViewMode(luciole::ViewMode mode) {
 }
 
 void BrowserPage::syncFolderSizes(bool calculateFolderSizes) {
-  const bool walks = luciole::folderSizeWalks(calculateFolderSizes, m_viewMode);
-  m_listAdapter.setFolderSizeEnabled(walks);
-  m_browser.setFolderSizeEnabled(walks);
-  m_browser.setFolderTotalsSort(luciole::rowsMeasureFolders(m_viewMode));
+  m_listAdapter.setFolderSizeEnabled(calculateFolderSizes && luciole::rowsMeasureFolders(m_viewMode));
+  m_browser.setFolderSizeEnabled(calculateFolderSizes);
 }
 
 void BrowserPage::applyViewMode() {

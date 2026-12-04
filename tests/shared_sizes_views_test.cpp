@@ -8,6 +8,7 @@
 #include "test_check.h"
 #include "workbench_session_rig.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -115,6 +116,24 @@ namespace {
     session->model().remeasure();
     rig.until([&] { return rig.services.measureCache().own(rig.fixture.at("")).measured != before.measured; });
     cellShows(rig, "big", 4500);
+  }
+
+  // In the Workbench with the setting on, a list sorted by Size orders its folders by their recursive totals, answered
+  // from the Workbench's one table.
+  void workbenchSortsFoldersBySize() {
+    Rig rig;
+    prepare(rig);
+    ListedFolderSizes listed(rig.services.measureCache(), [&rig] { rig.browser.forgetFolderSizes(); });
+    listed.sync(rig.fixture.at(""));
+    rig.browser.model().setSort({.field = SortField::Size});
+    const auto session = rig.mount();
+    rig.settle(*session);
+    const auto position = [&rig](const std::string& name) {
+      const auto& rows = rig.browser.model().rows();
+      return std::ranges::find(rows, rowNamed(rig.browser, name)) - rows.begin();
+    };
+    rig.until([&] { return position("small") < position("big"); }); // 100 bytes before 4000
+    TEST_CHECK(rig.services.measureCache().tables() == 1);
   }
 
   // A thousand subfolders ask for their totals, two at a time, and the cache keeps the one table of their folder.
@@ -244,6 +263,7 @@ int main(int argc, char** argv) {
   listThenWorkbench();
   workbenchThenList();
   deepChangeReachesTheCell();
+  workbenchSortsFoldersBySize();
   manySubfoldersLeaveOneTable();
   leavingTheFolderDoesNotStrandRows();
   return 0;

@@ -112,7 +112,10 @@ luciole::BrowserController::BrowserController(
       m_session.requestMetadata(index, id, details);
     }
   });
-  applyFolderTotalsSort();
+  m_model.setFolderSizeLookup([this](EntryId id) -> std::optional<std::uint64_t> {
+    const auto* totals = folderSize(id);
+    return totals && totals->phase == FolderTotalsPhase::Complete ? std::optional(totals->bytes) : std::nullopt;
+  });
   for (std::size_t index = 0; index < m_folderSizeSlots.size(); ++index) {
     m_folderSizeSlots[index].service.setChangedCallback([this, index] { folderSizeSlotChanged(index); });
     m_folderSizeSlots[index].service.setNetworkFilesystemCheck(networkCheck);
@@ -843,27 +846,6 @@ void luciole::BrowserController::setFolderSizeEnabled(bool enabled) {
   } else {
     cancelFolderSizes();
   }
-}
-
-void luciole::BrowserController::applyFolderTotalsSort() {
-  if (!m_folderTotalsSort) {
-    m_model.setFolderSizeLookup({});
-    return;
-  }
-  m_model.setFolderSizeLookup([this](EntryId id) -> std::optional<std::uint64_t> {
-    const auto* totals = folderSize(id);
-    return totals && totals->phase == FolderTotalsPhase::Complete ? std::optional(totals->bytes) : std::nullopt;
-  });
-}
-
-void luciole::BrowserController::setFolderTotalsSort(bool totals) {
-  if (totals == m_folderTotalsSort) {
-    return;
-  }
-  m_folderTotalsSort = totals;
-  applyFolderTotalsSort();
-  resortFolderSizes();
-  notify();
 }
 
 void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {

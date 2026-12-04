@@ -71,6 +71,9 @@ public:
   WorkbenchController& operator=(WorkbenchController&&) = delete;
 
   void load(const luciole::BrowserSettings& settings);
+  // The page's browser entered `folder`: its rows may ask for sizes as soon as the listing is published, so the
+  // folder's walk is registered before that.
+  void entered(const luciole::Location& folder) { syncListedSizes(&folder); }
   // The application's shared measures; the mode shows the view once they are set.
   void setServices(luciole::WorkbenchServices& services);
   // Receives each folder the page's browser enters and each file it opens; unset, nothing is recorded.
@@ -160,8 +163,9 @@ private:
   };
 
   void mount();
-  // Registers the page's folder for the sizes of its rows while the setting asks for them in this view.
-  void syncListedSizes();
+  // Registers the page's folder for the sizes of its rows while the setting asks for them in this view; `entering`
+  // is the folder the browser has just entered, whose listing is not published yet.
+  void syncListedSizes(const luciole::Location* entering = nullptr);
   void unmount();
   void wire();
   void applyGeometry();
