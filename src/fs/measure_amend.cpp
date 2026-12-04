@@ -230,6 +230,9 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
             return FoldedChildren::cut(entry.flags);
           });
   }
+  // Folders past the walk's cap of named folded folders have no entry to amend: while the walk was cut, they stay a
+  // lower bound however many named ones are measured.
+  cut = cut || (top.folded && top.folded->capped && table.records[0].flags.truncated);
   top.flags.truncated = cut;
   return out;
 }
