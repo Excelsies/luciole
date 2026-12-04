@@ -62,15 +62,16 @@ namespace {
     return out;
   }
 
-  Bytes pcxPlanes(std::uint8_t planes) {
-    auto out = pcxHeader(8, 3, 2, planes, 4);
+  // Some encoders state a line of an odd number of bytes: the rows then have no pad byte.
+  Bytes pcxPlanes(std::uint8_t planes, std::uint16_t perLine = 4) {
+    auto out = pcxHeader(8, 3, 2, planes, perLine);
     for (std::size_t y = 0; y < 2; ++y) {
       for (std::size_t plane = 0; plane < planes; ++plane) {
         Bytes row;
         for (std::size_t x = 0; x < 3; ++x) {
           row.push_back(plane < 3 ? kGradient[y * 3 + x][plane] : static_cast<std::uint8_t>(200 + x));
         }
-        row.push_back(0);
+        row.resize(perLine, 0);
         pcxRun(out, row);
       }
     }
@@ -79,6 +80,7 @@ namespace {
 
   void pcxReads() {
     expectPixels(pcxPlanes(3), kPcx, 3, 2, kOpaque);
+    expectPixels(pcxPlanes(3, 3), kPcx, 3, 2, kOpaque);
     auto alpha = kOpaque;
     for (std::size_t i = 0; i < 6; ++i) {
       alpha[i][3] = static_cast<std::uint8_t>(200 + i % 3);
@@ -149,9 +151,6 @@ namespace {
     backwards[8] = 0;
     backwards[4] = 9; // xmax below xmin
     expectFailure(backwards, kPcx, ImageFailure::Unreadable);
-    auto oddBytes = pcxPlanes(3);
-    oddBytes[66] = 3; // an odd number of bytes in a line
-    expectFailure(oddBytes, kPcx, ImageFailure::Unreadable);
     auto bits = pcxPlanes(3);
     bits[3] = 3; // three bits a pixel
     expectFailure(bits, kPcx, ImageFailure::Unreadable);

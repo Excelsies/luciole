@@ -19,8 +19,8 @@ namespace luciole {
   } // namespace
 
   // A file header and an image header of numbers in the byte order the magic number says, one image element of luma,
-  // RGB or RGBA with 8, 10 or 16 bits a sample and no compression, at the offset the element states. Rows end with the
-  // padding the element states. 10-bit samples are packed three to a 32-bit word.
+  // RGB or RGBA with 8, 10 or 16 bits a sample and no compression, at the offset the element states. Rows start on
+  // 32-bit boundaries and end with the padding the element states. 10-bit samples are packed three to a 32-bit word.
   PictureResult readDpx(PictureBytes bytes, std::uint64_t maxPixels) {
     if (bytes.size() < kHeaderBytes) {
       return std::unexpected(pictureDamaged(kName, "the header ends early"));
@@ -51,7 +51,9 @@ namespace luciole {
     if (const auto size = checkPictureSize(kName, width, height, maxPixels); !size) {
       return std::unexpected(size.error());
     }
-    const std::uint64_t rowBytes = ten ? (width * channels + 2) / 3 * 4 : width * channels * (depth / 8U);
+    // A row starts on a 32-bit boundary.
+    const std::uint64_t natural = ten ? (width * channels + 2) / 3 * 4 : width * channels * (depth / 8U);
+    const std::uint64_t rowBytes = (natural + 3) / 4 * 4;
     const std::uint64_t stride = rowBytes + padding;
     if (offset < kHeaderBytes
         || offset > bytes.size()

@@ -236,6 +236,10 @@ namespace {
           }
         }
       }
+      // Every row starts on a 32-bit boundary.
+      while (film.data.size() % 4 != 0) {
+        film.data.push_back(0xEE);
+      }
     }
     return film;
   }
@@ -274,13 +278,13 @@ namespace {
     expectPixels(dpx(tenBits(1, false)), kDpx, 3, 2, kOpaque);
     expectPixels(dpx(tenBits(2, false)), kDpx, 3, 2, kOpaque);
     expectPixels(dpx(tenBits(1, true)), kDpx, 3, 2, kOpaque);
-    // Rows may be padded, and the data may start further on.
+    // Rows may be padded further, and the data may start further on.
     auto padded = gradient(8, false, false);
     Bytes rows;
     for (std::size_t y = 0; y < 2; ++y) {
       rows.insert(
-          rows.end(), padded.data.begin() + static_cast<std::ptrdiff_t>(y * 9),
-          padded.data.begin() + static_cast<std::ptrdiff_t>(y * 9 + 9)
+          rows.end(), padded.data.begin() + static_cast<std::ptrdiff_t>(y * 12),
+          padded.data.begin() + static_cast<std::ptrdiff_t>(y * 12 + 12)
       );
       rows.insert(rows.end(), {0xEE, 0xEE, 0xEE});
     }
@@ -291,7 +295,7 @@ namespace {
     // Gray: the luma element.
     Film gray;
     gray.descriptor = 6;
-    gray.data = {0, 128, 255, 1, 2, 3};
+    gray.data = {0, 128, 255, 0xEE, 1, 2, 3, 0xEE}; // rows start on 32-bit boundaries
     expectPixels(
         dpx(gray), kDpx, 3, 2,
         std::array<Pixel, 6>{

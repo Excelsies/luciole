@@ -50,7 +50,7 @@ namespace luciole {
       if (!known) {
         return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
       }
-      if (header.perLine % 2 != 0 || header.perLine * 8 < header.width * header.bits) {
+      if (header.perLine * 8 < header.width * header.bits) {
         return std::unexpected(pictureDamaged(kName, "the lines are too short for the width"));
       }
       return header;
