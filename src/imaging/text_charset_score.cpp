@@ -263,7 +263,7 @@ namespace luciole {
     // script's letters (Arabic, Thai or East Asian bytes read as Mac Roman; real text keeps such runs to letters of one
     // language, "được", or to non-Latin scripts), or that hold three signs or more and more signs than letters
     // (Shift_JIS read as a Western, Cyrillic, Greek or Hebrew code page: "‚±‚с"; real text sets signs apart from the
-    // letters they quote).
+    // letters they quote). A run with a Han, kana or Hangul letter is that language's own punctuation.
     void weighSignRuns(Text& text, std::size_t count) {
       // Bounded by the characters read: each pass over a run moves past it.
       for (std::size_t i = 0; i < count;) {
@@ -274,18 +274,21 @@ namespace luciole {
         std::size_t end = i;
         bool latinLetter = false;
         bool otherLetter = false;
+        bool eastAsian = false;
         std::size_t signs = 0;
         std::size_t wordCharacters = 0;
         while (end < count && text[end].c >= kAsciiLimit && g_unichar_isspace(text[end].c) == FALSE) {
           if (text[end].kind == Kind::Letter) {
             (isLatin(text[end].c) ? latinLetter : otherLetter) = true;
+            eastAsian =
+                eastAsian || family(text[end].c) == static_cast<int>(G_UNICODE_SCRIPT_HAN) || isHangul(text[end].c);
           }
           ++(inWord(text[end].kind) ? wordCharacters : signs);
           ++end;
         }
         const bool latinAndSigns = latinLetter && signs > 0 && !otherLetter;
         const bool signsCrowd = signs >= kShortestAccentedWord && signs > wordCharacters && wordCharacters > 0;
-        if (end - i >= kShortestAccentedWord && (latinAndSigns || signsCrowd)) {
+        if (end - i >= kShortestAccentedWord && !eastAsian && (latinAndSigns || signsCrowd)) {
           for (std::size_t at = i; at < end; ++at) {
             text[at].weight = kSitsBadly;
           }

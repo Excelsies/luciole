@@ -225,6 +225,12 @@ namespace luciole::test {
         // only the byte 5C as the second byte of a two-byte character stays Shift_JIS.
         {"CP932 path", "CP932", "433a5c6469725c82b182f10a", "C:\\dir\\こん\n", 0, 0, true},
         {"CP932 tilde", "CP932", "7e82b182f10a", "~こん\n", 0, 0, true},
+        {"Shift_JIS marks えっ", "SHIFT_JIS", "82a682a681638163814981480a", "ええ……！？\n", 0, 0, true},
+        {"EUC-JP marks えっ", "EUC-JP", "a4a8a4a8a1c4a1c4a1aaa1a90a", "ええ……！？\n", 0, 0, true},
+        {"Shift_JIS marks えっ2", "SHIFT_JIS", "82a682c181498148816381630a", "えっ！？……\n", 0, 0, true},
+        {"EUC-JP marks えっ2", "EUC-JP", "a4a8a4c3a1aaa1a9a1c4a1c40a", "えっ！？……\n", 0, 0, true},
+        {"Shift_JIS marks かぎ", "SHIFT_JIS", "8177817582a0817681780a", "『「あ」』\n", 0, 0, true},
+        {"EUC-JP marks かぎ", "EUC-JP", "a1d8a1d6a4a2a1d7a1d90a", "『「あ」』\n", 0, 0, true},
         {"Shift_JIS trail 5C", "SHIFT_JIS", "955c82b182f10a", "表こん\n", 0, 0, true},
     };
     return list;

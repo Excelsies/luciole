@@ -244,6 +244,10 @@ namespace {
           "こん\uFFE1にちは", "こん\uFFE2にちは"}) {
       TEST_CHECK(score(text) == kMaxPlausibility);
     }
+    // Signs run together with kana are punctuation of the language, not a misreading.
+    for (const char* text : {"ええ……！？", "えっ！？……", "『「あ」』", "안녕！？……"}) {
+      TEST_CHECK(score(text) == kMaxPlausibility);
+    }
     // Three signs and one letter run together are Shift_JIS read as a Western, Cyrillic, Greek or Hebrew code page; the
     // same bytes are kana.
     TEST_CHECK(score("こん") == kMaxPlausibility);
