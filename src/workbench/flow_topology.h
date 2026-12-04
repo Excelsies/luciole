@@ -88,7 +88,8 @@ namespace luciole::workbench {
   // Per record: true on the way back to the current folder and everywhere downstream of `record`.
   std::vector<bool> flowFocus(const FlowTopology& topology, std::size_t record);
 
-  // "+N more", "N folders" for a folded group, "files", or the folder name ("/" when it has none).
+  // "+N more", "N folders" for a folded group, "files", the name of a remainder ("12 more folders"), or the folder
+  // name ("/" when it has none).
   std::string flowRecordName(const Tree& tree, const FlowTopology& topology, std::size_t record);
 
   // The measure text of a record, from its totals for More and Files.

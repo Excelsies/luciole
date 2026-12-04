@@ -1,13 +1,17 @@
 #include "test_check.h"
 #include "workbench/entry_text.h"
+#include "workbench/flame_scene.h"
+#include "workbench/flow_topology.h"
 #include "workbench/iris_facts.h"
 #include "workbench/measure.h"
 #include "workbench/nest_labels.h"
+#include "workbench/scene_shapes.h"
 #include "workbench/scene_style.h"
 #include "workbench_fixture.h"
 #include "workbench_iris_fixture.h"
 
 #include <string>
+#include <string_view>
 #include <vector>
 
 // The piece that stands for the files the measure folded into one node: every view says what it is, in the words of
@@ -177,6 +181,57 @@ namespace {
     TEST_CHECK(scene_style::nodeName(tree, 2) == "12 more folders" && scene_style::nodeName(tree, 1) == "d");
     const auto tile = nestTileLabel(tree, LayoutSettings{}, 2, {.x = 0, .y = 0, .w = 220, .h = 100});
     TEST_CHECK(tile.has_value() && tile->name == "12 more folders");
+    const auto flow = buildFlowTopology(tree, 0, LayoutSettings{});
+    const auto record = flowRecordFor(tree, flow, 2);
+    TEST_CHECK(record.has_value() && flowRecordName(tree, flow, *record) == "12 more folders");
+  }
+
+  // The Flow keeps "/" for a top folder that has no name.
+  void aTopFolderWithoutANameIsTheRoot() {
+    const auto tree = luciole::test::workbenchTree(
+        {{.parent = -1, .name = "", .folder = true, .bytes = 800 * kKiB, .items = 1, .files = 1},
+         {.parent = 0, .name = "d", .folder = true, .bytes = 800 * kKiB, .items = 1, .files = 1}},
+        3700
+    );
+    const auto flow = buildFlowTopology(tree, 0, LayoutSettings{});
+    TEST_CHECK(!flow.records.empty() && flowRecordName(tree, flow, 0) == "/");
+  }
+
+  // The count of the folders is in the name; the tile's second line and the Flame bar do not say it again.
+  void aFolderRemainderIsNotCountedTwice() {
+    const auto tree = folderWithFolderRemainder(12, 100);
+    const auto tile = nestTileLabel(tree, LayoutSettings{}, 2, {.x = 0, .y = 0, .w = 220, .h = 100});
+    const auto named = nestTileLabel(tree, LayoutSettings{}, 1, {.x = 0, .y = 0, .w = 220, .h = 100});
+    TEST_CHECK(tile.has_value() && tile->detail == "200.0\u00A0KiB");
+    TEST_CHECK(named.has_value() && named->detail == "800.0\u00A0KiB  \u00B7  3 items");
+    // A bar is the current folder or an ancestor, never a remainder: the scene is given one to reach the bar's text.
+    LabelFont font;
+    font.ascii.fill(6);
+    font.other = 6;
+    const FlameFonts fonts{.firstAhead = font, .ahead = font, .ancestor = font, .value = font};
+    auto scene = flameScene(tree, {}, 980, 120, fonts);
+    for (auto& row : scene.rows) {
+      for (auto& item : row.items) {
+        item.bar = item.bar || item.node == 2;
+      }
+    }
+    const auto shapes = flameShapes(tree, {}, scene, {}, {});
+    std::size_t shown = 0;
+    std::size_t counted = 0;
+    for (const auto& label : shapes.labels) {
+      shown += label.node == 2 && label.text == "200.0\u00A0KiB" ? 1 : 0;
+      counted += label.text.contains("items") ? 1 : 0;
+      TEST_CHECK(!(label.node == 2 && label.text.contains("items")));
+    }
+    TEST_CHECK(shown == 1 && counted == 1); // the current folder's bar still counts its items
+  }
+
+  // The shares of the pieces never sum past the whole.
+  void aMergedShareStaysWithinTheWhole() {
+    const auto tree = folderWithRemainder(37, 100);
+    const auto settings = sharesBySize();
+    const std::vector<NodeId> twice{1, 1};
+    TEST_CHECK(mergedText(tree, twice, &settings).contains("\u00B7  100%"));
   }
 
   // One entry is told as itself: "1 more entries" is never said.
@@ -203,6 +258,9 @@ int main() {
   theIrisTableAndReadoutNameTheFolderRemainder();
   everyPictureDrawsTheNameOfAFilesRemainder();
   everyPictureDrawsTheNameOfAFoldersRemainder();
+  aTopFolderWithoutANameIsTheRoot();
+  aFolderRemainderIsNotCountedTwice();
+  aMergedShareStaysWithinTheWhole();
   aMergedPieceOfOneEntryIsThatEntry();
   return 0;
 }

@@ -1,6 +1,7 @@
 #include "workbench/flow_topology.h"
 
 #include "i18n/i18n.h"
+#include "workbench/entry_text.h"
 
 #include <algorithm>
 #include <format>
@@ -373,10 +374,14 @@ namespace luciole::workbench {
     case FlowRecordKind::Folder:
       break;
     }
-    if (!hasNode(tree, found.node) || tree.nodes[found.node].name.empty()) {
+    if (!hasNode(tree, found.node)) {
       return "/";
     }
-    return tree.nodes[found.node].name;
+    const auto& node = tree.nodes[found.node];
+    if (isRemainder(node)) {
+      return drawnName(node);
+    }
+    return node.name.empty() ? "/" : node.name;
   }
 
   std::string

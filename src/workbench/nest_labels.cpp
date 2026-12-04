@@ -120,8 +120,8 @@ namespace luciole::workbench {
                              : TreemapPoint{.x = rect.x + rect.w - kLabelPad, .y = lineY},
         .detailWidth = twoLines ? available : available * 0.45,
     };
-    if (twoLines && node.folder && available > 150) {
-      // The count is the measure itself under Size by Items: told once.
+    if (twoLines && node.folder && !isRemainder(node) && available > 150) {
+      // The count is the measure itself under Size by Items: told once. A remainder's name has its count.
       if (auto items = itemsLabel(tree, id); items != label.detail) {
         label.detail += std::string(kFactsDot) + items;
       }
