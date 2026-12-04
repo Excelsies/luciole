@@ -16,10 +16,17 @@
 
 namespace luciole {
   namespace {
-    // The modification time the listing shows of a file just saved, in whole seconds.
-    std::optional<std::uint64_t> savedSeconds(const UserFileIdentity& identity) {
-      return identity.modifiedSeconds >= 0 ? std::optional(static_cast<std::uint64_t>(identity.modifiedSeconds))
-                                           : std::nullopt;
+    // What a local listing shows of a file just saved: its size, identity and time.
+    ColumnPreviewFileStamp savedStamp(const UserFileIdentity& identity) {
+      return {
+          .size = identity.size,
+          .modified = identity.modifiedSeconds >= 0
+              ? std::optional(static_cast<std::uint64_t>(identity.modifiedSeconds))
+              : std::nullopt,
+          .inode = identity.inode,
+          .modifiedNanoseconds = static_cast<std::uint32_t>(identity.modifiedNanoseconds),
+          .device = identity.device,
+      };
     }
 
     constexpr int kSmallestPoster = 64;
@@ -238,9 +245,7 @@ namespace luciole {
       m_editor->setShownEncoding(offered ? std::string_view(m_load->facts().charset) : std::string_view());
       m_editor->offer(offered ? &m_target->previewed.entry : nullptr);
       if (const auto kept = m_editor->takeSavedEncoding()) {
-        m_charsets.choose(
-            kept->file.uri(), {.size = kept->identity.size, .modified = savedSeconds(kept->identity)}, kept->charset
-        );
+        m_charsets.choose(kept->file.uri(), savedStamp(kept->identity), kept->charset);
       }
       m_editor->update(contentTextSize());
     }
@@ -324,7 +329,13 @@ namespace luciole {
 
   namespace {
     ColumnPreviewFileStamp stampOf(const DirectoryEntry& entry) {
-      return {.size = entry.size, .modified = entry.modifiedSeconds};
+      return {
+          .size = entry.size,
+          .modified = entry.modifiedSeconds,
+          .inode = entry.tags.identity ? std::optional(entry.tags.inode) : std::nullopt,
+          .modifiedNanoseconds = entry.tags.etag ? std::optional(entry.tags.etagNanoseconds) : std::nullopt,
+          .device = entry.tags.identity ? std::optional(entry.tags.device) : std::nullopt,
+      };
     }
   } // namespace
 

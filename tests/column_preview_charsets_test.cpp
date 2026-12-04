@@ -41,9 +41,29 @@ namespace {
     TEST_CHECK(charsets.of("file:///0.txt", kStamp).empty());
     TEST_CHECK(charsets.of(std::format("file:///{}.txt", ColumnPreviewCharsets::kLimit + 4), kStamp) == "KOI8-R");
   }
+
+  // A file replaced by another with the same size and second differs by its inode or its time to the nanosecond.
+  void ignoresAnotherFileOfTheSameSizeAndSecond() {
+    ColumnPreviewCharsets charsets;
+    const ColumnPreviewFileStamp stamp{
+        .size = 120, .modified = 1000, .inode = 77, .modifiedNanoseconds = 500, .device = 3
+    };
+    charsets.choose("file:///a.txt", stamp, "KOI8-R");
+    TEST_CHECK(charsets.of("file:///a.txt", stamp) == "KOI8-R");
+    auto other = stamp;
+    other.inode = 78;
+    TEST_CHECK(charsets.of("file:///a.txt", other).empty());
+    other = stamp;
+    other.modifiedNanoseconds = 501;
+    TEST_CHECK(charsets.of("file:///a.txt", other).empty());
+    other = stamp;
+    other.device = 4;
+    TEST_CHECK(charsets.of("file:///a.txt", other).empty());
+  }
 } // namespace
 
 int main() {
+  ignoresAnotherFileOfTheSameSizeAndSecond();
   keepsAChoicePerFile();
   ignoresAChoiceForAChangedFile();
   forgetsTheOldestPastItsLimit();

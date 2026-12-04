@@ -12,6 +12,10 @@ namespace luciole {
   struct ColumnPreviewFileStamp {
     std::optional<std::uint64_t> size = std::nullopt;
     std::optional<std::uint64_t> modified = std::nullopt; // seconds since the epoch
+    // What a local listing adds: the file's identity and its time to the nanosecond, none where it lists neither.
+    std::optional<std::uint64_t> inode = std::nullopt;
+    std::optional<std::uint32_t> modifiedNanoseconds = std::nullopt;
+    std::optional<std::uint64_t> device = std::nullopt;
     bool operator==(const ColumnPreviewFileStamp&) const = default;
   };
 

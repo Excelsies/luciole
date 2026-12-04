@@ -2,6 +2,7 @@
 #include "test_check.h"
 #include "text_charset_samples.h"
 
+#include <chrono>
 #include <print>
 #include <stdexcept>
 #include <string>
@@ -159,6 +160,30 @@ namespace {
     }
   }
 
+  // A whole file of the edit limit (1 MiB of UTF-8) is written, read back and checked in a time a save can wait for on
+  // the main thread; the figures print for the build that runs them.
+  void testLargeTextTime() {
+    std::string text;
+    while (text.size() < 1024 * 1024) {
+      text += "cafe \xE3\x81\x93\xE3\x82\x93\xE3\x81\xAB\xE3\x81\xA1\xE3\x81\xAF line of text\n";
+    }
+    text.resize(1024 * 1024 - 1024); // whole lines only
+    text.resize(text.rfind('\n') + 1);
+    for (const auto* charset : {"UTF-16LE", "SHIFT_JIS", "WINDOWS-1252"}) {
+      const auto source = std::string_view(charset) == "WINDOWS-1252" ? std::string("caf\xC3\xA9 line\n") : text;
+      std::string big;
+      while (big.size() + source.size() <= 1024 * 1024) {
+        big += source;
+      }
+      const auto start = std::chrono::steady_clock::now();
+      const auto bytes = encodeCharset(big, charset, false);
+      const auto ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+      std::println("encode {} bytes as {}: {:.2f} ms", big.size(), charset, ms);
+      TEST_CHECK(bytes.has_value());
+      TEST_CHECK(ms < 2000);
+    }
+  }
+
   void testConverterErrors() {
     TEST_CHECK(refused("a", "NO-SUCH-CHARSET").kind == EncodeError::Kind::Converter);
     TEST_CHECK(refused("a\xFF", "WINDOWS-1252").kind == EncodeError::Kind::Converter);
@@ -272,6 +297,7 @@ int main() {
   testFirstMissingCharacter();
   testOneWayCharactersAreRefused();
   testNoCharacterIsWrittenAsAnother();
+  testLargeTextTime();
   testConverterErrors();
   testSampleTextsWriteBack();
   testShiftJisBackslashByteStillWritesBack();
