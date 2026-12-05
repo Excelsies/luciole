@@ -217,6 +217,7 @@ test_table = [
   {'name': 'shared-sizes-budget', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'listed-sizes-sync', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'shared-folder-totals-folded', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'shared-sizes-changed', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'shared-sizes-views', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-folder-sizes', 'deps': [app_workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-session-choices', 'deps': [app_workbench_dep], 'env': gio_env},
