@@ -60,11 +60,18 @@ namespace {
 
   void pictureArguments() {
     const std::vector<std::string> expected{
-        "psd:/input", "-delete",     "1--1", "-auto-orient", "-print", "%w %h\\n", "-resize",
-        "128x128>",   "-colorspace", "sRGB", "-depth",       "8",      "pam:-",
+        "psd:/input[0]", "-delete",     "1--1", "-auto-orient", "-print", "%w %h\\n", "-resize",
+        "128x128>",      "-colorspace", "sRGB", "-depth",       "8",      "pam:-",
     };
     TEST_CHECK(luciole::magickPictureArguments("psd", 128) == expected);
     TEST_CHECK(luciole::magickPictureArguments("pict", 2048).at(7) == "2048x2048>");
+    // The first scene is asked for where it is the first picture; a Photo CD's scene 0 is its smallest size.
+    for (const char* coder : {"psd", "miff", "tiff"}) {
+      TEST_CHECK(luciole::magickPictureArguments(coder, 64).front() == std::string(coder) + ":/input[0]");
+    }
+    for (const char* coder : {"jng", "pcd", "pict"}) {
+      TEST_CHECK(luciole::magickPictureArguments(coder, 64).front() == std::string(coder) + ":/input");
+    }
   }
 
   void coderOfTypes() {

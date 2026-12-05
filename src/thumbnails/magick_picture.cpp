@@ -66,6 +66,10 @@ namespace luciole {
       return std::nullopt;
     }
 
+    // The coders whose scene 0 is the first picture of the file; asking for it leaves the layers of a Photoshop file
+    // unread. (A Photo CD's scene 0 is its smallest size, so it is read whole.)
+    bool readsScenes(std::string_view coder) { return coder == "psd" || coder == "miff" || coder == "tiff"; }
+
     std::string missing(std::string_view what) {
       return imageFailureMessage(
           ImageFailure::Unsupported,
@@ -166,7 +170,7 @@ namespace luciole {
   std::vector<std::string> magickPictureArguments(std::string_view coder, int side) {
     const auto box = std::to_string(side) + "x" + std::to_string(side) + ">";
     return {
-        std::string(coder) + ":/input",
+        std::string(coder) + (readsScenes(coder) ? ":/input[0]" : ":/input"),
         "-delete",
         "1--1",
         "-auto-orient",
