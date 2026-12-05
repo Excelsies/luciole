@@ -226,6 +226,56 @@ namespace {
     TEST_CHECK(!refused.error().contains("ImageMagick"));
   }
 
+  // A `magick` whose reading is a one-pixel picture whatever the file: where it is asked, the answer shows. Its
+  // `-list policy` is the installed program's, so the check of the policy passes.
+  fs::path fakeMagick(const TemporaryFolder& folder) {
+    const auto bin = folder.path() / "fake-magick";
+    fs::create_directories(bin);
+    luciole::test::table::writeFile(
+        bin / "magick",
+        "#!/usr/bin/sh\nif [ \"$1\" = -list ]; then exec /usr/bin/magick \"$@\"; fi\n"
+        "printf '1 1\\nP7\\nWIDTH 1\\nHEIGHT 1\\nDEPTH 4\\nMAXVAL 255\\nTUPLTYPE "
+        "RGB_ALPHA\\nENDHDR\\n\\200\\100\\50\\377'\n"
+    );
+    TEST_CHECK(::chmod((bin / "magick").c_str(), 0755) == 0);
+    const luciole::GString bwrap(g_find_program_in_path("bwrap"));
+    TEST_CHECK(bwrap != nullptr);
+    fs::create_symlink(bwrap.get(), bin / "bwrap");
+    return bin;
+  }
+
+  // Only a TIFF the loader refused for a form it does not read goes to ImageMagick; damage, and bytes that are no TIFF,
+  // keep the loader's answer.
+  void onlyAnUnreadFormOfTiffIsRetried(const TemporaryFolder& folder) {
+    const auto original = std::string(std::getenv("PATH"));
+    TEST_CHECK(setenv("PATH", fakeMagick(folder).c_str(), 1) == 0);
+    const auto cmyk = folder.path() / "retry.tif";
+    writeBytes(cmyk, tiff(true));
+    const auto shown = render(cmyk, "image/tiff");
+    TEST_CHECK(shown && shown->width == 1 && shown->rgba[0] == 0x80);
+    const auto whole = tiff(true), rgb = tiff(false);
+    const std::array<std::pair<const char*, own::Bytes>, 4> cut{
+        std::pair{"cmyk-cut", own::Bytes(whole.begin(), whole.begin() + 60)},
+        std::pair{"rgb-cut", own::Bytes(rgb.begin(), rgb.begin() + 100)},
+        std::pair{"header-only", own::Bytes{'I', 'I', 42, 0, 8, 0, 0, 0}},
+        std::pair{"no-tiff", [] {
+                    own::Bytes bytes;
+                    own::put(bytes, "just some words, not a picture");
+                    return bytes;
+                  }()}
+    };
+    for (const auto& [name, bytes] : cut) {
+      const auto path = folder.path() / (std::string(name) + ".tif");
+      writeBytes(path, bytes);
+      const auto image = render(path, "image/tiff");
+      if (image) {
+        std::println(stderr, "{} was retried", name);
+      }
+      TEST_CHECK(!image && luciole::imageFailureOf(image.error()) == ImageFailure::Unreadable);
+    }
+    TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
+  }
+
   // Run last: it removes the programs from the path of the helpers that follow.
   void saysWhatIsMissing(const TemporaryFolder& folder) {
     TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
@@ -262,6 +312,7 @@ int main(int argc, char** argv) {
   readsAMiff(folder);
   readsWhatMagickWrites(folder);
   readsACmykTiffOnlyAfterTheLoaderRefused(folder);
+  onlyAnUnreadFormOfTiffIsRetried(folder);
   saysWhatIsMissing(folder);
   std::println("magick-picture: all checks passed");
   return 0;

@@ -70,6 +70,13 @@ namespace luciole {
     // unread. (A Photo CD's scene 0 is its smallest size, so it is read whole.)
     bool readsScenes(std::string_view coder) { return coder == "psd" || coder == "miff" || coder == "tiff"; }
 
+    // "II*\0" and "MM\0*" are TIFF, "II+\0" and "MM\0+" the big variant.
+    bool isTiffHeader(std::string_view head) {
+      return head.size() == 4
+          && ((head.starts_with("II") && (head[2] == '*' || head[2] == '+') && head[3] == '\0')
+              || (head.starts_with("MM") && head[2] == '\0' && (head[3] == '*' || head[3] == '+')));
+    }
+
     std::string missing(std::string_view what) {
       return imageFailureMessage(
           ImageFailure::Unsupported,
@@ -318,8 +325,15 @@ namespace luciole {
       std::expected<LoadedImageFile, std::string> refused, int input, std::string_view mime, int side,
       GCancellable* cancellable
   ) {
-    const auto kind = refused ? ImageFailure::TooLarge : imageFailureOf(refused.error());
-    if (refused || mime != "image/tiff" || (kind != ImageFailure::Unreadable && kind != ImageFailure::Unsupported)) {
+    if (refused || mime != "image/tiff" || imageFailureOf(refused.error()) != ImageFailure::Unreadable) {
+      return refused;
+    }
+    // The loader says "does not support" for a form it cannot read (CMYK, Lab, float, fax) and something else for a
+    // file that is cut or damaged; and only a file that starts as a TIFF can be one.
+    std::array<char, 4> head{};
+    if (!refused.error().contains("does not support")
+        || ::pread(input, head.data(), head.size(), 0) != static_cast<ssize_t>(head.size())
+        || !isTiffHeader({head.data(), head.size()})) {
       return refused;
     }
     auto again = decodeMagickPicture(input, mime, side, cancellable);
