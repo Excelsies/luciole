@@ -70,7 +70,7 @@ test-pictures *ninja_args:
     if [[ "$(just _option asan tests)" != enabled ]]; then meson configure build-asan -Dtests=enabled; fi
     targets="$(meson introspect build-asan --tests | python3 -c 'import json, os, sys; print(" ".join(os.path.relpath(t["cmd"][0], "build-asan") for t in json.load(sys.stdin) if "luciole:own-picture" in t["suite"]))')"
     ninja -C build-asan "$@" $targets
-    ASAN_OPTIONS=detect_leaks=0 meson test -C build-asan --no-rebuild --suite own-picture --print-errorlogs
+    ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 meson test -C build-asan --no-rebuild --suite own-picture --print-errorlogs
 
 # The unit suite as CI runs it: no installed copy, no media, root, a software renderer, the image's fonts.
 ci-like *args:
