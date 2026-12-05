@@ -305,10 +305,27 @@ namespace {
     childTree(root / "a");
     Gate gate;
     auto rig = std::make_unique<Rig>(gate);
+    // The main context's next source id is read from a probe; the call's posted work is the idle source that takes one
+    // of the ids after it. The timers of the rig are other sources and do not count.
+    auto* probe = g_idle_source_new();
+    g_source_attach(probe, nullptr);
+    const guint last = g_source_get_id(probe);
+    g_source_destroy(probe);
+    g_source_unref(probe);
     Call late(rowOf(root / "a"));
-    // The call has handed itself over once the main context has work pending; nothing runs it.
+    constexpr guint kIdsLooked = 16;
+    const auto posted = [last] {
+      for (guint id = last + 1; id <= last + kIdsLooked; ++id) {
+        auto* found = g_main_context_find_source_by_id(nullptr, id);
+        if (found != nullptr && std::string_view(g_source_get_name(found)) == "GIdleSource") {
+          return true;
+        }
+      }
+      return false;
+    };
+    // Not pumped: nothing may run the posted work.
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(20);
-    while (!g_main_context_pending(nullptr)) {
+    while (!posted()) {
       TEST_CHECK(std::chrono::steady_clock::now() < deadline);
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
