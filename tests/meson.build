@@ -1,5 +1,6 @@
 # Each test builds tests/<name>_test.cpp (dashes become underscores) with the
 # shared library identity, asset roots and English catalog setup, and links only the modules it exercises.
+# 'suite' names a group that `meson test --suite` runs: own-picture is what `just test-pictures` runs under the sanitizers.
 # 'parallel': false runs a test with no other test beside it, for a test whose
 # result needs a processor to itself.
 gio_env = ['G_DEBUG=fatal-warnings', 'GIO_USE_VFS=local']
@@ -57,10 +58,10 @@ test_table = [
   {'name': 'thumbnail-cache', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'raster-fit', 'deps': [imaging_dep], 'env': gio_env},
   {'name': 'raster-decode-formats', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
-  {'name': 'own-picture-netpbm', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
-  {'name': 'own-picture-raster', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
-  {'name': 'own-picture-bitmap', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
-  {'name': 'own-picture-science', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-netpbm', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-raster', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-bitmap', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-science', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'preview-service', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'private-key', 'deps': [model_dep]},
   {'name': 'view-mode', 'deps': [model_dep]},
@@ -79,15 +80,18 @@ test_table = [
   {'name': 'mesh-preview-compressed', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'provider-timeout', 'deps': [thumbnails_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'mesh-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
-  {'name': 'zip-members', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
-  {'name': 'own-picture-zip', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
-  {'name': 'own-picture-type', 'deps': [imaging_dep], 'timeout': 60},
-  {'name': 'own-picture-boundary-binary', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
-  {'name': 'own-picture-boundary-text', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
+  {'name': 'zip-members', 'suite': 'own-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
+  {'name': 'own-picture-zip', 'suite': 'own-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-type', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60},
+  {'name': 'own-picture-variants', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'own-picture-inprocess', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'own-picture-limits', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'own-picture-boundary-binary', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
+  {'name': 'own-picture-boundary-text', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'magick-command', 'deps': [thumbnails_dep], 'timeout': 60},
   {'name': 'magick-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'magick-confine', 'deps': [thumbnails_dep, libarchive], 'timeout': 180, 'env': gio_env},
-  {'name': 'own-picture-service', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-service', 'suite': 'own-picture', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'sheet-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'document-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'table-loader', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
@@ -277,6 +281,9 @@ test_table = [
     'sources': files('animation_files.cpp', 'scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'column-preview-look-nameless', 'deps': [app_workbench_dep, libarchive, dependency('zlib')],
+    'sources': files('animation_files.cpp', 'scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'column-preview-look-picture', 'deps': [app_workbench_dep, libarchive, dependency('zlib')],
     'sources': files('animation_files.cpp', 'scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'column-preview-helper', 'deps': [app_workbench_dep, libarchive, dependency('zlib')],
@@ -784,7 +791,8 @@ foreach entry : test_table
     test(name, python, args: [entry['wrapper'], exe], timeout: entry.get('timeout', 30), env: test_env,
       is_parallel: entry.get('parallel', true))
   else
-    test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true))
+    test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true),
+      suite: entry.get('suite', []))
   endif
   if name in without_rename_flags
     test(name + '-without-rename-flags', exe,

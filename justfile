@@ -62,6 +62,16 @@ test m=mode *args: (_ensure-configured m)
     if [[ "$(just _option "$1" tests)" != enabled ]]; then meson configure "build-$1" -Dtests=enabled; fi
     meson test -C "build-$1" --print-errorlogs "${@:2}"
 
+# The tests of the readers of the application's own picture formats under AddressSanitizer and UndefinedBehaviorSanitizer, in build-asan; only their targets are built, with the ninja arguments given (for example -j2).
+test-pictures *ninja_args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    just _ensure-configured asan
+    if [[ "$(just _option asan tests)" != enabled ]]; then meson configure build-asan -Dtests=enabled; fi
+    targets="$(meson introspect build-asan --tests | python3 -c 'import json, os, sys; print(" ".join(os.path.relpath(t["cmd"][0], "build-asan") for t in json.load(sys.stdin) if "luciole:own-picture" in t["suite"]))')"
+    ninja -C build-asan "$@" $targets
+    ASAN_OPTIONS=detect_leaks=0 meson test -C build-asan --no-rebuild --suite own-picture --print-errorlogs
+
 # The unit suite as CI runs it: no installed copy, no media, root, a software renderer, the image's fonts.
 ci-like *args:
     tools/ci_like.sh "$@"
