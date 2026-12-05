@@ -99,7 +99,7 @@ namespace {
     listed.sync(&place, true);
     // The walk is held once the cache has a folder the walk finished.
     std::string finished;
-    test::shared::stepUntil(gate, [&] {
+    TEST_CHECK(test::shared::stepUntil(gate, cache, place, 1, [&] {
       const auto found = cache.own(place);
       for (std::size_t i = 1; found.table && i < found.table->records.size() && finished.empty(); ++i) {
         const auto& record = found.table->records[i];
@@ -108,7 +108,7 @@ namespace {
         }
       }
       return !finished.empty();
-    });
+    }));
     TEST_CHECK(cache.own(place).measuring);
     listed.remeasure(nullptr);
     test::shared::put(many / finished / "g", 5);

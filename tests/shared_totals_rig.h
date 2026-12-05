@@ -27,14 +27,22 @@ namespace luciole::test::shared {
   namespace fs = std::filesystem;
   using Answer = std::optional<FolderTotalsSnapshot>;
 
-  inline void pumpUntil(const std::function<bool()>& done, std::chrono::seconds limit = std::chrono::seconds(20)) {
+  // Pumps the main context until `done` or the limit; whether `done` held.
+  inline bool pumpWithin(const std::function<bool()>& done, std::chrono::milliseconds limit) {
     const auto deadline = std::chrono::steady_clock::now() + limit;
     while (!done()) {
       while (g_main_context_iteration(nullptr, false)) {
       }
-      TEST_CHECK(std::chrono::steady_clock::now() < deadline);
+      if (std::chrono::steady_clock::now() >= deadline) {
+        return false;
+      }
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    return true;
+  }
+
+  inline void pumpUntil(const std::function<bool()>& done, std::chrono::seconds limit = std::chrono::seconds(20)) {
+    TEST_CHECK(pumpWithin(done, limit));
   }
 
   inline void pumpFor(std::chrono::milliseconds duration) {
@@ -68,8 +76,8 @@ namespace luciole::test::shared {
     TEST_CHECK(out.good());
   }
 
-  // Holds a walk at each partial table while armed, until released. step() lets the walk through to the next partial
-  // table and holds it there, so a test can look at each table the walk publishes before the walk goes on.
+  // Holds a walk at each partial table while armed, until released. step(n) lets the walk through n more partial
+  // tables and holds it at the next, so a test can look at the tables the walk publishes before the walk goes on.
   struct Gate {
     std::mutex mutex;
     std::condition_variable changed;
@@ -85,10 +93,14 @@ namespace luciole::test::shared {
       ++held;
       changed.wait_for(lock, std::chrono::seconds(30), [&] { return open || held <= allowed; });
     }
-    void step() {
+    void step(int tables) {
       const std::lock_guard lock(mutex);
-      ++allowed;
+      allowed += tables;
       changed.notify_all();
+    }
+    int allowedNow() {
+      const std::lock_guard lock(mutex);
+      return allowed;
     }
     void release() {
       const std::lock_guard lock(mutex);
@@ -102,19 +114,31 @@ namespace luciole::test::shared {
     }
   };
 
-  // With the gate armed before the walk starts: steps the walk from one partial table to the next, each time looking
-  // at what the cache shows, until `ready` holds while the walk is held; at most `kMaxSteps` tables. The walk is held
-  // when this returns.
-  inline void stepUntil(Gate& gate, const std::function<bool()>& ready) {
-    constexpr int kMaxSteps = 100'000;
-    for (int step = 0; step < kMaxSteps; ++step) {
-      pumpUntil([&] { return gate.heldNow() > step; });
-      if (ready()) {
-        return;
+  // With the gate armed before the walk starts: lets the walk through `stride` partial tables at a time. At each stop
+  // it waits until the cache shows the table the walk is held at, then calls `ready`; true when `ready` held with the
+  // walk held at that table. The walk's other threads go on while it is held, so a walk can end before `ready` holds:
+  // false then, when no table comes or shows for `kStall`. At most `kMaxRounds` stops.
+  inline bool stepUntil(
+      Gate& gate, MeasureCache& cache, const Location& place, int stride, const std::function<bool()>& ready
+  ) {
+    constexpr int kMaxRounds = 10'000;
+    constexpr auto kStall = std::chrono::seconds(3);
+    const void* shown = nullptr;
+    for (int round = 0; round < kMaxRounds; ++round) {
+      const int target = gate.allowedNow() + 1;
+      if (!pumpWithin([&] { return gate.heldNow() >= target; }, kStall)) {
+        return false;
       }
-      gate.step();
+      if (!pumpWithin([&] { return cache.own(place).table.get() != shown; }, kStall)) {
+        return false;
+      }
+      shown = cache.own(place).table.get();
+      if (ready()) {
+        return true;
+      }
+      gate.step(stride);
     }
-    TEST_CHECK(false);
+    return false;
   }
 
   inline MeasureServiceOptions
