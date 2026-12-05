@@ -105,7 +105,7 @@ namespace luciole {
     for (std::size_t source = 0; source < entries.size(); ++source) {
       const auto brief = entries.brief(source);
       // A Recent item answers to its file and to its own address.
-      const auto* known = entries.known(source);
+      const auto* known = entries.isCatalogue() ? nullptr : entries.known(source); // a catalogue holds no Recent item
       const auto* file = known != nullptr ? known->recentTarget() : nullptr;
       const bool matches = (file != nullptr && file->basename() == name && *file == location)
           || (brief.name == *name && entries.location(source) == location);

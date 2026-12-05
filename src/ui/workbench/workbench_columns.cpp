@@ -274,6 +274,7 @@ namespace luciole {
       }
       const auto& model = m_lookahead->model(slot);
       // Names come from the listing's brief data: asking each row for its facts would load them all.
+      // A column lists one native folder, whose names are unique.
       const auto& entries = model.snapshot().entries;
       for (std::size_t source = 0; source < entries.size(); ++source) {
         const auto brief = entries.brief(source);

@@ -12,7 +12,8 @@ namespace {
   using namespace luciole::test::view;
 
   constexpr std::size_t kFiles = 3000; // above the session's 1,024 kept facts
-  constexpr auto kSettle = std::chrono::seconds(3);
+  constexpr auto kQuiet = std::chrono::seconds(1);
+  constexpr auto kDeadline = std::chrono::seconds(20);
   constexpr auto kWatch = std::chrono::seconds(5);
 
   struct Counts {
@@ -31,6 +32,28 @@ namespace {
     Fixture::write(many / "heavy" / "h.bin", 5000);
     Fixture::write(many / "light" / "l.bin", 10);
     Fixture::write(rig.fixture.root / "wide" / "few" / "x", 1);
+  }
+
+  // Frames until the lookahead has sent no notification for kQuiet; fails at kDeadline, as a column that never
+  // goes quiet does.
+  Counts quiet(Rig& rig) {
+    Counts counts;
+    const auto deadline = Clock::now() + kDeadline;
+    auto seen = rig.lookahead.serial();
+    auto since = Clock::now();
+    while (Clock::now() - since < kQuiet) {
+      TEST_CHECK(Clock::now() < deadline);
+      rig.pump.once();
+      rig.animations.tick(16);
+      rig.frame();
+      ++counts.frames;
+      if (rig.lookahead.serial() != seen) {
+        seen = rig.lookahead.serial();
+        since = Clock::now();
+        ++counts.notifications;
+      }
+    }
+    return counts;
   }
 
   Counts run(Rig& rig, std::chrono::seconds length) {
@@ -68,7 +91,7 @@ int main() {
         && rig.lookahead.model(1).snapshot().status == DirectoryStatus::Ready;
   });
   rowsStillMarked(rig);
-  const auto settled = run(rig, kSettle);
+  const auto settled = quiet(rig);
   const auto watched = run(rig, kWatch);
   std::println(
       "settling: {} frames, {} notifications; watching: {} frames, {} notifications", settled.frames,
