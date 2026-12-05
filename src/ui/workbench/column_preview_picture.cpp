@@ -116,13 +116,14 @@ namespace luciole {
         }
         // A file the picture loader refuses whose name is a format with a notice says that notice, once its first bytes
         // carry the format's signature when it has one.
-        const bool refused = *m_failure == ImageFailure::Unreadable || *m_failure == ImageFailure::Unsupported;
-        if (refused && namedFormatNeedsHead(m_entry.name) && !m_head) {
+        const bool unsupported = *m_failure == ImageFailure::Unsupported;
+        const bool refused = unsupported || *m_failure == ImageFailure::Unreadable;
+        if (refused && namedFormatNeedsHead(m_entry.name, unsupported) && !m_head) {
           askHead();
           return;
         }
         const auto failure = *std::exchange(m_failure, std::nullopt);
-        const auto named = refused ? namedFormatNotice(m_entry.name, m_head.value_or("")) : std::nullopt;
+        const auto named = refused ? namedFormatNotice(m_entry.name, m_head.value_or(""), unsupported) : std::nullopt;
         const auto notice = named ? *named : noticeFor(failure);
         m_image->onStateChanged = {};
         m_image->setShown(false);

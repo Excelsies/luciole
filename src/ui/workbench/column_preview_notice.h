@@ -44,9 +44,12 @@ namespace luciole {
 
   // For a picture the decoder refused: the notice of the format its name says, when the name is in the notice table and
   // the format has no signature or `head`, the file's first bytes, carries it. None otherwise, so the decoder's own
-  // sentence stands. `namedFormatNeedsHead` says whether the bytes are needed to tell.
-  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head);
-  bool namedFormatNeedsHead(std::string_view fileName);
+  // sentence stands. `namedFormatNeedsHead` says whether the bytes are needed to tell. `unsupported`: the decoder's
+  // answer was "unsupported", which for a picture ImageMagick reads means the sandbox could not run it, so the
+  // notice that names what it needs is the sentence.
+  std::optional<PreviewNotice>
+  namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported = false);
+  bool namedFormatNeedsHead(std::string_view fileName, bool unsupported = false);
 
   // What a picture the decoder refused says: no loader for its format, a decoder error, or a size past what is
   // decoded. "This picture format is not supported." ("Unsupported"), "This picture could not be read." ("Read

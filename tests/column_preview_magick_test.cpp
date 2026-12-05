@@ -100,19 +100,30 @@ namespace {
     TEST_CHECK(!rig.view->message().contains("Photoshop"));
   }
 
-  // The programs are found, but Bubblewrap cannot start the program: the sentence is the same.
+  // The programs are found but the sandbox cannot run them: nothing is started to learn that, the file is a picture
+  // for the interface until its load ends, and then it says what the missing piece is.
   void aSandboxThatCannotRunIsTheSameSentence(Rig& rig, const std::string& folder) {
     const auto broken = fs::path(folder) / "broken";
     fs::create_directories(broken);
     luciole::test::table::writeFile(broken / "magick", "#!/nonexistent/interpreter\n");
     TEST_CHECK(::chmod((broken / "magick").c_str(), 0755) == 0);
-    const luciole::GString bwrap(g_find_program_in_path("bwrap"));
-    std::error_code error;
-    fs::create_symlink(bwrap.get(), broken / "bwrap", error);
+    luciole::test::table::writeFile(
+        broken / "bwrap", "#!/bin/sh\necho 'bwrap: setting up uid map: Permission denied' >&2\nexit 1\n"
+    );
+    TEST_CHECK(::chmod((broken / "bwrap").c_str(), 0755) == 0);
     const luciole::test::preview::PathScope scope(broken.native());
-    TEST_CHECK(!luciole::magickAvailable());
+    TEST_CHECK(luciole::magickAvailable());
     addFile(rig, "other.psd", bytesOf(luciole::test::magick::flatPsd()));
     saysWhy(rig, "other.psd", sentence("a Photoshop picture"), "Unsupported");
+    addFile(rig, "other.pict", std::string(512, '\0') + std::string(40, '\x11'));
+    saysWhy(rig, "other.pict", sentence("a Macintosh PICT picture"), "Unsupported");
+  }
+
+  // Nothing of the failure is kept: with a sandbox that runs, the next file is shown.
+  void aWorkingSandboxShowsThePictureAfterwards(Rig& rig) {
+    TEST_CHECK(luciole::magickAvailable());
+    addFile(rig, "later.psd", bytesOf(luciole::test::magick::flatPsd()));
+    showsPicture(rig, "later.psd", "4 × 3");
   }
 
   void withTheProgramsThePicturesAreShown(Rig& rig) {
@@ -151,6 +162,7 @@ int main(int argc, char** argv) {
   withTheProgramsThePicturesAreShown(rig);
   withoutTheProgramsEachFormatSaysWhatItNeeds(rig);
   aSandboxThatCannotRunIsTheSameSentence(rig, files.folder().native());
+  aWorkingSandboxShowsThePictureAfterwards(rig);
   std::println("column-preview-magick: all checks passed");
   return 0;
 }

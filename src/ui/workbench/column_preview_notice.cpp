@@ -65,7 +65,9 @@ namespace luciole {
       bool (*matches)(Head);
     };
 
-    std::optional<Named> named(std::string_view fileName) {
+    // `unsupported`: the picture decoder refused the file as unsupported, which for a format ImageMagick reads means
+    // the sandbox could not run it.
+    std::optional<Named> named(std::string_view fileName, bool unsupported = false) {
       if (const auto model = modelFormat(fileName); model && !model->reader) {
         return Named{std::string(model->noticeKey), model->matches};
       }
@@ -73,8 +75,8 @@ namespace luciole {
       const auto* const row = std::ranges::find_if(kFormats, [&](const FormatRow& candidate) {
         return formats::wordListed(candidate.extensions, extension);
       });
-      // A picture ImageMagick reads here needs no sentence.
-      if (row == kFormats.end() || (row->imageMagick && magickAvailable())) {
+      // A picture ImageMagick reads here needs no sentence until a load says it could not be run.
+      if (row == kFormats.end() || (row->imageMagick && !unsupported && magickAvailable())) {
         return std::nullopt;
       }
       return Named{std::string(row->sentenceKey), row->matches};
@@ -245,16 +247,16 @@ namespace luciole {
     return confirmed ? std::optional(cannot(*format)) : std::nullopt;
   }
 
-  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head) {
-    const auto format = named(fileName);
+  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported) {
+    const auto format = named(fileName, unsupported);
     if (!format || (format->matches != nullptr && !format->matches(head))) {
       return std::nullopt;
     }
     return cannot(*format);
   }
 
-  bool namedFormatNeedsHead(std::string_view fileName) {
-    const auto format = named(fileName);
+  bool namedFormatNeedsHead(std::string_view fileName, bool unsupported) {
+    const auto format = named(fileName, unsupported);
     return format && format->matches != nullptr;
   }
 

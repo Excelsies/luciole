@@ -1,6 +1,5 @@
 #include "thumbnails/magick_picture.h"
 
-#include "fs/gio_ptr.h"
 #include "fs/posix_fd.h"
 #include "imaging/image_failure.h"
 #include "imaging/picture_readers.h"
@@ -10,8 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
-#include <fcntl.h>
-#include <mutex>
+#include <cstdlib>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -38,6 +36,31 @@ namespace luciole {
     constexpr std::size_t kErrorBytes = 2048;
     constexpr std::size_t kHeaderBytes = 64;
     constexpr std::uint64_t kMaxSourceSide = 1U << 20;
+
+    // The program in the first absolute folder of PATH that holds an executable file of that name. An empty or relative
+    // entry, and an unset PATH, name no folder: nothing is taken from the working directory.
+    std::optional<std::string> findProgram(std::string_view name) {
+      const char* path = std::getenv("PATH");
+      if (path == nullptr) {
+        return std::nullopt;
+      }
+      const std::string_view folders(path);
+      for (std::size_t start = 0; start <= folders.size();) {
+        const auto end = std::min(folders.find(':', start), folders.size());
+        const auto folder = folders.substr(start, end - start);
+        if (folder.starts_with('/')) {
+          const auto candidate = std::string(folder) + '/' + std::string(name);
+          struct stat info{};
+          if (::stat(candidate.c_str(), &info) == 0
+              && S_ISREG(info.st_mode)
+              && ::access(candidate.c_str(), X_OK) == 0) {
+            return candidate;
+          }
+        }
+        start = end + 1;
+      }
+      return std::nullopt;
+    }
 
     std::string missing(std::string_view what) {
       return imageFailureMessage(
@@ -83,13 +106,11 @@ namespace luciole {
   } // namespace
 
   std::expected<MagickTools, std::string> findMagickTools() {
-    const GString magick(g_find_program_in_path("magick")), bwrap(g_find_program_in_path("bwrap"));
-    const bool haveMagick = magick && g_path_is_absolute(magick.get()),
-               haveBwrap = bwrap && g_path_is_absolute(bwrap.get());
-    if (!haveMagick || !haveBwrap) {
-      return std::unexpected(missing(haveMagick ? "bwrap" : (haveBwrap ? "magick" : "magick, bwrap")));
+    const auto magick = findProgram("magick"), bwrap = findProgram("bwrap");
+    if (!magick || !bwrap) {
+      return std::unexpected(missing(magick ? "bwrap" : (bwrap ? "magick" : "magick, bwrap")));
     }
-    return MagickTools{.bwrap = bwrap.get(), .magick = magick.get()};
+    return MagickTools{.bwrap = *bwrap, .magick = *magick};
   }
 
   std::optional<std::string_view> magickCoder(std::string_view mime) {
@@ -194,27 +215,7 @@ namespace luciole {
     return run;
   }
 
-  bool magickAvailable() {
-    const auto tools = findMagickTools();
-    if (!tools) {
-      return false;
-    }
-    static std::mutex mutex;
-    static std::string probed;
-    static bool works = false;
-    const std::scoped_lock lock(mutex);
-    const auto programs = tools->bwrap + '\n' + tools->magick;
-    if (programs != probed) {
-      const Fd nothing(::open("/dev/null", O_RDONLY | O_CLOEXEC));
-      works = false;
-      if (nothing.valid()) {
-        const auto run = runMagick({"-version"}, nothing.get(), nullptr, kErrorBytes);
-        works = run.status.has_value() && run.output.starts_with("Version: ImageMagick");
-      }
-      probed = programs;
-    }
-    return works;
-  }
+  bool magickAvailable() { return findMagickTools().has_value(); }
 
   std::expected<LoadedImageFile, std::string>
   decodeMagickPicture(int input, std::string_view mime, int side, GCancellable* cancellable) {

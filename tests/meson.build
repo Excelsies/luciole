@@ -89,6 +89,7 @@ test_table = [
   {'name': 'own-picture-boundary-binary', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'own-picture-boundary-text', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'magick-command', 'deps': [thumbnails_dep], 'timeout': 60},
+  {'name': 'magick-ui-path', 'deps': [ui_dep], 'timeout': 60},
   {'name': 'magick-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'magick-confine', 'deps': [thumbnails_dep, libarchive], 'timeout': 180, 'env': gio_env},
   {'name': 'own-picture-service', 'suite': 'own-picture', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
