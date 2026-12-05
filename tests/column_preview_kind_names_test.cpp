@@ -88,7 +88,7 @@ namespace {
       // Formats the application reads itself, whatever the system calls them.
       Row{"paint.kra", "application/x-krita", Kind::Picture, Kind::Picture},
       Row{"sky.fits", "application/fits", Kind::Picture, Kind::Picture},
-      Row{"image.pam", "text/plain", Kind::Picture, Kind::Picture},
+      Row{"image.pam", "text/plain", Kind::Text, Kind::Text},
       Row{"image.pam", "", Kind::Picture, Kind::Picture},
       Row{"words.pam", "image/png", Kind::Animation, Kind::Animation},
       // The name decides only where the type does not say something else.
@@ -263,7 +263,7 @@ namespace {
   void withImageMagick() {
     TEST_CHECK(luciole::magickAvailable());
     for (const auto& [name, type] :
-         {std::pair<std::string_view, std::string_view>{"image.miff", "text/plain"},
+         {std::pair<std::string_view, std::string_view>{"image.miff", "application/octet-stream"},
           {"layers.psd", "image/vnd.adobe.photoshop"},
           {"anim.jng", "image/x-jng"},
           {"photo.pcd", "image/x-photo-cd"},
@@ -275,6 +275,8 @@ namespace {
       TEST_CHECK(!luciole::unsupportedFormatNotice(name));
     }
     TEST_CHECK(luciole::unsupportedFormatNotice("a.ps"));
+    // Plain text under the name of MIFF stays text; the bytes of a real MIFF make the look take it as a picture.
+    TEST_CHECK(luciole::columnPreviewKind(file("image.miff"), "text/plain", true, true, {}) == Kind::Text);
   }
 } // namespace
 

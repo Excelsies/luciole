@@ -333,6 +333,9 @@ namespace luciole {
       if (icon(head)) {
         return kIcon;
       }
+      if (const auto found = detectOwnPicture(head)) {
+        return found;
+      }
       return svg(head) ? std::optional(kSvg) : std::nullopt;
     }
 

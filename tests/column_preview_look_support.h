@@ -15,8 +15,13 @@
 #include "thumbnails/thumbnail_worker.h"
 #include "ui/controls/animated_image_view.h"
 #include "ui/controls/label.h"
+#include "ui/controls/media_view.h"
+#include "ui/controls/mesh_view.h"
+#include "ui/controls/table_view.h"
+#include "ui/controls/text_tile_view.h"
 #include "ui/palette.h"
 #include "ui/workbench/list_rows.h"
+#include "ui/workbench/pdf_pages_view.h"
 
 #include <chrono>
 #include <cstdint>
@@ -135,6 +140,71 @@ namespace luciole::test::look {
   }
 
   inline std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
+
+  // What the preview of the file shows.
+  inline std::string shows(const Rig& rig) {
+    if (rig.preview->load() == nullptr) {
+      return rig.preview->overlaid() ? "card" : "nothing";
+    }
+    if (failed(rig)) {
+      return "failed";
+    }
+    const auto* content = rig.view->content();
+    if (dynamic_cast<const luciole::TableView*>(content) != nullptr) {
+      return "table";
+    }
+    if (dynamic_cast<const TextTileView*>(content) != nullptr) {
+      return "text";
+    }
+    if (picture(rig) != nullptr) {
+      return "picture";
+    }
+    if (dynamic_cast<const luciole::PdfPagesView*>(content) != nullptr) {
+      return "pages";
+    }
+    if (dynamic_cast<const MediaView*>(content) != nullptr) {
+      return "player";
+    }
+    if (dynamic_cast<const MeshView*>(content) != nullptr) {
+      return "model";
+    }
+    return rig.preview->load()->status() == luciole::ColumnPreviewStatus::Still ? "card" : "other";
+  }
+
+  inline bool settled(const Rig& rig) {
+    return rig.preview->load() == nullptr
+        ? rig.preview->overlaid()
+        : (rig.preview->load()->status() != luciole::ColumnPreviewStatus::Loading
+           && (rig.shown() || failed(rig) || rig.preview->load()->status() == luciole::ColumnPreviewStatus::Still));
+  }
+
+  struct Case {
+    std::string name;
+    std::string bytes;
+    std::string type; // the type the listing gives the file
+    std::string shows;
+    std::string note;
+  };
+
+  inline void check(Rig& rig, const Case& row) {
+    addFile(rig, row.name, row.bytes);
+    if (typeOf(rig, row.name) != row.type) {
+      std::println(stderr, "{} has type {}, not {}", row.name, typeOf(rig, row.name), row.type);
+    }
+    TEST_CHECK(typeOf(rig, row.name) == row.type);
+    rig.show(row.name);
+    until(rig, [&] { return settled(rig); });
+    // The note appears with the switch, so the settled state is the final one.
+    if (shows(rig) != row.shows || note(rig) != row.note) {
+      std::println(
+          stderr, "{} (type {}) shows {} with note '{}', not {} with note '{}'", row.name, typeOf(rig, row.name),
+          shows(rig), note(rig), row.shows, row.note
+      );
+    }
+    TEST_CHECK(shows(rig) == row.shows);
+    TEST_CHECK(note(rig) == row.note);
+    TEST_CHECK(rig.view->noteLabel().visible() == !row.note.empty());
+  }
 
   // The main of a look test: the helper calls its workers are started by, then `checks` over one rig of the fixture
   // folder, with playback where this build has it.

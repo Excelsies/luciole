@@ -25,14 +25,18 @@ namespace {
         {"application/octet-stream", "PAINT.KRA", kKrita},
         {"", "paint.kra", kKrita},
         {"application/octet-stream", "sky.fts", kFits},
-        {"application/octet-stream", "sky.fit", kFits},
-        {"text/plain", "image.pam", kPam},
         {"", "image.pam", kPam},
         {"application/octet-stream", "image.pam", kPam},
-        // ImageMagick's own format is plain text to the system.
-        {"text/plain", "paint.miff", kMiff},
         {"", "paint.MIFF", kMiff},
         {"application/octet-stream", "paint.miff", kMiff},
+        // Plain text under the name of a format stays text, and so does a Garmin activity file: .fit is no FITS name.
+        {"text/plain", "image.pam", std::nullopt},
+        {"text/plain", "paint.miff", std::nullopt},
+        {"text/plain", "sky.fits", std::nullopt},
+        {"text/plain", "sky.fts", std::nullopt},
+        {"application/octet-stream", "activity.fit", std::nullopt},
+        {"", "activity.fit", std::nullopt},
+        {"application/fits", "activity.fit", std::nullopt},
         // A name does not override a type that says another thing, nor does a type that says little name a format.
         {"image/png", "image.pam", std::nullopt},
         {"text/plain", "notes.txt", std::nullopt},

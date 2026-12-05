@@ -33,4 +33,7 @@ namespace luciole {
   // The format the first bytes of a file name, or none. Signatures first, from the formats the previews can show; UTF-8
   // text, or text with a byte order mark, last.
   std::optional<DetectedContent> detectContent(std::string_view head);
+
+  // The part of detectContent for PAM, FITS and MIFF pictures, in content_signature_own.cpp.
+  std::optional<DetectedContent> detectOwnPicture(std::string_view head);
 } // namespace luciole
