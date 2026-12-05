@@ -114,6 +114,9 @@ namespace luciole {
 
   // `value` of 0..maximum as 0..255, rounded.
   inline std::uint8_t scaleSample(std::uint32_t value, std::uint32_t maximum) {
+    if (maximum == 0) {
+      throw std::invalid_argument("a sample scale needs a maximum above 0");
+    }
     return static_cast<std::uint8_t>(
         std::min<std::uint64_t>(255, (static_cast<std::uint64_t>(value) * 255 + maximum / 2) / maximum)
     );

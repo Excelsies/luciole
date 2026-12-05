@@ -10,6 +10,8 @@ namespace luciole {
     constexpr std::size_t kPaletteBytes = 768;
     // The longest run a pair of bytes makes.
     constexpr std::size_t kLongestRun = 63;
+    // The most bytes a line may hold beyond what its pixels need.
+    constexpr std::uint64_t kMostLinePadding = 2;
 
     struct Header {
       std::uint8_t version = 0;
@@ -50,8 +52,13 @@ namespace luciole {
       if (!known) {
         return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
       }
-      if (header.perLine * 8 < header.width * header.bits) {
+      const std::uint64_t leastLine = (header.width * header.bits + 7) / 8;
+      if (header.perLine < leastLine) {
         return std::unexpected(pictureDamaged(kName, "the lines are too short for the width"));
+      }
+      // Encoders pad a line to an even length; a longer one would let the lines outgrow the picture.
+      if (header.perLine > leastLine + kMostLinePadding) {
+        return std::unexpected(pictureDamaged(kName, "the lines are far longer than the width"));
       }
       return header;
     }

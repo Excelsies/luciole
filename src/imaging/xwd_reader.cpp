@@ -14,6 +14,8 @@ namespace luciole {
     constexpr std::size_t kColorBytes = 12;
     // Visual classes: gray and color maps below 4, then true color and direct color.
     constexpr std::uint32_t kTrueColor = 4;
+    // A channel wider than 16 bits would have a mask a shift of 32 could not make.
+    constexpr unsigned kMostChannelBits = 16;
 
     struct Channel {
       unsigned shift = 0;
@@ -86,7 +88,7 @@ namespace luciole {
     if (direct) {
       for (std::size_t c = 0; c < 3; ++c) {
         const auto channel = channelOf(masks[c]);
-        if (!channel || channel->shift + channel->bits > bitsPerPixel) {
+        if (!channel || channel->bits > kMostChannelBits || channel->shift + channel->bits > bitsPerPixel) {
           return std::unexpected(pictureDamaged(kName, "the color masks are damaged"));
         }
         channels[c] = *channel;

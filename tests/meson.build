@@ -82,6 +82,8 @@ test_table = [
   {'name': 'zip-members', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
   {'name': 'own-picture-zip', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'own-picture-type', 'deps': [imaging_dep], 'timeout': 60},
+  {'name': 'own-picture-boundary-binary', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
+  {'name': 'own-picture-boundary-text', 'deps': [imaging_dep], 'timeout': 300, 'env': gio_env},
   {'name': 'magick-command', 'deps': [thumbnails_dep], 'timeout': 60},
   {'name': 'magick-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'magick-confine', 'deps': [thumbnails_dep, libarchive], 'timeout': 180, 'env': gio_env},
