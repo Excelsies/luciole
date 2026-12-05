@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <array>
 #include <gdk-pixbuf/gdk-pixbuf.h>
+#include <new>
+#include <stdexcept>
 
 namespace luciole {
   namespace {
@@ -67,6 +69,10 @@ namespace luciole {
       return fit(*picture, target, maxPixels);
     } catch (const PictureTruncated&) {
       return std::unexpected(pictureDamaged(mime, "the picture ends early"));
+    } catch (const std::bad_alloc&) {
+      return std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "not enough memory for the picture"));
+    } catch (const std::length_error&) {
+      return std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "the picture is larger than memory holds"));
     }
   }
 } // namespace luciole

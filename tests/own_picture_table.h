@@ -101,7 +101,7 @@ namespace luciole::test::own::table {
     alarm(20);
     std::string wrong;
     try {
-      const auto image = luciole::decodeRasterImage(bytes, 64, kTableBudget, nullptr, type);
+      const auto image = luciole::decodeRasterImage(bytes, 64, kTableBudget, nullptr, type, true);
       if (image) {
         const auto pixels =
             static_cast<std::uint64_t>(image->sourceWidth) * static_cast<std::uint64_t>(image->sourceHeight);

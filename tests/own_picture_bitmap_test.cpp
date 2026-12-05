@@ -57,7 +57,7 @@ namespace {
     // A width over 127 takes two bytes: 160 is 0x81 0x20.
     Bytes wide{0, 0, 0x81, 0x20, 1};
     wide.insert(wide.end(), 20, 0x0F);
-    const auto image = luciole::decodeRasterImage(wide, 256, kBudget, nullptr, kWbmp);
+    const auto image = luciole::decodeRasterImage(wide, 256, kBudget, nullptr, kWbmp, true);
     TEST_CHECK(image && image->width == 160 && image->height == 1);
     TEST_CHECK(image && image->rgba[0] == 0 && image->rgba[4 * 4] == 255 && image->rgba[4 * 8] == 0);
   }

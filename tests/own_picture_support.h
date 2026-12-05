@@ -41,7 +41,7 @@ namespace luciole::test::own {
 
   // Decodes at a side large enough to keep the picture's own size.
   inline std::expected<LoadedImageFile, std::string> decode(const Bytes& bytes, std::string_view type) {
-    return luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type);
+    return luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, type, true);
   }
 
   // The picture decodes to exactly `expected`, row by row from the top.

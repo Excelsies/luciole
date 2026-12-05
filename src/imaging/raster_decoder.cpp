@@ -112,7 +112,7 @@ std::expected<std::vector<std::uint8_t>, std::string> luciole::readEncodedImageF
 
 std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     std::span<const std::uint8_t> bytes, int target, std::uint64_t maxPixels, GCancellable* cancellable,
-    std::string_view contentType, bool useGlycin
+    std::string_view contentType, bool inHelper
 ) {
   if (bytes.empty() || target < 1 || target > kMaxImageSide || !maxPixels) {
     return std::unexpected("invalid image decode input");
@@ -130,7 +130,7 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
   if (!mime.starts_with("image/") || mime.starts_with("image/svg")) {
     return std::unexpected("no supported raster decoder");
   }
-  if (auto own = decodeOwnPicture(bytes, mime, target, maxPixels)) {
+  if (auto own = inHelper ? decodeOwnPicture(bytes, mime, target, maxPixels) : std::nullopt) {
     return std::move(*own);
   }
   GError* setupError = nullptr;
@@ -140,8 +140,8 @@ std::expected<LoadedImageFile, std::string> luciole::decodeRasterImage(
     const bool unlisted = noLoaderFor(setupError);
     g_clear_error(&setupError);
     // GdkPixbuf lists fewer types than the glycin loaders read, and some under other names: those go to glycin.
-    return unlisted && useGlycin ? decodeGlycinImage(bytes, target, maxPixels)
-                                 : std::unexpected("GdkPixbuf: " + message); // check-i18n:ignore-line
+    return unlisted && inHelper ? decodeGlycinImage(bytes, target, maxPixels)
+                                : std::unexpected("GdkPixbuf: " + message); // check-i18n:ignore-line
   }
   DecodeSize state{maxPixels};
   g_signal_connect(loader.get(), "size-prepared", G_CALLBACK(sizePrepared), &state);
