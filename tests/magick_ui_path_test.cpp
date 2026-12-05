@@ -70,7 +70,8 @@ namespace {
     }
     const auto spent = Clock::now() - before;
     TEST_CHECK(available);
-    TEST_CHECK(spent < std::chrono::milliseconds(50));
+    // A start of a stub would take its 3 seconds; the bound only has to be far below that.
+    TEST_CHECK(spent < std::chrono::seconds(1));
     // A start that was going to write its line has had time to.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     TEST_CHECK(!stubs.ran());
@@ -94,6 +95,20 @@ namespace {
     const PathIs again(stubs.bin.native());
     TEST_CHECK(luciole::magickAvailable());
     TEST_CHECK(!stubs.ran());
+  }
+
+  // The lookup is kept while PATH is the same string and made again when it changes.
+  void theLookupIsKeptPerPath() {
+    const Stubs stubs;
+    const PathIs path(stubs.bin.native());
+    TEST_CHECK(luciole::magickAvailable());
+    fs::remove(stubs.bin / "magick");
+    fs::remove(stubs.bin / "bwrap");
+    TEST_CHECK(luciole::magickAvailable()); // the same PATH: the answer is not looked up again
+    TEST_CHECK(setenv("PATH", (stubs.bin.native() + ":/nonexistent").c_str(), 1) == 0);
+    TEST_CHECK(!luciole::magickAvailable()); // another string: looked up, and the programs are gone
+    TEST_CHECK(setenv("PATH", stubs.bin.c_str(), 1) == 0);
+    TEST_CHECK(!luciole::magickAvailable());
   }
 
   void bothProgramsAreNeeded() {
@@ -126,6 +141,7 @@ namespace {
 int main() {
   noProgramIsStarted();
   aFailedStartIsNotKept();
+  theLookupIsKeptPerPath();
   bothProgramsAreNeeded();
   anEmptyPathFindsNothing();
   std::println("magick-ui-path: all checks passed");

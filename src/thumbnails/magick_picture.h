@@ -56,6 +56,10 @@ namespace luciole {
   std::expected<LoadedImageFile, std::string>
   decodeMagickPicture(int input, std::string_view mime, int side, GCancellable* cancellable);
 
+  // Whether a TIFF the loaders refused with `refusal` is tried with ImageMagick: its first four bytes `head` are a TIFF
+  // header and the loader said it does not support the form (a damaged file gets another message).
+  bool refusedTiffIsTried(std::string_view refusal, std::string_view head);
+
   // `refused` is the loaders' answer. A file that starts as a TIFF and that they refused for a form they do not read
   // is tried with ImageMagick; anything else (a damaged TIFF, another kind of file), and a TIFF ImageMagick cannot read
   // either, keeps the answer it had.

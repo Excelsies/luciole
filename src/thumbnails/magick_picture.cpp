@@ -10,6 +10,7 @@
 #include <array>
 #include <chrono>
 #include <cstdlib>
+#include <mutex>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -43,12 +44,7 @@ namespace luciole {
 
     // The program in the first absolute folder of PATH that holds an executable file of that name. An empty or relative
     // entry, and an unset PATH, name no folder: nothing is taken from the working directory.
-    std::optional<std::string> findProgram(std::string_view name) {
-      const char* path = std::getenv("PATH");
-      if (path == nullptr) {
-        return std::nullopt;
-      }
-      const std::string_view folders(path);
+    std::optional<std::string> findProgram(std::string_view folders, std::string_view name) {
       for (std::size_t start = 0; start <= folders.size();) {
         const auto end = std::min(folders.find(':', start), folders.size());
         const auto folder = folders.substr(start, end - start);
@@ -121,7 +117,24 @@ namespace luciole {
   } // namespace
 
   std::expected<MagickTools, std::string> findMagickTools() {
-    const auto magick = findProgram("magick"), bwrap = findProgram("bwrap");
+    // The lookup stats every folder of PATH, so it is kept for as long as PATH is the same string (the interface thread
+    // asks on every selection, and a folder on a stalled mount must not be touched again each time).
+    static std::mutex mutex;
+    static std::optional<std::string> keptPath, keptMagick, keptBwrap;
+    const std::scoped_lock lock(mutex);
+    const char* path = std::getenv("PATH");
+    const std::optional<std::string> now = path ? std::optional<std::string>(path) : std::nullopt;
+    if (!now) {
+      keptPath.reset();
+      keptMagick.reset();
+      keptBwrap.reset();
+    } else if (keptPath != now) {
+      keptPath = now;
+      keptMagick = findProgram(*now, "magick");
+      keptBwrap = findProgram(*now, "bwrap");
+    }
+    const auto& magick = keptMagick;
+    const auto& bwrap = keptBwrap;
     if (!magick || !bwrap) {
       return std::unexpected(missing(magick ? "bwrap" : (bwrap ? "magick" : "magick, bwrap")));
     }
@@ -321,6 +334,12 @@ namespace luciole {
     };
   }
 
+  // The loader says "does not support" for a form it cannot read (CMYK, Lab, float, fax) and something else for a file
+  // that is cut or damaged; and only a file that starts as a TIFF can be one.
+  bool refusedTiffIsTried(std::string_view refusal, std::string_view head) {
+    return refusal.contains("does not support") && isTiffHeader(head);
+  }
+
   std::expected<LoadedImageFile, std::string> retryWithMagick(
       std::expected<LoadedImageFile, std::string> refused, int input, std::string_view mime, int side,
       GCancellable* cancellable
@@ -328,12 +347,9 @@ namespace luciole {
     if (refused || mime != "image/tiff" || imageFailureOf(refused.error()) != ImageFailure::Unreadable) {
       return refused;
     }
-    // The loader says "does not support" for a form it cannot read (CMYK, Lab, float, fax) and something else for a
-    // file that is cut or damaged; and only a file that starts as a TIFF can be one.
     std::array<char, 4> head{};
-    if (!refused.error().contains("does not support")
-        || ::pread(input, head.data(), head.size(), 0) != static_cast<ssize_t>(head.size())
-        || !isTiffHeader({head.data(), head.size()})) {
+    if (::pread(input, head.data(), head.size(), 0) != static_cast<ssize_t>(head.size())
+        || !refusedTiffIsTried(refused.error(), {head.data(), head.size()})) {
       return refused;
     }
     auto again = decodeMagickPicture(input, mime, side, cancellable);

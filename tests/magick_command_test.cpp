@@ -114,6 +114,24 @@ namespace {
     }
   }
 
+  // Whether a refused TIFF goes to ImageMagick: it starts as a TIFF and the loader said it does not support the form.
+  void tiffRetryDecision() {
+    const std::string form = "GdkPixbuf: Remote error: The encoder or decoder for Tiff does not support the color type";
+    const std::string damage = "GdkPixbuf: Remote error: failed to fill whole buffer";
+    for (const auto head :
+         {std::string_view("II*\0", 4), std::string_view("MM\0*", 4), std::string_view("II+\0", 4),
+          std::string_view("MM\0+", 4)}) {
+      TEST_CHECK(luciole::refusedTiffIsTried(form, head));
+      TEST_CHECK(!luciole::refusedTiffIsTried(damage, head));
+      TEST_CHECK(!luciole::refusedTiffIsTried("", head));
+    }
+    for (const auto head :
+         {std::string_view("\x89PNG", 4), std::string_view("8BPS", 4), std::string_view("II*", 3),
+          std::string_view("II\0*", 4), std::string_view("IM*\0", 4), std::string_view()}) {
+      TEST_CHECK(!luciole::refusedTiffIsTried(form, head));
+    }
+  }
+
   void coderOfTypes() {
     TEST_CHECK(luciole::magickCoder("image/vnd.adobe.photoshop") == "psd");
     TEST_CHECK(luciole::magickCoder("image/x-psd") == "psd");
@@ -137,6 +155,7 @@ int main() {
   programOutsideTheSystem();
   pictureArguments();
   coderOfTypes();
+  tiffRetryDecision();
   policyDeniesThenAllows();
   std::println("magick-command: all checks passed");
   return 0;
