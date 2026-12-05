@@ -24,7 +24,9 @@
 // one translation unit of a test: it replaces operator new.
 namespace luciole::test::own::table {
   constexpr std::uint64_t kTableBudget = 64'000'000;
-  // The largest request the table allows a decode: the most a run-length coding makes of a byte, per byte of the file.
+  // The largest request the table allows a decode, per byte of the file: 8-bit data a run-length coding expands about
+  // 256 times at most (a run of 63 or 127 bytes of 4 samples). A 1-bit file expands more (a run of 8 pixels a bit), so
+  // the bound holds for the fixtures here, which are 8 bit or small, and is no proof for every file.
   constexpr std::uint64_t kMostPerByte = 256;
   constexpr std::uint64_t kSlack = 1 << 20;
   // The most any one request may be: the picture at the largest size the budget allows, as RGBA, and as much again

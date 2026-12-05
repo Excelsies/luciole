@@ -5,8 +5,8 @@
 #include <array>
 #include <stdexcept>
 
-// Every reader of a binary format against the header-field boundary table, and the two headers that once took the
-// readers down: a PCX line far longer than its width, and an XWD color mask of 32 bits.
+// Every reader of a binary format against the header-field boundary table, and two headers the table alone does not
+// pin: a PCX line far longer than its width, and an XWD color mask of 32 bits.
 namespace {
   using namespace luciole::test::own;
   using namespace luciole::test::own::table;
@@ -16,6 +16,32 @@ namespace {
   void pcxLongLines(Report& report) {
     const Bytes data(66'575'300, 0x20);
     run(report, "pcx lines of 65535 bytes for a width of 1", pcx(8, 4, 1, 16000, 0xFFFF, data), "image/vnd.zbrush.pcx");
+  }
+
+  // A PCX of one 8-bit plane, 5 pixels wide, one row of `perLine` bytes, then its palette.
+  Bytes pcxOfLineLength(unsigned perLine) {
+    Bytes data;
+    for (unsigned i = 0; i < perLine; ++i) {
+      data.push_back(static_cast<std::uint8_t>(i));
+    }
+    data.push_back(0x0C);
+    data.resize(data.size() + 768, 9);
+    return pcx(8, 1, 5, 1, perLine, data);
+  }
+
+  // A line is padded to a multiple of 2 or 4 bytes (5 pixels: 6 or 8) and still reads; one byte more than that is
+  // refused from the header, with nothing set aside.
+  void pcxPaddedLines() {
+    for (const unsigned perLine : {5U, 6U, 7U, 8U}) {
+      const auto image = decode(pcxOfLineLength(perLine), "image/vnd.zbrush.pcx");
+      if (!image) {
+        std::println(stderr, "a line of {} bytes: {}", perLine, image.error());
+      }
+      TEST_CHECK(image.has_value() && image->width == 5 && image->height == 1);
+    }
+    g_largestRequest = 0;
+    expectFailure(pcxOfLineLength(9), "image/vnd.zbrush.pcx", luciole::ImageFailure::Unreadable);
+    TEST_CHECK(g_largestRequest < 4096);
   }
 
   // A run-length coded SGI of 8000 by 8000 pixels and 4 channels, whose table of 32,000 rows is in the file and whose
@@ -55,6 +81,7 @@ int main() {
   TEST_CHECK(refused);
   Report report;
   pcxLongLines(report);
+  pcxPaddedLines();
   sgiTableWithoutRows(report);
   xwdWideMask(report);
   runBinary(report, farbfeld());
