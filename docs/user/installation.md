@@ -281,6 +281,7 @@ Missing helpers leave ordinary local browsing available. [PACKAGING.md](../../PA
 | Image formats | Installed GdkPixbuf image loaders (Glycin loaders when GdkPixbuf is built with Glycin) |
 | Video and audio thumbnails and metadata | FFmpeg |
 | PDF thumbnails and metadata | Poppler utilities |
+| Photoshop, JNG, MIFF, Photo CD and PICT pictures, and CMYK TIFF files ([Workbench](workbench.md)) | ImageMagick 7 (`magick`) and Bubblewrap (`bwrap`), both needed |
 | [Installed `.thumbnailer` helpers](preview-and-properties.md#use-custom-thumbnailers) | Bubblewrap (`bwrap`) and the helper for each format |
 | Encrypted 7z archives | A system 7-Zip executable |
 | Terminal actions | `xdg-terminal-exec` and a suitable terminal |
