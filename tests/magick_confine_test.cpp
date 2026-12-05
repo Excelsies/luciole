@@ -247,6 +247,58 @@ namespace {
     unsetenv("LUCIOLE_PROVIDER_TIMEOUT_MS");
   }
 
+  // A folder first on the path whose `magick` runs the installed one, except that `-list policy` ends as `listing` says
+  // (a shell command for the sandbox); the installed `bwrap` is linked beside it.
+  fs::path magickWithListing(const TemporaryFolder& folder, std::string_view name, std::string_view listing) {
+    const auto bin = folder.path() / name;
+    fs::create_directories(bin);
+    luciole::test::table::writeFile(
+        bin / "magick",
+        "#!/usr/bin/sh\nif [ \"$1\" = -list ] && [ \"$2\" = policy ]; then\n"
+            + std::string(listing)
+            + "\n  exit 0\nfi\nexec /usr/bin/magick \"$@\"\n"
+    );
+    TEST_CHECK(::chmod((bin / "magick").c_str(), 0755) == 0);
+    const luciole::GString bwrap(g_find_program_in_path("bwrap"));
+    TEST_CHECK(bwrap != nullptr);
+    fs::create_symlink(bwrap.get(), bin / "bwrap");
+    return bin;
+  }
+
+  // The picture is not decoded unless the private policy is the only one in force: a second policy file in the
+  // sandbox, no private one, a listing that does not end or that cannot be read are each the sandbox sentence.
+  void aPolicyThatIsNotThePrivateOneFailsClosed(const TemporaryFolder& folder) {
+    const auto original = std::string(std::getenv("PATH"));
+    const auto input = folder.path() / "policy.psd";
+    writeBytes(input, flatPsd());
+    struct Case {
+      const char* name;
+      std::string listing;
+    };
+    const std::string real = "  /usr/bin/magick \"$@\"";
+    for (const auto& item :
+         {Case{"second", real + "\n  printf 'Path: /usr/share/ImageMagick-7/policy.xml\\n  Policy: Coder\\n'"},
+          Case{"third", real + "\n  printf 'Path: [built-in]\\n'\n  printf 'Path: /etc/ImageMagick-7/policy.xml\\n'"},
+          Case{"none", "  printf '\\nPath: [built-in]\\n  Policy: Undefined\\n'"}, Case{"empty", "  :"},
+          Case{"endless", real + "\n  printf '%0300000d' 0"},
+          Case{"broken", "  echo 'magick: listing failed' >&2\n  exit 3"}}) {
+      const auto bin = magickWithListing(folder, std::string("policy-") + item.name, item.listing);
+      TEST_CHECK(setenv("PATH", bin.c_str(), 1) == 0);
+      const auto image = render(input, "image/vnd.adobe.photoshop");
+      if (image || luciole::imageFailureOf(image.error()) != ImageFailure::Unsupported) {
+        std::println(stderr, "{}: {}", item.name, image ? "decoded" : image.error());
+      }
+      TEST_CHECK(!image && luciole::imageFailureOf(image.error()) == ImageFailure::Unsupported);
+      TEST_CHECK(image.error().contains("sandbox"));
+    }
+    // The same stub with the installed program's own listing reads the picture.
+    const auto bin = magickWithListing(folder, "policy-same", real);
+    TEST_CHECK(setenv("PATH", bin.c_str(), 1) == 0);
+    const auto image = render(input, "image/vnd.adobe.photoshop");
+    TEST_CHECK(image.has_value());
+    TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
+  }
+
   void missingProgramsAndASandboxThatCannotRun(const TemporaryFolder& folder) {
     const auto original = std::string(std::getenv("PATH"));
     const auto input = folder.path() / "any3.psd";
@@ -304,6 +356,7 @@ int main(int argc, char** argv) {
   theScanSeesProcesses();
   theTreeEndsAtTheWallClockLimit(folder);
   theTreeEndsWithTheHelper(folder);
+  aPolicyThatIsNotThePrivateOneFailsClosed(folder);
   missingProgramsAndASandboxThatCannotRun(folder);
   std::println("magick-confine: all checks passed");
   return 0;

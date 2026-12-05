@@ -36,6 +36,10 @@ namespace luciole {
     constexpr std::size_t kErrorBytes = 2048;
     constexpr std::size_t kHeaderBytes = 64;
     constexpr std::uint64_t kMaxSourceSide = 1U << 20;
+    // Where the private policy is in the sandbox, and the most of ImageMagick's list of the policies in force.
+    constexpr std::string_view kPolicyFile = "/policy/policy.xml";
+    constexpr std::uint64_t kListingBytes = 64U * 1024U;
+    constexpr std::string_view kSandboxFailure = "the sandbox for ImageMagick could not run it";
 
     // The program in the first absolute folder of PATH that holds an executable file of that name. An empty or relative
     // entry, and an unset PATH, name no folder: nothing is taken from the working directory.
@@ -93,7 +97,7 @@ namespace luciole {
     std::string failureOf(std::string_view errors) {
       const auto has = [&](std::string_view part) { return errors.contains(part); };
       if (errors.starts_with("bwrap:")) {
-        return imageFailureMessage(ImageFailure::Unsupported, "the sandbox for ImageMagick could not run it");
+        return imageFailureMessage(ImageFailure::Unsupported, kSandboxFailure);
       }
       if (has("exceeds limit") || has("cache resources exhausted") || has("memory allocation failed")) {
         return imageFailureMessage(ImageFailure::TooLarge, "the picture is larger than ImageMagick may decode here");
@@ -138,7 +142,7 @@ namespace luciole {
         "/lib64",
         "--ro-bind-data",
         "4",
-        "/policy/policy.xml",
+        std::string(kPolicyFile),
         "--ro-bind",
         "/proc/self/fd/3",
         "/input",
@@ -217,11 +221,53 @@ namespace luciole {
 
   bool magickAvailable() { return findMagickTools().has_value(); }
 
+  // `magick -list policy` in the sandbox names the private policy and nothing but ImageMagick's built-in entry; a
+  // second file (a distribution's under /usr, say) could loosen what the private one denies, so the picture is not
+  // decoded. The check runs for every picture, in its own sandbox, so no earlier answer can go stale.
+  std::expected<void, std::string> provePrivatePolicy(int input, GCancellable* cancellable) {
+    const auto listing = runMagick({"-list", "policy"}, input, cancellable, kListingBytes);
+    if (!listing.status) {
+      // A time-out or a sandbox that did not start says so; anything else means the policy cannot be proven.
+      const auto kind = imageFailureOf(listing.status.error());
+      return std::unexpected(
+          kind == ImageFailure::TimedOut || kind == ImageFailure::Unsupported
+              ? listing.status.error()
+              : imageFailureMessage(ImageFailure::Unsupported, kSandboxFailure)
+      );
+    }
+    const std::string privateLine = "Path: " + std::string(kPolicyFile);
+    bool sawPrivate = false;
+    std::string_view rest = listing.output;
+    while (!rest.empty()) {
+      const auto end = std::min(rest.find('\n'), rest.size());
+      const auto line = rest.substr(0, end);
+      rest.remove_prefix(std::min(end + 1, rest.size()));
+      if (!line.starts_with("Path: ")) {
+        continue;
+      }
+      if (line != "Path: [built-in]" && line != privateLine) {
+        return std::unexpected(
+            imageFailureMessage(ImageFailure::Unsupported, "the sandbox for ImageMagick holds another policy")
+        );
+      }
+      sawPrivate = sawPrivate || line == privateLine;
+    }
+    if (!sawPrivate) {
+      return std::unexpected(
+          imageFailureMessage(ImageFailure::Unsupported, "the sandbox for ImageMagick lost its policy")
+      );
+    }
+    return {};
+  }
+
   std::expected<LoadedImageFile, std::string>
   decodeMagickPicture(int input, std::string_view mime, int side, GCancellable* cancellable) {
     const auto coder = magickCoder(mime);
     if (!coder || side < 1 || side > kMaxPreviewImageSide) {
       return std::unexpected("no ImageMagick reader for this picture");
+    }
+    if (const auto proof = provePrivatePolicy(input, cancellable); !proof) {
+      return std::unexpected(proof.error());
     }
     // At most the picture at `side`, as four samples a pixel, and the header of the PAM and the size line.
     const auto budget = static_cast<std::uint64_t>(side) * static_cast<std::uint64_t>(side);
