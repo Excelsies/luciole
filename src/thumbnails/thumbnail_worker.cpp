@@ -5,6 +5,7 @@
 #include "imaging/raster_decoder.h"
 #include "imaging/svg_rasterizer.h"
 #include "model/thumbnail_options.h"
+#include "thumbnails/magick_picture.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/zip_picture.h"
 
@@ -60,9 +61,10 @@ int luciole::runThumbnailWorker(std::span<const std::string_view> arguments) {
     return 2;
   }
   try {
-    // A ZIP picture is read from its descriptor by the archive reader; every other type from the bytes.
-    const bool zipPicture = isZipPictureType(arguments[2]);
-    std::vector<std::uint8_t> bytes(zipPicture ? 0 : static_cast<std::size_t>(info.st_size));
+    // A ZIP picture is read from its descriptor by the archive reader, and ImageMagick's from the file in its sandbox;
+    // every other type from the bytes.
+    const bool zipPicture = isZipPictureType(arguments[2]), magickPicture = isMagickPictureType(arguments[2]);
+    std::vector<std::uint8_t> bytes(zipPicture || magickPicture ? 0 : static_cast<std::size_t>(info.st_size));
     std::size_t offset = 0;
     while (offset < bytes.size()) {
       const auto count = ::read(3, bytes.data() + offset, bytes.size() - offset);
@@ -74,14 +76,22 @@ int luciole::runThumbnailWorker(std::span<const std::string_view> arguments) {
     const GioPtr<GCancellable> cancel(g_cancellable_new());
     // No source pixel policy: a decode whose RGBA frame cannot fit the helper memory limit fails there anyway.
     const bool vector = arguments[2] == "image/svg+xml" || arguments[2] == "image/svg+xml-compressed";
+    const int size = static_cast<int>(*side);
+    const auto raster = [&]() -> std::expected<LoadedImageFile, std::string> {
+      if (zipPicture) {
+        return decodeZipPicture(3, size, kProviderMemoryBytes / 4, cancel.get());
+      }
+      if (magickPicture) {
+        return decodeMagickPicture(3, arguments[2], size, cancel.get());
+      }
+      return retryWithMagick(
+          decodeRasterImage(bytes, size, kProviderMemoryBytes / 4, cancel.get(), arguments[2], true), 3, arguments[2],
+          size, cancel.get()
+      );
+    };
     auto image = vector
-        ? rasterizeSvg(
-              bytes, static_cast<int>(*side), false, static_cast<std::uint64_t>(kMaxSvgSourceSide * kMaxSvgSourceSide)
-          )
-        : (zipPicture ? decodeZipPicture(3, static_cast<int>(*side), kProviderMemoryBytes / 4, cancel.get())
-                      : decodeRasterImage(
-                            bytes, static_cast<int>(*side), kProviderMemoryBytes / 4, cancel.get(), arguments[2], true
-                        ));
+        ? rasterizeSvg(bytes, size, false, static_cast<std::uint64_t>(kMaxSvgSourceSide * kMaxSvgSourceSide))
+        : raster();
     if (!image) {
       // Keep backend diagnostics bounded and on one line; never send the source filename.
       auto message = image.error().substr(0, 768);

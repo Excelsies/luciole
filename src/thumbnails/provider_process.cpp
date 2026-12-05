@@ -106,7 +106,7 @@ namespace {
 
 std::expected<void, std::string> luciole::runProviderProcess(
     std::vector<std::string> args, int input, GCancellable* cancellable, std::uint64_t fileBytes, unsigned maxCpus,
-    int output, std::chrono::milliseconds timeout
+    int output, std::chrono::milliseconds timeout, int data, int errors
 ) {
   if (g_cancellable_is_cancelled(cancellable)) {
     return std::unexpected("thumbnail request cancelled");
@@ -124,7 +124,7 @@ std::expected<void, std::string> luciole::runProviderProcess(
   const luciole::GioPtr<GSubprocessLauncher> launcher(g_subprocess_launcher_new(
       static_cast<GSubprocessFlags>(
           (output >= 0 ? G_SUBPROCESS_FLAGS_NONE : G_SUBPROCESS_FLAGS_STDOUT_SILENCE)
-          | G_SUBPROCESS_FLAGS_STDERR_SILENCE
+          | (errors >= 0 ? G_SUBPROCESS_FLAGS_NONE : G_SUBPROCESS_FLAGS_STDERR_SILENCE)
       )
   ));
   if (output >= 0) {
@@ -135,6 +135,13 @@ std::expected<void, std::string> luciole::runProviderProcess(
     g_subprocess_launcher_take_stdout_fd(launcher.get(), destination);
     g_subprocess_launcher_setenv(launcher.get(), "LC_ALL", "C", true);
   }
+  if (errors >= 0) {
+    const int destination = ::fcntl(errors, F_DUPFD_CLOEXEC, 4);
+    if (destination < 0) {
+      return std::unexpected("cannot capture provider errors");
+    }
+    g_subprocess_launcher_take_stderr_fd(launcher.get(), destination);
+  }
   ChildLimits limits{::getpid(), fileBytes, maxCpus, launches.fetch_add(1, std::memory_order_relaxed)};
   g_subprocess_launcher_set_child_setup(launcher.get(), childSetup, &limits, nullptr);
   const int source = ::fcntl(input, F_DUPFD_CLOEXEC, 4);
@@ -142,6 +149,13 @@ std::expected<void, std::string> luciole::runProviderProcess(
     return std::unexpected("cannot pass source descriptor to thumbnail provider");
   }
   g_subprocess_launcher_take_fd(launcher.get(), source, 3);
+  if (data >= 0) {
+    const int extra = ::fcntl(data, F_DUPFD_CLOEXEC, 4);
+    if (extra < 0) {
+      return std::unexpected("cannot pass data descriptor to thumbnail provider");
+    }
+    g_subprocess_launcher_take_fd(launcher.get(), extra, 4);
+  }
   std::vector<const char*> argv;
   argv.reserve(args.size() + 1);
   for (const auto& argument : args) {

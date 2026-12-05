@@ -1,0 +1,255 @@
+#include "thumbnails/magick_picture.h"
+
+#include "fs/gio_ptr.h"
+#include "fs/posix_fd.h"
+#include "imaging/image_failure.h"
+#include "imaging/picture_readers.h"
+#include "model/thumbnail_options.h"
+#include "thumbnails/provider_process.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <sys/mman.h>
+#include <sys/stat.h>
+#include <unistd.h>
+
+namespace luciole {
+  namespace {
+    struct CoderType {
+      std::string_view type;
+      std::string_view coder;
+    };
+
+    constexpr std::array kCoders{
+        CoderType{"image/vnd.adobe.photoshop", "psd"},
+        CoderType{"image/x-psd", "psd"},
+        CoderType{"image/x-jng", "jng"},
+        CoderType{"image/x-miff", "miff"},
+        CoderType{"image/x-photo-cd", "pcd"},
+        CoderType{"image/x-pict", "pict"},
+        CoderType{"image/tiff", "tiff"},
+    };
+
+    // The wall clock of one run, inside the helper's own; ImageMagick's policy ends a decode at 5 s of its own.
+    constexpr std::chrono::seconds kRunLimit{6};
+    constexpr std::size_t kErrorBytes = 2048;
+    constexpr std::size_t kHeaderBytes = 64;
+    constexpr std::uint64_t kMaxSourceSide = 1U << 20;
+
+    std::string missing(std::string_view what) {
+      return imageFailureMessage(
+          ImageFailure::Unsupported,
+          "this picture needs ImageMagick (magick) and Bubblewrap (bwrap) installed; not found: " + std::string(what)
+      );
+    }
+
+    // The first `limit` bytes of the memory file.
+    std::string readStart(int fd, std::size_t limit) {
+      struct stat info{};
+      if (::fstat(fd, &info) < 0) {
+        return {};
+      }
+      limit = std::min<std::size_t>(limit, static_cast<std::size_t>(info.st_size));
+      std::string text(limit, '\0');
+      std::size_t have = 0;
+      while (have < limit) {
+        const auto count = ::pread(fd, text.data() + have, limit - have, static_cast<off_t>(have));
+        if (count <= 0) {
+          break;
+        }
+        have += static_cast<std::size_t>(count);
+      }
+      text.resize(have);
+      return text;
+    }
+
+    // The message for a run that ended badly, from what the sandbox or ImageMagick said.
+    std::string failureOf(std::string_view errors) {
+      const auto has = [&](std::string_view part) { return errors.contains(part); };
+      if (errors.starts_with("bwrap:")) {
+        return imageFailureMessage(ImageFailure::Unsupported, "the sandbox for ImageMagick could not run it");
+      }
+      if (has("exceeds limit") || has("cache resources exhausted") || has("memory allocation failed")) {
+        return imageFailureMessage(ImageFailure::TooLarge, "the picture is larger than ImageMagick may decode here");
+      }
+      if (has("time limit")) {
+        return imageFailureMessage(ImageFailure::TimedOut, "ImageMagick took too long");
+      }
+      return "ImageMagick did not read the picture";
+    }
+  } // namespace
+
+  std::expected<MagickTools, std::string> findMagickTools() {
+    const GString magick(g_find_program_in_path("magick")), bwrap(g_find_program_in_path("bwrap"));
+    const bool haveMagick = magick && g_path_is_absolute(magick.get()),
+               haveBwrap = bwrap && g_path_is_absolute(bwrap.get());
+    if (!haveMagick || !haveBwrap) {
+      return std::unexpected(missing(haveMagick ? "bwrap" : (haveBwrap ? "magick" : "magick, bwrap")));
+    }
+    return MagickTools{.bwrap = bwrap.get(), .magick = magick.get()};
+  }
+
+  bool magickToolsInstalled() { return findMagickTools().has_value(); }
+
+  std::optional<std::string_view> magickCoder(std::string_view mime) {
+    const auto* found = std::ranges::find(kCoders, mime, &CoderType::type);
+    return found != kCoders.end() ? std::optional(found->coder) : std::nullopt;
+  }
+
+  bool isMagickPictureType(std::string_view mime) { return magickCoder(mime).has_value() && mime != "image/tiff"; }
+
+  std::vector<std::string> magickCommand(const MagickTools& tools, const std::vector<std::string>& arguments) {
+    std::vector<std::string> command{
+        tools.bwrap,
+        "--unshare-all",
+        "--die-with-parent",
+        "--new-session",
+        "--clearenv",
+        "--ro-bind",
+        "/usr",
+        "/usr",
+        "--ro-bind-try",
+        "/lib",
+        "/lib",
+        "--ro-bind-try",
+        "/lib64",
+        "/lib64",
+        "--ro-bind-data",
+        "4",
+        "/policy/policy.xml",
+        "--ro-bind",
+        "/proc/self/fd/3",
+        "/input",
+        "--setenv",
+        "MAGICK_CONFIGURE_PATH",
+        "/policy",
+        "--setenv",
+        "OMP_NUM_THREADS",
+        "1"
+    };
+    // The libraries ImageMagick needs are those of the system folders; a program elsewhere is bound as it is.
+    if (!tools.magick.starts_with("/usr/")) {
+      command.insert(command.end(), {"--ro-bind", tools.magick, tools.magick});
+    }
+    command.emplace_back("--");
+    command.push_back(tools.magick);
+    command.insert(command.end(), arguments.begin(), arguments.end());
+    return command;
+  }
+
+  std::vector<std::string> magickPictureArguments(std::string_view coder, int side) {
+    const auto box = std::to_string(side) + "x" + std::to_string(side) + ">";
+    return {
+        std::string(coder) + ":/input",
+        "-delete",
+        "1--1",
+        "-auto-orient",
+        "-print",
+        "%w %h\\n",
+        "-resize",
+        box,
+        "-colorspace",
+        "sRGB",
+        "-depth",
+        "8",
+        "pam:-"
+    };
+  }
+
+  MagickRun runMagick(
+      const std::vector<std::string>& arguments, int input, GCancellable* cancellable, std::uint64_t outputLimit
+  ) {
+    MagickRun run;
+    const auto tools = findMagickTools();
+    if (!tools) {
+      run.status = std::unexpected(tools.error());
+      return run;
+    }
+    const Fd policy(::memfd_create("magick-policy", MFD_CLOEXEC)), output(::memfd_create("magick-output", MFD_CLOEXEC)),
+        errors(::memfd_create("magick-errors", MFD_CLOEXEC));
+    const auto text = magickPolicy();
+    if (!policy.valid()
+        || !output.valid()
+        || !errors.valid()
+        || ::write(policy.get(), text.data(), text.size()) != static_cast<ssize_t>(text.size())
+        || ::lseek(policy.get(), 0, SEEK_SET) != 0) {
+      run.status = std::unexpected("cannot prepare the ImageMagick sandbox");
+      return run;
+    }
+    const auto ended = runProviderProcess(
+        magickCommand(*tools, arguments), input, cancellable, outputLimit + kErrorBytes, 1, output.get(), kRunLimit,
+        policy.get(), errors.get()
+    );
+    run.errors = readStart(errors.get(), kErrorBytes);
+    run.output = readStart(output.get(), outputLimit + 1);
+    if (!ended) {
+      run.status = std::unexpected(
+          ended.error() == kProviderTimedOut ? imageFailureMessage(ImageFailure::TimedOut, ended.error())
+                                             : failureOf(run.errors)
+      );
+    } else if (run.output.size() > outputLimit) {
+      run.status = std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "ImageMagick wrote too much"));
+    }
+    return run;
+  }
+
+  std::expected<LoadedImageFile, std::string>
+  decodeMagickPicture(int input, std::string_view mime, int side, GCancellable* cancellable) {
+    const auto coder = magickCoder(mime);
+    if (!coder || side < 1 || side > kMaxPreviewImageSide) {
+      return std::unexpected("no ImageMagick reader for this picture");
+    }
+    // At most the picture at `side`, as four samples a pixel, and the header of the PAM and the size line.
+    const auto budget = static_cast<std::uint64_t>(side) * static_cast<std::uint64_t>(side);
+    const auto run = runMagick(magickPictureArguments(*coder, side), input, cancellable, budget * 4 + 4096);
+    if (!run.status) {
+      return std::unexpected(run.status.error());
+    }
+    // One line, "<width> <height>", for the size of the picture before it was scaled; then the PAM.
+    const auto lineEnd = run.output.find('\n');
+    const auto space = run.output.find(' ');
+    if (lineEnd == std::string::npos || lineEnd > kHeaderBytes || space == std::string::npos || space > lineEnd) {
+      return std::unexpected("ImageMagick did not read the picture");
+    }
+    const auto sourceWidth = pictureNumber(std::string_view(run.output).substr(0, space));
+    const auto sourceHeight = pictureNumber(std::string_view(run.output).substr(space + 1, lineEnd - space - 1));
+    if (!sourceWidth
+        || !sourceHeight
+        || *sourceWidth < 1
+        || *sourceHeight < 1
+        || *sourceWidth > kMaxSourceSide
+        || *sourceHeight > kMaxSourceSide) {
+      return std::unexpected("ImageMagick did not read the picture");
+    }
+    auto picture = readPam(
+        {reinterpret_cast<const std::uint8_t*>(run.output.data()) + lineEnd + 1, run.output.size() - lineEnd - 1},
+        budget
+    );
+    if (!picture) {
+      return std::unexpected(picture.error());
+    }
+    if (picture->width > side || picture->height > side) {
+      return std::unexpected("ImageMagick did not read the picture");
+    }
+    return LoadedImageFile{
+        .rgba = std::move(picture->pixels),
+        .width = picture->width,
+        .height = picture->height,
+        .sourceWidth = static_cast<int>(*sourceWidth),
+        .sourceHeight = static_cast<int>(*sourceHeight)
+    };
+  }
+
+  std::expected<LoadedImageFile, std::string> retryWithMagick(
+      std::expected<LoadedImageFile, std::string> refused, int input, std::string_view mime, int side,
+      GCancellable* cancellable
+  ) {
+    const auto kind = refused ? ImageFailure::TooLarge : imageFailureOf(refused.error());
+    if (refused || mime != "image/tiff" || (kind != ImageFailure::Unreadable && kind != ImageFailure::Unsupported)) {
+      return refused;
+    }
+    auto again = decodeMagickPicture(input, mime, side, cancellable);
+    return again ? std::move(again) : std::move(refused);
+  }
+} // namespace luciole
