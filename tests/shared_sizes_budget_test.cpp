@@ -50,18 +50,10 @@ namespace {
     ListedFolderSizes second(rig.cache, [] {});
     first.sync(&placeA, true);
     second.sync(&placeB, true);
-    // Both folders have been walked, and then the cache goes quiet: no notification for kQuiet; at most 20 s in all.
-    constexpr auto kQuiet = std::chrono::milliseconds(500);
-    auto last = std::chrono::steady_clock::now();
-    std::size_t seen = notifications;
-    test::shared::pumpUntil([&] {
-      const auto now = std::chrono::steady_clock::now();
-      if (notifications != seen) {
-        seen = notifications;
-        last = now;
-      }
-      return walks.size() >= 2 && now - last >= kQuiet;
-    });
+    // Both folders have been walked, and then the cache goes quiet.
+    test::shared::pumpUntilQuiet(
+        [&] { return notifications; }, std::chrono::milliseconds(500), [&] { return walks.size() >= 2; }
+    );
     const auto settled = notifications;
     test::shared::pumpFor(std::chrono::milliseconds(1500)); // the cache stays quiet
     TEST_CHECK(notifications == settled);
@@ -74,19 +66,18 @@ namespace {
     rig.cache.removeListener(listener);
   }
 
-  // F5 while the folder's walk runs asks for one more walk when that walk ends. A walk that never ends, because its
-  // table was dropped for room, takes the request with it: the table of the walk that comes later is not followed by
-  // another.
-  void aRequestDiesWithTheWalkItWasMadeDuring() {
-    luciole::test::TempFolder temp("luciole-request");
+  // F5 before the walk has published a table, then an unrelated notification of the cache: the request is not
+  // forgotten, the walk is followed by another and a change made during the first is read.
+  void aRequestSurvivesNotificationsWhileTheWalkHasNoTable() {
+    luciole::test::TempFolder temp("luciole-request-early");
     const auto a = folderOf(temp.path(), "a");
     const auto b = folderOf(temp.path(), "b");
     test::shared::Gate gate;
-    test::shared::Rig rig(gate, std::numeric_limits<std::size_t>::max(), 60);
+    test::shared::Rig rig(gate);
     const auto placeA = Location::fromPath(a.native());
     const auto placeB = Location::fromPath(b.native());
     (void)test::shared::settle(rig.cache, b);
-    std::set<std::int64_t> walksOfA;
+    std::set<std::int64_t> walksOfA; // the times of the finished walks of A
     std::size_t notifications = 0;
     const auto listener = rig.cache.addListener([&] {
       ++notifications;
@@ -97,27 +88,21 @@ namespace {
     gate.armed = true;
     ListedFolderSizes listed(rig.cache, [] {});
     listed.sync(&placeA, true);
-    test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
-    listed.remeasure(nullptr); // the walk of A is running: one more is asked for when it ends
+    listed.remeasure(nullptr); // nothing has been pumped: the walk of A is running and the cache has no table of it
+    TEST_CHECK(rig.cache.own(placeA).table == nullptr && rig.cache.own(placeA).measuring);
+    const auto before = notifications;
     rig.cache.invalidate(placeB);
-    const auto other = rig.cache.lease(placeB);
-    (void)rig.cache.measure(placeB, MeasurePriority::Current); // B's table is newer than A's: A's goes for room
-    test::shared::pumpUntil([&] { return rig.cache.own(placeA).table == nullptr; });
+    TEST_CHECK(notifications > before); // the notification that must not end the request
+    test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
+    test::shared::put(a / "added", 7);
     gate.release();
-    const auto again = rig.cache.lease(placeA);
-    (void)test::shared::settle(rig.cache, a);
-    constexpr auto kQuiet = std::chrono::milliseconds(500);
-    auto last = std::chrono::steady_clock::now();
-    std::size_t seen = notifications;
+    constexpr std::uint64_t kAll = (kChildren * 10ULL) + 7;
     test::shared::pumpUntil([&] {
-      const auto now = std::chrono::steady_clock::now();
-      if (notifications != seen) {
-        seen = notifications;
-        last = now;
-      }
-      return now - last >= kQuiet;
+      const auto found = rig.cache.own(placeA);
+      return found.table && !found.measuring && !found.stale && found.table->records[0].totals.apparentBytes == kAll;
     });
-    TEST_CHECK(walksOfA.size() == 1);
+    test::shared::pumpUntilQuiet([&] { return notifications; }, std::chrono::milliseconds(500));
+    TEST_CHECK(walksOfA.size() == 2); // the walk, and the one the request asked for
     rig.cache.removeListener(listener);
   }
 
@@ -152,7 +137,7 @@ namespace {
 
 int main() {
   twoPagesThatCannotBothFitSettle();
-  aRequestDiesWithTheWalkItWasMadeDuring();
+  aRequestSurvivesNotificationsWhileTheWalkHasNoTable();
   aFolderTheWalkerRefusesIsNotWalkedAgain();
   return 0;
 }

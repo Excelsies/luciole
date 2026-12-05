@@ -50,6 +50,26 @@ namespace luciole::test::shared {
     pumpUntil([&] { return std::chrono::steady_clock::now() >= end; });
   }
 
+  // Pumps until `count` has not changed for `quiet`, and `ready` holds; at most `limit`.
+  inline void pumpUntilQuiet(
+      const std::function<std::size_t()>& count, std::chrono::milliseconds quiet,
+      const std::function<bool()>& ready = [] { return true; }, std::chrono::seconds limit = std::chrono::seconds(20)
+  ) {
+    auto last = std::chrono::steady_clock::now();
+    auto seen = count();
+    pumpUntil(
+        [&] {
+          const auto now = std::chrono::steady_clock::now();
+          if (count() != seen) {
+            seen = count();
+            last = now;
+          }
+          return ready() && now - last >= quiet;
+        },
+        limit
+    );
+  }
+
   // A row for the folder, with the facts a listing gives it.
   inline DirectoryEntry rowOf(const fs::path& path) {
     DirectoryEntry result{.place = Location::fromPath(path.native()), .name = {}, .size = {}, .modifiedSeconds = {}};
