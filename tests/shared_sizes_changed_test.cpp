@@ -68,8 +68,10 @@ namespace {
       all += cellBytes(i);
     }
     TEST_CHECK(cache.own(place).table->records[0].totals.apparentBytes == all);
-    // Settled: two seconds of nothing.
-    test::shared::pumpFor(std::chrono::milliseconds(300));
+    // Settled: the cache and the watch are quiet for a second, then two seconds of nothing.
+    test::shared::pumpUntilQuiet(
+        [&] { return notifications + static_cast<std::size_t>(model.serial()); }, std::chrono::seconds(1)
+    );
     const auto notified = notifications;
     const auto measured = cache.own(place).measured;
     const auto serial = model.serial();

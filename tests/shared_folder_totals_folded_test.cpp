@@ -56,8 +56,10 @@ namespace {
     return {};
   }
 
-  // One run on the tree: false when the walk's other threads finished the folded entries and the walk before the
-  // stepping could hold it at a table that shows them, which the load of the machine decides.
+  // One run on the tree: false only when the stepping could not reach the state, because the walk's other threads
+  // finished the folded entries and the walk before it could hold it at a table that shows them; the load of the
+  // machine decides that. The assertions after the hold run once and fail at once. A repeat can hide an intermittent
+  // defect in what finishedFolded and kClosedFirst observe, since such a run also ends without reaching the state.
   bool heldWithFinishedFoldedEntries(const fs::path& folder) {
     test::shared::Gate gate;
     gate.armed = true; // the walk is held at each partial table, so it cannot end before the rows are asked
