@@ -19,8 +19,8 @@
 namespace {
   using namespace luciole;
   namespace fs = std::filesystem;
-  constexpr int kFolders = 600; // over the 512 records a folder keeps
-  constexpr int kBig = 30'000;  // files of the folder that keeps the walk running; first by name, so walked first
+  constexpr int kFolders = 600;     // over the 512 records a folder keeps
+  constexpr int kBig = 30'000;      // files of the folder that keeps the walk running; first by name, so walked first
   constexpr int kAttempts = 8;      // runs on the tree before the case gives up
   constexpr int kClosedFirst = 500; // records the walk has closed when it begins on the folded entries
 
@@ -66,8 +66,8 @@ namespace {
     const auto lease = rig.cache.lease(place);
     (void)rig.cache.measure(place, MeasurePriority::Current);
     std::vector<std::string> names;
-    // The folders the table keeps as records close first and the folded ones last: the tables up to there are skipped in
-    // strides, then the walk is looked at after each table until the first folded entries are finished.
+    // The folders the table keeps as records close first and the folded ones last: the tables up to there are skipped
+    // in strides, then the walk is looked at after each table until the first folded entries are finished.
     const bool held = test::shared::stepUntil(
                           gate, rig.cache, place, 32,
                           [&] {
@@ -81,10 +81,10 @@ namespace {
                           }
                       )
         && test::shared::stepUntil(gate, rig.cache, place, 1, [&] {
-             const auto found = rig.cache.own(place);
-             names = found.table ? finishedFolded(*found.table) : std::vector<std::string>{};
-             return names.size() >= 4;
-           });
+                        const auto found = rig.cache.own(place);
+                        names = found.table ? finishedFolded(*found.table) : std::vector<std::string>{};
+                        return names.size() >= 4;
+                      });
     if (!held) {
       gate.release();
       return false;

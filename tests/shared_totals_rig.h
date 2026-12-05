@@ -118,9 +118,8 @@ namespace luciole::test::shared {
   // it waits until the cache shows the table the walk is held at, then calls `ready`; true when `ready` held with the
   // walk held at that table. The walk's other threads go on while it is held, so a walk can end before `ready` holds:
   // false then, when no table comes or shows for `kStall`. At most `kMaxRounds` stops.
-  inline bool stepUntil(
-      Gate& gate, MeasureCache& cache, const Location& place, int stride, const std::function<bool()>& ready
-  ) {
+  inline bool
+  stepUntil(Gate& gate, MeasureCache& cache, const Location& place, int stride, const std::function<bool()>& ready) {
     constexpr int kMaxRounds = 10'000;
     constexpr auto kStall = std::chrono::seconds(3);
     const void* shown = nullptr;
