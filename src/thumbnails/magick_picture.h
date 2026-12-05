@@ -23,8 +23,9 @@ namespace luciole {
   // The two programs on the path, or the failure message that names what is missing.
   std::expected<MagickTools, std::string> findMagickTools();
 
-  // Whether both programs are on the path.
-  bool magickToolsInstalled();
+  // Whether the pictures can be read here: both programs are on the path and the sandbox starts `magick`. The answer
+  // is kept for as long as the programs found are the same ones.
+  bool magickAvailable();
 
   // The ImageMagick reader for a type, chosen by the application and never by a name from the file.
   std::optional<std::string_view> magickCoder(std::string_view mime);

@@ -23,6 +23,20 @@ namespace luciole::test::preview {
   namespace fs = std::filesystem;
   using table::writeFile;
 
+  // The path the programs are looked up in, for as long as it lives; "/nonexistent" is a system with none of them.
+  class PathScope {
+  public:
+    explicit PathScope(const std::string& path) : m_before(g_getenv("PATH") ? g_getenv("PATH") : "") {
+      TEST_CHECK(g_setenv("PATH", path.c_str(), TRUE) != FALSE);
+    }
+    ~PathScope() { g_setenv("PATH", m_before.c_str(), TRUE); }
+    PathScope(const PathScope&) = delete;
+    PathScope& operator=(const PathScope&) = delete;
+
+  private:
+    std::string m_before;
+  };
+
   inline std::string_view cssText() {
     return ":root {\n"
            "  --accent: #3584e4;\n"

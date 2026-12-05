@@ -12,7 +12,8 @@ namespace {
   };
 
   void typesFollowTheSystemTypeAndTheName() {
-    constexpr std::string_view kKrita = "image/x-krita", kFits = "image/fits", kPam = "image/x-portable-arbitrarymap";
+    constexpr std::string_view kKrita = "image/x-krita", kFits = "image/fits", kPam = "image/x-portable-arbitrarymap",
+                               kMiff = "image/x-miff";
     const Row rows[] = {
         // A type that names the format needs no name.
         {"application/x-krita", "paint.kra", kKrita},
@@ -28,6 +29,10 @@ namespace {
         {"text/plain", "image.pam", kPam},
         {"", "image.pam", kPam},
         {"application/octet-stream", "image.pam", kPam},
+        // ImageMagick's own format is plain text to the system.
+        {"text/plain", "paint.miff", kMiff},
+        {"", "paint.MIFF", kMiff},
+        {"application/octet-stream", "paint.miff", kMiff},
         // A name does not override a type that says another thing, nor does a type that says little name a format.
         {"image/png", "image.pam", std::nullopt},
         {"text/plain", "notes.txt", std::nullopt},
@@ -36,6 +41,8 @@ namespace {
         {"application/octet-stream", "kra", std::nullopt},
         {"application/pdf", "paper.fits", std::nullopt},
         {"text/plain", "pam", std::nullopt},
+        {"image/png", "paint.miff", std::nullopt},
+        {"text/plain", "miff", std::nullopt},
         // Types the system already spells as pictures are left to the loaders.
         {"image/fits", "sky.fits", std::nullopt},
         {"image/openraster", "paint.ora", std::nullopt},

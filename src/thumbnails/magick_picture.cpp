@@ -10,6 +10,8 @@
 #include <algorithm>
 #include <array>
 #include <chrono>
+#include <fcntl.h>
+#include <mutex>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -89,8 +91,6 @@ namespace luciole {
     }
     return MagickTools{.bwrap = bwrap.get(), .magick = magick.get()};
   }
-
-  bool magickToolsInstalled() { return findMagickTools().has_value(); }
 
   std::optional<std::string_view> magickCoder(std::string_view mime) {
     const auto* found = std::ranges::find(kCoders, mime, &CoderType::type);
@@ -192,6 +192,28 @@ namespace luciole {
       run.status = std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "ImageMagick wrote too much"));
     }
     return run;
+  }
+
+  bool magickAvailable() {
+    const auto tools = findMagickTools();
+    if (!tools) {
+      return false;
+    }
+    static std::mutex mutex;
+    static std::string probed;
+    static bool works = false;
+    const std::scoped_lock lock(mutex);
+    const auto programs = tools->bwrap + '\n' + tools->magick;
+    if (programs != probed) {
+      const Fd nothing(::open("/dev/null", O_RDONLY | O_CLOEXEC));
+      works = false;
+      if (nothing.valid()) {
+        const auto run = runMagick({"-version"}, nothing.get(), nullptr, kErrorBytes);
+        works = run.status.has_value() && run.output.starts_with("Version: ImageMagick");
+      }
+      probed = programs;
+    }
+    return works;
   }
 
   std::expected<LoadedImageFile, std::string>

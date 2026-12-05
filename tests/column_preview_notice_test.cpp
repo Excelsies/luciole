@@ -60,6 +60,9 @@ namespace {
     (void)rig.frame(kWidth, kHeight, 1);
   }
 
+  constexpr std::string_view kMiffSentence =
+      "This is an ImageMagick picture, which needs ImageMagick and a working Bubblewrap installed to show.";
+
   bool failed(const Rig& rig) {
     return rig.preview->load() != nullptr && rig.preview->load()->status() == luciole::ColumnPreviewStatus::Failed;
   }
@@ -82,14 +85,16 @@ namespace {
     until(rig, [&] { return rig.view->messageLabel().fontSize() > base * 1.9F; });
     TEST_NEAR(rig.view->messageLabel().fontSize(), base * 2, 0.01F);
     rig.preview->setPreviewSize(100);
+    const luciole::test::preview::PathScope none("/nonexistent");
     addFile(rig, "image.miff", "id=ImageMagick  version=1.0\n");
     rig.show("image.miff");
     until(rig, [&] { return failed(rig); });
-    TEST_CHECK(rig.view->message() == "This is an ImageMagick picture, which this build cannot show.");
+    TEST_CHECK(rig.view->message() == kMiffSentence);
   }
 
   // A name alone does not make a format: ordinary text under it is text, and its own bytes say the notice.
   void namesNeedTheirBytes(Rig& rig) {
+    const luciole::test::preview::PathScope none("/nonexistent");
     const std::string words = "just some words, nothing more\n";
     for (const std::string_view name :
          {"backup.off", "tune.abc", "plain.miff", "s.step", "w.wrl", "x.x3d", "d.dae", "u.usda", "a.amf", "c.fbx",
@@ -136,12 +141,14 @@ namespace {
       addFile(rig, name, bytes);
       rig.show(name);
       until(rig, [&] { return failed(rig); });
-      TEST_CHECK(badge(rig) == "Unsupported" && rig.view->message().contains("cannot show"));
+      TEST_CHECK(badge(rig) == "Unsupported" && rig.view->message().starts_with("This is a"));
+      TEST_CHECK(rig.view->message().contains("which"));
     }
   }
 
   // A load that cannot start the preview the file had before says so, with no exception out of the read's callback.
   void aFallbackThatCannotStartIsSaid(Rig& rig) {
+    const luciole::test::preview::PathScope none("/nonexistent");
     addFile(rig, "words.miff", "just some words\n");
     luciole::ColumnPreviewRequest request;
     for (const auto id : rig.browser.model().rows()) {
@@ -199,6 +206,7 @@ namespace {
   // the bytes carry it: the system sniffs an AV1 stream of Open Bitstream Units as a Targa picture. Bytes that
   // refused the ImageMagick signature keep the loader's own sentence.
   void aPictureThatFailsKeepsTheNoticeOfItsName(Rig& rig) {
+    const luciole::test::preview::PathScope none("/nonexistent");
     addFile(
         rig, "stream.obu",
         std::string(
@@ -217,10 +225,7 @@ namespace {
         == "This picture is damaged or uses a variant this build does not decode."
     );
     addFile(rig, "real.miff", "id=ImageMagick  version=1.0\n" + std::string(120, ' '));
-    TEST_CHECK(
-        refusedPictureSentence(rig, "real.miff", "image/png")
-        == "This is an ImageMagick picture, which this build cannot show."
-    );
+    TEST_CHECK(refusedPictureSentence(rig, "real.miff", "image/png") == kMiffSentence);
   }
 
   // A zip-based format lists its entries when Archive-Like Files switches it on, else it says what it is.

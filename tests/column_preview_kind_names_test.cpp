@@ -1,11 +1,14 @@
 #include "fs/archive_container_types.h"
 #include "fs/location.h"
 #include "test_check.h"
+#include "thumbnails/magick_picture.h"
 #include "ui/workbench/column_preview_content.h"
 #include "ui/workbench/column_preview_notice.h"
 
 #include <array>
+#include <cstdlib>
 #include <print>
+#include <string>
 #include <string_view>
 #include <utility>
 
@@ -75,7 +78,13 @@ namespace {
       // Blender saves compressed, which the system may call an archive: the bytes decide, and else it is listed.
       Row{"scene.blend", "application/gzip", Kind::Notice, Kind::Notice},
       Row{"scene.blend", "application/zstd", Kind::Notice, Kind::Notice},
+      // Pictures only ImageMagick reads are a notice while it is missing; the type says what the file is, or the bytes.
       Row{"image.miff", "text/plain", Kind::Notice, Kind::Notice},
+      Row{"layers.psd", "image/vnd.adobe.photoshop", Kind::Notice, Kind::Notice},
+      Row{"anim.jng", "image/x-jng", Kind::Notice, Kind::Notice},
+      Row{"photo.pcd", "image/x-photo-cd", Kind::Notice, Kind::Notice},
+      Row{"scene.pict", "application/octet-stream", Kind::Notice, Kind::Notice},
+      Row{"scene.pict", "image/x-pict", Kind::Picture, Kind::Picture},
       // Formats the application reads itself, whatever the system calls them.
       Row{"paint.kra", "application/x-krita", Kind::Picture, Kind::Picture},
       Row{"sky.fits", "application/fits", Kind::Picture, Kind::Picture},
@@ -151,7 +160,18 @@ namespace {
     const auto usd = luciole::unsupportedFormatNotice("a.usdz");
     TEST_CHECK(usd && usd->sentence == "This is a USD scene, which this build cannot show.");
     const auto miff = luciole::unsupportedFormatNotice("a.miff");
-    TEST_CHECK(miff && miff->sentence == "This is an ImageMagick picture, which this build cannot show.");
+    TEST_CHECK(
+        miff
+        && miff->sentence
+            == "This is an ImageMagick picture, which needs ImageMagick and a working Bubblewrap installed to show."
+    );
+    const auto psd = luciole::unsupportedFormatNotice("a.psd");
+    TEST_CHECK(
+        psd
+        && psd->sentence
+            == "This is a Photoshop picture, which needs ImageMagick and a working Bubblewrap installed to show."
+        && psd->badge == "Unsupported"
+    );
     // Formats with a reader of their own say nothing.
     for (const char* name : {"a.kra", "a.fits", "a.fts", "a.pam"}) {
       TEST_CHECK(!luciole::unsupportedFormatNotice(name));
@@ -167,6 +187,8 @@ namespace {
       std::string_view head;
       bool real;
     };
+    const std::string photoCd = std::string(2048, '\xFF') + "PCD_IPI",
+                      notPhotoCd = std::string(2048, '\xFF') + "PCD_XXX";
     for (const auto& [name, head, real] : {
              Case{"a.off", "OFF\n8 6 0\n", true},
              Case{"a.off", "backup of my notes\n", false},
@@ -196,6 +218,13 @@ namespace {
              Case{"a.kra", "PK\x03\x04", false},
              Case{"a.fits", "SIMPLE  =                    T", false},
              Case{"a.miff", "id=ImageMagick  version=1", true},
+             Case{"a.psd", "8BPS\0\1", true},
+             Case{"a.psd", "words", false},
+             Case{"a.jng", "\x8bJNG\r\n\x1a\n", true},
+             Case{"a.jng", "words", false},
+             Case{"a.pcd", photoCd, true},
+             Case{"a.pcd", notPhotoCd, false},
+             Case{"a.pcd", "PCD_IPI", false},
              Case{"a.miff", "words", false},
              Case{"a.pam", "P7\nWIDTH 2\n", false},
              Case{"a.mng", "\x8aMNG\r\n\x1a\n", true},
@@ -229,12 +258,39 @@ namespace {
     TEST_CHECK(luciole::largePictureNotice().sentence == "This picture is too large to preview.");
     TEST_CHECK(luciole::largePictureNotice().badge == "Too large");
   }
+
+  // With ImageMagick and a sandbox that runs it, the same files are pictures and say nothing.
+  void withImageMagick() {
+    TEST_CHECK(luciole::magickAvailable());
+    for (const auto& [name, type] :
+         {std::pair<std::string_view, std::string_view>{"image.miff", "text/plain"},
+          {"layers.psd", "image/vnd.adobe.photoshop"},
+          {"anim.jng", "image/x-jng"},
+          {"photo.pcd", "image/x-photo-cd"},
+          {"scene.pict", "image/x-pict"},
+          {"scene.pict", "application/octet-stream"}}) {
+      const auto kind = luciole::columnPreviewKind(file(name), type, true, true, {});
+      // A type no picture is named by stays what it was; the name alone makes a picture of MIFF only.
+      TEST_CHECK(kind == Kind::Picture || (name == "scene.pict" && type == "application/octet-stream"));
+      TEST_CHECK(!luciole::unsupportedFormatNotice(name));
+    }
+    TEST_CHECK(luciole::unsupportedFormatNotice("a.ps"));
+  }
 } // namespace
 
 int main() {
+  const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+  // The rows above are those of a system with no ImageMagick.
+  TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
   everyRow();
   archiveSwitch();
   notices();
+  TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
+  if (luciole::magickAvailable()) {
+    withImageMagick();
+  } else {
+    std::println("column-preview-kind-names: ImageMagick is not available here, its rows are not checked");
+  }
   std::println("column-preview-kind-names: {} rows checked", kRows.size());
   return 0;
 }

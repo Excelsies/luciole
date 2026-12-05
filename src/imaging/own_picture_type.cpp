@@ -17,6 +17,7 @@ namespace luciole {
         Format{"image/x-krita", "application/x-krita", "kra", "application/zip application/octet-stream"},
         Format{"image/fits", "application/fits", "fits fts fit", "application/octet-stream text/plain"},
         Format{"image/x-portable-arbitrarymap", "", "pam", "application/octet-stream text/plain"},
+        Format{"image/x-miff", "", "miff", "application/octet-stream text/plain"},
     };
   } // namespace
 

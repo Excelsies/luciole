@@ -4,6 +4,7 @@
 #include "fs/cancel_token.h"
 #include "fs/user_file_save.h"
 #include "i18n/i18n.h"
+#include "thumbnails/magick_picture.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/workbench/column_preview_view.h"
@@ -21,6 +22,9 @@ namespace luciole {
     using Head = std::string_view;
 
     bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
+    bool psd(Head head) { return head.starts_with("8BPS"); }
+    bool jng(Head head) { return head.starts_with("\x8bJNG\r\n\x1a\n"); }
+    bool photoCd(Head head) { return head.size() >= 2055 && head.substr(2048, 7) == "PCD_IPI"; }
     bool mng(Head head) { return head.starts_with("\x8aMNG\r\n\x1a\n"); }
     bool trueHd(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBA"; }
     bool mlp(Head head) { return head.size() >= 8 && head.substr(4, 4) == "\xF8\x72\x6F\xBB"; }
@@ -34,10 +38,15 @@ namespace luciole {
       Head extensions;  // space separated, lowercase
       Head sentenceKey; // the catalog key of "This is an ImageMagick picture, which this build cannot show."
       bool (*matches)(Head);
+      bool imageMagick = false; // a picture ImageMagick reads: the sentence says what it needs, while that is missing
     };
 
     constexpr std::array kFormats{
-        FormatRow{"miff", "ui.column-preview-notice.imagemagick-picture", miff},
+        FormatRow{"miff", "ui.column-preview-notice.imagemagick-picture", miff, true},
+        FormatRow{"psd", "ui.column-preview-notice.photoshop-picture", psd, true},
+        FormatRow{"jng", "ui.column-preview-notice.jng-picture", jng, true},
+        FormatRow{"pcd", "ui.column-preview-notice.photo-cd-picture", photoCd, true},
+        FormatRow{"pict pct pic", "ui.column-preview-notice.macintosh-pict-picture", nullptr, true},
         FormatRow{"mng", "ui.column-preview-notice.mng-animation", mng},
         FormatRow{"ps eps", "ui.column-preview-notice.postscript-document", postscript},
         FormatRow{"ai", "ui.column-preview-notice.illustrator-file", postscript},
@@ -64,7 +73,11 @@ namespace luciole {
       const auto* const row = std::ranges::find_if(kFormats, [&](const FormatRow& candidate) {
         return formats::wordListed(candidate.extensions, extension);
       });
-      return row != kFormats.end() ? std::optional(Named{std::string(row->sentenceKey), row->matches}) : std::nullopt;
+      // A picture ImageMagick reads here needs no sentence.
+      if (row == kFormats.end() || (row->imageMagick && magickAvailable())) {
+        return std::nullopt;
+      }
+      return Named{std::string(row->sentenceKey), row->matches};
     }
 
     PreviewNotice cannot(const Named& format) { return {i18n::tr(format.sentenceKey), i18n::tr(kUnsupportedKey)}; }
