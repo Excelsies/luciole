@@ -273,9 +273,12 @@ namespace luciole {
         continue;
       }
       const auto& model = m_lookahead->model(slot);
-      for (const auto id : model.rows()) {
-        if (const auto* entry = model.entry(id)) {
-          column.ids.emplace(entry->name, id);
+      // Names come from the listing's brief data: asking each row for its facts would load them all.
+      const auto& entries = model.snapshot().entries;
+      for (std::size_t source = 0; source < entries.size(); ++source) {
+        const auto brief = entries.brief(source);
+        if (model.visible(brief.id)) {
+          column.ids.emplace(std::string(brief.name), brief.id);
         }
       }
       if (!snapshot.snapshot) {

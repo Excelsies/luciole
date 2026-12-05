@@ -97,20 +97,27 @@ namespace luciole {
     if (!name) {
       return std::nullopt;
     }
-    // Names first: resolving a location costs far more than comparing one.
-    for (const auto id : model.rows()) {
-      const auto* entry = model.entry(id);
-      if (entry == nullptr) {
+    // Brief names and facts already known only: asking each row for its facts would load them all. Names first:
+    // resolving a location costs far more than comparing one.
+    const auto& entries = model.snapshot().entries;
+    std::optional<EntryId> found;
+    std::size_t foundRow = 0;
+    for (std::size_t source = 0; source < entries.size(); ++source) {
+      const auto brief = entries.brief(source);
+      // A Recent item answers to its file and to its own address.
+      const auto* known = entries.known(source);
+      const auto* file = known != nullptr ? known->recentTarget() : nullptr;
+      const bool matches = (file != nullptr && file->basename() == name && *file == location)
+          || (brief.name == *name && entries.location(source) == location);
+      if (!matches) {
         continue;
       }
-      // A Recent item answers to its file and to its own address.
-      const auto* file = entry->recentTarget();
-      if ((file != nullptr && file->basename() == name && *file == location)
-          || (entry->name == *name && entry->location() == location)) {
-        return id;
+      if (const auto row = model.rowOf(brief.id); row && (!found || *row < foundRow)) {
+        found = brief.id;
+        foundRow = *row;
       }
     }
-    return std::nullopt;
+    return found;
   }
 
   std::optional<std::size_t> rowIndexOf(const DirectoryModel& model, const Location& location) {
