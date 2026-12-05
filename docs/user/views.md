@@ -41,7 +41,7 @@ List headers sort by their column. Grid uses the toolbar's **Sort** menu, and th
 
 Shown hidden items sort among visible ones by default. **Hidden Last**, in the **Sort** menu and Settings, puts them after the visible ones; **Folders First** then applies within each group.
 
-**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. Network folders and links to folders are not counted.
+**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. The order settles a moment after sizes arrive (within about a quarter of a second). Network folders and links to folders are not counted.
 
 ## Group items
 
@@ -63,7 +63,7 @@ The Size cells of List, sorting by Size, the preview, Properties and Workbench a
 
 In Workbench the folder rows' Size cell shows the size Workbench measures for that folder, with no second walk of the list's own: it stays blank until the first count, “≥” marks a folder still being measured or cut short after it was counted, and a folder on another filesystem or in a non-local location stays blank. List counts the same way, and so does the preview. Workbench lists every entry directly inside the open folder, however many there are, and applies the limit to what lies below those entries: a folder with more entries than the limit still gets a size for each of its unfinished subfolders, as described below. A folder with a very large number of direct subfolders takes memory and time in proportion to that number, whatever the limit. A subfolder is measured the same way, with its own entries all listed and the limit applied below them. A subfolder that is itself a mount point is not scanned in Workbench. Changing the limit in Settings drops the sizes Workbench has and measures the open folder again.
 
-Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. With the setting on, sorting by **Size** orders folders by their recursive size in every view, Workbench included, using the measure of the open folder. With the setting off, and in the columns ahead of Workbench, folders have no size to sort by and keep their order by name.
+Workbench shows its own sizes whether or not **Calculate Folder Sizes** is on: turning the setting off stops the background walks of List, Grid, Columns, the preview and Properties, and leaves the Workbench cells and pictures as they are. With the setting on, sorting by **Size** orders folders by their recursive size in every view, Workbench included, using the measure of the open folder. With the setting off, and in the columns ahead of Workbench, no size is counted for sorting, so folders keep their order by name, except those whose size was already counted, which still order by it.
 
 The numbers differ by tool, so the same folder can read three ways:
 
