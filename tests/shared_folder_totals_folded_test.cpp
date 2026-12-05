@@ -51,18 +51,17 @@ namespace {
       test::shared::put(folder / "zz" / std::format("f{:05}", file), 10);
     }
     test::shared::Gate gate;
+    gate.armed = true; // the walk is held at each partial table, so it cannot end before the rows are asked
     test::shared::Rig rig(gate);
     const auto place = Location::fromPath(folder.native());
     const auto lease = rig.cache.lease(place);
     (void)rig.cache.measure(place, MeasurePriority::Current);
     std::vector<std::string> names;
-    test::shared::pumpUntil([&] {
+    test::shared::stepUntil(gate, [&] {
       const auto found = rig.cache.own(place);
       names = found.table ? finishedFolded(*found.table) : std::vector<std::string>{};
       return names.size() >= 4;
     });
-    gate.armed = true; // the walk stops at its next partial table
-    test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
     TEST_CHECK(rig.cache.own(place).measuring);
     for (std::size_t i = 0; i < 4; ++i) {
       test::shared::Call call(test::shared::rowOf(folder / names[i]));

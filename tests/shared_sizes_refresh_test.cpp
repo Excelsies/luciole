@@ -91,14 +91,15 @@ namespace {
       test::shared::put(many / "zz" / std::format("f{:05}", file), 10);
     }
     test::shared::Gate gate;
+    gate.armed = true; // the walk is held at each partial table, so it cannot end before F5
     SubtreeMeasureService service(test::shared::serviceOptions(gate, std::numeric_limits<std::size_t>::max()));
     MeasureCache cache(service);
     const auto place = Location::fromPath(many.native());
     ListedFolderSizes listed(cache, [] {});
     listed.sync(&place, true);
-    // Once the cache has a folder the walk finished, the walk is held at its next partial table.
+    // The walk is held once the cache has a folder the walk finished.
     std::string finished;
-    test::shared::pumpUntil([&] {
+    test::shared::stepUntil(gate, [&] {
       const auto found = cache.own(place);
       for (std::size_t i = 1; found.table && i < found.table->records.size() && finished.empty(); ++i) {
         const auto& record = found.table->records[i];
@@ -108,8 +109,6 @@ namespace {
       }
       return !finished.empty();
     });
-    gate.armed = true;
-    test::shared::pumpUntil([&] { return gate.heldNow() > 0; });
     TEST_CHECK(cache.own(place).measuring);
     listed.remeasure(nullptr);
     test::shared::put(many / finished / "g", 5);

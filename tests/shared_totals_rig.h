@@ -68,20 +68,27 @@ namespace luciole::test::shared {
     TEST_CHECK(out.good());
   }
 
-  // Holds a walk at each partial table while armed, until released.
+  // Holds a walk at each partial table while armed, until released. step() lets the walk through to the next partial
+  // table and holds it there, so a test can look at each table the walk publishes before the walk goes on.
   struct Gate {
     std::mutex mutex;
     std::condition_variable changed;
     std::atomic<bool> armed = false;
     bool open = false;
     int held = 0;
+    int allowed = 0;
     void hold() {
       if (!armed) {
         return;
       }
       std::unique_lock lock(mutex);
       ++held;
-      changed.wait_for(lock, std::chrono::seconds(30), [&] { return open; });
+      changed.wait_for(lock, std::chrono::seconds(30), [&] { return open || held <= allowed; });
+    }
+    void step() {
+      const std::lock_guard lock(mutex);
+      ++allowed;
+      changed.notify_all();
     }
     void release() {
       const std::lock_guard lock(mutex);
@@ -94,6 +101,21 @@ namespace luciole::test::shared {
       return held;
     }
   };
+
+  // With the gate armed before the walk starts: steps the walk from one partial table to the next, each time looking
+  // at what the cache shows, until `ready` holds while the walk is held; at most `kMaxSteps` tables. The walk is held
+  // when this returns.
+  inline void stepUntil(Gate& gate, const std::function<bool()>& ready) {
+    constexpr int kMaxSteps = 100'000;
+    for (int step = 0; step < kMaxSteps; ++step) {
+      pumpUntil([&] { return gate.heldNow() > step; });
+      if (ready()) {
+        return;
+      }
+      gate.step();
+    }
+    TEST_CHECK(false);
+  }
 
   inline MeasureServiceOptions
   serviceOptions(Gate& gate, std::uint64_t entryBudget, std::uint64_t ancestorBudget = 200'000) {
