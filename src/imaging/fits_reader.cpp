@@ -38,14 +38,18 @@ namespace luciole {
       return trimmed(value);
     }
 
+    // The number without a leading plus sign, which std::from_chars does not take.
+    std::string_view unsignedWord(std::string_view word) { return word.starts_with('+') ? word.substr(1) : word; }
+
     std::optional<long long> integer(std::string_view word) {
+      word = unsignedWord(word);
       long long value = 0;
       const auto parsed = std::from_chars(word.data(), word.data() + word.size(), value);
       return parsed.ec == std::errc{} && parsed.ptr == word.data() + word.size() ? std::optional(value) : std::nullopt;
     }
 
     std::optional<double> real(std::string_view word) {
-      std::string text(word);
+      std::string text(unsignedWord(word));
       std::ranges::replace(text, 'D', 'E');
       double value = 0;
       const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
@@ -94,6 +98,17 @@ namespace luciole {
       return std::unexpected(pictureDamaged(kName, "the header does not end"));
     }
 
+    // `value` between `lowest` and `highest` as 0..255. Both are halved first, so a range that spans most of the
+    // doubles does not overflow.
+    std::uint8_t stretched(double value, double lowest, double highest) {
+      const double range = highest / 2 - lowest / 2;
+      if (!(range > 0.0)) { // the two are so close that halving makes them one
+        return 0;
+      }
+      const double part = (value / 2 - lowest / 2) / range;
+      return static_cast<std::uint8_t>(std::clamp(part, 0.0, 1.0) * 255.0 + 0.5);
+    }
+
     // The next sample of the data as a number.
     double nextSample(PictureCursor& cursor, long long bitpix) {
       switch (bitpix) {
@@ -131,7 +146,7 @@ namespace luciole {
         || !header->height
         || header->scale == 0.0
         || std::isnan(header->zero)) {
-      return std::unexpected(pictureVariant(kName, "no picture this reader reads"));
+      return std::unexpected(pictureDamaged(kName, "no picture this reader reads"));
     }
     if (*header->width < 0 || *header->height < 0) {
       return std::unexpected(pictureDamaged(kName, "the picture has no size"));
@@ -158,9 +173,8 @@ namespace luciole {
     for (std::uint64_t row = height; row > 0; --row) {
       for (std::uint64_t x = 0; x < width; ++x) {
         const auto value = physical(nextSample(cursor, bitpix));
-        const auto shade = std::isfinite(value) && highest > lowest
-            ? static_cast<std::uint8_t>((value - lowest) / (highest - lowest) * 255.0 + 0.5)
-            : std::uint8_t{0};
+        const auto shade =
+            std::isfinite(value) && highest > lowest ? stretched(value, lowest, highest) : std::uint8_t{0};
         auto* out = &picture.pixels[static_cast<std::size_t>(((row - 1) * width + x) * 4)];
         out[0] = out[1] = out[2] = shade;
         out[3] = 255;

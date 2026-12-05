@@ -19,7 +19,7 @@ namespace luciole {
     }
     auto image = blankPicture(width, height);
     for (auto& sample : image.pixels) {
-      sample = static_cast<std::uint8_t>(cursor.u16() >> 8);
+      sample = scaleSample(cursor.u16(), 0xFFFF);
     }
     return image;
   }

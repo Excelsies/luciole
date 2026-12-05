@@ -43,6 +43,21 @@ namespace luciole {
       return out;
     }
 
+    // `const` and `unsigned` in either order, any of them left out, then `char`.
+    bool byteArrayType(const std::vector<std::string_view>& parts, std::size_t at) {
+      bool constant = false, sign = false;
+      for (; at < parts.size(); ++at) {
+        if (parts[at] == "const" && !constant) {
+          constant = true;
+        } else if (parts[at] == "unsigned" && !sign) {
+          sign = true;
+        } else {
+          break;
+        }
+      }
+      return at < parts.size() && parts[at] == "char";
+    }
+
     // "0x1F" or "31": a value of one byte.
     std::optional<std::uint8_t> byteValue(std::string_view word) {
       std::uint32_t value = 0;
@@ -68,7 +83,8 @@ namespace luciole {
     }
   } // namespace
 
-  // C source: "#define <name>_width N", "#define <name>_height N", then "static [unsigned] char <name>_bits[] = { ...
+  // C source: "#define <name>_width N", "#define <name>_height N", then "static [const] [unsigned] char <name>_bits[] =
+  // { ...
   // };" with one byte a value, eight pixels a byte from the least significant bit, rows padded to whole bytes. A set
   // bit is black. The older form with 16-bit values is not read.
   PictureResult readXbm(PictureBytes bytes, std::uint64_t maxPixels) {
@@ -87,8 +103,7 @@ namespace luciole {
       } else if (parts[i] == "#define" && parts[i + 1].ends_with("_height")) {
         height = pictureNumber(parts[i + 2]);
       } else if (parts[i] == "static") {
-        const auto type = parts[i + 1] == "unsigned" ? parts[i + 2] : parts[i + 1];
-        plain = type == "char";
+        plain = byteArrayType(parts, i + 1);
       }
     }
     if (!width || !height || !plain) {

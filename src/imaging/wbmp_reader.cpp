@@ -26,7 +26,7 @@ namespace luciole {
     const auto type = multiByte(cursor);
     const auto header = cursor.u8();
     if (type != 0 || header != 0) {
-      return std::unexpected(pictureVariant(kName, "a kind of picture this reader does not read"));
+      return std::unexpected(pictureDamaged(kName, "a kind of picture this reader does not read"));
     }
     const auto width = multiByte(cursor), height = multiByte(cursor);
     if (const auto size = checkPictureSize(kName, width, height, maxPixels); !size) {

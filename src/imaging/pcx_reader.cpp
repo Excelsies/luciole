@@ -50,7 +50,7 @@ namespace luciole {
           || (header.bits == 1 && header.planes >= 1 && header.planes <= 4)
           || (header.bits == 4 && header.planes == 1);
       if (!known) {
-        return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
+        return std::unexpected(pictureDamaged(kName, "a pixel layout this reader does not read"));
       }
       const std::uint64_t leastLine = (header.width * header.bits + 7) / 8;
       if (header.perLine < leastLine) {

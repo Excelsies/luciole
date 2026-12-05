@@ -171,7 +171,8 @@ namespace {
   }
 
   void pfmReads() {
-    // 3 x 2 color; the first row stored is the bottom one. Values clamp to 0..1 and round to 8 bits.
+    // 3 x 2 color; the first row stored is the bottom one. Values clamp to 0..1, go through the sRGB transfer curve
+    // (0.5 is 188, 0.25 is 137, 0.75 is 225, 0.1 is 89) and round to 8 bits.
     const std::vector<float> rgb{
         0.0F, 0.0F, 1.0F, /**/ 1.0F, 1.0F, 1.0F, /**/ 0.5F,  2.0F,  -1.0F, // bottom row
         1.0F, 0.0F, 0.0F, /**/ 0.0F, 1.0F, 0.0F, /**/ 0.25F, 0.75F, 0.1F   // top row
@@ -179,16 +180,24 @@ namespace {
     const std::array<Pixel, 6> expected{{
         {255, 0, 0, 255},
         {0, 255, 0, 255},
-        {64, 191, 26, 255},
+        {137, 225, 89, 255},
         {0, 0, 255, 255},
         {255, 255, 255, 255},
-        {128, 255, 0, 255},
+        {188, 255, 0, 255},
     }};
     expectPixels(pfm("PF\n3 2\n-1.0\n", rgb, false), kPfm, 3, 2, expected);
     expectPixels(pfm("PF\n3 2\n1.0\n", rgb, true), kPfm, 3, 2, expected);
     expectPixels(
         pfm("Pf\n2 1\n-1.0\n", {0.0F, 0.5F}, false), kPfm, 2, 1,
-        std::array<Pixel, 2>{{{0, 0, 0, 255}, {128, 128, 128, 255}}}
+        std::array<Pixel, 2>{{{0, 0, 0, 255}, {188, 188, 188, 255}}}
+    );
+  }
+
+  // Scene-linear data: 0.18 is a middle gray, which shows as about 118.
+  void pfmIsShownThroughTheSrgbCurve() {
+    expectPixels(
+        pfm("Pf\n4 1\n-1.0\n", {0.18F, 0.0031308F, 1.0F, 0.0F}, false), kPfm, 4, 1,
+        std::array<Pixel, 4>{{{118, 118, 118, 255}, {10, 10, 10, 255}, {255, 255, 255, 255}, {0, 0, 0, 255}}}
     );
   }
 
@@ -212,6 +221,7 @@ int main() {
   pamReads();
   pamRefuses();
   pfmReads();
+  pfmIsShownThroughTheSrgbCurve();
   pfmRefuses();
   std::println("own-picture-netpbm: all checks passed");
   return 0;

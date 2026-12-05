@@ -79,13 +79,9 @@ namespace luciole {
   // The most pixels an own reader allocates: the caller's budget, and never more than a PNG may hold.
   inline std::uint64_t pictureBudget(std::uint64_t maxPixels) { return std::min(maxPixels, kMaxImagePixelBudget); }
 
+  // The sentence for a picture that is damaged or of a variant the reader does not read: the shown message says both.
   inline std::string pictureDamaged(std::string_view format, std::string_view what) {
     return std::string(format) + ": " + std::string(what);
-  }
-
-  // The picture is of a kind this reader does not read; the sentence says it is damaged or a variant.
-  inline std::string pictureVariant(std::string_view format, std::string_view what) {
-    return pictureDamaged(format, what);
   }
 
   // Checks the size a header states before anything is allocated for it.

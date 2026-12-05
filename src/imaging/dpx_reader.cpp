@@ -46,7 +46,7 @@ namespace luciole {
         || encoding != 0
         || (descriptor != kLuma && descriptor != kRgb && descriptor != kRgba)
         || (depth != 8 && depth != 16 && !ten)) {
-      return std::unexpected(pictureVariant(kName, "a kind of picture this reader does not read"));
+      return std::unexpected(pictureDamaged(kName, "a kind of picture this reader does not read"));
     }
     if (const auto size = checkPictureSize(kName, width, height, maxPixels); !size) {
       return std::unexpected(size.error());

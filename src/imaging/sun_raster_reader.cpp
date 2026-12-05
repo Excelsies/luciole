@@ -58,7 +58,7 @@ namespace luciole {
         || mapType > 2
         || (mapType != 0 && !indexed)
         || (indexed && (mapLength == 0 || mapLength % 3 != 0 || mapLength > 768))) {
-      return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
+      return std::unexpected(pictureDamaged(kName, "a pixel layout this reader does not read"));
     }
     if (const auto size = checkPictureSize(kName, width, height, maxPixels); !size) {
       return std::unexpected(size.error());

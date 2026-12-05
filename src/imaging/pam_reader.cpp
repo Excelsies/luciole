@@ -16,10 +16,16 @@ namespace luciole {
     };
 
     std::string_view trimmed(std::string_view line) {
-      while (!line.empty() && (line.back() == '\r' || line.back() == ' ')) {
+      while (!line.empty() && (line.back() == '\r' || line.back() == ' ' || line.back() == '\t')) {
         line.remove_suffix(1);
       }
       return line;
+    }
+
+    // The text from its first character that is not a space or a tab.
+    std::string_view afterBlanks(std::string_view text) {
+      const auto first = text.find_first_not_of(" \t");
+      return first == std::string_view::npos ? std::string_view{} : text.substr(first);
     }
 
     // The lines up to ENDHDR: at most kHeaderLimit bytes, which bound the loop.
@@ -49,9 +55,9 @@ namespace luciole {
           header.dataStart = position;
           return header;
         }
-        const auto space = line.find(' ');
+        const auto space = line.find_first_of(" \t");
         const auto key = line.substr(0, space);
-        const auto value = space == std::string_view::npos ? std::string_view{} : line.substr(space + 1);
+        const auto value = space == std::string_view::npos ? std::string_view{} : afterBlanks(line.substr(space));
         if (key == "WIDTH") {
           header.width = pictureNumber(value);
         } else if (key == "HEIGHT") {
@@ -79,7 +85,7 @@ namespace luciole {
     const auto depth = *header->depth;
     const auto maxval = *header->maxval;
     if (depth < 1 || depth > 4 || maxval < 1 || maxval > 65535 || header->inks) {
-      return std::unexpected(pictureVariant(kName, "a kind of sample this reader does not read"));
+      return std::unexpected(pictureDamaged(kName, "a kind of sample this reader does not read"));
     }
     if (const auto size = checkPictureSize(kName, *header->width, *header->height, maxPixels); !size) {
       return std::unexpected(size.error());

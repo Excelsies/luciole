@@ -40,17 +40,17 @@ namespace luciole {
         header.height = 1;
       }
       if (colorMap != 0 || header.channels < 1 || header.channels > 4) {
-        return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
+        return std::unexpected(pictureDamaged(kName, "a pixel layout this reader does not read"));
       }
       header.rle = storage == 1;
       return header;
     }
 
     // One scanline of `width` samples from the `length` bytes at `start`: runs of a repeated value or of literals,
-    // ended by a count of 0.
+    // ended by a count of 0. With no `out`, the row is only checked.
     void unpackRow(
         PictureBytes bytes, std::uint32_t start, std::uint32_t length, const Header& header,
-        std::vector<std::uint8_t>& out
+        std::vector<std::uint8_t>* out
     ) {
       if (static_cast<std::uint64_t>(start) + length > bytes.size()) {
         throw PictureTruncated();
@@ -72,10 +72,16 @@ namespace luciole {
         }
         if ((count & 0x80U) != 0) {
           for (std::size_t i = 0; i < run; ++i) {
-            out.push_back(sample());
+            const auto value = sample();
+            if (out != nullptr) {
+              out->push_back(value);
+            }
           }
         } else {
-          out.insert(out.end(), run, sample());
+          const auto value = sample();
+          if (out != nullptr) {
+            out->insert(out->end(), run, value);
+          }
         }
         produced += run;
       }
@@ -115,9 +121,14 @@ namespace luciole {
       for (auto& length : lengths) {
         length = cursor.u32();
       }
+      // Every row is read once without keeping it, so nothing of the picture's size is set aside for rows that end
+      // early.
+      for (std::size_t row = 0; row < starts.size(); ++row) {
+        unpackRow(bytes, starts[row], lengths[row], *header, nullptr);
+      }
       planes.reserve(static_cast<std::size_t>(rows * header->width));
       for (std::size_t row = 0; row < starts.size(); ++row) {
-        unpackRow(bytes, starts[row], lengths[row], *header, planes);
+        unpackRow(bytes, starts[row], lengths[row], *header, &planes);
       }
     } else {
       if (cursor.remaining() / header->bytesPerChannel / header->channels < header->width * header->height) {

@@ -33,16 +33,20 @@ namespace luciole {
       std::size_t m_position = 0;
     };
 
+    // A scene-linear value clamped to 0..1 through the sRGB transfer function, as 0..255.
     std::uint8_t display(float value) {
       if (!(value > 0.0F)) { // also a NaN
         return 0;
       }
-      return static_cast<std::uint8_t>(std::min(value, 1.0F) * 255.0F + 0.5F);
+      const double linear = std::min(value, 1.0F);
+      const double encoded = linear <= 0.0031308 ? 12.92 * linear : 1.055 * std::pow(linear, 1.0 / 2.4) - 0.055;
+      return static_cast<std::uint8_t>(encoded * 255.0 + 0.5);
     }
   } // namespace
 
   // "PF" (color) or "Pf" (gray), the width and height, and a scale whose sign gives the byte order (negative: little
-  // endian), then 32-bit floats from the bottom row up. Values are shown clamped to 0..1.
+  // endian), then 32-bit floats from the bottom row up. Values are shown clamped to 0..1 and through the sRGB transfer
+  // function.
   PictureResult readPfm(PictureBytes bytes, std::uint64_t maxPixels) {
     Words words(bytes);
     const auto magic = words.next();

@@ -18,6 +18,21 @@ namespace {
     run(report, "pcx lines of 65535 bytes for a width of 1", pcx(8, 4, 1, 16000, 0xFFFF, data), "image/vnd.zbrush.pcx");
   }
 
+  // A run-length coded SGI of 8000 by 8000 pixels and 4 channels, whose table of 32,000 rows is in the file and whose
+  // rows are all empty: nothing of the size may be set aside before a row has been read.
+  void sgiTableWithoutRows(Report& report) {
+    Bytes bytes(512);
+    number(bytes, 0, 474, 2, true);
+    bytes[2] = 1;
+    bytes[3] = 1;
+    number(bytes, 4, 3, 2, true);
+    number(bytes, 6, 8000, 2, true);
+    number(bytes, 8, 8000, 2, true);
+    number(bytes, 10, 4, 2, true);
+    bytes.resize(512 + 32000 * 8);
+    run(report, "sgi rle of 8000 x 8000 x 4 with empty rows", bytes, "image/x-sgi");
+  }
+
   // 32 bits a pixel, true color, and a red mask of 0xFFFFFFFF: a shift by 32 and a maximum of 0.
   void xwdWideMask(Report& report) {
     Bytes pixels;
@@ -40,6 +55,7 @@ int main() {
   TEST_CHECK(refused);
   Report report;
   pcxLongLines(report);
+  sgiTableWithoutRows(report);
   xwdWideMask(report);
   runBinary(report, farbfeld());
   for (const auto& files : {pcxFiles(), sgiFiles(), sunFiles(), wbmpFiles(), xwdFiles(), dpxFiles()}) {

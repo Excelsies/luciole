@@ -60,7 +60,7 @@ namespace luciole {
     const auto colors = cursor.u32();
     const bool direct = (bitsPerPixel == 16 || bitsPerPixel == 24 || bitsPerPixel == 32) && visual >= kTrueColor;
     if (format != kZPixmap || colors > kMostColors || (!direct && bitsPerPixel != 8)) {
-      return std::unexpected(pictureVariant(kName, "a pixel layout this reader does not read"));
+      return std::unexpected(pictureDamaged(kName, "a pixel layout this reader does not read"));
     }
     if (const auto size = checkPictureSize(kName, width, height, maxPixels); !size) {
       return std::unexpected(size.error());
