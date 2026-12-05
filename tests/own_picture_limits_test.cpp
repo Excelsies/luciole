@@ -28,7 +28,7 @@ namespace {
     return out;
   }
 
-  int decodeUnderTheLimit() {
+  [[maybe_unused]] int decodeUnderTheLimit() {
     const Bytes bytes = bigSun();
     constexpr rlim_t kLimit = 160ULL << 20;
     const rlimit limit{kLimit, kLimit};
