@@ -1,8 +1,8 @@
 // One number for a folder in every view: the Size cell of a List, the Size cell of the Workbench's list and the
-// totals of a bare FolderTotalsService (what Properties and the preview ask) agree on trees where the walks of the
-// views used to differ, on real trees and with the application's shared source installed. A folder over the limit
-// that the follow-up pass finishes ends at the same exact number in both cells; Properties counts a folder the limit
-// cut in full, as upstream's walk does, where the cells show a lower bound.
+// totals of a bare FolderTotalsService (what Properties and the preview ask) agree, on real trees and with the
+// application's shared source installed. A folder over the limit that the follow-up pass finishes ends at the same
+// exact number in both cells; Properties counts a folder the limit cut in full, as upstream's walk does, where the
+// cells show a lower bound.
 #include "app/page/workbench_session.h"
 #include "browser/browser_controller.h"
 #include "browser/entry_details.h"
@@ -139,9 +139,9 @@ namespace {
         measured = session->folderSizeText(entryOf(rig, name));
         return !measured.empty() && measured.find("≥") == std::string::npos;
       });
+      // The List's row is declined by the table the limit cut and read by its own walk, which is exact.
       std::string cell;
       rig.until([&] {
-        rig.browser.forgetFolderSizes(); // the cell asks again, as a bound row does when the walk replaced its table
         cell = listCell(rig, name);
         return cell.find("≥") == std::string::npos;
       });
