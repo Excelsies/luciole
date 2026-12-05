@@ -1,7 +1,6 @@
 #pragma once
 
 #include "browser/measure_cache.h"
-#include "browser/workbench_model.h"
 #include "fs/location.h"
 
 #include <chrono>
@@ -10,6 +9,8 @@
 #include <optional>
 
 namespace luciole {
+  class WorkbenchModel;
+
   // The one walk of the folder a page lists, which the Size cells and the Size sort of its rows are answered from
   // (see SharedFolderTotals): the folder is scanned once, not once for every row. The walk is wanted for as long as the
   // folder is registered, whichever view shows it. When a newer walk of the folder replaces the table the rows were

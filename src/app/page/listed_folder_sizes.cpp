@@ -1,5 +1,7 @@
 #include "app/page/listed_folder_sizes.h"
 
+#include "browser/workbench_model.h"
+
 #include <utility>
 
 luciole::ListedFolderSizes::ListedFolderSizes(MeasureCache& cache, std::function<void()> changed)
@@ -56,6 +58,7 @@ void luciole::ListedFolderSizes::check() {
     // other reason (evicted for room, or none because the walker refuses the folder) is left alone: measuring it
     // again would only evict another page's table or ask the same refusal, and the rows take walks of their own.
     if (m_drops == m_cache.drops()) {
+      m_again = false; // the walk the request waited for is gone
       return;
     }
     m_drops = m_cache.drops();
