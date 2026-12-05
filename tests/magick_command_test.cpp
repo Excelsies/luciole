@@ -1,6 +1,7 @@
 #include "test_check.h"
 #include "thumbnails/magick_picture.h"
 
+#include <algorithm>
 #include <print>
 #include <string>
 #include <vector>
@@ -74,6 +75,45 @@ namespace {
     }
   }
 
+  // The private policy denies everything first and ends with the allow list, in that order: a later rule wins.
+  void policyDeniesThenAllows() {
+    const std::string policy(luciole::magickPolicy());
+    std::vector<std::string> rules;
+    for (std::size_t at = policy.find("<policy "); at != std::string::npos; at = policy.find("<policy ", at + 1)) {
+      rules.push_back(policy.substr(at, policy.find("/>", at) - at));
+    }
+    TEST_CHECK(rules.size() > 3);
+    const auto position = [&](const std::string& rule) {
+      const auto found = std::ranges::find_if(rules, [&](const std::string& item) { return item.contains(rule); });
+      TEST_CHECK(found != rules.end());
+      return found - rules.begin();
+    };
+    const auto denyAll = position("domain=\"coder\" rights=\"none\" pattern=\"*\"");
+    const auto readers = position("rights=\"read\" pattern=\"{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}\"");
+    const auto writer = position("rights=\"write\" pattern=\"{PAM}\"");
+    TEST_CHECK(denyAll < readers && readers < writer);
+    // The allow list is the end of the policy, and nothing else gives a right.
+    TEST_CHECK(static_cast<std::size_t>(writer) == rules.size() - 1);
+    for (const auto& rule : rules) {
+      TEST_CHECK(!rule.contains("rights=\"read\"") || rule.contains("{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}"));
+      TEST_CHECK(!rule.contains("rights=\"write\"") || rule.contains("{PAM}"));
+      TEST_CHECK(!rule.contains("rights=\"read|write\"") && !rule.contains("rights=\"all\""));
+    }
+    for (const char* denied :
+         {"domain=\"delegate\" rights=\"none\" pattern=\"*\"", "domain=\"filter\" rights=\"none\" pattern=\"*\"",
+          "domain=\"path\" rights=\"none\" pattern=\"@*\"", "domain=\"path\" rights=\"none\" pattern=\"|*\""}) {
+      (void)position(denied);
+    }
+    // No reader of a language that runs, of a vector page or of a float format with layers is in the list.
+    for (const char* name : {"PS", "EPS", "PDF", "EXR", "MSL", "MVG", "SVG", "URL", "HTTP", "TEXT", "LABEL"}) {
+      TEST_CHECK(
+          !rules[static_cast<std::size_t>(readers)].contains(std::string(",") + name + ",")
+          && !rules[static_cast<std::size_t>(readers)].contains(std::string("{") + name + ",")
+          && !rules[static_cast<std::size_t>(readers)].contains(std::string(",") + name + "}")
+      );
+    }
+  }
+
   void coderOfTypes() {
     TEST_CHECK(luciole::magickCoder("image/vnd.adobe.photoshop") == "psd");
     TEST_CHECK(luciole::magickCoder("image/x-psd") == "psd");
@@ -85,6 +125,7 @@ namespace {
     // Never a coder the policy does not read, and never a name from the caller.
     for (const char* type :
          {"image/png", "image/svg+xml", "application/postscript", "image/x-eps", "text/plain", "image/x-exr",
+          "application/pdf", "application/eps", "application/x-eps", "image/aces", "image/x-exr-multipart",
           "psd:/etc/passwd", ""}) {
       TEST_CHECK(!luciole::magickCoder(type).has_value());
     }
@@ -96,6 +137,7 @@ int main() {
   programOutsideTheSystem();
   pictureArguments();
   coderOfTypes();
+  policyDeniesThenAllows();
   std::println("magick-command: all checks passed");
   return 0;
 }

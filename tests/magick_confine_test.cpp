@@ -249,14 +249,19 @@ namespace {
 
   // A folder first on the path whose `magick` runs the installed one, except that `-list policy` ends as `listing` says
   // (a shell command for the sandbox); the installed `bwrap` is linked beside it.
-  fs::path magickWithListing(const TemporaryFolder& folder, std::string_view name, std::string_view listing) {
+  fs::path magickWithListing(
+      const TemporaryFolder& folder, std::string_view name, std::string_view listing,
+      std::string_view decode = "exec /usr/bin/magick \"$@\""
+  ) {
     const auto bin = folder.path() / name;
     fs::create_directories(bin);
     luciole::test::table::writeFile(
         bin / "magick",
         "#!/usr/bin/sh\nif [ \"$1\" = -list ] && [ \"$2\" = policy ]; then\n"
             + std::string(listing)
-            + "\n  exit 0\nfi\nexec /usr/bin/magick \"$@\"\n"
+            + "\n  exit 0\nfi\n"
+            + std::string(decode)
+            + "\n"
     );
     TEST_CHECK(::chmod((bin / "magick").c_str(), 0755) == 0);
     const luciole::GString bwrap(g_find_program_in_path("bwrap"));
@@ -296,6 +301,19 @@ namespace {
     TEST_CHECK(setenv("PATH", bin.c_str(), 1) == 0);
     const auto image = render(input, "image/vnd.adobe.photoshop");
     TEST_CHECK(image.has_value());
+    TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
+  }
+
+  // Output past the cap ends the process with a signal and an empty error stream: the picture is too large, not
+  // damaged.
+  void outputPastTheCapIsTooLarge(const TemporaryFolder& folder) {
+    const auto original = std::string(std::getenv("PATH"));
+    const auto input = folder.path() / "cap.psd";
+    writeBytes(input, flatPsd());
+    const auto bin = magickWithListing(folder, "cap", "  /usr/bin/magick \"$@\"", "printf '%0300000d' 0");
+    TEST_CHECK(setenv("PATH", bin.c_str(), 1) == 0);
+    const auto image = render(input, "image/vnd.adobe.photoshop");
+    TEST_CHECK(!image && luciole::imageFailureOf(image.error()) == ImageFailure::TooLarge);
     TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
   }
 
@@ -357,6 +375,7 @@ int main(int argc, char** argv) {
   theTreeEndsAtTheWallClockLimit(folder);
   theTreeEndsWithTheHelper(folder);
   aPolicyThatIsNotThePrivateOneFailsClosed(folder);
+  outputPastTheCapIsTooLarge(folder);
   missingProgramsAndASandboxThatCannotRun(folder);
   std::println("magick-confine: all checks passed");
   return 0;

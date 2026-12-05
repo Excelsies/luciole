@@ -219,13 +219,13 @@ namespace luciole {
     );
     run.errors = readStart(errors.get(), kErrorBytes);
     run.output = readStart(output.get(), outputLimit + 1);
-    if (!ended) {
-      run.status = std::unexpected(
-          ended.error() == kProviderTimedOut ? imageFailureMessage(ImageFailure::TimedOut, ended.error())
-                                             : failureOf(run.errors)
-      );
+    // Output past the cap stops the process with SIGXFSZ and nothing on standard error: too much, not damage.
+    if (!ended && ended.error() == kProviderTimedOut) {
+      run.status = std::unexpected(imageFailureMessage(ImageFailure::TimedOut, ended.error()));
     } else if (run.output.size() > outputLimit) {
       run.status = std::unexpected(imageFailureMessage(ImageFailure::TooLarge, "ImageMagick wrote too much"));
+    } else if (!ended) {
+      run.status = std::unexpected(failureOf(run.errors));
     }
     return run;
   }
