@@ -11,6 +11,7 @@
 #include "thumbnails/font_preview.h"
 #include "thumbnails/installed_thumbnailers.h"
 #include "thumbnails/named_media.h"
+#include "thumbnails/named_picture_head.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_provider.h"
 #include "thumbnails/thumbnail_store.h"
@@ -105,9 +106,9 @@ namespace {
   ) {
     using namespace luciole;
     LoadResult result;
-    const std::string mime(thumbnailContentType(source).value_or(""));
+    std::string mime(thumbnailContentType(source).value_or(""));
     const std::string systemType(source.contentType.value_or(""));
-    const bool builtin = !installedOnly && hasBuiltinDecoder(mime, purpose);
+    bool builtin = !installedOnly && hasBuiltinDecoder(mime, purpose);
     if (!builtin && !thumbnailers.contains(systemType)) {
       return result;
     }
@@ -164,6 +165,13 @@ namespace {
     }
     if (source.contentRevision && readChangeRevision(current.get()) != source.contentRevision) {
       return result;
+    }
+    if (!namedPictureHeadFits(file.get(), systemType, mime)) { // text under a picture name: only a text thumbnailer
+      mime = systemType;
+      builtin = false;
+      if (!thumbnailers.contains(systemType)) {
+        return result;
+      }
     }
     const auto sourceStamp = stamp(before);
     const auto relative = std::filesystem::path(*native).lexically_relative(store.root());
