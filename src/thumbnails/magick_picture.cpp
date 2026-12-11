@@ -117,21 +117,23 @@ namespace luciole {
   } // namespace
 
   std::expected<MagickTools, std::string> findMagickTools() {
-    // The lookup stats every folder of PATH, so it is kept for as long as PATH is the same string (the interface thread
-    // asks on every selection, and a folder on a stalled mount must not be touched again each time).
+    // A program that was found is kept while PATH is the same string, so the interface thread, which asks on every
+    // selection, does not stat the folders of PATH again, and a stalled mount on it is not touched again. A program
+    // not found is looked up again on the next call, which an installation while the application runs needs: with
+    // none installed, each call stats every folder of PATH once.
     static std::mutex mutex;
     static std::optional<std::string> keptPath, keptMagick, keptBwrap;
     const std::scoped_lock lock(mutex);
     const char* path = std::getenv("PATH");
     const std::optional<std::string> now = path ? std::optional<std::string>(path) : std::nullopt;
-    if (!now) {
-      keptPath.reset();
+    if (keptPath != now) {
+      keptPath = now;
       keptMagick.reset();
       keptBwrap.reset();
-    } else if (keptPath != now) {
-      keptPath = now;
-      keptMagick = findProgram(*now, "magick");
-      keptBwrap = findProgram(*now, "bwrap");
+    }
+    if (now) {
+      keptMagick = keptMagick ? keptMagick : findProgram(*now, "magick");
+      keptBwrap = keptBwrap ? keptBwrap : findProgram(*now, "bwrap");
     }
     const auto& magick = keptMagick;
     const auto& bwrap = keptBwrap;

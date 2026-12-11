@@ -29,10 +29,13 @@ namespace {
     Stubs() {
       fs::create_directories(bin);
       for (const char* name : {"magick", "bwrap"}) {
-        const auto path = bin / name;
-        std::ofstream(path) << "#!/bin/sh\necho " << name << " >> " << started.native() << "\n/usr/bin/sleep 3\n";
-        fs::permissions(path, fs::perms::owner_all);
+        install(name);
       }
+    }
+    void install(const char* name) const {
+      const auto path = bin / name;
+      std::ofstream(path) << "#!/bin/sh\necho " << name << " >> " << started.native() << "\n/usr/bin/sleep 3\n";
+      fs::permissions(path, fs::perms::owner_all);
     }
     bool ran() const { return fs::exists(started); }
   };
@@ -70,8 +73,8 @@ namespace {
     }
     const auto spent = Clock::now() - before;
     TEST_CHECK(available);
-    // A start of a stub would take its 3 seconds; the bound only has to be far below that.
-    TEST_CHECK(spent < std::chrono::seconds(1));
+    // A start of a stub would take its 3 seconds; the 28 calls take about 4 ms, and the bound is far below the 3 s.
+    TEST_CHECK(spent < std::chrono::milliseconds(50));
     // A start that was going to write its line has had time to.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     TEST_CHECK(!stubs.ran());
@@ -111,6 +114,24 @@ namespace {
     TEST_CHECK(!luciole::magickAvailable());
   }
 
+  // Only a program that was found is kept: one installed while the application runs is seen on the next call, with
+  // PATH the same string.
+  void aProgramInstalledLaterIsFound() {
+    const Stubs stubs;
+    fs::remove(stubs.bin / "magick");
+    fs::remove(stubs.bin / "bwrap");
+    const PathIs path(stubs.bin.native());
+    TEST_CHECK(!luciole::magickAvailable());
+    stubs.install("magick");
+    const auto half = luciole::findMagickTools();
+    TEST_CHECK(!half.has_value() && half.error().contains("bwrap") && !half.error().contains("magick, bwrap"));
+    stubs.install("bwrap");
+    const auto both = luciole::findMagickTools();
+    TEST_CHECK(both.has_value() && both->bwrap == (stubs.bin / "bwrap").native());
+    TEST_CHECK(luciole::magickAvailable());
+    TEST_CHECK(!stubs.ran());
+  }
+
   void bothProgramsAreNeeded() {
     const Stubs stubs;
     fs::remove(stubs.bin / "bwrap");
@@ -142,6 +163,7 @@ int main() {
   noProgramIsStarted();
   aFailedStartIsNotKept();
   theLookupIsKeptPerPath();
+  aProgramInstalledLaterIsFound();
   bothProgramsAreNeeded();
   anEmptyPathFindsNothing();
   std::println("magick-ui-path: all checks passed");
