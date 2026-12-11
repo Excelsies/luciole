@@ -166,7 +166,8 @@ namespace {
     if (source.contentRevision && readChangeRevision(current.get()) != source.contentRevision) {
       return result;
     }
-    if (!namedPictureHeadFits(file.get(), systemType, source.name, mime)) { // text under a picture name: only a text thumbnailer
+    // Text under a picture name, or an activity file under .fit: only an installed thumbnailer for its own type.
+    if (!namedPictureHeadFits(file.get(), systemType, source.name, mime)) {
       mime = systemType;
       builtin = false;
       if (!thumbnailers.contains(systemType)) {
