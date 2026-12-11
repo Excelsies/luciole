@@ -324,7 +324,11 @@ namespace luciole {
       if (at(head, 0, "GIF87a") || at(head, 0, "GIF89a")) {
         return kGif;
       }
-      if (at(head, 0, Head("II*\0", 4)) || at(head, 0, Head("MM\0*", 4))) {
+      // "II*\0" and "MM\0*" are TIFF, "II+\0" and "MM\0+" the big variant.
+      if (at(head, 0, Head("II*\0", 4))
+          || at(head, 0, Head("MM\0*", 4))
+          || at(head, 0, Head("II+\0", 4))
+          || at(head, 0, Head("MM\0+", 4))) {
         return kTiff;
       }
       if (bitmap(head)) {

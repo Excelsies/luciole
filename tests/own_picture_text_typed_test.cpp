@@ -132,6 +132,13 @@ namespace {
     TEST_CHECK(entry.contentType.value_or("") == "text/plain");
   }
 
+  void expectFitsTyped(const luciole::DirectoryEntry& entry) {
+    if (entry.contentType.value_or("") != "application/fits") {
+      std::println(stderr, "{} is typed {}", entry.name, entry.contentType.value_or(""));
+    }
+    TEST_CHECK(entry.contentType.value_or("") == "application/fits");
+  }
+
   // Text under a picture name costs one small read: no helper and no sandbox, however often it is asked.
   void aTextFileStartsNoHelper(const Folder& folder, Pump& pump, luciole::ThumbnailService& service) {
     write(folder, "words.pam", "just some words\nin a file\n");
@@ -162,6 +169,15 @@ namespace {
     TEST_CHECK(shown->pixels && shown->pixels->width == 2 && shown->pixels->height == 2);
     TEST_CHECK(shown->pixels && shown->pixels->rgba[0] == 'A' && shown->pixels->rgba[1] == 'B');
     TEST_CHECK(linesOf(folder.root / "workers") == 1); // the log does see a start
+    // The reader trims blanks after P7 on the first line, and so does the check of the signature.
+    write(folder, "blanks.pam", std::string("P7 \t\n") + std::string(kPam.substr(3)));
+    const auto blanks = typedEntry(folder, pump, "blanks.pam");
+    expectTextTyped(blanks);
+    const auto blankShown = thumbnail(service, pump, blanks);
+    if (!blankShown->pixels) {
+      std::println(stderr, "blanks.pam: no thumbnail, failure {}", static_cast<int>(blankShown->failure));
+    }
+    TEST_CHECK(blankShown->pixels && blankShown->pixels->width == 2 && blankShown->pixels->rgba[0] == 'A');
     write(folder, "sky.fits", fits());
     // This machine's type database knows the first bytes of a FITS file and names it application/fits; one without that
     // signature calls it text, which is what the entry says here.
@@ -194,12 +210,14 @@ namespace {
     luciole::ThumbnailService service;
     write(folder, "activity.fit", kGarmin);
     const auto activity = typedEntry(folder, pump, "activity.fit");
+    expectFitsTyped(activity);
     const auto before = linesOf(folder.root / "workers"), sandboxes = linesOf(folder.root / "magick-runs");
     TEST_CHECK(!thumbnail(service, pump, activity)->pixels);
     TEST_CHECK(linesOf(folder.root / "workers") == before);
     TEST_CHECK(linesOf(folder.root / "magick-runs") == sandboxes);
     write(folder, "sky.fit", fits());
     const auto sky = typedEntry(folder, pump, "sky.fit");
+    expectFitsTyped(sky);
     const auto stars = thumbnail(service, pump, sky);
     TEST_CHECK(stars->pixels && stars->pixels->width == 2 && stars->pixels->height == 2);
     TEST_CHECK(stars->pixels && stars->pixels->rgba[0] == 170 && stars->pixels->rgba[12] == 85);

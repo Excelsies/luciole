@@ -64,6 +64,15 @@ namespace {
         {"BMP", pad("BM\0\0\0\0\0\0\0\0\0\0\0\0\x28\0\0\0"s), "image/bmp", ContentClass::Picture},
         {"TIFF little endian", pad("II*\0"s), "image/tiff", ContentClass::Picture},
         {"TIFF big endian", pad("MM\0*"s), "image/tiff", ContentClass::Picture},
+        {"BigTIFF little endian", pad("II+\0\x08\0\0\0"s), "image/tiff", ContentClass::Picture},
+        {"BigTIFF big endian", pad("MM\0+\0\x08\0\0"s), "image/tiff", ContentClass::Picture},
+        {"PAM", "P7\nWIDTH 1\nHEIGHT 1\nENDHDR\n"s, "image/x-portable-arbitrarymap", ContentClass::Picture},
+        {"PAM with a CR before the line end", "P7\r\nWIDTH 1\nENDHDR\n"s, "image/x-portable-arbitrarymap",
+         ContentClass::Picture},
+        {"PAM with blanks after P7", "P7 \nWIDTH 1\nHEIGHT 1\nENDHDR\n"s, "image/x-portable-arbitrarymap",
+         ContentClass::Picture},
+        {"PAM with a tab and a CR after P7", "P7\t \r\nWIDTH 1\nENDHDR\n"s, "image/x-portable-arbitrarymap",
+         ContentClass::Picture},
         {"ICO", pad("\0\0\x01\0\x01\0\x10\x10\0\0\x01\0\x20\0"s), "image/vnd.microsoft.icon", ContentClass::Picture},
         {"AVIF", ftyp("avif"), "image/avif", ContentClass::AnimatedPicture},
         {"HEIC", ftyp("heic"), "image/heif", ContentClass::Picture},
@@ -212,6 +221,8 @@ namespace {
              "BM and some words more"s,
              "<html><svg></svg></html>"s,       // a page that embeds a picture is not one
              "<?xml version=\"1.0\"?><note/>"s, // other XML is text
+             "P7 words\nWIDTH 1\nENDHDR\n"s,    // a first line that is more than P7 and blanks
+             "P7\nWIDTH 1\nHEIGHT 1\n"s,        // no ENDHDR line
          }) {
       const auto found = detectContent(bytes);
       TEST_CHECK(found && found->kind == ContentClass::Text);

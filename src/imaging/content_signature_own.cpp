@@ -11,10 +11,18 @@ namespace luciole {
     constexpr DetectedContent kFits{"image/fits", ContentClass::Picture, "imaging.content-signature.fits-picture"};
     constexpr DetectedContent kMiff{"image/x-miff", ContentClass::Picture, "imaging.content-signature.miff-picture"};
 
-    // "P7" on a line of its own and an ENDHDR line before the head ends: the header of a PAM, which a text that merely
-    // starts with P7 does not have.
+    // "P7" on a line of its own, blanks and a CR after it allowed as the PAM reader allows them, and an ENDHDR line
+    // before the head ends: the header of a PAM, which a text that merely starts with P7 does not have.
     bool pam(Head head) {
-      return (head.starts_with("P7\n") || head.starts_with("P7\r\n")) && head.contains("\nENDHDR");
+      const auto end = head.find('\n');
+      if (end == Head::npos) {
+        return false;
+      }
+      auto first = head.substr(0, end);
+      while (!first.empty() && (first.back() == '\r' || first.back() == ' ' || first.back() == '\t')) {
+        first.remove_suffix(1);
+      }
+      return first == "P7" && head.contains("\nENDHDR");
     }
   } // namespace
 
