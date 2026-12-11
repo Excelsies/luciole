@@ -61,8 +61,8 @@ namespace {
       const auto* load = rig.preview->load();
       std::println(
           stderr, "no result: status {} message '{}' badge '{}' note '{}' kind '{}'",
-          load != nullptr ? static_cast<int>(load->status()) : -1, rig.view->message(), std::string(rig.view->statusBadge().label->text()),
-          rig.view->noteLabel().text(), rig.view->kindLabel().text()
+          load != nullptr ? static_cast<int>(load->status()) : -1, rig.view->message(),
+          std::string(rig.view->statusBadge().label->text()), rig.view->noteLabel().text(), rig.view->kindLabel().text()
       );
     }
     TEST_CHECK(done());
