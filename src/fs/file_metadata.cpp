@@ -46,13 +46,14 @@ std::string luciole::fileTypeDescription(FileType type, bool symlink, InternedTe
   case FileType::Regular:
     if (contentType && !g_content_type_is_unknown(contentType->c_str())) {
       const GString description(g_content_type_get_description(contentType->c_str()));
-      const bool described = description && *description && !std::string_view(description.get()).contains(*contentType);
-      if (!described) { // the system only says the type: a picture format of the application has a name in words
+      const std::string_view text = description ? std::string_view(description.get()) : std::string_view{};
+      const bool genericOnly = text.empty() || text.contains(*contentType);
+      if (genericOnly) {
         if (const auto kind = pictureKindName(*contentType)) {
           return *kind;
         }
       }
-      return description && *description ? description.get() : *contentType;
+      return text.empty() ? *contentType : std::string(text);
     }
     return i18n::tr("fs.file-metadata.file");
   default:
