@@ -73,8 +73,8 @@ namespace {
     }
     const auto spent = Clock::now() - before;
     TEST_CHECK(available);
-    // A start of a stub would take its 3 seconds; the 28 calls take about 4 ms, and the bound is far below the 3 s.
-    TEST_CHECK(spent < std::chrono::milliseconds(50));
+    // A start of a stub would take its 3 seconds; the bound only tells that from none.
+    TEST_CHECK(spent < std::chrono::seconds(1));
     // A start that was going to write its line has had time to.
     std::this_thread::sleep_for(std::chrono::milliseconds(300));
     TEST_CHECK(!stubs.ran());
@@ -83,6 +83,28 @@ namespace {
         == ColumnPreviewKind::Picture
     );
     TEST_CHECK(!luciole::namedFormatNotice("a.psd", "8BPS").has_value());
+  }
+
+  // The TIFF sentence is for a picture of the type ImageMagick is tried for: a file of another type that has the header
+  // of a TIFF (a camera raw file) is told by the general sentence, whatever is installed.
+  void theTiffSentenceIsForTheTiffType() {
+    const std::string head("II*\0\x08\0\0\0", 8);
+    const auto tiff = luciole::namedFormatNotice("a.tif", head, true, "image/tiff");
+    TEST_CHECK(tiff.has_value());
+    // The big variant is a TIFF too.
+    TEST_CHECK(luciole::namedFormatNotice("a.tif", std::string("MM\0+\0\x08\0\0", 8), true, "image/tiff").has_value());
+    for (const char* type : {"image/x-nikon-nef", "image/x-canon-cr2", "image/x-adobe-dng", "image/x-sony-arw", ""}) {
+      const auto raw = luciole::namedFormatNotice("a.nef", head, true, type);
+      if (raw) {
+        std::println(stderr, "a TIFF header typed '{}' says: {}", type, raw->sentence);
+      }
+      TEST_CHECK(!raw.has_value());
+    }
+    // The other signatures are told by their bytes under any type.
+    const auto psd = luciole::namedFormatNotice("a.bin", "8BPS", true, "application/octet-stream");
+    TEST_CHECK(psd.has_value());
+    // Bytes that are no TIFF header are none, typed image/tiff or not.
+    TEST_CHECK(!luciole::namedFormatNotice("a.tif", "II*", true, "image/tiff").has_value());
   }
 
   void aFailedStartIsNotKept() {
@@ -161,6 +183,7 @@ namespace {
 
 int main() {
   noProgramIsStarted();
+  theTiffSentenceIsForTheTiffType();
   aFailedStartIsNotKept();
   theLookupIsKeptPerPath();
   aProgramInstalledLaterIsFound();

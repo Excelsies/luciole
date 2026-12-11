@@ -123,7 +123,9 @@ namespace luciole {
           return;
         }
         const auto failure = *std::exchange(m_failure, std::nullopt);
-        const auto named = refused ? namedFormatNotice(m_entry.name, m_head.value_or(""), unsupported) : std::nullopt;
+        const auto named = refused
+            ? namedFormatNotice(m_entry.name, m_head.value_or(""), unsupported, m_entry.contentType.value_or(""))
+            : std::nullopt;
         const auto notice = named ? *named : noticeFor(failure);
         m_image->onStateChanged = {};
         m_image->setShown(false);

@@ -186,6 +186,13 @@ namespace {
     expectTestPicture(*plain, 1);
     TEST_CHECK(!refused && luciole::imageFailureOf(refused.error()) == ImageFailure::Unsupported);
     TEST_CHECK(!refused && refused.error().contains("ImageMagick"));
+    // A cut file is damaged whatever is installed: the missing programs would not have helped.
+    const auto whole = flatTiff(true);
+    const auto cut = folder.path() / "cut.tif";
+    writeBytes(cut, own::Bytes(whole.begin(), whole.begin() + 60));
+    const auto damaged = render(cut, "image/tiff");
+    TEST_CHECK(!damaged && luciole::imageFailureOf(damaged.error()) == ImageFailure::Unreadable);
+    TEST_CHECK(!damaged && !damaged.error().contains("ImageMagick"));
   }
 
   // A `magick` whose reading is a one-pixel picture whatever the file: where it is asked, the answer shows. Its

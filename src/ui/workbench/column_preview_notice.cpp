@@ -4,6 +4,7 @@
 #include "fs/cancel_token.h"
 #include "fs/user_file_save.h"
 #include "i18n/i18n.h"
+#include "imaging/content_signature.h"
 #include "thumbnails/magick_picture.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/thumbnail_service.h"
@@ -22,11 +23,9 @@ namespace luciole {
     using Head = std::string_view;
 
     bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
-    // "II*\0" and "MM\0*" are TIFF, "II+\0" and "MM\0+" the big variant.
     bool tiff(Head head) {
-      return head.size() >= 4
-          && ((head.starts_with("II") && (head[2] == '*' || head[2] == '+') && head[3] == '\0')
-              || (head.starts_with("MM") && head[2] == '\0' && (head[3] == '*' || head[3] == '+')));
+      const auto found = detectContent(head);
+      return found && found->mime == "image/tiff";
     }
     bool psd(Head head) { return head.starts_with("8BPS"); }
     bool jng(Head head) { return head.starts_with("\x8bJNG\r\n\x1a\n"); }
@@ -45,6 +44,7 @@ namespace luciole {
       Head sentenceKey; // the catalog key of "This is an ImageMagick picture, which this build cannot show."
       bool (*matches)(Head);
       bool imageMagick = false; // a picture ImageMagick reads: the sentence says what it needs, while that is missing
+      Head onlyType = {};       // when set, the row is found by its bytes only for a file of this content type
     };
 
     constexpr std::array kFormats{
@@ -55,7 +55,7 @@ namespace luciole {
         FormatRow{"pict pct pic", "ui.column-preview-notice.macintosh-pict-picture", nullptr, true},
         // No name: a TIFF the loaders read needs nothing, so this row is found only by the bytes of a TIFF refused as
         // unsupported (the form is one only ImageMagick reads, and it cannot run).
-        FormatRow{"", "ui.column-preview-notice.tiff-picture", tiff, true},
+        FormatRow{"", "ui.column-preview-notice.tiff-picture", tiff, true, "image/tiff"},
         FormatRow{"mng", "ui.column-preview-notice.mng-animation", mng},
         FormatRow{"ps eps", "ui.column-preview-notice.postscript-document", postscript},
         FormatRow{"ai", "ui.column-preview-notice.illustrator-file", postscript},
@@ -91,10 +91,15 @@ namespace luciole {
       return Named{std::string(row->sentenceKey), row->matches};
     }
 
-    // The ImageMagick row whose signature the first bytes carry, for a file whose name is no row's.
-    std::optional<Named> bySignature(Head head) {
+    // The ImageMagick row whose signature the first bytes carry, for a file whose name is no row's. A row tied to a
+    // content type is found for a file of that type only: another type with the same bytes (a camera raw file in a
+    // TIFF structure) is not helped by installing ImageMagick.
+    std::optional<Named> bySignature(Head head, Head contentType) {
       const auto* const row = std::ranges::find_if(kFormats, [&](const FormatRow& candidate) {
-        return candidate.imageMagick && candidate.matches != nullptr && candidate.matches(head);
+        return candidate.imageMagick
+            && candidate.matches != nullptr
+            && (candidate.onlyType.empty() || candidate.onlyType == contentType)
+            && candidate.matches(head);
       });
       return row == kFormats.end() ? std::nullopt : std::optional(Named{std::string(row->sentenceKey), row->matches});
     }
@@ -264,10 +269,11 @@ namespace luciole {
     return confirmed ? std::optional(cannot(*format)) : std::nullopt;
   }
 
-  std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported) {
+  std::optional<PreviewNotice>
+  namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported, std::string_view contentType) {
     auto format = named(fileName, unsupported);
     if (!format && unsupported) {
-      format = bySignature(head);
+      format = bySignature(head, contentType);
     }
     if (!format || (format->matches != nullptr && !format->matches(head))) {
       return std::nullopt;

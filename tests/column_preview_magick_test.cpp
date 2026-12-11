@@ -138,6 +138,12 @@ namespace {
     );
     addFile(rig, "rgb.tif", bytesOf(luciole::test::magick::flatTiff(false)));
     showsPicture(rig, "rgb.tif", "4 × 3");
+    // A TIFF-structured file of another type (a camera raw file): installing ImageMagick changes nothing for it, so it
+    // never gets the sentence that says it needs it.
+    for (const char* name : {"shot.nef", "shot.cr2"}) {
+      addFile(rig, name, bytesOf(luciole::test::magick::flatTiff(true)));
+      saysWhy(rig, name, "This picture is damaged or uses a variant this build does not decode.", "Read error");
+    }
   }
 
   // The programs are found but the sandbox cannot run them: nothing is started to learn that, the file is a picture
@@ -157,6 +163,12 @@ namespace {
     saysWhy(rig, "other.psd", sentence("a Photoshop picture"), "Unsupported");
     addFile(rig, "other.pict", std::string(512, '\0') + std::string(40, '\x11'));
     saysWhy(rig, "other.pict", sentence("a Macintosh PICT picture"), "Unsupported");
+    addFile(rig, "other.tif", bytesOf(luciole::test::magick::flatTiff(true)));
+    saysWhy(
+        rig, "other.tif",
+        "This is a TIFF picture in a form that needs ImageMagick and a working Bubblewrap installed to show.",
+        "Unsupported"
+    );
   }
 
   // Nothing of the failure is kept: with a sandbox that runs, the next file is shown.
