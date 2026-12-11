@@ -9,4 +9,9 @@ namespace luciole {
   // text. A type that names the format is enough; a type that says little (none, an octet stream, plain text, a ZIP
   // archive) needs the file's name to say it. None for any other file, and for a type that is a picture already.
   std::optional<std::string_view> ownPictureType(std::string_view systemType, std::string_view fileName);
+
+  // The type of the reader the name alone gives, whatever the system's type: for a file whose bytes may be text to the
+  // system (a PAM or MIFF file is) and whose reader refuses a text file at its first line. None for other names, and
+  // for a name the system's type claims for another kind of file (.fit).
+  std::optional<std::string_view> namedOwnPictureType(std::string_view fileName);
 } // namespace luciole

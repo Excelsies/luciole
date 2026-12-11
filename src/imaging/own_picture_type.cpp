@@ -22,6 +22,16 @@ namespace luciole {
     };
   } // namespace
 
+  std::optional<std::string_view> namedOwnPictureType(std::string_view fileName) {
+    const auto extension = formats::lowerExtension(fileName);
+    for (const auto& format : kFormats) {
+      if (!formats::wordListed(format.refused, extension) && formats::wordListed(format.extensions, extension)) {
+        return format.type;
+      }
+    }
+    return std::nullopt;
+  }
+
   std::optional<std::string_view> ownPictureType(std::string_view systemType, std::string_view fileName) {
     const auto extension = formats::lowerExtension(fileName);
     for (const auto& format : kFormats) {

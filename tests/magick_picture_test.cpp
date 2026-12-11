@@ -167,6 +167,22 @@ namespace {
     expectTestPicture(*image, 1);
   }
 
+  // ImageMagick copies a comment of the file into the PAM it writes; a long one is no reason to refuse the picture.
+  void readsAMiffWithALongComment(const TemporaryFolder& folder) {
+    const auto flat = flatMiff();
+    const std::string text(flat.begin(), flat.end());
+    const auto at = text.find("depth=8\n") + 8;
+    const std::string commented = text.substr(0, at) + "comment={" + std::string(5000, 'x') + "}\n" + text.substr(at);
+    const auto path = folder.path() / "comment.miff";
+    writeBytes(path, own::Bytes(commented.begin(), commented.end()));
+    const auto image = render(path, "image/x-miff");
+    if (!image) {
+      std::println(stderr, "{}", image.error());
+    }
+    TEST_CHECK(image.has_value());
+    expectTestPicture(*image, 1);
+  }
+
   void readsWhatMagickWrites(const TemporaryFolder& folder) {
     const auto pam = folder.path() / "in.pam";
     writeBytes(pam, quadrants(16, 16));
@@ -310,6 +326,7 @@ int main(int argc, char** argv) {
   const TemporaryFolder folder;
   readsAFlatPsd(folder);
   readsAMiff(folder);
+  readsAMiffWithALongComment(folder);
   readsWhatMagickWrites(folder);
   readsACmykTiffOnlyAfterTheLoaderRefused(folder);
   onlyAnUnreadFormOfTiffIsRetried(folder);

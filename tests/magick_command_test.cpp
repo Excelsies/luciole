@@ -62,7 +62,7 @@ namespace {
   void pictureArguments() {
     const std::vector<std::string> expected{
         "psd:/input[0]", "-delete",     "1--1", "-auto-orient", "-print", "%w %h\\n", "-resize",
-        "128x128>",      "-colorspace", "sRGB", "-depth",       "8",      "pam:-",
+        "128x128>",      "-colorspace", "sRGB", "-depth",       "8",      "-strip",   "pam:-",
     };
     TEST_CHECK(luciole::magickPictureArguments("psd", 128) == expected);
     TEST_CHECK(luciole::magickPictureArguments("pict", 2048).at(7) == "2048x2048>");

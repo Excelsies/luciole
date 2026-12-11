@@ -202,6 +202,7 @@ namespace luciole {
         "sRGB",
         "-depth",
         "8",
+        "-strip",
         "pam:-"
     };
   }

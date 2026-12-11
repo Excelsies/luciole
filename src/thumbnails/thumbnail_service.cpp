@@ -736,6 +736,13 @@ luciole::InternedText luciole::thumbnailContentType(const DirectoryEntry& source
   if (const auto own = ownPictureType(type.value_or(""), source.name)) {
     return InternedText(*own);
   }
+  // The system calls a PAM or MIFF file text when its bytes are printable enough: the name decides, and the reader
+  // refuses a text file under that name at its first line.
+  if (type.value_or("") == "text/plain") {
+    if (const auto named = namedOwnPictureType(source.name)) {
+      return InternedText(*named);
+    }
+  }
   return type;
 }
 
