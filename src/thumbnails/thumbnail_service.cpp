@@ -167,7 +167,12 @@ namespace {
       return result;
     }
     // Text under a picture name, or an activity file under .fit: only an installed thumbnailer for its own type.
-    if (!namedPictureHeadFits(file.get(), systemType, source.name, mime)) {
+    const auto headFits = namedPictureHeadFits(file.get(), systemType, source.name, mime);
+    if (!headFits) {
+      result.image.failure = ImageFailure::Unreadable;
+      return result;
+    }
+    if (!*headFits) {
       mime = systemType;
       builtin = false;
       if (!thumbnailers.contains(systemType)) {
