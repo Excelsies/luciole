@@ -46,7 +46,7 @@ namespace luciole {
   // the format has no signature or `head`, the file's first bytes, carries it. None otherwise, so the decoder's own
   // sentence stands. `namedFormatNeedsHead` says whether the bytes are needed to tell. `unsupported`: the decoder's
   // answer was "unsupported", which for a picture ImageMagick reads means the sandbox could not run it, so the
-  // notice that names what it needs is the sentence.
+  // notice that names what it needs is the sentence, found by the file's first bytes when its name says nothing.
   std::optional<PreviewNotice>
   namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported = false);
   bool namedFormatNeedsHead(std::string_view fileName, bool unsupported = false);

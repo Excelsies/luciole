@@ -82,6 +82,14 @@ namespace luciole {
       return Named{std::string(row->sentenceKey), row->matches};
     }
 
+    // The ImageMagick row whose signature the first bytes carry, for a file whose name is no row's.
+    std::optional<Named> bySignature(Head head) {
+      const auto* const row = std::ranges::find_if(kFormats, [&](const FormatRow& candidate) {
+        return candidate.imageMagick && candidate.matches != nullptr && candidate.matches(head);
+      });
+      return row == kFormats.end() ? std::nullopt : std::optional(Named{std::string(row->sentenceKey), row->matches});
+    }
+
     PreviewNotice cannot(const Named& format) { return {i18n::tr(format.sentenceKey), i18n::tr(kUnsupportedKey)}; }
 
     // Shows the sentence once the first bytes confirm the format, else the load the file had before.
@@ -248,7 +256,10 @@ namespace luciole {
   }
 
   std::optional<PreviewNotice> namedFormatNotice(std::string_view fileName, std::string_view head, bool unsupported) {
-    const auto format = named(fileName, unsupported);
+    auto format = named(fileName, unsupported);
+    if (!format && unsupported) {
+      format = bySignature(head);
+    }
     if (!format || (format->matches != nullptr && !format->matches(head))) {
       return std::nullopt;
     }
@@ -257,7 +268,8 @@ namespace luciole {
 
   bool namedFormatNeedsHead(std::string_view fileName, bool unsupported) {
     const auto format = named(fileName, unsupported);
-    return format && format->matches != nullptr;
+    // A name no row has may still be a picture ImageMagick reads: the bytes tell.
+    return format ? format->matches != nullptr : unsupported;
   }
 
   PreviewNotice unsupportedPictureNotice() {

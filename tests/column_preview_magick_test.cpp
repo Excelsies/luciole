@@ -41,6 +41,12 @@ namespace {
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     TEST_CHECK(luciole::rowOf(rig.browser.model(), location).has_value());
+    // The contents of a file whose name decides no type are read for it, as the listing of a window does.
+    for (int round = 0; round < 4000 && rig.browser.model().snapshot().contentTypesPending; ++round) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(!rig.browser.model().snapshot().contentTypesPending);
   }
 
   std::string bytesOf(const luciole::test::own::Bytes& bytes) { return {bytes.begin(), bytes.end()}; }
@@ -50,6 +56,14 @@ namespace {
     while (!done() && Clock::now() < deadline) {
       (void)rig.frame(kWidth, kHeight, 1);
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
+    }
+    if (!done()) {
+      const auto* load = rig.preview->load();
+      std::println(
+          stderr, "no result: status {} message '{}' badge '{}' note '{}' kind '{}'",
+          load != nullptr ? static_cast<int>(load->status()) : -1, rig.view->message(), std::string(rig.view->statusBadge().label->text()),
+          rig.view->noteLabel().text(), rig.view->kindLabel().text()
+      );
     }
     TEST_CHECK(done());
     (void)rig.frame(kWidth, kHeight, 1);
@@ -93,6 +107,11 @@ namespace {
     saysWhy(rig, "photo.pcd", sentence("a Photo CD picture"), "Unsupported");
     addFile(rig, "scene.pict", std::string(512, '\0') + std::string(40, '\x11'));
     saysWhy(rig, "scene.pict", sentence("a Macintosh PICT picture"), "Unsupported");
+    // The bytes of the format under another name: the same sentence, found by what the file holds.
+    addFile(rig, "layers.bin", bytesOf(luciole::test::magick::flatPsd()));
+    saysWhy(rig, "layers.bin", sentence("a Photoshop picture"), "Unsupported");
+    addFile(rig, "paint.bin", bytesOf(luciole::test::magick::flatMiff()));
+    saysWhy(rig, "paint.bin", sentence("an ImageMagick picture"), "Unsupported");
     // A name that only looks like the format says nothing of it.
     addFile(rig, "notes.psd", "just words");
     rig.show("notes.psd");
