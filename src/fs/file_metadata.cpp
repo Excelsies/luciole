@@ -1,6 +1,7 @@
 #include "fs/file_metadata.h"
 
 #include "fs/gio_interop.h"
+#include "fs/picture_kind_name.h"
 #include "i18n/i18n.h"
 
 #include <format>
@@ -45,6 +46,12 @@ std::string luciole::fileTypeDescription(FileType type, bool symlink, InternedTe
   case FileType::Regular:
     if (contentType && !g_content_type_is_unknown(contentType->c_str())) {
       const GString description(g_content_type_get_description(contentType->c_str()));
+      const bool described = description && *description && !std::string_view(description.get()).contains(*contentType);
+      if (!described) { // the system only says the type: a picture format of the application has a name in words
+        if (const auto kind = pictureKindName(*contentType)) {
+          return *kind;
+        }
+      }
       return description && *description ? description.get() : *contentType;
     }
     return i18n::tr("fs.file-metadata.file");

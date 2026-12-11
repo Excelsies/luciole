@@ -1297,6 +1297,26 @@
     "network-listing": {
       "dns-sd-discovery-unavailable": "DNS-SD discovery is unavailable: {error}"
     },
+    "picture-kind-name": {
+      "dpx-picture": "DPX picture",
+      "farbfeld-picture": "Farbfeld picture",
+      "fits-picture": "FITS picture",
+      "jng-picture": "JNG picture",
+      "krita-picture": "Krita picture",
+      "macintosh-pict-picture": "Macintosh PICT picture",
+      "miff-picture": "MIFF picture",
+      "openraster-picture": "OpenRaster picture",
+      "pam-picture": "PAM picture",
+      "pcx-picture": "PCX picture",
+      "pfm-picture": "PFM picture",
+      "photo-cd-picture": "Photo CD picture",
+      "photoshop-picture": "Photoshop picture",
+      "sgi-picture": "SGI picture",
+      "sun-raster-picture": "Sun raster picture",
+      "wbmp-picture": "WBMP picture",
+      "xbm-picture": "XBM picture",
+      "xwd-picture": "XWD picture"
+    },
     "posix-fd": {
       "cannot-identify-filesystem-mount-boundary": "Cannot identify the filesystem mount boundary."
     },

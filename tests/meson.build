@@ -82,6 +82,7 @@ test_table = [
   {'name': 'mesh-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env, 'parallel': false},
   {'name': 'zip-members', 'suite': 'own-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 60},
   {'name': 'own-picture-zip', 'suite': 'own-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
+  {'name': 'file-type-description', 'deps': [fs_dep]},
   {'name': 'own-picture-type', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60},
   {'name': 'own-picture-variants', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'own-picture-inprocess', 'suite': 'own-picture', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},

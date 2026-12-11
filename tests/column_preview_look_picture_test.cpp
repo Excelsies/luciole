@@ -85,15 +85,8 @@ namespace {
 
   void namedPicturesTypedAsText(Rig& rig) {
     check(rig, {"pam.pam", textPam(), "text/plain", "picture", ""});
-    // The kind in the header is the picture's, not the text the system took the file for.
-    const auto kind = luciole::fileTypeDescription(
-        luciole::FileType::Regular, false, luciole::InternedText("image/x-portable-arbitrarymap")
-    );
-    TEST_CHECK(rig.view->kindLabel().text() == kind);
-    TEST_CHECK(
-        rig.view->kindLabel().text()
-        != luciole::fileTypeDescription(luciole::FileType::Regular, false, luciole::InternedText("text/plain"))
-    );
+    // The kind in the header is the picture's, named in words, not the text the system took the file for.
+    TEST_CHECK(rig.view->kindLabel().text() == "PAM picture");
     TEST_CHECK(rig.view->factsLabel().text().contains("160 × 120"));
     // A text file under the name is text.
     check(rig, {"plain.pam", kWords, "text/plain", "text", ""});
@@ -110,6 +103,7 @@ namespace {
     const auto at = text.find("depth=8\n") + 8;
     const std::string bytes = text.substr(0, at) + "comment={" + std::string(5000, 'x') + "}\n" + text.substr(at);
     check(rig, {"paint2.miff", bytes, "text/plain", "picture", ""});
+    TEST_CHECK(rig.view->kindLabel().text() == "MIFF picture");
     check(rig, {"plain.miff", kWords, "text/plain", "text", ""});
   }
 
