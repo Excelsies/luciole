@@ -69,6 +69,8 @@ namespace {
         {"text/plain", "sky.fit", kFits},
         {"application/octet-stream", "sky.fit", kFits},
         {"", "sky.fit", kFits},
+        {"image/fits", "sky.fit", kFits},
+        {"image/fits", "sky.fits", std::nullopt},
         {"application/fits", "sky.fits", std::nullopt}, // a name of its own: no signature needed
         {"application/fits", "fit", std::nullopt},
         {"image/png", "sky.fit", std::nullopt},

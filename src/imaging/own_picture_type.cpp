@@ -38,6 +38,7 @@ namespace luciole {
       const bool typed = systemType.empty()
           || systemType == "text/plain"
           || systemType == format.named
+          || systemType == format.type
           || formats::wordListed(format.vague, systemType);
       if (typed && formats::wordListed(format.refused, extension)) {
         return format.type;
