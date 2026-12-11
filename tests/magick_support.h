@@ -91,6 +91,60 @@ namespace luciole::test::magick {
     return out;
   }
 
+  // A TIFF, little endian, uncompressed: RGB at 8 bits a sample, or CMYK with an alpha sample at 16, which stands for
+  // the test picture. The loaders read the first and refuse the second.
+  inline own::Bytes flatTiff(bool cmyk) {
+    const std::uint32_t samples = cmyk ? 5 : 3, bits = cmyk ? 16 : 8;
+    const std::uint16_t entries = cmyk ? 12 : 11;
+    const std::uint32_t ifd = 8, bitsAt = ifd + 2 + entries * 12U + 4;
+    const std::uint32_t dataAt = bitsAt + samples * 2;
+    own::Bytes out;
+    own::put(out, "II");
+    own::le16(out, 42);
+    own::le32(out, ifd);
+    own::le16(out, entries);
+    const auto entry = [&](std::uint16_t tag, std::uint16_t type, std::uint32_t count, std::uint32_t value) {
+      own::le16(out, tag);
+      own::le16(out, type);
+      own::le32(out, count);
+      own::le32(out, value);
+    };
+    entry(256, 3, 1, kWidth);
+    entry(257, 3, 1, kHeight);
+    entry(258, 3, samples, bitsAt);
+    entry(259, 3, 1, 1);
+    entry(262, 3, 1, cmyk ? 5 : 2);
+    entry(273, 4, 1, dataAt);
+    entry(277, 3, 1, samples);
+    entry(278, 3, 1, kHeight);
+    entry(279, 4, 1, kWidth * kHeight * samples * bits / 8);
+    entry(284, 3, 1, 1);
+    entry(332, 3, 1, 1);
+    if (cmyk) {
+      entry(338, 3, 1, 2); // the fifth sample is unassociated alpha
+    }
+    own::le32(out, 0);
+    for (std::uint32_t i = 0; i < samples; ++i) {
+      own::le16(out, bits);
+    }
+    for (int y = 0; y < kHeight; ++y) {
+      for (int x = 0; x < kWidth; ++x) {
+        for (std::size_t c = 0; c < 3; ++c) {
+          if (cmyk) {
+            own::le16(out, (255 - pixelAt(x, y)[c]) * 257U);
+          } else {
+            out.push_back(pixelAt(x, y)[c]);
+          }
+        }
+        if (cmyk) {
+          own::le16(out, 0);     // no black
+          own::le16(out, 65535); // opaque
+        }
+      }
+    }
+    return out;
+  }
+
   inline void writeBytes(const std::filesystem::path& path, const own::Bytes& bytes) {
     luciole::test::table::writeFile(path, {reinterpret_cast<const char*>(bytes.data()), bytes.size()});
   }

@@ -608,6 +608,7 @@
       "this-picture-is-damaged-or-uses-variant": "This picture is damaged or uses a variant this build does not decode.",
       "this-picture-is-too-large-to-preview": "This picture is too large to preview.",
       "this-picture-took-too-long-to-read": "This picture took too long to read.",
+      "tiff-picture": "This is a TIFF picture in a form that needs ImageMagick and a working Bubblewrap installed to show.",
       "timed-out": "Timed out"
     },
     "column-preview-pdf": {

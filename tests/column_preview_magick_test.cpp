@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstdlib>
 #include <functional>
+#include <gio/gio.h>
 #include <print>
 #include <span>
 #include <string>
@@ -119,6 +120,26 @@ namespace {
     TEST_CHECK(!rig.view->message().contains("Photoshop"));
   }
 
+  // Bubblewrap alone on the path (the system loaders run in it): a TIFF they refuse for its form says what it needs,
+  // and one they read is shown.
+  void aTiffInAFormOnlyImageMagickReadsSaysWhatItNeeds(Rig& rig, const std::string& folder) {
+    const auto only = fs::path(folder) / "only-bwrap";
+    fs::create_directories(only);
+    const luciole::GString bwrap(g_find_program_in_path("bwrap"));
+    TEST_CHECK(bwrap != nullptr);
+    fs::create_symlink(bwrap.get(), only / "bwrap");
+    const luciole::test::preview::PathScope scope(only.native());
+    TEST_CHECK(!luciole::magickAvailable());
+    addFile(rig, "cmyk.tif", bytesOf(luciole::test::magick::flatTiff(true)));
+    saysWhy(
+        rig, "cmyk.tif",
+        "This is a TIFF picture in a form that needs ImageMagick and a working Bubblewrap installed to show.",
+        "Unsupported"
+    );
+    addFile(rig, "rgb.tif", bytesOf(luciole::test::magick::flatTiff(false)));
+    showsPicture(rig, "rgb.tif", "4 × 3");
+  }
+
   // The programs are found but the sandbox cannot run them: nothing is started to learn that, the file is a picture
   // for the interface until its load ends, and then it says what the missing piece is.
   void aSandboxThatCannotRunIsTheSameSentence(Rig& rig, const std::string& folder) {
@@ -180,6 +201,7 @@ int main(int argc, char** argv) {
   Rig rig(*capture, files);
   withTheProgramsThePicturesAreShown(rig);
   withoutTheProgramsEachFormatSaysWhatItNeeds(rig);
+  aTiffInAFormOnlyImageMagickReadsSaysWhatItNeeds(rig, files.folder().native());
   aSandboxThatCannotRunIsTheSameSentence(rig, files.folder().native());
   aWorkingSandboxShowsThePictureAfterwards(rig);
   std::println("column-preview-magick: all checks passed");

@@ -62,7 +62,8 @@ namespace luciole {
 
   // `refused` is the loaders' answer. A file that starts as a TIFF and that they refused for a form they do not read
   // is tried with ImageMagick; anything else (a damaged TIFF, another kind of file), and a TIFF ImageMagick cannot read
-  // either, keeps the answer it had.
+  // either keeps the loaders' answer; one that could not be tried (no ImageMagick or Bubblewrap, a sandbox that does
+  // not run) answers "unsupported".
   std::expected<LoadedImageFile, std::string> retryWithMagick(
       std::expected<LoadedImageFile, std::string> refused, int input, std::string_view mime, int side,
       GCancellable* cancellable

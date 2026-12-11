@@ -22,6 +22,12 @@ namespace luciole {
     using Head = std::string_view;
 
     bool miff(Head head) { return head.starts_with("id=ImageMagick"); }
+    // "II*\0" and "MM\0*" are TIFF, "II+\0" and "MM\0+" the big variant.
+    bool tiff(Head head) {
+      return head.size() >= 4
+          && ((head.starts_with("II") && (head[2] == '*' || head[2] == '+') && head[3] == '\0')
+              || (head.starts_with("MM") && head[2] == '\0' && (head[3] == '*' || head[3] == '+')));
+    }
     bool psd(Head head) { return head.starts_with("8BPS"); }
     bool jng(Head head) { return head.starts_with("\x8bJNG\r\n\x1a\n"); }
     bool photoCd(Head head) { return head.size() >= 2055 && head.substr(2048, 7) == "PCD_IPI"; }
@@ -47,6 +53,9 @@ namespace luciole {
         FormatRow{"jng", "ui.column-preview-notice.jng-picture", jng, true},
         FormatRow{"pcd", "ui.column-preview-notice.photo-cd-picture", photoCd, true},
         FormatRow{"pict pct pic", "ui.column-preview-notice.macintosh-pict-picture", nullptr, true},
+        // No name: a TIFF the loaders read needs nothing, so this row is found only by the bytes of a TIFF refused as
+        // unsupported (the form is one only ImageMagick reads, and it cannot run).
+        FormatRow{"", "ui.column-preview-notice.tiff-picture", tiff, true},
         FormatRow{"mng", "ui.column-preview-notice.mng-animation", mng},
         FormatRow{"ps eps", "ui.column-preview-notice.postscript-document", postscript},
         FormatRow{"ai", "ui.column-preview-notice.illustrator-file", postscript},

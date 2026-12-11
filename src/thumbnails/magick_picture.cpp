@@ -356,6 +356,8 @@ namespace luciole {
       return refused;
     }
     auto again = decodeMagickPicture(input, mime, side, cancellable);
-    return again ? std::move(again) : std::move(refused);
+    // A run that could not happen (no ImageMagick or Bubblewrap, or a sandbox that does not run) says so; a run that
+    // read nothing leaves the loader's own refusal.
+    return again || imageFailureOf(again.error()) == ImageFailure::Unsupported ? std::move(again) : std::move(refused);
   }
 } // namespace luciole
