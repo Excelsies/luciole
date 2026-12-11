@@ -8,6 +8,7 @@ namespace luciole {
     constexpr std::array kKinds{
         ImageFailure::Unsupported, ImageFailure::TooLarge, ImageFailure::TimedOut, ImageFailure::NoPicture
     };
+    static_assert(kKinds.size() == kLeadIns.size(), "each failure kind has one lead-in");
   } // namespace
 
   std::string imageFailureMessage(ImageFailure kind, std::string_view detail) {

@@ -93,7 +93,7 @@ test_table = [
   {'name': 'magick-picture', 'deps': [thumbnails_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'magick-psd', 'deps': [thumbnails_dep, libarchive], 'timeout': 180, 'env': gio_env},
   {'name': 'magick-confine', 'deps': [thumbnails_dep, libarchive], 'timeout': 180, 'env': gio_env},
-  {'name': 'own-picture-text-typed', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
+  {'name': 'own-picture-text-typed', 'suite': 'own-picture', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'own-picture-service', 'suite': 'own-picture', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep, libarchive], 'timeout': 120, 'env': gio_env},
   {'name': 'sheet-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},
   {'name': 'document-preview', 'deps': [thumbnails_dep, libarchive], 'timeout': 90, 'env': gio_env},

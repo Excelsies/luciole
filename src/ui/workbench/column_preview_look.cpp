@@ -249,13 +249,15 @@ namespace luciole {
 
       void switchTo(ColumnPreviewKind kind, const DetectedContent& found, const std::string& type) {
         const std::string actual = i18n::tr(found.phraseKey);
-        // A PAM, FITS or MIFF file the system calls text is the picture its name says: the picture's kind, no note.
+        // The name's own type is the detected one (a PAM, FITS or MIFF file the system calls text, say): the picture's
+        // kind, and no note, since the name says nothing else.
         const auto named = namedOwnPictureType(m_request.entry.name);
-        if (named && *named == found.mime) {
+        const bool nameSaysIt = named && *named == found.mime;
+        if (nameSaysIt) {
           m_view.setKind(fileTypeDescription(FileType::Regular, false, InternedText(found.mime)));
         }
         m_view.setNote(
-            named && *named == found.mime ? std::string{}
+            nameSaysIt ? std::string{}
                 : unknownContentType(type) || m_nameless
                 ? i18n::tr(kUnnamedKey, "actual", actual)
                 : i18n::tr(

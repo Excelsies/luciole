@@ -2,6 +2,7 @@
 #include "magick_support.h"
 #include "thumbnails/magick_picture.h"
 
+#include <print>
 #include <string>
 
 // PAM, FITS and MIFF files, which the application reads or has ImageMagick read: told by their bytes, not by a name
@@ -100,7 +101,8 @@ namespace {
 
   // A MIFF file whose first 4 KiB are text to the system (a long comment) and whose pixels are not.
   void namedMiffTypedAsText(Rig& rig) {
-    if (!luciole::magickAvailable()) {
+    if (!luciole::test::magick::toolsWork()) {
+      std::println("skipped: the MIFF typed as text, because ImageMagick and a working Bubblewrap are not both here");
       return;
     }
     const auto flat = luciole::test::magick::flatMiff();
@@ -139,7 +141,8 @@ namespace {
   }
 
   void miffByItsBytes(Rig& rig) {
-    if (!luciole::magickAvailable()) {
+    if (!luciole::test::magick::toolsWork()) {
+      std::println("skipped: the MIFF by its bytes, because ImageMagick and a working Bubblewrap are not both here");
       return;
     }
     const auto miff = luciole::test::own::Bytes(luciole::test::magick::flatMiff());
