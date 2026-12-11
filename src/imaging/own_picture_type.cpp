@@ -32,6 +32,20 @@ namespace luciole {
     return std::nullopt;
   }
 
+  std::optional<std::string_view> namedOnlyWithSignature(std::string_view systemType, std::string_view fileName) {
+    const auto extension = formats::lowerExtension(fileName);
+    for (const auto& format : kFormats) {
+      const bool typed = systemType.empty()
+          || systemType == "text/plain"
+          || systemType == format.named
+          || formats::wordListed(format.vague, systemType);
+      if (typed && formats::wordListed(format.refused, extension)) {
+        return format.type;
+      }
+    }
+    return std::nullopt;
+  }
+
   std::optional<std::string_view> ownPictureType(std::string_view systemType, std::string_view fileName) {
     const auto extension = formats::lowerExtension(fileName);
     for (const auto& format : kFormats) {

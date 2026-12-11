@@ -15,4 +15,9 @@ namespace luciole {
   // system (a PAM or MIFF file is) and whose reader refuses a text file at its first line. None for other names, and
   // for a name the system's type claims for another kind of file (.fit).
   std::optional<std::string_view> namedOwnPictureType(std::string_view fileName);
+
+  // The type a name that is refused as a picture's name gives when the bytes say so: .fit is FITS only where the file
+  // starts with the FITS signature, since Garmin activity files carry the name too. For a file the system types as
+  // FITS, plain text, an octet stream or not at all; None for other names and types. Its caller must check the bytes.
+  std::optional<std::string_view> namedOnlyWithSignature(std::string_view systemType, std::string_view fileName);
 } // namespace luciole

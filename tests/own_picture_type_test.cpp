@@ -59,10 +59,35 @@ namespace {
       TEST_CHECK(found == row.expected);
     }
   }
+
+  // A name that is no picture's by itself: .fit is FITS only with the signature, which the caller checks.
+  void aNameThatNeedsTheSignature() {
+    constexpr std::string_view kFits = "image/fits";
+    const Row rows[] = {
+        {"application/fits", "sky.fit", kFits},
+        {"application/fits", "SKY.FIT", kFits},
+        {"text/plain", "sky.fit", kFits},
+        {"application/octet-stream", "sky.fit", kFits},
+        {"", "sky.fit", kFits},
+        {"application/fits", "sky.fits", std::nullopt}, // a name of its own: no signature needed
+        {"application/fits", "fit", std::nullopt},
+        {"image/png", "sky.fit", std::nullopt},
+        {"application/pdf", "sky.fit", std::nullopt},
+        {"text/plain", "image.pam", std::nullopt},
+    };
+    for (const auto& row : rows) {
+      const auto found = luciole::namedOnlyWithSignature(row.systemType, row.name);
+      if (found != row.expected) {
+        std::println(stderr, "{} ({}): {}", row.name, row.systemType, found.value_or("none"));
+      }
+      TEST_CHECK(found == row.expected);
+    }
+  }
 } // namespace
 
 int main() {
   typesFollowTheSystemTypeAndTheName();
+  aNameThatNeedsTheSignature();
   std::println("own-picture-type: all checks passed");
   return 0;
 }

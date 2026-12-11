@@ -184,6 +184,28 @@ namespace {
     }
   }
 
+  // The header of a Garmin activity file: 14 bytes, the tag ".FIT", then records.
+  constexpr std::string_view
+      kGarmin("\x0E\x10\x43\x08\x40\x00\x00\x00.FIT\x12\x34\x40\x00\x01\x00\x00\x16\x04\x01\x04\x86\xFF\xFE\x80", 24);
+
+  // .fit is a FITS name only where the first bytes say so: a FITS picture under it gets its thumbnail, an activity file
+  // under it starts no helper. Both are typed application/fits by the real listing.
+  void aFitNameNeedsTheSignature(const Folder& folder, Pump& pump) {
+    luciole::ThumbnailService service;
+    write(folder, "activity.fit", kGarmin);
+    const auto activity = typedEntry(folder, pump, "activity.fit");
+    const auto before = linesOf(folder.root / "workers"), sandboxes = linesOf(folder.root / "magick-runs");
+    TEST_CHECK(!thumbnail(service, pump, activity)->pixels);
+    TEST_CHECK(linesOf(folder.root / "workers") == before);
+    TEST_CHECK(linesOf(folder.root / "magick-runs") == sandboxes);
+    write(folder, "sky.fit", fits());
+    const auto sky = typedEntry(folder, pump, "sky.fit");
+    const auto stars = thumbnail(service, pump, sky);
+    TEST_CHECK(stars->pixels && stars->pixels->width == 2 && stars->pixels->height == 2);
+    TEST_CHECK(stars->pixels && stars->pixels->rgba[0] == 170 && stars->pixels->rgba[12] == 85);
+    TEST_CHECK(linesOf(folder.root / "workers") == before + 1);
+  }
+
   // A system with a text thumbnailer: a text file under a picture name is its file like any other text, and Luciole's
   // own helper is still not started for it.
   void anInstalledTextThumbnailerIsAskedAlone(const Folder& folder, Pump& pump) {
@@ -222,6 +244,7 @@ int main(int argc, char** argv) {
   TEST_CHECK(::setenv(kWorkerLog, (folder.root / "workers").c_str(), 1) == 0);
   const bool wrapped = wrapBubblewrap(folder);
   thePicturesGetThumbnails(folder, pump, wrapped && luciole::test::magick::toolsWork());
+  aFitNameNeedsTheSignature(folder, pump);
   anInstalledTextThumbnailerIsAskedAlone(folder, pump);
   std::println("own-picture-text-typed: all checks passed");
   return 0;

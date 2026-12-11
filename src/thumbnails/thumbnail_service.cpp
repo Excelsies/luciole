@@ -166,7 +166,7 @@ namespace {
     if (source.contentRevision && readChangeRevision(current.get()) != source.contentRevision) {
       return result;
     }
-    if (!namedPictureHeadFits(file.get(), systemType, mime)) { // text under a picture name: only a text thumbnailer
+    if (!namedPictureHeadFits(file.get(), systemType, source.name, mime)) { // text under a picture name: only a text thumbnailer
       mime = systemType;
       builtin = false;
       if (!thumbnailers.contains(systemType)) {
@@ -750,6 +750,10 @@ luciole::InternedText luciole::thumbnailContentType(const DirectoryEntry& source
     if (const auto named = namedOwnPictureType(source.name)) {
       return InternedText(*named);
     }
+  }
+  // A .fit file is a FITS picture only with the signature, which load checks.
+  if (const auto unsure = namedOnlyWithSignature(type.value_or(""), source.name)) {
+    return InternedText(*unsure);
   }
   return type;
 }
