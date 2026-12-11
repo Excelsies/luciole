@@ -69,6 +69,48 @@ namespace {
     check(rig, {"sky.bin", fits(), "application/fits", "picture", ""});
   }
 
+  // Bytes the system calls text, under the name of their own format: the name says what the file is.
+  // 160 by 120 pixels of four 16-bit samples, the last one all zero: the system looks at the first 4 KiB only and types
+  // the file text/plain, although it is no text.
+  std::string textPam() {
+    std::string out = "P7\nWIDTH 160\nHEIGHT 120\nDEPTH 4\nMAXVAL 65535\nTUPLTYPE RGB_ALPHA\nENDHDR\n";
+    for (int pixel = 0; pixel < 160 * 120; ++pixel) {
+      out += "\xEE\xEE"
+             "3333\xFF\xFF";
+    }
+    out.replace(out.size() - 8, 8, 8, '\0');
+    return out;
+  }
+
+  void namedPicturesTypedAsText(Rig& rig) {
+    check(rig, {"pam.pam", textPam(), "text/plain", "picture", ""});
+    // The kind in the header is the picture's, not the text the system took the file for.
+    const auto kind = luciole::fileTypeDescription(
+        luciole::FileType::Regular, false, luciole::InternedText("image/x-portable-arbitrarymap")
+    );
+    TEST_CHECK(rig.view->kindLabel().text() == kind);
+    TEST_CHECK(
+        rig.view->kindLabel().text()
+        != luciole::fileTypeDescription(luciole::FileType::Regular, false, luciole::InternedText("text/plain"))
+    );
+    TEST_CHECK(rig.view->factsLabel().text().contains("160 × 120"));
+    // A text file under the name is text.
+    check(rig, {"plain.pam", kWords, "text/plain", "text", ""});
+  }
+
+  // A MIFF file whose first 4 KiB are text to the system (a long comment) and whose pixels are not.
+  void namedMiffTypedAsText(Rig& rig) {
+    if (!luciole::magickAvailable()) {
+      return;
+    }
+    const auto flat = luciole::test::magick::flatMiff();
+    const std::string text(flat.begin(), flat.end());
+    const auto at = text.find("depth=8\n") + 8;
+    const std::string bytes = text.substr(0, at) + "comment={" + std::string(5000, 'x') + "}\n" + text.substr(at);
+    check(rig, {"paint2.miff", bytes, "text/plain", "picture", ""});
+    check(rig, {"plain.miff", kWords, "text/plain", "text", ""});
+  }
+
   void miffByItsBytes(Rig& rig) {
     if (!luciole::magickAvailable()) {
       return;
@@ -88,6 +130,8 @@ int main(int argc, char** argv) {
   return luciole::test::look::run(argc, argv, "column-preview-look-picture", [](Rig& rig) {
     namesDoNotMakePictures(rig);
     bytesMakePictures(rig);
+    namedPicturesTypedAsText(rig);
     miffByItsBytes(rig);
+    namedMiffTypedAsText(rig);
   });
 }

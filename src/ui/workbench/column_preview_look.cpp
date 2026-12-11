@@ -9,6 +9,7 @@
 #include "fs/user_file_save.h"
 #include "i18n/i18n.h"
 #include "imaging/content_signature.h"
+#include "imaging/own_picture_type.h"
 #include "thumbnails/document_preview.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/table_loader.h"
@@ -248,8 +249,14 @@ namespace luciole {
 
       void switchTo(ColumnPreviewKind kind, const DetectedContent& found, const std::string& type) {
         const std::string actual = i18n::tr(found.phraseKey);
+        // A PAM, FITS or MIFF file the system calls text is the picture its name says: the picture's kind, no note.
+        const auto named = namedOwnPictureType(m_request.entry.name);
+        if (named && *named == found.mime) {
+          m_view.setKind(fileTypeDescription(FileType::Regular, false, InternedText(found.mime)));
+        }
         m_view.setNote(
-            unknownContentType(type) || m_nameless
+            named && *named == found.mime ? std::string{}
+                : unknownContentType(type) || m_nameless
                 ? i18n::tr(kUnnamedKey, "actual", actual)
                 : i18n::tr(
                       kNamedKey, "named", fileTypeDescription(FileType::Regular, false, m_request.entry.contentType),
