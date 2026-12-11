@@ -111,6 +111,33 @@ namespace {
     check(rig, {"plain.miff", kWords, "text/plain", "text", ""});
   }
 
+  // A valid FITS file whose first part holds no data and whose one extension is a table: there is no picture to show,
+  // and the sentence says so.
+  void aFitsFileOfTables(Rig& rig) {
+    std::string out;
+    const auto card = [&](std::string_view text) { out += std::string(text) + std::string(80 - text.size(), ' '); };
+    card("SIMPLE  =                    T");
+    card("BITPIX  =                    8");
+    card("NAXIS   =                    0");
+    card("EXTEND  =                    T");
+    out += "END" + std::string(77, ' ');
+    out.resize(2880, ' ');
+    card("XTENSION= 'BINTABLE'");
+    card("BITPIX  =                    8");
+    card("NAXIS   =                    2");
+    card("NAXIS1  =                    4");
+    card("NAXIS2  =                    1");
+    out += "END" + std::string(77, ' ');
+    out.resize(2880 * 2, ' ');
+    out += "\x01\x02\x03\x04"s;
+    out.resize(2880 * 3, '\0');
+    check(rig, {"tables.fits", out, "application/fits", "failed", ""});
+    TEST_CHECK(
+        rig.view->message() == "This file holds no picture in its first part, and its other parts are not read."
+    );
+    TEST_CHECK(badge(rig) == "No picture");
+  }
+
   void miffByItsBytes(Rig& rig) {
     if (!luciole::magickAvailable()) {
       return;
@@ -131,6 +158,7 @@ int main(int argc, char** argv) {
     namesDoNotMakePictures(rig);
     bytesMakePictures(rig);
     namedPicturesTypedAsText(rig);
+    aFitsFileOfTables(rig);
     miffByItsBytes(rig);
     namedMiffTypedAsText(rig);
   });

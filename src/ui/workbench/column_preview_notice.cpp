@@ -290,6 +290,13 @@ namespace luciole {
     };
   }
 
+  PreviewNotice noPicturePictureNotice() {
+    return {
+        i18n::tr("ui.column-preview-notice.this-file-holds-no-picture-in-its-first-part"),
+        i18n::tr("ui.column-preview-content.no-picture")
+    };
+  }
+
   PreviewNotice largePictureNotice() {
     return {
         i18n::tr("ui.column-preview-notice.this-picture-is-too-large-to-preview"),

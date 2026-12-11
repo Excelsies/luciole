@@ -132,7 +132,7 @@ namespace {
     const Bytes cut(whole.begin(), whole.end() - 2880 + 6);
     truncatedIsDamaged(cut, kFits, 1);
     survivesDamage(whole, kFits);
-    expectFailure(fitsHeader("8", "0", "", ""), kFits, ImageFailure::Unreadable); // a file of tables
+    expectFailure(fitsHeader("8", "0", "", ""), kFits, ImageFailure::NoPicture); // a file of tables
     auto three = fitsHeader("8", "3", "3", "2", {card("NAXIS3", "3")});
     three.resize(three.size() + 2880, 0);
     expectFailure(three, kFits, ImageFailure::Unreadable);

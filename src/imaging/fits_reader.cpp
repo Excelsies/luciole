@@ -137,6 +137,13 @@ namespace luciole {
     if (!header) {
       return std::unexpected(header.error());
     }
+    // NAXIS 0: the first part holds no data array, only the extensions that follow (tables, as a catalog's); this
+    // reader shows the first part.
+    if (header->simple && header->axes == 0) {
+      return std::unexpected(
+          imageFailureMessage(ImageFailure::NoPicture, std::string(kName) + ": the first part holds no image")
+      );
+    }
     const auto bitpix = header->bitpix.value_or(0);
     const bool twoDimensional = header->axes == 2 || (header->axes == 3 && header->planes == 1);
     if (!header->simple

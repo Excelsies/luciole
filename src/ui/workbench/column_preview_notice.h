@@ -57,6 +57,9 @@ namespace luciole {
   PreviewNotice unsupportedPictureNotice();
   PreviewNotice unreadablePictureNotice();
   PreviewNotice largePictureNotice();
+  // "This file holds no picture in its first part, and its other parts are not read." ("No picture"): a valid file
+  // with nothing to show.
+  PreviewNotice noPicturePictureNotice();
   // "This picture took too long to read." ("Timed out"): the helper was stopped, which says nothing of the file.
   PreviewNotice timedOutPictureNotice();
 
