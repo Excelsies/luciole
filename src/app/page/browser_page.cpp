@@ -1,5 +1,6 @@
 #include "app/page/browser_page.h"
 
+#include "app/page/initial_archive.h"
 #include "app/page/preview_edit_keys.h"
 #include "app/page/workbench_session.h"
 #include "app/startup_trace.h"
@@ -357,11 +358,11 @@ bool BrowserPage::initialize(const std::optional<std::string>& initialLocation) 
   if (!initialLocation) {
     browser().home();
   } else if (
-      const auto path = luciole::Location::fromUri(*initialLocation); luciole::isSupportedArchive(path, "")
-      || (settings().browseArchives && luciole::opensAsArchive(path, "", settings().openAsArchive))
+      luciole::startsInArchiveBrowser(
+          luciole::Location::fromUri(*initialLocation), settings().browseArchives, settings().openAsArchive
+      )
   ) {
     // An archive handed over by another app opens its folder and browses it; the name check keeps folders sync.
-    // An archive-like file takes part only when the settings open it as an archive.
     (void)browser().openTypedText(*initialLocation, [this](const luciole::Location& archive) {
       m_archiveController.browse(archive);
     });

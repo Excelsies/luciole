@@ -350,6 +350,7 @@ test_table = [
   {'name': 'workbench-recent', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'initial-archive', 'deps': [app_workbench_dep, libarchive], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-open', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},

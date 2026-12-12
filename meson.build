@@ -818,6 +818,7 @@ app_jobs_dep = declare_dependency(link_with: app_jobs_lib, include_directories: 
 app_workbench_lib = static_library('luciole-app-workbench',
   files(
     'src/app/page/held_view_change.cpp',
+    'src/app/page/initial_archive.cpp',
     'src/app/page/listed_folder_sizes.cpp',
     'src/app/page/preview_edit_bar.cpp',
     'src/app/page/preview_edit_controller.cpp',
