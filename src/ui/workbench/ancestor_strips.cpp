@@ -265,14 +265,14 @@ namespace luciole {
 
   void AncestorStrips::applyLook(const Slot& slot) const {
     const bool hovered = slot.area->hovered();
-    const bool pointed = !hovered && pointedAt(slot);
-    const ColorRole fill = hovered ? ColorRole::Hover : pointed ? ColorRole::PrimaryContainer : quietFill(slot.strip);
-    const ColorRole text = hovered ? ColorRole::OnHover
-        : pointed                  ? ColorRole::OnPrimaryContainer
+    const bool pointed = pointedAt(slot);
+    const ColorRole fill = pointed ? ColorRole::PrimaryContainer : hovered ? ColorRole::Hover : quietFill(slot.strip);
+    const ColorRole text = pointed ? ColorRole::OnPrimaryContainer
+        : hovered                  ? ColorRole::OnHover
                                    : quietText(slot.strip);
     slot.background->setFill(colorSpecFromRole(fill));
-    // The keyboard ring is the focus ring color, drawn only after keyboard input. Hover can sit close to a strip's rest
-    // fill, so the hovered strip also gets an edge in the quiet text color.
+    // The keyboard ring is the focus ring color, drawn only after keyboard input. A hovered strip has an edge too, as
+    // Hover can sit close to its rest fill.
     if (slot.area->focused() && InputDispatcher::keyboardModality()) {
       slot.background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
     } else if (hovered) {

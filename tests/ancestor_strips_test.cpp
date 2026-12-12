@@ -278,6 +278,7 @@ namespace {
     palette.surfaceContainerLow = rgba(0.10F, 0.10F, 0.10F, 1);
     palette.hover = rgba(0.50F, 0.50F, 0.50F, 1);
     palette.primaryContainer = rgba(0.20F, 0.30F, 0.60F, 1);
+    palette.onPrimaryContainer = rgba(0.10F, 0.90F, 0.10F, 1);
     palette.primary = rgba(0.20F, 0.40F, 0.90F, 1);
     palette.outlineVariant = rgba(0.40F, 0.40F, 0.40F, 1);
     palette.onSurfaceVariant = rgba(0.70F, 0.70F, 0.70F, 1);
@@ -306,6 +307,12 @@ namespace {
     // another pane points at level 1, then at a level inside the stack
     rig.strips->setPointed(101);
     TEST_CHECK(background->style().fill == palette.primaryContainer);
+    // the pointed strip keeps that look under the pointer, with the hover edge
+    rig.moveTo(rig.strip(6).x + 5, 300);
+    TEST_CHECK(background->style().fill == palette.primaryContainer);
+    TEST_CHECK(rig.strips->label(6)->color() == palette.onPrimaryContainer);
+    TEST_CHECK(background->style().border == palette.onSurfaceVariant);
+    rig.moveTo(1000, 300);
     rig.strips->setPointed(110);
     TEST_CHECK(background->style().fill == quiet);
     TEST_CHECK(backgroundOf(*rig.strips->area(0))->style().fill == palette.primaryContainer);
