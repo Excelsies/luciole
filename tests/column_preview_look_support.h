@@ -142,7 +142,7 @@ namespace luciole::test::look {
   inline std::string badge(const Rig& rig) { return std::string(rig.view->statusBadge().label->text()); }
 
   // What the preview of the file shows.
-  inline std::string shows(const Rig& rig) {
+  inline std::string_view shows(const Rig& rig) {
     if (rig.preview->load() == nullptr) {
       return rig.preview->overlaid() ? "card" : "nothing";
     }

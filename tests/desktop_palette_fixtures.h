@@ -85,7 +85,10 @@ namespace desktop_palette_fixtures {
   }
 
   inline std::string hex(const Color& c) {
-    return std::format("{:02x}{:02x}{:02x}", int((c.r * 255) + 0.5F), int((c.g * 255) + 0.5F), int((c.b * 255) + 0.5F));
+    return std::format(
+        "{:02x}{:02x}{:02x}", static_cast<int>((c.r * 255) + 0.5F), static_cast<int>((c.g * 255) + 0.5F),
+        static_cast<int>((c.b * 255) + 0.5F)
+    );
   }
 
   struct Fixture {

@@ -152,7 +152,7 @@ namespace luciole::measure_walk {
     // A name below its record's own folder.
     void add(const LinkName& name) { names.push(name); }
     // A name in its record's own folder, kept with its text.
-    void addDirect(LinkName name, std::string_view text, std::int64_t modified, bool symlink);
+    void addDirect(LinkName name, std::string_view value, std::int64_t modified, bool symlink);
     std::string_view textOf(const DirectName& direct) const;
   };
 } // namespace luciole::measure_walk

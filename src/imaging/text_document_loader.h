@@ -79,7 +79,7 @@ namespace luciole {
   // of the file.
   TextDocument textDocument(
       std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType,
-      std::string_view charset = {}
+      std::string_view chosen = {}
   );
 
   // Reads at most kTextDocumentReadBytes on a worker and builds the document on another; done runs on the calling

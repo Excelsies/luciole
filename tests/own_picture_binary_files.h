@@ -181,8 +181,8 @@ namespace luciole::test::own::table {
   struct Dump {
     std::uint32_t width = 2, height = 2, byteOrder = 1, bitsPerPixel = 32, perLine = 8, visual = 4;
     std::array<std::uint32_t, 3> masks{0xFF0000, 0x00FF00, 0x0000FF};
-    std::vector<std::array<std::uint32_t, 4>> colors = {};
-    Bytes pixels = {};
+    std::vector<std::array<std::uint32_t, 4>> colors = {}; // NOLINT(readability-redundant-member-init): tables omit it.
+    Bytes pixels;
   };
 
   inline Binary xwd(std::string name, const Dump& dump) {

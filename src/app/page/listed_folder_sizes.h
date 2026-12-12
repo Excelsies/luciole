@@ -51,7 +51,7 @@ namespace luciole {
     bool m_again = false;      // a walk was running when a new measure was asked for
 
     // The walk time of the table the rows were last answered from; zero while the folder has none.
-    std::chrono::steady_clock::time_point m_measured{};
+    std::chrono::steady_clock::time_point m_measured;
     std::uint64_t m_listener = 0;
   };
 } // namespace luciole
