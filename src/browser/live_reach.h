@@ -90,8 +90,8 @@ namespace luciole {
     // whatever the thirty seconds, which then start over, but not within `viewEvery` of the last check. Not in Columns
     // view, and not before the page is live.
     void viewShown();
-    // Once per frame of the page: the rows of a sweep that the listing published changed are measured again. Cheap
-    // unless a sweep is waiting.
+    // Once per frame of the page: hands over again what the model had no picture for, and measures again the rows of
+    // a sweep that the listing published changed. Cheap unless one of the two is waiting.
     void frame();
     // Something is held, or the timer runs.
     bool pending() const { return hasWork() || unhanded() || m_timer != nullptr; }

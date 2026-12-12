@@ -365,6 +365,7 @@ namespace {
     page.reach.viewShown();
     page.pump.quiet(60); // the listing publishes the new row, the model has no picture
     TEST_CHECK(!mounted.model.snapshot());
+    TEST_CHECK(page.reach.pending()); // the change was found and is kept for the model's first picture
     mounted.model.setLocation(page.root);
     page.pump.until([&] { return mounted.model.snapshot() != nullptr; });
     page.pump.until([&] { return mounted.bytes("C") == c + static_cast<double>(kAdded); });
