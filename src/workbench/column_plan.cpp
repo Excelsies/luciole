@@ -321,9 +321,9 @@ namespace luciole::workbench {
   DetailsColumns
   fitListColumns(double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths) {
     constexpr std::array kLeftOut{
-        DetailsColumn::Location, DetailsColumn::Permissions, DetailsColumn::Group,
-        DetailsColumn::Owner,    DetailsColumn::Created,     DetailsColumn::Accessed,
-        DetailsColumn::Type,     DetailsColumn::Modified,    DetailsColumn::Size,
+        DetailsColumn::Location, DetailsColumn::Permissions, DetailsColumn::Group, DetailsColumn::Owner,
+        DetailsColumn::Created,  DetailsColumn::Accessed,    DetailsColumn::Type,  DetailsColumn::Items,
+        DetailsColumn::Modified, DetailsColumn::Size,
     };
     auto requested = widths;
     requested[0] = 0; // Name takes the room that is left

@@ -63,6 +63,37 @@ namespace {
     TEST_NEAR(nameOnly.contentWidth, 285, 1e-3);
   }
 
+  // The widest viewport, searched downward from `from`, at which `column` is no longer shown.
+  double goneAt(const DetailsColumnVisibility& chosen, DetailsColumn column, double from) {
+    constexpr double kLowest = 100;
+    for (double viewport = from; viewport > kLowest; viewport -= 1) { // at most `from` - kLowest steps
+      if (!fitListColumns(viewport, chosen, kDefaultDetailsColumnWidths).visible(column)) {
+        return viewport;
+      }
+    }
+    return 0;
+  }
+
+  // With Items chosen too, the narrowing list drops Type, then Items, then Modified, then Size.
+  void itemsLeavesAfterType() {
+    auto chosen = kChosen;
+    chosen.items = true;
+    constexpr double kWide = 1200;
+    const auto wide = fitListColumns(kWide, chosen, kDefaultDetailsColumnWidths);
+    TEST_CHECK(shows(wide, true, true, true) && wide.visible(DetailsColumn::Items));
+    const auto type = goneAt(chosen, DetailsColumn::Type, kWide);
+    const auto items = goneAt(chosen, DetailsColumn::Items, kWide);
+    const auto modified = goneAt(chosen, DetailsColumn::Modified, kWide);
+    const auto size = goneAt(chosen, DetailsColumn::Size, kWide);
+    TEST_CHECK(type > items && items > modified && modified > size && size > 0);
+    // Just under each threshold the column is gone and the ones after it are still there.
+    const auto beforeItems = fitListColumns(type - 1, chosen, kDefaultDetailsColumnWidths);
+    TEST_CHECK(shows(beforeItems, false, true, true) && beforeItems.visible(DetailsColumn::Items));
+    const auto afterItems = fitListColumns(items - 1, chosen, kDefaultDetailsColumnWidths);
+    TEST_CHECK(shows(afterItems, false, true, true) && !afterItems.visible(DetailsColumn::Items));
+    TEST_CHECK(afterItems.contentWidth <= items - 1 + 1e-3);
+  }
+
   // Columns turned on beyond the three leave before Type, the last one first.
   void moreColumnsLeaveFirst() {
     auto chosen = kChosen;
@@ -165,6 +196,7 @@ namespace {
 int main() {
   everyColumnFitsAWideList();
   columnsLeaveInOrder();
+  itemsLeavesAfterType();
   moreColumnsLeaveFirst();
   choicesAreKept();
   headerFollowsTheMode();
