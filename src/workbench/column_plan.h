@@ -213,9 +213,9 @@ namespace luciole::workbench {
   double columnFont(double listFont, std::size_t column);
 
   // The list's columns in a viewport `viewport` px wide: Name, and the `chosen` columns that fit whole beside it at
-  // their `widths`, each clamped to its limits. The others are left out in turn: those after Modified from the last,
-  // then Type, Modified and Size. Name takes the room that is left, at least its minimum. A viewport that is not
-  // finite and positive shows Name alone.
+  // their `widths`, each clamped to its limits. The others are left out in turn: Location, Permissions, Group, Owner,
+  // Created, Accessed, Type, Items, Modified, then Size. Name takes the room that is left, at least its minimum. A
+  // viewport that is not finite and positive shows Name alone.
   DetailsColumns
   fitListColumns(double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths);
 
