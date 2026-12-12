@@ -14,6 +14,7 @@
 #include <string>
 #include <string_view>
 #include <thread>
+#include <vector>
 
 // The side pane's text through a real PreviewService, made by the text engine: encodings, refusals and colors.
 namespace {
@@ -89,8 +90,8 @@ namespace {
     const auto& key = pane.show(
         "id_test", "-----BEGIN OPENSSH PRIVATE KEY-----\nAAAA\n-----END OPENSSH PRIVATE KEY-----\n", "text/plain"
     );
-    TEST_CHECK(key.status == luciole::PreviewStatus::Unavailable && key.text.empty());
-    TEST_CHECK(key.message == "This file holds a private key, so it is not shown.");
+    TEST_CHECK(key.status == luciole::PreviewStatus::Unavailable);
+    TEST_CHECK(key.text == "This file holds a private key, so it is not shown." && key.message == "Private key");
     const auto& nul = pane.show("nul.txt", "text\0binary\x01\x02\xFF end"s, "text/plain");
     TEST_CHECK(nul.status == luciole::PreviewStatus::Unavailable && nul.text.empty());
     TEST_CHECK(nul.message == "Not UTF-8 text");
@@ -107,7 +108,8 @@ namespace {
     }
     text += "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n";
     const auto& refused = pane.show("late.txt", text, "text/plain");
-    TEST_CHECK(refused.status == luciole::PreviewStatus::Unavailable && refused.text.empty());
+    TEST_CHECK(refused.status == luciole::PreviewStatus::Unavailable && refused.message == "Private key");
+    TEST_CHECK(refused.text == "This file holds a private key, so it is not shown.");
   }
 
   void knownLanguagesAreColoredWithoutTheExternalHighlighter() {
@@ -209,16 +211,17 @@ namespace {
     TEST_CHECK(bat.starts() == 0);
   }
 
-  // A file that stays the selection starts the highlighter once, and nothing runs after its colors came.
+  // A file that stays the selection starts the highlighter once, for that file, and nothing runs after its colors came.
+  // The files passed through on the way start none: quickSelectionsStartNoHighlighter holds that, with a delay no
+  // stall can outlast.
   void aSelectionThatStaysStartsOneHighlighter() {
     luciole::test::FakeBat bat;
     Pane pane;
-    for (int i = 0; i < 4; ++i) {
-      static_cast<void>(pane.showText("g" + std::to_string(i) + ".ex", kElixir, "text/plain"));
-    }
     const auto& view = pane.show("stay.ex", kElixir, "text/plain");
     TEST_CHECK(view.highlights != nullptr);
-    TEST_CHECK(bat.starts() == 1);
+    TEST_CHECK(bat.names() == std::vector<std::string>{"stay.ex"});
+    rest(std::chrono::milliseconds(300));
+    TEST_CHECK(bat.names() == std::vector<std::string>{"stay.ex"});
     TEST_CHECK(!pane.preview.busy());
   }
 

@@ -11,10 +11,12 @@
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
+#include <vector>
 
 // A program named `bat` in a private folder that comes first on the path, for tests of what runs the external
-// highlighter and when. It is a real process: it counts each start in `runs`, colors the whole text as a keyword,
-// and, while a `hold` file exists, waits (at most half a minute) after writing `started`, then writes `done`.
+// highlighter and when. It is a real process: it notes each start in `runs` with the file name it was asked for, colors
+// the whole text as a keyword, and, while a `hold` file exists, waits (at most half a minute) after writing `started`,
+// then writes `done`.
 namespace luciole::test {
   namespace fs = std::filesystem;
 
@@ -30,7 +32,8 @@ namespace luciole::test {
         std::ofstream script(m_dir / "bat");
         script << "#!/bin/sh\n"
                   "d=\"$(dirname \"$0\")\"\n"
-                  "echo run >> \"$d/runs\"\n"
+                  "for a; do case \"$a\" in --file-name=*) name=\"${a#--file-name=}\";; esac; done\n"
+                  "echo \"$name\" >> \"$d/runs\"\n"
                   "if [ -e \"$d/hold\" ]; then\n"
                   "  : > \"$d/started\"\n"
                   "  n=0\n"
@@ -55,15 +58,17 @@ namespace luciole::test {
     FakeBat(FakeBat&&) = delete;
     FakeBat& operator=(FakeBat&&) = delete;
 
-    // How many times the program was started.
-    std::size_t starts() const {
+    // The file name each start was asked for with --file-name=, in start order.
+    std::vector<std::string> names() const {
       std::ifstream runs(m_dir / "runs");
-      std::size_t count = 0;
+      std::vector<std::string> found;
       for (std::string line; std::getline(runs, line);) {
-        ++count;
+        found.push_back(line);
       }
-      return count;
+      return found;
     }
+    // How many times the program was started.
+    std::size_t starts() const { return names().size(); }
     // Makes the next runs wait after they start, until release().
     void hold() { std::ofstream(m_dir / "hold") << "x"; }
     void release() {
