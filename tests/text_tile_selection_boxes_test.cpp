@@ -79,8 +79,12 @@ namespace {
 
   void aTableCellIsSelectedWhole() {
     TextTileLayout layout(document("| left | b |\n|---|---|\n| 1 | 2 |\n", "a.md"), options());
+    // An empty range selects nothing, in a table as in code.
+    TEST_CHECK(layout
+                   .selectionBoxes({.block = 0, .line = 1, .column = 0}, {.block = 0, .line = 1, .column = 0}, 0, 1000)
+                   .empty());
     const auto boxes =
-        layout.selectionBoxes({.block = 0, .line = 1, .column = 0}, {.block = 0, .line = 1, .column = 0}, 0, 1000);
+        layout.selectionBoxes({.block = 0, .line = 1, .column = 0}, {.block = 0, .line = 1, .column = 1}, 0, 1000);
     TEST_CHECK(boxes.size() == 1);
     const auto cell = box(layout, {.block = 0, .line = 1, .column = 0});
     TEST_NEAR(boxes[0].x, cell.x, 1.0);

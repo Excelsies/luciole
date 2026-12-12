@@ -49,6 +49,38 @@ namespace {
       Row{"a.zip", "application/zip", TextRoute::Other},
   };
 
+  struct ReadRow {
+    std::string_view name;
+    std::string_view type;
+    bool reads;
+  };
+
+  // What the preview reads through the text engine: the text route, and the unknown route unless the application reads
+  // the file as a picture itself.
+  constexpr std::array kReadRows{
+      ReadRow{"a.txt", "text/plain", true},
+      ReadRow{"a.m3u", "audio/x-mpegurl", true},
+      ReadRow{"notes", "application/octet-stream", true},
+      ReadRow{"notes", "", true},
+      ReadRow{"empty", "application/x-zerosize", true},
+      ReadRow{"scan.pam", "application/octet-stream", false},
+      ReadRow{"scan.pam", "", false},
+      ReadRow{"scan.pam", "text/plain", true},
+      ReadRow{"a.png", "image/png", false},
+      ReadRow{"doc.rtf", "application/rtf", false},
+      ReadRow{"a.pdf", "application/pdf", false},
+      ReadRow{"a.zip", "application/zip", false},
+  };
+
+  void readsAsTextRows() {
+    for (const auto& row : kReadRows) {
+      if (luciole::readsAsText(row.name, row.type) != row.reads) {
+        std::println("{} ({}): reads as text {}", row.name, row.type, !row.reads);
+      }
+      TEST_CHECK(luciole::readsAsText(row.name, row.type) == row.reads);
+    }
+  }
+
   void everyRow() {
     for (const auto& row : kRows) {
       const auto route = luciole::textRoute(row.name, row.type);
@@ -73,6 +105,7 @@ namespace {
 
 int main() {
   everyRow();
+  readsAsTextRows();
   knownBinaries();
   std::println("text-route: {} rows checked", kRows.size());
   return 0;

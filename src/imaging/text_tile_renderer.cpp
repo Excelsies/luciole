@@ -227,6 +227,9 @@ namespace luciole {
     const auto order = [](const TextPosition& p) { return std::tuple(p.block, p.line, p.column); };
     const auto& first = order(to) < order(from) ? to : from;
     const auto& last = order(to) < order(from) ? from : to;
+    if (order(first) == order(last)) {
+      return {}; // an empty range selects nothing, a table's cells included
+    }
     const auto indexOf = [&](const TextPosition& p) -> std::optional<std::size_t> {
       if (p.block >= state.blockPieces.size() || p.line >= state.blockPieces[p.block].count) {
         return std::nullopt;

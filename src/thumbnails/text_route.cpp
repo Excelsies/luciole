@@ -2,6 +2,7 @@
 
 #include "formats/file_kind.h"
 #include "fs/file_metadata.h"
+#include "imaging/own_picture_type.h"
 #include "model/private_key.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/named_media.h"
@@ -46,6 +47,11 @@ namespace luciole {
     return listed(kBinaryTypes, type)
         || isFontContentType(type)
         || std::ranges::any_of(kBinaryPrefixes, [&](std::string_view prefix) { return type.starts_with(prefix); });
+  }
+
+  bool readsAsText(std::string_view name, std::string_view contentType) {
+    const auto route = textRoute(name, contentType);
+    return route == TextRoute::Text || (route == TextRoute::Unknown && !ownPictureType(contentType, name));
   }
 
   TextRoute textRoute(std::string_view name, std::string_view contentType) {

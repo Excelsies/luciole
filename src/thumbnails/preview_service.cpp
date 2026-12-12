@@ -3,7 +3,6 @@
 #include "fs/entry_access.h"
 #include "fs/gio_interop.h"
 #include "i18n/i18n.h"
-#include "imaging/own_picture_type.h"
 #include "imaging/text_document_loader.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
@@ -132,15 +131,8 @@ namespace {
             excerpt.shown,           std::move(excerpt.highlights), std::move(excerpt.recolor)};
   }
 
-  // The preview reads text for files the text route sends to the engine. A file the system could not type keeps its
-  // thumbnail when its name says a picture the application reads itself, and so does one with no type.
   bool showsText(const luciole::DirectoryEntry& entry) {
-    if (!entry.contentType) {
-      return false;
-    }
-    const auto route = luciole::textRoute(entry.name, *entry.contentType);
-    return route == luciole::TextRoute::Text
-        || (route == luciole::TextRoute::Unknown && !luciole::ownPictureType(*entry.contentType, entry.name));
+    return entry.contentType && luciole::readsAsText(entry.name, *entry.contentType);
   }
 
   // The walk only counts native folders, so others get no contents row.

@@ -111,8 +111,8 @@ namespace luciole {
 
     // Device pixels: the boxes of the text from `from` up to, but not including, `to`, for the lines that touch the
     // rows [top, bottom): one box per row of a wrapped line, a line's partial range at the first and last line of the
-    // range, and every table cell from the first to the last whole. A range given backwards is the same range. A
-    // position the document does not hold gives no boxes.
+    // range, and every table cell from the first to the last whole. A range given backwards is the same range. An empty
+    // range (`from` equal to `to`) and a position the document does not hold give no boxes.
     std::vector<TextBox> selectionBoxes(const TextPosition& from, const TextPosition& to, int top, int bottom);
 
     // Device pixels: the top of each line and table cell in document order, the cells of a row sharing their row's
