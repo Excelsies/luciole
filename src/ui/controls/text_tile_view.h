@@ -53,6 +53,10 @@ public:
   void showLoading();
   // Shows the document of a loader's result, or the words of its state.
   void show(const luciole::TextDocument& document);
+  // Gives the shown text its colors once they are known: `document` holds the same text in the same blocks and
+  // lines (std::invalid_argument for anything else, a hex dump or a refusal included). The scroll position stays, and
+  // the tiles on screen stay until the recolored ones cover the viewport.
+  void recolor(const luciole::TextDocument& document);
   // Logical pixels of the prose; code is a little smaller. Clamped to [kMinTextSize, kMaxTextSize]. The line at the
   // top stays there once the new layout shows.
   void setTextSize(float size);
@@ -154,6 +158,8 @@ private:
   // that were asked for are not dropped with it.
   void openHexWhenCovered();
   bool shownCovered() const;
+  // Opens the recolored document, once it arrived, in the same way: when the visible tiles of the one on screen are in.
+  void openRecoloredWhenCovered();
 
   luciole::TextTileService& m_service;
   std::size_t m_budget;
@@ -204,4 +210,5 @@ private:
     luciole::formats::StyledDocument dump;
   };
   std::optional<HexAnswer> m_hexReady; // the dump that arrived and waits for the viewport to be covered
+  std::shared_ptr<const luciole::formats::StyledDocument> m_recolored; // the colors that wait for the same
 };

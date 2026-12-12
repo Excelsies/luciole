@@ -2,11 +2,13 @@
 
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
+#include "fs/gio_interop.h"
 #include "i18n/i18n.h"
 #include "imaging/text_charset.h"
 #include "imaging/text_document_loader.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_loader.h"
+#include "thumbnails/highlighter_colors.h"
 #include "thumbnails/table_loader.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/controls/table_view.h"
@@ -22,6 +24,7 @@
 #include "ui/workbench/column_preview_view.h"
 
 #include <chrono>
+#include <optional>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -101,6 +104,21 @@ namespace luciole {
         );
       }
 
+      // The external highlighter colors a text of unknown language after it shows; without colors it stays plain.
+      void colorLater(const TextDocument& document) {
+        runJob<std::optional<TextDocument>>(
+            m_token,
+            [document, name = m_entry.name, token = m_token] {
+              return highlighterColors(document, {.name = name}, gioCancellable(token));
+            },
+            [this, alive = lifetime(), generation = m_generation](JobResult<std::optional<TextDocument>> reply) {
+              if (!alive.expired() && generation == m_generation && reply && *reply) {
+                m_tiles->recolor(**reply);
+              }
+            }
+        );
+      }
+
       void choose(const std::string& charset) {
         m_charset = charset;
         begin();
@@ -113,6 +131,9 @@ namespace luciole {
           return;
         }
         m_tiles->show(document);
+        if (document.unknownLanguage) {
+          colorLater(document);
+        }
         const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
         m_facts.lines.reset();
         m_facts.encoding.clear();

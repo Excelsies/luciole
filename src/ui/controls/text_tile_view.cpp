@@ -95,6 +95,10 @@ TextTileView::~TextTileView() {
 
 void TextTileView::reset() {
   m_relayoutTimer.stop();
+  if (m_recolored) {
+    m_source.document = std::move(m_recolored); // a hidden view keeps its document, colors included
+    m_recolored.reset();
+  }
   m_handle.close();
   m_tiles->clear();
   m_arrived.clear();
@@ -318,6 +322,7 @@ void TextTileView::update() {
   requestMissing();
   uploadArrived();
   openHexWhenCovered();
+  openRecoloredWhenCovered();
 }
 
 void TextTileView::swapWhenCovered() {

@@ -99,6 +99,18 @@ namespace luciole::test::tiles {
     return count;
   }
 
+  // Pixels within a small distance of `color` in the whole capture.
+  inline std::size_t inkOfColor(const ::test::GlPixels& pixels, const Color& color) {
+    const auto wanted = bytesOf(color);
+    std::size_t count = 0;
+    for (int y = 0; y < pixels.height; ++y) {
+      for (int x = 0; x < pixels.width; ++x) {
+        count += distance(pixels.at(x, y), wanted) < 30 ? 1 : 0;
+      }
+    }
+    return count;
+  }
+
   // Writes the pixels as text-tile-<name>-<scale>x.png when LUCIOLE_CAPTURE_DIR is set.
   inline void keep(const ::test::GlPixels& pixels, std::string_view name, float scale) {
     const char* dir = std::getenv("LUCIOLE_CAPTURE_DIR");
