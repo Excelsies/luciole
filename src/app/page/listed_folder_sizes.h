@@ -17,8 +17,13 @@ namespace luciole {
   // answered from, `changed` runs, so the rows ask again. Main context only.
   class ListedFolderSizes {
   public:
-    // `changed` runs on the main context after the cache has taken the table of a newer walk of the registered folder.
-    ListedFolderSizes(MeasureCache& cache, std::function<void()> changed);
+    // `changed` runs on the main context after the cache has taken the table of a newer walk of the registered folder;
+    // `walked`, when given, runs after each table the cache takes for it, the first included, with how long the walk
+    // took and whether it ended already out of date.
+    ListedFolderSizes(
+        MeasureCache& cache, std::function<void()> changed,
+        std::function<void(const Location&, std::chrono::steady_clock::duration, bool)> walked = {}
+    );
     ~ListedFolderSizes();
     ListedFolderSizes(const ListedFolderSizes&) = delete;
     ListedFolderSizes& operator=(const ListedFolderSizes&) = delete;
@@ -43,6 +48,7 @@ namespace luciole {
 
     MeasureCache& m_cache;
     std::function<void()> m_changed;
+    std::function<void(const Location&, std::chrono::steady_clock::duration, bool)> m_walked;
     std::optional<Location> m_shown; // what sync() was last given
     bool m_wanted = false;
     std::optional<Location> m_folder; // the registered folder

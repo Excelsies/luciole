@@ -89,15 +89,12 @@ void WorkbenchController::load(const luciole::BrowserSettings& settings) { m_set
 
 void WorkbenchController::setServices(luciole::WorkbenchServices& services) {
   m_services = &services;
-  m_listed = std::make_unique<luciole::ListedFolderSizes>(services.measureCache(), [this] {
-    m_page.browser().forgetFolderSizes();
-    if (const auto& listed = m_listed->folder()) {
-      const auto own = m_services->measureCache().own(*listed);
-      m_reach.listWalkEnded(
-          *listed, own.table != nullptr ? own.table->took : std::chrono::steady_clock::duration{}, own.stale
-      );
-    }
-  });
+  m_listed = std::make_unique<luciole::ListedFolderSizes>(
+      services.measureCache(), [this] { m_page.browser().forgetFolderSizes(); },
+      [this](const luciole::Location& folder, std::chrono::steady_clock::duration took, bool stale) {
+        m_reach.listWalkEnded(folder, took, stale);
+      }
+  );
   m_reach.setListMeasure([this] { m_listed->remeasure(nullptr); });
 }
 

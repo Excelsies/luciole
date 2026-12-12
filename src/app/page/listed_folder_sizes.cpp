@@ -4,8 +4,12 @@
 
 #include <utility>
 
-luciole::ListedFolderSizes::ListedFolderSizes(MeasureCache& cache, std::function<void()> changed)
-    : m_cache(cache), m_changed(std::move(changed)), m_listener(cache.addListener([this] { check(); })) {}
+luciole::ListedFolderSizes::ListedFolderSizes(
+    MeasureCache& cache, std::function<void()> changed,
+    std::function<void(const Location&, std::chrono::steady_clock::duration, bool)> walked
+)
+    : m_cache(cache), m_changed(std::move(changed)), m_walked(std::move(walked)),
+      m_listener(cache.addListener([this] { check(); })) {}
 
 luciole::ListedFolderSizes::~ListedFolderSizes() { m_cache.removeListener(m_listener); }
 
@@ -83,5 +87,8 @@ void luciole::ListedFolderSizes::check() {
   m_measured = found.measured;
   if (replaced) {
     m_changed();
+  }
+  if (m_walked && found.table != nullptr) {
+    m_walked(*m_folder, found.table->took, found.stale); // the first walk too: the gap of a reach counts it
   }
 }
