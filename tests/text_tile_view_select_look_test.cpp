@@ -2,12 +2,16 @@
 #include "text_tile_view_select_rig.h"
 
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <map>
 #include <print>
 #include <string>
+#include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 // How the selection looks on the palettes derived from desktop themes, measured on rendered pixels, and how soon a drag
@@ -99,6 +103,46 @@ namespace {
     }
   }
 
+  // Cells that fall short of the floor today: the whole built-in light palette (its selection is a dark fill) and four
+  // roles of "minimal light". They are printed marked and left out of the assertion until the look is decided.
+  bool knownShort(std::string_view palette, std::string_view role) {
+    if (palette == "built-in light") {
+      return true;
+    }
+    return palette == "minimal light"
+        && (role == "keyword" || role == "key" || role == "diffHeader" || role == "heading");
+  }
+
+  // Every text color of the theme against the selection color, on the built-in palettes and each derived one.
+  // Arithmetic on the theme's colors; plain text must keep 4.5, every other role 3.0.
+  void everyRoleKeepsItsContrastOnTheSelection() {
+    constexpr std::array<std::string_view, formats::kStyleRoleCount> names = {
+        "plain",   "keyword",  "string",    "number",     "literal", "comment", "punctuation",
+        "key",     "tag",      "attribute", "addition",   "removal", "hunk",    "diffHeader",
+        "heading", "emphasis", "strong",    "inlineCode", "link",    "quote"
+    };
+    std::vector<std::pair<std::string, Palette>> palettes;
+    palettes.emplace_back("built-in dark", defaultPalette(ColorScheme::Dark));
+    palettes.emplace_back("built-in light", defaultPalette(ColorScheme::Light));
+    for (const auto& fixture : fixtures::fixtures()) {
+      palettes.emplace_back(fixture.name, fixture.palette);
+    }
+    for (const auto& [name, palette] : palettes) {
+      setPalette(palette);
+      const auto theme = text_tile_view::paletteTheme();
+      std::string row;
+      for (std::size_t role = 0; role < names.size(); ++role) {
+        const double r = fixtures::ratio(theme.roles[role], theme.selection);
+        const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? 4.5 : 3.0;
+        row += std::format(" {}={:.2f}{}", names[role], r, r < floor ? "(BELOW)" : "");
+        if (!knownShort(name, names[role])) {
+          TEST_CHECK(r >= floor);
+        }
+      }
+      std::println("{}: against the selection:{}", name, row);
+    }
+  }
+
   // Frames from a pointer motion until the tiles drawn for the selection are on screen, for steps of a drag over a
   // 2,000 line document. The numbers are printed, not asserted: they depend on the machine and the build.
   void aDragShowsInTheTiles(::test::SceneCapture& capture) {
@@ -140,6 +184,7 @@ int main() {
     std::println("skipped: {}", reason);
     return ::test::kSkipExitCode;
   }
+  everyRoleKeepsItsContrastOnTheSelection();
   selectedTextKeepsItsContrast(*capture);
   aDragShowsInTheTiles(*capture);
   std::println("text-tile-view-select-look: all checks passed");
