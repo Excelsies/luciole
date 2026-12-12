@@ -79,9 +79,10 @@ namespace luciole {
   };
 
   // The facts in one line, in the order of the struct, joined by " · ": "3.0 KiB · 2026-11-18 09:30 · 120
-  // lines" or "3.0 KiB · 120 lines · UTF-16 LE". Sizes are written as the list writes them, the date in local time,
-  // counts with thousands separators and times as m:ss or h:mm:ss. Values that cannot be shown (a negative or
-  // non-finite time, an empty picture, a date past the calendar) are left out.
+  // lines" or "3.0 KiB · 120 lines · UTF-16 LE". Sizes are written as the list writes them, the date in local time
+  // with the 24 hour or 12 hour clock of `timeFormat`, counts with thousands separators and times as m:ss or h:mm:ss.
+  // Values that cannot be shown (a negative or non-finite time, an empty picture, a date past 64 bits) are left out;
+  // a date past year 9999 reads as unknown.
   std::string columnPreviewFactsText(const ColumnPreviewFacts& facts, TimeFormat timeFormat);
 
   // The entries the archive itself holds, leaving out the folders the reader adds for its members' paths. Such a
