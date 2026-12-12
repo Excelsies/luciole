@@ -50,6 +50,10 @@ namespace luciole {
     std::shared_ptr<const FoldedChildren> folded;
   };
 
+  // A folder's direct names as its listing shows them under `rules`. Names that do not fit the count (never so in a
+  // finished record) leave every name in it and the folder partial.
+  void setFolderItems(workbench::Node& node, const MeasureRecord& record, const FolderItemRules& rules);
+
   // The current folder with `levels` levels below it from the cache's view, and one node per ancestor listing its
   // entries. Levels the view does not know come from the listings, flagged partial, with folder sizes unknown.
   // Pure: reads the view and calls `visits`, nothing else, so a worker may run it.

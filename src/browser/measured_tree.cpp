@@ -31,14 +31,6 @@ namespace {
   // What a folder counts above what it owns.
   std::uint64_t excess(std::uint64_t counted, std::uint64_t owned) { return counted > owned ? counted - owned : 0; }
 
-  // A folder's direct names as its listing shows them under `rules`. Names that do not fit the count (never so in a
-  // finished record) leave every name in it and the folder partial.
-  void setItems(Node& node, const MeasureRecord& record, const luciole::FolderItemRules& rules) {
-    const auto items = luciole::directItems(record.totals.items, record.names, rules);
-    node.items = static_cast<double>(items.value_or(record.totals.items));
-    node.partial = !items;
-  }
-
   Node folderNode(const MeasureRecord& record, const luciole::FolderItemRules& rules) {
     Node node;
     node.name = record.name;
@@ -49,7 +41,7 @@ namespace {
     node.sharedFiles = static_cast<double>(excess(record.totals.files, record.owned.files));
     node.linkedBytes = static_cast<double>(record.linked.apparentBytes);
     node.linkedFiles = static_cast<double>(record.linked.files);
-    setItems(node, record, rules);
+    luciole::setFolderItems(node, record, rules);
     node.modified = static_cast<double>(record.totals.newest);
     node.category = category(record.name, true);
     node.hidden = record.flags.hidden;
@@ -336,6 +328,12 @@ namespace {
     std::vector<std::vector<NodeId>> m_children; // indexed like the nodes
   };
 } // namespace
+
+void luciole::setFolderItems(workbench::Node& node, const MeasureRecord& record, const FolderItemRules& rules) {
+  const auto items = directItems(record.totals.items, record.names, rules);
+  node.items = static_cast<double>(items.value_or(record.totals.items));
+  node.partial = !items;
+}
 
 luciole::MeasuredTree luciole::buildMeasuredTree(const MeasuredTreeInput& input, const MeasureView& view) {
   return Builder(input, view).build();
