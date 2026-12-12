@@ -210,6 +210,104 @@ namespace {
     reach.mutated(results);
     page.expectItems("C", 4);
   }
+
+  // A change another program made, which nothing in the application told of.
+  void aReturnAfterAnOutsideChangeUpdatesVisibleRows() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "outside");
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3);
+    reach.focusReturned();
+    page.expectItems("C", 4);
+    page.pump.until([&] { return !reach.pending(); });
+  }
+
+  void aSecondReturnInsideTheGapDoesNotSweepAgain() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser, {.sweepEvery = std::chrono::milliseconds(400)});
+    reach.setLive(true, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "first");
+    reach.focusReturned();
+    page.expectItems("C", 4);
+    write(fixture.path / "C" / "second");
+    reach.focusReturned(); // inside the gap: nothing is read
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 4);
+    const auto later = std::chrono::steady_clock::now() + std::chrono::milliseconds(450);
+    page.pump.until([&] { return std::chrono::steady_clock::now() >= later; });
+    reach.focusReturned();
+    page.expectItems("C", 5);
+  }
+
+  void aReturnWhileHiddenSweepsNothing() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(false, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "outside");
+    reach.focusReturned();
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3 && !reach.pending());
+  }
+
+  void aSweepReadsAtMostThirtyTwoRows() {
+    Fixture fixture;
+    for (int i = 0; i < 40; ++i) {
+      const auto folder = fixture.path / std::format("h{:02}", i);
+      write(folder / "a");
+      fs::last_write_time(folder, fs::file_time_type::clock::now() - std::chrono::hours(1));
+    }
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    // The rows in order: the folders first, by name; the sweep takes the first thirty-two of them.
+    std::vector<std::string> names;
+    for (const auto id : page.browser.model().rows()) {
+      if (page.browser.model().entry(id)->type == luciole::FileType::Directory) {
+        names.push_back(page.browser.model().entry(id)->name);
+      }
+    }
+    TEST_CHECK(names.size() == 59);
+    const auto modified = [&](const std::string& name) {
+      return page.browser.model().entry(page.row(name))->modifiedSeconds;
+    };
+    const auto before = modified(names[39]);
+    for (int i = 0; i < 40; ++i) {
+      write(fixture.path / std::format("h{:02}", i) / "outside");
+    }
+    reach.focusReturned();
+    page.pump.until([&] { return modified(names[31]) > before; });
+    page.pump.quiet();
+    TEST_CHECK(modified(names[32]) == before && modified(names[39]) == before);
+  }
+  // Only the named row is read again: the folder is not scanned, so a row nothing named keeps what it showed.
+  void aChangeBelowOneChildReadsOnlyThatRow() {
+    Fixture fixture;
+    for (const auto* name : {"C", "D"}) {
+      fs::last_write_time(fixture.path / name, fs::file_time_type::clock::now() - std::chrono::hours(1));
+    }
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    const auto modified = [&](const std::string& name) {
+      return page.browser.model().entry(page.row(name))->modifiedSeconds;
+    };
+    const auto c = modified("C");
+    const auto d = modified("D");
+    write(fixture.path / "C" / "n");
+    write(fixture.path / "D" / "n"); // changed too, but no notice names it
+    reach.mutated(std::vector<Location>{at(fixture.path / "C" / "n")});
+    page.pump.until([&] { return modified("C") > c; });
+    page.pump.quiet();
+    TEST_CHECK(modified("D") == d);
+  }
 } // namespace
 
 int main() {
@@ -219,6 +317,11 @@ int main() {
   aPageThatShowsAgainAppliesWhatWaited();
   moreThanSixteenChildrenReadTheFolderAgain();
   aTransferNoticeReachesTheSameRows();
+  aReturnAfterAnOutsideChangeUpdatesVisibleRows();
+  aSecondReturnInsideTheGapDoesNotSweepAgain();
+  aReturnWhileHiddenSweepsNothing();
+  aSweepReadsAtMostThirtyTwoRows();
+  aChangeBelowOneChildReadsOnlyThatRow();
   std::println("live-reach: all checks passed");
   return 0;
 }

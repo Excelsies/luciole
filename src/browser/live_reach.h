@@ -19,10 +19,11 @@ namespace luciole {
   class WorkbenchModel;
 
   struct LiveReachOptions {
-    std::chrono::milliseconds delay{0};         // how long a notice waits for the ones that follow it
-    std::chrono::milliseconds columnDelay{300}; // the same for a change inside a column ahead
-    std::chrono::milliseconds mostWait{2000};   // the longest a held change waits, however many follow it
-    WalkGapLimits listGap = {};                 // the gap of the list's own walk when no model measures it
+    std::chrono::milliseconds delay{0};           // how long a notice waits for the ones that follow it
+    std::chrono::milliseconds columnDelay{300};   // the same for a change inside a column ahead
+    std::chrono::milliseconds mostWait{2000};     // the longest a held change waits, however many follow it
+    std::chrono::milliseconds sweepEvery{30'000}; // the shortest time between two sweeps when the window gets focus
+    WalkGapLimits listGap = {};                   // the gap of the list's own walk when no model measures it
   };
 
   // What the Workbench of a page measures and shows, which a reach tells of a change; each is optional.
@@ -70,6 +71,10 @@ namespace luciole {
     );
     // The page shows again: what waited is applied.
     void refreshIfStale();
+    // The window of the page got focus back: other programs may have changed what the page shows, which no notice
+    // told. The folder rows the list shows, at most Reach::kMaxSwept of them, are read again, once per
+    // `sweepEvery`, and only while the page is live.
+    void focusReturned();
     // Something is held, or the timer runs.
     bool pending() const { return hasWork() || m_timer != nullptr; }
     // The timer source exists: only between a change that may be applied and its application.
@@ -109,6 +114,7 @@ namespace luciole {
     bool m_overflow = false;         // more than that changed: the folder is read again as a whole
     std::vector<Location> m_inside;  // shown columns whose entries changed
     std::optional<Clock::time_point> m_heldSince;
+    std::optional<Clock::time_point> m_sweptAt;
     std::vector<Awaited> m_awaited; // at most Reach::kMaxChildren
     WalkGap m_listGap;
     std::optional<Clock::time_point> m_listStarted; // when the list's walk was asked for

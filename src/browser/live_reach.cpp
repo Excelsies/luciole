@@ -84,6 +84,32 @@ void luciole::LiveReach::refreshIfStale() {
   scheduleHeld(std::chrono::milliseconds::zero());
 }
 
+void luciole::LiveReach::focusReturned() {
+  const auto now = Clock::now();
+  if (!live() || (m_sweptAt && now - *m_sweptAt < m_options.sweepEvery)) {
+    return;
+  }
+  m_sweptAt = now;
+  const auto& model = m_list.model();
+  std::vector<std::string> names;
+  for (const auto id : model.rows()) {
+    if (names.size() >= Reach::kMaxSwept) {
+      break;
+    }
+    if (const auto* entry = model.entry(id); entry != nullptr && entry->type == FileType::Directory) {
+      names.push_back(entry->name);
+    }
+  }
+  const auto& folder = model.snapshot().location;
+  const auto impact = [&](const Location& location, const DirectorySession&, bool) {
+    const bool listed = location == folder && !names.empty();
+    return LocationImpact{
+        .affected = listed, .fullRefresh = false, .directChildren = listed ? names : std::vector<std::string>{}
+    };
+  };
+  m_list.notifyLocationsChanged(impact, true, false, true);
+}
+
 // Holds the location when it can change a row below the page's folder; more than the bound is kept as one mark.
 void luciole::LiveReach::add(const Location& location) {
   if (m_overflow) {
@@ -183,9 +209,9 @@ void luciole::LiveReach::apply() {
           .directChildren = std::move(reach.children)
       };
     };
-    m_list.notifyLocationsChanged(impact, true, true, true);
+    m_list.notifyLocationsChanged(impact, true, false, true);
     if (m_parts.columns != nullptr) {
-      m_parts.columns->notifyLocationsChanged(impact, true, true, true);
+      m_parts.columns->notifyLocationsChanged(impact, true, false, true);
     }
     if (const auto& folder = m_list.model().snapshot().location) {
       measureAgain(reachOn(*folder, changed, inside));

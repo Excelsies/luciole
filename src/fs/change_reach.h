@@ -13,6 +13,7 @@ namespace luciole {
   struct Reach {
     static constexpr std::size_t kMaxLocations = 256; // locations read from one notice; more is `whole`
     static constexpr std::size_t kMaxChildren = 16;   // children named; more is `whole`
+    static constexpr std::size_t kMaxSwept = 32;      // rows read when the window gets focus back
 
     std::vector<std::string> children;
     bool whole = false; // too much changed to name: the folder is read again as a whole
