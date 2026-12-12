@@ -1225,7 +1225,14 @@ bool luciole::BrowserController::syncFolderItems() {
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
-    if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
+    const bool changed = entry && cached.etag && entry->etag() && *entry->etag() != *cached.etag;
+    if (changed && cached.count && m_model.visible(iterator->first)) {
+      // fork: the count stays on screen until the recount of the changed folder lands
+      iterator->second.etag = entry->etag();
+      std::erase(m_folderItemsQueue, iterator->first);
+      m_folderItemsQueue.push_back(iterator->first);
+      ++iterator;
+    } else if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
       resort |= entry && cached.count && m_model.visible(iterator->first);
       iterator = m_folderItemsCache.erase(iterator);
     } else {
@@ -1236,6 +1243,7 @@ bool luciole::BrowserController::syncFolderItems() {
     cancelFolderItems();
   }
   std::erase_if(m_folderItemsQueue, [this](EntryId id) { return !m_model.visible(id); });
+  pumpFolderItems();
   return resort;
 }
 
