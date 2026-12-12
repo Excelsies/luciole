@@ -63,11 +63,10 @@ namespace {
 
   bool filled(luciole::RowMarks marks) { return marks.linked || marks.followed || marks.hovered; }
 
-  // The bar's track is SurfaceContainerHigh, which a theme's Hover fill can nearly equal; on the fill the pointer's
-  // row takes it is Surface, which stays apart from Hover.
+  // The bar's track is SurfaceContainerHigh, which a row's Hover, linked or followed fill can nearly equal; on any
+  // of those fills it is Surface, which stands apart from each of them in every palette.
   ColorSpec shareTrack(luciole::RowMarks marks) {
-    const bool hoverFill = marks.hovered && !marks.linked && !marks.followed;
-    return colorSpecFromRole(hoverFill ? ColorRole::Surface : ColorRole::SurfaceContainerHigh);
+    return colorSpecFromRole(filled(marks) ? ColorRole::Surface : ColorRole::SurfaceContainerHigh);
   }
 
   // The row's fill and text. The entry another pane points at is drawn like upstream's Miller path entry; the entry

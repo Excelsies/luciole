@@ -63,8 +63,8 @@ namespace {
     TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.secondaryContainer);
   }
 
-  // The share bar's track is SurfaceContainerHigh, which the derived Hover fill nearly equals: under the pointer the
-  // track is Surface, so the bar stays readable. Chosen rows keep their own look and the quiet track.
+  // The share bar's track is SurfaceContainerHigh on a plain row. On a row with a fill (the pointer's, linked or
+  // followed) it is Surface, which stands apart from each of those fills in every palette.
   void testShareTrackStaysVisibleUnderHover() {
     const StatePalette colors;
     palette.surface = rgba(0.05F, 0.05F, 0.05F);
@@ -85,14 +85,14 @@ namespace {
     rig.move(centerOf(rowNamed(*rig.view, "other")));
     rig.layout();
     TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.primaryContainer);
-    TEST_CHECK(track() == palette.surfaceContainerHigh);
+    TEST_CHECK(track() == palette.surface);
     content.linked = std::nullopt;
     content.followed = listed.id("other");
     rig.show(content);
-    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.move(centerOf(rowNamed(*rig.view, "nested")));
     rig.layout();
     TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.secondaryContainer);
-    TEST_CHECK(track() == palette.surfaceContainerHigh);
+    TEST_CHECK(track() == palette.surface);
   }
 
   // A row's background covers its whole cell: the main list has no inset around hover and selection fills.

@@ -40,8 +40,8 @@ namespace {
     TEST_CHECK(rowAt(*rig.view, "a/x/deep")->nameLabel().color() == palette.onPrimaryContainer);
   }
 
-  // The share bar's track is SurfaceContainerHigh, which the derived Hover fill nearly equals: under the pointer the
-  // track is Surface, and a linked row keeps the quiet track.
+  // The share bar's track is SurfaceContainerHigh on a plain row and Surface on a row with a fill, the pointer's or a
+  // linked one.
   void testShareTrackStaysVisibleUnderHover() {
     const StatePalette colors;
     palette.surface = rgba(0.05F, 0.05F, 0.05F);
@@ -58,7 +58,7 @@ namespace {
     rig.show({.list = list, .linked = linked});
     rig.move(centerOf(rowAt(*rig.view, "a/y")));
     TEST_CHECK(fillOf(rowAt(*rig.view, "a/y")) == palette.primaryContainer);
-    TEST_CHECK(track() == palette.surfaceContainerHigh);
+    TEST_CHECK(track() == palette.surface);
   }
 
   // The cursor's ring is the focus ring color, drawn over every fill, and only after keyboard input.

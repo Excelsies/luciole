@@ -69,6 +69,25 @@ namespace desktop_palette_fixtures {
 
   inline double oklabL(const Color& c) { return oklab(c).l; }
 
+  // Two fills stand apart when their WCAG contrast is at least 1.2 (a fill is a large area, so it shows at a lower
+  // ratio than a thin line), or, for fills of equal lightness, when they are 0.08 apart in the OKLab hue plane.
+  inline constexpr double kVisibleRatio = 1.2;
+  inline constexpr double kVisibleHueGap = 0.08;
+
+  inline double hueGap(const Color& x, const Color& y) {
+    const Lab p = oklab(x);
+    const Lab q = oklab(y);
+    return std::hypot(p.a - q.a, p.b - q.b);
+  }
+
+  inline bool standsApart(const Color& x, const Color& y) {
+    return ratio(x, y) >= kVisibleRatio || hueGap(x, y) >= kVisibleHueGap;
+  }
+
+  inline std::string hex(const Color& c) {
+    return std::format("{:02x}{:02x}{:02x}", int((c.r * 255) + 0.5F), int((c.g * 255) + 0.5F), int((c.b * 255) + 0.5F));
+  }
+
   struct Fixture {
     std::string name;
     Palette palette;

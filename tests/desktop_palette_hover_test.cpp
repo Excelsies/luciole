@@ -15,23 +15,7 @@
 namespace {
   using namespace desktop_palette_fixtures;
 
-  constexpr double kVisibleRatio = 1.2;
-  constexpr double kVisibleHueGap = 0.08;
   constexpr double kTextFloor = 4.5;
-
-  double hueGap(const Color& x, const Color& y) {
-    const Lab p = oklab(x);
-    const Lab q = oklab(y);
-    return std::hypot(p.a - q.a, p.b - q.b);
-  }
-
-  bool standsApart(const Color& x, const Color& y) {
-    return ratio(x, y) >= kVisibleRatio || hueGap(x, y) >= kVisibleHueGap;
-  }
-
-  std::string hex(const Color& c) {
-    return std::format("{:02x}{:02x}{:02x}", int((c.r * 255) + 0.5F), int((c.g * 255) + 0.5F), int((c.b * 255) + 0.5F));
-  }
 
   // The Surface and the four surface containers are the fills a row rests on. A hover color the theme names is the
   // theme's own choice and is only printed.
