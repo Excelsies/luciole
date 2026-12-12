@@ -16,18 +16,18 @@ void luciole::UnreachedPass::reset() {
 
 // One round: the first `children` by name of the never-entered folders of the root, kept and folded alike. The names
 // come from the table's records and its folded list, which the walk caps; bounded by that cap.
-void luciole::UnreachedPass::plan(const std::shared_ptr<const MeasureTable>& table) {
+void luciole::UnreachedPass::plan(std::shared_ptr<const MeasureTable> table) {
   reset();
-  m_table = table;
+  m_table = std::move(table);
   m_next = std::chrono::steady_clock::now() + m_limits.applyEvery;
-  if (table->records.empty()) {
+  if (m_table->records.empty()) {
     return;
   }
-  const auto& root = table->records[0];
+  const auto& root = m_table->records[0];
   std::vector<std::string> names;
-  for (auto c = root.firstChild; c < root.firstChild + root.childCount && c < table->records.size(); ++c) {
-    if (table->records[c].flags.notEntered) {
-      names.push_back(table->records[c].name);
+  for (auto c = root.firstChild; c < root.firstChild + root.childCount && c < m_table->records.size(); ++c) {
+    if (m_table->records[c].flags.notEntered) {
+      names.push_back(m_table->records[c].name);
     }
   }
   if (root.folded) {
