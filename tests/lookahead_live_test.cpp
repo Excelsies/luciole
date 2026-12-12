@@ -14,6 +14,7 @@
 #include <poll.h>
 #include <print>
 #include <string>
+#include <utility>
 #include <vector>
 
 // The columns ahead follow the page's polling: a folder with no live monitor (a network or userspace-server folder)
@@ -280,6 +281,25 @@ namespace {
     pump.quiet();
     TEST_CHECK(changes.folders.empty());
   }
+
+  // The names are the same in another order: the listing sorted by size lists them differently than by name.
+  void aSortThatReordersSeveralEntriesReportsNothing() {
+    Fixture fixture;
+    Pump pump;
+    fs::create_directories(fixture.path / "many");
+    for (const auto& [name, size] : {std::pair{"a.txt", 1}, {"b.txt", 300}, {"c.txt", 20}, {"d.txt", 4000}}) {
+      std::ofstream(fixture.path / "many" / name) << std::string(static_cast<std::size_t>(size), 'x');
+    }
+    LookaheadColumns columns({.field = luciole::SortField::Name}, false, true);
+    Changes changes(columns);
+    columns.follow({.target = fixture.folder("many")});
+    pump.settled(columns);
+    pump.quiet();
+    columns.setListing({.field = luciole::SortField::Size, .descending = true}, false, true);
+    pump.settled(columns);
+    pump.quiet();
+    TEST_CHECK(changes.folders.empty());
+  }
 } // namespace
 
 int main() {
@@ -292,6 +312,7 @@ int main() {
   aNoticeWaitsForAHiddenColumnUntilThePageShowsAgain();
   aListingReportsAChangeOfItsEntriesAfterTheFirstListing();
   aChangeOfSortOrReopeningReportsNothing();
+  aSortThatReordersSeveralEntriesReportsNothing();
   std::println("lookahead-live: all checks passed");
   return 0;
 }

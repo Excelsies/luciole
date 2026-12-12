@@ -44,15 +44,14 @@ namespace {
     return result;
   }
 
-  // What the listed names and kinds add up to, so a name that comes or goes shows. The facts a listing loads for its
-  // rows and the content types that follow it are not part of it, and reading them would ask for the rows' facts.
+  // What the listed names and kinds add up to, so a name that comes or goes shows and an order does not. The facts a
+  // listing loads for its rows and the content types that follow it are not part of it, and reading them would ask
+  // for the rows' facts.
   std::uint64_t entriesHash(const luciole::DirectoryEntries& entries) {
-    std::uint64_t hash = 14695981039346656037ULL;
-    const auto mix = [&hash](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    std::uint64_t hash = 0;
     for (std::size_t i = 0; i < entries.size(); ++i) {
       const auto brief = entries.brief(i);
-      mix(std::hash<std::string_view>{}(brief.name));
-      mix(static_cast<std::uint64_t>(brief.type));
+      hash += (std::hash<std::string_view>{}(brief.name) ^ static_cast<std::uint64_t>(brief.type)) * 1099511628211ULL;
     }
     return hash;
   }
