@@ -166,7 +166,7 @@ namespace luciole {
     makeLayout(Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
       try {
         auto layout = std::make_unique<TextTileLayout>(job.document, *job.layout);
-        const auto geometry = geometryOf(*layout);
+        auto geometry = geometryOf(*layout);
         layouts[job.id] = Held{.revision = job.revision, .layout = std::move(layout)};
         return geometry;
       } catch (const std::exception& error) {
@@ -289,7 +289,7 @@ namespace luciole {
       } else if (
           auto* answer = std::get_if<TextSelectionAnswer>(&outcome.payload); answer != nullptr && events->selected
       ) {
-        events->selected(outcome.revision, std::move(*answer));
+        events->selected(outcome.revision, *answer);
       }
     }
   }

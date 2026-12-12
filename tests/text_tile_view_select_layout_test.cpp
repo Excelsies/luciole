@@ -161,6 +161,20 @@ namespace {
     TEST_CHECK(rig.copied() == lines[6].substr(2) + "\n" + lines[7] + "\n" + lines[8].substr(0, 4));
   }
 
+  // A hidden view lets go of its tiles and keeps its selection, which it draws again when it is shown.
+  void aHiddenViewKeepsItsSelection(::test::SceneCapture& capture) {
+    SelectRig rig(capture);
+    rig.show(textOf(kCode, "a.cpp"));
+    rig.drag(rig.point(at(0, 4)), rig.point(at(2, 7)));
+    rig.rig.view->setShown(false);
+    TEST_CHECK(rig.rig.view->textureBytes() == 0);
+    rig.rig.view->setShown(true);
+    rig.rig.settle();
+    rig.expectDrawn(at(0, 4), at(2, 7), 3);
+    rig.copy();
+    TEST_CHECK(rig.copied() == "alpha = 1;\nint beta = 2;\nint gam");
+  }
+
   void nothingRunsAtRest(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
@@ -240,6 +254,7 @@ int main() {
   colorsArrivingKeepTheSelection(*capture);
   aLongDocumentIsDrawnOffTheMainThread(*capture);
   aPressInTheRelayoutWindowIsKept(*capture);
+  aHiddenViewKeepsItsSelection(*capture);
   nothingRunsAtRest(*capture);
   theRingShowsOnlyForKeyboardFocus(*capture);
   theFocusedViewTakesCtrlCWhateverIsSelected(*capture);

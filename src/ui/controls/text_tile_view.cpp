@@ -249,7 +249,7 @@ void TextTileView::open(const Key& key) {
                     ) { arrived(base + revision, index, std::move(tile)); },
             .selected = [this, base = m_revisionBase](
                             std::uint64_t revision, luciole::TextSelectionAnswer answer
-                        ) { selected(base + revision, std::move(answer)); },
+                        ) { selected(base + revision, answer); },
         }
     );
   }
