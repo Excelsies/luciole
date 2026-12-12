@@ -244,15 +244,22 @@ luciole::DirectoryStamp luciole::readStatxStamp(const struct statx& info) {
 
 std::unordered_set<std::string> luciole::readHiddenNames(int folder) {
   std::unordered_set<std::string> names;
-  const int fd = ::openat(folder, ".hidden", O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+  const int fd = ::openat(folder, ".hidden", O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
   if (fd < 0) {
+    return names;
+  }
+  // Only a regular file of a sane size is read: a pipe would block and a huge file would be read whole.
+  struct stat info{};
+  constexpr off_t kLimit = 1024 * 1024;
+  if (::fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || info.st_size > kLimit) {
+    ::close(fd);
     return names;
   }
   std::string contents;
   char buffer[4096];
   for (;;) {
     const auto count = ::read(fd, buffer, sizeof(buffer));
-    if (count <= 0) {
+    if (count <= 0 || contents.size() > static_cast<std::size_t>(kLimit)) {
       break;
     }
     contents.append(buffer, static_cast<std::size_t>(count));

@@ -443,6 +443,7 @@ test_table = [
   {'name': 'workbench-state', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'navigation-services', 'deps': [browser_dep, platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-item-count', 'deps': [fs_dep], 'env': gio_env},
+  {'name': 'hidden-names-guard', 'deps': [fs_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'folder-totals', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'shared-folder-totals', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'shared-folder-items', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
