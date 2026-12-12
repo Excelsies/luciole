@@ -158,6 +158,7 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       record.totals = amendment.totals;
       record.linked = amendment.linked;
       record.kinds = amendment.kinds;
+      record.names = amendment.root ? amendment.root->names : MeasureNames{};
       // All the folder counted; the claims then take off what the table counted at another owner.
       record.owned = {.apparentBytes = amendment.totals.apparentBytes, .files = amendment.totals.files};
       record.stamp = amendment.root ? amendment.root->stamp : MeasureStamp{};

@@ -447,6 +447,7 @@ test_table = [
   {'name': 'measure-kinds', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-kinds-amend', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-entry-names', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'measure-entry-names-amend', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-walk-held', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-walk-held-locked', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-link-store', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
