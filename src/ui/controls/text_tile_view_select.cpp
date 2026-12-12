@@ -129,22 +129,62 @@ void TextTileView::updateRing() {
 
 void TextTileView::pointerMoved(const InputArea::PointerData& pointer) {
   hover(pointer.localX, pointer.localY);
-  if (m_area->pressed() && selectable()) {
-    locate({.kind = Locate::Kind::Drag, .extend = false, .point = documentPoint(pointer)});
+  if (!m_area->pressed() || !selectable()) {
+    return;
+  }
+  m_pointerX = pointer.localX;
+  m_pointerY = pointer.localY;
+  const bool beyond = m_pointerY < 0 || m_pointerY > m_viewportHeight;
+  if (beyond && !m_autoscrollTimer.active()) {
+    m_autoscrollTimer.startRepeating(kAutoscrollInterval, [this] { autoscrollStep(); });
+  } else if (!beyond) {
+    stopAutoscroll();
+  }
+  // Past an edge the pointer stands for the row at that edge.
+  const float y = m_pointerY < 0 ? edgeY(true) : (m_pointerY > m_viewportHeight ? edgeY(false) : m_pointerY);
+  locate({.kind = Locate::Kind::Drag, .extend = false, .point = documentPoint(m_pointerX, y)});
+}
+
+float TextTileView::edgeY(bool top) const {
+  // The first or last row in sight; at the text's ends, the margin past the row is not a row.
+  const auto content = static_cast<float>(m_shown.geometry.height / m_shown.scale);
+  const float row = top ? std::max(m_scrollY, kMargin)
+                        : std::min(m_scrollY + std::max(0.0F, m_viewportHeight - 1.0F), content - kMargin - 1.0F);
+  return row - m_scrollY;
+}
+
+void TextTileView::stopAutoscroll() { m_autoscrollTimer.stop(); }
+
+void TextTileView::autoscrollStep() {
+  if (!m_area->pressed() || !selectable()) {
+    stopAutoscroll();
+    return;
+  }
+  const bool up = m_pointerY < 0;
+  const float over = up ? -m_pointerY : m_pointerY - m_viewportHeight;
+  const float step = std::clamp(over / 2.0F, 1.0F, kAutoscrollMaxStep);
+  const float before = m_scrollY;
+  scrollTo(m_scrollX, up ? m_scrollY - step : m_scrollY + step);
+  locate({.kind = Locate::Kind::Drag, .extend = false, .point = documentPoint(m_pointerX, edgeY(up))});
+  if (m_scrollY == before) {
+    stopAutoscroll(); // at the start or the end of the text
   }
 }
 
 void TextTileView::pointerPressed(const InputArea::PointerData& pointer) {
+  if (pointer.button == BTN_LEFT && !pointer.pressed) {
+    stopAutoscroll();
+  }
   if (pointer.button != BTN_LEFT || !pointer.pressed || !selectable()) {
     return;
   }
   const bool shift = modifiers && (modifiers() & KeyMod::Shift) != 0;
-  locate({.kind = Locate::Kind::Press, .extend = shift, .point = documentPoint(pointer)});
+  locate({.kind = Locate::Kind::Press, .extend = shift, .point = documentPoint(pointer.localX, pointer.localY)});
 }
 
-std::pair<double, double> TextTileView::documentPoint(const InputArea::PointerData& pointer) const {
+std::pair<double, double> TextTileView::documentPoint(float localX, float localY) const {
   const double s = m_shown.scale;
-  return {(std::round(m_scrollX * s) / s) + pointer.localX, (std::round(m_scrollY * s) / s) + pointer.localY};
+  return {(std::round(m_scrollX * s) / s) + localX, (std::round(m_scrollY * s) / s) + localY};
 }
 
 bool TextTileView::layoutReady() const {

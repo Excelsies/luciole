@@ -93,12 +93,14 @@ TextTileView::TextTileView(luciole::TextTileService& service, std::size_t textur
 
 TextTileView::~TextTileView() {
   m_relayoutTimer.stop();
+  stopAutoscroll();
   m_hexToken.cancel();
   m_tiles->clear();
 }
 
 void TextTileView::reset() {
   m_relayoutTimer.stop();
+  stopAutoscroll();
   if (m_recolored) {
     m_source.document = std::move(m_recolored); // a hidden view keeps its document, colors included
     m_recolored.reset();

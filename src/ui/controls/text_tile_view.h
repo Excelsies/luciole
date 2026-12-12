@@ -116,6 +116,9 @@ protected:
 
 private:
   static constexpr float kMargin = 8.0F; // logical pixels the tile renderer keeps around a document
+  // A drag held past the top or bottom edge scrolls this far at most, in logical pixels, each interval.
+  static constexpr std::chrono::milliseconds kAutoscrollInterval{16};
+  static constexpr float kAutoscrollMaxStep = 24.0F;
 
   // What a layout depends on; width is 0 for text that does not wrap.
   struct Key {
@@ -185,7 +188,12 @@ private:
   void paintSelection(const std::optional<luciole::TextSelectionRange>& range);
   void updateRing();
   void copySelection() const;
-  std::pair<double, double> documentPoint(const InputArea::PointerData& pointer) const;
+  std::pair<double, double> documentPoint(float localX, float localY) const;
+  // One step of a drag held beyond an edge: scrolls toward the pointer, and ends itself where it cannot go on.
+  void autoscrollStep();
+  void stopAutoscroll();
+  // Where the view's top or bottom row is, in the view's logical pixels.
+  float edgeY(bool top) const;
   bool layoutReady() const;
   void layoutWords(Renderer& renderer, float width, float height);
   // Sets the words' label for `width` and measures it, within `height` when given.
@@ -232,6 +240,9 @@ private:
   bool m_failed = false;                              // the layout could not be made
 
   Timer m_relayoutTimer;
+  Timer m_autoscrollTimer; // runs only while a drag is held beyond the top or bottom edge
+  float m_pointerX = 0;    // the pointer's last place in the view while dragging
+  float m_pointerY = 0;
   Signal<>::ScopedConnection m_paletteConn;
   std::uint64_t m_palette = 0;
   float m_textSize = kDefaultTextSize;
