@@ -14,6 +14,7 @@
 #include "ui/workbench/pdf_pages_view.h"
 
 #include <chrono>
+#include <cstdint>
 #include <glib.h>
 #include <memory>
 #include <optional>
@@ -35,14 +36,16 @@ namespace luciole::test::preview {
     luciole::BrowserController browser{{}, false};
     std::unique_ptr<luciole::ColumnPreviewView> view = std::make_unique<luciole::ColumnPreviewView>();
     std::unique_ptr<WorkbenchPreview> preview;
+    std::uint32_t held = 0; // the keyboard modifiers the content reads, as the seat's would
 
     // `playback` says the build plays video and audio: with it a sound file is a Media preview.
     Rig(::test::SceneCapture& rig, const luciole::test::preview::PreviewFiles& fixture, bool playback = false)
         : capture(rig), files(fixture) {
       view->setAnimationManager(&animations);
+      WorkbenchPreview::Hooks hooks;
+      hooks.modifiers = [this] { return held; };
       preview = std::make_unique<WorkbenchPreview>(
-          *view, luciole::WorkbenchPreviewWorkers{.text = &text, .thumbnails = &thumbnails}, playback,
-          WorkbenchPreview::Hooks{}
+          *view, luciole::WorkbenchPreviewWorkers{.text = &text, .thumbnails = &thumbnails}, playback, std::move(hooks)
       );
       browser.open(luciole::Location::fromPath(files.folder().native()));
       for (int round = 0; round < 4000 && browser.model().snapshot().status != luciole::DirectoryStatus::Ready;

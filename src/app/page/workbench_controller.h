@@ -2,6 +2,7 @@
 
 #include "app/page/listed_folder_sizes.h"
 #include "app/page/preview_edit_page.h"
+#include "app/page/preview_focus.h"
 #include "app/page/workbench_folder_sizes.h"
 #include "app/page/workbench_session.h"
 #include "browser/action_registry.h"
@@ -229,6 +230,7 @@ private:
   std::unique_ptr<luciole::PreviewEditController> m_editor; // goes after the preview it is attached to
   std::unique_ptr<luciole::WorkbenchSession> m_session;
   std::unique_ptr<luciole::WorkbenchPreview> m_columnPreview; // what the column slot shows; goes before the session
+  std::unique_ptr<luciole::PreviewFocus> m_previewFocus; // gives the keys back to the list; goes before the preview
   Signal<>::ScopedConnection m_paletteConn;
   Timer m_restTimer;
   std::optional<std::chrono::steady_clock::time_point> m_restDeadline;

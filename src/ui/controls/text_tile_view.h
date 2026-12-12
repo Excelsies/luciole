@@ -99,9 +99,11 @@ public:
   // selection.
   bool settled() const;
 
-  // Takes a key press while the view has the keyboard: Ctrl+A, Ctrl+C (copies what is selected, if anything is) and
-  // Shift with the arrows, Home and End; Escape when something is selected. True when it was taken.
-  bool selectionKey(std::uint32_t sym, std::uint32_t mods);
+  // Takes a key press while the view has the keyboard: Ctrl+A, Ctrl+C (copies what is selected, if anything is),
+  // Shift with the arrows, Home and End, Cancel (Escape) when something is selected, and, with no modifier, Up, Down,
+  // PageUp, PageDown, Home and End, which scroll by a turn of the wheel, a page, the start and the end. True when it
+  // was taken.
+  bool takeKey(std::uint32_t sym, std::uint32_t mods);
   // The keyboard modifiers held now (KeyMod bits), for Shift with a press; none when unset.
   std::function<std::uint32_t()> modifiers;
   InputArea& inputArea() const noexcept { return *m_area; }
@@ -188,6 +190,7 @@ private:
   void paintSelection(const std::optional<luciole::TextSelectionRange>& range);
   void updateRing();
   void copySelection() const;
+  bool scrollKey(std::uint32_t sym);
   std::pair<double, double> documentPoint(float localX, float localY) const;
   // One step of a drag held beyond an edge: scrolls toward the pointer, and ends itself where it cannot go on.
   void autoscrollStep();

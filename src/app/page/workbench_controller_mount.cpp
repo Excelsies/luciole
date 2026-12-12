@@ -50,6 +50,10 @@ void WorkbenchController::mount() {
           .modifiers = m_hooks.modifiers,
       }
   );
+  m_previewFocus =
+      std::make_unique<luciole::PreviewFocus>(m_page.dispatcher(), m_session->previewSlot(), *m_columnPreview, [this] {
+        m_page.focusFileList();
+      });
   m_columnPreview->setListTextSize(Style::fontSizeBody);
   m_columnPreview->setEditor(editor());
   wire();
@@ -74,6 +78,7 @@ void WorkbenchController::unmount() {
   m_pointerInList = false;
   markList(std::nullopt);
   m_preview.setTarget(std::nullopt);
+  m_previewFocus.reset();
   m_columnPreview.reset();
   m_reach.attach({});
   m_sizes.unmount();

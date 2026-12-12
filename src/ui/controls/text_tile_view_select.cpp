@@ -1,3 +1,4 @@
+#include "config/keybinds.h"
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/text_clipboard.h"
@@ -64,7 +65,7 @@ void TextTileView::wireSelection() {
   m_area->setOnPress([this](const InputArea::PointerData& pointer) { pointerPressed(pointer); });
   m_area->setOnKeyDown([this](const InputArea::KeyData& key) {
     if (key.pressed && !key.preedit) {
-      (void)selectionKey(key.sym, key.modifiers);
+      (void)takeKey(key.sym, key.modifiers);
     }
   });
   m_area->setOnFocusGain([this] { updateRing(); });
@@ -302,30 +303,60 @@ void TextTileView::copySelection() const {
   }
 }
 
-bool TextTileView::selectionKey(std::uint32_t sym, std::uint32_t mods) {
+bool TextTileView::takeKey(std::uint32_t sym, std::uint32_t mods) {
   if (!visible() || !selectable() || !m_area->focused()) {
     return false;
   }
-  bool taken = false;
   if (mods == KeyMod::Ctrl && isLetter(sym, 'a')) {
     m_selection.selectAll(*m_source.document);
-    taken = true;
-  } else if (mods == KeyMod::Ctrl && isLetter(sym, 'c')) {
+    needFrame();
+    return true;
+  }
+  if (mods == KeyMod::Ctrl && isLetter(sym, 'c')) {
     copySelection();
     return true;
-  } else if (mods == 0 && KeySymbol::isEscape(sym)) {
-    taken = m_selection.range().has_value();
+  }
+  if (luciole::keybindMatches(luciole::KeybindCommand::Cancel, sym, mods)) {
+    const bool selected = m_selection.range().has_value(); // with nothing selected, the key is the page's
     m_selection.clear();
     m_revealCaret = false;
-  } else if (mods == KeyMod::Shift) {
-    if (const auto move = moveOf(sym)) {
-      m_selection.extend(*move, *m_source.document);
-      m_revealCaret = true;
-      taken = true;
+    if (selected) {
+      needFrame();
     }
+    return selected;
   }
-  if (taken) {
+  if (mods == KeyMod::Shift) {
+    const auto move = moveOf(sym);
+    if (!move) {
+      return false;
+    }
+    m_selection.extend(*move, *m_source.document);
+    m_revealCaret = true;
     needFrame();
+    return true;
   }
-  return taken;
+  return mods == 0 && scrollKey(sym);
+}
+
+bool TextTileView::scrollKey(std::uint32_t sym) {
+  const float line = Style::scrollWheelStep; // what a turn of the wheel moves
+  const float page = std::max(line, m_viewportHeight - line);
+  float y = m_scrollY;
+  if (KeySymbol::isUp(sym)) {
+    y -= line;
+  } else if (KeySymbol::isDown(sym)) {
+    y += line;
+  } else if (KeySymbol::isPageUp(sym)) {
+    y -= page;
+  } else if (KeySymbol::isPageDown(sym)) {
+    y += page;
+  } else if (KeySymbol::isHome(sym)) {
+    y = 0;
+  } else if (KeySymbol::isEnd(sym)) {
+    y = maxScrollY();
+  } else {
+    return false;
+  }
+  scrollTo(m_scrollX, y);
+  return true;
 }

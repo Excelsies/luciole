@@ -86,8 +86,8 @@ namespace {
     rig.key(XKB_KEY_Left, KeyMod::Shift);
     rig.copy();
     TEST_CHECK(rig.copied() == "\nint ");
-    // The arrows alone are not the view's.
-    TEST_CHECK(!rig.rig.view->selectionKey(XKB_KEY_Down, 0));
+    // The arrows with Ctrl are not the view's.
+    TEST_CHECK(!rig.rig.view->takeKey(XKB_KEY_Down, KeyMod::Ctrl));
   }
 
   void escapeClearsAndCopyWithNothingDoesNothing(::test::SceneCapture& capture) {
@@ -101,7 +101,7 @@ namespace {
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
     // Nothing selected: Escape is not the view's.
-    TEST_CHECK(!rig.rig.view->selectionKey(XKB_KEY_Escape, 0));
+    TEST_CHECK(!rig.rig.view->takeKey(XKB_KEY_Escape, 0));
   }
 
   void wrappedProseGivesABandPerRowAndCopiesItsText(::test::SceneCapture& capture) {
@@ -161,7 +161,7 @@ namespace {
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
     rig.expectNothingDrawn();
-    TEST_CHECK(!rig.rig.view->selectionKey(XKB_KEY_a, KeyMod::Ctrl));
+    TEST_CHECK(!rig.rig.view->takeKey(XKB_KEY_a, KeyMod::Ctrl));
   }
 
   void aNewDocumentStartsWithNothingSelected(::test::SceneCapture& capture) {

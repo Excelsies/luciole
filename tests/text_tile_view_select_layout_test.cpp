@@ -113,7 +113,7 @@ namespace {
     const auto text = cssLines(2000);
     rig.show(textOf(text, "style.css"));
     rig.click(rig.point(at(0, 0)));
-    TEST_CHECK(rig.rig.view->selectionKey(XKB_KEY_a, KeyMod::Ctrl));
+    TEST_CHECK(rig.rig.view->takeKey(XKB_KEY_a, KeyMod::Ctrl));
     TEST_CHECK(!rig.rig.view->settled());
     rig.rig.settle();
     rig.expectDrawn(at(0, 0), at(1999, 1000));
@@ -209,19 +209,19 @@ namespace {
     rig.clipboard.text = "kept";
     // Focus on the view: Ctrl+C is taken with nothing selected (so the file list's copy never runs) and copies nothing.
     rig.click(rig.point(at(1, 3)));
-    TEST_CHECK(rig.rig.view->selectionKey(XKB_KEY_c, KeyMod::Ctrl));
+    TEST_CHECK(rig.rig.view->takeKey(XKB_KEY_c, KeyMod::Ctrl));
     TEST_CHECK(rig.copied() == "kept");
     // And with a selection.
     rig.key(XKB_KEY_a, KeyMod::Ctrl);
-    TEST_CHECK(rig.rig.view->selectionKey(XKB_KEY_c, KeyMod::Ctrl));
+    TEST_CHECK(rig.rig.view->takeKey(XKB_KEY_c, KeyMod::Ctrl));
     TEST_CHECK(rig.copied() == "int alpha = 1;\nint beta = 2;\nint gamma = 3;\nint delta = 4;");
     // Focus elsewhere (the file list): the view takes no key, and its selection does not reach the clipboard.
     rig.clipboard.text = "files";
     rig.rig.dispatcher.setFocus(nullptr);
     for (const auto sym : {XKB_KEY_c, XKB_KEY_a}) {
-      TEST_CHECK(!rig.rig.view->selectionKey(sym, KeyMod::Ctrl));
+      TEST_CHECK(!rig.rig.view->takeKey(sym, KeyMod::Ctrl));
     }
-    TEST_CHECK(!rig.rig.view->selectionKey(XKB_KEY_Right, KeyMod::Shift));
+    TEST_CHECK(!rig.rig.view->takeKey(XKB_KEY_Right, KeyMod::Shift));
     TEST_CHECK(rig.copied() == "files");
   }
 } // namespace

@@ -8,6 +8,7 @@
 #include "app/workspace_command.h"
 #include "browser/browser_controller.h"
 #include "browser/workbench_services.h"
+#include "config/keybinds.h"
 #include "config/view_preference_writer.h"
 #include "config/visit_service.h"
 #include "core/input/key_modifiers.h"
@@ -149,6 +150,7 @@ void WorkbenchController::onFrame() {
   m_columnPreview->setOpenAsArchive(m_settings.openAsArchive);
   m_columnPreview->setTimeFormat(m_settings.presentation.timeFormat);
   m_columnPreview->update();
+  m_previewFocus->update();
   m_sizes.refresh();
   restAt();
 }
@@ -333,14 +335,16 @@ bool WorkbenchController::key(const KeyboardEvent& event) {
   }
   // Selecting and copying the previewed text belong to it while it has the keyboard, ahead of the page's file copy.
   if (auto* text = dynamic_cast<TextTileView*>(m_session->previewSlot().content());
-      text != nullptr && text->selectionKey(event.sym, event.modifiers)) {
+      text != nullptr && text->takeKey(event.sym, event.modifiers)) {
     frameNeeded();
     return true;
   }
   auto& view = m_session->view();
   auto& shell = view.shell();
   // A text field's Escape belongs to the field: it cancels the edit or closes the completions first.
-  if (event.modifiers == 0 && KeySymbol::isEscape(event.sym) && shell.state().expanded && !m_hooks.editing()) {
+  if (luciole::keybindMatches(luciole::KeybindCommand::Cancel, event.sym, event.modifiers)
+      && shell.state().expanded
+      && !m_hooks.editing()) {
     shell.setState(luciole::workbench::withExpanded(shell.state(), false));
     frameNeeded();
     return true;
