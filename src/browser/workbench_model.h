@@ -46,7 +46,8 @@ namespace luciole {
 
     // The page's folder; the same folder again changes nothing.
     void setLocation(const Location& location);
-    // Settings and visits finish the last tree again on a worker; the tree is not built again for them.
+    // Settings and visits finish the last tree again on a worker; the tree is not built again for them, except for
+    // showHidden and showBackups, which change the names a folder's Items count.
     void setSettings(const workbench::LayoutSettings& settings);
     // Reads the visits below the outermost folder shown now and whenever the folder changes; call it again when the
     // visits change.

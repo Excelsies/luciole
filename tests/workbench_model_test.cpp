@@ -314,11 +314,17 @@ namespace {
     model.setVisits(visitsOf(root, {{"a/big", 9}, {"b/mid", 3}}, false));
     republished(pump, model);
     TEST_CHECK(model.serial() == serial + 1 && rowPaths(model.snapshot())[0] == "a/big");
+    // Show hidden changes which names a folder's Items count, so the tree is built again for it.
     model.setSettings({.emphasis = 1, .showHidden = true});
     republished(pump, model);
-    TEST_CHECK(model.serial() == serial + 2 && model.snapshot()->tree.now == shown->tree.now);
+    TEST_CHECK(model.serial() == serial + 2 && model.snapshot()->tree.now != shown->tree.now);
     TEST_CHECK((rowPaths(model.snapshot()) == std::vector<std::string>{"a/big", "b/mid", ".hid/deep", "a/small"}));
     TEST_CHECK(model.snapshot()->share({.name = ".hid"}) > 0);
+    // A setting that changes no count finishes the same tree again.
+    const auto rebuilt = model.snapshot();
+    model.setSettings({.emphasis = 0.25, .showHidden = true});
+    republished(pump, model);
+    TEST_CHECK(model.snapshot()->tree.now == rebuilt->tree.now);
   }
 
   // The first snapshot already lists each ancestor's entries, and measuring() does not wait for ancestor walks.
