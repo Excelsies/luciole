@@ -7,6 +7,7 @@
 #include "seat_input.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
+#include "ui/controls/button.h"
 #include "ui/controls/input.h"
 #include "ui/controls/text_tile_view.h"
 
@@ -76,6 +77,28 @@ namespace {
 
     void chord(std::uint32_t sym, std::uint32_t modifiers) {
       luciole::test::pressKey(dispatcher, tilesOf(rig).inputArea(), sym, 0, modifiers);
+      settle();
+    }
+
+    // A key to whatever has the keyboard now, as the seat delivers it.
+    void keyToFocus(std::uint32_t sym, std::uint32_t modifiers) {
+      InputDispatcher::noteKeyPress(sym);
+      dispatcher.keyEvent(sym, 0, modifiers, true);
+      dispatcher.keyEvent(sym, 0, modifiers, false);
+      settle();
+    }
+
+    // A left click at the middle of `node`.
+    void click(const Node& node) {
+      float x = 0;
+      float y = 0;
+      Node::absolutePosition(&node, x, y);
+      x += node.width() / 2;
+      y += node.height() / 2;
+      dispatcher.pointerEnter(x, y, ++serial);
+      InputDispatcher::notePointerPress();
+      dispatcher.pointerButton(x, y, BTN_LEFT, true, ++serial, ++time, false);
+      dispatcher.pointerButton(x, y, BTN_LEFT, false, ++serial, ++time, false);
       settle();
     }
   };
@@ -188,6 +211,125 @@ namespace {
     frames(150);
     TEST_CHECK(seat.dispatcher.focusedArea() == list);
   }
+
+  // A click on a control of the card that is no text field leaves the keyboard with the selected text, so Ctrl+C
+  // after it copies the text and not the file the list would copy.
+  void aClickOnAControlKeepsTheKeyboardWithTheText(
+      ::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files
+  ) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    rig.view->setEditBar({.shown = true, .enableAvailable = true});
+    Seat seat(rig);
+    TEST_CHECK(rig.view->largerButton().inputArea()->focusable()); // the text has no keyboard yet
+    seat.drag(10, 12, 200, 80);
+    auto& area = tilesOf(rig).inputArea();
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+    const auto selection = seat.clipboard.text.value_or("");
+    TEST_CHECK(selection.size() > 30);
+    for (Button* button :
+         {&rig.view->largerButton(), &rig.view->smallerButton(), &rig.view->sizeButton(), &rig.view->openButton(),
+          &rig.view->enableEditingButton()}) {
+      seat.clipboard.text.reset();
+      seat.click(*button);
+      TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+      seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+      TEST_CHECK(seat.clipboard.text == selection);
+    }
+    // The size control still acts, and the text keeps its selection through it.
+    const int size = rig.view->previewSize();
+    seat.click(rig.view->largerButton());
+    TEST_CHECK(rig.view->previewSize() > size);
+    TEST_CHECK(selected(rig) > 200);
+    // The controls take the keyboard again once the text has lost it.
+    seat.dispatcher.setFocus(nullptr);
+    TEST_CHECK(rig.view->largerButton().inputArea()->focusable());
+  }
+
+  // The list and a text field of the page, to see where the keyboard goes when the preview's content goes away.
+  struct Page {
+    Rig& rig;
+    Seat& seat;
+    InputArea* list;
+    InputArea* field;
+    int returned = 0;
+
+    Page(Rig& host, Seat& at) : rig(host), seat(at) {
+      for (auto** area : {&list, &field}) {
+        auto standIn = std::make_unique<InputArea>();
+        standIn->setFocusable(true);
+        *area = static_cast<InputArea*>(rig.view->addChild(std::move(standIn)));
+      }
+    }
+    void frames(luciole::PreviewFocus* focus, int count) {
+      for (int i = 0; i < count; ++i) {
+        (void)rig.frame(kWidth, kHeight, 1.0F);
+        if (focus != nullptr) {
+          focus->update();
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    }
+  };
+
+  // Something else has the keyboard when the preview's content is replaced: it keeps it, and the list is not asked.
+  void anotherAreaKeepsTheKeyboardWhenTheContentGoes(
+      ::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files
+  ) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    Seat seat(rig);
+    Page page(rig, seat);
+    luciole::PreviewFocus focus(seat.dispatcher, *rig.view, *rig.preview, [&] { ++page.returned; });
+    seat.drag(10, 12, 60, 12);
+    page.frames(&focus, 5);
+    seat.dispatcher.setFocus(page.field);
+    page.frames(&focus, 5);
+    rig.show("data.json");
+    page.frames(&focus, 150);
+    TEST_CHECK(seat.dispatcher.focusedArea() == page.field);
+    TEST_CHECK(page.returned == 0);
+  }
+
+  // At rest, with the keyboard in the list, in the preview's text or nowhere, nothing is asked of the list.
+  void nothingIsAskedAtRest(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    Seat seat(rig);
+    Page page(rig, seat);
+    luciole::PreviewFocus focus(seat.dispatcher, *rig.view, *rig.preview, [&] { ++page.returned; });
+    page.frames(&focus, 60);
+    seat.dispatcher.setFocus(page.list);
+    page.frames(&focus, 60);
+    seat.drag(10, 12, 60, 12);
+    page.frames(&focus, 60);
+    TEST_CHECK(seat.dispatcher.focusedArea() == &tilesOf(rig).inputArea());
+    TEST_CHECK(page.returned == 0);
+  }
+
+  // While the Workbench is not mounted there is no rule: the content goes away with the keyboard and nothing is asked.
+  void nothingHappensWhileTheWorkbenchIsNotMounted(
+      ::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files
+  ) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    Seat seat(rig);
+    Page page(rig, seat);
+    auto focus =
+        std::make_unique<luciole::PreviewFocus>(seat.dispatcher, *rig.view, *rig.preview, [&] { ++page.returned; });
+    seat.drag(10, 12, 60, 12);
+    page.frames(focus.get(), 5);
+    focus.reset();
+    rig.show("data.json");
+    page.frames(nullptr, 150);
+    TEST_CHECK(seat.dispatcher.focusedArea() == nullptr);
+    TEST_CHECK(page.returned == 0);
+  }
 } // namespace
 
 int main() {
@@ -204,6 +346,10 @@ int main() {
   nothingIsSelectedInTheNextFile(*capture, files);
   aShiftClickExtendsThroughTheCard(*capture, files);
   theKeyboardGoesBackToTheListWithTheFile(*capture, files);
+  aClickOnAControlKeepsTheKeyboardWithTheText(*capture, files);
+  anotherAreaKeepsTheKeyboardWhenTheContentGoes(*capture, files);
+  nothingIsAskedAtRest(*capture, files);
+  nothingHappensWhileTheWorkbenchIsNotMounted(*capture, files);
   std::println("column-preview-select: all checks passed");
   return 0;
 }

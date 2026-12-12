@@ -111,6 +111,8 @@ public:
   const Scrollbar& horizontalBar() const noexcept { return *m_horizontalBar; }
 
   std::function<void()> onFrameNeeded;
+  // The keyboard came to the text (true) or left it.
+  std::function<void(bool focused)> onFocusChanged;
 
 protected:
   void doLayout(Renderer& renderer) override;

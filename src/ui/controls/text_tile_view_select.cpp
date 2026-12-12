@@ -68,8 +68,18 @@ void TextTileView::wireSelection() {
       (void)takeKey(key.sym, key.modifiers);
     }
   });
-  m_area->setOnFocusGain([this] { updateRing(); });
-  m_area->setOnFocusLoss([this] { updateRing(); });
+  m_area->setOnFocusGain([this] {
+    updateRing();
+    if (onFocusChanged) {
+      onFocusChanged(true);
+    }
+  });
+  m_area->setOnFocusLoss([this] {
+    updateRing();
+    if (onFocusChanged) {
+      onFocusChanged(false);
+    }
+  });
   m_area->setOnKeyboardModalityChange([this] { updateRing(); });
 }
 

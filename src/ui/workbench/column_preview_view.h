@@ -80,7 +80,8 @@ namespace luciole {
     void setEditBar(const ColumnPreviewEditBar& bar);
     // While true, a click in the view that is no text field of its own, on a button enabled or dimmed, a label or the
     // space between them, leaves the keyboard focus where it was. The buttons still act. The owner sets it while an
-    // editor of the content holds the keyboard.
+    // editor of the content holds the keyboard; the view does the same itself while a text view it holds has it, so a
+    // click on a size button does not take the keys from the selected text.
     void setKeepsKeyboard(bool keeps);
 
     Node* content() const noexcept { return m_content; }
@@ -131,6 +132,7 @@ namespace luciole {
     void choose(int percent);
     void applySizeControls();
     void applyEditBar();
+    void applyKeeping();
     void showBadge();
 
     Label* m_name = nullptr;
@@ -166,6 +168,8 @@ namespace luciole {
     double m_wheelRest = 0; // wheel notches not yet a whole step
     std::string m_sizeReason;
     bool m_sizeAvailable = false;
-    bool m_keepsKeyboard = false;
+    bool m_keepsKeyboard = false; // the owner's
+    bool m_textFocused = false;   // the text view in the content has the keyboard
+    bool m_keeping = false;       // clicks leave the keyboard where it was, for either reason
   };
 } // namespace luciole

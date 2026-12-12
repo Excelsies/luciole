@@ -406,6 +406,12 @@ namespace luciole {
     if (content) {
       content->setFlexGrow(1);
       m_content = content.get();
+      if (auto* tiles = dynamic_cast<TextTileView*>(m_content)) {
+        tiles->onFocusChanged = [this](bool focused) {
+          m_textFocused = focused;
+          applyKeeping();
+        };
+      }
       m_held = m_body->addChild(
           readsAsPage(*content) ? std::unique_ptr<Node>(pageAround(std::move(content))) : std::move(content)
       );
@@ -457,10 +463,16 @@ namespace luciole {
   }
 
   void ColumnPreviewView::setKeepsKeyboard(bool keeps) {
-    if (keeps == m_keepsKeyboard) {
+    m_keepsKeyboard = keeps;
+    applyKeeping();
+  }
+
+  void ColumnPreviewView::applyKeeping() {
+    const bool keeps = m_keepsKeyboard || m_textFocused;
+    if (keeps == m_keeping) {
       return;
     }
-    m_keepsKeyboard = keeps;
+    m_keeping = keeps;
     m_keeper->setEnabled(keeps);
     // A focusable control takes the focus on a press, and a press on nothing drops it.
     for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
@@ -469,6 +481,8 @@ namespace luciole {
   }
 
   void ColumnPreviewView::dropContent() {
+    m_textFocused = false;
+    applyKeeping();
     if (m_held != nullptr) {
       m_content = nullptr;
       m_body->removeChild(std::exchange(m_held, nullptr)).reset();
