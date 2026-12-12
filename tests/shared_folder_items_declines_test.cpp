@@ -117,9 +117,8 @@ namespace {
     expectNone(rowOf(root / "listed-only")); // the final table marks every record
   }
 
-  // A mount point is a record on another filesystem that the walk marks cut, so two conditions decline it and neither
-  // can be tested alone: declined. /dev/shm is one on
-  // a machine that has it as a mount of its own.
+  // A mount point is a record on another filesystem that the walk marks cut, so it is declined; /dev/shm is one on a
+  // machine that mounts it separately.
   void aMountPointIsDeclined() {
     struct stat inner{};
     struct stat outer{};

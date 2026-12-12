@@ -161,7 +161,7 @@ namespace {
     TEST_CHECK(request.entry.name == "waiting.dfpwm");
     request.kind = luciole::ColumnPreviewKind::Notice;
     // A format known by name alone is decided at once, before the service has told anything.
-    request.entry.contentType = "application/octet-stream";
+    request.entry.contentType = ""; // unknown, and no helper is registered for it
     const std::string type(request.entry.contentType.value_or(""));
     luciole::ThumbnailService service; // its discovery of helpers has not finished
     int asked = 0;
