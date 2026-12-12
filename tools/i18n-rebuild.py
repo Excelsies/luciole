@@ -6,8 +6,9 @@ The catalog is never merged by hand. Upstream's file, read from a git ref, is co
 tools/i18n-fork-keys.json (the same nested layout as the catalog) and written in canonical form: sorted by code
 point at every level, two-space indent, raw UTF-8, final newline.
 
-Fork keys live in objects (`<group>.<file-stem>`) upstream does not have, so upstream's keys are never edited or
-removed. The tool refuses a fork object that already exists upstream. After every build it checks that the catalog
+Fork keys are `<feature>.<component>.<role>`. The feature may be one upstream has; the component may not: the tool
+refuses a fork component that exists upstream, as an object or as an entry, so upstream's keys are never edited or
+removed. After every build it checks that the catalog
 restricted to upstream's keys equals upstream's file byte for byte.
 
 Usage:
