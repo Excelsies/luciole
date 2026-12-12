@@ -525,11 +525,11 @@ imaging_lib = static_library('luciole-imaging',
     uchardet_dep.found() ? 'src/imaging/text_charset_uchardet.cpp' : 'src/imaging/text_charset_none.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [model_dep, fs_dep, formats_dep, noctalia_ui_dep, gdk_pixbuf, glycin, libpng,
+  dependencies: [model_dep, fs_dep, formats_dep, editing_dep, noctalia_ui_dep, gdk_pixbuf, glycin, libpng,
     dependency('librsvg-2.0'), uchardet_dep],
 )
 imaging_dep = declare_dependency(link_with: imaging_lib, include_directories: src_inc,
-  dependencies: [fs_dep, formats_dep, noctalia_ui_dep, gdk_pixbuf, uchardet_dep],
+  dependencies: [fs_dep, formats_dep, editing_dep, noctalia_ui_dep, gdk_pixbuf, uchardet_dep],
 )
 
 system_lib = static_library('luciole-system',

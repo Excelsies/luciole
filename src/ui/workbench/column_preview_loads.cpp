@@ -92,8 +92,8 @@ namespace luciole {
         m_token = CancelToken{};
         m_tiles->showLoading();
         startTextDocumentLoad(
-            m_entry.location(), m_entry.name, contentTypeOf(m_entry), m_charset, m_token,
-            [this, alive = lifetime(), generation = m_generation](const TextDocument& document) {
+            m_entry.location(), {.name = m_entry.name, .contentType = contentTypeOf(m_entry), .charset = m_charset},
+            m_token, [this, alive = lifetime(), generation = m_generation](const TextDocument& document) {
               if (!alive.expired() && generation == m_generation && document.state != TextDocumentState::Cancelled) {
                 shown(document);
               }

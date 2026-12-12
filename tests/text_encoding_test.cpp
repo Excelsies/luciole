@@ -15,11 +15,16 @@ namespace {
   using State = TextDocumentState;
 
   TextDocument made(std::string bytes, std::string_view name, bool truncated = false) {
-    return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}}, name, {});
+    return textDocument(
+        UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}}, {.name = name}
+    );
   }
 
   TextDocument madeTyped(std::string bytes, std::string_view name, std::string_view type) {
-    return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = false, .identity = {}}, name, type);
+    return textDocument(
+        UserFileContent{.bytes = std::move(bytes), .truncated = false, .identity = {}},
+        {.name = name, .contentType = type}
+    );
   }
 
   std::string shownText(const TextDocument& document) {

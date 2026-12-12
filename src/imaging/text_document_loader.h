@@ -57,6 +57,19 @@ namespace luciole {
         || (facts.text.byteOrderMark && facts.bytes <= 3);
   }
 
+  // How a text is laid out: Rendered is the Workbench's read-only page (Markdown as blocks, JSON printed, prose
+  // wrapping); Source shows line N of the file as line N, colored as source, for the side pane and the editor.
+  enum class TextPresentation : std::uint8_t { Rendered, Source };
+
+  struct TextRequest {
+    // Defaults so that a caller names only what it has (designated initializers).
+    std::string_view name = {};        // NOLINT(readability-redundant-member-init)
+    std::string_view contentType = {}; // NOLINT(readability-redundant-member-init)
+    std::string_view charset = {};     // NOLINT(readability-redundant-member-init); empty: the first the bytes suggest
+    TextPresentation presentation = TextPresentation::Rendered;
+    formats::StyledTextLimits limits{};
+  };
+
   struct TextDocument {
     TextDocumentState state = TextDocumentState::Cancelled;
     std::shared_ptr<const formats::StyledDocument> document; // Shown, Cut and NotText
@@ -64,6 +77,11 @@ namespace luciole {
     TextDocumentFacts facts{};
     std::optional<UserFileIdentity> identity; // the revision read, with the document
     std::string message;                      // Unreadable: the system's reason
+    // The kind came from the bytes or a generic text type, not from the name or a listed type: the external
+    // highlighter may color it. Only a Shown or Cut document has it.
+    bool unknownLanguage = false;
+    // The cleaned text the document was styled from (styledShownText); kept only when unknownLanguage is set.
+    std::shared_ptr<const std::string> shownText;
   };
 
   // Blocking; run on a worker. The text is read as `charset`, a converter name, or as the first of the encodings its
@@ -77,15 +95,12 @@ namespace luciole {
   // kind, or text holding a NUL byte, is NotText with a hex dump. A read cut at its limit drops an incomplete last
   // character or a lone final CR before the facts are taken. Text is Cut when the read or the document stops short
   // of the file.
-  TextDocument textDocument(
-      std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType,
-      std::string_view chosen = {}
-  );
+  TextDocument textDocument(std::expected<UserFileContent, FileError> read, const TextRequest& request);
 
   // Reads at most kTextDocumentReadBytes on a worker and builds the document on another; done runs on the calling
   // thread's main context, also after cancellation.
   void startTextDocumentLoad(
-      Location location, std::string name, std::string contentType, std::string charset, const CancelToken& token,
+      Location location, const TextRequest& request, const CancelToken& token,
       std::move_only_function<void(TextDocument)> done
   );
 } // namespace luciole

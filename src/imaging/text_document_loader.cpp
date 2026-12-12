@@ -1,5 +1,6 @@
 #include "imaging/text_document_loader.h"
 
+#include "editing/source_document.h"
 #include "formats/hex_dump.h"
 #include "fs/background_job.h"
 #include "fs/file_metadata.h"
@@ -51,22 +52,27 @@ namespace luciole {
         TypeName{"text/x-lua", "a.lua"},
     };
 
+    struct TypedKind {
+      formats::FileKind kind;
+      bool listed = false; // the type names the language; else the kind is only "text"
+    };
+
     // The kind a content type names; the default kind when it names none.
-    formats::FileKind kindOfType(std::string_view type) {
+    TypedKind kindOfType(std::string_view type) {
       if (type.empty()) {
         return {};
       }
       const auto* const found = std::ranges::find(kTypeNames, type, &TypeName::type);
       if (found != kTypeNames.end()) {
-        return formats::fileKind(found->name);
+        return {.kind = formats::fileKind(found->name), .listed = true};
       }
       if (type.ends_with("+json")) {
-        return formats::fileKind("a.json");
+        return {.kind = formats::fileKind("a.json"), .listed = true};
       }
       if (type.ends_with("+xml")) {
-        return formats::fileKind("a.xml");
+        return {.kind = formats::fileKind("a.xml"), .listed = true};
       }
-      return contentTypeIsText(std::string(type)) ? formats::fileKind("a.txt") : formats::FileKind{};
+      return contentTypeIsText(std::string(type)) ? TypedKind{.kind = formats::fileKind("a.txt")} : TypedKind{};
     }
 
     // Bytes that read as plain text: valid UTF-8 whose only control characters are horizontal and vertical tabs, line
@@ -133,6 +139,8 @@ namespace luciole {
                .charsets = std::move(charsets)},
           .identity = content.identity,
           .message = {},
+          .unknownLanguage = false,
+          .shownText = nullptr,
       };
     }
 
@@ -192,10 +200,8 @@ namespace luciole {
     }
   } // namespace
 
-  TextDocument textDocument(
-      std::expected<UserFileContent, FileError> read, std::string_view name, std::string_view contentType,
-      std::string_view chosen
-  ) {
+  TextDocument textDocument(std::expected<UserFileContent, FileError> read, const TextRequest& request) {
+    const auto [name, contentType, chosen, presentation, limits] = request;
     if (!read) {
       return refusal(read.error());
     }
@@ -220,8 +226,11 @@ namespace luciole {
       }
     }
     auto kind = formats::fileKind(name);
+    bool unknown = false;
     if (kind.content == formats::ContentKind::Other) {
-      kind = kindOfType(contentType);
+      const auto typed = kindOfType(contentType);
+      kind = typed.kind;
+      unknown = !typed.listed;
     }
     const bool typeAllows =
         contentType.empty() || contentType == "application/octet-stream" || contentTypeIsText(std::string(contentType));
@@ -242,10 +251,12 @@ namespace luciole {
     const auto text = content.truncated ? wholeCharacters(source) : source;
     if (kind.content == formats::ContentKind::Other && looksLikeText(text)) {
       kind = formats::fileKind("a.txt");
+      unknown = true;
     }
     // A file of only a byte order mark is an empty text whatever it is called.
     if (!content.bytes.empty() && (text.empty() || text == "\xEF\xBB\xBF")) {
       kind = formats::fileKind("a.txt");
+      unknown = true;
     }
     // Bytes that are valid text are text whatever the name says, unless the system's type itself says a picture, sound
     // or other binary kind; only bytes that are not text take a hex dump under a name alone. Text a legacy encoding
@@ -255,11 +266,13 @@ namespace luciole {
         && typeAllows
         && (legacy || (encoding == TextEncoding::Utf8 && looksLikeText(text)))) {
       kind = formats::fileKind("a.txt");
+      unknown = true;
     }
     if (kind.content != formats::ContentKind::Text || text.contains('\0')) {
       return chosen.empty() ? hexDocument(content, kind) : hexDocument(content, kind, charset, charsets);
     }
-    auto document = formats::styledText(text, kind);
+    auto document = presentation == TextPresentation::Source ? editing::sourceDocument(text, kind, limits)
+                                                             : formats::styledText(text, kind, limits);
     const bool cut = content.truncated || document.bytesCapped || document.linesCapped;
     return {
         .state = cut ? TextDocumentState::Cut : TextDocumentState::Shown,
@@ -275,22 +288,45 @@ namespace luciole {
              .charsets = charsets},
         .identity = content.identity,
         .message = {},
+        .unknownLanguage = unknown,
+        .shownText = unknown ? std::make_shared<const std::string>(formats::styledShownText(text, limits)) : nullptr,
     };
   }
 
   void startTextDocumentLoad(
-      Location location, std::string name, std::string contentType, std::string charset, const CancelToken& token,
+      Location location, const TextRequest& request, const CancelToken& token,
       std::move_only_function<void(TextDocument)> done
   ) {
+    // The request's views end with this call; the closures own what they need.
+    struct Owned {
+      std::string name;
+      std::string contentType;
+      std::string charset;
+      TextPresentation presentation;
+      formats::StyledTextLimits limits;
+    };
+    Owned owned{
+        .name = std::string(request.name),
+        .contentType = std::string(request.contentType),
+        .charset = std::string(request.charset),
+        .presentation = request.presentation,
+        .limits = request.limits
+    };
     startUserFileRead(
         std::move(location), kTextDocumentReadBytes, token,
-        [name = std::move(name), contentType = std::move(contentType), charset = std::move(charset), token,
+        [owned = std::move(owned), token,
          done = std::move(done)](std::expected<UserFileContent, FileError> read) mutable {
           runJob<TextDocument>(
               token,
-              [read = std::move(read), name = std::move(name), contentType = std::move(contentType),
-               charset = std::move(charset)] mutable {
-                return textDocument(std::move(read), name, contentType, charset);
+              [read = std::move(read), owned = std::move(owned)] mutable {
+                return textDocument(
+                    std::move(read),
+                    {.name = owned.name,
+                     .contentType = owned.contentType,
+                     .charset = owned.charset,
+                     .presentation = owned.presentation,
+                     .limits = owned.limits}
+                );
               },
               [done = std::move(done)](JobResult<TextDocument> reply) mutable {
                 done(reply ? std::move(*reply) : refusal(reply.error()));

@@ -73,7 +73,7 @@ namespace luciole::test::tiles {
 
   // The document a loader would give for these bytes and this name.
   inline TextDocument textOf(std::string bytes, std::string_view name) {
-    return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = false, .identity = {}}, name, {});
+    return textDocument(UserFileContent{.bytes = std::move(bytes), .truncated = false, .identity = {}}, {.name = name});
   }
 
   using Pixel = std::array<std::uint8_t, 4>;

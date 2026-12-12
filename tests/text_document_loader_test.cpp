@@ -34,11 +34,11 @@ namespace {
   }
 
   TextDocument made(std::string bytes, std::string_view name, std::string_view type = {}, bool truncated = false) {
-    return textDocument(content(std::move(bytes), truncated), name, type);
+    return textDocument(content(std::move(bytes), truncated), {.name = name, .contentType = type});
   }
 
   TextDocument failed(FileErrorKind kind, std::string message = "Permission denied") {
-    return textDocument(std::unexpected(FileError{.kind = kind, .message = std::move(message)}), "a.txt", {});
+    return textDocument(std::unexpected(FileError{.kind = kind, .message = std::move(message)}), {.name = "a.txt"});
   }
 
   std::size_t swatchCount(const formats::StyledDocument& document) {
@@ -180,7 +180,7 @@ namespace {
   TextDocument loaded(const fs::path& file, std::string_view type, const CancelToken& token = {}) {
     std::optional<TextDocument> result;
     startTextDocumentLoad(
-        Location::fromPath(file.native()), file.filename().string(), std::string(type), std::string(), token,
+        Location::fromPath(file.native()), {.name = file.filename().string(), .contentType = type}, token,
         [&](TextDocument document) { result = std::move(document); }
     );
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
@@ -229,6 +229,74 @@ namespace {
       }
     }
   }
+
+  // Where the language came from: the name or a listed type is known; the bytes or a generic text type are not.
+  void testLanguageOrigin() {
+    TEST_CHECK(!made("fn main() {}\n", "a.rs", "text/plain").unknownLanguage);
+    TEST_CHECK(!made("hello\n", "README", "text/plain").unknownLanguage);
+    TEST_CHECK(!made("hello\n", "notes.txt", "text/plain").unknownLanguage);
+    TEST_CHECK(!made("{}\n", "data", "application/json").unknownLanguage);
+    TEST_CHECK(!made("x = 1\n", "x", "text/x-python").unknownLanguage);
+    TEST_CHECK(!made("{}\n", "data", "application/vnd.api+json").unknownLanguage);
+    TEST_CHECK(made("defmodule A do\nend\n", "a.ex", "text/plain").unknownLanguage);
+    TEST_CHECK(made("defmodule A do\nend\n", "a.ex", "").unknownLanguage);
+    TEST_CHECK(made("#!/bin/foo\necho\n", "run", "text/plain").unknownLanguage);
+    TEST_CHECK(made("plain words\n", "notes", "application/octet-stream").unknownLanguage);
+    TEST_CHECK(made("x\n", "x.zzz", "application/x-perl").unknownLanguage);
+    // Nothing shown, nothing to color.
+    TEST_CHECK(!made(std::string("a\0b", 3), "a.ex", "text/plain").unknownLanguage);
+  }
+
+  // The text the document was styled from: cleaned, and kept only for text the external highlighter may color.
+  void testShownText() {
+    const auto unknown = made(
+        "\xEF\xBB\xBF"
+        "a\x01"
+        "b\r\nnext\n",
+        "a.ex", "text/plain"
+    );
+    TEST_CHECK(unknown.shownText != nullptr);
+    TEST_CHECK(
+        *unknown.shownText
+        == "a\xE2\x90\x81"
+           "b\r\nnext\n"
+    );
+    TEST_CHECK(made("fn a() {}\n", "a.rs", "text/plain").shownText == nullptr);
+    const auto limited = textDocument(
+        content("one\ntwo\nthree\n"), {.name = "a.ex", .contentType = "text/plain", .limits = {.lines = 2}}
+    );
+    TEST_CHECK(limited.shownText != nullptr && *limited.shownText == "one\ntwo\n");
+  }
+
+  std::string joined(const TextDocument& document) {
+    std::string out;
+    for (const auto& block : document.document->blocks) {
+      for (const auto& line : block.lines) {
+        out += formats::joinedText(line) + "\n";
+      }
+    }
+    return out;
+  }
+
+  // The pane's presentation shows a file as written; the page's prints JSON and renders Markdown.
+  void testPresentations() {
+    const std::string json = "{\"a\":1,\"b\":[2]}\n";
+    const auto rendered = textDocument(content(json), {.name = "a.json"});
+    TEST_CHECK(rendered.state == State::Shown && joined(rendered).size() > json.size());
+    const auto source = textDocument(content(json), {.name = "a.json", .presentation = TextPresentation::Source});
+    TEST_CHECK(source.state == State::Shown && joined(source) == json);
+    TEST_CHECK(source.document->blocks.size() == 1 && source.document->blocks[0].lines.size() == 1);
+    const auto markdown =
+        textDocument(content("# Title\n"), {.name = "a.md", .presentation = TextPresentation::Source});
+    TEST_CHECK(joined(markdown) == "# Title\n");
+    // The limits are the caller's: a line past the column limit is cut and marked.
+    const auto narrow = textDocument(
+        content(std::string(300, 'x') + "\n"),
+        {.name = "a.txt", .presentation = TextPresentation::Source, .limits = {.columns = 240}}
+    );
+    TEST_CHECK(narrow.document->blocks[0].lines[0].continues);
+    TEST_CHECK(formats::joinedText(narrow.document->blocks[0].lines[0]).size() == 240);
+  }
 } // namespace
 
 int main() {
@@ -240,6 +308,9 @@ int main() {
   testRefusals();
   testLoadsFromDisk();
   testNothingUncheckedIsShown();
+  testLanguageOrigin();
+  testShownText();
+  testPresentations();
   std::println("text-document-loader: all checks passed");
   return 0;
 }
