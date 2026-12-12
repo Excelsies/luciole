@@ -216,12 +216,14 @@ namespace luciole {
     struct FolderSizeCache {
       FolderTotalsSnapshot totals;
       std::optional<std::string> etag;
+      bool stale = false; // kept for the cell while the folder is measured again
     };
     bool folderSizeEligible(const DirectoryEntry& entry) const;
+    bool folderSizeCurrent(EntryId id) const;
     void pumpFolderSizes();
     void folderSizeSlotChanged(std::size_t index);
-    // Drops the totals of folders that changed or left. True when a listed folder lost the total it was sorted by.
-    bool syncFolderSizes();
+    // Drops the totals of folders that left; a total of a folder that changed stays until the new one lands.
+    void syncFolderSizes();
     void cancelFolderSizes();
     void releaseFolderSizesUnder(const Location& root);
     // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more

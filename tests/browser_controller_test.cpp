@@ -1172,14 +1172,13 @@ namespace {
     browser.requestFolderSize(childId);
     pump.drainFor(150ms);
     TEST_CHECK(browser.folderSize(sizedId) != nullptr);
-    // Changed facts drop the cache; the next bind walks again.
+    // Changed facts keep the old total shown; the next bind walks again and the new total replaces it.
     std::ofstream(fixture.path / "sized" / "three") << "xy";
     browser.refresh();
     pump.ready(browser);
-    TEST_CHECK(!browser.folderSize(sizedId));
+    TEST_CHECK(browser.folderSize(sizedId) != nullptr && browser.folderSize(sizedId)->bytes == 8);
     browser.requestFolderSize(sizedId);
-    pump.until([&] { return browser.folderSize(sizedId) != nullptr; });
-    TEST_CHECK(browser.folderSize(sizedId)->bytes == 10);
+    pump.until([&] { return browser.folderSize(sizedId)->bytes == 10; });
     // A new limit drops cached sizes; the next walk stops at it and is marked partial.
     browser.setFolderSizeLimit(1);
     TEST_CHECK(!browser.folderSize(sizedId));
@@ -1278,18 +1277,18 @@ namespace {
     // Cached totals order the other direction at once.
     browser.setDefaultSort({.field = luciole::SortField::Size});
     TEST_CHECK(position(crowdedId) < position(childId) && position(childId) < position(bulkyId));
-    // A folder that changed loses its total: it sorts after the counted ones until it is walked again, then moves
-    // to its new place.
+    // A folder that changed keeps its total, and its place, until it is walked again, then moves to its new place.
     browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
     std::ofstream(fixture.path / "child" / "grown") << std::string(6000, 'z');
     browser.refresh();
     pump.until([&] {
       const auto* size = browser.folderSize(childId);
-      return !size || size->bytes != 13;
+      TEST_CHECK(size != nullptr);
+      if (size->bytes == 13) {
+        TEST_CHECK(position(bulkyId) < position(childId) && position(childId) < position(crowdedId));
+      }
+      return size->bytes == 6013;
     });
-    TEST_CHECK(browser.model().snapshot().status == DirectoryStatus::Ready);
-    TEST_CHECK(position(bulkyId) < position(crowdedId) && position(crowdedId) < position(childId));
-    pump.until([&] { return browser.folderSize(childId) && browser.folderSize(childId)->bytes == 6013; });
     pump.until([&] { return position(childId) < position(bulkyId) && position(bulkyId) < position(crowdedId); });
     // Turned off, sizes counted earlier no longer order folders, which fall back to name order (here descending);
     // back on, they order them again.

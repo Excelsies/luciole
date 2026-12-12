@@ -1,3 +1,4 @@
+// Fork: the folder item counts and folder totals a row keeps on screen while they are measured again.
 #include "browser/browser_controller.h"
 
 #include <algorithm>
@@ -6,6 +7,16 @@
 namespace {
   constexpr std::size_t kKeptRecounts = 32; // changed Items counts a publish keeps on screen while they recount
 } // namespace
+
+// A total kept for a folder that changed, or was forgotten, is shown but not current: the row asks again.
+bool luciole::BrowserController::folderSizeCurrent(EntryId id) const {
+  const auto found = m_folderSizeCache.find(id);
+  if (found == m_folderSizeCache.end() || found->second.stale) {
+    return false;
+  }
+  const auto* entry = m_model.entry(id);
+  return !found->second.etag || (entry != nullptr && entry->etag() == found->second.etag);
+}
 
 // A count kept for a folder that changed since is not current: the row asks for the recount again.
 bool luciole::BrowserController::folderItemsCurrent(EntryId id) const {

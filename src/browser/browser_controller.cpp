@@ -962,9 +962,8 @@ void luciole::BrowserController::publish(DirectorySnapshot snapshot) {
     ready.push_back(std::move(request));
     return true;
   });
-  const bool sizesDropped = syncFolderSizes();
-  const bool itemsDropped = syncFolderItems();
-  if (sizesDropped || itemsDropped) {
+  syncFolderSizes();
+  if (syncFolderItems()) {
     // The snapshot was sorted by totals counted before these folders changed; they wait after the counted ones.
     resortFolderTotals();
   }
@@ -1012,7 +1011,7 @@ bool luciole::BrowserController::folderSizeEligible(const DirectoryEntry& entry)
 
 void luciole::BrowserController::requestFolderSize(EntryId id) {
   const bool claimed =
-      m_folderSizeCache.contains(id) || std::ranges::any_of(m_folderSizeSlots, [id](const FolderSizeSlot& slot) {
+      folderSizeCurrent(id) || std::ranges::any_of(m_folderSizeSlots, [id](const FolderSizeSlot& slot) {
         return slot.running && slot.id == id;
       });
   if (!m_folderSizeEnabled || claimed || (!m_folderSizeQueue.empty() && m_folderSizeQueue.back() == id)) {
@@ -1062,7 +1061,9 @@ void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
 
 void luciole::BrowserController::forgetFolderSizes() {
   cancelFolderSizes();
-  m_folderSizeCache.clear();
+  for (auto& [id, cached] : m_folderSizeCache) {
+    cached.stale = true; // shown until the new total lands
+  }
   resortFolderTotals();
   requestSortFolderSizes();
   notify();
@@ -1083,15 +1084,9 @@ void luciole::BrowserController::cancelFolderSizes() {
   }
 }
 
-bool luciole::BrowserController::syncFolderSizes() {
-  bool resort = false;
+void luciole::BrowserController::syncFolderSizes() {
   for (auto iterator = m_folderSizeCache.begin(); iterator != m_folderSizeCache.end();) {
-    const auto* entry = m_model.entry(iterator->first);
-    const auto& cached = iterator->second;
-    if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
-      if (entry && cached.totals.phase == FolderTotalsPhase::Complete && m_model.visible(iterator->first)) {
-        resort = true;
-      }
+    if (!m_model.entry(iterator->first)) {
       iterator = m_folderSizeCache.erase(iterator);
     } else {
       ++iterator;
@@ -1105,7 +1100,6 @@ bool luciole::BrowserController::syncFolderSizes() {
   }
   // Rows that left the listing (navigation, a filter) no longer wait for a walk.
   std::erase_if(m_folderSizeQueue, [this](EntryId id) { return !m_model.visible(id); });
-  return resort;
 }
 
 void luciole::BrowserController::requestSortFolderSizes() {
@@ -1115,7 +1109,7 @@ void luciole::BrowserController::requestSortFolderSizes() {
   // Once every listed folder has its total, this is one cache lookup per row.
   std::vector<EntryId> wanted;
   for (const auto id : m_model.rows()) {
-    if (m_folderSizeCache.contains(id)) {
+    if (folderSizeCurrent(id)) {
       continue;
     }
     const auto* entry = m_model.knownEntry(id);
@@ -1348,6 +1342,8 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
         scheduleFolderSort();
       }
     }
+  } else if (slot.id != 0) {
+    m_folderSizeCache.erase(slot.id); // no new total: the kept one would stay wrong
   }
   slot.id = 0;
   pumpFolderSizes();
