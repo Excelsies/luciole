@@ -55,6 +55,36 @@ namespace {
     rig.until([&] { return shapesOf(part, node) == plain; });
     TEST_CHECK(!part.shapeView().marks().focusVisible && part.shapeView().marks().cursor == node);
   }
+
+  // The ring needs the list's focus: it goes when the focus moves to an area outside the Workbench, and a switch to
+  // the keyboard while the list is not focused shows none.
+  void ringNeedsTheListFocus() {
+    const PointerAfter pointerLast;
+    InputDispatcher::notePointerPress();
+    Rig rig;
+    rig.settle();
+    const auto& part = static_cast<const PartView&>(rig.view->instrument());
+    const auto node = rig.node("big");
+    rig.view->setCursor(WorkbenchEntry{.location = rig.fixture.at("big"), .folder = true});
+    rig.frame();
+    rig.settle();
+    const auto plain = shapesOf(part, node);
+    auto outside = std::make_unique<InputArea>();
+    outside->setFocusable(true);
+    auto* elsewhere = static_cast<InputArea*>(rig.root.addChild(std::move(outside)));
+    TEST_CHECK(rig.dispatcher.focusedArea() != rig.list);
+    InputDispatcher::noteKeyPress(XKB_KEY_Down); // the modality flips while the list is not focused
+    rig.frame();
+    rig.settle();
+    TEST_CHECK(shapesOf(part, node) == plain && !part.shapeView().marks().focusVisible);
+    rig.dispatcher.setFocus(rig.list);
+    rig.until([&] { return shapesOf(part, node) != plain; });
+    TEST_CHECK(part.shapeView().marks().focusVisible);
+    rig.dispatcher.setFocus(elsewhere);
+    TEST_CHECK(rig.dispatcher.focusedArea() == elsewhere);
+    rig.until([&] { return shapesOf(part, node) == plain; });
+    TEST_CHECK(!part.shapeView().marks().focusVisible && part.shapeView().marks().cursor == node);
+  }
 } // namespace
 
 int main() {
@@ -64,6 +94,7 @@ int main() {
   for (const auto ribbon : {WorkbenchRibbon::Flame, WorkbenchRibbon::Flow}) {
     ringFollowsTheListCursor(WorkbenchInstrument::Nest, ribbon, true);
   }
+  ringNeedsTheListFocus();
   std::println("workbench view cursor checks passed");
   return 0;
 }

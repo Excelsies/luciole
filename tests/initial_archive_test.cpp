@@ -212,6 +212,25 @@ namespace {
       TEST_CHECK(start.browsed.empty() && start.revealed.empty());
     }
   }
+
+  // The same with a name of an archive-like type, listed or not: a folder named dir.jar opens as a folder and a missing
+  // missing.jar reports its error; neither is browsed or revealed.
+  void aContainerNameChangesNothingForFoldersAndMissingPaths(const fs::path& folder) {
+    fs::create_directories(folder / "dir.jar");
+    for (const auto& openAsArchive : {ArchiveContainerSet{}, listing({"jar"})}) {
+      Start folderStart;
+      folderStart.open(folder / "dir.jar", true, openAsArchive);
+      folderStart.listed(folder / "dir.jar", luciole::DirectoryStatus::Ready);
+      folderStart.settle();
+      TEST_CHECK(folderStart.browsed.empty() && folderStart.revealed.empty());
+      TEST_CHECK(!fs::exists(folder / "missing.jar"));
+      Start missingStart;
+      missingStart.open(folder / "missing.jar", true, openAsArchive);
+      missingStart.listed(folder / "missing.jar", luciole::DirectoryStatus::Error);
+      missingStart.settle();
+      TEST_CHECK(missingStart.browsed.empty() && missingStart.revealed.empty());
+    }
+  }
 } // namespace
 
 int main() {
@@ -224,6 +243,7 @@ int main() {
   anArchiveOpensItsFolderAndIsBrowsed(folder.path());
   aPlainPathOpensAtOnce(folder.path());
   aFolderAndAMissingPathOpenAsTheyAre(folder.path());
+  aContainerNameChangesNothingForFoldersAndMissingPaths(folder.path());
   std::println("initial archive checks passed");
   return 0;
 }
