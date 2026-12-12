@@ -4,6 +4,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/text_node.h"
+#include "seat_input.h"
 #include "test_check.h"
 #include "ui/controls/shape_view.h"
 #include "ui/workbench/instrument_view.h"
@@ -107,6 +108,7 @@ namespace luciole::test::instrument {
     std::vector<NodeId> hovers;
     std::size_t frameRequests = 0;
     LayoutRect rect;
+    luciole::test::PointerLast pointerLast; // after the view's own members have gone
 
     explicit Rig(WorkbenchInstrument kind, float width = kWidth, float height = kHeight) {
       root.setSize(2000, 2000);
@@ -162,6 +164,7 @@ namespace luciole::test::instrument {
     }
 
     void click(ShapePoint at, std::uint32_t button) {
+      InputDispatcher::notePointerPress();
       dispatcher.pointerMotion(at.x, at.y, 1);
       dispatcher.pointerButton(at.x, at.y, button, true, 2, 0, false);
       dispatcher.pointerButton(at.x, at.y, button, false, 3, 0, false);
@@ -173,10 +176,10 @@ namespace luciole::test::instrument {
     }
 
     void key(std::uint32_t sym, std::uint32_t utf32 = 0) {
-      dispatcher.setFocus(&view->shapeView().inputArea());
-      dispatcher.keyEvent(sym, utf32, 0, true);
-      dispatcher.keyEvent(sym, utf32, 0, false);
+      luciole::test::pressKey(dispatcher, view->shapeView().inputArea(), sym, utf32);
     }
+
+    void keyboardFocus() { luciole::test::focusByKeyboard(dispatcher, view->shapeView().inputArea()); }
   };
 
   inline const Shape* shapeOf(const ShapeView& view, NodeId node, SceneRole role = SceneRole::Piece) {

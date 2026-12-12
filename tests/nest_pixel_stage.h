@@ -6,6 +6,7 @@
 #include "render/core/color.h"
 #include "render/scene/input_dispatcher.h"
 #include "scene_capture.h"
+#include "seat_input.h"
 #include "test_check.h"
 #include "ui/controls/box.h"
 #include "ui/controls/shape_view.h"
@@ -65,6 +66,7 @@ namespace luciole::test::nest_pixels {
     PartInputs inputs;
     int width = kWidth;
     int height = kHeight;
+    luciole::test::PointerLast pointerLast;
 
     explicit Stage(Tree tree, int w = kWidth, int h = kHeight) : width(w), height(h) {
       const ColorPalette palette;
@@ -88,10 +90,10 @@ namespace luciole::test::nest_pixels {
     const ShapeView& shapes() const { return view->shapeView(); }
 
     void key(std::uint32_t sym, std::uint32_t utf32 = 0) {
-      dispatcher.setFocus(&view->shapeView().inputArea());
-      dispatcher.keyEvent(sym, utf32, 0, true);
-      dispatcher.keyEvent(sym, utf32, 0, false);
+      luciole::test::pressKey(dispatcher, view->shapeView().inputArea(), sym, utf32);
     }
+
+    void keyboardFocus() { luciole::test::focusByKeyboard(dispatcher, view->shapeView().inputArea()); }
 
     // Frames until the view shows its snapshot at rest and nothing more arrives, drawing each one.
     GlPixels settle(SceneCapture& capture, float scale) {

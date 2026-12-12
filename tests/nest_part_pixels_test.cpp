@@ -153,7 +153,7 @@ namespace {
     TEST_CHECK(more != nullptr);
     const ColorPalette palette;
     const auto& r = more->rect;
-    TEST_CHECK(distance(at(pixels, r.x + r.width / 2, r.y - 1), palette.primary) < 40);
+    TEST_CHECK(distance(at(pixels, r.x + r.width / 2, r.y - 1), palette.focusRing) < 40);
   }
 
   void emptyFolderNote(SceneCapture& capture) {

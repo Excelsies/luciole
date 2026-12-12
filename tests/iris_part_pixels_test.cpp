@@ -3,6 +3,7 @@
 #include "render/scene/node.h"
 #include "render/scene/text_node.h"
 #include "scene_capture.h"
+#include "seat_input.h"
 #include "test_check.h"
 #include "ui/controls/box.h"
 #include "ui/controls/shape_view.h"
@@ -110,6 +111,7 @@ namespace {
     InputDispatcher dispatcher;
     float width = 0;
     float height = 0;
+    luciole::test::PointerLast pointerLast;
 
     Rig(float w, float h) : width(w), height(h) {
       auto* surface = static_cast<Box*>(root.addChild(std::make_unique<Box>()));
@@ -153,11 +155,7 @@ namespace {
 
     void pointAt(float x, float y) { dispatcher.pointerMotion(x, y, 1); }
 
-    void key(std::uint32_t sym) {
-      dispatcher.setFocus(&view->shapeView().inputArea());
-      dispatcher.keyEvent(sym, 0, 0, true);
-      dispatcher.keyEvent(sym, 0, 0, false);
-    }
+    void key(std::uint32_t sym) { luciole::test::pressKey(dispatcher, view->shapeView().inputArea(), sym); }
   };
 
   std::array<int, 4> pixelAt(const GlPixels& pixels, float x, float y, float scale) {
@@ -249,7 +247,7 @@ namespace {
     rig.pointAt(row.x + row.width / 2, row.y + row.height / 2);
     const auto hovered = rig.settle(capture, inputs, scale);
     keep(hovered, std::format("compact-stack-hover-{}x", scale));
-    TEST_CHECK(near(pixelAt(hovered, row.x + 1.5F, row.y + row.height / 2, scale), kPalette.surfaceContainerHigh, 4));
+    TEST_CHECK(near(pixelAt(hovered, row.x + 1.5F, row.y + row.height / 2, scale), kPalette.hover, 4));
     TEST_CHECK(near(pixelAt(hovered, row.x - 3, row.y + row.height / 2, scale), kPalette.surface, 2));
     // A hovered folder arc shows its entries along the inner edge, and the readout names it.
     const auto* arc = rig.shape(ids.assets, SceneRole::Piece);
@@ -300,7 +298,7 @@ namespace {
     keep(chipHover, std::format("full-chip-hover-{}x", scale));
     const float firstMiddle = first.y + first.height / 2;
     const float secondMiddle = second.y + second.height / 2;
-    TEST_CHECK(near(pixelAt(chipHover, first.x + 3, firstMiddle, scale), kPalette.surfaceContainerHighest, 3));
+    TEST_CHECK(near(pixelAt(chipHover, first.x + 3, firstMiddle, scale), kPalette.hover, 3));
     TEST_CHECK(near(pixelAt(chipHover, second.x + 3, secondMiddle, scale), kPalette.surfaceContainerHigh, 3));
     rig.pointAt(2, kFullHeight - 2);
     std::size_t icons = 0;
@@ -322,11 +320,10 @@ namespace {
     keep(more, std::format("full-more-cursor-{}x", scale));
     const auto* row = rig.shape(ids.proj, SceneRole::Row);
     TEST_CHECK(row != nullptr);
-    TEST_CHECK(near(
-        pixelAt(more, row->rect.x + 3, row->rect.y + row->rect.height / 2, scale), kPalette.surfaceContainerHigh, 4
-    ));
+    // The cursor's row is a ring in the focus ring color over the plain surface, not a filled row.
+    TEST_CHECK(near(pixelAt(more, row->rect.x + 3, row->rect.y + row->rect.height / 2, scale), kPalette.surface, 4));
     TEST_CHECK(
-        near(pixelAt(more, row->rect.x + 0.5F, row->rect.y + row->rect.height / 2, scale), kPalette.primary, 40)
+        near(pixelAt(more, row->rect.x + 0.5F, row->rect.y + row->rect.height / 2, scale), kPalette.focusRing, 40)
     );
   }
 

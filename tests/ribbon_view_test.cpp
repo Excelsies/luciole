@@ -2,6 +2,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/scene/input_dispatcher.h"
 #include "render/scene/text_node.h"
+#include "seat_input.h"
 #include "test_check.h"
 #include "ui/controls/shape_view.h"
 #include "ui/workbench/ribbon_view.h"
@@ -89,6 +90,7 @@ namespace {
     std::vector<PartRequest> requests;
     std::vector<NodeId> hovers;
     LayoutRect rect;
+    luciole::test::PointerLast pointerLast;
 
     explicit Rig(WorkbenchRibbon kind, float width = kWidth, float height = kHeight) {
       root.setSize(2000, 2000);
@@ -311,8 +313,13 @@ namespace {
       if (kind != WorkbenchRibbon::Ladder) {
         rig.view->setCursor(1);
         rig.frame(inputs);
-        TEST_CHECK(view.marks().cursor == 1);
+        TEST_CHECK(view.marks().cursor == 1 && shapesOf(view, 1) == plain); // no keyboard focus: no cursor
+        luciole::test::focusByKeyboard(rig.dispatcher, view.inputArea());
+        rig.frame(inputs);
         TEST_CHECK(shapesOf(view, 1) != plain);
+        InputDispatcher::notePointerPress();
+        rig.frame(inputs);
+        TEST_CHECK(shapesOf(view, 1) == plain);
       }
       TEST_CHECK(rig.view->sceneBuilds() == 1);
     }

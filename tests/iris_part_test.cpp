@@ -75,6 +75,10 @@ namespace {
     rig.view->setCursor(entry);
     rig.frame(inputs);
     TEST_CHECK(hasShape(view, entry, SceneRole::Mark));
+    // A pointer press hides the cursor again; the next key shows it.
+    InputDispatcher::notePointerPress();
+    rig.frame(inputs);
+    TEST_CHECK(!hasShape(view, entry, SceneRole::Mark));
     // Back on "+N more", a cursor moved from the list ends the stop.
     rig.key(XKB_KEY_End);
     rig.frame(inputs);

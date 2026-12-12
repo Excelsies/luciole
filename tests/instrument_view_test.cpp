@@ -309,9 +309,16 @@ namespace {
       TEST_CHECK(view.marks().linked == 2);
       rig.view->setPointed(kNoNode);
       rig.until(inputs, [&] { return shapesOf(view, 2) == plain; });
+      // The cursor shows with keyboard focus, and goes with the next pointer press.
       rig.view->setCursor(2);
+      rig.frame(inputs);
+      TEST_CHECK(view.marks().cursor == 2 && !view.marks().focusVisible && shapesOf(view, 2) == plain);
+      rig.keyboardFocus();
       rig.until(inputs, [&] { return shapesOf(view, 2) != plain; });
-      TEST_CHECK(view.marks().cursor == 2);
+      TEST_CHECK(view.marks().focusVisible);
+      InputDispatcher::notePointerPress();
+      rig.until(inputs, [&] { return shapesOf(view, 2) == plain; });
+      TEST_CHECK(view.marks().cursor == 2 && !view.marks().focusVisible);
       TEST_CHECK(rig.view->sceneBuilds() == 1);
     }
   }
