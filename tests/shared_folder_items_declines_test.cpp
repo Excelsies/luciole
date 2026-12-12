@@ -21,6 +21,7 @@
 #include <string>
 #include <sys/stat.h>
 #include <thread>
+#include <unistd.h>
 
 namespace {
   using namespace luciole;
@@ -51,6 +52,10 @@ namespace {
 
   // A folder the walk could not open is declined; its sibling is answered.
   void anUnreadableChildIsDeclined(const fs::path& base) {
+    if (::geteuid() == 0) {
+      std::println("unreadable child: skipped, mode 000 does not stop the superuser");
+      return;
+    }
     const auto root = base / "unreadable";
     childTree(root / "open");
     childTree(root / "locked");
@@ -115,6 +120,7 @@ namespace {
   void aTableThatSawAChangeIsDeclined(const fs::path& base) {
     constexpr int kChurning = 200;
     constexpr int kMostRounds = 100'000;
+    constexpr int kMostWalks = 20;
     const auto root = base / "changed";
     childTree(root / "stable");
     for (int i = 0; i < kChurning; ++i) {
@@ -123,6 +129,7 @@ namespace {
     Gate gate;
     Rig rig(gate);
     std::atomic<bool> walked{false};
+    std::atomic<int> rounds{0};
     std::thread churn([&] {
       for (int round = 0; round < kMostRounds && !walked.load(); ++round) {
         for (int i = 0; i < kChurning; ++i) {
@@ -130,9 +137,16 @@ namespace {
           say(probe);
           fs::remove(probe);
         }
+        rounds.fetch_add(1);
       }
     });
-    const auto found = settle(rig.cache, root);
+    // Measure only once the churn is under way, and walk again a bounded number of times until one walk saw it.
+    pumpUntil([&] { return rounds.load() >= 1; });
+    auto found = settle(rig.cache, root);
+    for (int walk = 1; walk < kMostWalks && found.table->changed == 0; ++walk) {
+      rig.cache.refresh(at(root));
+      found = settle(rig.cache, root);
+    }
     walked.store(true);
     churn.join();
     TEST_CHECK(found.table->changed != 0);
