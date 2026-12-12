@@ -16,6 +16,7 @@
 #include "platform/desktop_integration.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/browser/file_view.h"
+#include "ui/controls/text_tile_view.h"
 #include "ui/controls/virtual_grid_view.h"
 #include "ui/palette.h"
 #include "ui/workbench/pane_shell.h"
@@ -329,6 +330,12 @@ bool WorkbenchController::key(const KeyboardEvent& event) {
   }
   if (!m_session) {
     return false;
+  }
+  // Selecting and copying the previewed text belong to it while it has the keyboard, ahead of the page's file copy.
+  if (auto* text = dynamic_cast<TextTileView*>(m_session->previewSlot().content());
+      text != nullptr && text->selectionKey(event.sym, event.modifiers)) {
+    frameNeeded();
+    return true;
   }
   auto& view = m_session->view();
   auto& shell = view.shell();

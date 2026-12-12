@@ -36,7 +36,7 @@ A TrueType, OpenType, collection, WOFF or WOFF2 font shows its family and style 
 
 Readable local text files, including YAML and desktop-entry contents, have text previews: the side pane and the quick preview show the first 8 KiB, 200 lines and 240 columns of a file as it is written, read by the same code as the Workbench's text page, so UTF-8, UTF-16, UTF-32 and legacy encodings all show as text. Languages the built-in highlighter knows, by the file name or its type, are colored in the active Luciole palette at once. With `bat` on `PATH`, a text file whose language neither its name nor its type tells is shown plain first and recolored with `bat`'s colors a moment later, in the same palette; without `bat`, or when it fails or colors nothing, the text stays plain. A file the pane cannot show as text says why in its status badge. Desktop entries also show their localized application or link name and description in the preview and in Properties. When the part of a file that the preview reads contains private key material, such as an SSH, PEM, PGP, PuTTY, age or WireGuard key, the preview shows a notice instead of the file's text.
 
-Drag over text to select it in either preview. Press `Ctrl+A` with the text focused to select the whole excerpt and `Ctrl+C` to copy the selection.
+Drag over text to select it in either preview. Press `Ctrl+A` with the text focused to select the whole excerpt and `Ctrl+C` to copy the selection. The Workbench's text preview selects and copies the same way, and also takes `Shift` with a click or with the arrow keys, `Home` and `End` to extend the selection and `Escape` to clear it; it copies the text as shown, so rendered Markdown and printed JSON copy without their source.
 
 ## Check file types
 

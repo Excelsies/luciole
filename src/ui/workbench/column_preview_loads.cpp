@@ -68,6 +68,7 @@ namespace luciole {
         m_tiles = tiles.get();
         m_tiles->setTextSize(request.textSize * request.scale);
         m_tiles->onFrameNeeded = [this] { needFrame(); };
+        m_tiles->modifiers = request.modifiers;
         m_view.setContent(std::move(tiles));
         m_view.encodingRow().onChosen = [this](const std::string& charset) { choose(charset); };
         begin();
@@ -77,6 +78,7 @@ namespace luciole {
         m_view.encodingRow().onChosen = {};
         m_view.encodingRow().setEncoding({});
         m_tiles->onFrameNeeded = {};
+        m_tiles->modifiers = {};
         m_tiles->setShown(false);
       }
       TextLoad(const TextLoad&) = delete;
@@ -178,7 +180,7 @@ namespace luciole {
           std::function<void()> frameNeeded
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_service(service),
-            m_textSize(request.textSize * request.scale) {
+            m_textSize(request.textSize * request.scale), m_modifiers(request.modifiers) {
         m_view.showMessage(i18n::tr(kLoadingKey));
         startDocumentLoad(
             {.location = request.entry.location(),
@@ -195,6 +197,7 @@ namespace luciole {
         m_token.cancel();
         if (m_tiles != nullptr) {
           m_tiles->onFrameNeeded = {};
+          m_tiles->modifiers = {};
           m_tiles->setShown(false);
         }
       }
@@ -232,6 +235,7 @@ namespace luciole {
           m_tiles = tiles.get();
           m_tiles->setTextSize(m_textSize);
           m_tiles->onFrameNeeded = [this] { needFrame(); };
+          m_tiles->modifiers = m_modifiers;
           TextDocument shown;
           shown.state = document.truncated() ? TextDocumentState::Cut : TextDocumentState::Shown;
           shown.document = *result;
@@ -248,6 +252,7 @@ namespace luciole {
       CancelToken m_token;
       TextTileView* m_tiles = nullptr;
       float m_textSize;
+      std::function<std::uint32_t()> m_modifiers;
     };
 
     // The table view over a TableGrid; the owner fills it.

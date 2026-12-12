@@ -6,6 +6,8 @@
 #include "imaging/text_tile_service.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/controls/text_tile_selection.h"
+#include "ui/controls/text_tile_view_bands.h"
 #include "ui/controls/text_tile_view_tiles.h"
 #include "ui/signal.h"
 
@@ -19,6 +21,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <utility>
 
 class Box;
 class Label;
@@ -32,6 +35,11 @@ class Scrollbar;
 // takes the most bytes per row, of 16, 12, 8 and 4, whose rows fit the width: when the width or the text calls for
 // others, after the same delay, its rows are made again on a worker and laid out the same way, keeping the same
 // bytes in view. Hovering a color swatch shows its value.
+// Text can be selected, for what is shown (a hex dump and the words of a refusal cannot): by dragging the pointer,
+// Shift with a press, Ctrl+A and Shift with the arrow keys, Home and End; Ctrl+C copies it, Escape clears it. The
+// selection is kept as lines and columns of the document, so it stays the same characters through a new width, text
+// size, scale or colors. Its bands lie over the tiles in the selection color, for the rows near the viewport only,
+// from the service's answers, which come after the frame that asked.
 // Loading, cut text and refusals are said in words.
 //
 // The owner calls update() once per frame before layout; it asks for tiles, uploads the ones that arrived and
@@ -88,8 +96,18 @@ public:
   const luciole::TextTileGeometry& geometry() const noexcept { return m_shown.geometry; }
   // A dump made again for another width has arrived and waits for the tiles on screen to be covered.
   bool hexAnswerHeld() const noexcept { return m_hexReady.has_value(); }
-  // Nothing waits: the latest layout is on screen and every tile the viewport shows is uploaded.
+  // Nothing waits: the latest layout is on screen, every tile the viewport shows is uploaded and the bands show the
+  // selection.
   bool settled() const;
+
+  // Takes a key press while the view has the keyboard: Ctrl+A, Ctrl+C (copies what is selected, if anything is) and
+  // Shift with the arrows, Home and End; Escape when something is selected. True when it was taken.
+  bool selectionKey(std::uint32_t sym, std::uint32_t mods);
+  // The keyboard modifiers held now (KeyMod bits), for Shift with a press; none when unset.
+  std::function<std::uint32_t()> modifiers;
+  // Bands drawn for the selection, and the rectangle of one in logical pixels of the view.
+  std::size_t bandCount() const noexcept { return m_bands->count(); }
+  luciole::TextBox bandRect(std::size_t index) const { return m_bands->rect(index); }
 
   InputArea& inputArea() const noexcept { return *m_area; }
   const Scrollbar& verticalBar() const noexcept { return *m_verticalBar; }
@@ -145,6 +163,24 @@ private:
   void uploadArrived();
   void hover(float x, float y);
   void needFrame();
+  // Selection (text_tile_view_select.cpp).
+  void wireSelection();
+  void startSelection();
+  void dropSelectionQuery();
+  void pointerMoved(const InputArea::PointerData& pointer);
+  void pointerPressed(const InputArea::PointerData& pointer);
+  void locate(luciole::text_tile_view::Locate wish);
+  bool selectable() const;
+  // A question is on its way, or the bands do not show what is selected.
+  bool selectionWaits() const;
+  void driveSelection();
+  void selected(std::uint64_t revision, luciole::TextSelectionAnswer answer);
+  luciole::text_tile_view::BandKey wantedBands() const;
+  void updateRing();
+  void copySelection() const;
+  void placeBands(float top, float viewportHeight);
+  std::pair<double, double> devicePoint(const InputArea::PointerData& pointer) const;
+  bool layoutReady() const;
   void layoutWords(Renderer& renderer, float width, float height);
   // Sets the words' label for `width` and measures it, within `height` when given.
   LayoutSize fitWords(Renderer& renderer, float width, std::optional<float> height);
@@ -171,6 +207,8 @@ private:
 
   Box* m_background = nullptr;
   Node* m_layer = nullptr;
+  Node* m_bandLayer = nullptr;
+  Box* m_ring = nullptr;
   InputArea* m_area = nullptr;
   Label* m_label = nullptr;
   Scrollbar* m_verticalBar = nullptr;
@@ -211,4 +249,15 @@ private:
   };
   std::optional<HexAnswer> m_hexReady; // the dump that arrived and waits for the viewport to be covered
   std::shared_ptr<const luciole::formats::StyledDocument> m_recolored; // the colors that wait for the same
+
+  luciole::TextTileSelection m_selection;
+  std::unique_ptr<luciole::text_tile_view::SelectionBands> m_bands;
+  std::optional<luciole::text_tile_view::BandKey> m_bandKey; // what the bands show
+  // The question on its way to the service, one at a time: what it asked for and what the pointer wanted of it.
+  struct Asked {
+    luciole::text_tile_view::BandKey key;
+    std::optional<luciole::text_tile_view::Locate> locate;
+  };
+  std::optional<Asked> m_asking;
+  std::optional<luciole::text_tile_view::Locate> m_wish; // the pointer's wish that waits to be asked
 };

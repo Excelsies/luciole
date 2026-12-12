@@ -7,11 +7,14 @@
 
 namespace luciole::test {
   // A key press as the seat delivers it: the shared modality notes the key, then the focused area gets it.
-  inline void pressKey(InputDispatcher& dispatcher, InputArea& area, std::uint32_t sym, std::uint32_t utf32 = 0) {
+  inline void pressKey(
+      InputDispatcher& dispatcher, InputArea& area, std::uint32_t sym, std::uint32_t utf32 = 0,
+      std::uint32_t modifiers = 0
+  ) {
     dispatcher.setFocus(&area);
     InputDispatcher::noteKeyPress(sym);
-    dispatcher.keyEvent(sym, utf32, 0, true);
-    dispatcher.keyEvent(sym, utf32, 0, false);
+    dispatcher.keyEvent(sym, utf32, modifiers, true);
+    dispatcher.keyEvent(sym, utf32, modifiers, false);
   }
 
   // Focus that came from the keyboard, as after Tab, without a key reaching the view.

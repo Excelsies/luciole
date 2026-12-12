@@ -58,6 +58,10 @@ TextTileView::TextTileView(luciole::TextTileService& service, std::size_t textur
   m_layer->setClipChildren(true);
   m_layer->setHitTestVisible(false);
   m_tiles = std::make_unique<view::TileTextures>(*m_layer);
+  m_bandLayer = addChild(std::make_unique<Node>());
+  m_bandLayer->setClipChildren(true);
+  m_bandLayer->setHitTestVisible(false);
+  m_bands = std::make_unique<view::SelectionBands>(*m_bandLayer);
   m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
     const float delta = pointer.scrollDelta(Style::scrollWheelStep);
@@ -69,7 +73,7 @@ TextTileView::TextTileView(luciole::TextTileService& service, std::size_t textur
     return maxScrollY() > 0;
   });
   m_area->setOnEnter([this](const InputArea::PointerData& pointer) { hover(pointer.localX, pointer.localY); });
-  m_area->setOnMotion([this](const InputArea::PointerData& pointer) { hover(pointer.localX, pointer.localY); });
+  m_area->setOnMotion([this](const InputArea::PointerData& pointer) { pointerMoved(pointer); });
   m_area->setOnLeave([this] { hover(-1, -1); });
   m_area->setTooltipProvider([this] -> TooltipContent {
     return m_hovered ? TooltipContent(colorText(*m_hovered)) : TooltipContent{};
@@ -81,6 +85,10 @@ TextTileView::TextTileView(luciole::TextTileService& service, std::size_t textur
   m_horizontalBar = static_cast<Scrollbar*>(addChild(std::make_unique<Scrollbar>()));
   m_horizontalBar->setOrientation(ScrollOrientation::Horizontal);
   m_horizontalBar->setOnScrollChanged([this](float offset) { scrollTo(offset, m_scrollY); });
+  m_ring = static_cast<Box*>(addChild(std::make_unique<Box>()));
+  m_ring->setHitTestVisible(false);
+  m_ring->setVisible(false);
+  wireSelection();
   m_paletteConn = paletteChanged().connect([this] {
     ++m_palette;
     needFrame();
@@ -111,6 +119,7 @@ void TextTileView::reset() {
   m_shown = {};
   m_failed = false;
   m_hovered.reset();
+  dropSelectionQuery();
   m_hexToken.cancel();
   m_hexToken = luciole::CancelToken{};
   m_hexAsked = 0;
@@ -129,6 +138,7 @@ void TextTileView::show(const luciole::TextDocument& document) {
   if (m_source.state == TextDocumentState::Shown && m_source.facts.bytes == 0) {
     m_source.document.reset(); // the words say it all
   }
+  startSelection();
   m_wraps = m_source.document && wraps(*m_source.document);
   const bool hex = m_source.state == TextDocumentState::NotText && m_source.document;
   m_hexRows = hex ? formats::hexDumpRowBytes(*m_source.document) : 0;
@@ -201,9 +211,10 @@ bool TextTileView::settled() const {
     return false;
   }
   const auto wanted = window(m_shown);
-  return std::ranges::all_of(wanted.tiles, [&](std::size_t index) {
-    return m_tiles->holds(index) || m_broken.contains(index);
-  });
+  return std::ranges::all_of(
+             wanted.tiles, [&](std::size_t index) { return m_tiles->holds(index) || m_broken.contains(index); }
+         )
+      && !selectionWaits();
 }
 
 TextTileView::Key TextTileView::desiredKey() const {
@@ -235,10 +246,14 @@ void TextTileView::open(const Key& key) {
             .tile = [this, base = m_revisionBase](
                         std::uint64_t revision, std::size_t index, auto tile
                     ) { arrived(base + revision, index, std::move(tile)); },
+            .selected = [this, base = m_revisionBase](
+                            std::uint64_t revision, luciole::TextSelectionAnswer answer
+                        ) { selected(base + revision, std::move(answer)); },
         }
     );
   }
   m_requested = key;
+  dropSelectionQuery(); // a layout made again drops the questions about the old one
 }
 
 void TextTileView::relayout() {
@@ -323,6 +338,7 @@ void TextTileView::update() {
   uploadArrived();
   openHexWhenCovered();
   openRecoloredWhenCovered();
+  driveSelection();
 }
 
 void TextTileView::swapWhenCovered() {
@@ -399,18 +415,6 @@ void TextTileView::uploadArrived() {
   }
 }
 
-void TextTileView::hover(float x, float y) {
-  std::optional<luciole::formats::Rgba> found;
-  if (x >= 0 && y >= 0 && m_shown.revision != 0) {
-    const double s = m_shown.scale;
-    found = m_tiles->swatchAt(std::round(m_scrollX * s) + x * s, std::round(m_scrollY * s) + y * s);
-  }
-  if (found != m_hovered) {
-    m_hovered = found;
-    m_area->requestTooltipRefresh();
-  }
-}
-
 void TextTileView::needFrame() {
   if (onFrameNeeded && visible()) {
     onFrameNeeded();
@@ -446,6 +450,7 @@ void TextTileView::doLayout(Renderer& renderer) {
   m_area->setPosition(0, snappedTop);
   m_area->setFrameSize(w, viewportHeight);
   m_tiles->place(m_shown.scale, m_scrollX, m_scrollY);
+  placeBands(snappedTop, viewportHeight);
   layoutBars(renderer, w, h);
 }
 
