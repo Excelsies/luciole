@@ -1,3 +1,4 @@
+#include "fake_bat.h"
 #include "fs/gio_interop.h"
 #include "i18n/i18n.h"
 #include "temp_folder.h"
@@ -44,7 +45,19 @@ namespace {
   struct Pane {
     luciole::test::TempFolder folder{"luciole-preview-engine"};
     luciole::ThumbnailService thumbnails;
-    luciole::PreviewService preview{thumbnails};
+    luciole::PreviewService preview;
+
+    explicit Pane(std::chrono::milliseconds highlighterDelay = luciole::kHighlighterDelay)
+        : preview(thumbnails, highlighterDelay) {}
+
+    // Shows the file and waits for its text only, not for the colors that follow.
+    const luciole::PreviewSnapshot& showText(std::string_view name, std::string_view bytes, std::string_view mime) {
+      const auto path = folder.path() / name;
+      std::ofstream(path, std::ios::binary) << bytes;
+      preview.show(entry(path, mime), 512);
+      wait([&] { return preview.snapshot().status == luciole::PreviewStatus::Ready; });
+      return preview.snapshot();
+    }
 
     const luciole::PreviewSnapshot& show(std::string_view name, std::string_view bytes, std::string_view mime) {
       const auto path = folder.path() / name;
@@ -98,8 +111,7 @@ namespace {
   }
 
   void knownLanguagesAreColoredWithoutTheExternalHighlighter() {
-    const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
-    TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
+    const luciole::test::PathScope noPrograms("/nonexistent");
     {
       Pane pane;
       const std::string source = "int main() {\n    return 42; // note\n}";
@@ -111,7 +123,6 @@ namespace {
       const auto& plain = pane.show("sample.txt", source, "text/plain");
       TEST_CHECK(plain.text == source && !plain.highlights);
     }
-    TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
   }
 
   bool batIsInstalled() {
@@ -137,7 +148,7 @@ namespace {
     pane.preview.show(entry(path, "text/plain"), 512);
     wait([&] { return !pane.preview.busy(); });
     const auto& view = pane.preview.snapshot();
-    TEST_CHECK(shownWithoutColors == 1);
+    TEST_CHECK(shownWithoutColors >= 1); // the text showed before its colors, once or more
     TEST_CHECK(view.status == luciole::PreviewStatus::Ready && view.text == kElixir && view.message.empty());
     TEST_CHECK(view.highlights != nullptr);
     TEST_CHECK(std::ranges::any_of(*view.highlights, [&](const luciole::PreviewHighlightSpan& span) {
@@ -145,32 +156,78 @@ namespace {
     }));
   }
 
-  // A selection that moves on while the highlighter runs never gets the old file's colors.
+  // The stand-in highlighter is a real process that has ended, and its worker has answered, before the main context
+  // takes the answer: a selection that moves on in that gap never shows the old file's colors. The new selection
+  // cancels the answer's task, which is what drops it; the serial check beside it cannot be reached, since every new
+  // selection cancels first.
   void colorsOfASupersededFileAreDropped() {
+    luciole::test::FakeBat bat;
+    bat.hold();
     Pane pane;
     const auto path = pane.folder.path() / "a.ex";
     std::ofstream(path, std::ios::binary) << kElixir;
     pane.preview.show(entry(path, "text/plain"), 512);
-    wait([&] {
+    wait([&] { return bat.started(); });
+    bat.release();
+    // The process ends and its worker answers while nothing takes the answer from the main context.
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    while ((!bat.done() || g_main_context_pending(nullptr) == FALSE) && std::chrono::steady_clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(bat.done() && g_main_context_pending(nullptr) != FALSE);
+    TEST_CHECK(pane.preview.busy()); // the answer is still to come
+    std::size_t staleColors = 0;
+    pane.preview.setChangedCallback([&] {
       const auto& view = pane.preview.snapshot();
-      return view.status == luciole::PreviewStatus::Ready && view.text == kElixir;
+      staleColors += view.highlights != nullptr && view.text != kElixir ? 1 : 0; // a's colors over another file
     });
     const auto& other = pane.show("b.txt", "second file\n", "text/plain");
     TEST_CHECK(other.text == "second file\n" && !other.highlights);
-    wait([&] { return !pane.preview.busy(); });
-    TEST_CHECK(pane.preview.snapshot().text == "second file\n" && !pane.preview.snapshot().highlights);
+    TEST_CHECK(staleColors == 0);
+    TEST_CHECK(bat.starts() == 1);
+  }
+
+  // The main context runs for `time`, as a selection rests on a file between two key repeats.
+  void rest(std::chrono::milliseconds time) {
+    const auto end = std::chrono::steady_clock::now() + time;
+    while (std::chrono::steady_clock::now() < end) {
+      while (g_main_context_iteration(nullptr, false)) {
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+
+  // Moving through files starts no highlighter at all: it waits for the selection to rest on one.
+  void quickSelectionsStartNoHighlighter() {
+    luciole::test::FakeBat bat;
+    Pane pane(std::chrono::seconds(60));
+    for (int i = 0; i < 8; ++i) {
+      const auto& view = pane.showText("f" + std::to_string(i) + ".ex", kElixir, "text/plain");
+      TEST_CHECK(view.text == kElixir && !view.highlights);
+      rest(std::chrono::milliseconds(30)); // a held arrow key moves on about every 30 ms
+    }
+    TEST_CHECK(bat.starts() == 0);
+  }
+
+  // A file that stays the selection starts the highlighter once, and nothing runs after its colors came.
+  void aSelectionThatStaysStartsOneHighlighter() {
+    luciole::test::FakeBat bat;
+    Pane pane;
+    for (int i = 0; i < 4; ++i) {
+      static_cast<void>(pane.showText("g" + std::to_string(i) + ".ex", kElixir, "text/plain"));
+    }
+    const auto& view = pane.show("stay.ex", kElixir, "text/plain");
+    TEST_CHECK(view.highlights != nullptr);
+    TEST_CHECK(bat.starts() == 1);
+    TEST_CHECK(!pane.preview.busy());
   }
 
   void missingHighlighterLeavesThePlainText() {
-    const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
-    TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
-    {
-      Pane pane;
-      const auto& view = pane.show("a.ex", kElixir, "text/plain");
-      TEST_CHECK(view.status == luciole::PreviewStatus::Ready && view.text == kElixir);
-      TEST_CHECK(!view.highlights && view.message.empty());
-    }
-    TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
+    const luciole::test::PathScope noPrograms("/nonexistent");
+    Pane pane;
+    const auto& view = pane.show("a.ex", kElixir, "text/plain");
+    TEST_CHECK(view.status == luciole::PreviewStatus::Ready && view.text == kElixir);
+    TEST_CHECK(!view.highlights && view.message.empty());
   }
 
   void emptyAndCutFilesNameThemselves() {
@@ -210,9 +267,11 @@ int main() {
   knownLanguagesAreColoredWithoutTheExternalHighlighter();
   emptyAndCutFilesNameThemselves();
   missingHighlighterLeavesThePlainText();
+  colorsOfASupersededFileAreDropped();
+  quickSelectionsStartNoHighlighter();
+  aSelectionThatStaysStartsOneHighlighter();
   if (batIsInstalled()) {
     unknownLanguageIsColoredAfterItShows();
-    colorsOfASupersededFileAreDropped();
   } else {
     std::println("preview-engine: bat is not installed here, its rows are not checked");
   }

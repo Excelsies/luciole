@@ -7,6 +7,7 @@
 #include "imaging/text_charset.h"
 #include "imaging/text_document_loader.h"
 #include "thumbnails/highlighter_colors.h"
+#include "thumbnails/highlighter_delay.h"
 #include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_content.h"
 #include "ui/workbench/column_preview_view.h"
@@ -28,7 +29,7 @@ namespace luciole {
           std::function<void()> frameNeeded, bool sniffed
       )
           : ColumnPreviewLoad(view, std::move(frameNeeded)), m_sniffed(sniffed), m_entry(request.entry),
-            m_charset(request.charset), m_charsetChosen(request.charsetChosen) {
+            m_charset(request.charset), m_charsetChosen(request.charsetChosen), m_delay(request.highlighterDelay) {
         auto tiles = std::make_unique<TextTileView>(service);
         m_tiles = tiles.get();
         m_tiles->setTextSize(request.textSize * request.scale);
@@ -58,6 +59,7 @@ namespace luciole {
       // Reads the file as the encoding chosen, or as the first its bytes suggest; a load in flight is given up.
       void begin() {
         ++m_generation;
+        m_delay.cancel();
         m_token.cancel();
         m_token = CancelToken{};
         m_tiles->showLoading();
@@ -72,21 +74,24 @@ namespace luciole {
         );
       }
 
-      // The external highlighter colors a text of unknown language after it shows; without colors it stays plain.
+      // The external highlighter colors a text of unknown language once the file has stayed the selection; without
+      // colors it stays plain.
       void colorLater(const TextDocument& document) {
-        runJob<std::optional<TextDocument>>(
-            m_token,
-            [document, name = m_entry.name, token = m_token] {
-              return highlighterColors(document, {.name = name}, gioCancellable(token));
-            },
-            [this, alive = lifetime(), generation = m_generation](JobResult<std::optional<TextDocument>> reply) {
-              if (!alive.expired() && generation == m_generation && reply && *reply) {
-                if (!m_tiles->recolor(**reply)) {
-                  logDebug("[preview] colors for another text than the one shown; the text stays plain");
+        m_delay.arm([this, document] {
+          runJob<std::optional<TextDocument>>(
+              m_token,
+              [document, name = m_entry.name, token = m_token] {
+                return highlighterColors(document, {.name = name}, gioCancellable(token));
+              },
+              [this, alive = lifetime(), generation = m_generation](JobResult<std::optional<TextDocument>> reply) {
+                if (!alive.expired() && generation == m_generation && reply && *reply) {
+                  if (!m_tiles->recolor(**reply)) {
+                    logDebug("[preview] colors for another text than the one shown; the text stays plain");
+                  }
                 }
               }
-            }
-        );
+          );
+        });
       }
 
       void choose(const std::string& charset) {
@@ -138,6 +143,7 @@ namespace luciole {
       std::uint64_t m_generation = 0; // a reply of an earlier read is dropped
       CancelToken m_token;
       TextTileView* m_tiles = nullptr;
+      HighlighterDelay m_delay; // the start of the external highlighter
     };
 
   } // namespace

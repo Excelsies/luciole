@@ -2,6 +2,7 @@
 #include "imaging/text_tile_service.h"
 #include "test_check.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <format>
@@ -139,33 +140,47 @@ namespace {
     TEST_CHECK(events.answers.size() == 1);
   }
 
-  void aNewerQueryReplacesAnOlderOne() {
+  // Two queries sent one after the other: the newest is always answered, last, and never before an older one.
+  void aNewerQueryIsAnsweredLast() {
     TextTileService service;
     Events events;
     const auto doc = lines(3000);
     auto handle = service.open(doc, options(), recorder(events));
     pumpUntil([&] { return events.geometry.has_value(); });
+    TextTileLayout own(doc, options());
+    const auto older = own.positionAt(20.0, 30.0);
+    const auto newer = own.positionAt(20.0, 90.0);
+    TEST_CHECK(older && newer && older != newer);
     handle.request(firstTiles(kTextTileRequestLimit));
     handle.select({.point = std::pair{20.0, 30.0}, .range = std::nullopt, .top = 0, .bottom = 400});
     handle.select({.point = std::pair{20.0, 90.0}, .range = std::nullopt, .top = 0, .bottom = 400});
-    pumpUntil([&] { return !events.answers.empty(); });
+    pumpUntil([&] { return !events.answers.empty() && events.answers.back().located == newer; });
     pumpUntil([&] { return events.tiles >= kTextTileRequestLimit - 2; });
-    TextTileLayout own(doc, options());
-    TEST_CHECK(events.answers.size() == 1);
-    TEST_CHECK(events.answers[0].located == own.positionAt(20.0, 90.0));
+    TEST_CHECK(events.answers.size() == 1 || events.answers.size() == 2);
+    if (events.answers.size() == 2) {
+      TEST_CHECK(events.answers.front().located == older); // taken before the second arrived, then the newest
+    }
+    TEST_CHECK(events.answers.back().located == newer);
   }
 
+  // An answer the worker made for a layout that was replaced meanwhile is not delivered: the answer is made, and waits
+  // in the main context's queue while the layout is made again.
   void anAnswerOfAnOlderLayoutIsDropped() {
     TextTileService service;
     Events events;
     auto handle = service.open(lines(200), options(), recorder(events));
     pumpUntil([&] { return events.geometry.has_value(); });
     handle.select({.point = std::pair{20.0, 30.0}, .range = std::nullopt, .top = 0, .bottom = 400});
-    const auto second = handle.relayout(options());
-    pumpUntil([&] { return events.order.back() == 'L' && events.order.size() >= 2; });
-    for (const auto revision : events.answerRevisions) {
-      TEST_CHECK(revision == second);
+    // Without the main context running, a ready source says the worker has answered.
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    while (g_main_context_pending(nullptr) == FALSE && Clock::now() < deadline) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
+    TEST_CHECK(g_main_context_pending(nullptr) != FALSE);
+    TEST_CHECK(events.answers.empty());
+    handle.relayout(options());
+    pumpUntil([&] { return std::ranges::count(events.order, 'L') == 2; });
+    TEST_CHECK(events.answers.empty());
   }
 
   void aClosedDocumentAnswersNothing() {
@@ -188,7 +203,7 @@ namespace {
 int main() {
   theAnswerIsTheLayoutsOwn();
   aQueryBehindTilesIsAnsweredFirst();
-  aNewerQueryReplacesAnOlderOne();
+  aNewerQueryIsAnsweredLast();
   anAnswerOfAnOlderLayoutIsDropped();
   aClosedDocumentAnswersNothing();
   std::println("text-tile-service-selection: all checks passed");

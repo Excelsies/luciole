@@ -142,7 +142,8 @@ namespace {
 } // namespace
 
 struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
-  explicit State(ThumbnailService& shared) : thumbnails(shared) {}
+  State(ThumbnailService& shared, std::chrono::milliseconds highlighterDelay)
+      : thumbnails(shared), highlightDelay(highlighterDelay) {}
   PreviewSnapshot view;
   ThumbnailService& thumbnails;
   PreviewMetadataService metadata;
@@ -157,10 +158,12 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
   std::size_t folderSizeLimit = std::numeric_limits<std::size_t>::max();
   TimeFormat timeFormat = TimeFormat::Hour24;
   bool running = false, pending = false, alive = true, folderTotals = true;
-  std::size_t coloring = 0; // external highlighter runs not yet answered
+  std::size_t coloring = 0;                 // external highlighter runs not yet answered
+  luciole::HighlighterDelay highlightDelay; // the start of the next one, once the selection has rested
   void resetSelection() {
     ++serial;
     pending = false;
+    highlightDelay.cancel();
     if (cancel) {
       g_cancellable_cancel(cancel.get());
     }
@@ -214,18 +217,21 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
             state->view.status = text->error ? PreviewStatus::Error
                 : text->shown                ? PreviewStatus::Ready
                                              : PreviewStatus::Unavailable;
-            if (text->recolor) { // the external highlighter colors unknown languages after the text shows
-              ++state->coloring;
-              luciole::startPreviewHighlighter(
-                  std::move(text->recolor), work.entry.name, state->cancel.get(),
-                  [state, serial = work.serial](auto spans) {
-                    --state->coloring;
-                    if (state->alive && serial == state->serial && spans) {
-                      state->view.highlights = std::move(spans);
-                      state->notify();
+            if (text->recolor) { // the external highlighter colors unknown languages once the selection has rested
+              state->highlightDelay.arm([self = state.get(), serial = work.serial, name = work.entry.name,
+                                         recolor = std::move(text->recolor)]() mutable {
+                ++self->coloring;
+                luciole::startPreviewHighlighter(
+                    std::move(recolor), name, self->cancel.get(),
+                    [state = self->shared_from_this(), serial](auto spans) {
+                      --state->coloring;
+                      if (state->alive && serial == state->serial && spans) {
+                        state->view.highlights = std::move(spans);
+                        state->notify();
+                      }
                     }
-                  }
-              );
+                );
+              });
             }
             state->notify();
           }
@@ -240,7 +246,8 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
     });
   }
 };
-luciole::PreviewService::PreviewService(ThumbnailService& thumbnails) : m_state(std::make_shared<State>(thumbnails)) {
+luciole::PreviewService::PreviewService(ThumbnailService& thumbnails, std::chrono::milliseconds highlighterDelay)
+    : m_state(std::make_shared<State>(thumbnails, highlighterDelay)) {
   const std::weak_ptr<State> weak = m_state;
   m_state->metadata.setChangedCallback([weak] {
     if (const auto state = weak.lock(); state && state->alive && state->view.entry) {
@@ -300,6 +307,7 @@ void luciole::PreviewService::setTimeFormat(TimeFormat timeFormat) {
 luciole::PreviewService::~PreviewService() {
   clear();
   m_state->alive = false;
+  m_state->highlightDelay.cancel();
   m_state->changed = {};
 }
 void luciole::PreviewService::clear() {
@@ -399,5 +407,6 @@ bool luciole::PreviewService::busy() const {
       || m_state->running
       || m_state->pending
       || m_state->pendingImage != nullptr
-      || m_state->coloring > 0;
+      || m_state->coloring > 0
+      || m_state->highlightDelay.pending();
 }

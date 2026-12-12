@@ -3,10 +3,12 @@
 #include "browser/workbench_services.h"
 #include "fs/archive_container_types.h"
 #include "fs/directory_entries.h"
+#include "thumbnails/highlighter_delay.h"
 #include "thumbnails/mesh_preview.h"
 #include "ui/controls/audio_visual_view.h"
 #include "ui/workbench/column_preview_content.h"
 
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -44,6 +46,8 @@ namespace luciole {
     // bytes suggest; and the user's choice made with the encoding row.
     std::string charset = {}; // NOLINT(readability-redundant-member-init): designated initializers.
     std::function<void(const std::string&)> charsetChosen = nullptr;
+    // How long a text file of unknown language stays the selection before the external highlighter starts on it.
+    std::chrono::milliseconds highlighterDelay = kHighlighterDelay;
     // A Mesh file whose bytes are of a format its name does not say: the reader to use instead of the name's.
     std::optional<MeshFormat> meshAs = std::nullopt;
   };

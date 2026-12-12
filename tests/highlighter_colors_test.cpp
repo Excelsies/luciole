@@ -1,4 +1,5 @@
 #include "fs/gio_ptr.h"
+#include "path_scope.h"
 #include "test_check.h"
 #include "thumbnails/highlighter_colors.h"
 
@@ -116,11 +117,8 @@ namespace {
     const TextRequest request{.name = "a.ex", .contentType = "text/plain"};
     const auto plain = made("defmodule A do\nend\n", request);
     TEST_CHECK(plain.unknownLanguage);
-    const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
-    TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
-    const auto none = highlighterColors(plain, request, nullptr);
-    TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
-    TEST_CHECK(!none.has_value());
+    const luciole::test::PathScope noPrograms("/nonexistent");
+    TEST_CHECK(!highlighterColors(plain, request, nullptr).has_value());
   }
 
   // Lines of words, `bytes` long, with the byte at `at` (when there is one) replaced by an ESC.

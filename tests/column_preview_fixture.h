@@ -1,6 +1,7 @@
 #pragma once
 
 #include "animation_files.h"
+#include "path_scope.h"
 #include "pdf_fixture.h"
 #include "system_data_dirs.h"
 #include "table_fixture.h"
@@ -23,19 +24,7 @@ namespace luciole::test::preview {
   namespace fs = std::filesystem;
   using table::writeFile;
 
-  // The path the programs are looked up in, for as long as it lives; "/nonexistent" is a system with none of them.
-  class PathScope {
-  public:
-    explicit PathScope(const std::string& path) : m_before(g_getenv("PATH") ? g_getenv("PATH") : "") {
-      TEST_CHECK(g_setenv("PATH", path.c_str(), TRUE) != FALSE);
-    }
-    ~PathScope() { g_setenv("PATH", m_before.c_str(), TRUE); }
-    PathScope(const PathScope&) = delete;
-    PathScope& operator=(const PathScope&) = delete;
-
-  private:
-    std::string m_before;
-  };
+  using luciole::test::PathScope;
 
   inline std::string_view cssText() {
     return ":root {\n"

@@ -2,6 +2,7 @@
 
 #include "fs/folder_totals.h"
 #include "model/directory_options.h"
+#include "thumbnails/highlighter_delay.h"
 #include "thumbnails/preview_highlight.h"
 #include "thumbnails/preview_metadata.h"
 #include "thumbnails/thumbnail_service.h"
@@ -23,7 +24,10 @@ namespace luciole {
   // forwards its change notifications to thumbnailsChanged().
   class PreviewService {
   public:
-    explicit PreviewService(ThumbnailService& thumbnails);
+    // `highlighterDelay`: how long a text file stays the selection before the external highlighter starts on it.
+    explicit PreviewService(
+        ThumbnailService& thumbnails, std::chrono::milliseconds highlighterDelay = kHighlighterDelay
+    );
     ~PreviewService();
     // `pixels` is the longer side wanted. Pictures are made at that size up to the preview limit; a font sheet only
     // when `largeSheets` is set, which the Workbench's zoomable page does, and otherwise at most 1,024 pixels.
