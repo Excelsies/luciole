@@ -212,10 +212,8 @@ namespace luciole {
                 look(read->bytes);
               } else {
                 // The load of the name has said what it could; a file whose head cannot be read keeps that.
-                kLog.debug(
-                    "the first bytes of a {} file could not be read: {}", m_request.entry.contentType.value_or(""),
-                    read.error().message
-                );
+                const std::string type{m_request.entry.contentType.value_or("")};
+                kLog.debug("the first bytes of a {} file could not be read: {}", type, read.error().message);
               }
               mirror();
               needFrame();

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Runs the unit suite the way the CI container does, without a container: a scratch build whose prefix holds no
 # installed copy, media off, the superuser (a user namespace that maps you to root and your sub-ids to the rest),
-# no GPU (Mesa's software renderer), and fonts as the image installs them: the Noto and Adwaita directories, no emoji font. Extra arguments go to `meson test`, e.g. `tools/ci_like.sh font-preview`.
+# no GPU (Mesa's software renderer), and fonts as the image installs them: the Noto and Adwaita directories, no emoji font. Extra arguments go to
+# `meson test`, e.g. `tools/ci_like.sh font-preview`. The tool tests (pure Python, no build) run first.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -12,6 +13,7 @@ fonts=${CI_LIKE_FONTS:-/usr/share/fonts/noto:/usr/share/fonts/Adwaita} # colon s
 for dir in ${fonts//:/ }; do
   [[ -d $dir ]] || echo "warning: font directory $dir does not exist; set CI_LIKE_FONTS" >&2
 done
+python -m unittest discover -s "$root/tools/tests" -p 'test_*.py'
 mkdir -p "$state/home" "$state/font-cache"
 if [[ ! -f $build/build.ninja ]]; then
   meson setup "$build" --buildtype=debug --prefix /nonexistent/luciole -Dmedia=disabled -Dtests=enabled
