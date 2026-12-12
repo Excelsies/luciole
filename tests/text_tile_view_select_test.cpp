@@ -14,46 +14,16 @@ namespace {
     return {.block = 0, .line = line, .column = column};
   }
 
-  // Pixels within a hair of `color`: the glyphs' edges blend through nearby colors, the bands are flat.
-  std::size_t tight(const ::test::GlPixels& pixels, const Color& color) {
-    const auto wanted = bytesOf(color);
-    std::size_t count = 0;
-    for (int y = 0; y < pixels.height; ++y) {
-      for (int x = 0; x < pixels.width; ++x) {
-        count += distance(pixels.at(x, y), wanted) < 6 ? 1 : 0;
-      }
-    }
-    return count;
-  }
-
-  // The boxes the layout gives for a range, as the bands should be, in logical pixels.
-  void bandsAre(SelectRig& rig, const TextPosition& from, const TextPosition& to, std::size_t expected) {
-    const auto layout = rig.layout();
-    const auto boxes = layout->selectionBoxes(from, to, 0, layout->height());
-    TEST_CHECK(boxes.size() == expected);
-    TEST_CHECK(rig.rig.view->bandCount() == boxes.size());
-    const double s = rig.rig.scale;
-    for (std::size_t i = 0; i < boxes.size() && i < rig.rig.view->bandCount(); ++i) {
-      const auto band = rig.rig.view->bandRect(i);
-      TEST_NEAR(band.x * s, boxes[i].x, 1.0);
-      TEST_NEAR(band.y * s, boxes[i].y, 1.0);
-      TEST_NEAR(band.width * s, boxes[i].width, 2.0);
-      TEST_NEAR(band.height * s, boxes[i].height, 2.0);
-    }
-  }
-
-  void dragSelectsCopiesAndDrawsBands(::test::SceneCapture& capture) {
+  void dragSelectsCopiesAndDrawsTheSelectionBehindTheText(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
     rig.drag(rig.point(at(0, 4)), rig.point(at(2, 7)));
     rig.copy();
     TEST_CHECK(rig.copied() == "alpha = 1;\nint beta = 2;\nint gam");
-    bandsAre(rig, at(0, 4), at(2, 7), 3);
-    // Over the tiles, in the selection color: PrimaryContainer 3C3C48 half over the background 1C1C24.
-    const auto pixels = rig.rig.frame();
-    const auto half = tight(pixels, rgbHex(0x2C2C36));
-    TEST_CHECK(half > 400);
-    TEST_CHECK(tight(pixels, palette.primaryContainer) * 10 < half);
+    // Behind the text in the opaque selection color, over three rows; the glyphs keep their own colors.
+    rig.expectDrawn(at(0, 4), at(2, 7), 3);
+    TEST_CHECK(rig.drawn(at(0, 4), at(2, 7)).flat > 400);
+    TEST_CHECK(inkOfColor(rig.rig.frame(), palette.primary) > 0); // the keyword `int` keeps its color
   }
 
   void aPressAloneSelectsNothing(::test::SceneCapture& capture) {
@@ -63,7 +33,7 @@ namespace {
     rig.click(rig.point(at(1, 3)));
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
   }
 
   void shiftWithAPressExtends(::test::SceneCapture& capture) {
@@ -79,7 +49,7 @@ namespace {
     rig.click(rig.point(at(3, 4)));
     rig.copy();
     TEST_CHECK(rig.copied() == "alpha = 1;\nint beta");
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
   }
 
   void controlACopiesEverythingShown(::test::SceneCapture& capture) {
@@ -89,7 +59,7 @@ namespace {
     rig.key(XKB_KEY_a, KeyMod::Ctrl);
     rig.copy();
     TEST_CHECK(rig.copied() == "int alpha = 1;\nint beta = 2;\nint gamma = 3;\nint delta = 4;");
-    TEST_CHECK(rig.rig.view->bandCount() == 4);
+    rig.expectDrawn(at(0, 0), at(3, 14), 4);
   }
 
   void shiftArrowsHomeAndEndMoveTheCaret(::test::SceneCapture& capture) {
@@ -124,9 +94,9 @@ namespace {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
     rig.drag(rig.point(at(0, 4)), rig.point(at(1, 4)));
-    TEST_CHECK(rig.rig.view->bandCount() == 2);
+    rig.expectDrawn(at(0, 4), at(1, 4), 2);
     rig.key(XKB_KEY_Escape);
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
     rig.clipboard.text = "kept";
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
@@ -146,7 +116,7 @@ namespace {
     TEST_CHECK(rig.copied() + "\n" == prose);
     const auto boxes = rig.layout()->selectionBoxes(at(0, 0), at(0, prose.size() - 1), 0, rig.layout()->height());
     TEST_CHECK(boxes.size() >= 3);
-    TEST_CHECK(rig.rig.view->bandCount() == boxes.size());
+    rig.expectDrawn(at(0, 0), at(0, prose.size() - 1), boxes.size());
   }
 
   void aTableCopiesCellsWithTabs(::test::SceneCapture& capture) {
@@ -190,7 +160,7 @@ namespace {
     rig.key(XKB_KEY_a, KeyMod::Ctrl);
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
     TEST_CHECK(!rig.rig.view->selectionKey(XKB_KEY_a, KeyMod::Ctrl));
   }
 
@@ -198,9 +168,9 @@ namespace {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
     rig.drag(rig.point(at(0, 0)), rig.point(at(3, 3)));
-    TEST_CHECK(rig.rig.view->bandCount() == 4);
+    rig.expectDrawn(at(0, 0), at(3, 3), 4);
     rig.show(textOf("other one\nother two\nother three\nother four\n", "b.cpp"));
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
     rig.clipboard.text = "kept";
     rig.copy();
     TEST_CHECK(rig.copied() == "kept");
@@ -281,7 +251,7 @@ int main() {
     return ::test::kSkipExitCode;
   }
   setPalette(testPalette());
-  dragSelectsCopiesAndDrawsBands(*capture);
+  dragSelectsCopiesAndDrawsTheSelectionBehindTheText(*capture);
   aPressAloneSelectsNothing(*capture);
   shiftWithAPressExtends(*capture);
   controlACopiesEverythingShown(*capture);

@@ -11,6 +11,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <pango/pangocairo.h>
 #include <string>
 #include <string_view>
@@ -83,6 +84,7 @@ namespace luciole {
     int height = 0;
     int markWidth = 0;
     bool truncated = false;
+    std::optional<TextSelectionRange> selection;
 
     // Spacing in device pixels.
     int pad() const { return text_tiles::pixels(text_tiles::kPadding * scale); }

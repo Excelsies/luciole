@@ -85,11 +85,14 @@ namespace luciole {
     state.fontMap.reset(pango_cairo_font_map_new());
     state.context = text_tiles::contextOf(state.fontMap.get());
     state.layoutDocument();
+    state.selection = options.selection;
   }
 
   TextTileLayout::~TextTileLayout() = default;
   TextTileLayout::TextTileLayout(TextTileLayout&&) noexcept = default;
   TextTileLayout& TextTileLayout::operator=(TextTileLayout&&) noexcept = default;
+
+  void TextTileLayout::setSelection(const std::optional<TextSelectionRange>& range) { m_state->selection = range; }
 
   int TextTileLayout::width() const { return m_state->width; }
 
@@ -133,6 +136,17 @@ namespace luciole {
         if (d.paint == paint && d.y < bottom && d.y + d.height > tile.top) {
           text_tiles::fillRect(cr, color, d.x, d.y, d.width, d.height);
         }
+      }
+    }
+    if (state.selection) {
+      // Whole device pixels, so the edges stay flat.
+      for (const auto& box : selectionBoxes(state.selection->first, state.selection->second, tile.top, bottom)) {
+        const int left = static_cast<int>(std::floor(box.x));
+        const int top = static_cast<int>(std::floor(box.y));
+        text_tiles::fillRect(
+            cr, state.theme.selection, left, top, static_cast<int>(std::ceil(box.x + box.width)) - left,
+            static_cast<int>(std::ceil(box.y + box.height)) - top
+        );
       }
     }
     const auto first =

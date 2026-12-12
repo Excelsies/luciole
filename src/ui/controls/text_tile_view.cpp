@@ -58,10 +58,6 @@ TextTileView::TextTileView(luciole::TextTileService& service, std::size_t textur
   m_layer->setClipChildren(true);
   m_layer->setHitTestVisible(false);
   m_tiles = std::make_unique<view::TileTextures>(*m_layer);
-  m_bandLayer = addChild(std::make_unique<Node>());
-  m_bandLayer->setClipChildren(true);
-  m_bandLayer->setHitTestVisible(false);
-  m_bands = std::make_unique<view::SelectionBands>(*m_bandLayer);
   m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
     const float delta = pointer.scrollDelta(Style::scrollWheelStep);
@@ -120,6 +116,7 @@ void TextTileView::reset() {
   m_failed = false;
   m_hovered.reset();
   dropSelectionQuery();
+  m_painted.reset();
   m_hexToken.cancel();
   m_hexToken = luciole::CancelToken{};
   m_hexAsked = 0;
@@ -233,7 +230,9 @@ void TextTileView::open(const Key& key) {
       .scale = key.scale,
       .theme = paletteTheme(),
       .fonts = {.proseSize = key.textSize, .codeSize = key.textSize * kCodeScale},
+      .selection = m_selection.range(),
   };
+  m_painted = options.selection;
   if (m_handle.valid()) {
     m_handle.relayout(options);
   } else {
@@ -450,7 +449,8 @@ void TextTileView::doLayout(Renderer& renderer) {
   m_area->setPosition(0, snappedTop);
   m_area->setFrameSize(w, viewportHeight);
   m_tiles->place(m_shown.scale, m_scrollX, m_scrollY);
-  placeBands(snappedTop, viewportHeight);
+  m_ring->setPosition(0, 0);
+  m_ring->setFrameSize(w, h);
   layoutBars(renderer, w, h);
 }
 

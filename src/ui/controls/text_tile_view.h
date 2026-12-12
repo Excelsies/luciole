@@ -7,7 +7,6 @@
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 #include "ui/controls/text_tile_selection.h"
-#include "ui/controls/text_tile_view_bands.h"
 #include "ui/controls/text_tile_view_tiles.h"
 #include "ui/signal.h"
 
@@ -38,8 +37,8 @@ class Scrollbar;
 // Text can be selected, for what is shown (a hex dump and the words of a refusal cannot): by dragging the pointer,
 // Shift with a press, Ctrl+A and Shift with the arrow keys, Home and End; Ctrl+C copies it, Escape clears it. The
 // selection is kept as lines and columns of the document, so it stays the same characters through a new width, text
-// size, scale or colors. Its bands lie over the tiles in the selection color, for the rows near the viewport only,
-// from the service's answers, which come after the frame that asked.
+// size, scale or colors. The tiles draw it behind the text in the selection color: a change of selection has the
+// tiles near the viewport drawn again, and the ones on screen stay until the new ones cover the viewport.
 // Loading, cut text and refusals are said in words.
 //
 // The owner calls update() once per frame before layout; it asks for tiles, uploads the ones that arrived and
@@ -96,7 +95,7 @@ public:
   const luciole::TextTileGeometry& geometry() const noexcept { return m_shown.geometry; }
   // A dump made again for another width has arrived and waits for the tiles on screen to be covered.
   bool hexAnswerHeld() const noexcept { return m_hexReady.has_value(); }
-  // Nothing waits: the latest layout is on screen, every tile the viewport shows is uploaded and the bands show the
+  // Nothing waits: the latest layout is on screen, every tile the viewport shows is uploaded and it draws the
   // selection.
   bool settled() const;
 
@@ -105,10 +104,6 @@ public:
   bool selectionKey(std::uint32_t sym, std::uint32_t mods);
   // The keyboard modifiers held now (KeyMod bits), for Shift with a press; none when unset.
   std::function<std::uint32_t()> modifiers;
-  // Bands drawn for the selection, and the rectangle of one in logical pixels of the view.
-  std::size_t bandCount() const noexcept { return m_bands->count(); }
-  luciole::TextBox bandRect(std::size_t index) const { return m_bands->rect(index); }
-
   InputArea& inputArea() const noexcept { return *m_area; }
   const Scrollbar& verticalBar() const noexcept { return *m_verticalBar; }
   const Scrollbar& horizontalBar() const noexcept { return *m_horizontalBar; }
@@ -163,7 +158,13 @@ private:
   void uploadArrived();
   void hover(float x, float y);
   void needFrame();
-  // Selection (text_tile_view_select.cpp).
+  // Selection (text_tile_view_select.cpp). The pointer's wish to learn the position under a point.
+  struct Locate {
+    enum class Kind : std::uint8_t { Press, Drag };
+    Kind kind = Kind::Press;
+    bool extend = false;             // a press with Shift: the anchor stays
+    std::pair<double, double> point; // logical pixels from the document's top left
+  };
   void wireSelection();
   void startSelection();
   void dropSelectionQuery();
@@ -171,19 +172,19 @@ private:
   void requeueQuery();
   void pointerMoved(const InputArea::PointerData& pointer);
   void pointerPressed(const InputArea::PointerData& pointer);
-  void locate(luciole::text_tile_view::Locate wish);
+  void locate(Locate wish);
   bool selectable() const;
-  // A question is on its way, or the bands do not show what is selected.
+  // A question is on its way, or the tiles on screen do not draw what is selected.
   bool selectionWaits() const;
   void driveSelection();
   void selected(std::uint64_t revision, luciole::TextSelectionAnswer answer);
   // Scrolls just far enough to bring the caret's box (device pixels) into the viewport: up or down always, sideways
   // only in a view that scrolls sideways.
   void revealCaret(const luciole::TextBox& box);
-  luciole::text_tile_view::BandKey wantedBands() const;
+  // Has the service draw `range` into the layout kept, as a new revision.
+  void paintSelection(const std::optional<luciole::TextSelectionRange>& range);
   void updateRing();
   void copySelection() const;
-  void placeBands(float top, float viewportHeight);
   std::pair<double, double> documentPoint(const InputArea::PointerData& pointer) const;
   bool layoutReady() const;
   void layoutWords(Renderer& renderer, float width, float height);
@@ -212,7 +213,6 @@ private:
 
   Box* m_background = nullptr;
   Node* m_layer = nullptr;
-  Node* m_bandLayer = nullptr;
   Box* m_ring = nullptr;
   InputArea* m_area = nullptr;
   Label* m_label = nullptr;
@@ -256,16 +256,14 @@ private:
   std::shared_ptr<const luciole::formats::StyledDocument> m_recolored; // the colors that wait for the same
 
   luciole::TextTileSelection m_selection;
-  std::unique_ptr<luciole::text_tile_view::SelectionBands> m_bands;
-  std::optional<luciole::text_tile_view::BandKey> m_bandKey; // what the bands show
-  // The question on its way to the service, one at a time: what it asked for and what the pointer wanted of it.
+  std::optional<luciole::TextSelectionRange> m_painted; // what the latest revision draws
+  // The question on its way to the service, one at a time: what the pointer wanted of it, and the caret it asked for.
   struct Asked {
-    luciole::text_tile_view::BandKey key;
-    std::optional<luciole::text_tile_view::Locate> locate;
+    std::optional<Locate> locate;
     std::optional<luciole::TextPosition> caret; // asked for its box, to scroll to it
   };
   std::optional<Asked> m_asking;
-  std::optional<luciole::text_tile_view::Locate> m_wish; // the pointer's wish that waits to be asked
-  std::optional<luciole::text_tile_view::Locate> m_afterPress; // the drag that follows a press that waits
-  bool m_revealCaret = false; // a key moved the caret: scroll to it once the layout says where it is
+  std::optional<Locate> m_wish;       // the pointer's wish that waits to be asked
+  std::optional<Locate> m_afterPress; // the drag that follows a press that waits
+  bool m_revealCaret = false;         // a key moved the caret: scroll to it once the layout says where it is
 };

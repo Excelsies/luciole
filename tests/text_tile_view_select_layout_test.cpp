@@ -18,20 +18,6 @@ namespace {
     return {.block = 0, .line = line, .column = column};
   }
 
-  void bandsMatchTheLayout(SelectRig& rig, const TextPosition& from, const TextPosition& to) {
-    const auto layout = rig.layout();
-    const auto boxes = layout->selectionBoxes(from, to, 0, layout->height());
-    TEST_CHECK(!boxes.empty());
-    TEST_CHECK(rig.rig.view->bandCount() == boxes.size());
-    const double s = rig.rig.scale;
-    for (std::size_t i = 0; i < boxes.size() && i < rig.rig.view->bandCount(); ++i) {
-      const auto band = rig.rig.view->bandRect(i);
-      TEST_NEAR(band.x * s, boxes[i].x, 1.0);
-      TEST_NEAR(band.y * s, boxes[i].y, 1.0);
-      TEST_NEAR(band.width * s, boxes[i].width, 2.0);
-    }
-  }
-
   void zoomKeepsTheSameCharactersSelected(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
@@ -41,8 +27,8 @@ namespace {
       rig.rig.settle();
       rig.copy();
       TEST_CHECK(rig.copied() == "alpha = 1;\nint beta = 2;\nint gam");
-      bandsMatchTheLayout(rig, at(0, 4), at(2, 7));
-      TEST_CHECK(inkOfColor(rig.rig.frame(), rgbHex(0x2C2C36)) > 200);
+      rig.expectDrawn(at(0, 4), at(2, 7), 3);
+      TEST_CHECK(rig.drawn(at(0, 4), at(2, 7)).flat > 200);
     }
   }
 
@@ -54,46 +40,41 @@ namespace {
     rig.show(textOf(prose + "\n", "notes.md"));
     rig.click(rig.point(at(0, 0)));
     rig.key(XKB_KEY_a, KeyMod::Ctrl);
-    const auto wide = rig.rig.view->bandCount();
+    const auto wide = rig.drawn(at(0, 0), at(0, prose.size())).boxes;
     TEST_CHECK(wide >= 3);
+    rig.expectDrawn(at(0, 0), at(0, prose.size()), wide);
     for (const int width : {250, 420}) {
       rig.rig.width = width;
       rig.rig.settle();
       rig.copy();
       TEST_CHECK(rig.copied() == prose);
-      bandsMatchTheLayout(rig, at(0, 0), at(0, prose.size()));
+      rig.expectDrawn(at(0, 0), at(0, prose.size()));
     }
     rig.rig.width = 250;
     rig.rig.settle();
-    TEST_CHECK(rig.rig.view->bandCount() > wide);
+    TEST_CHECK(rig.drawn(at(0, 0), at(0, prose.size())).boxes > wide);
   }
 
-  void bandsExistOnlyNearTheViewport(::test::SceneCapture& capture) {
+  // A long document draws the selection in the tiles in sight only, wherever they are.
+  void theSelectionIsDrawnInTheTilesInSight(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     rig.show(textOf(cssLines(600), "style.css"));
     rig.click(rig.point(at(0, 0)));
     for (int i = 0; i < 10; ++i) {
       rig.key(XKB_KEY_Down, KeyMod::Shift);
     }
-    TEST_CHECK(rig.rig.view->bandCount() == 10);
+    rig.expectDrawn(at(0, 0), at(10, 0), 10);
     rig.rig.view->scrollTo(0, 5000);
     rig.rig.settle();
-    TEST_CHECK(rig.rig.view->bandCount() == 0);
+    rig.expectNothingDrawn();
     rig.rig.view->scrollTo(0, 0);
     rig.rig.settle();
-    TEST_CHECK(rig.rig.view->bandCount() == 10);
-    // Select all, then look at the end: only the rows near the viewport have bands, not the 600.
+    rig.expectDrawn(at(0, 0), at(10, 0), 10);
     rig.key(XKB_KEY_a, KeyMod::Ctrl);
     rig.rig.view->scrollTo(0, 5000);
     rig.rig.settle();
-    const auto count = rig.rig.view->bandCount();
-    TEST_CHECK(count > 5 && count < 100);
-    for (std::size_t i = 0; i < count; ++i) {
-      const auto band = rig.rig.view->bandRect(i);
-      TEST_CHECK(band.y + band.height > -2.0 * rig.rig.height && band.y < 3.0 * rig.rig.height);
-    }
-    // A band that is in sight lies over the text that is in sight.
-    TEST_CHECK(inkOfColor(rig.rig.frame(), rgbHex(0x2C2C36)) > 400);
+    rig.expectDrawn(at(0, 0), at(599, 1000));
+    TEST_CHECK(rig.drawn(at(0, 0), at(599, 1000)).flat > 400);
   }
 
   void colorsArrivingKeepTheSelection(::test::SceneCapture& capture) {
@@ -122,34 +103,20 @@ namespace {
     rig.clipboard.text.reset();
     rig.copy();
     TEST_CHECK(rig.copied() == "1 of the text\nword 2 of the text\nword");
-    bandsMatchTheLayout(rig, at(1, 5), at(3, 4));
+    rig.expectDrawn(at(1, 5), at(3, 4));
     TEST_CHECK(inkOfColor(rig.rig.frame(), palette.primary) > 0);
   }
 
-  void aLongDocumentIsAnsweredOffTheMainThread(::test::SceneCapture& capture) {
+  // The key returns before the tiles that draw the selection exist: they arrive from the worker on later frames.
+  void aLongDocumentIsDrawnOffTheMainThread(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     const auto text = cssLines(2000);
     rig.show(textOf(text, "style.css"));
     rig.click(rig.point(at(0, 0)));
-    auto worst = Clock::duration::zero();
-    const auto timed = [&](auto&& step) {
-      const auto begin = Clock::now();
-      step();
-      worst = std::max(worst, Clock::now() - begin);
-    };
-    timed([&] { TEST_CHECK(rig.rig.view->selectionKey(XKB_KEY_a, KeyMod::Ctrl)); });
-    for (int i = 0; i < 200; ++i) {
-      timed([&] { rig.rig.frame(); });
-      if (rig.rig.view->settled()) {
-        break;
-      }
-    }
+    TEST_CHECK(rig.rig.view->selectionKey(XKB_KEY_a, KeyMod::Ctrl));
+    TEST_CHECK(!rig.rig.view->settled());
     rig.rig.settle();
-    // The key and each frame never waited for the answer of 2000 lines.
-    TEST_CHECK(worst < std::chrono::milliseconds(250));
-    const auto count = rig.rig.view->bandCount();
-    TEST_CHECK(count > 5 && count <= text_tile_view::SelectionBands::kMaxBands && count < 300);
-    TEST_CHECK(rig.rig.view->bandCount() == rig.rig.view->bandCount() && rig.rig.view->bandCount() > 0);
+    rig.expectDrawn(at(0, 0), at(1999, 1000));
     rig.copy();
     TEST_CHECK(rig.copied() == text.substr(0, text.size() - 1));
   }
@@ -269,9 +236,9 @@ int main() {
   setPalette(testPalette());
   zoomKeepsTheSameCharactersSelected(*capture);
   aNewWidthKeepsTheSameCharactersSelected(*capture);
-  bandsExistOnlyNearTheViewport(*capture);
+  theSelectionIsDrawnInTheTilesInSight(*capture);
   colorsArrivingKeepTheSelection(*capture);
-  aLongDocumentIsAnsweredOffTheMainThread(*capture);
+  aLongDocumentIsDrawnOffTheMainThread(*capture);
   aPressInTheRelayoutWindowIsKept(*capture);
   nothingRunsAtRest(*capture);
   theRingShowsOnlyForKeyboardFocus(*capture);

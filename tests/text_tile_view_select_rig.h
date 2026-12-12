@@ -8,6 +8,8 @@
 #include "ui/controls/input.h"
 #include "ui/controls/text_tile_view_style.h"
 
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 #include <linux/input-event-codes.h>
 #include <memory>
@@ -91,6 +93,74 @@ namespace luciole::test::tiles {
       release(at);
       rig.settle();
     }
+
+    // What the frame draws of a selection: the pixels in the selection's flat color against the boxes the layout gives
+    // for the range, in the frame's device pixels.
+    struct Drawn {
+      std::size_t boxes = 0;   // the layout's boxes for the whole range
+      std::size_t visible = 0; // those that lie in the frame
+      bool filled = true;      // each visible one is mostly the selection color, the rest being glyphs
+      std::size_t outside = 0; // flat pixels beyond every box and one pixel around it
+      std::size_t flat = 0;    // flat pixels in all
+    };
+
+    Drawn drawn(const TextPosition& from, const TextPosition& to) {
+      Drawn out;
+      const auto pixels = rig.frame();
+      const auto all = layout();
+      const auto boxes = all->selectionBoxes(from, to, 0, all->height());
+      out.boxes = boxes.size();
+      const double s = rig.scale;
+      const int offsetX = static_cast<int>(std::lround(rig.view->scrollX() * s));
+      const int offsetY = static_cast<int>(std::lround(rig.view->scrollY() * s));
+      const auto flat = bytesOf(palette.primaryContainer);
+      std::vector<char> inside(static_cast<std::size_t>(pixels.width) * static_cast<std::size_t>(pixels.height), 0);
+      const auto index = [&](int x, int y) {
+        return (static_cast<std::size_t>(y) * static_cast<std::size_t>(pixels.width)) + static_cast<std::size_t>(x);
+      };
+      for (const auto& box : boxes) {
+        const int x0 = std::max(0, static_cast<int>(std::floor(box.x)) - offsetX);
+        const int x1 = std::min(pixels.width, static_cast<int>(std::ceil(box.x + box.width)) - offsetX);
+        const int y0 = std::max(0, static_cast<int>(std::floor(box.y)) - offsetY);
+        const int y1 = std::min(pixels.height, static_cast<int>(std::ceil(box.y + box.height)) - offsetY);
+        if (x0 >= x1 || y0 >= y1) {
+          continue;
+        }
+        ++out.visible;
+        std::size_t hits = 0;
+        for (int y = y0; y < y1; ++y) {
+          for (int x = x0; x < x1; ++x) {
+            hits += distance(pixels.at(x, y), flat) < 3 ? 1 : 0;
+          }
+        }
+        out.filled = out.filled && hits * 10 >= static_cast<std::size_t>((x1 - x0) * (y1 - y0)) * 3;
+        for (int y = std::max(0, y0 - 1); y < std::min(pixels.height, y1 + 1); ++y) {
+          for (int x = std::max(0, x0 - 1); x < std::min(pixels.width, x1 + 1); ++x) {
+            inside[index(x, y)] = 1;
+          }
+        }
+      }
+      for (int y = 0; y < pixels.height; ++y) {
+        for (int x = 0; x < pixels.width; ++x) {
+          if (distance(pixels.at(x, y), flat) < 3) {
+            ++out.flat;
+            out.outside += inside[index(x, y)] == 0 ? 1 : 0;
+          }
+        }
+      }
+      return out;
+    }
+
+    // The range is drawn behind its text, in `boxes` boxes when given, and nothing else is.
+    void expectDrawn(const TextPosition& from, const TextPosition& to, std::size_t boxes = 0) {
+      const auto d = drawn(from, to);
+      TEST_CHECK(d.boxes > 0 && d.visible > 0);
+      TEST_CHECK(boxes == 0 || d.boxes == boxes);
+      TEST_CHECK(d.filled);
+      TEST_CHECK(d.outside == 0);
+    }
+
+    void expectNothingDrawn() { TEST_CHECK(drawn({}, {}).flat == 0); }
 
     void key(std::uint32_t sym, std::uint32_t modifiers = 0) {
       pressKey(rig.dispatcher, rig.view->inputArea(), sym, 0, modifiers);

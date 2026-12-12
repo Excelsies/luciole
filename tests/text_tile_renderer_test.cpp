@@ -673,6 +673,66 @@ namespace {
   }
 
   // The top of each line and table cell in document order, the row its text sits in; none past a cut layout's height.
+  constexpr Pixel kSelection{0x00, 0x00, 0xAA, 255};
+  bool selectionColored(const Pixel& p) { return p == kSelection; }
+
+  TextTileOptions selectingOptions() {
+    auto out = options();
+    out.theme.selection = colorOf(kSelection);
+    return out;
+  }
+
+  // The selection lies behind the glyphs: its color fills the box, and the text inside keeps its own colors.
+  void testSelectionPaintsBehindTheText() {
+    TextTileLayout layout(document("int x; // note", "a.c"), selectingOptions());
+    layout.setSelection(
+        std::pair{TextPosition{.block = 0, .line = 0, .column = 0}, TextPosition{.block = 0, .line = 0, .column = 3}}
+    );
+    const Canvas canvas(layout);
+    const auto keyword = span(layout, 0, 0, 0, 3);
+    TEST_CHECK(canvas.count(keyword, selectionColored) > keyword.width * keyword.height / 3);
+    TEST_CHECK(canvas.count(keyword, reddish) > 0); // a pure red glyph pixel: not mixed with the selection
+    const auto rest = span(layout, 0, 0, 4, 14);    // clear of the box's last pixel column
+    TEST_CHECK(canvas.count(rest, selectionColored) == 0);
+    TextTileLayout plain(document("int x; // note", "a.c"), selectingOptions());
+    const Canvas none(plain);
+    TEST_CHECK(
+        none.count({0, 0, static_cast<double>(none.width), static_cast<double>(none.height)}, selectionColored) == 0
+    );
+    // A selection given with the options is the same as one set afterwards, and an empty one paints nothing.
+    auto given = selectingOptions();
+    given.selection =
+        std::pair{TextPosition{.block = 0, .line = 0, .column = 0}, TextPosition{.block = 0, .line = 0, .column = 3}};
+    TextTileLayout viaOptions(document("int x; // note", "a.c"), given);
+    TEST_CHECK(Canvas(viaOptions).count(keyword, selectionColored) == canvas.count(keyword, selectionColored));
+    layout.setSelection(std::nullopt);
+    const Canvas cleared(layout);
+    TEST_CHECK(cleared.count(keyword, selectionColored) == 0);
+  }
+
+  // The selection lies over the fill of a code block, and reaches into the second tile of a tall document.
+  void testSelectionLiesOverFillsAndAcrossTiles() {
+    TextTileLayout block(document("```\nint x;\n```\n", "a.md"), selectingOptions());
+    block.setSelection(
+        std::pair{TextPosition{.block = 0, .line = 0, .column = 0}, TextPosition{.block = 0, .line = 0, .column = 3}}
+    );
+    const Canvas fill(block);
+    const auto cells = span(block, 0, 0, 0, 3);
+    TEST_CHECK(fill.count(cells, selectionColored) > cells.width * cells.height / 3);
+    TEST_CHECK(fill.count(cells, [](const Pixel& p) { return p == kCodeBackground; }) == 0);
+    TextTileLayout tall(document(repeat("int x = 1;\n", 80), "a.c"), selectingOptions());
+    TEST_CHECK(tall.tileCount() >= 2);
+    tall.setSelection(
+        std::pair{TextPosition{.block = 0, .line = 2, .column = 0}, TextPosition{.block = 0, .line = 70, .column = 3}}
+    );
+    const Canvas both(tall);
+    const auto late = span(tall, 0, 60, 0, 3);
+    TEST_CHECK(late.y > kTextTileHeight);
+    TEST_CHECK(both.count(late, selectionColored) > late.width * late.height / 3);
+    const auto before = span(tall, 0, 1, 0, 3);
+    TEST_CHECK(both.count(before, selectionColored) == 0);
+  }
+
   void testLineTops() {
     for (const double scale : {1.0, 2.0}) {
       const auto doc = document(std::string{kMarkdown} + repeat("Paragraph text that wraps. ", 40), "a.md");
@@ -814,6 +874,8 @@ int main() {
   testHostileInput();
   testInvalidOptions();
   testHitTesting();
+  testSelectionPaintsBehindTheText();
+  testSelectionLiesOverFillsAndAcrossTiles();
   testLineTops();
   testTwoThreads();
   reportTimings();

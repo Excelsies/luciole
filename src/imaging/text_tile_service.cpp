@@ -16,11 +16,16 @@
 
 namespace luciole {
   namespace {
+    struct Paint {
+      std::optional<TextSelectionRange> range;
+    };
+
     // A document's queued work. Guarded by Queue::mutex.
     struct Work {
       std::shared_ptr<const formats::StyledDocument> document;
       std::uint64_t revision = 1;
       std::optional<TextTileOptions> layout;       // made before any tile
+      std::optional<Paint> paint;                  // the selection drawn into the layout kept, before any tile
       std::optional<TextSelectionQuery> selection; // answered after the layout, before the tiles
       std::vector<std::size_t> tiles;              // drawn front to back
       std::uint64_t sequence = 0;                  // when it was last asked for
@@ -43,6 +48,7 @@ namespace luciole {
       std::uint64_t revision = 0;
       std::shared_ptr<const formats::StyledDocument> document;
       std::optional<TextTileOptions> layout;       // a layout to make, or else
+      std::optional<Paint> paint;                  // a selection to draw, or else
       std::optional<TextSelectionQuery> selection; // a query to answer, or else
       std::size_t tile = 0;                        // the tile to draw
     };
@@ -87,7 +93,7 @@ namespace luciole {
     using Queue = State::Queue;
 
     bool hasWork(const Work& work) {
-      return work.layout.has_value() || work.selection.has_value() || !work.tiles.empty();
+      return work.layout.has_value() || work.paint.has_value() || work.selection.has_value() || !work.tiles.empty();
     }
 
     // The most recently asked document with work; caller holds the mutex.
@@ -107,11 +113,14 @@ namespace luciole {
           .revision = work.revision,
           .document = work.document,
           .layout = {},
+          .paint = {},
           .selection = {},
           .tile = 0
       };
       if (work.layout) {
         job.layout = std::exchange(work.layout, std::nullopt);
+      } else if (work.paint) {
+        job.paint = std::exchange(work.paint, std::nullopt);
       } else if (work.selection) {
         job.selection = std::exchange(work.selection, std::nullopt);
       } else {
@@ -143,23 +152,39 @@ namespace luciole {
       g_source_unref(source);
     }
 
+    TextTileGeometry geometryOf(const TextTileLayout& layout) {
+      return {
+          .width = layout.width(),
+          .height = layout.height(),
+          .tileCount = layout.tileCount(),
+          .truncated = layout.truncated(),
+          .lineTops = layout.lineTops(),
+      };
+    }
+
     std::expected<TextTileGeometry, std::string>
     makeLayout(Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
       try {
         auto layout = std::make_unique<TextTileLayout>(job.document, *job.layout);
-        TextTileGeometry geometry{
-            .width = layout->width(),
-            .height = layout->height(),
-            .tileCount = layout->tileCount(),
-            .truncated = layout->truncated(),
-            .lineTops = layout->lineTops(),
-        };
+        const auto geometry = geometryOf(*layout);
         layouts[job.id] = Held{.revision = job.revision, .layout = std::move(layout)};
         return geometry;
       } catch (const std::exception& error) {
         layouts.erase(job.id);
         return std::unexpected(std::string("cannot lay the text out: ") + error.what());
       }
+    }
+
+    // The layout kept draws the selection from now on, as the layout of the new revision.
+    std::expected<TextTileGeometry, std::string>
+    paintLayout(const Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
+      const auto found = layouts.find(job.id);
+      if (found == layouts.end()) {
+        return std::unexpected(std::string("the text has no layout"));
+      }
+      found->second.revision = job.revision;
+      found->second.layout->setSelection(job.paint->range);
+      return geometryOf(*found->second.layout);
     }
 
     TextSelectionAnswer answerSelection(const Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
@@ -172,9 +197,6 @@ namespace luciole {
       TextSelectionAnswer answer;
       if (query.point) {
         answer.located = layout.positionAt(query.point->first, query.point->second);
-      }
-      if (query.range) {
-        answer.boxes = layout.selectionBoxes(query.range->first, query.range->second, query.top, query.bottom);
       }
       if (query.caret) {
         answer.caretBox = layout.characterBox(*query.caret);
@@ -226,6 +248,8 @@ namespace luciole {
         Outcome outcome{.id = job->id, .revision = job->revision, .payload = {}};
         if (job->layout) {
           outcome.payload = makeLayout(*job, layouts);
+        } else if (job->paint) {
+          outcome.payload = paintLayout(*job, layouts);
         } else if (job->selection) {
           outcome.payload = answerSelection(*job, layouts);
         } else {
@@ -303,6 +327,7 @@ namespace luciole {
           .document = document ? std::move(document) : std::make_shared<const formats::StyledDocument>(),
           .revision = 1,
           .layout = options,
+          .paint = {},
           .selection = {},
           .tiles = {},
           .sequence = ++queue.sequence,
@@ -355,6 +380,31 @@ namespace luciole {
       auto& work = queue.work[m_id];
       work.revision = revision;
       work.layout = options;
+      work.paint.reset();
+      work.selection.reset();
+      work.tiles.clear();
+      work.sequence = ++queue.sequence;
+    }
+    queue.wake.notify_one();
+    return revision;
+  }
+
+  std::uint64_t TextTileDocument::paintSelection(const std::optional<TextSelectionRange>& range) {
+    const auto state = m_service.lock();
+    if (!state || !state->documents.contains(m_id)) {
+      return 0;
+    }
+    const auto revision = ++state->documents[m_id].revision;
+    auto& queue = *state->queue;
+    {
+      const std::scoped_lock lock(queue.mutex);
+      auto& work = queue.work[m_id];
+      work.revision = revision;
+      if (work.layout) {
+        work.layout->selection = range; // the layout still to be made draws it
+      } else {
+        work.paint = Paint{.range = range};
+      }
       work.selection.reset();
       work.tiles.clear();
       work.sequence = ++queue.sequence;

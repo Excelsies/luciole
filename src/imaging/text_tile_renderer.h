@@ -10,6 +10,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 // Styled documents laid out with Pango and drawn with Cairo into RGBA tiles, in memory.
@@ -27,6 +28,7 @@ namespace luciole {
     Color outline{};        // rules, table grids, quote bars and swatch borders
     Color checkerLight{};   // under translucent swatches
     Color checkerDark{};
+    Color selection{}; // behind the selected text, opaque
   };
 
   struct TextTileFonts {
@@ -36,19 +38,23 @@ namespace luciole {
     double codeSize = 12.0;
   };
 
-  struct TextTileOptions {
-    double width = 320.0; // logical pixels; prose wraps here
-    double scale = 1.0;   // device pixels per logical pixel
-    TextTileTheme theme{};
-    TextTileFonts fonts{};
-  };
-
   // A line of a block, and a column in code points of its text. Table cells are the block's lines.
   struct TextPosition {
     std::size_t block = 0;
     std::size_t line = 0;
     std::size_t column = 0;
     bool operator==(const TextPosition&) const = default;
+  };
+
+  // The text from the first position up to, but not including, the second; given backwards it is the same text.
+  using TextSelectionRange = std::pair<TextPosition, TextPosition>;
+
+  struct TextTileOptions {
+    double width = 320.0; // logical pixels; prose wraps here
+    double scale = 1.0;   // device pixels per logical pixel
+    TextTileTheme theme{};
+    TextTileFonts fonts{};
+    std::optional<TextSelectionRange> selection = std::nullopt; // drawn behind its text in the theme's color
   };
 
   // Device pixels from the document's top left.
@@ -98,6 +104,10 @@ namespace luciole {
     int height() const;
     std::size_t tileCount() const;
     bool truncated() const;
+
+    // The text drawn behind its glyphs in the theme's selection color, over the fills of code blocks and table cells,
+    // by the tiles rendered from now on; none for no selection.
+    void setSelection(const std::optional<TextSelectionRange>& range);
 
     // Rows [index * kTextTileHeight, its end) of the document; an error for an index past tileCount().
     std::expected<TextTile, std::string> renderTile(std::size_t index);

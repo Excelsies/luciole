@@ -15,7 +15,6 @@
 #include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace {
-  namespace view = luciole::text_tile_view;
   using Move = luciole::TextTileSelection::Move;
 
   std::optional<Move> moveOf(std::uint32_t sym) {
@@ -81,8 +80,7 @@ bool TextTileView::selectable() const {
 
 void TextTileView::startSelection() {
   m_selection.clear();
-  m_bandKey.reset();
-  m_bands->clear();
+  m_painted.reset();
   m_revealCaret = false;
   m_area->setFocusable(selectable());
   m_area->setCursorShape(selectable() ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT : 0);
@@ -103,7 +101,7 @@ void TextTileView::requeueQuery() {
   }
   if (!m_wish) {
     m_wish = old;
-  } else if (old->kind == view::Locate::Kind::Press && m_wish->kind == view::Locate::Kind::Drag) {
+  } else if (old->kind == Locate::Kind::Press && m_wish->kind == Locate::Kind::Drag) {
     m_afterPress = m_wish;
     m_wish = old;
   }
@@ -117,7 +115,7 @@ bool TextTileView::selectionWaits() const {
   if (!ready) {
     return false; // the layout waits for its tiles, and settled() says so
   }
-  return m_asking || m_wish || m_revealCaret || m_bandKey != wantedBands();
+  return m_asking || m_wish || m_revealCaret || m_painted != m_selection.range();
 }
 
 void TextTileView::updateRing() {
@@ -132,7 +130,7 @@ void TextTileView::updateRing() {
 void TextTileView::pointerMoved(const InputArea::PointerData& pointer) {
   hover(pointer.localX, pointer.localY);
   if (m_area->pressed() && selectable()) {
-    locate({.kind = view::Locate::Kind::Drag, .extend = false, .point = documentPoint(pointer)});
+    locate({.kind = Locate::Kind::Drag, .extend = false, .point = documentPoint(pointer)});
   }
 }
 
@@ -141,7 +139,7 @@ void TextTileView::pointerPressed(const InputArea::PointerData& pointer) {
     return;
   }
   const bool shift = modifiers && (modifiers() & KeyMod::Shift) != 0;
-  locate({.kind = view::Locate::Kind::Press, .extend = shift, .point = documentPoint(pointer)});
+  locate({.kind = Locate::Kind::Press, .extend = shift, .point = documentPoint(pointer)});
 }
 
 std::pair<double, double> TextTileView::documentPoint(const InputArea::PointerData& pointer) const {
@@ -156,54 +154,37 @@ bool TextTileView::layoutReady() const {
       && m_shown.revision == latestRevision();
 }
 
-void TextTileView::locate(view::Locate wish) {
+void TextTileView::locate(Locate wish) {
   // A wish waits for a layout that is on screen and the latest; the press goes first, the newest drag follows it.
-  if (wish.kind == view::Locate::Kind::Drag && m_wish && m_wish->kind == view::Locate::Kind::Press) {
+  if (wish.kind == Locate::Kind::Drag && m_wish && m_wish->kind == Locate::Kind::Press) {
     m_afterPress = wish;
   } else {
     m_wish = wish;
-    if (wish.kind == view::Locate::Kind::Press) {
+    if (wish.kind == Locate::Kind::Press) {
       m_afterPress.reset();
     }
   }
   needFrame();
 }
 
-view::BandKey TextTileView::wantedBands() const {
-  const double s = m_shown.scale;
-  const auto top = static_cast<int>(std::round(m_scrollY * s));
-  const auto rows = static_cast<int>(std::ceil(m_viewportHeight * s));
-  const auto range = m_selection.range();
-  if (m_bandKey
-      && m_bandKey->revision == m_shown.revision
-      && m_bandKey->range == range
-      && (!range || (m_bandKey->top <= top && m_bandKey->bottom >= top + rows))) {
-    return *m_bandKey; // what the bands show still covers what is in sight
+void TextTileView::paintSelection(const std::optional<luciole::TextSelectionRange>& range) {
+  if (m_handle.paintSelection(range) != 0) {
+    m_painted = range;
   }
-  if (!range) {
-    return {.revision = m_shown.revision, .range = std::nullopt, .top = 0, .bottom = 0};
-  }
-  // One viewport of rows each way, so a scroll of less than that asks nothing.
-  return {.revision = m_shown.revision, .range = range, .top = std::max(0, top - rows), .bottom = top + (2 * rows)};
 }
 
 void TextTileView::driveSelection() {
   if (!selectable() || m_asking || !layoutReady()) {
     return;
   }
-  const auto wanted = wantedBands();
-  if (!m_wish && !m_revealCaret && wanted == m_bandKey) {
+  if (const auto range = m_selection.range(); range != m_painted) {
+    paintSelection(range);
+    return; // the pointer's wishes wait for the layout that draws it
+  }
+  if (!m_wish && !m_revealCaret) {
     return;
   }
-  if (!m_wish && !m_revealCaret && !wanted.range) {
-    m_bands->clear();
-    m_bandKey = wanted;
-    markLayoutDirty();
-    return;
-  }
-  luciole::TextSelectionQuery query{
-      .point = std::nullopt, .range = wanted.range, .top = wanted.top, .bottom = wanted.bottom
-  };
+  luciole::TextSelectionQuery query{.point = std::nullopt, .caret = std::nullopt};
   if (m_wish) {
     query.point = {m_wish->point.first * m_shown.scale, m_wish->point.second * m_shown.scale};
   }
@@ -211,7 +192,7 @@ void TextTileView::driveSelection() {
     query.caret = m_selection.caret();
   }
   m_handle.select(query);
-  m_asking = Asked{.key = wanted, .locate = std::exchange(m_wish, std::nullopt), .caret = query.caret};
+  m_asking = Asked{.locate = std::exchange(m_wish, std::nullopt), .caret = query.caret};
   m_wish = std::exchange(m_afterPress, std::nullopt);
 }
 
@@ -226,8 +207,6 @@ void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer
     needFrame();
     return;
   }
-  m_bands->set(answer.boxes);
-  m_bandKey = asked.key;
   if (m_revealCaret && asked.caret == m_selection.caret()) { // else a key moved it on, and the next question asks again
     m_revealCaret = false;
     if (answer.caretBox) {
@@ -237,16 +216,15 @@ void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer
   if (asked.locate) {
     const auto& wish = *asked.locate;
     if (!answer.located) {
-      if (wish.kind == view::Locate::Kind::Press) {
+      if (wish.kind == Locate::Kind::Press) {
         m_selection.clear(); // a press on nothing starts over
       }
-    } else if (wish.kind == view::Locate::Kind::Press && !wish.extend) {
+    } else if (wish.kind == Locate::Kind::Press && !wish.extend) {
       m_selection.press(*answer.located);
     } else {
       m_selection.drag(*answer.located);
     }
   }
-  markLayoutDirty();
   needFrame();
 }
 
@@ -310,14 +288,4 @@ bool TextTileView::selectionKey(std::uint32_t sym, std::uint32_t mods) {
     needFrame();
   }
   return taken;
-}
-
-void TextTileView::placeBands(float top, float viewportHeight) {
-  m_bandLayer->setPosition(0, top);
-  m_bandLayer->setFrameSize(width(), viewportHeight);
-  m_bands->place(m_shown.scale, m_scrollX, m_scrollY);
-  // Bands of a layout that is not the one on screen would lie in the wrong place.
-  m_bandLayer->setVisible(m_bandKey && m_shown.revision != 0 && m_bandKey->revision == m_shown.revision);
-  m_ring->setPosition(0, 0);
-  m_ring->setFrameSize(width(), height());
 }

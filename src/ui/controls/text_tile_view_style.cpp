@@ -61,6 +61,8 @@ namespace luciole::text_tile_view {
     theme.outline = colorForRole(ColorRole::OutlineVariant);
     theme.checkerLight = colorForRole(ColorRole::SurfaceContainerHighest);
     theme.checkerDark = colorForRole(ColorRole::SurfaceContainer);
+    theme.selection = colorForRole(ColorRole::PrimaryContainer);
+    theme.selection.a = 1.0F;
     return theme;
   }
 

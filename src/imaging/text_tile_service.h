@@ -30,16 +30,12 @@ namespace luciole {
 
   // What a view asks of a laid-out text about its selection, in device pixels from the document's top left.
   struct TextSelectionQuery {
-    std::optional<std::pair<double, double>> point;             // find the position under this point
-    std::optional<std::pair<TextPosition, TextPosition>> range; // anchor and caret: the boxes of the text between
-    int top = 0;                                                // the rows [top, bottom) the boxes are wanted for
-    int bottom = 0;
-    std::optional<TextPosition> caret = std::nullopt; // find the box of this position
+    std::optional<std::pair<double, double>> point; // find the position under this point
+    std::optional<TextPosition> caret;              // find the box of this position
   };
 
   struct TextSelectionAnswer {
     std::optional<TextPosition> located; // the position at the point; none between lines or outside the layout
-    std::vector<TextBox> boxes;          // TextTileLayout::selectionBoxes of the range
     std::optional<TextBox> caretBox;     // TextTileLayout::characterBox of the caret; none for a position not held
   };
 
@@ -76,6 +72,11 @@ namespace luciole {
     // Replaces the queued tiles with the first kTextTileRequestLimit of `indices`, drawn in that order from the
     // latest revision. An index past the layout's tiles gives an error.
     void request(std::span<const std::size_t> indices);
+    // Draws `range` behind its text in the tiles of a new revision, which it returns (0 for an invalid handle), and
+    // clears the selection when it is none. The layout is kept, not made again: laidOut reports the same geometry for
+    // the new revision, and the queued tiles and a query waiting are dropped. Before a layout that is still queued, the
+    // range is part of that layout.
+    std::uint64_t paintSelection(const std::optional<TextSelectionRange>& range);
     // Asks about the selection of the latest layout. Served after a layout being made and before queued tiles; a newer
     // query replaces one still waiting, and a layout made again drops it. A query with nothing in it is answered with
     // nothing, so the view knows.

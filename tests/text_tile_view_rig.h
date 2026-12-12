@@ -52,7 +52,7 @@ namespace luciole::test::tiles {
     out.surfaceContainerHigh = rgbHex(0x30303C);
     out.surfaceContainerHighest = rgbHex(0x3C3C48);
     out.outlineVariant = rgbHex(0x58586C);
-    out.primaryContainer = rgbHex(0x3C3C48);
+    out.primaryContainer = rgbHex(0x2A3A78); // the selection: no other role shares it
     out.onPrimaryContainer = rgbHex(0xE8E8F0);
     out.secondaryContainer = rgbHex(0x30303C);
     out.onSecondaryContainer = rgbHex(0xE8E8F0);

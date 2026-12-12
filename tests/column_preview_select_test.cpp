@@ -30,6 +30,11 @@ namespace {
     return *view;
   }
 
+  // Pixels in the selection's color, which the tiles draw behind the selected text.
+  std::size_t selected(Rig& rig) {
+    return tiles::inkOfColor(rig.settle(kWidth, kHeight, 1.0F), palette.primaryContainer);
+  }
+
   struct Seat {
     luciole::test::PointerLast pointerLast;
     MemoryClipboard clipboard;
@@ -79,7 +84,7 @@ namespace {
     (void)rig.settle(kWidth, kHeight, 1.0F);
     Seat seat(rig);
     seat.drag(10, 12, 200, 60);
-    TEST_CHECK(tilesOf(rig).bandCount() >= 3);
+    TEST_CHECK(selected(rig) > 200); // the selection color behind three rows of text
     seat.chord(XKB_KEY_c, KeyMod::Ctrl);
     const auto text = seat.clipboard.text.value_or("");
     TEST_CHECK(text.size() > 30);
@@ -111,10 +116,10 @@ namespace {
     Seat seat(rig);
     luciole::test::focusByKeyboard(seat.dispatcher, tilesOf(rig).inputArea());
     seat.chord(XKB_KEY_a, KeyMod::Ctrl);
-    TEST_CHECK(tilesOf(rig).bandCount() > 0);
+    TEST_CHECK(selected(rig) > 200);
     rig.show("setup.ini");
     (void)rig.settle(kWidth, kHeight, 1.0F);
-    TEST_CHECK(tilesOf(rig).bandCount() == 0);
+    TEST_CHECK(selected(rig) == 0);
     seat.clipboard.text = "kept";
     luciole::test::focusByKeyboard(seat.dispatcher, tilesOf(rig).inputArea());
     seat.chord(XKB_KEY_c, KeyMod::Ctrl);
