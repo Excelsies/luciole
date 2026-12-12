@@ -1,7 +1,13 @@
 #include "thumbnails/highlighter_colors.h"
 
+#include "editing/source_document.h"
+#include "fs/gio_ptr.h"
+#include "thumbnails/preview_highlight.h"
+
+#include <algorithm>
 #include <array>
 #include <stdexcept>
+#include <utility>
 
 namespace luciole {
   namespace {
@@ -13,6 +19,12 @@ namespace luciole {
         StyleRole::Comment, StyleRole::Removal, StyleRole::String,    StyleRole::Number,
         StyleRole::Keyword, StyleRole::Keyword, StyleRole::Attribute, StyleRole::Plain,
     };
+
+    constexpr std::string_view kTabSpaces = "    ";
+    // The external highlighter's output holds the text and some escapes per color change: the same ratio upstream
+    // allows.
+    constexpr std::size_t kOutputPerInputByte = 16;
+    constexpr std::size_t kMaxOutputLimit = 4U * 1024U * 1024U;
   } // namespace
 
   StyleRole highlighterRole(unsigned slot) {
@@ -52,5 +64,71 @@ namespace luciole {
       return std::nullopt;
     }
     return std::nullopt;
+  }
+
+  TabMap::TabMap(std::string_view shown) {
+    m_expanded.reserve(shown.size());
+    for (std::size_t at = 0; at < shown.size(); ++at) {
+      if (shown[at] == '\t') {
+        m_tabs.push_back({.expanded = m_expanded.size(), .shown = at});
+        m_expanded += kTabSpaces;
+      } else {
+        m_expanded += shown[at];
+      }
+    }
+  }
+
+  std::size_t TabMap::shownOffset(std::size_t offset, Edge edge) const {
+    const auto after = std::ranges::upper_bound(m_tabs, offset, {}, &Tab::expanded);
+    if (after == m_tabs.begin()) {
+      return offset;
+    }
+    const auto& tab = *std::prev(after);
+    const auto past = tab.expanded + kTabSpaces.size();
+    if (offset >= past) {
+      return offset - past + tab.shown + 1;
+    }
+    return edge == Edge::End && offset > tab.expanded ? tab.shown + 1 : tab.shown;
+  }
+
+  std::optional<TextDocument>
+  highlighterColors(const TextDocument& document, const TextRequest& request, GCancellable* cancel) {
+    const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
+    if (!text || !document.unknownLanguage || !document.shownText || document.shownText->empty()) {
+      return std::nullopt;
+    }
+    if (const GString bat(g_find_program_in_path("bat")); !bat) {
+      return std::nullopt;
+    }
+    const TabMap tabs(*document.shownText);
+    const auto limit = std::clamp(kOutputPerInputByte * tabs.expanded().size(), kHighlightOutputLimit, kMaxOutputLimit);
+    const auto spans = highlightPreview(tabs.expanded(), std::string(request.name), cancel, limit);
+    std::vector<formats::ColorSpan> colors;
+    colors.reserve(spans.size());
+    for (const auto& span : spans) {
+      const auto role = highlighterRole(span.color);
+      if (role != formats::StyleRole::Plain) {
+        colors.push_back(
+            {.begin = tabs.shownOffset(span.begin, TabMap::Edge::Begin),
+             .end = tabs.shownOffset(span.end, TabMap::Edge::End),
+             .role = role}
+        );
+      }
+    }
+    if (colors.empty()) {
+      return std::nullopt;
+    }
+    auto colored = document;
+    const auto& shown = *document.shownText;
+    auto styled = request.presentation == TextPresentation::Source
+        ? editing::sourceDocument(shown, document.kind, request.limits, colors)
+        : formats::styledText(shown, document.kind, request.limits, colors);
+    // The shown text was already cut, so the caps are those of the first styling.
+    styled.bytesCapped = document.document->bytesCapped;
+    styled.linesCapped = document.document->linesCapped;
+    styled.widthCapped = document.document->widthCapped;
+    styled.parserCapped = document.document->parserCapped;
+    colored.document = std::make_shared<const formats::StyledDocument>(std::move(styled));
+    return colored;
   }
 } // namespace luciole

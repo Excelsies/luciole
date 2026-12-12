@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <limits>
+#include <stdexcept>
 #include <string>
 #include <utility>
 #include <vector>
@@ -327,19 +328,53 @@ namespace luciole::formats {
       return addSegments(builder, block, std::move(runs), kind);
     }
 
-    void
-    addCodeLines(Builder& builder, StyledBlock& block, std::string_view text, const FileKind& kind, TextSyntax syntax) {
+    std::vector<StyledRun> colorRuns(
+        std::string_view text, std::size_t begin, std::size_t end, std::span<const ColorSpan> colors, std::size_t& next
+    ) {
+      std::vector<StyledRun> runs;
+      // A span that ended before this line cannot reach a later one.
+      while (next < colors.size() && colors[next].end <= begin) {
+        ++next;
+      }
+      auto at = begin;
+      for (auto k = next; k < colors.size() && colors[k].begin < end; ++k) {
+        const auto from = std::max(colors[k].begin, at);
+        const auto to = std::min(colors[k].end, end);
+        if (from >= to) {
+          continue;
+        }
+        appendRun(runs, text.substr(at, from - at), StyleRole::Plain, false, false);
+        appendRun(runs, text.substr(from, to - from), colors[k].role, false, false);
+        at = to;
+      }
+      appendRun(runs, text.substr(at, end - at), StyleRole::Plain, false, false);
+      return runs;
+    }
+
+    void addCodeLines(
+        Builder& builder, StyledBlock& block, std::string_view text, const FileKind& kind, TextSyntax syntax,
+        std::span<const ColorSpan> colors
+    ) {
       const auto options = codeOptions(kind);
       syntax = syntax == TextSyntax::Json ? TextSyntax::JsonLines : syntax;
       tokenize::ScanState state;
+      std::size_t next = 0;
       std::size_t pos = 0;
       // Each pass adds one line and moves pos past its line break, or leaves.
       while (true) {
         const auto lineBreak = text.find_first_of("\r\n", pos);
         const auto end = lineBreak == std::string_view::npos ? text.size() : lineBreak;
-        TextLine tokens;
-        tokenize::tokenizeLine({.s = text.substr(pos, end - pos), .base = pos, .out = &tokens}, syntax, options, state);
-        if (!addSegments(builder, block, runsOf(text, tokens), kind) || lineBreak == std::string_view::npos) {
+        std::vector<StyledRun> runs;
+        if (colors.empty()) {
+          TextLine tokens;
+          tokenize::tokenizeLine(
+              {.s = text.substr(pos, end - pos), .base = pos, .out = &tokens}, syntax, options, state
+          );
+          runs = runsOf(text, tokens);
+        } else {
+          runs = colorRuns(text, pos, end, colors, next);
+        }
+        if (!addSegments(builder, block, std::move(runs), kind) || lineBreak == std::string_view::npos) {
           return;
         }
         const bool crlf = text[lineBreak] == '\r' && lineBreak + 1 < text.size() && text[lineBreak + 1] == '\n';
@@ -351,13 +386,18 @@ namespace luciole::formats {
     }
   } // namespace styled
 
-  StyledDocument styledText(std::string_view text, const FileKind& kind, const StyledTextLimits& limits) {
+  StyledDocument styledText(
+      std::string_view text, const FileKind& kind, const StyledTextLimits& limits, std::span<const ColorSpan> colors
+  ) {
+    const auto syntax = textSyntax(kind.language);
+    if (!colors.empty() && (syntax == TextSyntax::Markdown || syntax == TextSyntax::Json)) {
+      throw std::logic_error("colors from the external highlighter do not apply to Markdown or JSON");
+    }
     StyledDocument document;
     const auto read = cutText(text, std::min(limits.bytes, kMaxReadBytes));
     document.bytesCapped = read.size() < text.size();
     const auto clean = cleanText(read.starts_with(kByteOrderMark) ? read.substr(kByteOrderMark.size()) : read);
     styled::Builder builder{.document = document, .columns = limits.columns, .linesLeft = limits.lines};
-    const auto syntax = textSyntax(kind.language);
     if (syntax == TextSyntax::Markdown) {
       styled::addMarkdown(builder, clean);
     } else if (syntax == TextSyntax::Json) {
@@ -366,7 +406,7 @@ namespace luciole::formats {
       StyledBlock block;
       block.kind = kind.prose ? BlockKind::Prose : BlockKind::Code;
       block.monospace = kind.prose;
-      styled::addCodeLines(builder, block, clean, kind, syntax);
+      styled::addCodeLines(builder, block, clean, kind, syntax, colors);
       if (!block.lines.empty()) {
         document.blocks.push_back(std::move(block));
       }

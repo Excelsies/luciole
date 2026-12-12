@@ -11,7 +11,6 @@
 #include <unistd.h>
 
 namespace {
-  constexpr std::size_t kOutputLimit = 128U * 1024U;
   constexpr auto kHighlightTimeout = std::chrono::seconds(2);
 
   std::optional<unsigned> nextStyleValue(std::string_view& params) {
@@ -84,16 +83,16 @@ namespace {
     }
     return spans;
   }
-  std::string batOutput(std::vector<std::string> args, int input, GCancellable* cancellable) {
+  std::string batOutput(std::vector<std::string> args, int input, GCancellable* cancellable, std::size_t outputLimit) {
     const luciole::Fd output(::memfd_create("luciole-bat-output", MFD_CLOEXEC));
     if (!output.valid()
         || !luciole::runProviderProcess(
-            std::move(args), input, cancellable, kOutputLimit, 0, output.get(), kHighlightTimeout
+            std::move(args), input, cancellable, outputLimit, 0, output.get(), kHighlightTimeout
         )) {
       return {};
     }
     struct stat info{};
-    if (::fstat(output.get(), &info) < 0 || info.st_size <= 0 || info.st_size > static_cast<off_t>(kOutputLimit)) {
+    if (::fstat(output.get(), &info) < 0 || info.st_size <= 0 || info.st_size > static_cast<off_t>(outputLimit)) {
       return {};
     }
     std::string result(static_cast<std::size_t>(info.st_size), '\0');
@@ -105,8 +104,9 @@ namespace {
 
 } // namespace
 
-std::vector<luciole::PreviewHighlightSpan>
-luciole::highlightPreview(std::string_view text, const std::string& filename, GCancellable* cancellable) {
+std::vector<luciole::PreviewHighlightSpan> luciole::highlightPreview(
+    std::string_view text, const std::string& filename, GCancellable* cancellable, std::size_t outputLimit
+) {
   if (text.empty() || g_cancellable_is_cancelled(cancellable)) {
     return {};
   }
@@ -119,7 +119,7 @@ luciole::highlightPreview(std::string_view text, const std::string& filename, GC
       batOutput(
           {"bat", "--no-config", "--no-custom-assets", "--style=plain", "--color=always", "--paging=never",
            "--wrap=never", "--theme=ansi", "--file-name=" + filename, "--", "/proc/self/fd/3"},
-          input.get(), cancellable
+          input.get(), cancellable, outputLimit
       )
   );
 }

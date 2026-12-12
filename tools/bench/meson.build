@@ -29,6 +29,11 @@ executable('luciole-subtree-measure-bench',
   include_directories: src_inc,
   dependencies: [fs_dep, gio],
 )
+executable('luciole-text-highlighter-bench',
+  'text_highlighter_bench.cpp',
+  include_directories: src_inc,
+  dependencies: [thumbnails_dep, imaging_dep, noctalia_ui_dep, gio],
+)
 executable('luciole-pass-bench',
   'pass_bench.cpp',
   include_directories: src_inc,

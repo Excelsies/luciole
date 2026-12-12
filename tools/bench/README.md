@@ -72,3 +72,31 @@ Built with `-Dbenchmarks=true`. `luciole-pass-bench FOLDER LIMIT [WARM_FOLDER...
 - `pictures-scrollback` scrolls to the end, waits 70 s (then 130 s), and goes back to the top with Home: bursts `scrollback-70s` and `scrollback-130s`.
 
 `perf_tiles.py` reads a burst after the run: the tiles are the pictures found in the settled screenshot (runs of pixels brighter than the background, inside the grid area; the file names are too thin to count), and a frame's tile is unsettled when its pixels differ from the settled one by more than 6 per channel on average. Per burst the run file has `late`: `tiles`, `unsettled` per frame, `empty` per frame (tiles showing no picture at all, the generic icon or nothing, which tells a late thumbnail from the view before the action, as that one shows other pictures) with `last_empty_s`, `times_s` (middle of each grim call, from the mark), `first_all_settled_s`, `last_unsettled_s` and `interval_s`; the compare table has them as `late.*` metrics (`late.never_settled` is 1 when no frame matched). Frame 0 can still show the view before the key took effect, so a time of about 0.03 s is the input latency, not a late thumbnail. The PPM files are removed after they are read.
+
+## luciole-text-highlighter-bench
+
+Built with `-Dbenchmarks=true`. `luciole-text-highlighter-bench [RUNS]` (default 30) makes files of 1, 8, 64 and 256 KiB in a private temporary folder and, for each, times the text engine's first phase (`textDocument`: decode, pick the language, style) and, for files of unknown language, the second phase (`highlighterColors`: one `bat` process, then the recoloring), with the CPU time of the reaped child processes. It prints the median and the 95th percentile per case and exits 77 when `bat` is not on `PATH`. The files are an Elixir-like source typed `text/plain` (`unknown.ex`), a shebang script with no extension (`script`), plain sentences no grammar knows (`notes`, `bat` colors nothing) and a Rust source typed `text/plain` (`known.rs`, the built-in highlighter: no second phase).
+
+Measured here (bat 0.26.1, debug build, one run of 30 each, times in ms; the 256 KiB files show the same second phase as 64 KiB because the document stops at 2000 lines, which these files reach before 64 KiB):
+
+| File | KiB | Phase 1 median | Phase 2 median | Phase 2 p95 | bat CPU median |
+|---|---|---|---|---|---|
+| unknown.ex | 1 | 0.25 | 8.4 | 10.1 | 8.5 |
+| unknown.ex | 8 | 1.7 | 15.3 | 19.7 | 12.8 |
+| unknown.ex | 64 | 10.0 | 35.5 | 43.5 | 25.1 |
+| unknown.ex | 256 | 31.4 | 35.2 | 39.7 | 25.5 |
+| script | 1 | 0.22 | 9.9 | 11.4 | 9.9 |
+| script | 8 | 1.5 | 15.2 | 19.3 | 13.1 |
+| script | 64 | 10.6 | 52.8 | 56.0 | 38.0 |
+| script | 256 | 31.3 | 53.1 | 63.2 | 37.9 |
+| notes | 1 | 0.19 | 6.3 | 7.0 | 6.7 |
+| notes | 8 | 1.2 | 7.0 | 8.3 | 7.3 |
+| notes | 64 | 9.5 | 8.8 | 9.9 | 8.0 |
+| notes | 256 | 31.9 | 10.6 | 12.2 | 8.7 |
+| known.rs | 1 | 0.32 | none | none | none |
+| known.rs | 8 | 2.4 | none | none | none |
+| known.rs | 64 | 11.4 | none | none | none |
+| known.rs | 256 | 25.1 | none | none | none |
+
+A file `bat` cannot color (`notes`) still costs one process start, about 6 to 9 ms of CPU. The most any file costs is about 38 ms of child CPU and 63 ms of wall time, both off the main context and after the text is shown.
+

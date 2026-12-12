@@ -3,6 +3,7 @@
 
 #include <cstddef>
 #include <print>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -564,6 +565,76 @@ namespace {
     TEST_CHECK(!huge.bytesCapped);
     TEST_CHECK(huge.truncated());
   }
+
+  // Colors from the external highlighter replace the tokenizer; text outside them is Plain.
+  void testColorsReplaceTheTokenizer() {
+    const std::string text = "plain words here\nnext line\n";
+    const std::vector<ColorSpan> colors{
+        {.begin = 6, .end = 11, .role = StyleRole::String}, {.begin = 22, .end = 26, .role = StyleRole::Keyword}
+    };
+    const auto prose = styledText(text, fileKind("a.txt"), {}, colors);
+    TEST_CHECK(prose.blocks.size() == 1 && prose.blocks[0].kind == BlockKind::Prose && prose.blocks[0].monospace);
+    TEST_CHECK(prose.blocks[0].lines.size() == 2);
+    const auto& first = prose.blocks[0].lines[0].runs;
+    TEST_CHECK(first.size() == 3);
+    TEST_CHECK(first[0].text == "plain " && first[0].role == StyleRole::Plain);
+    TEST_CHECK(first[1].text == "words" && first[1].role == StyleRole::String);
+    TEST_CHECK(first[2].text == " here" && first[2].role == StyleRole::Plain);
+    const auto& second = prose.blocks[0].lines[1].runs;
+    TEST_CHECK(second.size() == 2 && second[1].text == "line" && second[1].role == StyleRole::Keyword);
+
+    // The tokenizer's own colors are gone: `int` is no keyword here.
+    const std::vector<ColorSpan> one{{.begin = 4, .end = 5, .role = StyleRole::Number}};
+    const auto code = styledText("int x;\n", fileKind("a.cpp"), {}, one);
+    const auto& runs = onlyLine(code).runs;
+    TEST_CHECK(runs.size() == 3 && runs[0].text == "int " && runs[0].role == StyleRole::Plain);
+    TEST_CHECK(runs[1].text == "x" && runs[1].role == StyleRole::Number);
+
+    // A span over a line break colors the end of one line and the start of the next.
+    const std::vector<ColorSpan> over{{.begin = 1, .end = 4, .role = StyleRole::Comment}};
+    const auto across = styledText("ab\ncd\n", fileKind("a.txt"), {}, over);
+    const auto& lines = across.blocks[0].lines;
+    TEST_CHECK(
+        lines[0].runs.size() == 2 && lines[0].runs[1].text == "b" && lines[0].runs[1].role == StyleRole::Comment
+    );
+    TEST_CHECK(lines[1].runs[0].text == "c" && lines[1].runs[0].role == StyleRole::Comment);
+
+    // Markdown and JSON never reach the highlighter.
+    for (const auto* name : {"a.md", "a.json"}) {
+      bool threw = false;
+      try {
+        static_cast<void>(styledText("{}", fileKind(name), {}, colors));
+      } catch (const std::logic_error&) {
+        threw = true;
+      }
+      TEST_CHECK(threw);
+    }
+  }
+
+  // The shown text is the cleaned text cut at the limits.
+  void testShownText() {
+    TEST_CHECK(
+        styledShownText(
+            "\xEF\xBB\xBF"
+            "a\x01"
+            "b\n"
+        )
+        == "a\xE2\x90\x81"
+           "b\n"
+    );
+    TEST_CHECK(styledShownText("one\ntwo\nthree\n", {.lines = 2}) == "one\ntwo\n");
+    TEST_CHECK(styledShownText("one\r\ntwo\r\nthree", {.lines = 2}) == "one\r\ntwo\r\n");
+    TEST_CHECK(styledShownText("one\ntwo", {.lines = 5}) == "one\ntwo");
+    TEST_CHECK(styledShownText("abcdef", {.bytes = 4}) == "abcd");
+    TEST_CHECK(
+        styledShownText(
+            "ab\xC3\xA9"
+            "cd",
+            {.bytes = 3}
+        )
+        == "ab"
+    );
+  }
 } // namespace
 
 int main() {
@@ -592,6 +663,8 @@ int main() {
   testMarkdownCodeBlocks();
   testMarkdownTablesAndRules();
   testMarkdownLimits();
+  testColorsReplaceTheTokenizer();
+  testShownText();
   std::println("formats styled text checks passed");
   return 0;
 }

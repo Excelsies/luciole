@@ -1,6 +1,7 @@
 #include "editing/source_document.h"
 
 #include "editing/source_lines.h"
+#include "formats/styled_markdown.h"
 #include "formats/text_lines.h"
 
 #include <algorithm>
@@ -48,8 +49,10 @@ namespace luciole::editing {
     }
   } // namespace
 
-  formats::StyledDocument
-  sourceDocument(std::string_view text, const formats::FileKind& kind, const formats::StyledTextLimits& limits) {
+  formats::StyledDocument sourceDocument(
+      std::string_view text, const formats::FileKind& kind, const formats::StyledTextLimits& limits,
+      std::span<const formats::ColorSpan> colors
+  ) {
     formats::StyledDocument document;
     document.bytesCapped = std::min(limits.bytes, text.size()) < text.size();
     const auto clean =
@@ -64,10 +67,15 @@ namespace luciole::editing {
     formats::StyledBlock block;
     block.kind = formats::BlockKind::Code;
     block.lines.reserve(lines.size());
+    std::size_t next = 0;
     for (std::size_t index = 0; index < lines.size(); ++index) {
       auto line = styles.line(index);
       if (!line) {
         throw std::logic_error("a line of cleaned text could not be styled");
+      }
+      if (!colors.empty()) {
+        const auto begin = static_cast<std::size_t>(lines[index].data() - clean.data());
+        line->runs = formats::styled::colorRuns(clean, begin, begin + lines[index].size(), colors, next);
       }
       block.lines.push_back(std::move(*line));
       if (cutColumns(block.lines.back(), limits.columns)) {

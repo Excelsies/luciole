@@ -8,6 +8,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -103,6 +104,13 @@ namespace luciole::formats {
     std::size_t columns = kStyledLineColumns; // code lines and table cells; prose wraps and is not cut
   };
 
+  // A color the external highlighter gave: byte offsets into the text styledShownText returns, in order and apart.
+  struct ColorSpan {
+    std::size_t begin = 0;
+    std::size_t end = 0;
+    StyleRole role = StyleRole::Plain;
+  };
+
   // The document of a file's text by its kind: Markdown rendered as blocks, JSON printed with two-space indentation
   // (invalid JSON shown raw with the reason in `problem`; JSON cut at the byte limit printed up to the cut, its last
   // line continuing, or line by line as it stands without a problem when what was read is not the start of one value),
@@ -112,8 +120,13 @@ namespace luciole::formats {
   // segment, and never between a character and its combining marks or joined characters (a cut moves on by at most
   // 32 code points). A leading byte order mark is dropped, invalid UTF-8 bytes become U+FFFD and ASCII control
   // characters other than tab and line breaks become their Control Pictures symbols. Swatches follow findLineColors,
-  // with color names only in CSS and SCSS, at most kMaxColorsPerFile in the document.
-  StyledDocument styledText(std::string_view text, const FileKind& kind, const StyledTextLimits& limits = {});
+  // with color names only in CSS and SCSS, at most kMaxColorsPerFile in the document. `colors`, when given, replace
+  // the tokenizer for plain text and code: text outside them is Plain. It throws std::logic_error for a kind whose
+  // syntax is Markdown or JSON, which the external highlighter never colors.
+  StyledDocument styledText(
+      std::string_view text, const FileKind& kind, const StyledTextLimits& limits = {},
+      std::span<const ColorSpan> colors = {}
+  );
 
   // The cleaned text a document shows: cut at limits.bytes and after limits.lines lines, a byte order mark dropped,
   // invalid UTF-8 as U+FFFD and ASCII controls as Control Pictures. The text styledText styles starts with this text.

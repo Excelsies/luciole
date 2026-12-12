@@ -4,6 +4,7 @@
 #include "formats/styled_text.h"
 
 #include <cstddef>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -26,9 +27,17 @@ namespace luciole::formats::styled {
   bool addLine(Builder& builder, StyledBlock& block, std::vector<StyledRun>&& runs, const FileKind& kind);
 
   // Adds the lines of text, split at LF, CRLF and CR, tokenized by `syntax` (JSON line by line); stops at the line
-  // limit. Swatches follow the kind.
-  void
-  addCodeLines(Builder& builder, StyledBlock& block, std::string_view text, const FileKind& kind, TextSyntax syntax);
+  // limit. Swatches follow the kind. `colors`, when given, color the lines instead of the tokenizer.
+  void addCodeLines(
+      Builder& builder, StyledBlock& block, std::string_view text, const FileKind& kind, TextSyntax syntax,
+      std::span<const ColorSpan> colors = {}
+  );
+
+  // The runs of the bytes [begin, end) of `text`, each in the role of the color span over it, Plain elsewhere. `next`
+  // is the first span that may still reach the lines to come; the caller keeps it between calls.
+  std::vector<StyledRun> colorRuns(
+      std::string_view text, std::size_t begin, std::size_t end, std::span<const ColorSpan> colors, std::size_t& next
+  );
 
   // The text as styled text keeps it: invalid UTF-8 becomes U+FFFD and ASCII control characters other than tab and
   // line breaks become their Control Pictures symbols.

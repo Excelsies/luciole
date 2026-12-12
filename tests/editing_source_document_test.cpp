@@ -5,6 +5,7 @@
 
 #include <print>
 #include <string>
+#include <vector>
 
 // A text's lines as the source colors them, cut at the limits: the document the side pane's text comes from.
 namespace {
@@ -105,6 +106,19 @@ namespace {
     TEST_CHECK(sourceDocument("\xEF\xBB\xBF", fileKind("a.txt"), kPane).blocks.empty());
   }
 
+  void colorsReplaceTheTokenizerAcrossLines() {
+    const std::vector<luciole::formats::ColorSpan> colors{
+        {.begin = 4, .end = 5, .role = StyleRole::String}, {.begin = 8, .end = 12, .role = StyleRole::Keyword}
+    };
+    const auto document = sourceDocument("int x;\r\nlong y\n", fileKind("a.cpp"), kPane, colors);
+    const auto& lines = only(document).lines;
+    TEST_CHECK(lines.size() == 2);
+    TEST_CHECK(lines[0].runs.size() == 3 && lines[0].runs[0].role == StyleRole::Plain);
+    TEST_CHECK(lines[0].runs[1].text == "x" && lines[0].runs[1].role == StyleRole::String);
+    TEST_CHECK(lines[1].runs[0].text == "long" && lines[1].runs[0].role == StyleRole::Keyword);
+    TEST_CHECK(joinedText(lines[1]) == "long y");
+  }
+
   void codeIsColored() {
     const auto document = sourceDocument("int x; // note\n", fileKind("a.cpp"), kPane);
     const auto& runs = only(document).lines[0].runs;
@@ -123,6 +137,7 @@ int main() {
   bytesAreCapped();
   emptyTextHasNoBlock();
   codeIsColored();
+  colorsReplaceTheTokenizerAcrossLines();
   std::println("editing-source-document: ok");
   return 0;
 }
