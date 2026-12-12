@@ -270,6 +270,7 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
         && !own.measuring
         && !own.stale
         && !own.table->partial
+        && !own.ancestorBudget
         && own.measured > recorded.measured;
   };
   if (const auto* record = found.entry()) {

@@ -42,6 +42,32 @@ namespace {
     TEST_CHECK(!rig.cache.own(top).table->truncated);
   }
 
+  // A newer table of the folder that the ancestor budget cut does not replace the exact record its parent's table
+  // holds: the row is answered from the record, and the cut table stays as it was.
+  void aNewerAncestorCutDoesNotReplaceAnExactRecord(const fs::path& base) {
+    const auto root = base / "recorded";
+    for (int i = 0; i < 3; ++i) {
+      for (int j = 0; j < 10; ++j) {
+        put(root / "top" / std::format("d{}", i) / std::format("f{}", j), 10);
+      }
+    }
+    Gate gate;
+    Rig rig(gate, kMost, 250'000, 10);
+    const auto top = Location::fromPath((root / "top").native());
+    settle(rig.cache, root);
+    TEST_CHECK(rig.cache.inAncestor(top).entry() != nullptr);
+    rig.cache.invalidate(top);
+    pumpUntil([&] {
+      const auto found = rig.cache.measure(top, MeasurePriority::Ancestor);
+      return found.entry() != nullptr && !found.measuring && !found.stale;
+    });
+    TEST_CHECK(rig.cache.own(top).ancestorBudget && rig.cache.own(top).table->truncated);
+    const auto answer = Call(rowOf(root / "top")).wait();
+    TEST_CHECK(answer.has_value());
+    TEST_CHECK(answer->files == 30 && answer->folders == 3 && answer->bytes == 300 && !answer->limited);
+    TEST_CHECK(rig.cache.own(top).table->truncated); // no walk of its own was needed
+  }
+
   // Puts a folder's mode back when it goes out of scope.
   struct Unlocked {
     fs::path folder;
@@ -121,6 +147,7 @@ int main() {
   const luciole::test::TempFolder folder("shared-folder-totals-cut");
   const auto& base = folder.path();
   ancestorCutTableIsNotServed(base);
+  aNewerAncestorCutDoesNotReplaceAnExactRecord(base);
   unreadableFolderIsDeclined(base);
   unsearchableFolderIsNotALimit(base);
   return 0;
