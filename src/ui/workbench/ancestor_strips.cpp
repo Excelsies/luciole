@@ -271,9 +271,12 @@ namespace luciole {
         : pointed                  ? ColorRole::OnPrimaryContainer
                                    : quietText(slot.strip);
     slot.background->setFill(colorSpecFromRole(fill));
-    // The keyboard ring is the focus ring color, drawn only after keyboard input.
+    // The keyboard ring is the focus ring color, drawn only after keyboard input. Hover can sit close to a strip's rest
+    // fill, so the hovered strip also gets an edge in the quiet text color.
     if (slot.area->focused() && InputDispatcher::keyboardModality()) {
       slot.background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
+    } else if (hovered) {
+      slot.background->setBorder(colorSpecFromRole(ColorRole::OnSurfaceVariant), Style::borderWidth);
     } else {
       slot.background->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
     }

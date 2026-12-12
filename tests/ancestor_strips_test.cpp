@@ -280,6 +280,7 @@ namespace {
     palette.primaryContainer = rgba(0.20F, 0.30F, 0.60F, 1);
     palette.primary = rgba(0.20F, 0.40F, 0.90F, 1);
     palette.outlineVariant = rgba(0.40F, 0.40F, 0.40F, 1);
+    palette.onSurfaceVariant = rgba(0.70F, 0.70F, 0.70F, 1);
     Rig rig(10, 209); // six named bands and the band of levels 7 to 10
     const auto& nearest = *rig.strips->area(6);
     const Box* background = backgroundOf(nearest);
@@ -293,9 +294,11 @@ namespace {
     rig.layout();
     TEST_CHECK((rig.hovers == std::vector<std::optional<std::uint64_t>>{101}));
     TEST_CHECK(background->style().fill == palette.hover);
+    // Hover can sit close to a strip's rest fill, so the hovered strip also gets an edge in the quiet text color.
+    TEST_CHECK(background->style().border == palette.onSurfaceVariant);
     rig.moveTo(rig.strip(5).x + 5, 300);
     TEST_CHECK(rig.hovers.size() == 3 && !rig.hovers[1].has_value() && rig.hovers[2] == 102U);
-    TEST_CHECK(background->style().fill == quiet);
+    TEST_CHECK(background->style().fill == quiet && background->style().border == palette.outlineVariant);
     rig.moveTo(rig.strip(0).x + 5, 300); // the stack points at no single folder
     TEST_CHECK(!rig.hovers.back().has_value());
     rig.moveTo(1000, 300);
