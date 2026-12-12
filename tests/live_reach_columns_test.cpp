@@ -308,24 +308,30 @@ namespace {
     page.pump.until([&] { return page.asked == 1; });
   }
 
-  // A burst of changes is applied about once per longest wait, not once per delay.
+  // A burst of changes is applied about once per longest wait, not once per delay. On the test's clock a notice comes
+  // every 20 ms from 0 to 1000 ms: the first is applied at 200 ms (the longest wait), the next notice starts a new wait
+  // 20 ms later, so the applies come at 200, 420, 640 and 860 ms, and the last 60 ms after the final notice.
   void aBurstIsAppliedOncePerLongestWait() {
     Tree tree;
     ListOnly page(tree);
-    LiveReach burst(page.browser, {.delay = 60ms, .mostWait = 200ms, .listGap = {.base = 0ms}});
+    auto clock = Clock::now();
+    LiveReach burst(page.browser, {.delay = 60ms, .mostWait = 200ms, .listGap = {.base = 0ms}, .now = [&clock] {
+                                     return clock;
+                                   }});
     burst.setListMeasure([&page] { ++page.asked; });
     burst.setLive(true, false);
     const std::vector<Location> change{at(tree.root / "C" / "x" / "g")};
-    const auto end = Clock::now() + 1s;
-    auto next = Clock::now();
-    while (Clock::now() < end) {
-      if (Clock::now() >= next) {
-        burst.mutated(change);
-        next += 20ms;
-      }
+    for (int step = 0; step <= 50; ++step) {
+      burst.mutated(change);
       page.pump.once();
+      page.pump.once(); // a timer that is due now runs
+      clock += 20ms;
     }
-    TEST_CHECK(page.asked >= 1 && page.asked <= 6);
+    TEST_CHECK(page.asked == 4);
+    clock += 40ms; // 60 ms after the last notice
+    page.pump.until([&] { return page.asked == 5; });
+    page.pump.quiet();
+    TEST_CHECK(page.asked == 5 && !burst.pending());
   }
 
   // 257 changes in the folder D do not make the column of C read its folder again.
