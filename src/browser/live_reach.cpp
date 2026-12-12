@@ -11,8 +11,7 @@ namespace {
   constexpr std::size_t kMostInside = 8; // columns ahead shown at once are three; more is a bug, held as a whole
 }
 
-luciole::LiveReach::LiveReach(BrowserController& list, LiveReachOptions options)
-    : m_list(list), m_options(std::move(options)) {}
+luciole::LiveReach::LiveReach(BrowserController& list, LiveReachOptions options) : m_list(list), m_options(options) {}
 
 luciole::LiveReach::~LiveReach() {
   stopTimer();
