@@ -112,12 +112,14 @@ namespace luciole {
     return moved(before[0], inUse[0]) || moved(before[1], inUse[2]);
   }
 
-  void WorkbenchParts::mark(const std::optional<WorkbenchHover>& hovered, const std::optional<WorkbenchEntry>& cursor) {
+  void WorkbenchParts::mark(
+      const std::optional<WorkbenchHover>& hovered, const std::optional<WorkbenchEntry>& cursor, bool listFocused
+  ) {
     const auto markIn = [&](PartView& part, WorkbenchPane pane) {
       const auto& shown = part.shownSnapshot();
       const bool pointed = hovered && hovered->pane != pane;
       part.setPointed(pointed ? m_kept.nodeIn(shown, hovered->entry.location) : wb::kNoNode);
-      part.setCursor(cursor ? m_kept.nodeIn(shown, cursor->location) : wb::kNoNode);
+      part.setCursor(cursor ? m_kept.nodeIn(shown, cursor->location) : wb::kNoNode, listFocused);
     };
     markIn(m_instrument, WorkbenchPane::Instrument);
     markIn(m_ribbon, WorkbenchPane::Ribbon);

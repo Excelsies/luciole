@@ -2,6 +2,8 @@
 
 #include "browser/workbench_model.h"
 #include "i18n/i18n.h"
+#include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/workbench/instrument_view.h"
 #include "ui/workbench/jump_list_view.h"
 #include "ui/workbench/jump_pane.h"
@@ -237,6 +239,15 @@ namespace luciole {
     if (m_state != nullptr) {
       m_state->advance(m_clock());
     }
+    // The parts mirror the list's cursor as a ring while the list has the focus, so they hear of its focus, and of a
+    // key press or pointer press while it has it, here: the list's own callbacks are the page's.
+    const bool listFocused = m_listFocus != nullptr && m_listFocus->focused();
+    const bool listKeys = listFocused && InputDispatcher::keyboardModality();
+    if (listFocused != m_listFocused || listKeys != m_listKeys) {
+      m_listFocused = listFocused;
+      m_listKeys = listKeys;
+      m_linkDirty = true;
+    }
     const auto stateSerial = m_state != nullptr ? m_state->serial() : 0;
     if (snapshotChanged || m_linkDirty || stateSerial != m_seenState) {
       link();
@@ -335,7 +346,9 @@ namespace luciole {
     }
   }
 
-  void WorkbenchView::linkParts() { m_parts->mark(m_state != nullptr ? m_state->hovered() : std::nullopt, m_cursor); }
+  void WorkbenchView::linkParts() {
+    m_parts->mark(m_state != nullptr ? m_state->hovered() : std::nullopt, m_cursor, m_listFocused);
+  }
 
   void WorkbenchView::link() {
     linkParts();

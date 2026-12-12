@@ -262,7 +262,7 @@ namespace luciole {
 
   void PartView::setPointed(workbench::NodeId node) { m_view->setHighlighted(node); }
 
-  void PartView::setCursor(workbench::NodeId node) { m_view->setCursor(node); }
+  void PartView::setCursor(workbench::NodeId node, bool ownerFocused) { m_view->setCursor(node, ownerFocused); }
 
   void PartView::request(const PartRequest& request) {
     if (onRequest) {

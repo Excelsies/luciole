@@ -217,6 +217,8 @@ namespace luciole {
     workbench::ColorPalette m_palette;
     workbench::PartLimits m_limits;
     InputArea* m_listFocus = nullptr;
+    bool m_listFocused = false; // as last seen in update()
+    bool m_listKeys = false;    // the list had the focus after a key press
 
     PlacedSnapshot m_placed; // the current folder's snapshot; empty while it loads
     std::optional<Location> m_listPointed;

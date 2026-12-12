@@ -225,6 +225,7 @@ test_table = [
   {'name': 'workbench-row-zoom', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-view-layout', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-view-links', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'workbench-view-cursor', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-columns-facts', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-strips-pane', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-parts', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},

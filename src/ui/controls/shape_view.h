@@ -52,9 +52,10 @@ public:
   std::span<const luciole::workbench::Shape> shapes() const noexcept { return m_shown; }
   bool transitioning() const noexcept { return m_animation != 0; }
 
-  // The node another pane points at, and the cursor's node; kNoNode for none.
+  // The node another pane points at, and the cursor's node; kNoNode for none. The cursor's ring shows in keyboard
+  // modality while this view has the focus, or while `ownerFocused`: the pane that owns the cursor has it.
   void setHighlighted(luciole::workbench::NodeId node);
-  void setCursor(luciole::workbench::NodeId node);
+  void setCursor(luciole::workbench::NodeId node, bool ownerFocused = false);
   std::optional<luciole::workbench::ShapeId> hovered() const noexcept { return m_hovered; }
   // Hovered shape, highlighted node and cursor, as the scene builders take them.
   luciole::workbench::ShapeMarks marks() const;
@@ -125,5 +126,6 @@ private:
   bool m_dragging = false;
   luciole::workbench::NodeId m_highlighted = luciole::workbench::kNoNode;
   luciole::workbench::NodeId m_cursor = luciole::workbench::kNoNode;
+  bool m_cursorOwnerFocused = false;
   std::function<TooltipContent(luciole::workbench::ShapeId)> m_tooltip;
 };

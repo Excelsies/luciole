@@ -162,11 +162,13 @@ void ShapeView::setHighlighted(NodeId node) {
   }
 }
 
-void ShapeView::setCursor(NodeId node) {
-  if (m_cursor == node) {
+void ShapeView::setCursor(NodeId node, bool ownerFocused) {
+  if (m_cursor == node && m_cursorOwnerFocused == ownerFocused && marks().focusVisible == m_focusVisible) {
     return;
   }
   m_cursor = node;
+  m_cursorOwnerFocused = ownerFocused;
+  m_focusVisible = marks().focusVisible;
   if (onMarksChanged) {
     onMarksChanged();
   }
@@ -177,7 +179,7 @@ luciole::workbench::ShapeMarks ShapeView::marks() const {
       .hovered = m_hovered,
       .linked = m_highlighted,
       .cursor = m_cursor,
-      .focusVisible = m_area->focused() && InputDispatcher::keyboardModality()
+      .focusVisible = (m_area->focused() || m_cursorOwnerFocused) && InputDispatcher::keyboardModality()
   };
 }
 

@@ -27,7 +27,8 @@ namespace luciole {
     void update(const PartInputs& inputs, bool resizing);
     // The node another pane points at, and the list's cursor; kNoNode for none.
     void setPointed(workbench::NodeId node);
-    void setCursor(workbench::NodeId node);
+    // The cursor ring shows while `ownerFocused` too; a part with no focus of its own mirrors the list this way.
+    void setCursor(workbench::NodeId node, bool ownerFocused = false);
 
     ShapeView& shapeView() const noexcept { return *m_view; }
     // Layouts started so far, a loading scene included.

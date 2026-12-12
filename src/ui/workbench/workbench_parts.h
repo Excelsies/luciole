@@ -50,8 +50,9 @@ namespace luciole {
     // Gives both parts their inputs; true when one of them shows another snapshot afterwards.
     bool push(const workbench::ColorPalette& palette, bool resizing);
     // Points each part at the entry another pane hovers and at the list's cursor, in the nodes of the snapshot it
-    // shows.
-    void mark(const std::optional<WorkbenchHover>& hovered, const std::optional<WorkbenchEntry>& cursor);
+    // shows. `listFocused`: the list, which owns the cursor, has the focus.
+    void
+    mark(const std::optional<WorkbenchHover>& hovered, const std::optional<WorkbenchEntry>& cursor, bool listFocused);
 
   private:
     void wire(PartView& view, WorkbenchPane pane);
