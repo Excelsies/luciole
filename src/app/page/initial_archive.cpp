@@ -10,6 +10,9 @@ bool luciole::startsInArchiveBrowser(
 }
 
 bool luciole::openStartPath(BrowserController& browser, const std::string& text, StartFileActions actions) {
+  if (!isBrowsableArchive(Location::fromUri(text), "")) {
+    return browser.openText(text);
+  }
   return browser.openTypedText(text, [actions = std::move(actions)](const Location& file) {
     if (startsInArchiveBrowser(file, actions.browseArchives, actions.openAsArchive)) {
       actions.browse(file);

@@ -21,8 +21,9 @@ namespace luciole {
     std::function<void(const Location&)> reveal; // any other file, once its folder is open
   };
 
-  // Opens the path handed over at start as the location bar opens a typed one: a folder, and a path that is not there,
-  // open as they are; a file opens its folder and goes to `actions.browse` or `actions.reveal`. False when the text
-  // names no location.
+  // Opens the path handed over at start. A path named like an archive or an archive container, whatever the settings,
+  // takes the typed-path route: when it is a file, its folder opens and the file goes to `actions.browse` or
+  // `actions.reveal`; a folder with such a name opens as a folder. Any other path opens at once, as a folder, so a
+  // folder never waits for a background check. False when the text names no location.
   bool openStartPath(BrowserController& browser, const std::string& text, StartFileActions actions);
 } // namespace luciole

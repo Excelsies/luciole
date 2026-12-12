@@ -142,10 +142,9 @@ namespace {
     }
   };
 
-  // A file that does not start in the archive browser opens its folder and is handed on to be selected: a plain file,
-  // a .jar whose type is not listed, and a real archive with Browse Archives off.
+  // A file named like an archive that does not start in the archive browser opens its folder and is handed on to be
+  // selected: a .jar whose type is not listed, and a real archive with Browse Archives off.
   void aFileOpensItsFolderWithTheFileRevealed(const fs::path& folder) {
-    std::ofstream(folder / "notes.txt") << "text";
     (void)archiveFile(folder, "lib.jar");
     (void)archiveFile(folder, "data.zip");
     struct Case {
@@ -153,9 +152,7 @@ namespace {
       bool browseArchives;
       ArchiveContainerSet openAsArchive;
     };
-    for (const auto& one :
-         {Case{folder / "notes.txt", true, {}}, Case{folder / "lib.jar", true, {}},
-          Case{folder / "data.zip", false, {}}}) {
+    for (const auto& one : {Case{folder / "lib.jar", true, {}}, Case{folder / "data.zip", false, {}}}) {
       Start start;
       start.open(one.file, one.browseArchives, one.openAsArchive);
       start.listed(folder, luciole::DirectoryStatus::Ready);
@@ -175,6 +172,24 @@ namespace {
       TEST_CHECK(start.browsed == std::vector{Location::fromPath((folder / name).native())});
       TEST_CHECK(start.revealed.empty());
     }
+  }
+
+  // A plain file and a folder with a plain name take the synchronous route: the browser has the path as its location
+  // as soon as the call returns, with no turn of the main loop, and nothing is handed on. A plain file is then not
+  // listed as a folder, as in upstream.
+  void aPlainPathOpensAtOnce(const fs::path& folder) {
+    std::ofstream(folder / "notes.txt") << "text";
+    fs::create_directories(folder / "plain-dir");
+    for (const auto* name : {"notes.txt", "plain-dir"}) {
+      Start start;
+      start.open(folder / name, true, {});
+      TEST_CHECK(start.browser.model().snapshot().location == Location::fromPath((folder / name).native()));
+      start.settle();
+      TEST_CHECK(start.browsed.empty() && start.revealed.empty());
+    }
+    Start start;
+    start.open(folder / "notes.txt", true, {});
+    start.listed(folder / "notes.txt", luciole::DirectoryStatus::Error);
   }
 
   // A folder opens itself, whatever its name, and a path that is not there reports the error for itself: neither
@@ -207,6 +222,7 @@ int main() {
   theNameDecides(folder.path());
   aFileOpensItsFolderWithTheFileRevealed(folder.path());
   anArchiveOpensItsFolderAndIsBrowsed(folder.path());
+  aPlainPathOpensAtOnce(folder.path());
   aFolderAndAMissingPathOpenAsTheyAre(folder.path());
   std::println("initial archive checks passed");
   return 0;

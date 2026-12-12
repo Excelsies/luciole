@@ -358,7 +358,7 @@ bool BrowserPage::initialize(const std::optional<std::string>& initialLocation) 
   if (!initialLocation) {
     browser().home();
   } else {
-    // A file handed over by another app opens its folder, and an archive is browsed; a folder opens as it is.
+    // An archive handed over by another app opens its folder and browses it; the name check keeps folders sync.
     (void)luciole::openStartPath(
         browser(), *initialLocation,
         {.browseArchives = settings().browseArchives,
