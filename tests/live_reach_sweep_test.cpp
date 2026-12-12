@@ -129,7 +129,8 @@ namespace {
 
   // The page's folder with no model: the page's own walk is asked for through `asked`.
   struct ListPage {
-    explicit ListPage(const std::optional<fs::path>& open = std::nullopt) {
+    explicit ListPage(const std::optional<fs::path>& open = std::nullopt, luciole::SortOptions sort = {})
+        : browser(sort, false, true) {
       reach.setListMeasure([this] { ++asked; });
       reach.setLive(true, false);
       if (open) {
@@ -147,8 +148,20 @@ namespace {
       pump.until([&] { return modified(browser, name).has_value(); });
     }
 
+    // What the row's Items cell shows now, asking for it as a bound row does.
+    std::optional<std::uint64_t> items(const std::string& name) {
+      for (const auto id : browser.model().rows()) {
+        if (browser.model().entry(id)->name == name) {
+          browser.requestFolderItems(id);
+          const auto* count = browser.folderItems(id);
+          return count ? std::optional(count->items) : std::nullopt;
+        }
+      }
+      return std::nullopt;
+    }
+
     Clock::time_point clock = Clock::now();
-    BrowserController browser{{}, false, true};
+    BrowserController browser;
     LiveReach reach{browser, options(clock)};
     bool framing = true; // false while the page draws no frame
     Pump pump{[this] {
@@ -385,6 +398,19 @@ namespace {
     page.reach.viewShown();
     page.pump.until([&] { return page.asked == 1; });
   }
+
+  // The check finds a change below a row, and its Items and Size cells follow, whatever the list is sorted by.
+  void aChangeBelowARowIsFoundWhateverTheSort(luciole::SortOptions sort) {
+    Tree tree;
+    ListPage page(tree.root, sort);
+    page.know("C");
+    page.know("D");
+    page.pump.until([&] { return page.items("C") == 1 && page.items("D") == 1; });
+    put(tree.root / "C" / "new", kAdded);
+    page.reach.focusChanged(true);
+    page.pump.until([&] { return page.asked == 1 && page.items("C") == 2; });
+    TEST_CHECK(page.items("D") == 1);
+  }
 } // namespace
 
 int main() {
@@ -399,6 +425,8 @@ int main() {
   aShownViewInColumnsReadsNothing();
   aShownViewWhileHiddenReadsWhenThePageShows();
   theListEnteredAfterAnOutsideChangeAsksForItsWalk();
+  aChangeBelowARowIsFoundWhateverTheSort({});
+  aChangeBelowARowIsFoundWhateverTheSort({.field = luciole::SortField::Items});
   aChangeFoundBeforeTheModelHasAPictureIsMeasuredWhenItHas();
   aChangeFoundAfterAPictureFromAnOlderTableIsMeasured();
   std::println("live-reach-sweep: all checks passed");
