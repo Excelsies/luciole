@@ -78,7 +78,8 @@ namespace {
 } // namespace
 
 void luciole::carryPreviousSizes(
-    workbench::Tree& tree, std::shared_ptr<const FoldedChildren>& folded, const WorkbenchSnapshot& previous
+    workbench::Tree& tree, std::shared_ptr<const FoldedChildren>& folded, const WorkbenchSnapshot& previous,
+    const workbench::LayoutSettings& now
 ) {
   if (!workbench::hasNode(tree, tree.root)) {
     return;
@@ -99,6 +100,9 @@ void luciole::carryPreviousSizes(
   bool belowInRest = false;
   double addedToRemainder = 0;
   double addedToRemainderFiles = 0;
+  // An Items count made under other rules than the new tree's is not the count of the new rules.
+  const bool sameItemRules =
+      previous.settings.showHidden == now.showHidden && previous.settings.showBackups == now.showBackups;
   const auto root = tree.root;
   NodeId remainder = kNoNode;
   for (const auto child : workbench::children(tree, root)) {
@@ -122,13 +126,13 @@ void luciole::carryPreviousSizes(
         node.linkedFiles = shown->linkedFiles;
         node.sharedBytes = shown->linkedBytes; // its area is its files with one name
         node.sharedFiles = shown->linkedFiles;
-        node.items = shown->fromNode ? shown->items : node.items;
+        node.items = shown->fromNode && sameItemRules ? shown->items : node.items;
         node.modified = shown->fromNode ? std::max(node.modified, shown->modified) : node.modified;
         node.lowerBound = shown->lowerBound;
         node.otherFilesystemBelow = shown->otherFilesystemBelow;
         below = below || shown->otherFilesystemBelow;
         node.notEntered = false;
-        node.partial = false;
+        node.partial = node.partial && !sameItemRules;
       }
     } else {
       lower = lower || (node.lowerBound && !node.otherFilesystem); // a mount point is not counted by design

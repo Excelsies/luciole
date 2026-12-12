@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 namespace {
@@ -123,6 +124,19 @@ namespace {
     return {name, node};
   }
 
+  // Carries with the settings `previous` was made under, unless others are given.
+  void carry(
+      luciole::workbench::Tree& tree, std::shared_ptr<const FoldedChildren>& folded, const WorkbenchSnapshot& previous,
+      const luciole::workbench::LayoutSettings& now
+  ) {
+    luciole::carryPreviousSizes(tree, folded, previous, now);
+  }
+  void carry(
+      luciole::workbench::Tree& tree, std::shared_ptr<const FoldedChildren>& folded, const WorkbenchSnapshot& previous
+  ) {
+    luciole::carryPreviousSizes(tree, folded, previous, previous.settings);
+  }
+
   // The cell of a folder, and the root's size, in the snapshot that `tree` and `folded` make.
   std::string cellOf(const Tree& tree, const std::shared_ptr<const FoldedChildren>& folded, const std::string& name) {
     auto snapshot = snapshotOf({});
@@ -151,7 +165,7 @@ namespace {
                     .tree;
     auto folded = listOf({{"d", 0, kNever}, {"e", 0, kNever}, {"f", 0, kNever}, {"g", 0, kNever}});
     const double before = tree.nodes[tree.root].bytes;
-    luciole::carryPreviousSizes(tree, folded, previous);
+    carry(tree, folded, previous);
     TEST_CHECK(cellOf(tree, folded, "a") == "1000 bytes");
     TEST_CHECK(cellOf(tree, folded, "b") == "≥ 2.0 KiB");
     TEST_CHECK(cellOf(tree, folded, "c") == "4.0 KiB");
@@ -175,7 +189,7 @@ namespace {
       auto tree = snapshotOf(rows).tree;
       tree.nodes[tree.root].lowerBound = true; // the new first walk was cut
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, before);
+      carry(tree, none, before);
       return tree;
     };
     const auto exact = carried({never("a"), never("b")}, previous);
@@ -197,13 +211,13 @@ namespace {
       auto tree = snapshotOf({never("a")}).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = listOf({{"d", 100, flag}});
-      luciole::carryPreviousSizes(tree, folded, previous);
+      carry(tree, folded, previous);
       TEST_CHECK(tree.nodes[tree.root].lowerBound);
     }
     auto tree = snapshotOf({never("a")}).tree;
     tree.nodes[tree.root].lowerBound = true;
     auto whole = listOf({{"d", 100, 0}});
-    luciole::carryPreviousSizes(tree, whole, previous);
+    carry(tree, whole, previous);
     TEST_CHECK(!tree.nodes[tree.root].lowerBound); // a whole folded folder does not
   }
 
@@ -223,14 +237,14 @@ namespace {
       auto tree = snapshotOf({never("a"), mount("m")}).tree;
       tree.nodes[tree.root].lowerBound = true;
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, previous);
+      carry(tree, none, previous);
       TEST_CHECK(!tree.nodes[tree.root].lowerBound);
     }
     {
       auto tree = snapshotOf({never("a"), mount("m"), sized("c", 5, true)}).tree;
       tree.nodes[tree.root].lowerBound = true;
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, previous);
+      carry(tree, none, previous);
       TEST_CHECK(tree.nodes[tree.root].lowerBound); // the row that was cut still counts
     }
     const std::uint8_t mounted = FoldedChildren::kTruncated | FoldedChildren::kOtherFilesystem;
@@ -238,14 +252,14 @@ namespace {
       auto tree = snapshotOf({never("a")}).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = listOf({{"m", 0, mounted}});
-      luciole::carryPreviousSizes(tree, folded, previous);
+      carry(tree, folded, previous);
       TEST_CHECK(!tree.nodes[tree.root].lowerBound);
     }
     {
       auto tree = snapshotOf({never("a")}).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = listOf({{"m", 0, mounted}, {"d", 100, FoldedChildren::kTruncated}});
-      luciole::carryPreviousSizes(tree, folded, previous);
+      carry(tree, folded, previous);
       TEST_CHECK(tree.nodes[tree.root].lowerBound);
     }
   }
@@ -266,27 +280,27 @@ namespace {
     { // kept rows
       auto tree = snapshotOf({never("a"), never("b")}).tree;
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, previous);
+      carry(tree, none, previous);
       TEST_CHECK(tree.nodes[1].otherFilesystemBelow && !tree.nodes[2].otherFilesystemBelow);
       TEST_CHECK(tree.nodes[tree.root].otherFilesystemBelow && !tree.nodes[tree.root].lowerBound);
     }
     { // only the folder without the mark
       auto tree = snapshotOf({never("b")}).tree;
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, previous);
+      carry(tree, none, previous);
       TEST_CHECK(!tree.nodes[tree.root].otherFilesystemBelow);
     }
     { // folded entries and their remainder
       auto tree = snapshotOf({}, nullptr, 0).tree;
       auto folded = listOf({{"d", 0, kNever}, {"e", 0, kNever}});
-      luciole::carryPreviousSizes(tree, folded, previous);
+      carry(tree, folded, previous);
       TEST_CHECK((folded->find("d")->flags & kBelow) != 0 && (folded->find("e")->flags & kBelow) == 0);
       TEST_CHECK(tree.nodes[tree.root].otherFilesystemBelow && tree.nodes[tree.children.back()].otherFilesystemBelow);
     }
     { // a folded entry carried from a kept row
       auto tree = snapshotOf({}, nullptr, 0).tree;
       auto folded = listOf({{"a", 0, kNever}});
-      luciole::carryPreviousSizes(tree, folded, previous);
+      carry(tree, folded, previous);
       TEST_CHECK((folded->find("a")->flags & kBelow) != 0 && tree.nodes[tree.root].otherFilesystemBelow);
     }
   }
@@ -320,7 +334,7 @@ namespace {
       auto tree = snapshotOf({never("a"), never("b")}, nullptr, 0).tree;
       tree.nodes[tree.root].lowerBound = true;
       std::shared_ptr<const FoldedChildren> none;
-      luciole::carryPreviousSizes(tree, none, old);
+      carry(tree, none, old);
       TEST_CHECK(cellOf(tree, none, "a") == "1000 bytes" && cellOf(tree, none, "b") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
       TEST_CHECK(root.bytes == 1100 && root.files == 5); // 600 and 500 bytes with one name
@@ -332,7 +346,7 @@ namespace {
       auto tree = snapshotOf({}, nullptr, 0).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = foldedNever();
-      luciole::carryPreviousSizes(tree, folded, old);
+      carry(tree, folded, old);
       TEST_CHECK(cellOf(tree, folded, "d") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
       const auto& rest = tree.nodes[tree.children.back()];
@@ -345,7 +359,7 @@ namespace {
       auto tree = snapshotOf({never("a")}, nullptr, 0).tree;
       tree.nodes[tree.root].lowerBound = true;
       auto folded = listOf({{"e", 0, kNever}});
-      luciole::carryPreviousSizes(tree, folded, old);
+      carry(tree, folded, old);
       TEST_CHECK(cellOf(tree, folded, "a") == "1000 bytes" && cellOf(tree, folded, "e") == "900 bytes");
       const auto& root = tree.nodes[tree.root];
       TEST_CHECK(root.bytes == 1100 && root.files == 5 && rootArea(tree) == 1100);
@@ -364,7 +378,7 @@ namespace {
     auto tree = snapshotOf({never("a"), sized("c", 900)}).tree;
     tree.nodes[tree.root].lowerBound = true;
     std::shared_ptr<const FoldedChildren> none;
-    luciole::carryPreviousSizes(tree, none, old);
+    carry(tree, none, old);
     TEST_CHECK(tree.nodes[tree.root].lowerBound);
   }
 
@@ -375,7 +389,7 @@ namespace {
     auto tree = snapshotOf({never("d"), never("e"), sized("x", 10)}).tree;
     tree.nodes[tree.root].files = 3; // what the walk counted: x
     std::shared_ptr<const FoldedChildren> none;
-    luciole::carryPreviousSizes(tree, none, old);
+    carry(tree, none, old);
     double rows = 0;
     for (const auto child : tree.children) {
       rows += tree.nodes[child].files;
@@ -398,7 +412,7 @@ namespace {
     auto folded = listOf({{"d", 3072, kNever}, {"e", 3072, kNever}});
     tree.nodes[tree.root].lowerBound = true; // the new walk was cut
     const double before = tree.nodes[tree.root].bytes;
-    luciole::carryPreviousSizes(tree, folded, previous);
+    carry(tree, folded, previous);
     TEST_CHECK(cellOf(tree, folded, "a") == "≥ 2.0\u00a0KiB"); // 1 KiB earlier is below what is counted now
     TEST_CHECK(tree.nodes[1].notEntered && tree.nodes[1].bytes == 2048);
     TEST_CHECK(cellOf(tree, folded, "b") == "8.0\u00a0KiB"); // 8 KiB earlier is above
@@ -413,8 +427,27 @@ namespace {
   void blankStaysBlank() {
     auto tree = snapshotOf({never("a")}).tree;
     std::shared_ptr<const FoldedChildren> none;
-    luciole::carryPreviousSizes(tree, none, snapshotOf({never("a")}));
+    carry(tree, none, snapshotOf({never("a")}));
     TEST_CHECK(tree.nodes[1].notEntered && tree.nodes[1].bytes == 0);
+  }
+
+  // A folder's Items count carries with its size while the rules of the count are the ones it was made under; after a
+  // change of Show hidden or Hide backups it stays unknown and partial until the folder's record arrives.
+  void itemsCarryOnlyUnderTheSameRules() {
+    const auto previous = snapshotOf({sized("a", 1000)}); // 3 items, under show hidden off and backups on
+    for (const auto& [hidden, backups, carried] :
+         {std::tuple{false, true, true}, {true, true, false}, {false, false, false}}) {
+      auto tree = snapshotOf({never("a")}).tree;
+      tree.nodes[1].partial = true;
+      std::shared_ptr<const FoldedChildren> none;
+      luciole::workbench::LayoutSettings now;
+      now.showHidden = hidden;
+      now.showBackups = backups;
+      carry(tree, none, previous, now);
+      TEST_CHECK(tree.nodes[1].bytes == 1000 && !tree.nodes[1].notEntered); // the size is carried under any rules
+      TEST_CHECK(tree.nodes[1].items == (carried ? 3 : 0));
+      TEST_CHECK(tree.nodes[1].partial == !carried);
+    }
   }
 } // namespace
 
@@ -429,5 +462,6 @@ int main() {
   sharedFileHeldOnlyByACarriedFolderKeepsTheRootLower();
   rowFromFoldedEntryCountsItsFiles();
   aHeldFolderAboveTheEarlierSizeIsNotCarried();
+  itemsCarryOnlyUnderTheSameRules();
   return 0;
 }

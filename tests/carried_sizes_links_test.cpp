@@ -91,7 +91,7 @@ namespace {
   Tree carried(Tree now, const WorkbenchSnapshot& before) {
     now.nodes[now.root].lowerBound = true; // the new walk was cut
     std::shared_ptr<const FoldedChildren> none;
-    luciole::carryPreviousSizes(now, none, before);
+    luciole::carryPreviousSizes(now, none, before, before.settings);
     return now;
   }
 
@@ -125,7 +125,8 @@ namespace {
          .flags = 0}
     );
     std::shared_ptr<const FoldedChildren> list = folded;
-    luciole::carryPreviousSizes(tree, list, earlier(true));
+    const auto previous = earlier(true);
+    luciole::carryPreviousSizes(tree, list, previous, previous.settings);
     const auto& root = tree.nodes[tree.root];
     TEST_CHECK(root.bytes == 1500 && !root.lowerBound);
   }

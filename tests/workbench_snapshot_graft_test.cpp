@@ -213,6 +213,38 @@ namespace {
     TEST_CHECK(rootOf(*snapshot).lowerBound && bytes(tree.root) == "at least 13 bytes");
     TEST_CHECK(wb::measureState(tree.nodes[fineId]) == wb::MeasureState::Done && bytes(fineId) == "3 bytes");
   }
+
+  // A hidden child added to the root counts as an item of the root under the draft's Items rules, whatever the
+  // layout's own flag says.
+  void hiddenChildFollowsTheItemRules(const fs::path& base) {
+    const auto root = base / "hidden-child";
+    writeFile(root / "vis" / "y", 5);
+    writeFile(root / "top.txt", 7);
+    SubtreeMeasureService service;
+    MeasureCache cache(service);
+    settle(cache, root);
+    writeFile(root / ".new" / "z", 9); // after the root's walk: its table does not name it
+    const auto built = childTree(root / ".new", {}, true);
+    for (const bool hidden : {false, true}) {
+      luciole::WorkbenchBuildInput input{
+          .view = cache.view(),
+          .location = at(root),
+          .ancestors = nullptr,
+          .children = {{.name = ".new", .location = at(root / ".new"), .table = nullptr, .built = built}},
+          .error = std::nullopt,
+          .folderFinished = true,
+          .rules = {.hidden = hidden, .backups = true},
+          .now = 0,
+      };
+      auto draft = luciole::buildDraft(input);
+      TEST_CHECK(draft.has_value());
+      draft->settings.showHidden = !hidden; // the other way: the rule of the count is the draft's rules
+      const auto snapshot = luciole::finishSnapshot(*draft, nullptr);
+      TEST_CHECK(snapshot != nullptr);
+      TEST_CHECK(childOf(*snapshot, ".new").hidden);
+      TEST_CHECK(rootOf(*snapshot).items == (hidden ? 3 : 2)); // vis and top.txt, and .new when hidden names count
+    }
+  }
 } // namespace
 
 int main() {
@@ -223,5 +255,6 @@ int main() {
   measuringChild(root);
   flagOnlyChange(root);
   unreadableFolder(scratch.path());
+  hiddenChildFollowsTheItemRules(scratch.path());
   return 0;
 }
