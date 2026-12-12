@@ -58,6 +58,8 @@ namespace luciole::workbench {
     std::optional<ShapeId> hovered;
     NodeId linked = kNoNode;
     NodeId cursor = kNoNode;
+    // The cursor is drawn only when set: the view has keyboard focus and the last input was a key press.
+    bool focusVisible = false;
   };
 
   enum class LabelAlign : std::uint8_t { Start, Center, End };

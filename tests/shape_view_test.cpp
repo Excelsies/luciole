@@ -248,6 +248,28 @@ namespace {
     TEST_CHECK(h.view->marks().hovered == kA);
   }
 
+  // The cursor is a focus indicator: visible only while the view has focus and the last input was a key press, and
+  // the view asks for a new look when either changes.
+  void focusShowsOnlyAfterAKeyPress() {
+    Harness h;
+    int marksChanged = 0;
+    h.view->onMarksChanged = [&] { ++marksChanged; };
+    InputDispatcher::notePointerPress();
+    h.dispatcher.setFocus(&h.view->inputArea());
+    const int afterFocus = marksChanged;
+    TEST_CHECK(!h.view->marks().focusVisible);
+    InputDispatcher::noteKeyPress(0xff09);
+    TEST_CHECK(h.view->marks().focusVisible && marksChanged > afterFocus);
+    const int afterKey = marksChanged;
+    InputDispatcher::notePointerPress();
+    TEST_CHECK(!h.view->marks().focusVisible && marksChanged > afterKey);
+    InputDispatcher::noteKeyPress(0xff09);
+    const int beforeLoss = marksChanged;
+    h.dispatcher.setFocus(nullptr);
+    TEST_CHECK(!h.view->marks().focusVisible && marksChanged > beforeLoss);
+    InputDispatcher::notePointerPress();
+  }
+
   void tweenReachesTargetWithoutLayout() {
     Harness h;
     h.view->setScene(twoBoxes());
@@ -456,6 +478,7 @@ int main() {
   hoverEntersAndLeaves();
   clicksActivateTheRightId();
   wheelTooltipFocusAndMarks();
+  focusShowsOnlyAfterAKeyPress();
   tweenReachesTargetWithoutLayout();
   destroyedMidTween();
   retargetFromAnotherCompletion();

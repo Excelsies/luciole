@@ -52,11 +52,28 @@ namespace {
     TEST_CHECK((palette.shadow == workbench::Rgb{.r = 51, .g = 102, .b = 153}));
     TEST_CHECK((palette.surface == workbench::Rgb{.r = 255, .g = 255, .b = 255}));
   }
+
+  void itemStateRolesReachTheScenes() {
+    Palette roles{};
+    roles.hover = rgba(0.2F, 0.0F, 0.0F, 1);
+    roles.onHover = rgba(0.4F, 0.0F, 0.0F, 1);
+    roles.primaryContainer = rgba(0.0F, 0.2F, 0.0F, 1);
+    roles.onPrimaryContainer = rgba(0.0F, 0.4F, 0.0F, 1);
+    roles.secondary = rgba(0.0F, 0.0F, 0.6F, 1);
+    const auto palette = workbenchPalette(roles);
+    TEST_CHECK((palette.hover == workbench::Rgb{.r = 51, .g = 0, .b = 0}));
+    TEST_CHECK((palette.onHover == workbench::Rgb{.r = 102, .g = 0, .b = 0}));
+    TEST_CHECK((palette.primaryContainer == workbench::Rgb{.r = 0, .g = 51, .b = 0}));
+    TEST_CHECK((palette.onPrimaryContainer == workbench::Rgb{.r = 0, .g = 102, .b = 0}));
+    // The focus ring is drawn in the secondary role, as the rest of the app draws it.
+    TEST_CHECK((palette.focusRing == workbench::Rgb{.r = 0, .g = 0, .b = 153}));
+  }
 } // namespace
 
 int main() {
   railShowsTheChosenInstrument();
   shadowRoleBecomesTheSceneShadow();
+  itemStateRolesReachTheScenes();
   std::println("workbench chrome checks passed");
   return 0;
 }

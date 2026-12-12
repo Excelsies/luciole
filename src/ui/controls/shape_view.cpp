@@ -2,6 +2,7 @@
 
 #include "render/animation/motion_service.h"
 #include "render/core/renderer.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/shape_batch_node.h"
 #include "ui/style.h"
 
@@ -69,6 +70,15 @@ ShapeView::ShapeView(std::function<std::uint32_t()> modifiers)
       onKey(key);
     }
   });
+  // The cursor shows with focus after a key press only, so a change of either redraws it.
+  const auto marksChanged = [this] {
+    if (onMarksChanged) {
+      onMarksChanged();
+    }
+  };
+  m_area->setOnFocusGain(marksChanged);
+  m_area->setOnFocusLoss(marksChanged);
+  m_area->setOnKeyboardModalityChange(marksChanged);
 }
 
 ShapeView::~ShapeView() { stopTransition(); }
@@ -158,7 +168,12 @@ void ShapeView::setCursor(NodeId node) {
 }
 
 luciole::workbench::ShapeMarks ShapeView::marks() const {
-  return {.hovered = m_hovered, .linked = m_highlighted, .cursor = m_cursor};
+  return {
+      .hovered = m_hovered,
+      .linked = m_highlighted,
+      .cursor = m_cursor,
+      .focusVisible = m_area->focused() && InputDispatcher::keyboardModality()
+  };
 }
 
 void ShapeView::setTooltipProvider(std::function<TooltipContent(ShapeId)> provider) {

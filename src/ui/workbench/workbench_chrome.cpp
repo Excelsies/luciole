@@ -108,6 +108,11 @@ namespace luciole {
     result.secondary = rgb(palette.secondary);
     result.tertiary = rgb(palette.tertiary);
     result.shadow = rgb(palette.shadow);
+    result.hover = rgb(palette.hover);
+    result.onHover = rgb(palette.onHover);
+    result.primaryContainer = rgb(palette.primaryContainer);
+    result.onPrimaryContainer = rgb(palette.onPrimaryContainer);
+    result.focusRing = rgb(palette.secondary); // focusRingColorSpec() is the secondary role
     return result;
   }
 

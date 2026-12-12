@@ -57,10 +57,15 @@ namespace luciole::workbench {
     Rgb surfaceContainerHigh{0x27, 0x28, 0x4A};
     Rgb surfaceContainerHighest{0x2E, 0x2F, 0x58};
     Rgb outlineVariant{0x3E, 0x41, 0x66};
-    Rgb primary{0xF7, 0xE9, 0xA8};   // the cursor and the way to the current folder
+    Rgb primary{0xF7, 0xE9, 0xA8};   // the way to the current folder
     Rgb secondary{0xB3, 0xB8, 0xED}; // merged pieces
     Rgb tertiary{0xA0, 0xDD, 0xC0};  // the piece another pane points at
     Rgb shadow{0x00, 0x00, 0x00};    // what raised cards cast
+    Rgb hover{0x8F, 0x44, 0x8A};     // the fill of a control under the pointer, with onHover as its text
+    Rgb onHover{0xFF, 0xCD, 0xF5};
+    Rgb primaryContainer{0x50, 0x58, 0xB1}; // the fill of the current control, with onPrimaryContainer as its text
+    Rgb onPrimaryContainer{0xE0, 0xE0, 0xFF};
+    Rgb focusRing{0xC1, 0xC3, 0xED}; // the keyboard cursor
   };
 
   // Accent is the category or ramp color, fill a darker large-area version of it, ink the text color on fill.

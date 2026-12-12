@@ -39,7 +39,8 @@ namespace luciole {
     constexpr double kFarFadeMs = 260;
 
     bool sameMarks(const workbench::ShapeMarks& left, const workbench::ShapeMarks& right) {
-      return left.hovered == right.hovered && left.linked == right.linked && left.cursor == right.cursor;
+      return left.hovered == right.hovered && left.linked == right.linked && left.cursor == right.cursor
+          && left.focusVisible == right.focusVisible;
     }
 
     PartReaction handled() { return {.handled = true, .relayout = false, .requests = {}}; }

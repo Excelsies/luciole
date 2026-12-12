@@ -180,7 +180,10 @@ namespace luciole {
         return out;
       }
       const workbench::ShapeMarks cardMarks{
-          .hovered = marks.hovered, .linked = marks.linked, .cursor = m_keyboard ? m_peekCursor : workbench::kNoNode
+          .hovered = marks.hovered,
+          .linked = marks.linked,
+          .cursor = m_keyboard ? m_peekCursor : workbench::kNoNode,
+          .focusVisible = marks.focusVisible
       };
       auto card = workbench::nestPeekShapes(*shown.tree, *m_peek, cardMarks, shown.palette);
       return workbench::nestWithCard(std::move(out), std::move(card), m_peek->card);
