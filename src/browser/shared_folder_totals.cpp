@@ -263,7 +263,19 @@ std::optional<luciole::SharedFolderTotals::Verdict>
 luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
   const auto folder = waiter.root.location();
   const auto found = m_cache->inAncestor(folder);
+  // A walk of the folder alone that ended after the walk that recorded it knows more: it answers instead.
+  const auto newer = [&](const MeasureFind& recorded) {
+    const auto own = m_cache->own(folder);
+    return own.table != nullptr
+        && !own.measuring
+        && !own.stale
+        && !own.table->partial
+        && own.measured > recorded.measured;
+  };
   if (const auto* record = found.entry()) {
+    if (newer(found)) {
+      return std::nullopt;
+    }
     const auto& flags = record->flags;
     const bool usable = !flags.partial
         && !flags.notEntered
@@ -292,6 +304,9 @@ luciole::SharedFolderTotals::fromRecord(const Waiter& waiter) const {
   const auto above = m_cache->find(*parent);
   const auto* record = above.entry();
   const auto* entry = record != nullptr && record->folded ? record->folded->find(*name) : nullptr;
+  if (entry != nullptr && newer(above)) {
+    return std::nullopt;
+  }
   // The entry of a table handed out while the walk runs is usable once the walk finished the folder (kPartial clear),
   // as a record is; a table that saw a folder change is not.
   if (entry == nullptr

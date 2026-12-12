@@ -1,6 +1,7 @@
 #pragma once
 
 #include "browser/browser_controller.h"
+#include "browser/measure_cache.h"
 #include "fs/location.h"
 #include "fs/transfer_types.h"
 
@@ -10,6 +11,8 @@
 #include <vector>
 
 namespace luciole {
+  class WorkbenchModel;
+
   struct LiveReachOptions {
     std::chrono::milliseconds delay{0}; // how long a notice waits for the ones that follow it
   };
@@ -34,6 +37,10 @@ namespace luciole {
     // The page is `active` (visible, no overlay) and updates are `deferred` (a drag, a menu, an inline rename). What
     // waited is applied once the page is active and not deferred. Cheap when nothing changed.
     void setLive(bool active, bool deferred);
+    // The model of the page's measure and the cache it measures into, or none: the children that hold a change are
+    // measured again, and the list's folder sizes are asked again when such a walk ends, since they were answered
+    // from the walk that recorded the child before. Both must outlive the attachment.
+    void attach(WorkbenchModel* model, MeasureCache* cache);
     // Items an operation changed.
     void mutated(std::span<const Location> changed);
     void mutated(const std::vector<TransferResult>& results);
@@ -48,9 +55,21 @@ namespace luciole {
     void add(const Location& location);
     void arm();
     void apply();
+    void measureAgain(std::span<const Location> changed);
+    void walked();
     void stopTimer();
 
     BrowserController& m_list;
+    // A child whose walk is awaited, with the time its table was last taken.
+    struct Awaited {
+      Location folder;
+      std::chrono::steady_clock::time_point measured;
+    };
+
+    WorkbenchModel* m_model = nullptr;
+    MeasureCache* m_cache = nullptr;
+    std::uint64_t m_listener = 0;
+    std::vector<Awaited> m_awaited; // at most Reach::kMaxChildren
     LiveReachOptions m_options;
     bool m_active = false;
     bool m_deferred = false;
