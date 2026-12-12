@@ -290,8 +290,9 @@ void FilePreviewView::sync(
   }
   const bool page = !pixels && !snapshot.text.empty();
   if (m_expandPreview) {
-    m_expandPreview->setVisible(page);
-    m_expandPreview->setParticipatesInLayout(page);
+    const bool expandable = page && snapshot.status == luciole::PreviewStatus::Ready; // not for a sentence
+    m_expandPreview->setVisible(expandable);
+    m_expandPreview->setParticipatesInLayout(expandable);
     if (m_expanded != expanded) {
       m_expanded = expanded;
       m_expandPreview->setGlyph(expanded ? "arrows-minimize" : "arrows-maximize");

@@ -65,10 +65,11 @@ namespace luciole {
       return flat;
     }
 
-    PreviewText refused(std::string message, bool error = false) {
+    // `sentence` says why the file is not shown, as the page's text; `badge` names the problem in a few words.
+    PreviewText refused(std::string sentence, std::string badge, bool error = false) {
       return {
-          .text = {},
-          .message = std::move(message),
+          .text = std::move(sentence),
+          .message = std::move(badge),
           .error = error,
           .shown = false,
           .highlights = nullptr,
@@ -97,15 +98,21 @@ namespace luciole {
   } // namespace
 
   PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType) {
-    return previewTextOf(
-        std::make_shared<const TextDocument>(textDocument(
-            UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
-            {.name = name,
-             .contentType = contentType,
-             .presentation = TextPresentation::Source,
-             .limits = kPreviewTextLimits}
-        )),
-        name, contentType
+    return unlessItThrows(
+        "text",
+        [&] {
+          return previewTextOf(
+              std::make_shared<const TextDocument>(textDocument(
+                  UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
+                  {.name = name,
+                   .contentType = contentType,
+                   .presentation = TextPresentation::Source,
+                   .limits = kPreviewTextLimits}
+              )),
+              name, contentType
+          );
+        },
+        [] { return refused(i18n::tr("preview.load.failed"), i18n::tr("preview.status.read-error"), true); }
     );
   }
 
@@ -120,19 +127,19 @@ namespace luciole {
     case TextDocumentState::NotInEncoding:
       // A file typed as text that no encoding reads says so, in the words upstream's pane has for it; one the system
       // could not type shows its icon.
-      return refused(textRoute(name, contentType) == TextRoute::Text ? i18n::tr("preview.status.not-utf8") : "");
+      return refused({}, textRoute(name, contentType) == TextRoute::Text ? i18n::tr("preview.status.not-utf8") : "");
     case TextDocumentState::PrivateKey:
-      return refused(i18n::tr("preview.private-key.file-not-shown"));
+      return refused(i18n::tr("preview.private-key.file-not-shown"), i18n::tr("preview.badge.private-key"));
     case TextDocumentState::Container:
-      return refused(i18n::tr("preview.private-key.container-not-shown"));
+      return refused(i18n::tr("preview.private-key.container-not-shown"), i18n::tr("preview.badge.not-text"));
     case TextDocumentState::Unreadable:
       return refused(
           document->message.empty() ? i18n::tr("preview.load.read-failed")
                                     : i18n::tr("preview.text.read-failed", "reason", document->message),
-          true
+          i18n::tr("preview.status.read-error"), true
       );
     case TextDocumentState::Changed:
-      return refused(i18n::tr("preview.text.changed"));
+      return refused(i18n::tr("preview.text.changed"), i18n::tr("preview.status.file-changed"));
     case TextDocumentState::Cancelled:
       return {};
     }
@@ -179,9 +186,11 @@ namespace luciole {
     g_task_set_task_data(task.get(), job, [](gpointer p) { delete static_cast<HighlightJob*>(p); });
     g_task_run_in_thread(task.get(), [](GTask* task, gpointer, gpointer data, GCancellable* cancel) {
       const auto& work = *static_cast<HighlightJob*>(data);
-      auto spans = std::make_unique<HighlightSpans>(
-          previewHighlights(*work.document, highlighterSpans(*work.document, work.name, cancel))
-      );
+      auto spans = std::make_unique<HighlightSpans>(unlessItThrows(
+          "colors",
+          [&] { return previewHighlights(*work.document, highlighterSpans(*work.document, work.name, cancel)); },
+          [] { return HighlightSpans{}; }
+      ));
       g_task_return_pointer(task, spans.release(), [](gpointer p) { delete static_cast<HighlightSpans*>(p); });
     });
   }

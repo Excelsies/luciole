@@ -1,9 +1,11 @@
 #pragma once
 
+#include "core/log.h"
 #include "formats/styled_text.h"
 #include "imaging/text_document_loader.h"
 #include "thumbnails/preview_highlight.h"
 
+#include <exception>
 #include <functional>
 #include <gio/gio.h>
 #include <memory>
@@ -17,9 +19,23 @@ namespace luciole {
   // The pane's widget limits: the label lays out every line, so the excerpt stays small.
   inline constexpr formats::StyledTextLimits kPreviewTextLimits{.bytes = 8192, .lines = 200, .columns = 240};
 
+  // What a worker answers with: `work`'s result, or, when it throws, `failed`'s after one debug line. The engine
+  // reports a broken invariant by throwing, and a worker's answer must never.
+  template <class Work, class Failed> auto unlessItThrows(std::string_view what, Work&& work, Failed&& failed) {
+    try {
+      return std::forward<Work>(work)();
+    } catch (const std::exception& error) {
+      logDebug("[preview] {} failed: {}", what, error.what());
+      return std::forward<Failed>(failed)();
+    }
+  }
+
   struct PreviewText {
-    std::string text; // line N of the file is line N; a tab is four spaces, a line cut at the column limit ends in "…"
-    std::string message; // the status badge's sentence; empty when the text needs none
+    // Line N of the file is line N; a tab is four spaces, a line cut at the column limit ends in "…". A file that
+    // cannot be shown has the sentence that says why here, wrapping in the page, unless text no encoding reads, which
+    // has none.
+    std::string text;
+    std::string message; // the status badge's label, a few words; empty when the text needs none
     bool error = false;
     bool shown = false; // the preview is ready: it has text, or the file is empty
     std::shared_ptr<const std::vector<PreviewHighlightSpan>> highlights;

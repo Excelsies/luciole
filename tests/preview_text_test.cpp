@@ -5,8 +5,10 @@
 #include "thumbnails/preview_text.h"
 
 #include <array>
+#include <memory>
 #include <optional>
 #include <print>
+#include <stdexcept>
 #include <string>
 #include <string_view>
 
@@ -84,9 +86,12 @@ namespace {
     TEST_CHECK(!unknown.shown && unknown.message.empty());
     const auto key =
         previewText("-----BEGIN RSA PRIVATE KEY-----\nAAAA\n-----END RSA PRIVATE KEY-----\n", false, "k", "text/plain");
-    TEST_CHECK(!key.shown && key.message == i18n::tr("preview.private-key.file-not-shown"));
+    // The sentence is the page's text and the badge a short label, so a narrow pane shows the sentence whole.
+    TEST_CHECK(!key.shown && key.text == i18n::tr("preview.private-key.file-not-shown"));
+    TEST_CHECK(key.message == i18n::tr("preview.badge.private-key"));
     const auto container = previewText("\x30\x82\x01\x02\x03", false, "k.p12", "application/x-pkcs12");
-    TEST_CHECK(!container.shown && container.message == i18n::tr("preview.private-key.container-not-shown"));
+    TEST_CHECK(!container.shown && container.text == i18n::tr("preview.private-key.container-not-shown"));
+    TEST_CHECK(container.message == i18n::tr("preview.badge.not-text"));
   }
 
   // A document no encoding reads, such as one the engine reports for a chosen encoding, is a refusal, not a throw.
@@ -97,6 +102,63 @@ namespace {
     TEST_CHECK(!typed.shown && !typed.error && typed.message == "Not UTF-8 text");
     const auto untyped = previewTextOf(outside, "blob", "application/octet-stream");
     TEST_CHECK(!untyped.shown && !untyped.error && untyped.message.empty());
+  }
+
+  // A read that failed or met a changed file says why in the page and names the problem in the badge.
+  void aFailedOrChangedReadSaysWhy() {
+    auto failed = std::make_shared<TextDocument>();
+    failed->state = TextDocumentState::Unreadable;
+    failed->message = "Permission denied";
+    const auto unreadable = previewTextOf(failed, "a.txt", "text/plain");
+    TEST_CHECK(!unreadable.shown && unreadable.error);
+    TEST_CHECK(unreadable.text == i18n::tr("preview.text.read-failed", "reason", "Permission denied"));
+    TEST_CHECK(unreadable.message == i18n::tr("preview.status.read-error"));
+    auto changed = std::make_shared<TextDocument>();
+    changed->state = TextDocumentState::Changed;
+    const auto moved = previewTextOf(changed, "a.txt", "text/plain");
+    TEST_CHECK(!moved.shown && !moved.error);
+    TEST_CHECK(
+        moved.text == i18n::tr("preview.text.changed") && moved.message == i18n::tr("preview.status.file-changed")
+    );
+  }
+
+  // An engine error in a worker's answer is logged and answered with the failure, never thrown: Markdown takes no
+  // colors from the external highlighter, which the engine reports as a logic error.
+  void anEngineErrorGivesTheFailureInsteadOfThrowing() {
+    // A document of a language the highlighter colors, then claimed to be Markdown, which takes no such colors.
+    const TextRequest request{
+        .name = "a.ex", .contentType = "text/plain", .presentation = TextPresentation::Rendered, .limits = {}
+    };
+    auto markdown =
+        textDocument(UserFileContent{.bytes = "defmodule A do\nend\n", .truncated = false, .identity = {}}, request);
+    TEST_CHECK(markdown.shownText != nullptr);
+    markdown.kind = formats::fileKind("a.md");
+    const std::array<formats::ColorSpan, 1> colors{{{.begin = 0, .end = 1, .role = StyleRole::Keyword}}};
+    bool threw = false;
+    try {
+      (void)coloredDocument(markdown, request, colors);
+    } catch (const std::logic_error&) {
+      threw = true;
+    }
+    TEST_CHECK(threw); // the engine does throw for this input
+    int failures = 0;
+    const auto answer = unlessItThrows(
+        "test colors", [&] { return coloredDocument(markdown, request, colors).has_value(); },
+        [&] {
+          ++failures;
+          return false;
+        }
+    );
+    TEST_CHECK(!answer && failures == 1);
+    // What does not throw is passed through, and the failure is not made.
+    const auto fine = unlessItThrows(
+        "test number", [] { return 7; },
+        [&] {
+          ++failures;
+          return 0;
+        }
+    );
+    TEST_CHECK(fine == 7 && failures == 1);
   }
 
   // The label's limit counts a tab as four spaces, as upstream's pane did.
@@ -190,6 +252,8 @@ int main() {
   excerptKeepsTheWidgetLimits();
   emptyAndSentences();
   aDocumentOutsideItsEncodingIsRefused();
+  aFailedOrChangedReadSaysWhy();
+  anEngineErrorGivesTheFailureInsteadOfThrowing();
   slotTable();
   std::println("preview-text: all checks passed");
   return 0;
