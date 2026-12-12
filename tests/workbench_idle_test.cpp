@@ -31,7 +31,7 @@ namespace {
   constexpr int kFlatFiles = 5000;
   constexpr int kManyFolders = 2000;
   constexpr int kFilesInFolder = 5;
-  constexpr int kTesterFolders = 600;
+  constexpr int kPageFolders = 600;
 
   class Pump {
   public:
@@ -157,7 +157,7 @@ int main() {
   checkRest(many, "d0000");
   // The page as a user has it: 600 subfolders, the Items and Size cells asked for, the listing polled.
   const auto folders = folder.path() / "folders";
-  for (int i = 0; i < kTesterFolders; ++i) {
+  for (int i = 0; i < kPageFolders; ++i) {
     writeFiles(folders / std::format("d{:04}", i), kFilesInFolder);
   }
   checkRest(folders, "d0000", {.polling = true, .cells = true});
