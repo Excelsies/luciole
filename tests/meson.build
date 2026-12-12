@@ -75,6 +75,8 @@ test_table = [
   {'name': 'preview-service', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'private-key', 'deps': [model_dep]},
   {'name': 'view-mode', 'deps': [model_dep]},
+  {'name': 'preview-text', 'deps': [thumbnails_dep], 'env': gio_env},
+  {'name': 'preview-slot-colors', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'text-route', 'deps': [thumbnails_dep], 'env': gio_env},
   {'name': 'preview-syntax', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'preview-metadata', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
