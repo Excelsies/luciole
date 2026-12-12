@@ -126,7 +126,7 @@ namespace luciole::measure_walk {
   struct WalkFacts {
     std::uint64_t entries = 0;
     std::uint64_t changed = 0;
-    std::uint64_t entryFailures = 0; // entries that could not be read, in a folder the walk could not name
+    std::uint64_t entryFailures = 0; // set by buildTable: unreadable entries of folders the walk could not name
     bool limited = false;
     bool cancelled = false;
     bool tooDeep = false;
@@ -158,9 +158,10 @@ namespace luciole::measure_walk {
 
   // Builds the table from the records and what the workers gathered. With `facts.final` the workers' data is moved
   // out and hard-linked names are settled; otherwise it is copied under each worker's mutex, hard-linked names are
-  // left out, and the table is partial. The records' completions are read before the workers' data.
+  // left out, and the table is partial. The records' completions are read before the workers' data, and
+  // `entryFailures` after them, so a record seen closed has its failures counted.
   MeasureTable buildTable(
       std::span<RecordState* const> records, std::span<Worker* const> workers, const MeasureOptions& options,
-      const WalkFacts& facts, FileLists& lists
+      const WalkFacts& walkFacts, const std::atomic<std::uint64_t>& entryFailures, FileLists& lists
   );
 } // namespace luciole::measure_walk

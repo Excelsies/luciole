@@ -375,13 +375,12 @@ namespace {
       luciole::measure_walk::WalkFacts facts{
           .entries = m_entries.examined(m_walk),
           .changed = final ? m_walk.takeChanges() : 0,
-          .entryFailures = m_entryFailures.load(std::memory_order_relaxed),
           .limited = m_walk.limited(),
           .cancelled = m_options.cancel.cancelled(),
           .tooDeep = m_tooDeep.load(std::memory_order_relaxed),
           .final = final
       };
-      return luciole::measure_walk::buildTable(records, workers, m_options, facts, m_lists);
+      return luciole::measure_walk::buildTable(records, workers, m_options, facts, m_entryFailures, m_lists);
     }
 
     const luciole::MeasureOptions& m_options;

@@ -364,8 +364,8 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
 std::optional<luciole::FolderItemCount>
 luciole::SharedFolderTotals::itemsOf(const MeasureFind& found, const DirectoryEntry& row, FolderItemRules rules) {
   const auto* record = found.entry();
-  // A table still being built does not yet mark its records for a name whose fstatat failed in a folder the walk could
-  // not name, so the folder that held it can read one short.
+  // A table still being built does not mark its records for a name whose fstatat failed in a folder the walk could not
+  // name, so it answers nothing once it counts such a failure; a closed record's failures are already counted.
   if (record == nullptr
       || found.stale
       || found.table->changed != 0

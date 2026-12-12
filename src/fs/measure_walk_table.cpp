@@ -226,12 +226,15 @@ namespace luciole::measure_walk {
 
   MeasureTable buildTable(
       std::span<RecordState* const> records, std::span<Worker* const> workers, const MeasureOptions& options,
-      const WalkFacts& facts, FileLists& lists
+      const WalkFacts& walkFacts, const std::atomic<std::uint64_t>& entryFailures, FileLists& lists
   ) {
     std::vector<Closed> closed(records.size());
     for (std::size_t i = 0; i < records.size(); ++i) {
       closed[i] = records[i]->closed(); // before the workers' data, so a finished record is whole
     }
+    // A failure is counted before its folder closes, so one loaded after the closed reads covers every closed record.
+    WalkFacts facts = walkFacts;
+    facts.entryFailures = entryFailures.load(std::memory_order_acquire);
     if (!facts.final && !closed.empty()) {
       closed[0] = Closed::Open; // a table handed out while the walk runs is never complete
     }
