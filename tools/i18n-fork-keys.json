@@ -395,7 +395,7 @@
       "unavailable": "Playback is not available in this build.",
       "unreadable": "This file could not be read."
     },
-    "visual": {
+    "visual-kind": {
       "bars": "Bars",
       "cosmic-peanut": "Cosmic Peanut",
       "dark-sun": "Dark Sun",
@@ -406,7 +406,7 @@
       "radar": "Radar",
       "stargate": "Stargate"
     },
-    "visualizer": {
+    "visualizer-toggle": {
       "cycle-tooltip": "Visual: {name} (click for the next, Shift-click for the previous)",
       "turn-off": "Turn off the audio visualizer",
       "turn-on": "Turn on the audio visualizer"
@@ -686,11 +686,11 @@
       "inactive-hint": "These switches have no effect while Browse Archives in Luciole is off.",
       "title": "Archive-Like Files"
     },
-    "audio-visual": {
+    "audio-visual-kind": {
       "hint": "What a sound file shows while it plays",
       "label": "Visual"
     },
-    "audio-visualizer": {
+    "audio-visualizer-switch": {
       "hint": "A sound file in the preview shows a visual while it plays",
       "label": "Audio Visualizer"
     },
@@ -719,12 +719,6 @@
       "hint": "The shape that shows what lies in the folder",
       "label": "Instrument"
     },
-    "workbench-measure": {
-      "equal": "Equal",
-      "files": "Files",
-      "recent-changes": "Recent Changes",
-      "visits": "Visits"
-    },
     "workbench-preview-place": {
       "hide-if-narrow": "Hide If Narrow",
       "hint": "Where a file's preview is shown",
@@ -737,8 +731,12 @@
       "label": "Ribbon"
     },
     "workbench-size-by": {
+      "equal": "Equal",
+      "files": "Files",
       "hint": "What the size of a piece stands for",
-      "label": "Size by"
+      "label": "Size by",
+      "recent-changes": "Recent Changes",
+      "visits": "Visits"
     },
     "workbench-strips": {
       "hint": "Narrow bands beside the list, one per folder above",
@@ -783,6 +781,9 @@
       "pin": "Pin this column",
       "read-failed": "This folder could not be read",
       "unpin": "Unpin this column"
+    },
+    "columns-menu": {
+      "left-out": "{label} (does not fit)"
     },
     "divider": {
       "first-column": "Resize the first column ahead; Left/Right adjusts, Home or a double-click resets",
@@ -846,9 +847,6 @@
     "layout": {
       "reset-tooltip": "Reset layout: sizes, collapsed panes and column widths"
     },
-    "list": {
-      "column-left-out": "{label} (does not fit)"
-    },
     "location": {
       "not-local": "This location is not a local folder."
     },
@@ -871,14 +869,14 @@
       "expand": "Expand {name} to the whole view",
       "restore": "Restore {name}",
       "return": "Return {name} to its pane",
-      "title-too-narrow": "{title} (closed: too narrow)",
-      "title-too-short": "{title} (closed: too short)",
-      "title-too-short-narrow": "{title} (closed: too short and narrow)",
-      "title-too-small": "{title} (closed: too small)",
-      "tooltip-too-narrow": "{name}: closed, the window is too narrow",
-      "tooltip-too-short": "{name}: closed, the window is too short",
-      "tooltip-too-short-narrow": "{name}: closed, the window is too short and narrow",
-      "tooltip-too-small": "{name}: closed, the window is too small"
+      "too-narrow-title": "{title} (closed: too narrow)",
+      "too-narrow-tooltip": "{name}: closed, the window is too narrow",
+      "too-short-narrow-title": "{title} (closed: too short and narrow)",
+      "too-short-narrow-tooltip": "{name}: closed, the window is too short and narrow",
+      "too-short-title": "{title} (closed: too short)",
+      "too-short-tooltip": "{name}: closed, the window is too short",
+      "too-small-title": "{title} (closed: too small)",
+      "too-small-tooltip": "{name}: closed, the window is too small"
     },
     "rail": {
       "show-instrument": "Show the instrument",

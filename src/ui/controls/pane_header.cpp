@@ -40,31 +40,31 @@ namespace {
   const char* titleKey(ClosedReason reason) {
     switch (reason) {
     case ClosedReason::TooShort:
-      return "workbench.pane-header.title-too-short";
+      return "workbench.pane-header.too-short-title";
     case ClosedReason::TooNarrow:
-      return "workbench.pane-header.title-too-narrow";
+      return "workbench.pane-header.too-narrow-title";
     case ClosedReason::TooShortAndNarrow:
-      return "workbench.pane-header.title-too-short-narrow";
+      return "workbench.pane-header.too-short-narrow-title";
     case ClosedReason::TooSmall:
     case ClosedReason::None:
       break;
     }
-    return "workbench.pane-header.title-too-small";
+    return "workbench.pane-header.too-small-title";
   }
 
   const char* tooltipKey(ClosedReason reason) {
     switch (reason) {
     case ClosedReason::TooShort:
-      return "workbench.pane-header.tooltip-too-short";
+      return "workbench.pane-header.too-short-tooltip";
     case ClosedReason::TooNarrow:
-      return "workbench.pane-header.tooltip-too-narrow";
+      return "workbench.pane-header.too-narrow-tooltip";
     case ClosedReason::TooShortAndNarrow:
-      return "workbench.pane-header.tooltip-too-short-narrow";
+      return "workbench.pane-header.too-short-narrow-tooltip";
     case ClosedReason::TooSmall:
     case ClosedReason::None:
       break;
     }
-    return "workbench.pane-header.tooltip-too-small";
+    return "workbench.pane-header.too-small-tooltip";
   }
 } // namespace
 

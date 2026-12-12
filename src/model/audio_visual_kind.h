@@ -27,9 +27,9 @@ namespace luciole {
   };
   // The catalog key of the name shown to the user, in kind order.
   inline constexpr std::array<std::string_view, kAudioVisualCount> kAudioVisualLabelKeys{
-      "playback.visual.cosmic-peanut", "playback.visual.pulsar",   "playback.visual.bars",
-      "playback.visual.orbit",         "playback.visual.halo",     "playback.visual.radar",
-      "playback.visual.eclipse",       "playback.visual.dark-sun", "playback.visual.stargate"
+      "playback.visual-kind.cosmic-peanut", "playback.visual-kind.pulsar",   "playback.visual-kind.bars",
+      "playback.visual-kind.orbit",         "playback.visual-kind.halo",     "playback.visual-kind.radar",
+      "playback.visual-kind.eclipse",       "playback.visual-kind.dark-sun", "playback.visual-kind.stargate"
   };
   // The word in the settings file, in kind order.
   inline constexpr std::array<std::string_view, kAudioVisualCount> kAudioVisualNames{

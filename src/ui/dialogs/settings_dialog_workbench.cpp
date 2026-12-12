@@ -28,18 +28,18 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   addChoice(
       P::WorkbenchSizeBy, i18n::tr("settings.workbench-size-by.label"),
       {{i18n::tr("common.size"), luciole::WorkbenchMeasure::Bytes},
-       {i18n::tr("settings.workbench-measure.files"), luciole::WorkbenchMeasure::Files},
+       {i18n::tr("settings.workbench-size-by.files"), luciole::WorkbenchMeasure::Files},
        {i18n::tr("common.items"), luciole::WorkbenchMeasure::Items},
-       {i18n::tr("settings.workbench-measure.recent-changes"), luciole::WorkbenchMeasure::Modified},
-       {i18n::tr("settings.workbench-measure.visits"), luciole::WorkbenchMeasure::Visits},
-       {i18n::tr("settings.workbench-measure.equal"), luciole::WorkbenchMeasure::Equal}},
+       {i18n::tr("settings.workbench-size-by.recent-changes"), luciole::WorkbenchMeasure::Modified},
+       {i18n::tr("settings.workbench-size-by.visits"), luciole::WorkbenchMeasure::Visits},
+       {i18n::tr("settings.workbench-size-by.equal"), luciole::WorkbenchMeasure::Equal}},
       i18n::tr("settings.workbench-size-by.hint")
   );
   addChoice(
       P::WorkbenchColorBy, i18n::tr("settings.workbench-color-by.label"),
       {{i18n::tr("common.type"), luciole::WorkbenchColor::Type},
        {i18n::tr("common.size"), luciole::WorkbenchColor::Bytes},
-       {i18n::tr("settings.workbench-measure.visits"), luciole::WorkbenchColor::Visits},
+       {i18n::tr("settings.workbench-size-by.visits"), luciole::WorkbenchColor::Visits},
        {i18n::tr("common.modified"), luciole::WorkbenchColor::Modified}},
       i18n::tr("settings.workbench-color-by.hint")
   );
@@ -77,14 +77,15 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
   addSearchRow(row.get(), title, subtitle);
   m_section->addChild(std::move(row));
   addBool(
-      P::WorkbenchAudioVisualizer, i18n::tr("settings.audio-visualizer.label"),
-      i18n::tr("settings.audio-visualizer.hint")
+      P::WorkbenchAudioVisualizer, i18n::tr("settings.audio-visualizer-switch.label"),
+      i18n::tr("settings.audio-visualizer-switch.hint")
   );
   Choices<luciole::AudioVisualKind> visuals;
   for (const auto kind : luciole::kAudioVisualKinds) {
     visuals.emplace_back(i18n::tr(luciole::audioVisualLabelKey(kind)), kind);
   }
   addChoice(
-      P::WorkbenchAudioVisual, i18n::tr("settings.audio-visual.label"), visuals, i18n::tr("settings.audio-visual.hint")
+      P::WorkbenchAudioVisual, i18n::tr("settings.audio-visual-kind.label"), visuals,
+      i18n::tr("settings.audio-visual-kind.hint")
   );
 }
