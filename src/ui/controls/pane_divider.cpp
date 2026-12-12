@@ -3,6 +3,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "cursor-shape-v1-client-protocol.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/box.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -47,6 +48,7 @@ PaneDivider::PaneDivider(PaneDividerAxis axis) : m_axis(axis) {
     applyLook();
   });
   setOnFocusLoss([this] { applyLook(); });
+  setOnKeyboardModalityChange([this] { applyLook(); });
   applyLook();
 }
 
@@ -179,11 +181,17 @@ void PaneDivider::abandon() {
 }
 
 void PaneDivider::applyLook() {
-  const bool strong = m_draggable && (m_dragging || focused());
-  const bool active = strong || (m_draggable && hovered());
-  const ColorRole role = strong ? ColorRole::Primary : active ? ColorRole::OnSurfaceVariant : ColorRole::OutlineVariant;
-  const float thickness = active ? kActiveLineWidth : kLineWidth;
-  m_line->setFill(colorSpecFromRole(role));
+  // Primary while dragging, the focus ring color for keyboard focus, Hover under the pointer.
+  const bool dragging = m_draggable && m_dragging;
+  const bool keyboardFocused = m_draggable && focused() && InputDispatcher::keyboardModality();
+  const bool pointed = m_draggable && hovered();
+  const float thickness = dragging || keyboardFocused || pointed ? kActiveLineWidth : kLineWidth;
+  m_line->setFill(
+      dragging              ? colorSpecFromRole(ColorRole::Primary)
+          : keyboardFocused ? focusRingColorSpec()
+          : pointed         ? colorSpecFromRole(ColorRole::Hover)
+                            : colorSpecFromRole(ColorRole::OutlineVariant)
+  );
   if (m_axis == PaneDividerAxis::Column) {
     m_line->setPosition((width() - thickness) * 0.5F, 0);
     m_line->setFrameSize(thickness, height());

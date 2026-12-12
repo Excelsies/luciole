@@ -310,14 +310,24 @@ namespace {
     TEST_CHECK(backgroundOf(*rig.strips->area(0))->style().fill == palette.surfaceContainerLow);
     rig.strips->setPointed(std::nullopt);
     TEST_CHECK(background->style().fill == quiet);
-    // keyboard focus draws a ring
+    // Keyboard focus draws a ring in the focus ring color; focus a pointer press gave draws none.
+    palette.secondary = rgba(0.80F, 0.70F, 0.10F, 1);
     const float edge = background->style().borderWidth;
+    InputDispatcher::notePointerPress();
     rig.dispatcher.setFocus(rig.strips->area(6));
-    TEST_CHECK(background->style().border == palette.primary);
+    TEST_CHECK(background->style().borderWidth == edge);
+    TEST_CHECK(background->style().border == palette.outlineVariant);
+    InputDispatcher::noteKeyPress(XKB_KEY_Right);
+    TEST_CHECK(background->style().border == palette.secondary);
     TEST_CHECK(background->style().borderWidth == Style::focusRingWidth);
+    InputDispatcher::notePointerPress();
+    TEST_CHECK(background->style().borderWidth == edge);
+    TEST_CHECK(background->style().border == palette.outlineVariant);
+    InputDispatcher::noteKeyPress(XKB_KEY_Right);
     rig.dispatcher.setFocus(nullptr);
     TEST_CHECK(background->style().borderWidth == edge);
     TEST_CHECK(background->style().border == palette.outlineVariant);
+    InputDispatcher::notePointerPress();
     palette = Palette{};
   }
 

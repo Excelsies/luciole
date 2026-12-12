@@ -3,6 +3,7 @@
 #include "core/input/key_symbols.h"
 #include "i18n/i18n.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/label.h"
@@ -136,6 +137,7 @@ namespace luciole {
     });
     area->setOnFocusGain([this, index] { applyLook(m_slots[index]); });
     area->setOnFocusLoss([this, index] { applyLook(m_slots[index]); });
+    area->setOnKeyboardModalityChange([this, index] { applyLook(m_slots[index]); });
     area->setOnKeyDown([this, index](const InputArea::KeyData& key) {
       if (key.pressed && !key.preedit && key.modifiers == 0 && KeySymbol::isEnterOrSpace(key.sym)) {
         activate(m_slots[index], 0);
@@ -269,8 +271,9 @@ namespace luciole {
         : pointed                  ? ColorRole::OnPrimaryContainer
                                    : quietText(slot.strip);
     slot.background->setFill(colorSpecFromRole(fill));
-    if (slot.area->focused()) {
-      slot.background->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+    // The keyboard ring is the focus ring color, drawn only after keyboard input.
+    if (slot.area->focused() && InputDispatcher::keyboardModality()) {
+      slot.background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
     } else {
       slot.background->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), Style::borderWidth);
     }

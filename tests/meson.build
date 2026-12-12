@@ -137,6 +137,7 @@ test_table = [
   {'name': 'file-tooltip', 'deps': [ui_dep, fs_dep, event_loop_dep], 'env': gio_env},
   {'name': 'ancestor-strips', 'deps': [ui_dep]},
   {'name': 'pane-divider', 'deps': [ui_dep]},
+  {'name': 'pane-divider-look', 'deps': [ui_dep]},
   {'name': 'pane-header', 'deps': [ui_dep]},
   {'name': 'pane-shell', 'deps': [ui_dep]},
   {'name': 'pane-shell-titles', 'deps': [ui_dep]},

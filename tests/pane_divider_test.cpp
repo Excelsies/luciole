@@ -220,10 +220,12 @@ namespace {
     TEST_CHECK(rig.line().width() == 3);
     rig.dispatcher.pointerMotion(390, 50, 2);
     TEST_CHECK(rig.line().width() == 1);
+    InputDispatcher::noteKeyPress(XKB_KEY_Tab); // the window reports the key before it moves the focus
     TEST_CHECK(rig.dispatcher.cycleTabFocus(false));
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.divider);
     TEST_CHECK(rig.line().width() == 3);
     TEST_CHECK(rig.line().x() + 1.5F == 3.0F); // centered in the hit area
+    InputDispatcher::notePointerPress();
     Rig row(PaneDividerAxis::Row);
     row.dispatcher.pointerEnter(100, 200, 1);
     TEST_CHECK(row.cursor == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE);
