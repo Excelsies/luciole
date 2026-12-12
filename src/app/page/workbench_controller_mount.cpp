@@ -28,6 +28,9 @@ void WorkbenchController::mount() {
   m_session->previewSlot().setPopupContext(&m_page.dialogDropdown());
   m_session->keepTabRoom(*m_page.fileList());
   m_sizes.mount(*m_session);
+  m_reach.attach(
+      {.model = &m_session->model(), .cache = &m_services->measureCache(), .columns = &m_session->lookahead()}
+  );
   m_columnPreview = std::make_unique<luciole::WorkbenchPreview>(
       m_session->previewSlot(), m_services->previewWorkers(), luciole::MediaPlayer::available(),
       luciole::WorkbenchPreview::Hooks{
@@ -71,6 +74,7 @@ void WorkbenchController::unmount() {
   markList(std::nullopt);
   m_preview.setTarget(std::nullopt);
   m_columnPreview.reset();
+  m_reach.attach({});
   m_sizes.unmount();
   m_session.reset();
 }

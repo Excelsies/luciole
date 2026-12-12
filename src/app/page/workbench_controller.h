@@ -6,6 +6,7 @@
 #include "app/page/workbench_session.h"
 #include "browser/action_registry.h"
 #include "browser/directory_model.h"
+#include "browser/live_reach.h"
 #include "config/settings.h"
 #include "core/timer_manager.h"
 #include "fs/location.h"
@@ -18,8 +19,10 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
+#include <vector>
 
 namespace luciole {
   class FileIconCache;
@@ -143,6 +146,20 @@ public:
   bool resizing() const;
   // The mode shows no docked preview, so the page reports none and the preview's shortcut changes nothing.
   bool hidesDockedPreview() const;
+  // What the page's own change handling misses: a change two or more levels below the folder, which the monitor and
+  // the application's notices do not name (see LiveReach). BrowserPage hands over its live state, each finished
+  // operation, each notice it gives its listings, and the moment it shows again; all views, all cheap at rest.
+  void setLive(bool active, bool deferred) { m_reach.setLive(active, deferred); }
+  void mutated(const std::vector<luciole::TransferResult>& results) { m_reach.mutated(results); }
+  void mutated(std::span<const luciole::Location> locations) { m_reach.mutated(locations); }
+  void notifyLocationsChanged(
+      const std::function<
+          luciole::LocationImpact(const luciole::Location&, const luciole::DirectorySession&, bool recursive)>& impact,
+      bool shown, bool metadataOnly, bool includeMonitored
+  ) {
+    m_reach.notifyLocationsChanged(impact, shown, metadataOnly, includeMonitored);
+  }
+  void refreshIfStale() { m_reach.refreshIfStale(); }
   // The user reloaded: the folder's sizes are measured again; the numbers shown stay until the new ones arrive.
   void remeasure();
   // ~BrowserPage(), before the scene goes: gives the file pane back and frees the view.
@@ -196,6 +213,7 @@ private:
   luciole::ViewPreferenceWriter& m_preferences;
   Hooks m_hooks;
   luciole::WorkbenchFolderSizes m_sizes; // the list's folder Size cells, from the session's measure
+  luciole::LiveReach m_reach;            // what changed below the page's folder, told to the parts that show it
   std::function<void(const luciole::Location&)> m_recordVisit;
   int m_listIcon = 0;
   luciole::WorkbenchServices* m_services = nullptr;

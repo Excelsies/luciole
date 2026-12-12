@@ -541,6 +541,7 @@ void BrowserPage::notifyLocationsChanged(
         shown && m_sidebar.visible(), metadataOnly, includeMonitored
     );
   }
+  m_workbench.notifyLocationsChanged(impact, shown, metadataOnly, includeMonitored);
 }
 
 void BrowserPage::refreshIfStale() {
@@ -554,6 +555,7 @@ void BrowserPage::refreshIfStale() {
   if (m_sidebar.hasPlaces() && m_sidebar.visible()) {
     m_sidebar.places().refreshIfStale();
   }
+  m_workbench.refreshIfStale();
 }
 
 void BrowserPage::syncPolling() {
@@ -581,6 +583,7 @@ void BrowserPage::syncPolling() {
     m_sidebar.places().setUpdatesDeferred(deferred);
     m_sidebar.places().setPollingActive(active && m_sidebar.visible());
   }
+  m_workbench.setLive(active, deferred);
 }
 
 void BrowserPage::syncVisibleEntries() {
@@ -639,6 +642,7 @@ void BrowserPage::transfersFinished(const std::vector<luciole::TransferResult>& 
   notifyLocationsChanged([&](const luciole::Location& location, const luciole::DirectorySession&, bool recursive) {
     return luciole::transferImpactOnLocation(results, location, recursive);
   });
+  m_workbench.mutated(results);
 }
 
 void BrowserPage::locationsChanged(
@@ -650,6 +654,7 @@ void BrowserPage::locationsChanged(
       },
       metadataOnly, includeMonitored
   );
+  m_workbench.mutated(locations);
 }
 
 void BrowserPage::aliasesChanged(

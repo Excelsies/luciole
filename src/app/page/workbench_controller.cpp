@@ -80,7 +80,8 @@ WorkbenchController::WorkbenchController(
                                                                         }
                                                                       },
                                                                   .frameNeeded = [this] { frameNeeded(); }}
-                                                             ) {}
+                                                             ),
+      m_reach(page.browser()) {}
 
 WorkbenchController::~WorkbenchController() = default;
 
@@ -90,7 +91,9 @@ void WorkbenchController::setServices(luciole::WorkbenchServices& services) {
   m_services = &services;
   m_listed = std::make_unique<luciole::ListedFolderSizes>(services.measureCache(), [this] {
     m_page.browser().forgetFolderSizes();
+    m_reach.listWalkEnded();
   });
+  m_reach.setListMeasure([this] { m_listed->remeasure(nullptr); });
 }
 
 // The Size cells of a List, the Size sort of any view and the Workbench's list answer from the walk of the listed
