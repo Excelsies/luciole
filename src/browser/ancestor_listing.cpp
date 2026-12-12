@@ -15,6 +15,7 @@ luciole::AncestorListings luciole::listAncestorLevels(const std::vector<Location
           .name = child.name,
           .folder = child.type == FileType::Directory,
           .hidden = child.name.starts_with('.'),
+          .backup = child.name.ends_with('~') && child.type != FileType::Directory,
       });
       return entries.size() < kLevelEntries;
     });

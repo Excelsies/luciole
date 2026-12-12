@@ -95,6 +95,9 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
     }
   }
 
+  // The names a folder's Items count: the ones the listing shows.
+  FolderItemRules itemRules() const { return {.hidden = settings.showHidden, .backups = settings.showBackups}; }
+
   bool measuringNow() const { return rebuild || refinish || building || listingPending || walks.waiting(); }
 
   // Runs after the cache changed, a walk was asked for, a listing arrived or a build finished. A call made while
@@ -181,7 +184,7 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
       WorkbenchChildTable child{.name = walk.name, .location = walk.location, .table = walk.found.table, .built = {}};
       if (draft) {
         const auto last = std::ranges::find(draft->refreshed, walk.name, &WorkbenchRefresh::name);
-        if (last != draft->refreshed.end() && last->from == child.table) {
+        if (last != draft->refreshed.end() && last->from == child.table && draft->rules == itemRules()) {
           child.built = last->measured;
         }
       }
@@ -209,6 +212,7 @@ struct luciole::WorkbenchModel::State : std::enable_shared_from_this<State> {
         .error = table ? table->error : std::nullopt,
         .folderFinished = walks.folderFinished(),
         .carry = walks.waiting(),
+        .rules = itemRules(),
         .now = secondsNow(),
     };
     start([input = std::move(input), settings = settings, visits = visitRecords, previous = published] {
@@ -431,11 +435,15 @@ void luciole::WorkbenchModel::setSettings(const workbench::LayoutSettings& setti
   if (state.settings == settings) {
     return;
   }
+  const bool counts =
+      state.itemRules() != FolderItemRules{.hidden = settings.showHidden, .backups = settings.showBackups};
   state.settings = settings;
   if (state.unmeasured) {
     state.publishUnmeasured();
     return;
   }
+  // The Items counts of the trees follow the rules, so a change of them builds the trees again.
+  state.rebuild = state.rebuild || counts;
   state.refinish = state.draft.has_value();
   state.schedule();
 }

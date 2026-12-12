@@ -68,6 +68,7 @@ namespace luciole {
     std::vector<WorkbenchRefresh> refreshed;
     std::shared_ptr<const std::vector<VisitRecord>> visits; // ordered by URI; null for none
     workbench::LayoutSettings settings;
+    FolderItemRules rules = {}; // the Items counts of the trees were made under these
     std::optional<FileError> error;
     bool carry = false; // a measure runs: folders not entered yet keep the size `previous` showed for them
   };
@@ -89,6 +90,7 @@ namespace luciole {
     std::optional<FileError> error; // the folder's walk failed
     bool folderFinished = false;    // the folder's walk has ended
     bool carry = false;             // a measure runs: folders not entered yet keep the size shown before
+    FolderItemRules rules = {};     // which names a folder's Items count; every name by default
     double now = 0;
   };
 

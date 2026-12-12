@@ -129,7 +129,9 @@ void WorkbenchController::onFrame() {
     return;
   }
   const auto feed = luciole::workbenchFeed(m_page.browser());
-  m_session->update(feed, luciole::workbenchChoices(m_settings, feed.showHidden));
+  auto choices = luciole::workbenchChoices(m_settings, feed.showHidden);
+  choices.layout.showBackups = feed.showBackups;
+  m_session->update(feed, choices);
   m_columnPreview->setPreviewSize(luciole::workbenchPreviewSize(m_settings.workbench));
   m_columnPreview->setAudioVisual(luciole::audioVisualChoice(m_settings.workbench));
   m_columnPreview->setMediaLoop(m_settings.workbench.mediaLoop);

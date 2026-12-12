@@ -48,13 +48,14 @@ namespace {
   // Moves the folder's totals from `was` (an entry it lost) to `now` (an entry it gained); either may be null. The
   // folder reads as measuring if `now` is, else as a lower bound if it was or `now` is. A lower bound is never
   // cleared here: the folder's own record may be cut short for a reason other than the entry it lost.
-  void retotal(Node& folder, const Node* was, const Node* now) {
+  void retotal(Node& folder, const Node* was, const Node* now, bool showHidden) {
     const auto shift = [](double value, double less, double more) { return std::max(0.0, value - less + more); };
+    const auto listed = [showHidden](const Node* node) { return node != nullptr && (showHidden || !node->hidden); };
     folder.bytes = shift(folder.bytes, was ? was->bytes : 0, now ? now->bytes : 0);
     folder.files = shift(folder.files, was ? filesOf(*was) : 0, now ? filesOf(*now) : 0);
     folder.sharedBytes = shift(folder.sharedBytes, was ? was->sharedBytes : 0, now ? now->sharedBytes : 0);
     folder.sharedFiles = shift(folder.sharedFiles, was ? was->sharedFiles : 0, now ? now->sharedFiles : 0);
-    folder.items = shift(folder.items, was ? 1 : 0, now ? 1 : 0);
+    folder.items = shift(folder.items, listed(was) ? 1 : 0, listed(now) ? 1 : 0);
     if (now) {
       folder.modified = std::max(folder.modified, now->modified);
       folder.partial = folder.partial || now->partial;
@@ -116,7 +117,7 @@ namespace {
 
   // The tree with every refreshed child applied in one copy, and the root's totals moved accordingly; a tree
   // without a root is left as it is.
-  Tree graftAll(Tree tree, std::span<const luciole::WorkbenchRefresh> refreshed) {
+  Tree graftAll(Tree tree, std::span<const luciole::WorkbenchRefresh> refreshed, bool showHidden) {
     if (!luciole::workbench::hasNode(tree, tree.root)) {
       return tree;
     }
@@ -179,7 +180,7 @@ namespace {
     }
     for (const auto& graft : grafts) {
       const auto* was = graft.old == kNoNode ? nullptr : &tree.nodes[graft.old];
-      retotal(out.nodes[root], was, graft.sub ? &out.nodes[graft.subRoot] : nullptr);
+      retotal(out.nodes[root], was, graft.sub ? &out.nodes[graft.subRoot] : nullptr, showHidden);
     }
     return out;
   }
@@ -361,6 +362,7 @@ std::optional<luciole::WorkbenchDraft> luciole::buildDraft(const WorkbenchBuildI
       .ancestors = input.ancestors ? *input.ancestors : std::vector<MeasuredLevel>{},
       .visits = {},
       .now = input.now,
+      .rules = input.rules,
   };
   auto measured = std::make_shared<const MeasuredTree>(buildMeasuredTree(request, view));
   const auto& tree = measured->tree;
@@ -374,6 +376,7 @@ std::optional<luciole::WorkbenchDraft> luciole::buildDraft(const WorkbenchBuildI
       .refreshed = {},
       .visits = {},
       .settings = {},
+      .rules = input.rules,
       .error = input.error,
       .carry = input.carry,
   };
@@ -384,7 +387,13 @@ std::optional<luciole::WorkbenchDraft> luciole::buildDraft(const WorkbenchBuildI
     auto built = child.built;
     if (!built && child.table && !child.table->records.empty()) {
       const MeasuredTreeInput levels{
-          .current = child.location, .entries = {}, .ancestors = {}, .visits = {}, .now = input.now, .levels = 2
+          .current = child.location,
+          .entries = {},
+          .ancestors = {},
+          .visits = {},
+          .now = input.now,
+          .levels = 2,
+          .rules = input.rules
       };
       built = std::make_shared<const MeasuredTree>(buildMeasuredTree(levels, view));
     }
@@ -400,7 +409,8 @@ std::optional<luciole::WorkbenchDraft> luciole::buildDraft(const WorkbenchBuildI
 
 std::shared_ptr<const luciole::WorkbenchSnapshot>
 luciole::finishSnapshot(const WorkbenchDraft& draft, const std::shared_ptr<const WorkbenchSnapshot>& previous) {
-  auto tree = graftAll(draft.measured ? draft.measured->tree : workbench::Tree{}, draft.refreshed);
+  auto tree =
+      graftAll(draft.measured ? draft.measured->tree : workbench::Tree{}, draft.refreshed, draft.settings.showHidden);
   if (draft.visits) {
     if (std::ranges::is_sorted(*draft.visits, {}, &VisitRecord::uri)) {
       applyVisits(tree, draft.location, draft.ancestors, *draft.visits);

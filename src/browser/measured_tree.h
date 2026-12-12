@@ -1,6 +1,7 @@
 #pragma once
 
 #include "browser/measure_cache.h"
+#include "fs/folder_item_count.h"
 #include "workbench/tree.h"
 
 #include <cstddef>
@@ -16,6 +17,7 @@ namespace luciole {
     std::string name;
     bool folder = false;
     bool hidden = false;
+    bool backup = false;                               // a name ending in a tilde that is no folder
     std::uint64_t bytes = 0;                           // a file's size
     std::int64_t modified = 0;                         // seconds
     std::optional<std::uint64_t> items = std::nullopt; // a folder's direct entries, when known
@@ -34,6 +36,8 @@ namespace luciole {
     double now = 0;
     std::uint32_t levels = 3;       // levels below the current folder, at most 8
     std::size_t maxNodes = 200'000; // folders whose entries would pass this are flagged truncated
+    // Which names a folder's Items count: the ones its listing shows. The default counts every name.
+    FolderItemRules rules = {};
   };
 
   struct MeasuredTree {

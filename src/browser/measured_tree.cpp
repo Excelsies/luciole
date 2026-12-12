@@ -1,5 +1,6 @@
 #include "browser/measured_tree.h"
 
+#include "fs/measure_entry_names.h"
 #include "workbench/color.h"
 
 #include <algorithm>
@@ -30,7 +31,15 @@ namespace {
   // What a folder counts above what it owns.
   std::uint64_t excess(std::uint64_t counted, std::uint64_t owned) { return counted > owned ? counted - owned : 0; }
 
-  Node folderNode(const MeasureRecord& record) {
+  // A folder's direct names as its listing shows them under `rules`. Names that do not fit the count (never so in a
+  // finished record) leave every name in it and the folder partial.
+  void setItems(Node& node, const MeasureRecord& record, const luciole::FolderItemRules& rules) {
+    const auto items = luciole::directItems(record.totals.items, record.names, rules);
+    node.items = static_cast<double>(items.value_or(record.totals.items));
+    node.partial = !items;
+  }
+
+  Node folderNode(const MeasureRecord& record, const luciole::FolderItemRules& rules) {
     Node node;
     node.name = record.name;
     node.folder = true;
@@ -40,11 +49,11 @@ namespace {
     node.sharedFiles = static_cast<double>(excess(record.totals.files, record.owned.files));
     node.linkedBytes = static_cast<double>(record.linked.apparentBytes);
     node.linkedFiles = static_cast<double>(record.linked.files);
-    node.items = static_cast<double>(record.totals.items);
+    setItems(node, record, rules);
     node.modified = static_cast<double>(record.totals.newest);
     node.category = category(record.name, true);
     node.hidden = record.flags.hidden;
-    node.partial = record.flags.partial;
+    node.partial = node.partial || record.flags.partial;
     node.lowerBound = record.flags.truncated;
     node.unreadable = record.flags.unreadable;
     node.otherFilesystem = record.flags.otherFilesystem;
@@ -175,7 +184,7 @@ namespace {
     ) {
       const auto found = m_view.find(location);
       if (const auto* record = found.entry(); record && (levels == 0 || !record->flags.foldersOmitted)) {
-        const auto id = add(folderNode(*record), kNoNode, location);
+        const auto id = add(folderNode(*record, m_input.rules), kNoNode, location);
         m_result.tree.nodes[id].hidden = false;
         expand(*found.table, found.record, id, levels, location, onPath);
         return id;
@@ -221,7 +230,7 @@ namespace {
           continue;
         }
         auto childLocation = childFor(location, child.name);
-        const auto id = add(folderNode(child), node, childLocation);
+        const auto id = add(folderNode(child, m_input.rules), node, childLocation);
         folders.emplace_back(id, c, std::move(childLocation));
       }
       for (const auto& file : files) {
@@ -277,11 +286,21 @@ namespace {
           }
         }
       }
-      if (onPath != kNoNode && !adopted) {
+      const bool extra = onPath != kNoNode && !adopted;
+      if (extra) {
         adopt(id, onPath);
       }
       auto& folder = m_result.tree.nodes[id];
-      folder.items = static_cast<double>(std::max(entries.size(), m_children[id].size()));
+      // Every name listed and every folder on the path, less the names the rules leave out.
+      const auto& rules = m_input.rules;
+      const auto leftOut = static_cast<std::size_t>(std::ranges::count_if(entries, [&](const auto& entry) {
+        return (entry.hidden && !rules.hidden) || (entry.backup && !rules.backups);
+      }));
+      std::size_t items = std::max(entries.size(), m_children[id].size()) - leftOut;
+      if (extra && m_result.tree.nodes[onPath].hidden && !rules.hidden) {
+        items = items > 0 ? items - 1 : 0;
+      }
+      folder.items = static_cast<double>(items);
       for (const auto child : m_children[id]) {
         const auto& item = m_result.tree.nodes[child];
         folder.bytes += item.bytes;
@@ -295,7 +314,7 @@ namespace {
       const auto location = folder.child(entry.name);
       const auto found = m_view.find(location);
       if (const auto* record = found.entry()) {
-        const auto id = add(folderNode(*record), parent, location);
+        const auto id = add(folderNode(*record, m_input.rules), parent, location);
         expand(*found.table, found.record, id, levels, location, kNoNode);
         return;
       }

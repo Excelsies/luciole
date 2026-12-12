@@ -499,6 +499,7 @@ test_table = [
   {'name': 'workbench-splice-links', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-splice', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-unreached-wide', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
+  {'name': 'workbench-items-agree', 'deps': [browser_dep, workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-model-changes', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'link-target', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'link-resolve', 'deps': [fs_dep], 'env': gio_env},

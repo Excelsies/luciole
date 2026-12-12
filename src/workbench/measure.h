@@ -18,6 +18,7 @@ namespace luciole::workbench {
     WorkbenchColor colorBy = WorkbenchColor::Type;
     double emphasis = 0.5; // exponent applied to every weight, clamped to 0..1; 0 makes all entries equal
     bool showHidden = false;
+    bool showBackups = true; // with showHidden, the rules a folder's Items count follows
     bool operator==(const LayoutSettings&) const = default;
   };
 
@@ -100,7 +101,8 @@ namespace luciole::workbench {
   };
 
   // The percentage of `id`: 1 for the root. None for Modified and Equal, where a total has no meaning, for Visits
-  // and Items, which are counted per folder, direct entries only, and not summed up the tree, for a count a file does
+  // and Items, which are counted per folder, direct entries only (the ones its listing shows under showHidden and
+  // showBackups), and not summed up the tree, for a count a file does
   // not show, and when the folder's total is zero. A hidden entry that is not shown adds nothing, and one alone gets
   // none. The state is the worst of the folder, the entry and its siblings.
   std::optional<ValueShare> valueShare(const Tree& tree, NodeId id, const LayoutSettings& settings);
