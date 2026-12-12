@@ -525,6 +525,7 @@ test_table = [
   {'name': 'workbench-unreached-wide', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-items-agree', 'deps': [browser_dep, workbench_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-model-changes', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
+  {'name': 'workbench-idle', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'link-target', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'link-resolve', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'selection-details', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
