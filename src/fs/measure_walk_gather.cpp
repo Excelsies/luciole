@@ -1,3 +1,4 @@
+#include "fs/listing_hidden.h"
 #include "fs/measure_totals.h"
 #include "fs/measure_walk_records.h"
 #include "fs/measure_walk_state.h"
@@ -69,14 +70,6 @@ void luciole::measure_walk::addFile(
   }
 }
 
-namespace {
-  // The folder is a mount root: its parent is on another device. Only a folder the walk's root can be.
-  bool mountRoot(int folder, const struct stat& info) {
-    struct stat parent{};
-    return ::fstatat(folder, "..", &parent, 0) == 0 && parent.st_dev != info.st_dev;
-  }
-} // namespace
-
 luciole::MeasureNames luciole::measure_walk::nameCounters(
     Worker& worker, std::uint32_t record, int folder, const struct stat& info, std::string_view name,
     const struct stat& value
@@ -85,13 +78,7 @@ luciole::MeasureNames luciole::measure_walk::nameCounters(
     worker.hiddenNames = {.record = record, .names = readHiddenNames(folder)};
   }
   // The same tests as the listing, as countFolderItems() makes them.
-  const bool hidden = name.starts_with('.')
-      || (!worker.hiddenNames.names.empty() && worker.hiddenNames.names.contains(std::string(name)))
-      || (name == "lost+found"
-          && S_ISDIR(value.st_mode)
-          && value.st_uid == 0
-          && value.st_gid == 0
-          && mountRoot(folder, info));
+  const bool hidden = hiddenByName(name, worker.hiddenNames.names) || lostFoundHidden(folder, info, name, value);
   const bool backup = name.ends_with('~') && !S_ISDIR(value.st_mode);
   return {.hidden = hidden ? 1U : 0U, .backups = backup ? 1U : 0U, .hiddenBackups = hidden && backup ? 1U : 0U};
 }
