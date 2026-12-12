@@ -1229,7 +1229,7 @@ bool luciole::BrowserController::syncFolderItems() {
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
-    if (std::ranges::contains(kept, iterator->first)) { // kept: its recount is queued
+    if (kept.contains(iterator->first)) { // kept: its recount is queued
       ++iterator;
     } else if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
       resort |= entry && cached.count && m_model.visible(iterator->first);

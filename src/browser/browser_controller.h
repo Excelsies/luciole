@@ -242,7 +242,7 @@ namespace luciole {
     void folderItemsCounted(std::uint64_t serial, JobResult<FolderItemCount> result);
     // As syncFolderSizes(), for item counts.
     bool syncFolderItems();
-    std::vector<EntryId> keepChangedFolderItems(); // fork: ids whose changed count stays while it recounts
+    std::unordered_set<EntryId> keepChangedFolderItems(); // fork: ids whose changed count stays while it recounts
     bool folderItemsCurrent(EntryId id) const;
     void cancelFolderItems();
     void requestSortFolderItems();

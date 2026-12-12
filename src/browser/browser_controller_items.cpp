@@ -15,11 +15,12 @@ bool luciole::BrowserController::folderItemsCurrent(EntryId id) const {
       && (!counted->second.etag || (entry != nullptr && entry->etag() == counted->second.etag));
 }
 
-// A changed count stays, with its old etag, until its recount lands: on-screen rows first, up to kKeptRecounts.
-// The queue runs newest first, so the on-screen rows go in last.
-std::vector<luciole::EntryId> luciole::BrowserController::keepChangedFolderItems() {
+// A changed count stays, with its old etag, until its recount lands: on-screen rows first, up to kKeptRecounts. The
+// queue runs newest first, so the kept rows off screen go in first, then the rows on screen that were queued earlier,
+// then the kept rows on screen.
+std::unordered_set<luciole::EntryId> luciole::BrowserController::keepChangedFolderItems() {
   const std::unordered_set<EntryId> shown(m_visibleEntries.begin(), m_visibleEntries.end());
-  std::vector<EntryId> kept;
+  std::vector<EntryId> offScreen;
   std::vector<EntryId> onScreen;
   for (const auto& [id, cached] : m_folderItemsCache) {
     const auto* entry = m_model.entry(id);
@@ -29,15 +30,22 @@ std::vector<luciole::EntryId> luciole::BrowserController::keepChangedFolderItems
         && entry->etag()
         && *entry->etag() != *cached.etag
         && m_model.visible(id)) {
-      (shown.contains(id) ? onScreen : kept).push_back(id);
+      (shown.contains(id) ? onScreen : offScreen).push_back(id);
     }
   }
   onScreen.resize(std::min(onScreen.size(), kKeptRecounts));
-  kept.resize(std::min(kept.size(), kKeptRecounts - onScreen.size()));
-  kept.insert(kept.end(), onScreen.begin(), onScreen.end());
-  for (const auto id : kept) {
-    std::erase(m_folderItemsQueue, id);
-    m_folderItemsQueue.push_back(id);
+  offScreen.resize(std::min(offScreen.size(), kKeptRecounts - onScreen.size()));
+  std::unordered_set<EntryId> kept(offScreen.begin(), offScreen.end());
+  kept.insert(onScreen.begin(), onScreen.end());
+  if (kept.empty()) {
+    return kept;
   }
+  std::erase_if(m_folderItemsQueue, [&](EntryId id) { return kept.contains(id); });
+  m_folderItemsQueue.reserve(m_folderItemsQueue.size() + kept.size());
+  m_folderItemsQueue.insert(m_folderItemsQueue.end(), offScreen.begin(), offScreen.end());
+  (void)std::ranges::stable_partition(m_folderItemsQueue, [&](EntryId id) {
+    return !shown.contains(id) || kept.contains(id);
+  });
+  m_folderItemsQueue.insert(m_folderItemsQueue.end(), onScreen.begin(), onScreen.end());
   return kept;
 }

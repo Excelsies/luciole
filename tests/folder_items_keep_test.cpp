@@ -246,33 +246,53 @@ namespace {
     TEST_CHECK(shown() == kBound);
   }
 
-  // More changed counts than the bound: the rows on screen are the ones kept, and their recounts run first.
+  // More changed counts than the bound: the rows on screen are the ones kept, and their recounts run first, ahead
+  // of the kept rows off screen and of an on-screen row that was queued earlier but never counted (`late`). Another
+  // folder (`blocker`) holds the count while the listing changes, so `late` waits in the queue.
   void keptRecountsAreTheRowsOnScreen() {
     constexpr int kFolders = 100;
     constexpr int kOnScreen = 10;
     Page page({}, kFolders);
     const auto names = Page::names(kFolders);
-    for (const auto& name : names) {
-      page.ask(name);
-    }
-    page.pump.until([&] { return page.allCounted(kFolders); });
     const std::vector<std::string> onScreen(names.end() - kOnScreen, names.end());
+    const auto& blocker = names.front();
+    const auto& late = onScreen.front();
+    std::vector<std::string> changed;
+    for (const auto& name : names) {
+      if (name != blocker && name != late) {
+        page.ask(name);
+        changed.push_back(name);
+      }
+    }
+    page.pump.until([&] {
+      return std::ranges::all_of(changed, [&](const auto& name) { return page.items(name).has_value(); });
+    });
     std::vector<luciole::EntryId> ids;
     for (const auto& name : onScreen) {
       ids.push_back(page.id(name));
     }
     page.browser.setVisibleEntries(ids);
     page.hold()->on("*");
-    page.change(names);
+    page.ask(blocker);
+    page.pump.until([&] { return page.hold()->entered(); });
+    page.ask(late);
+    page.change(changed);
     for (const auto& name : onScreen) {
-      TEST_CHECK(page.items(name) == 3);
+      TEST_CHECK(name == late ? !page.items(name) : page.items(name) == 3);
     }
     page.hold()->release();
-    const auto recounted = [&](const std::vector<std::string>& which) {
-      return std::ranges::count_if(which, [&](const auto& name) { return page.items(name) == 4; });
+    const auto recounted = [&](const std::string& name) {
+      return page.items(name) == 4 || (name == late && page.items(name) == 3);
     };
-    page.pump.until([&] { return recounted(onScreen) == kOnScreen; });
-    TEST_CHECK(recounted(names) == kOnScreen); // none of the others ran before them
+    const auto shownDone = [&] { return std::ranges::all_of(onScreen, recounted); };
+    page.pump.until([&] {
+      // Checked after every main-loop turn: no row off screen is recounted before the rows on screen.
+      const bool offScreenDone = std::ranges::any_of(changed, [&](const auto& name) {
+        return !std::ranges::contains(onScreen, name) && page.items(name) == 4;
+      });
+      TEST_CHECK(!offScreenDone || shownDone());
+      return shownDone();
+    });
   }
 } // namespace
 
