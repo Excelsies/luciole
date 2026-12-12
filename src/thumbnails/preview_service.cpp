@@ -46,6 +46,7 @@ namespace {
     // The preview is ready: it has text, or the file is empty.
     bool shown = false;
     std::shared_ptr<const std::vector<luciole::PreviewHighlightSpan>> highlights = nullptr;
+    std::shared_ptr<const luciole::TextDocument> recolor = nullptr;
   };
   TextResult readText(const luciole::DirectoryEntry& entry, GCancellable* cancel) {
     using namespace luciole;
@@ -126,9 +127,8 @@ namespace {
     }
     const bool truncated = static_cast<std::uint64_t>(before.st_size) > bytes.size();
     auto excerpt = previewText(std::move(bytes), truncated, entry.name, entry.contentType.value_or(""));
-    return {
-        std::move(excerpt.text), std::move(excerpt.message), excerpt.error, excerpt.shown, std::move(excerpt.highlights)
-    };
+    return {std::move(excerpt.text), std::move(excerpt.message),    excerpt.error,
+            excerpt.shown,           std::move(excerpt.highlights), std::move(excerpt.recolor)};
   }
 
   // The preview reads text for files the text route sends to the engine; a file with no type keeps its thumbnail.
@@ -158,6 +158,7 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
   std::size_t folderSizeLimit = std::numeric_limits<std::size_t>::max();
   TimeFormat timeFormat = TimeFormat::Hour24;
   bool running = false, pending = false, alive = true, folderTotals = true;
+  std::size_t coloring = 0; // external highlighter runs not yet answered
   void resetSelection() {
     ++serial;
     pending = false;
@@ -214,6 +215,19 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
             state->view.status = text->error ? PreviewStatus::Error
                 : text->shown                ? PreviewStatus::Ready
                                              : PreviewStatus::Unavailable;
+            if (text->recolor) { // the external highlighter colors unknown languages after the text shows
+              ++state->coloring;
+              luciole::startPreviewHighlighter(
+                  std::move(text->recolor), work.entry.name, state->cancel.get(),
+                  [state, serial = work.serial](auto spans) {
+                    --state->coloring;
+                    if (state->alive && serial == state->serial && spans) {
+                      state->view.highlights = std::move(spans);
+                      state->notify();
+                    }
+                  }
+              );
+            }
             state->notify();
           }
           state->start();
@@ -382,5 +396,9 @@ void luciole::PreviewService::setChangedCallback(std::function<void()> callback)
 }
 const luciole::PreviewSnapshot& luciole::PreviewService::snapshot() const { return m_state->view; }
 bool luciole::PreviewService::busy() const {
-  return m_state->metadata.busy() || m_state->running || m_state->pending || m_state->pendingImage != nullptr;
+  return m_state->metadata.busy()
+      || m_state->running
+      || m_state->pending
+      || m_state->pendingImage != nullptr
+      || m_state->coloring > 0;
 }

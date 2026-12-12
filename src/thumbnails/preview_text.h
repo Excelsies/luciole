@@ -1,8 +1,11 @@
 #pragma once
 
 #include "formats/styled_text.h"
+#include "imaging/text_document_loader.h"
 #include "thumbnails/preview_highlight.h"
 
+#include <functional>
+#include <gio/gio.h>
 #include <memory>
 #include <string>
 #include <string_view>
@@ -19,9 +22,19 @@ namespace luciole {
     bool error = false;
     bool shown = false; // the preview is ready: it has text, or the file is empty
     std::shared_ptr<const std::vector<PreviewHighlightSpan>> highlights;
+    // Set when the external highlighter may add colors: pass it to startPreviewHighlighter once the text shows.
+    std::shared_ptr<const TextDocument> recolor;
   };
 
   // Worker-only. The pane's excerpt of the bytes it read: the engine's Source document flattened to text and colors.
   // `truncated` says the file holds more than the bytes. The content type is the system's, empty when it named none.
   PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType);
+
+  // Runs the external highlighter on a worker for the document of a PreviewText and flattens its colors to spans over
+  // the same text. `done` runs on the calling thread's main context, also when `cancel` was cancelled or the
+  // highlighter gave no colors, with none.
+  void startPreviewHighlighter(
+      std::shared_ptr<const TextDocument> document, std::string name, GCancellable* cancel,
+      std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done
+  );
 } // namespace luciole

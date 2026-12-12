@@ -4,6 +4,7 @@
 #include "test_check.h"
 #include "thumbnails/preview_service.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdlib>
 #include <filesystem>
@@ -113,6 +114,65 @@ namespace {
     TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
   }
 
+  bool batIsInstalled() {
+    const luciole::GString bat(g_find_program_in_path("bat"));
+    return bat != nullptr;
+  }
+
+  const std::string kElixir = "defmodule A do\n  @x \"hello\"\nend\n";
+
+  // The text shows at once and the colors of the external highlighter follow, never before the text.
+  void unknownLanguageIsColoredAfterItShows() {
+    Pane pane;
+    std::size_t shownWithoutColors = 0;
+    pane.preview.setChangedCallback([&] {
+      const auto& view = pane.preview.snapshot();
+      if (view.status == luciole::PreviewStatus::Ready && view.text == kElixir && !view.highlights) {
+        TEST_CHECK(pane.preview.busy()); // the colors are still to come
+        ++shownWithoutColors;
+      }
+    });
+    const auto path = pane.folder.path() / "a.ex";
+    std::ofstream(path, std::ios::binary) << kElixir;
+    pane.preview.show(entry(path, "text/plain"), 512);
+    wait([&] { return !pane.preview.busy(); });
+    const auto& view = pane.preview.snapshot();
+    TEST_CHECK(shownWithoutColors == 1);
+    TEST_CHECK(view.status == luciole::PreviewStatus::Ready && view.text == kElixir && view.message.empty());
+    TEST_CHECK(view.highlights != nullptr);
+    TEST_CHECK(std::ranges::any_of(*view.highlights, [&](const luciole::PreviewHighlightSpan& span) {
+      return kElixir.substr(span.begin, span.end - span.begin) == "defmodule";
+    }));
+  }
+
+  // A selection that moves on while the highlighter runs never gets the old file's colors.
+  void colorsOfASupersededFileAreDropped() {
+    Pane pane;
+    const auto path = pane.folder.path() / "a.ex";
+    std::ofstream(path, std::ios::binary) << kElixir;
+    pane.preview.show(entry(path, "text/plain"), 512);
+    wait([&] {
+      const auto& view = pane.preview.snapshot();
+      return view.status == luciole::PreviewStatus::Ready && view.text == kElixir;
+    });
+    const auto& other = pane.show("b.txt", "second file\n", "text/plain");
+    TEST_CHECK(other.text == "second file\n" && !other.highlights);
+    wait([&] { return !pane.preview.busy(); });
+    TEST_CHECK(pane.preview.snapshot().text == "second file\n" && !pane.preview.snapshot().highlights);
+  }
+
+  void missingHighlighterLeavesThePlainText() {
+    const std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    TEST_CHECK(setenv("PATH", "/nonexistent", 1) == 0);
+    {
+      Pane pane;
+      const auto& view = pane.show("a.ex", kElixir, "text/plain");
+      TEST_CHECK(view.status == luciole::PreviewStatus::Ready && view.text == kElixir);
+      TEST_CHECK(!view.highlights && view.message.empty());
+    }
+    TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
+  }
+
   void emptyAndCutFilesNameThemselves() {
     Pane pane;
     TEST_CHECK(pane.show("empty.txt", "", "text/plain").message == i18n::tr("preview.status.empty"));
@@ -131,6 +191,13 @@ int main() {
   keyPastTheOldWindowIsRefused();
   knownLanguagesAreColoredWithoutTheExternalHighlighter();
   emptyAndCutFilesNameThemselves();
+  missingHighlighterLeavesThePlainText();
+  if (batIsInstalled()) {
+    unknownLanguageIsColoredAfterItShows();
+    colorsOfASupersededFileAreDropped();
+  } else {
+    std::println("preview-engine: bat is not installed here, its rows are not checked");
+  }
   std::println("preview-engine: all checks passed");
   return 0;
 }
