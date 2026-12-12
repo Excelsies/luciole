@@ -34,7 +34,7 @@ A TrueType, OpenType, collection, WOFF or WOFF2 font shows its family and style 
 
 ## Preview text and desktop entries
 
-Readable local UTF-8 text formats, including YAML and desktop-entry contents, have text previews. With `bat` on `PATH`, recognized languages use the active Luciole palette in both previews. Desktop entries also show their localized application or link name and description in the preview and in Properties. When the part of a file that the preview reads contains private key material, such as an SSH, PEM, PGP, PuTTY, age or WireGuard key, the preview shows a notice instead of the file's text.
+Readable local text files, including YAML and desktop-entry contents, have text previews: the side pane and the quick preview show the first 8 KiB, 200 lines and 240 columns of a file as it is written, read by the same code as the Workbench's text page, so UTF-8, UTF-16, UTF-32 and legacy encodings all show as text. Languages the built-in highlighter knows are colored in the active Luciole palette. A file the pane cannot show as text says why in its status badge. Desktop entries also show their localized application or link name and description in the preview and in Properties. When the part of a file that the preview reads contains private key material, such as an SSH, PEM, PGP, PuTTY, age or WireGuard key, the preview shows a notice instead of the file's text.
 
 Drag over text to select it in either preview. Press `Ctrl+A` with the text focused to select the whole excerpt and `Ctrl+C` to copy the selection.
 

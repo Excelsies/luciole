@@ -611,10 +611,8 @@
       "unsupported": "This picture format is not supported."
     },
     "private-key": {
-      "container-content-hidden": "This is a binary certificate or key container. Its content is not shown.",
       "container-not-shown": "This is a binary certificate or key container, so it is not shown.",
-      "file-not-shown": "This file holds a private key, so it is not shown.",
-      "text-hidden": "This file looks like it contains a private key. Its text is not shown."
+      "file-not-shown": "This file holds a private key, so it is not shown."
     },
     "spreadsheet": {
       "empty": "This spreadsheet file is empty.",

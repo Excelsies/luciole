@@ -152,7 +152,7 @@ namespace {
       write(path, text);
       preview.show(entry(path, mime), 512);
       wait([&] { return !preview.busy(); });
-      constexpr std::string_view kRefusal = "This file looks like it contains a private key. Its text is not shown.";
+      constexpr std::string_view kRefusal = "This file holds a private key, so it is not shown.";
       if (preview.snapshot().message != kRefusal) { // what a failing run needs to name the case
         std::println(
             "{}: status {}, message \"{}\"", name, static_cast<int>(preview.snapshot().status),
@@ -179,7 +179,7 @@ namespace {
     // A key past the bytes read is never on screen: the preview shows the first window, which was all checked.
     {
       std::string beyond;
-      while (beyond.size() < 70U * 1024U) {
+      while (beyond.size() < 300U * 1024U) {
         beyond += "an ordinary line of text before the key\n";
       }
       const auto path = root / "beyond.txt";
@@ -212,9 +212,7 @@ namespace {
       wait([&] { return !preview.busy(); });
       TEST_CHECK(preview.snapshot().status == luciole::PreviewStatus::Unavailable);
       TEST_CHECK(preview.snapshot().text.empty());
-      TEST_CHECK(
-          preview.snapshot().message == "This is a binary certificate or key container. Its content is not shown."
-      );
+      TEST_CHECK(preview.snapshot().message == "This is a binary certificate or key container, so it is not shown.");
     }
     preview.clear();
   }

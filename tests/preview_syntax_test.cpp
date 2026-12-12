@@ -51,7 +51,6 @@ namespace {
     return nullptr;
   }
   void syntaxPreviewChecks(const std::filesystem::path& root) {
-    const luciole::GString bat(g_find_program_in_path("bat"));
     const std::string source = "int main() {\n    return 42; // café <b>&</b>\n}";
     const auto code = root / "-sample café.cpp";
     const auto plain = root / "sample.txt";
@@ -64,17 +63,12 @@ namespace {
     finish(preview);
     TEST_CHECK(preview.snapshot().status == luciole::PreviewStatus::Ready && preview.snapshot().text == source);
     const auto highlights = preview.snapshot().highlights;
-    if (bat) {
-      TEST_CHECK(highlights && highlights->size() > 1);
-      TEST_CHECK(
-          source.substr(highlights->front().begin, highlights->front().end - highlights->front().begin) == "int"
-      );
-      TEST_CHECK(std::ranges::any_of(*highlights, [&](const auto& span) {
-        return source.substr(span.begin, span.end - span.begin) == "// café <b>&</b>";
-      }));
-    } else {
-      TEST_CHECK(!highlights);
-    }
+    // The text engine colors C++ with or without the external highlighter.
+    TEST_CHECK(highlights && highlights->size() > 1);
+    TEST_CHECK(source.substr(highlights->front().begin, highlights->front().end - highlights->front().begin) == "int");
+    TEST_CHECK(std::ranges::any_of(*highlights, [&](const auto& span) {
+      return source.substr(span.begin, span.end - span.begin) == "// café <b>&</b>";
+    }));
 
     const auto colored = preview.snapshot();
     preview.show(entry(plain), 512);
@@ -88,18 +82,14 @@ namespace {
       view.sync(colored, 500, 550);
       const auto* label = codeLabel(view);
       TEST_CHECK(label != nullptr);
-      if (highlights) {
-        const auto dark = label->text();
-        setPalette(luciole::defaultPalette(luciole::ColorScheme::Light));
-        TEST_CHECK(label->text() != dark);
-        char* parsed = nullptr;
-        TEST_CHECK(label->text().starts_with("<span"));
-        TEST_CHECK(pango_parse_markup(label->text().c_str(), -1, 0, nullptr, &parsed, nullptr, nullptr));
-        const luciole::GString displayed(parsed);
-        TEST_CHECK(source == displayed.get());
-      } else {
-        TEST_CHECK(label->text() == source);
-      }
+      const auto dark = label->text();
+      setPalette(luciole::defaultPalette(luciole::ColorScheme::Light));
+      TEST_CHECK(label->text() != dark);
+      char* parsed = nullptr;
+      TEST_CHECK(label->text().starts_with("<span"));
+      TEST_CHECK(pango_parse_markup(label->text().c_str(), -1, 0, nullptr, &parsed, nullptr, nullptr));
+      const luciole::GString displayed(parsed);
+      TEST_CHECK(source == displayed.get());
       view.sync(preview.snapshot(), 500, 550);
       TEST_CHECK(label->text() == source);
     }

@@ -3,9 +3,11 @@
 #include "fs/entry_access.h"
 #include "fs/gio_interop.h"
 #include "i18n/i18n.h"
-#include "model/private_key.h"
+#include "imaging/text_document_loader.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
+#include "thumbnails/preview_text.h"
+#include "thumbnails/text_route.h"
 
 #include <algorithm>
 #include <array>
@@ -96,7 +98,7 @@ namespace {
     if (entry.contentRevision && readChangeRevision(info.get()) != entry.contentRevision) {
       return {{}, i18n::tr("preview.status.file-changed")};
     }
-    constexpr std::size_t limit = 64U * 1024U;
+    constexpr std::size_t limit = luciole::kTextDocumentReadBytes;
     std::string bytes;
     std::array<char, 4096> buffer{};
     while (bytes.size() < limit && !g_cancellable_is_cancelled(cancel)) {
@@ -122,63 +124,16 @@ namespace {
         || stamp(before) != stamp(named)) {
       return {{}, i18n::tr("preview.status.file-changed")};
     }
-    // Checks only the bytes read above.
-    if (containsPrivateKey(bytes)) {
-      return {{}, i18n::tr("preview.private-key.text-hidden")};
-    }
-    const bool wholeFile = static_cast<std::uint64_t>(before.st_size) <= bytes.size();
-    if (entry.contentType && isKeyContentType(*entry.contentType) && !looksLikePemText(bytes, !wholeFile)) {
-      return {{}, i18n::tr("preview.private-key.container-content-hidden")};
-    }
-    bool truncated = static_cast<std::uint64_t>(before.st_size) > bytes.size();
-    if (bytes.starts_with("\xEF\xBB\xBF")) {
-      bytes.erase(0, 3);
-    }
-    const char* end = nullptr;
-    if (!g_utf8_validate(bytes.data(), static_cast<gssize>(bytes.size()), &end)) {
-      if (!truncated
-          || bytes.data() + bytes.size() - end > 3
-          || g_utf8_get_char_validated(end, bytes.data() + bytes.size() - end) != static_cast<gunichar>(-2)) {
-        return {{}, i18n::tr("preview.status.not-utf8")};
-      }
-      bytes.resize(static_cast<std::size_t>(end - bytes.data()));
-    }
-    std::string text;
-    std::size_t lines = 0, columns = 0;
-    for (const char* p = bytes.c_str(); *p; p = g_utf8_next_char(p)) {
-      if (text.size() >= 8192 || lines >= 200) {
-        truncated = true;
-        break;
-      }
-      const auto character = g_utf8_get_char(p);
-      if (character == '\n') {
-        ++lines;
-        columns = 0;
-        text += '\n';
-      } else if (columns++ < 240) {
-        if (character == '\t') {
-          text += "    ";
-        } else if (!g_unichar_iscntrl(character)) {
-          text.append(p, static_cast<std::size_t>(g_utf8_next_char(p) - p));
-        }
-      } else if (columns == 241) {
-        text += "…";
-        truncated = true;
-      }
-    }
-    // Preview status labels are short: the view shows them as a badge on the Details card. A file that changed
-    // under the listing is a passing state the watcher resolves, not an error.
-    const bool shown = !text.empty() || bytes.empty();
-    auto spans = highlightPreview(text, entry.name, cancel);
+    const bool truncated = static_cast<std::uint64_t>(before.st_size) > bytes.size();
+    auto excerpt = previewText(std::move(bytes), truncated, entry.name, entry.contentType.value_or(""));
     return {
-        std::move(text),
-        truncated           ? i18n::tr("preview.status.truncated")
-            : bytes.empty() ? i18n::tr("preview.status.empty")
-                            : "",
-        false,
-        shown,
-        spans.empty() ? nullptr : std::make_shared<const std::vector<PreviewHighlightSpan>>(std::move(spans)),
+        std::move(excerpt.text), std::move(excerpt.message), excerpt.error, excerpt.shown, std::move(excerpt.highlights)
     };
+  }
+
+  // The preview reads text for files the text route sends to the engine; a file with no type keeps its thumbnail.
+  bool showsText(const luciole::DirectoryEntry& entry) {
+    return entry.contentType && luciole::textRoute(entry.name, *entry.contentType) != luciole::TextRoute::Other;
   }
 
   // The walk only counts native folders, so others get no contents row.
@@ -367,9 +322,7 @@ void luciole::PreviewService::show(
   if (unchanged
       && (pixels == m_state->pixels
           || (pixels < m_state->pixels && !m_state->view.imageUpgradeFailed && !largeSheets)
-          || (entry->contentType
-              && (luciole::contentTypeIsText(*entry->contentType)
-                  || luciole::isKeyContentType(*entry->contentType))))) {
+          || showsText(*entry))) {
     if (prepared && prepared->pixels && (!m_state->view.image || !m_state->view.image->pixels)) {
       m_state->view.image = std::move(prepared);
       m_state->view.status = PreviewStatus::Ready;
@@ -407,8 +360,7 @@ void luciole::PreviewService::show(
   state.view.message.clear();
   if (entry->type == luciole::FileType::Regular && !entry->symlink && luciole::entryAccess(*entry).read != false) {
     state.view.status = PreviewStatus::Loading;
-    if (entry->contentType
-        && (luciole::contentTypeIsText(*entry->contentType) || luciole::isKeyContentType(*entry->contentType))) {
+    if (showsText(*entry)) {
       state.pending = true;
       state.start();
     } else {
