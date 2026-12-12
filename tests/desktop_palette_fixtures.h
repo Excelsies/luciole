@@ -271,6 +271,24 @@ namespace desktop_palette_fixtures {
          ),
          false, true}
     );
+    // The theme names only the text of the hover: too dark for the Hover derived on this dark window.
+    all.push_back(
+        {"hover text only",
+         fromCss(
+             "@define-color window_bg_color #14181c;\n@define-color window_fg_color #dde2e6;\n"
+             "@define-color accent_bg_color #e0c070;\n@define-color active_toggle_fg_color #2b3036;\n"
+         ),
+         true}
+    );
+    // The theme names only the fill of the hover.
+    all.push_back(
+        {"hover fill only",
+         fromCss(
+             "@define-color window_bg_color #14181c;\n@define-color window_fg_color #dde2e6;\n"
+             "@define-color accent_bg_color #e0c070;\n@define-color active_toggle_bg_color #3d5a73;\n"
+         ),
+         true, true}
+    );
     // A pure black window: every derived step from the surface starts at zero.
     all.push_back(
         {"black window",

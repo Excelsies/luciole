@@ -202,6 +202,9 @@ std::optional<Palette> luciole::desktopPalette(const GtkColorTable& names) {
   const auto givenHover = find(names, "active_toggle_bg_color");
   const Color hover = givenHover ? *givenHover : (base.dark ? tertiary.container : tertiary.fill);
   const Color derivedOnHover = givenHover ? textOn(hover, base) : (base.dark ? tertiary.onContainer : tertiary.onFill);
+  // The theme's text belongs to the theme's own fill; on a derived Hover it is used only where it reads.
+  const auto givenOnHover = find(names, "active_toggle_fg_color");
+  const bool givenTextFits = givenOnHover && (givenHover || contrastRatio(*givenOnHover, hover) >= kTextRatio);
 
   return Palette{
       .primary = primaryAccent.fill,
@@ -231,6 +234,6 @@ std::optional<Palette> luciole::desktopPalette(const GtkColorTable& names) {
       .shadow = base.dark ? mixOklab(base.surface, rgba(0.0F, 0.0F, 0.0F), 0.5F) : base.onSurface,
       .scrim = rgba(0.0F, 0.0F, 0.0F),
       .hover = hover,
-      .onHover = find(names, "active_toggle_fg_color").value_or(derivedOnHover),
+      .onHover = givenTextFits ? *givenOnHover : derivedOnHover,
   };
 }

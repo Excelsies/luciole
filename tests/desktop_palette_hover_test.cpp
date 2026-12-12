@@ -1,9 +1,11 @@
 #include "desktop_palette_fixtures.h"
 #include "test_check.h"
 
+#include <cstdlib>
 #include <format>
 #include <print>
 #include <string>
+#include <string_view>
 
 // A derived Hover is the fill under the pointer in every list and instrument, so it must stand apart from the
 // surface and from the four surface containers a row can rest on. Two fills stand apart when their WCAG contrast is
@@ -47,10 +49,34 @@ namespace {
     }
     TEST_CHECK(all);
   }
+
+  const Fixture& fixtureNamed(std::string_view name) {
+    static const auto all = fixtures();
+    for (const auto& fixture : all) {
+      if (fixture.name == name) {
+        return fixture;
+      }
+    }
+    TEST_CHECK(false);
+    std::abort();
+  }
+
+  // A theme's hover text is used only with the theme's own hover fill, or when it reads on the Hover actually used.
+  void hoverTextFollowsTheFill() {
+    const auto& textOnly = fixtureNamed("hover text only").palette;
+    TEST_CHECK(hex(textOnly.onHover) != "2b3036"); // the theme's text does not read on the derived Hover
+    TEST_CHECK(ratio(textOnly.onHover, textOnly.hover) >= kTextFloor);
+    const auto& fillOnly = fixtureNamed("hover fill only").palette;
+    TEST_CHECK(hex(fillOnly.hover) == "3d5a73");
+    TEST_CHECK(ratio(fillOnly.onHover, fillOnly.hover) >= kTextFloor);
+    const auto& both = fixtureNamed("measured dark").palette; // the fill and the text the theme names
+    TEST_CHECK(hex(both.hover) == "7fd6c2" && hex(both.onHover) == "0f0c14");
+  }
 } // namespace
 
 int main() {
   hoverStandsApart();
+  hoverTextFollowsTheFill();
   std::println("desktop palette hover checks passed");
   return 0;
 }
