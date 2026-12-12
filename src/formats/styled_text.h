@@ -67,6 +67,7 @@ namespace luciole::formats {
     std::vector<StyledRun> runs;
     std::vector<ColorSwatch> swatches; // in column order
     bool continues = false; // cut at the column limit, which prose lines do not have, or ends JSON cut inside a value
+    bool joinsNext = false; // a prose line's segment that goes on in the next line, with no line break between
   };
 
   // Code lines keep their spacing and never wrap; prose wraps. A rule has no lines.

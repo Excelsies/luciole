@@ -109,6 +109,12 @@ namespace luciole {
     // The position nearest the point on the line under it; none between lines or outside the layout.
     std::optional<TextPosition> positionAt(double x, double y);
 
+    // Device pixels: the boxes of the text from `from` up to, but not including, `to`, for the lines that touch the
+    // rows [top, bottom): one box per row of a wrapped line, a line's partial range at the first and last line of the
+    // range, and every table cell from the first to the last whole. A range given backwards is the same range. A
+    // position the document does not hold gives no boxes.
+    std::vector<TextBox> selectionBoxes(const TextPosition& from, const TextPosition& to, int top, int bottom);
+
     // Device pixels: the top of each line and table cell in document order, the cells of a row sharing their row's
     // top, for those that start within the height.
     std::vector<int> lineTops() const;

@@ -7,6 +7,8 @@
 #include <cairo.h>
 #include <cmath>
 #include <format>
+#include <memory>
+#include <tuple>
 #include <utility>
 
 namespace luciole {
@@ -180,6 +182,81 @@ namespace luciole {
         &trailing
     );
     return TextPosition{.block = hit->block, .line = hit->line, .column = text_tiles::columnAt(line, index, trailing)};
+  }
+
+  namespace {
+    struct IterFree {
+      void operator()(PangoLayoutIter* iter) const { pango_layout_iter_free(iter); }
+    };
+
+    // Pango's units of the x ranges of bytes [begin, end) of each row of the line's layout, as boxes in device pixels.
+    void addRowBoxes(
+        const text_tiles::LineLayout& line, int begin, int end, double originX, double originY,
+        std::vector<TextBox>& out
+    ) {
+      const std::unique_ptr<PangoLayoutIter, IterFree> iter(pango_layout_get_iter(line.layout.get()));
+      // One pass per row of the layout, which pango_layout_iter_next_line ends.
+      do {
+        PangoRectangle extents{};
+        pango_layout_iter_get_line_extents(iter.get(), nullptr, &extents);
+        int* ranges = nullptr;
+        int count = 0;
+        pango_layout_line_get_x_ranges(pango_layout_iter_get_line_readonly(iter.get()), begin, end, &ranges, &count);
+        for (int i = 0; i < count; ++i) {
+          const TextBox next{
+              .x = originX + (static_cast<double>(ranges[2 * i]) / PANGO_SCALE),
+              .y = originY + (static_cast<double>(extents.y) / PANGO_SCALE),
+              .width = static_cast<double>(ranges[(2 * i) + 1] - ranges[2 * i]) / PANGO_SCALE,
+              .height = static_cast<double>(extents.height) / PANGO_SCALE
+          };
+          // Pango gives a range per run of text; those that touch on a row are one box.
+          if (!out.empty() && out.back().y == next.y && next.x <= out.back().x + out.back().width + 0.5) {
+            out.back().width = std::max(out.back().width, next.x + next.width - out.back().x);
+          } else {
+            out.push_back(next);
+          }
+        }
+        g_free(ranges);
+      } while (pango_layout_iter_next_line(iter.get()));
+    }
+  } // namespace
+
+  std::vector<TextBox>
+  TextTileLayout::selectionBoxes(const TextPosition& from, const TextPosition& to, int top, int bottom) {
+    const auto& state = *m_state;
+    const auto order = [](const TextPosition& p) { return std::tuple(p.block, p.line, p.column); };
+    const auto& first = order(to) < order(from) ? to : from;
+    const auto& last = order(to) < order(from) ? from : to;
+    const auto indexOf = [&](const TextPosition& p) -> std::optional<std::size_t> {
+      if (p.block >= state.blockPieces.size() || p.line >= state.blockPieces[p.block].count) {
+        return std::nullopt;
+      }
+      return state.blockPieces[p.block].first + p.line;
+    };
+    std::vector<TextBox> boxes;
+    const auto head = indexOf(first);
+    const auto tail = indexOf(last);
+    if (!head || !tail) {
+      return boxes;
+    }
+    for (std::size_t index = *head; index <= *tail && index < state.pieces.size(); ++index) {
+      const auto& piece = state.pieces[index];
+      if (piece.y >= state.height || piece.y >= bottom) {
+        break;
+      }
+      if (piece.bottom() <= top) {
+        continue;
+      }
+      const auto line = state.lineOf(piece);
+      const auto columns = line.columnBytes.size() - 1;
+      const bool cell = state.blockOf(piece).kind == formats::BlockKind::Table;
+      const auto begin = cell || index != *head ? 0 : std::min(first.column, columns);
+      const auto end = cell || index != *tail ? columns : std::min(last.column, columns);
+      if (begin < end) {
+        addRowBoxes(line, line.columnBytes[begin], line.columnBytes[end], piece.textX, piece.textY, boxes);
+      }
+    }
+    return boxes;
   }
 
   std::vector<int> TextTileLayout::lineTops() const {

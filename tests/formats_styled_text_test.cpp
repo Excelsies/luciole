@@ -231,6 +231,19 @@ namespace {
   }
 
   // A prose line longer than a segment is split after a space, so that no layout holds an unbounded paragraph.
+  // The segments of one line say so: all but the last join the next, and a line of its own does not.
+  void testSegmentsSayTheyBelongTogether() {
+    const auto document = styledText(repeat("word ", 800) + "\nshort\n" + repeat("é", 2500), fileKind("a.txt"));
+    const auto& lines = document.blocks[0].lines;
+    TEST_CHECK(lines.size() == 8); // 4,000 code points in four segments, "short", 2,500 in three
+    TEST_CHECK(lines[0].joinsNext && lines[1].joinsNext && lines[2].joinsNext && !lines[3].joinsNext);
+    TEST_CHECK(!lines[4].joinsNext); // "short"
+    TEST_CHECK(lines[5].joinsNext && lines[6].joinsNext && !lines[7].joinsNext);
+    for (const auto& line : styledText("a\nb\n", fileKind("a.cpp")).blocks[0].lines) {
+      TEST_CHECK(!line.joinsNext);
+    }
+  }
+
   void testLongProseLinesAreSegmented() {
     const auto words = repeat("word ", 2500); // 12,500 code points
     const auto document = styledText(words, fileKind("a.txt"));
@@ -647,6 +660,7 @@ int main() {
   testPlainAndUnknownKinds();
   testProseAndCodeBlocks();
   testOnlyPlainTextIsMonospace();
+  testSegmentsSayTheyBelongTogether();
   testLongProseLinesAreSegmented();
   testLongMarkdownLinesAreSegmented();
   testSegmentsKeepClustersTogether();

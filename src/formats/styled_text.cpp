@@ -275,6 +275,7 @@ namespace luciole::formats {
         if (!addWhole(builder, block, sliceRuns(runs, begin, end), kind)) {
           return false;
         }
+        block.lines.back().joinsNext = end < whole.size();
         begin = end;
       }
       return true;
