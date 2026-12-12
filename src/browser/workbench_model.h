@@ -12,6 +12,8 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -65,6 +67,13 @@ namespace luciole {
     // (WalkGap).
     void reachChild(const std::string& name);
     void reachFolder();
+    // A reach found changes in the folders above the page's folder or in a Jump ahead folder (`everywhere`: too many
+    // to name): the levels that hold a change as an entry are listed again, and the walks of the levels and of the
+    // Jump folders that hold one are walked again under their gap (see WorkbenchWalks::reachWalk).
+    void reachElsewhere(std::span<const Location> changed, bool everywhere);
+    // The outermost folder the picture shows: the last level above the page's folder, or the folder itself; none
+    // before the first folder.
+    std::optional<Location> top() const;
     // The user asked to reload: the folder is measured again, at once and not for a changed entry alone. The numbers
     // shown stay until the new ones arrive; a request while the walk runs makes at most one more walk. False, and
     // nothing happens, when the model shows no measurable folder.

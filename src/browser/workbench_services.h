@@ -63,8 +63,9 @@ namespace luciole {
 
   // What a page's walks read from outside: the clock, and the gap a walk asked for by a reach waits for.
   struct WorkbenchWalkOptions {
-    std::function<std::chrono::steady_clock::time_point()> now = {}; // the steady clock when empty
-    WalkGapLimits reach = {};
+    std::function<std::chrono::steady_clock::time_point()> now = {};  // the steady clock when empty
+    WalkGapLimits reach = {};                                         // children of the folder, and the folder
+    WalkGapLimits far = {.longest = std::chrono::milliseconds(2000)}; // ancestors and Jump ahead folders
   };
 
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated
@@ -127,6 +128,10 @@ namespace luciole {
     void reachChild(const std::string& name);
     // Drops the refreshed children and walks the folder again: at once when its walk ended, else once it ends.
     void walkFolderAgain();
+    // A reach found a change inside an ancestor or a Jump ahead folder at `where`: a walk of it that ended is walked
+    // again under the far gap (see WorkbenchWalkOptions), left alone when its last one took too long. One that has not
+    // ended measures the folder as it is when it starts.
+    void reachWalk(const Location& where);
     // A reach found more change than it can name: as walkFolderAgain(), under the folder's gap.
     void reachFolder();
     // The same for a request of the user: the folder's walk starts at once, or as soon as the one that runs ends,

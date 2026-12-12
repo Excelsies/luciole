@@ -296,6 +296,23 @@ void luciole::WorkbenchModel::reachFolder() {
   state.pump();
 }
 
+void luciole::WorkbenchModel::reachElsewhere(std::span<const Location> changed, bool everywhere) {
+  auto& state = *m_state;
+  if (!state.location || state.unmeasured) {
+    return;
+  }
+  state.reachFar(changed, everywhere);
+  state.pump();
+}
+
+std::optional<luciole::Location> luciole::WorkbenchModel::top() const {
+  const auto& state = *m_state;
+  if (!state.location) {
+    return std::nullopt;
+  }
+  return state.levels->empty() ? *state.location : state.levels->back().location;
+}
+
 void luciole::WorkbenchModel::releaseLocation(const Location& root) { m_state->walks.release(root); }
 
 bool luciole::WorkbenchModel::remeasure() {

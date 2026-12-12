@@ -2,6 +2,7 @@
 
 #include "browser/lookahead_columns.h"
 #include "browser/workbench_model.h"
+#include "fs/location_within.h"
 
 #include <algorithm>
 #include <utility>
@@ -110,21 +111,30 @@ void luciole::LiveReach::focusReturned() {
   m_list.notifyLocationsChanged(impact, true, false, true);
 }
 
-// Holds the location when it can change a row below the page's folder; more than the bound is kept as one mark.
+// Holds the location when it can change a row below the page's folder, or a level above it; more than the bound is
+// kept as one mark each.
 void luciole::LiveReach::add(const Location& location) {
-  if (m_overflow) {
-    return;
-  }
   const auto& folder = m_list.model().snapshot().location;
-  if (!folder || !location.isInside(*folder) || location.parent() == folder) {
+  if (!folder) {
     return;
   }
-  if (m_changed.size() >= Reach::kMaxLocations) {
-    m_overflow = true;
-    m_changed.clear();
-    return;
+  if (!m_overflow && location.isInside(*folder) && location.parent() != folder) {
+    if (m_changed.size() >= Reach::kMaxLocations) {
+      m_overflow = true;
+      m_changed.clear();
+    } else {
+      m_changed.push_back(location);
+    }
   }
-  m_changed.push_back(location);
+  const auto top = m_parts.model != nullptr ? m_parts.model->top() : std::nullopt;
+  if (!m_farOverflow && top && locationWithin(location, *top)) {
+    if (m_far.size() >= Reach::kMaxLocations) {
+      m_farOverflow = true;
+      m_far.clear();
+    } else {
+      m_far.push_back(location);
+    }
+  }
 }
 
 void luciole::LiveReach::columnChanged(const Location& folder) {
@@ -199,6 +209,11 @@ void luciole::LiveReach::apply() {
   m_heldSince.reset();
   const auto changed = std::exchange(m_changed, {});
   const auto inside = std::exchange(m_inside, {});
+  const auto far = std::exchange(m_far, {});
+  const bool farAll = std::exchange(m_farOverflow, false);
+  if (m_parts.model != nullptr && (farAll || !far.empty())) {
+    m_parts.model->reachElsewhere(far, farAll);
+  }
   const bool named = m_overflow || !changed.empty() || !inside.empty();
   if (named) {
     const auto impact = [&](const Location& folder, const DirectorySession&, bool) {

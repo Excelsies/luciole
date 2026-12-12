@@ -8,6 +8,7 @@
 #include <chrono>
 #include <filesystem>
 #include <print>
+#include <span>
 #include <string>
 
 // How soon a walk that a reach asks for may start: no sooner than the gap after the last walk of the folder, a gap that
@@ -216,6 +217,62 @@ namespace {
     rig.walks.update();
     TEST_CHECK(!rig.walks.folderFinished() && rig.walks.folder()->started);
   }
+
+  // The ancestor the folder lies in: its walk starts once the folder's has ended and the Jump folders are planned.
+  struct Ancestors {
+    explicit Ancestors(const fs::path& base) : rig(base), parent(Location::fromPath(base.native())) {
+      rig.walks.enter(rig.open, std::span(&parent, 1));
+      rig.walks.planJumps({}, 0);
+    }
+    const WorkbenchWalks::Walk& walk() const {
+      return *std::ranges::find(rig.walks.walks(), Want::Ancestor, &WorkbenchWalks::Walk::want);
+    }
+    // Runs the walk of the ancestor, which took `took` on the test's clock.
+    void walkFor(Clock::duration took) {
+      rig.pump.until([&] {
+        rig.walks.update();
+        return rig.walks.folderFinished() && walk().started;
+      });
+      rig.serviceIdle();
+      rig.now += took;
+      rig.walks.update();
+      TEST_CHECK(walk().finished);
+    }
+    Rig rig;
+    Location parent;
+  };
+
+  void anAncestorWalkedAndFinishedIsWalkedAgainAfterItsGap() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Ancestors page(temp.path());
+    page.walkFor(500ms);
+    const auto ended = page.rig.now;
+    page.rig.walks.reachWalk(page.parent);
+    page.rig.walks.update();
+    TEST_CHECK(!page.walk().started && page.walk().due == ended + 4s);
+    page.rig.now = ended + 4100ms;
+    page.rig.walks.update();
+    TEST_CHECK(page.walk().started);
+  }
+
+  void anAncestorWhoseLastWalkTookOverTwoSecondsKeepsItsNumbers() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Ancestors page(temp.path());
+    page.walkFor(3s);
+    page.rig.walks.reachWalk(page.parent);
+    page.rig.now += 1h;
+    page.rig.walks.update();
+    TEST_CHECK(page.walk().started && page.walk().finished);
+    TEST_CHECK(!page.rig.cache.own(page.parent).stale);
+  }
+
+  void anAncestorNotWalkedYetIsLeftAlone() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Ancestors page(temp.path());
+    page.rig.walks.reachWalk(page.parent);
+    TEST_CHECK(!page.walk().started);
+    TEST_CHECK(page.rig.cache.own(page.parent).table == nullptr);
+  }
 } // namespace
 
 int main() {
@@ -229,6 +286,9 @@ int main() {
   aWalkOverTheLimitIsNotStartedByAReach();
   aReachOfTheWholeFolderWaitsForItsGapAndIsRefusedWhenTooLong();
   aReloadIgnoresTheGapAndTheLimit();
+  anAncestorWalkedAndFinishedIsWalkedAgainAfterItsGap();
+  anAncestorWhoseLastWalkTookOverTwoSecondsKeepsItsNumbers();
+  anAncestorNotWalkedYetIsLeftAlone();
   std::println("walk-gap: all checks passed");
   return 0;
 }

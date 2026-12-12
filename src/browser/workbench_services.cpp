@@ -225,6 +225,23 @@ void luciole::WorkbenchWalks::reachChild(const std::string& name) {
   }
 }
 
+void luciole::WorkbenchWalks::reachWalk(const Location& where) {
+  const auto found = std::ranges::find_if(m_walks, [&where](const Walk& walk) {
+    return (walk.want == Want::Ancestor || walk.want == Want::Jump) && walk.location == where;
+  });
+  if (found == m_walks.end() || !found->started || !found->finished) {
+    return;
+  }
+  const auto earliest = found->gap.earliest(m_options.far);
+  if (!earliest) {
+    return;
+  }
+  found->started = false;
+  found->finished = false;
+  found->due = std::max(found->due, *earliest);
+  m_cache.invalidate(where);
+}
+
 void luciole::WorkbenchWalks::reachFolder() {
   const auto* current = folder();
   const auto earliest = current != nullptr ? current->gap.earliest(m_options.reach) : std::nullopt;

@@ -10,6 +10,7 @@
 #include <glib.h>
 #include <memory>
 #include <optional>
+#include <span>
 #include <utility>
 #include <vector>
 
@@ -46,6 +47,7 @@ namespace luciole {
     // The ancestors, nearest first, with their listings once read; shared with builds, never changed in place.
     std::shared_ptr<const std::vector<MeasuredLevel>> levels = std::make_shared<const std::vector<MeasuredLevel>>();
     CancelToken listing;
+    std::vector<std::size_t> listingWhich; // the levels the running listing reads
     bool listingPending = false;
     CancelToken work; // the folder's builds; a queued one for a folder left behind never runs
     FolderChanges changes{kPublishInterval};
@@ -119,10 +121,14 @@ namespace luciole {
     void readVisits();
 
     // Lists the ancestors on a worker, so levels the cache does not know yet show their entries.
-    void listAncestors(std::vector<Location> folders);
+    void listAncestors(std::vector<std::size_t> which);
 
     // A listing that failed leaves the levels without entries.
-    void listed(JobResult<Listings> reply);
+    void listed(const std::vector<std::size_t>& which, JobResult<Listings> reply);
+    // Lists the levels at `which` again, together with those a listing still running was to read.
+    void relist(std::vector<std::size_t> which);
+    // Changes in the folders above the folder or in a Jump ahead folder; see WorkbenchModel::reachElsewhere.
+    void reachFar(std::span<const Location> changed, bool everywhere);
 
     void enter(const Location& folder);
 

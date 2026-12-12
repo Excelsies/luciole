@@ -90,7 +90,9 @@ namespace luciole {
     };
 
     bool live() const { return m_active && !m_deferred; }
-    bool hasWork() const { return m_overflow || !m_changed.empty() || !m_inside.empty() || m_listWaiting; }
+    bool hasWork() const {
+      return m_overflow || !m_changed.empty() || !m_inside.empty() || m_farOverflow || !m_far.empty() || m_listWaiting;
+    }
     void add(const Location& location);
     void columnChanged(const Location& folder);
     // Starts the one timer for `at`, or an earlier one already running is kept.
@@ -112,6 +114,8 @@ namespace luciole {
     bool m_deferred = false;
     std::vector<Location> m_changed; // at most Reach::kMaxLocations
     bool m_overflow = false;         // more than that changed: the folder is read again as a whole
+    std::vector<Location> m_far;     // inside a level above the folder or a Jump folder; at most Reach::kMaxLocations
+    bool m_farOverflow = false;      // more than that: every level and Jump folder is told
     std::vector<Location> m_inside;  // shown columns whose entries changed
     std::optional<Clock::time_point> m_heldSince;
     std::optional<Clock::time_point> m_sweptAt;
