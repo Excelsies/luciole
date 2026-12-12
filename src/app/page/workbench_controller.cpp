@@ -122,6 +122,7 @@ void WorkbenchController::onFrame() {
   syncListedSizes();
   m_reach.setSuspended(m_page.viewMode() == luciole::ViewMode::Miller);
   m_reach.frame();
+  const auto mode = m_page.viewMode();
   const bool wanted =
       m_page.viewMode() == luciole::ViewMode::Workbench && m_services != nullptr && m_page.fileList() != nullptr;
   if (wanted && !m_session) {
@@ -131,6 +132,9 @@ void WorkbenchController::onFrame() {
     if (m_page.active() && m_page.dispatcher().focusedArea() == nullptr) {
       m_page.focusFileList(); // the focused part went with the view
     }
+  }
+  if (std::exchange(m_reachMode, mode) != mode && mode == luciole::ViewMode::List) {
+    m_reach.viewShown(); // after the Workbench is gone, so the List's own walk is the one asked for
   }
   if (!m_session) {
     return;

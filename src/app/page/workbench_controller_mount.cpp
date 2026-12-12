@@ -31,6 +31,7 @@ void WorkbenchController::mount() {
   m_reach.attach(
       {.model = &m_session->model(), .cache = &m_services->measureCache(), .columns = &m_session->lookahead()}
   );
+  m_reach.viewShown(); // rows that changed while another view showed are read again
   m_columnPreview = std::make_unique<luciole::WorkbenchPreview>(
       m_session->previewSlot(), m_services->previewWorkers(), luciole::MediaPlayer::available(),
       luciole::WorkbenchPreview::Hooks{

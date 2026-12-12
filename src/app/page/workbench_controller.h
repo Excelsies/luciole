@@ -162,6 +162,8 @@ public:
   void refreshIfStale() { m_reach.refreshIfStale(); }
   // The window got or lost the keyboard focus.
   void focusChanged(bool entered) { m_reach.focusChanged(entered); }
+  // The page switched its view: in Columns view the reach holds and applies nothing from this moment.
+  void viewChanged(luciole::ViewMode mode) { m_reach.setSuspended(mode == luciole::ViewMode::Miller); }
   // The user reloaded: the folder's sizes are measured again; the numbers shown stay until the new ones arrive.
   void remeasure();
   // ~BrowserPage(), before the scene goes: gives the file pane back and frees the view.
@@ -214,8 +216,9 @@ private:
   luciole::VisitService& m_visits;
   luciole::ViewPreferenceWriter& m_preferences;
   Hooks m_hooks;
-  luciole::WorkbenchFolderSizes m_sizes; // the list's folder Size cells, from the session's measure
-  luciole::LiveReach m_reach;            // what changed below the page's folder, told to the parts that show it
+  luciole::WorkbenchFolderSizes m_sizes;        // the list's folder Size cells, from the session's measure
+  luciole::LiveReach m_reach;                   // what changed below the page's folder, told to the parts that show it
+  std::optional<luciole::ViewMode> m_reachMode; // the view the reach was last told of
   std::function<void(const luciole::Location&)> m_recordVisit;
   int m_listIcon = 0;
   luciole::WorkbenchServices* m_services = nullptr;

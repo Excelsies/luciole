@@ -2837,6 +2837,7 @@ void BrowserPage::showViewMode(luciole::ViewMode mode) {
     captureViewAnchor();
   }
   m_viewMode = mode;
+  m_workbench.viewChanged(mode);
   m_browserDirty = true;
   m_surface->requestUpdate();
 }
