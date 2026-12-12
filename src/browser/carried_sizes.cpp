@@ -132,7 +132,7 @@ void luciole::carryPreviousSizes(
         node.otherFilesystemBelow = shown->otherFilesystemBelow;
         below = below || shown->otherFilesystemBelow;
         node.notEntered = false;
-        node.partial = node.partial && !sameItemRules;
+        node.partial = !sameItemRules; // a count under other rules is unknown until the folder's record arrives
       }
     } else {
       lower = lower || (node.lowerBound && !node.otherFilesystem); // a mount point is not counted by design

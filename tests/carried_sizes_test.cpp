@@ -438,7 +438,7 @@ namespace {
     for (const auto& [hidden, backups, carried] :
          {std::tuple{false, true, true}, {true, true, false}, {false, false, false}}) {
       auto tree = snapshotOf({never("a")}).tree;
-      tree.nodes[1].partial = true;
+      TEST_CHECK(!tree.nodes[1].partial); // as a final table leaves a folder it did not enter
       std::shared_ptr<const FoldedChildren> none;
       luciole::workbench::LayoutSettings now;
       now.showHidden = hidden;
