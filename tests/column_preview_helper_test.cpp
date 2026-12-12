@@ -36,6 +36,7 @@ namespace {
   const std::string kFbx = std::string("Kaydara FBX Binary  \0not read", 29);
   const std::string kWords = "just some words, nothing more\n";
   const std::string kSwf = "FWS\x09 a movie";
+  const std::string kUnread = "application/octet-stream";
   const std::string kPostScript = "%!PS-Adobe-3.0\n%%EOF\n";
 
   void addFile(Rig& rig, std::string_view name, std::string_view bytes) {
@@ -110,10 +111,11 @@ namespace {
   }
 
   // A helper that fails for a format with no signature leaves its sentence; the bytes get no second look, though they
-  // read as text.
+  // read as text. The type is the one the listing gives before it has read the file: once it has, the words are
+  // text/plain and the file is a text preview, with no notice at all.
   void aFailingHelperGetsNoSecondLook(Rig& rig) {
     addFile(rig, "clip.g722", kWords);
-    rig.show("clip.g722");
+    rig.show("clip.g722", kUnread);
     until(rig, [&] { return failed(rig); });
     TEST_CHECK(rig.view->message() == "This is a G.722 sound file, which this build cannot play.");
     TEST_CHECK(!rig.view->noteLabel().visible() && rig.view->content() == nullptr);
@@ -266,7 +268,7 @@ int main() {
   const auto data = files.home();
   helpers::install(data, "kra-helper", helpers::mimeOf("paint.ai", kIllustrator), helpers::picture(64, 32));
   helpers::install(data, "fbx-helper", helpers::mimeOf("scene.fbx", kFbx), "exit 1\n");
-  helpers::install(data, "g722-helper", helpers::mimeOf("clip.g722", kWords), "exit 1\n");
+  helpers::install(data, "g722-helper", kUnread, "exit 1\n");
   helpers::install(data, "swf-helper", helpers::mimeOf("movie.swf", kSwf), "sleep 30\n");
   // The cases that run a helper need Bubblewrap; the rest run everywhere.
   const bool sandbox = helpers::sandboxWorks();
