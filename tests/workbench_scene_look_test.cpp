@@ -175,9 +175,8 @@ namespace {
     const auto plain = nestShapes(fx.tree, scene, {}, kPalette);
     const auto* base = findSceneShape(plain, {heavy, SceneRole::Piece});
     // The cursor: a focus ring outside the tile, and a faint halo.
-    const auto cursor = nestShapes(
-        fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette
-    );
+    const auto cursor =
+        nestShapes(fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette);
     const auto rings = drawn(cursor, {heavy, SceneRole::Mark});
     TEST_CHECK(rings.size() == 2);
     TEST_CHECK(std::ranges::any_of(rings, [&](const Shape* ring) {
@@ -314,7 +313,7 @@ namespace {
     marks.hovered = ShapeId{.node = sector.node, .role = shapeRole(SceneRole::Row)};
     const auto hot = irisShapes(fx.tree, scene, marks, kPalette);
     const auto* rowShape = firstDrawn(hot, {sector.node, SceneRole::Row});
-    TEST_CHECK(sameRgb(rowShape->fill, kPalette.surfaceContainerHigh) && rowShape->fill.a == 255);
+    TEST_CHECK(sameRgb(rowShape->fill, kPalette.hover) && rowShape->fill.a == 255);
     TEST_CHECK(firstDrawn(out, {sector.node, SceneRole::Row})->fill.a == 0);
     TEST_CHECK(sameRgb(firstDrawn(hot, {sector.node, SceneRole::Piece})->fill, sector.color.accent));
     for (const auto* line : drawn(hot, {sector.node, SceneRole::Leader})) {
@@ -327,9 +326,8 @@ namespace {
     auto fx = luciole::test::sceneFixture();
     const auto scene = irisScene(fx.tree, 1400, 737);
     const NodeId heavy = fx.tree.children[fx.tree.nodes[fx.work].firstChild];
-    const auto cursor = irisShapes(
-        fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette
-    );
+    const auto cursor =
+        irisShapes(fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette);
     const auto* ring = firstDrawn(cursor, {heavy, SceneRole::Mark});
     TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.focusRing) && ring->fill.a == 0);
     TEST_CHECK(ring->sector.r0 < scene.dial.rIn && ring->sector.r1 > scene.dial.rOut);
@@ -355,7 +353,7 @@ namespace {
     ShapeMarks marks;
     marks.hovered = ShapeId{.node = top.node, .role = shapeRole(SceneRole::Stack)};
     const auto hot = irisShapes(fx.tree, scene, marks, kPalette);
-    TEST_CHECK(sameRgb(hitTarget(hot, {top.node, SceneRole::Stack})->fill, kPalette.surfaceContainerHigh));
+    TEST_CHECK(sameRgb(hitTarget(hot, {top.node, SceneRole::Stack})->fill, kPalette.hover));
   }
 
   void testIrisInnerBand() {

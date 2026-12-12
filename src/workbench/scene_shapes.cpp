@@ -394,8 +394,8 @@ namespace luciole::workbench {
     const auto& card = peek.card;
     addCardShadow(b, peek);
     auto head = rectShape(sid(peek.node, SceneRole::Head), card.x, card.y, card.w, card.h, kNestCardRadius);
-    head.fill = opaque(palette.surfaceContainerLow);
-    head.stroke = b.hovered(head.id) ? opaque(palette.primary) : tone(palette.primary, kNestCardEdge);
+    head.fill = opaque(b.hovered(head.id) ? palette.hover : palette.surfaceContainerLow);
+    head.stroke = tone(palette.primary, kNestCardEdge);
     head.strokeWidth = 1;
     b.put(head);
     const double area = card.w * card.h;

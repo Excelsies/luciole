@@ -16,23 +16,25 @@ namespace luciole::workbench::scene_style {
     // the text or drops it as too narrow.
     double labelWidth(double textWidth, double room) { return std::max(textWidth + kTextSlack, room); }
 
-    Rgb inkOf(iris::HubInk ink, const ColorPalette& p) {
+    // The name and the item count are plain text, read in OnHover while the hub is under the pointer.
+    Rgb inkOf(iris::HubInk ink, const ColorPalette& p, bool hot) {
       switch (ink) {
       case iris::HubInk::Total:
         return p.primary;
       case iris::HubInk::Items:
-        return p.onSurfaceVariant;
+        return hot ? p.onHover : p.onSurfaceVariant;
       case iris::HubInk::Note:
         return p.secondary;
       case iris::HubInk::Name:
         break;
       }
-      return p.onSurface;
+      return hot ? p.onHover : p.onSurface;
     }
 
     void addHub(Builder& b, const iris::Scene& scene) {
       const auto& hub = scene.hub;
       const auto& p = b.palette;
+      const bool hubHot = b.hovered(sid(scene.folder, SceneRole::Hub));
       // The hub's text outranks every piece's, so it always keeps its labels.
       const double area = scene.dial.width * scene.dial.height;
       const double disc = 2 * hub.radius;
@@ -41,8 +43,8 @@ namespace luciole::workbench::scene_style {
         const bool bold = line.ink == iris::HubInk::Name || line.ink == iris::HubInk::Total;
         const double width = labelWidth(box.width, disc);
         auto* label = b.label(
-            scene.folder, line.text, box.x + (box.width - width) / 2, box.y + box.height / 2, width, inkOf(line.ink, p),
-            area, LabelAlign::Center, line.fontSize
+            scene.folder, line.text, box.x + (box.width - width) / 2, box.y + box.height / 2, width,
+            inkOf(line.ink, p, hubHot), area, LabelAlign::Center, line.fontSize
         );
         if (label == nullptr) {
           continue;
@@ -60,13 +62,15 @@ namespace luciole::workbench::scene_style {
         auto shape = rectShape(iris::chipId(i), box.x, box.y, box.width, box.height, box.height / 2);
         // Chips differ only by their part index, which Builder::hovered leaves out.
         const bool hot = b.marks.hovered == shape.id;
-        shape.fill = opaque(hot ? p.surfaceContainerHighest : p.surfaceContainerHigh);
-        shape.stroke = opaque(hot ? p.secondary : p.outlineVariant);
+        shape.fill = opaque(hot ? p.hover : p.surfaceContainerHigh);
+        // Hover can sit close to the rest fill, so the pointer's chip also gets an edge.
+        shape.stroke = opaque(hot ? p.onSurfaceVariant : p.outlineVariant);
         shape.strokeWidth = 1;
         b.put(shape);
         b.label(
             chip.node, chip.text, box.x + iris::kChipPad, box.y + box.height / 2,
-            labelWidth(box.width - 2 * iris::kChipPad, disc), p.onSurface, area, LabelAlign::Start, chip.fontSize
+            labelWidth(box.width - 2 * iris::kChipPad, disc), hot ? p.onHover : p.onSurface, area, LabelAlign::Start,
+            chip.fontSize
         );
       }
     }
@@ -77,10 +81,10 @@ namespace luciole::workbench::scene_style {
         const auto& box = row.box;
         auto shape = rectShape(sid(row.node, SceneRole::Stack), box.x, box.y, box.width, box.height, kIrisStackRadius);
         const bool hot = b.hovered(shape.id);
-        shape.fill = tone(p.surfaceContainerHigh, hot ? 1.0 : 0.0);
+        shape.fill = tone(p.hover, hot ? 1.0 : 0.0);
         shape.opacity = static_cast<float>(row.opacity);
         b.put(shape);
-        const auto ink = hot ? p.onSurface : p.onSurfaceVariant;
+        const auto ink = hot ? p.onHover : p.onSurfaceVariant;
         auto* label = b.label(
             row.node, row.text, box.x + iris::kStackPad, box.y + box.height / 2,
             labelWidth(box.width - 2 * iris::kStackPad, stack.textWidth), ink, box.width * box.height,

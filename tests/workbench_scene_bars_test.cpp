@@ -172,8 +172,9 @@ namespace {
       }
     }
     TEST_CHECK(sub > 0 && dim > 0);
-    const auto cursor =
-        flameShapes(fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = focus, .focusVisible = true}, kPalette);
+    const auto cursor = flameShapes(
+        fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = focus, .focusVisible = true}, kPalette
+    );
     // The cursor is a full strength focus ring on the piece, over any dimming.
     const auto* ring = firstDrawn(cursor, {focus, SceneRole::Mark});
     const auto* piece = findSceneShape(cursor, {focus, SceneRole::Piece});

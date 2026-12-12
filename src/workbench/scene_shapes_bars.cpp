@@ -143,9 +143,13 @@ namespace luciole::workbench {
     ) {
       const auto& p = b.palette;
       auto shape = rectShape(flameId(item), box.x, y, box.w, h, kFlameBarRadius);
-      shape.fill = opaque(b.hovered(shape.id) ? p.surfaceContainerHighest : p.surfaceContainerHigh);
+      const bool hot = b.hovered(shape.id);
+      shape.fill = opaque(hot ? p.hover : p.surfaceContainerHigh);
       shape.pattern = hatched(b.tree, item.node) ? ShapePattern::Hatched : ShapePattern::Solid;
-      shape.stroke = tone(p.onSurfaceVariant, kHatch);
+      shape.hatch = tone(p.onSurfaceVariant, kHatch);
+      // Hover can sit close to this rest fill, so the pointer's bar also gets an edge.
+      shape.stroke = hot ? opaque(p.onSurfaceVariant) : tone(p.onSurfaceVariant, kHatch);
+      shape.strokeWidth = hot ? static_cast<float>(kFlameHotWidth) : 0.0F;
       b.put(shape);
       if (!hasNode(b.tree, item.node)) {
         return;
@@ -158,15 +162,15 @@ namespace luciole::workbench {
       const auto info = measure == items ? measure : measure + std::string(kFactsDot) + items;
       const double area = box.w * h;
       if (auto* facts = b.label(
-              item.node, info, box.x + half, middle, half - kBarInfoPad, p.onSurfaceVariant, area, LabelAlign::End,
-              kCaptionFont
+              item.node, info, box.x + half, middle, half - kBarInfoPad, hot ? p.onHover : p.onSurfaceVariant, area,
+              LabelAlign::End, kCaptionFont
           )) {
         facts->fit = LabelFit::Whole;
         facts->shortText = std::move(measure);
       }
       if (auto* name = b.label(
-              item.node, nodeName(b.tree, item.node), box.x + kFlameBarIcon, middle, half - kFlameBarIcon, p.onSurface,
-              area, LabelAlign::Start, kBarNameFont
+              item.node, nodeName(b.tree, item.node), box.x + kFlameBarIcon, middle, half - kFlameBarIcon,
+              hot ? p.onHover : p.onSurface, area, LabelAlign::Start, kBarNameFont
           )) {
         // The folder's icon in the room before its name.
         name->icon = {

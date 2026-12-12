@@ -11,6 +11,7 @@
 #include <optional>
 #include <print>
 #include <span>
+#include <string_view>
 #include <vector>
 
 // The six instruments take the app's item state roles: the keyboard cursor is the focus ring color and shows only
@@ -50,7 +51,9 @@ namespace {
     TEST_CHECK(roles.scene.focusRing != roles.scene.primary);
     const auto rings = drawn(shown, {node, SceneRole::Mark});
     TEST_CHECK(!rings.empty());
-    TEST_CHECK(std::ranges::any_of(rings, [&](const Shape* ring) { return sameRgb(ring->stroke, roles.scene.focusRing); }));
+    TEST_CHECK(std::ranges::any_of(rings, [&](const Shape* ring) {
+      return sameRgb(ring->stroke, roles.scene.focusRing);
+    }));
     TEST_CHECK(drawn(hidden, {node, SceneRole::Mark}).empty());
   }
 
@@ -74,9 +77,8 @@ namespace {
     const auto scene = buildNestScene(fx.tree, kSettings, 900, 600, roles.scene);
     const auto peek =
         buildNestPeek(fx.tree, kSettings, scene, nestFocus(fx.tree, scene, heavyOf(fx)).value(), roles.scene).value();
-    const auto tile = std::ranges::find_if(peek.pieces, [](const NestPiece& piece) {
-      return piece.kind == NestPieceKind::PeekTile;
-    });
+    const auto tile =
+        std::ranges::find_if(peek.pieces, [](const NestPiece& piece) { return piece.kind == NestPieceKind::PeekTile; });
     TEST_CHECK(tile != peek.pieces.end());
     const auto shown = nestPeekShapes(fx.tree, peek, cursorAt(tile->node, true), roles.scene);
     const auto hidden = nestPeekShapes(fx.tree, peek, cursorAt(tile->node, false), roles.scene);
@@ -86,7 +88,9 @@ namespace {
   void flameCursor() {
     const Roles roles;
     auto fx = luciole::test::sceneFixture();
-    const auto scene = flameScene(fx.tree, kSettings, 1000, 266, {.firstAhead = kFont, .ahead = kFont, .ancestor = kFont, .value = kFont});
+    const auto scene = flameScene(
+        fx.tree, kSettings, 1000, 266, {.firstAhead = kFont, .ahead = kFont, .ancestor = kFont, .value = kFont}
+    );
     NodeId target = kNoNode;
     for (const auto& row : scene.rows) {
       if (row.row.kind == FlameRowKind::Ahead && row.row.level == 1 && !row.items.empty()) {
@@ -153,6 +157,102 @@ namespace {
       TEST_CHECK(!sameRgb(line->fill, roles.scene.focusRing));
     }
   }
+
+  const ShapeLabel* labelOf(const SceneShapes& out, NodeId node, std::string_view text = {}) {
+    const auto found = std::ranges::find_if(out.labels, [&](const ShapeLabel& label) {
+      return label.node == node && (text.empty() || label.text == text);
+    });
+    return found == out.labels.end() ? nullptr : &*found;
+  }
+
+  ShapeMarks hovering(ShapeId id) { return {.hovered = id, .linked = kNoNode, .cursor = kNoNode}; }
+
+  // A control the pointer rests on is filled with Hover and its text is OnHover; at rest neither shows.
+  void flameBarHover() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = flameScene(
+        fx.tree, kSettings, 1000, 266, {.firstAhead = kFont, .ahead = kFont, .ancestor = kFont, .value = kFont}
+    );
+    NodeId bar = kNoNode;
+    for (const auto& row : scene.rows) {
+      for (const auto& item : row.items) {
+        bar = item.bar && bar == kNoNode ? item.node : bar;
+      }
+    }
+    TEST_CHECK(bar != kNoNode);
+    const auto rest = flameShapes(fx.tree, kSettings, scene, {}, roles.scene);
+    const auto hot = flameShapes(fx.tree, kSettings, scene, hovering({bar, shapeRole(SceneRole::Path)}), roles.scene);
+    const auto* shape = findSceneShape(hot, {bar, SceneRole::Path});
+    TEST_CHECK(shape != nullptr && sameRgb(shape->fill, roles.scene.hover));
+    TEST_CHECK(!sameRgb(findSceneShape(rest, {bar, SceneRole::Path})->fill, roles.scene.hover));
+    // A rest fill Hover may equal gets an edge in the quiet text color while the pointer is on it.
+    TEST_CHECK(shape->strokeWidth > 0 && sameRgb(shape->stroke, roles.scene.onSurfaceVariant));
+    TEST_CHECK(findSceneShape(rest, {bar, SceneRole::Path})->strokeWidth == 0);
+    // Its name and its facts are read in OnHover, and nothing is at rest.
+    const auto onHover = [&](const SceneShapes& out) {
+      return std::ranges::count_if(out.labels, [&](const ShapeLabel& label) {
+        return label.node == bar && sameRgb(label.color, roles.scene.onHover);
+      });
+    };
+    TEST_CHECK(onHover(hot) == 2 && onHover(rest) == 0);
+  }
+
+  void irisHover() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = irisSceneOf(fx.tree);
+    const NodeId heavy = heavyOf(fx);
+    // A label row and the hub.
+    const auto hotRow = irisShapes(fx.tree, scene, hovering({heavy, shapeRole(SceneRole::Row)}), roles.scene);
+    const auto* row = firstDrawn(hotRow, {heavy, SceneRole::Row});
+    TEST_CHECK(row != nullptr && sameRgb(row->fill, roles.scene.hover) && row->fill.a == 255);
+    TEST_CHECK(row->strokeWidth == 0);
+    TEST_CHECK(sameRgb(labelOf(hotRow, heavy)->color, roles.scene.onHover));
+    const auto hotHub = irisShapes(fx.tree, scene, hovering({scene.folder, shapeRole(SceneRole::Hub)}), roles.scene);
+    const auto* hub = findSceneShape(hotHub, {scene.folder, SceneRole::Hub});
+    TEST_CHECK(hub != nullptr && sameRgb(hub->fill, roles.scene.hover));
+    TEST_CHECK(sameRgb(hub->stroke, roles.scene.outlineVariant));
+    const auto restHub = irisShapes(fx.tree, scene, {}, roles.scene);
+    TEST_CHECK(!sameRgb(findSceneShape(restHub, {scene.folder, SceneRole::Hub})->fill, roles.scene.hover));
+  }
+
+  void atlasHudStates() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto layout = hudLayout({.width = 1000, .height = 800}, fx.tree.ancestors.size());
+    const std::vector<Extent> natural(layout.entries.size(), Extent{.width = 90, .height = 20});
+    const auto placed = placeHud(layout, natural);
+    const NodeId up = fx.tree.ancestors[0];
+    const auto hot = atlasHudShapes(fx.tree, layout, placed, hovering({up, shapeRole(SceneRole::Chip)}), roles.scene);
+    const auto* chip = luciole::test::hitTarget(hot, {up, SceneRole::Chip});
+    TEST_CHECK(chip != nullptr && sameRgb(chip->fill, roles.scene.hover) && chip->fill.a == 255);
+    TEST_CHECK(sameRgb(labelOf(hot, up)->color, roles.scene.onHover));
+    // The current folder's chip is the chosen look, whatever the pointer does.
+    const auto* current = findSceneShape(hot, {fx.tree.root, SceneRole::Chip});
+    TEST_CHECK(current != nullptr && sameRgb(current->fill, roles.scene.primaryContainer));
+    TEST_CHECK(sameRgb(current->stroke, roles.scene.primary));
+    TEST_CHECK(sameRgb(labelOf(hot, fx.tree.root)->color, roles.scene.onPrimaryContainer));
+    const auto button =
+        atlasHudShapes(fx.tree, layout, placed, hovering({kNoNode, shapeRole(SceneRole::Button, 1)}), roles.scene);
+    const auto pressed = std::ranges::find_if(button.shapes, [](const Shape& shape) {
+      return shape.hittable && shape.id.role == shapeRole(SceneRole::Button, 1);
+    });
+    TEST_CHECK(pressed != button.shapes.end() && sameRgb(pressed->fill, roles.scene.hover));
+  }
+
+  void nestCardHover() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = buildNestScene(fx.tree, kSettings, 900, 600, roles.scene);
+    const auto peek =
+        buildNestPeek(fx.tree, kSettings, scene, nestFocus(fx.tree, scene, heavyOf(fx)).value(), roles.scene).value();
+    const auto hot = nestPeekShapes(fx.tree, peek, hovering({peek.node, shapeRole(SceneRole::Head)}), roles.scene);
+    const auto* head = findSceneShape(hot, {peek.node, SceneRole::Head});
+    TEST_CHECK(head != nullptr && sameRgb(head->fill, roles.scene.hover));
+    const auto rest = nestPeekShapes(fx.tree, peek, {}, roles.scene);
+    TEST_CHECK(!sameRgb(findSceneShape(rest, {peek.node, SceneRole::Head})->fill, roles.scene.hover));
+  }
 } // namespace
 
 int main() {
@@ -162,5 +262,9 @@ int main() {
   flowCursor();
   atlasCursor();
   irisCursor();
+  flameBarHover();
+  irisHover();
+  atlasHudStates();
+  nestCardHover();
   std::println("workbench instrument state checks passed");
 }

@@ -120,11 +120,11 @@ namespace luciole::workbench {
         const double radius = layout.compact ? kHudChipRadius : kHudButtonRadius;
         auto shape = rectShape(sid(kNoNode, SceneRole::Button, k), box.x, box.y, box.width, box.height, radius);
         const bool hot = b.hovered(shape.id);
-        shape.fill = hot ? opaque(p.surfaceContainerHigh) : tone(p.surface, kHudChipFill);
+        shape.fill = hot ? opaque(p.hover) : tone(p.surface, kHudChipFill);
         shape.stroke = opaque(p.outlineVariant);
         shape.strokeWidth = 1;
         b.put(shape);
-        const auto ink = opaque(hot ? p.onSurface : p.onSurfaceVariant);
+        const auto ink = opaque(hot ? p.onHover : p.onSurfaceVariant);
         const auto id = sid(kNoNode, SceneRole::Detail, k);
         if (k == 0) {
           iconLine(b, id, box, {12, 5, 12, 19}, ink);
@@ -206,13 +206,15 @@ namespace luciole::workbench {
       }
       auto chip = rectShape(sid(node, SceneRole::Chip), rect.x, rect.y, rect.width, rect.height, kHudChipRadius);
       const bool hot = !current && b.hovered(chip.id);
-      chip.fill = hot ? opaque(palette.surfaceContainerHigh) : tone(palette.surface, kHudChipFill);
-      chip.stroke = opaque(hot || current ? palette.secondary : palette.outlineVariant);
+      chip.fill = current ? opaque(palette.primaryContainer)
+          : hot           ? opaque(palette.hover)
+                          : tone(palette.surface, kHudChipFill);
+      chip.stroke = opaque(current ? palette.primary : palette.outlineVariant);
       chip.strokeWidth = 1;
       chip.opacity = static_cast<float>(entry.opacity);
       chip.hittable = !current;
       b.put(chip);
-      const auto ink = hot || current ? palette.onSurface : palette.onSurfaceVariant;
+      const auto ink = current ? palette.onPrimaryContainer : hot ? palette.onHover : palette.onSurfaceVariant;
       if (auto* label = b.label(
               node, hudText(tree, entry), rect.x + pad, middle, rect.width - pad - kChipBorder, ink, area,
               LabelAlign::Start, entry.fontSize

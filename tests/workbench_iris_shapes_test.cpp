@@ -102,7 +102,9 @@ namespace {
     marks.hovered = chipId(1);
     const auto hovered = irisShapes(tree, scene, marks, kPalette);
     const auto* hot = chipShape(hovered, 1);
-    TEST_CHECK(sameRgb(hot->fill, kPalette.surfaceContainerHighest) && sameRgb(hot->stroke, kPalette.secondary));
+    // The hovered chip is filled with Hover and read in OnHover; its edge stands out from a rest fill Hover may equal.
+    TEST_CHECK(sameRgb(hot->fill, kPalette.hover) && sameRgb(hot->stroke, kPalette.onSurfaceVariant));
+    TEST_CHECK(sameRgb(labelWith(hovered, scene.hub.chips[1].text)->color, kPalette.onHover));
     const auto* quiet = chipShape(hovered, 0);
     TEST_CHECK(sameRgb(quiet->fill, kPalette.surfaceContainerHigh) && sameRgb(quiet->stroke, kPalette.outlineVariant));
   }
@@ -148,8 +150,8 @@ namespace {
     TEST_CHECK(sameRgb(label->color, kPalette.onSurfaceVariant));
     const auto hovered = irisShapes(tree, scene, hovering(1, SceneRole::Stack), kPalette);
     const auto* hot = hitTarget(hovered, {1, SceneRole::Stack});
-    TEST_CHECK(hot->fill.a == 255 && sameRgb(hot->fill, kPalette.surfaceContainerHigh));
-    TEST_CHECK(sameRgb(labelWith(hovered, "a")->color, kPalette.onSurface));
+    TEST_CHECK(hot->fill.a == 255 && sameRgb(hot->fill, kPalette.hover));
+    TEST_CHECK(sameRgb(labelWith(hovered, "a")->color, kPalette.onHover));
   }
 
   void compactDialsHaveAReadout() {

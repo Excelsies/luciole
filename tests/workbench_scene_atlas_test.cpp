@@ -317,7 +317,8 @@ namespace {
         ++chips;
       } else if (entry.kind == HudEntryKind::Current) {
         const auto* current = findSceneShape(out, {fx.tree.root, SceneRole::Chip});
-        TEST_CHECK(current != nullptr && !current->hittable && sameRgb(current->stroke, kPalette.secondary));
+        TEST_CHECK(current != nullptr && !current->hittable && sameRgb(current->stroke, kPalette.primary));
+        TEST_CHECK(sameRgb(current->fill, kPalette.primaryContainer) && current->fill.a == 255);
       }
     }
     TEST_CHECK(chips == fx.tree.ancestors.size());
@@ -344,7 +345,7 @@ namespace {
       const auto button = std::ranges::find_if(hot.shapes, [k](const Shape& shape) {
         return shape.hittable && shape.id.role == shapeRole(SceneRole::Button, k);
       });
-      TEST_CHECK(sameRgb(button->fill, kPalette.surfaceContainerHigh) == (k == 1));
+      TEST_CHECK(sameRgb(button->fill, kPalette.hover) == (k == 1));
     }
   }
 } // namespace

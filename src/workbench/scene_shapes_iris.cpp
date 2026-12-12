@@ -96,7 +96,7 @@ namespace luciole::workbench {
       const bool hot = b.hovered(rowId) || b.hovered(sectorId(main, sector, SceneRole::Piece));
       const double top = row.y - ring::kRowHeight / 2;
       auto shape = rectShape(rowId, row.box.x, top, row.box.width, ring::kRowHeight, kIrisRowRadius);
-      shape.fill = tone(p.surfaceContainerHigh, hot || cursor ? 1.0 : 0.0);
+      shape.fill = tone(p.hover, hot ? 1.0 : 0.0);
       shape.stroke = opaque(p.focusRing);
       shape.strokeWidth = cursor ? 1.0F : 0.0F;
       shape.hittable = false;
@@ -138,7 +138,7 @@ namespace luciole::workbench {
       const double nameFrom = pad + kRowDot + pad + (compact ? 0 : kRowIcon + pad);
       const double nameX = right ? row.box.x + nameFrom : row.box.x + row.box.width - nameFrom - row.nameWidth;
       const double metricX = right ? row.box.x + row.box.width - pad - metricWidth : row.box.x + pad;
-      const auto nameInk = entry ? p.onSurface : p.secondary;
+      const auto nameInk = hot ? p.onHover : entry ? p.onSurface : p.secondary;
       const auto nameAlign = right ? LabelAlign::Start : LabelAlign::End;
       auto* name = b.label(
           node, row.name, nameX, row.y, row.nameWidth, nameInk, area, nameAlign, compact ? kCompactFont : kRowFont
@@ -157,7 +157,8 @@ namespace luciole::workbench {
       }
       const auto metricAlign = right ? LabelAlign::End : LabelAlign::Start;
       if (auto* metric = b.label(
-              node, row.metric, metricX, row.y, metricWidth, p.onSurfaceVariant, area, metricAlign, kDetailFont
+              node, row.metric, metricX, row.y, metricWidth, hot ? p.onHover : p.onSurfaceVariant, area, metricAlign,
+              kDetailFont
           )) {
         metric->fit = LabelFit::Whole;
       }
@@ -255,8 +256,8 @@ namespace luciole::workbench {
     }
     auto hub = circleShape(sid(scene.folder, SceneRole::Hub), center, dial.rHub);
     const bool hotHub = b.hovered(hub.id);
-    hub.fill = opaque(hotHub ? palette.surfaceContainer : palette.surfaceContainerLow);
-    hub.stroke = opaque(hotHub ? palette.primary : palette.outlineVariant);
+    hub.fill = opaque(hotHub ? palette.hover : palette.surfaceContainerLow);
+    hub.stroke = opaque(palette.outlineVariant);
     hub.strokeWidth = 1;
     b.put(hub);
     const bool onMore = stop == iris::CursorStop::More;
