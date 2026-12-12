@@ -44,7 +44,7 @@ namespace luciole::workbench {
       switch (empty) {
       case FlowEmpty::Empty:
         return {
-            .title = i18n::tr("workbench.scene-shapes-flow.this-folder-is-empty"),
+            .title = i18n::tr("view.placeholder.empty-folder"),
             .hint = i18n::tr("workbench.scene-shapes-flow.there-is-nothing-to-chart")
         };
       case FlowEmpty::NoFolders:

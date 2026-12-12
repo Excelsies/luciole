@@ -3838,7 +3838,6 @@
       "how-often-and-how-recently-folders-are": "How often and how recently folders are entered and files opened",
       "instrument": "Instrument",
       "iris": "Iris",
-      "items": "Items",
       "jump-ahead-if-narrow": "Jump Ahead If Narrow",
       "ladder": "Ladder",
       "levels-above-folder": "The levels above the folder",
@@ -4043,9 +4042,7 @@
     "iris-facts": {
       "count-more-entries": "{count} more entries",
       "count-more-in-folder": "{count} more in {folder}",
-      "name": "Name",
       "share": "Share",
-      "size": "Size",
       "state": "State",
       "top-of-this-view": "Top of this view",
       "up-to-name": "Up to {name}"
@@ -4055,8 +4052,6 @@
     },
     "iris-scene": {
       "folder-could-not-be-read": "This folder could not be read",
-      "folder-is-empty": "This folder is empty",
-      "loading": "Loading…",
       "not-expanded-in-this-snapshot-items": "Not expanded in this snapshot: {items}",
       "not-listed-yet-items": "Not listed yet: {items}",
       "not-measured-here": "Not measured here",
@@ -4112,8 +4107,7 @@
       "not-expanded-in-this-snapshot": "Not expanded in this snapshot",
       "not-measured-here": "Not measured here",
       "there-is-nothing-to-chart": "There is nothing to chart",
-      "this-folder-could-not-be-read": "This folder could not be read",
-      "this-folder-is-empty": "This folder is empty"
+      "this-folder-could-not-be-read": "This folder could not be read"
     },
     "view": {
       "workbench-view": "Workbench view"

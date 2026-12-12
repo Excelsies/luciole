@@ -29,7 +29,7 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       P::WorkbenchSizeBy, i18n::tr("ui.settings-dialog-workbench.size-by"),
       {{i18n::tr("common.size"), luciole::WorkbenchMeasure::Bytes},
        {i18n::tr("ui.settings-dialog-workbench.files"), luciole::WorkbenchMeasure::Files},
-       {i18n::tr("ui.settings-dialog-workbench.items"), luciole::WorkbenchMeasure::Items},
+       {i18n::tr("common.items"), luciole::WorkbenchMeasure::Items},
        {i18n::tr("ui.settings-dialog-workbench.recent-changes"), luciole::WorkbenchMeasure::Modified},
        {i18n::tr("ui.settings-dialog-workbench.visits"), luciole::WorkbenchMeasure::Visits},
        {i18n::tr("ui.settings-dialog-workbench.equal"), luciole::WorkbenchMeasure::Equal}},

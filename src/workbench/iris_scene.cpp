@@ -297,7 +297,7 @@ namespace luciole::workbench::iris {
     }
     const auto& node = tree.nodes[folder];
     if (node.partial) {
-      return i18n::tr("workbench.iris-scene.loading");
+      return i18n::tr("view.placeholder.loading");
     }
     switch (folderState(node)) {
     case FolderState::NotMeasured:
@@ -330,7 +330,7 @@ namespace luciole::workbench::iris {
           "count", countText(static_cast<double>(hidden))
       );
     }
-    return i18n::tr("workbench.iris-scene.folder-is-empty");
+    return i18n::tr("view.placeholder.empty-folder");
   }
 
   std::size_t compactArcCount(const ring::Dial& dial) {
