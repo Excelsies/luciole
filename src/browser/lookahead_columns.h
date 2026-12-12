@@ -2,6 +2,7 @@
 
 #include "browser/browser_controller.h"
 #include "browser/workbench_state.h"
+#include "fs/directory_session.h"
 
 #include <array>
 #include <cstddef>
@@ -56,6 +57,12 @@ namespace luciole {
     // Shows what `request` asks for; an unchanged request changes nothing.
     void follow(const LookaheadRequest& request);
     void setListing(SortOptions sort, bool showHidden, bool showBackups);
+    // The page is `active` (visible, no overlay) and updates are `deferred` (a drag, a menu, an inline rename): the
+    // shown listings poll while their folder has no monitor, as the page's own listing does, and a listing that is
+    // kept polls never. Applies to listings shown from now on as well.
+    void setLive(bool active, bool deferred);
+    // The probe policy of listings made from now on; a test makes a local folder act as one without a monitor.
+    void setProbePolicy(DirectorySession::ProbePolicy policy) { m_probePolicy = std::move(policy); }
     // Stops and retires every listing.
     void clear();
     void collectRetired();
@@ -94,6 +101,9 @@ namespace luciole {
     SortOptions m_sort;
     bool m_showHidden = false;
     bool m_showBackups = true;
+    bool m_active = false;
+    bool m_deferred = false;
+    std::optional<DirectorySession::ProbePolicy> m_probePolicy;
     std::uint64_t m_serial = 0;
     std::function<void()> m_changed;
   };

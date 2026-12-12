@@ -451,6 +451,7 @@ test_table = [
   {'name': 'change-reach', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'open-path-guard', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'lookahead-columns', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'lookahead-live', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-state', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'navigation-services', 'deps': [browser_dep, platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-item-count', 'deps': [fs_dep], 'env': gio_env},

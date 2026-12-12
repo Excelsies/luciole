@@ -79,17 +79,23 @@ luciole::LookaheadColumns::Listing luciole::LookaheadColumns::take(const Locatio
     m_spare.erase(kept);
   } else {
     listing.browser = std::make_unique<BrowserController>(m_sort, m_showHidden, m_showBackups);
+    if (m_probePolicy) {
+      listing.browser->setProbePolicy(*m_probePolicy);
+    }
     // The list's grouping puts no headings in these columns.
     listing.browser->model().setGroupingEnabled(false);
   }
   listing.browser->setChangedCallback([this] { notify(); });
   // A kept listing still holds its folder's visit, so opening it again refreshes it in place.
   listing.browser->open(folder);
+  listing.browser->setUpdatesDeferred(m_deferred);
+  listing.browser->setPollingActive(m_active);
   return listing;
 }
 
 void luciole::LookaheadColumns::keep(Listing listing) {
   listing.browser->setChangedCallback({});
+  listing.browser->setPollingActive(false);
   listing.browser->stop();
   m_spare.insert(m_spare.begin(), std::move(listing));
   while (m_spare.size() > kSpare) {
@@ -118,6 +124,15 @@ void luciole::LookaheadColumns::follow(const LookaheadRequest& request) {
   notify();
 }
 
+void luciole::LookaheadColumns::setLive(bool active, bool deferred) {
+  m_active = active;
+  m_deferred = deferred;
+  for (const auto& listing : m_shown) {
+    listing.browser->setUpdatesDeferred(deferred);
+    listing.browser->setPollingActive(active);
+  }
+}
+
 void luciole::LookaheadColumns::setListing(SortOptions sort, bool showHidden, bool showBackups) {
   m_sort = sort;
   m_showHidden = showHidden;
@@ -141,6 +156,7 @@ void luciole::LookaheadColumns::clear() {
   const bool changed = !m_shown.empty() || m_preview;
   for (auto& listing : m_shown) {
     listing.browser->setChangedCallback({});
+    listing.browser->setPollingActive(false);
     listing.browser->stop();
     m_retired.push_back(std::move(listing.browser));
   }

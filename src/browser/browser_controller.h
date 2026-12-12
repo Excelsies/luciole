@@ -121,6 +121,8 @@ namespace luciole {
     bool hasUnmonitoredNative() const;
     void setPollingActive(bool active);
     void setUpdatesDeferred(bool deferred);
+    // Test hook: upstream's probe policy, so a real local folder can act as one without a monitor.
+    void setProbePolicy(DirectorySession::ProbePolicy policy) { m_session.setProbePolicy(std::move(policy)); }
     void setVisibleEntries(std::vector<EntryId> ids);
     // Notifies this controller (and its expanded tree or recursive search) that matching locations mutated.
     void notifyLocationsChanged(
