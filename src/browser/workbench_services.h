@@ -2,6 +2,7 @@
 
 #include "browser/measure_cache.h"
 #include "browser/unreached_pass.h"
+#include "browser/walk_gap.h"
 #include "fs/subtree_measure.h"
 
 #include <chrono>
@@ -60,6 +61,12 @@ namespace luciole {
     std::shared_ptr<SharedFolderTotals> m_sharedTotals; // closed before the cache goes
   };
 
+  // What a page's walks read from outside: the clock, and the gap a walk asked for by a reach waits for.
+  struct WorkbenchWalkOptions {
+    std::function<std::chrono::steady_clock::time_point()> now = {}; // the steady clock when empty
+    WalkGapLimits reach = {};
+  };
+
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated
   // children, then Jump ahead folders once the folder's walk ended, then the ancestors, nearest first, once the Jump
   // folders were planned. At most kWalks of its own are queued or running at once; the pass below queues up to its free
@@ -94,12 +101,15 @@ namespace luciole {
       bool soon = false;           // the user asked for the walk again: it starts as soon as this one ends
       Clock::time_point startedAt; // when its last walk was asked for
       Clock::time_point due;       // when it may be walked again
+      WalkGap gap;                 // what its finished walks say about a walk a reach asks for
       MeasureCache::Lease lease;
     };
 
     // `wake` runs on the main context once a walk held back until its due time may start; the owner then calls
     // update(). It may destroy the walks.
-    WorkbenchWalks(MeasureCache& cache, std::function<void()> wake, UnreachedLimits limits = {});
+    WorkbenchWalks(
+        MeasureCache& cache, std::function<void()> wake, UnreachedLimits limits = {}, WorkbenchWalkOptions options = {}
+    );
     ~WorkbenchWalks();
     WorkbenchWalks(const WorkbenchWalks&) = delete;
     WorkbenchWalks& operator=(const WorkbenchWalks&) = delete;
@@ -112,8 +122,13 @@ namespace luciole {
     // The folder's child `name` changed: it is walked again alone, or the whole folder is once kRefreshedChildren
     // children were.
     void refreshChild(const std::string& name);
+    // A reach found a change below the folder's child `name`: as refreshChild(), but the walk waits for the child's gap
+    // (see WalkGap), and a child whose last walk took too long is left alone.
+    void reachChild(const std::string& name);
     // Drops the refreshed children and walks the folder again: at once when its walk ended, else once it ends.
     void walkFolderAgain();
+    // A reach found more change than it can name: as walkFolderAgain(), under the folder's gap.
+    void reachFolder();
     // The same for a request of the user: the folder's walk starts at once, or as soon as the one that runs ends,
     // whatever its last one took.
     void remeasure();
@@ -136,6 +151,7 @@ namespace luciole {
 
   private:
     void poll();
+    Clock::time_point now() const;
     void ask(Walk& walk, Clock::time_point now);
     std::size_t running() const;
     Walk* next(Clock::time_point now);
@@ -148,6 +164,7 @@ namespace luciole {
     MeasureCache& m_cache;
     UnreachedPass m_pass;
     std::function<void()> m_wake;
+    WorkbenchWalkOptions m_options;
     std::vector<Walk> m_walks; // for the current folder
     bool m_jumpsPlanned = false;
     GSource* m_timer = nullptr; // runs m_wake at m_wakeAt

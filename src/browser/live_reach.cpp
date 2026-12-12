@@ -120,14 +120,18 @@ void luciole::LiveReach::measureAgain(std::span<const Location> changed) {
   if (!folder || !picture || picture->location != *folder) {
     return;
   }
-  for (const auto& name : reachBelow(*folder, changed).children) {
+  const auto reach = reachBelow(*folder, changed);
+  if (reach.whole) {
+    m_model->reachFolder();
+  }
+  for (const auto& name : reach.children) {
     const auto child = folder->child(name);
     if (m_cache != nullptr
         && m_awaited.size() < Reach::kMaxChildren
         && !std::ranges::contains(m_awaited, child, &Awaited::folder)) {
       m_awaited.push_back({.folder = child, .measured = m_cache->own(child).measured});
     }
-    m_model->invalidateChild(name);
+    m_model->reachChild(name);
   }
 }
 

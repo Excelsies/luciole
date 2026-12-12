@@ -1,0 +1,234 @@
+#include "browser/walk_gap.h"
+#include "browser/workbench_services.h"
+#include "temp_folder.h"
+#include "test_check.h"
+#include "workbench_walks_rig.h"
+
+#include <algorithm>
+#include <chrono>
+#include <filesystem>
+#include <print>
+#include <string>
+
+// How soon a walk that a reach asks for may start: no sooner than the gap after the last walk of the folder, a gap that
+// doubles while walks keep ending stale, and never for a folder whose last walk took too long. A reload ignores it.
+namespace {
+  namespace fs = std::filesystem;
+  using luciole::Location;
+  using luciole::WalkGap;
+  using luciole::WalkGapLimits;
+  using luciole::WorkbenchWalks;
+  using luciole::test::walks::Gate;
+  using luciole::test::walks::Pump;
+  using Want = WorkbenchWalks::Want;
+  using namespace std::chrono_literals;
+  using Clock = std::chrono::steady_clock;
+
+  const Clock::time_point kStart = Clock::now();
+
+  void aFolderNeverWalkedMayBeWalkedAtOnce() {
+    const WalkGap gap;
+    TEST_CHECK(gap.earliest({}) == Clock::time_point::min());
+  }
+
+  void theGapIsEightTimesTheWalkAndNeverUnderTwoSeconds() {
+    const WalkGapLimits limits;
+    WalkGap quick;
+    quick.ended(kStart, 100ms, false, limits);
+    TEST_CHECK(quick.earliest(limits) == kStart + 2s);
+    WalkGap slow;
+    slow.ended(kStart, 1s, false, limits);
+    TEST_CHECK(slow.earliest(limits) == kStart + 8s);
+    WalkGap longest;
+    longest.ended(kStart, 10s, false, limits);
+    TEST_CHECK(longest.earliest(limits) == kStart + 60s); // 80 s is past the cap
+  }
+
+  void aWalkThatEndsStaleDoublesTheGapUpToTheCap() {
+    const WalkGapLimits limits;
+    WalkGap gap;
+    const auto expected = {4s, 8s, 16s, 32s, 60s, 60s};
+    for (const auto wait : expected) {
+      gap.ended(kStart, 0s, true, limits);
+      TEST_CHECK(gap.earliest(limits) == kStart + wait);
+    }
+  }
+
+  void aWalkThatEndsCurrentStartsOver() {
+    const WalkGapLimits limits;
+    WalkGap gap;
+    for (int i = 0; i < 3; ++i) {
+      gap.ended(kStart, 0s, true, limits);
+    }
+    TEST_CHECK(gap.earliest(limits) == kStart + 16s);
+    gap.ended(kStart, 0s, false, limits);
+    TEST_CHECK(gap.earliest(limits) == kStart + 2s);
+  }
+
+  void aWalkOverTheLimitIsNotAskedForAgain() {
+    const WalkGapLimits limits;
+    WalkGap gap;
+    gap.ended(kStart, 10s, false, limits);
+    TEST_CHECK(gap.earliest(limits).has_value());
+    gap.ended(kStart, 10s + 1ms, false, limits);
+    TEST_CHECK(!gap.earliest(limits).has_value());
+    const WalkGapLimits small{.longest = 1s};
+    gap.ended(kStart, 2s, false, small);
+    TEST_CHECK(!gap.earliest(small).has_value());
+  }
+
+  // Walks on a clock the test moves; the tree is open/C with a few files in it.
+  struct Rig {
+    explicit Rig(const fs::path& base, int folders = 2, int files = 3)
+        : folder(luciole::test::walks::tree(base / "open" / "C", folders, files)), service(options()),
+          cache(service, {.recordBudget = 250'000, .checkAge = 1h, .maxAge = 1h}),
+          walks(cache, [] {}, {}, {.now = [this] { return now; }, .reach = {}}),
+          open(Location::fromPath((base / "open").native())) {
+      walks.enter(open, {});
+    }
+    luciole::MeasureServiceOptions options() {
+      auto result = luciole::test::walks::quickPublication();
+      result.afterPartial = [this] { gate.hold(); };
+      return result;
+    }
+    // Updates until the walk of the folder or of C ended.
+    void settle() {
+      pump.until([&] {
+        walks.update();
+        const auto done = [](const WorkbenchWalks::Walk& walk) { return walk.started && walk.finished; };
+        const auto child = walkOfC();
+        return walks.folderFinished() && (child == nullptr || done(*child));
+      });
+    }
+    // Waits for the service to end every walk without telling the walks, so a test chooses what time it was then.
+    void serviceIdle() {
+      pump.until([&] {
+        const auto status = service.status();
+        return status.queued + status.running == 0
+            && cache.own(open).measuring == false
+            && cache.own(open.child("C")).measuring == false;
+      });
+    }
+    const WorkbenchWalks::Walk* walkOfC() const {
+      const auto found = std::ranges::find(walks.walks(), Want::Child, &WorkbenchWalks::Walk::want);
+      return found != walks.walks().end() ? &*found : nullptr;
+    }
+
+    Location folder;
+    Gate gate;
+    luciole::SubtreeMeasureService service;
+    luciole::MeasureCache cache;
+    Clock::time_point now = kStart;
+    WorkbenchWalks walks;
+    Location open;
+    Pump pump;
+  };
+
+  void aSecondNoticeInsideTheGapStartsNoWalk() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path());
+    rig.settle();
+    rig.walks.reachChild("C");
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC() != nullptr && rig.walkOfC()->started);
+    rig.serviceIdle();
+    rig.now += 500ms; // the walk took half a second: the gap is four
+    rig.walks.update();
+    const auto ended = rig.now;
+    TEST_CHECK(rig.walkOfC()->finished);
+
+    rig.walks.reachChild("C");
+    rig.walks.update();
+    TEST_CHECK(!rig.walkOfC()->started);
+    TEST_CHECK(rig.walkOfC()->due == ended + 4s);
+    rig.now = ended + 3900ms;
+    rig.walks.update();
+    TEST_CHECK(!rig.walkOfC()->started);
+    rig.now = ended + 4100ms;
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC()->started);
+  }
+
+  void aWalkThatEndsStaleDoublesTheGap() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path(), 6, 1500);
+    rig.settle();
+    rig.gate.armed = true;
+    rig.walks.reachChild("C");
+    rig.walks.update();
+    rig.pump.until([&] { return rig.gate.heldNow() > 0; });
+    rig.cache.invalidate(rig.open.child("C")); // the folder changed while it was walked
+    rig.gate.release();
+    rig.serviceIdle();
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC()->finished);
+    TEST_CHECK(rig.walkOfC()->gap.earliest({}) == rig.now + 4s);
+  }
+
+  void aWalkOverTheLimitIsNotStartedByAReach() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path());
+    rig.settle();
+    rig.walks.reachChild("C");
+    rig.walks.update();
+    rig.serviceIdle();
+    rig.now += 11s;
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC()->finished);
+    rig.walks.reachChild("C");
+    rig.now += 1h;
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC()->finished && rig.walkOfC()->started);
+    TEST_CHECK(!rig.cache.own(rig.open.child("C")).stale); // it keeps its numbers as they were
+  }
+
+  void aReachOfTheWholeFolderWaitsForItsGapAndIsRefusedWhenTooLong() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path());
+    rig.now += 500ms; // the folder's first walk took half a second
+    rig.settle();
+    const auto ended = rig.now;
+    rig.walks.reachFolder();
+    rig.walks.update();
+    TEST_CHECK(!rig.walks.folder()->started);
+    rig.now = ended + 4100ms;
+    rig.walks.update();
+    TEST_CHECK(rig.walks.folder()->started);
+    rig.serviceIdle();
+    rig.now += 11s; // this walk took too long
+    rig.walks.update();
+    TEST_CHECK(rig.walks.folderFinished());
+    rig.walks.reachFolder();
+    rig.now += 1h;
+    rig.walks.update();
+    TEST_CHECK(rig.walks.folderFinished());
+  }
+
+  void aReloadIgnoresTheGapAndTheLimit() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path());
+    rig.settle();
+    rig.serviceIdle();
+    rig.now += 11s;
+    rig.walks.update();
+    TEST_CHECK(rig.walks.folderFinished());
+    rig.walks.remeasure(); // inside the gap, over the limit
+    rig.walks.update();
+    TEST_CHECK(!rig.walks.folderFinished() && rig.walks.folder()->started);
+  }
+} // namespace
+
+int main() {
+  aFolderNeverWalkedMayBeWalkedAtOnce();
+  theGapIsEightTimesTheWalkAndNeverUnderTwoSeconds();
+  aWalkThatEndsStaleDoublesTheGapUpToTheCap();
+  aWalkThatEndsCurrentStartsOver();
+  aWalkOverTheLimitIsNotAskedForAgain();
+  aSecondNoticeInsideTheGapStartsNoWalk();
+  aWalkThatEndsStaleDoublesTheGap();
+  aWalkOverTheLimitIsNotStartedByAReach();
+  aReachOfTheWholeFolderWaitsForItsGapAndIsRefusedWhenTooLong();
+  aReloadIgnoresTheGapAndTheLimit();
+  std::println("walk-gap: all checks passed");
+  return 0;
+}

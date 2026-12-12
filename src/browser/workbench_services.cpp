@@ -1,11 +1,9 @@
 #include "browser/workbench_services.h"
 
 #include "browser/shared_folder_totals.h"
-#include "fs/directory_watch.h"
 #include "fs/location_within.h"
 
 #include <algorithm>
-#include <filesystem>
 #include <glib.h>
 #include <optional>
 #include <stdexcept>
@@ -96,8 +94,14 @@ bool luciole::WorkbenchServices::setFolderSizeLimit(std::size_t entryLimit) {
   return true;
 }
 
-luciole::WorkbenchWalks::WorkbenchWalks(MeasureCache& cache, std::function<void()> wake, UnreachedLimits limits)
-    : m_cache(cache), m_pass(cache, limits), m_wake(std::move(wake)) {}
+luciole::WorkbenchWalks::WorkbenchWalks(
+    MeasureCache& cache, std::function<void()> wake, UnreachedLimits limits, WorkbenchWalkOptions options
+)
+    : m_cache(cache), m_pass(cache, limits), m_wake(std::move(wake)), m_options(std::move(options)) {}
+
+luciole::WorkbenchWalks::Clock::time_point luciole::WorkbenchWalks::now() const {
+  return m_options.now ? m_options.now() : Clock::now();
+}
 
 luciole::WorkbenchWalks::~WorkbenchWalks() { stopTimer(); }
 
@@ -108,11 +112,25 @@ void luciole::WorkbenchWalks::enter(const Location& folder, std::span<const Loca
   auto left = std::exchange(m_walks, {});
   m_jumpsPlanned = false;
   m_walks.push_back(
-      {.location = folder, .want = Want::Folder, .name = {}, .found = {}, .startedAt = {}, .due = {}, .lease = {}}
+      {.location = folder,
+       .want = Want::Folder,
+       .name = {},
+       .found = {},
+       .startedAt = {},
+       .due = {},
+       .gap = {},
+       .lease = {}}
   );
   for (const auto& ancestor : ancestors) {
     m_walks.push_back(
-        {.location = ancestor, .want = Want::Ancestor, .name = {}, .found = {}, .startedAt = {}, .due = {}, .lease = {}}
+        {.location = ancestor,
+         .want = Want::Ancestor,
+         .name = {},
+         .found = {},
+         .startedAt = {},
+         .due = {},
+         .gap = {},
+         .lease = {}}
     );
   }
   for (auto& walk : m_walks) {
@@ -137,7 +155,14 @@ void luciole::WorkbenchWalks::planJumps(std::span<const Location> folders, std::
     }
     if (!std::ranges::contains(m_walks, folder, &Walk::location)) {
       m_walks.push_back(
-          {.location = folder, .want = Want::Jump, .name = {}, .found = {}, .startedAt = {}, .due = {}, .lease = {}}
+          {.location = folder,
+           .want = Want::Jump,
+           .name = {},
+           .found = {},
+           .startedAt = {},
+           .due = {},
+           .gap = {},
+           .lease = {}}
       );
     }
   }
@@ -158,7 +183,14 @@ void luciole::WorkbenchWalks::refreshChild(const std::string& name) {
       return;
     }
     m_walks.push_back(
-        {.location = child, .want = Want::Child, .name = name, .found = {}, .startedAt = {}, .due = {}, .lease = {}}
+        {.location = child,
+         .want = Want::Child,
+         .name = name,
+         .found = {},
+         .startedAt = {},
+         .due = {},
+         .gap = {},
+         .lease = {}}
     );
   } else if (known->finished) {
     known->started = false;
@@ -167,6 +199,42 @@ void luciole::WorkbenchWalks::refreshChild(const std::string& name) {
     known->again = known->started;
   }
   m_cache.invalidate(child);
+}
+
+void luciole::WorkbenchWalks::reachChild(const std::string& name) {
+  const auto* current = folder();
+  if (current == nullptr || name.empty()) {
+    return;
+  }
+  const auto child = current->location.child(name);
+  const auto same = [&child](const Walk& walk) { return walk.want == Want::Child && walk.location == child; };
+  auto known = std::ranges::find_if(m_walks, same);
+  if (known == m_walks.end()
+      && static_cast<std::size_t>(std::ranges::count(m_walks, Want::Child, &Walk::want)) >= kRefreshedChildren) {
+    reachFolder();
+    return;
+  }
+  const auto earliest = known != m_walks.end() ? known->gap.earliest(m_options.reach) : Clock::time_point::min();
+  if (!earliest) {
+    return;
+  }
+  refreshChild(name);
+  known = std::ranges::find_if(m_walks, same);
+  if (known != m_walks.end()) {
+    known->due = std::max(known->due, *earliest);
+  }
+}
+
+void luciole::WorkbenchWalks::reachFolder() {
+  const auto* current = folder();
+  const auto earliest = current != nullptr ? current->gap.earliest(m_options.reach) : std::nullopt;
+  if (!earliest) {
+    return;
+  }
+  walkFolderAgain();
+  if (const auto found = std::ranges::find(m_walks, Want::Folder, &Walk::want); found != m_walks.end()) {
+    found->due = std::max(found->due, *earliest);
+  }
 }
 
 void luciole::WorkbenchWalks::walkFolderAgain() {
@@ -187,7 +255,7 @@ void luciole::WorkbenchWalks::remeasure() {
   walkFolderAgain();
   const auto found = std::ranges::find(m_walks, Want::Folder, &Walk::want);
   if (found != m_walks.end()) {
-    found->due = Clock::now();
+    found->due = now();
     found->soon = running;
   }
 }
@@ -248,7 +316,7 @@ bool luciole::WorkbenchWalks::waiting() const {
 // without one is asked with measure(), which shares its queued walk. A walk asked again once it ends waits for its
 // due time.
 void luciole::WorkbenchWalks::poll() {
-  const auto now = Clock::now();
+  const auto now = this->now();
   for (auto& walk : m_walks) {
     if (!walking(walk)) {
       continue;
@@ -262,6 +330,7 @@ void luciole::WorkbenchWalks::poll() {
     if (!walk.finished) {
       continue;
     }
+    walk.gap.ended(now, now - walk.startedAt, walk.found.stale, m_options.reach);
     walk.due = std::exchange(walk.soon, false)
         ? now
         : now + std::max<Clock::duration>(kAgainGap, (now - walk.startedAt) * kAgainFactor);
@@ -302,7 +371,7 @@ luciole::WorkbenchWalks::Walk* luciole::WorkbenchWalks::next(Clock::time_point n
 
 // Bounded by the walk count.
 void luciole::WorkbenchWalks::start() {
-  const auto now = Clock::now();
+  const auto now = this->now();
   for (std::size_t step = 0; step < m_walks.size() && running() < kWalks; ++step) {
     auto* walk = next(now);
     if (walk == nullptr) {
@@ -371,101 +440,3 @@ bool luciole::WorkbenchWalks::folderMeasuresChild() const {
     return file || (folds && !recordsChild(*table, walk.name));
   });
 }
-
-struct luciole::FolderChanges::State : std::enable_shared_from_this<State> {
-  explicit State(std::chrono::milliseconds wait) : interval(wait) {}
-  ~State() { clear(); }
-  State(const State&) = delete;
-  State& operator=(const State&) = delete;
-
-  std::chrono::milliseconds interval;
-  Changed changed;
-  std::unique_ptr<DirectoryWatch> watch;
-  std::filesystem::path folder;
-  std::vector<std::string> names; // at most kNames + 1
-  bool whole = false;
-  GSource* timer = nullptr;
-
-  void clear() {
-    watch.reset();
-    names.clear();
-    whole = false;
-    if (auto* source = std::exchange(timer, nullptr)) {
-      g_source_destroy(source);
-      g_source_unref(source);
-    }
-  }
-
-  void collect(const std::filesystem::path& path) {
-    if (path == folder) {
-      whole = true;
-    } else if (path.parent_path() == folder) {
-      if (auto name = path.filename().string(); !whole && !std::ranges::contains(names, name)) {
-        names.push_back(std::move(name));
-        whole = names.size() > kNames;
-      }
-    } else {
-      return;
-    }
-    if (timer == nullptr) {
-      schedule();
-    }
-  }
-
-  void schedule() {
-    timer = g_timeout_source_new(static_cast<guint>(std::max<std::int64_t>(1, interval.count())));
-    g_source_set_callback(
-        timer,
-        [](gpointer data) -> gboolean {
-          const auto state = static_cast<std::weak_ptr<State>*>(data)->lock();
-          if (state && state->timer != nullptr) {
-            g_source_unref(std::exchange(state->timer, nullptr));
-            state->handOver();
-          }
-          return G_SOURCE_REMOVE;
-        },
-        new std::weak_ptr<State>(weak_from_this()),
-        [](gpointer data) { delete static_cast<std::weak_ptr<State>*>(data); }
-    );
-    g_source_attach(timer, g_main_context_default());
-  }
-
-  void handOver() {
-    auto taken = std::exchange(names, {});
-    const bool all = std::exchange(whole, false);
-    if (all) {
-      taken.clear();
-    }
-    const auto callback = changed;
-    if (callback) {
-      callback(taken, all);
-    }
-  }
-};
-
-luciole::FolderChanges::FolderChanges(std::chrono::milliseconds interval)
-    : m_state(std::make_shared<State>(interval)) {}
-
-luciole::FolderChanges::~FolderChanges() { stop(); }
-
-void luciole::FolderChanges::watch(const Location& folder) {
-  auto& state = *m_state;
-  state.clear();
-  const auto path = folder.nativePath();
-  if (!path) {
-    return;
-  }
-  state.folder = *path;
-  state.watch = DirectoryWatch::start(state.folder, [weak = std::weak_ptr<State>(m_state)](const auto& changed) {
-    if (const auto owner = weak.lock()) {
-      owner->collect(changed);
-    }
-  });
-}
-
-void luciole::FolderChanges::stop() {
-  m_state->clear();
-  m_state->changed = {};
-}
-
-void luciole::FolderChanges::setChangedCallback(Changed changed) { m_state->changed = std::move(changed); }

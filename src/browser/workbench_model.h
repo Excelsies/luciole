@@ -22,6 +22,7 @@ namespace luciole {
   struct WorkbenchModelOptions {
     std::size_t ancestorLevels = 64;      // ancestors shown and measured, nearest first; at most kMaxAncestors
     UnreachedLimits unreachedLimits = {}; // what the second pass of the folder's measure may take
+    WorkbenchWalkOptions walks = {};      // the clock and the gap of walks a reach asks for
   };
 
   // The measured picture of one Workbench page. Its WorkbenchWalks ask the shared cache for the current folder, whose
@@ -59,6 +60,11 @@ namespace luciole {
     // kPublishInterval; a change of the folder itself, or of more entries than that, walks the whole folder again.
     // A folder or child walked before is walked again no sooner than its WorkbenchWalks due time.
     void invalidateChild(const std::string& name);
+    // A reach found a change below the folder's child `name`, or more than it names: as invalidateChild() and
+    // remeasure(), but the walk waits for its gap and is not started for a folder whose last walk took too long
+    // (WalkGap).
+    void reachChild(const std::string& name);
+    void reachFolder();
     // The user asked to reload: the folder is measured again, at once and not for a changed entry alone. The numbers
     // shown stay until the new ones arrive; a request while the walk runs makes at most one more walk. False, and
     // nothing happens, when the model shows no measurable folder.

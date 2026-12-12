@@ -9,10 +9,12 @@
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
+#include <format>
 #include <functional>
 #include <optional>
 #include <poll.h>
 #include <print>
+#include <ranges>
 #include <string>
 #include <vector>
 
@@ -122,6 +124,27 @@ namespace {
     TEST_CHECK(page.listed(tree.root / "C") == before + kAdded);
   }
 
+  void aNoticeTooLargeToNameMeasuresTheFolderAgain() {
+    Tree tree;
+    constexpr int kChildren = 17;
+    std::vector<Location> changed;
+    for (int i = 0; i < kChildren; ++i) {
+      put(tree.root / std::format("g{:02}", i) / "x" / "g", kOld);
+    }
+    Page page(tree);
+    for (int i = 0; i < kChildren; ++i) {
+      const auto file = tree.root / std::format("g{:02}", i) / "x" / "f";
+      put(file, kAdded);
+      changed.push_back(at(file));
+    }
+    page.reach.mutated(changed);
+    page.pump.until([&] {
+      return page.settled() && std::ranges::all_of(std::views::iota(0, kChildren), [&](int i) {
+               return page.bytes(std::format("g{:02}", i)) == static_cast<double>(kOld + kAdded);
+             });
+    });
+  }
+
   // The Size cell the list's browser holds for the row, asked as the bound row asks until the number is there.
   void theSizeCellAsksAgainWhenTheChildsWalkEnds() {
     Tree tree;
@@ -145,6 +168,7 @@ int main() {
   aFileMadeTwoLevelsDownChangesTheChildsSizeInTheWorkbench();
   theListRowAgreesAfterTheChildWalk();
   theSizeCellAsksAgainWhenTheChildsWalkEnds();
+  aNoticeTooLargeToNameMeasuresTheFolderAgain();
   std::println("live-reach-measure: all checks passed");
   return 0;
 }
