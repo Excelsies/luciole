@@ -19,9 +19,9 @@
 #include <vector>
 
 // A row keeps its Items count while the recount of its changed folder is queued, and a recount that was dropped
-// (the sort left Items, the running count was cancelled, a location was released) is queued again by the next
-// publish: the number never stays wrong. The count a row keeps is read through folderItems() only, as a row that is
-// not asking would read it.
+// (the sort left Items, the running count was cancelled, a location was released) comes back by itself or when the
+// row asks again: the number never stays wrong at rest. The count a row keeps is read through folderItems() only, as
+// a row that is not asking would read it. Past the bound the rows on screen are kept first.
 namespace {
   namespace fs = std::filesystem;
   using namespace std::chrono_literals;
@@ -155,11 +155,6 @@ namespace {
         return true;
       });
     }
-    // The folder gets a new entry, a publish that touches no folder row.
-    void publish() {
-      write(root / "zz-new");
-      pump.until([&] { return listed("zz-new"); });
-    }
 
     std::shared_ptr<Hold> hold() const { return m_hold; }
     luciole::test::TempFolder tempFolder{"luciole-folder-items-keep"};
@@ -173,10 +168,11 @@ namespace {
     BrowserController browser;
   };
 
-  // X is recounted (held running) and Y's recount waits behind it; `clear` drops the queue; the next publish must
-  // bring Y's new count back.
-  void
-  aDroppedRecountIsQueuedAgain(luciole::SortOptions sort, const std::function<void(Page&)>& clear, bool xSurvives) {
+  // X is recounted (held running) and Y's recount waits behind it; `clear` drops the queue. Y's new count must come
+  // back with no further publish: by itself, or, when `bind`, when the row asks again.
+  void aDroppedRecountIsQueuedAgain(
+      luciole::SortOptions sort, const std::function<void(Page&)>& clear, bool xSurvives, bool bind
+  ) {
     Page page(sort);
     page.count({"X", "Y"});
     page.hold()->on("X");
@@ -187,7 +183,9 @@ namespace {
     clear(page);
     page.hold()->release();
     page.pump.quiet();
-    page.publish();
+    if (bind) {
+      page.ask("Y");
+    }
     page.pump.until([&] { return page.items("Y") == 4; });
     if (xSurvives) {
       page.ask("X");
@@ -202,7 +200,7 @@ namespace {
           fs::remove_all(page.root / "X");
           page.pump.until([&] { return !page.listed("X"); });
         },
-        false
+        false, false
     );
   }
 
@@ -213,12 +211,14 @@ namespace {
           page.browser.setDefaultSort({.field = luciole::SortField::Name});
           page.pump.quiet();
         },
-        true
+        true, true
     );
   }
 
   void aRecountDroppedByReleasingALocationIsQueuedAgain() {
-    aDroppedRecountIsQueuedAgain({}, [](Page& page) { page.browser.releaseLocation(at(page.root / "X")); }, false);
+    aDroppedRecountIsQueuedAgain(
+        {}, [](Page& page) { page.browser.releaseLocation(at(page.root / "X")); }, false, true
+    );
   }
 
   // Past the bound of kept recounts per publish the rows are dropped as before: no stale number waits for a count

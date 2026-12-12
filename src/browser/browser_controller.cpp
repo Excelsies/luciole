@@ -18,6 +18,7 @@
 
 namespace {
   std::uint64_t nextContext = 0;
+  constexpr std::size_t kKeptRecounts = 32; // changed Items counts a publish keeps on screen while they recount
 
   // Same containment check as DirectoryTree::releaseLocation.
   bool locationWithin(const std::string& uri, const luciole::Location& root) {
@@ -1145,7 +1146,12 @@ void luciole::BrowserController::requestSortFolderSizes() {
 }
 
 void luciole::BrowserController::requestFolderItems(EntryId id) {
-  const bool claimed = m_folderItemsCache.contains(id) || (m_folderItemsJob.running && m_folderItemsJob.id == id);
+  // A count kept for a folder that changed since is not claimed: the row asks for the recount again.
+  const auto counted = m_folderItemsCache.find(id);
+  const auto* entry = m_model.entry(id);
+  const bool current = counted != m_folderItemsCache.end()
+      && (!counted->second.etag || (entry != nullptr && entry->etag() == counted->second.etag));
+  const bool claimed = current || (m_folderItemsJob.running && m_folderItemsJob.id == id);
   if (claimed || (!m_folderItemsQueue.empty() && m_folderItemsQueue.back() == id)) {
     return;
   }
@@ -1222,14 +1228,16 @@ void luciole::BrowserController::folderItemsCounted(std::uint64_t serial, JobRes
 
 bool luciole::BrowserController::syncFolderItems() {
   bool resort = false;
-  constexpr std::size_t kKeptRecounts = 32; // fork: the counts kept on screen per publish; the rest drop as upstream's
+  if (m_folderItemsJob.running && m_model.entry(m_folderItemsJob.id) == nullptr) {
+    cancelFolderItems(); // before the kept counts queue
+  }
   std::size_t kept = 0;
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
     const bool changed = entry && cached.etag && entry->etag() && *entry->etag() != *cached.etag;
     if (changed && cached.count && kept < kKeptRecounts && m_model.visible(iterator->first)) {
-      // fork: shown until its recount lands; the old etag lets the next publish queue it again if it is dropped
+      // Kept with its old etag until the recount lands.
       std::erase(m_folderItemsQueue, iterator->first);
       m_folderItemsQueue.push_back(iterator->first);
       ++kept;
@@ -1240,9 +1248,6 @@ bool luciole::BrowserController::syncFolderItems() {
     } else {
       ++iterator;
     }
-  }
-  if (m_folderItemsJob.running && m_model.entry(m_folderItemsJob.id) == nullptr) {
-    cancelFolderItems();
   }
   std::erase_if(m_folderItemsQueue, [this](EntryId id) { return !m_model.visible(id); });
   pumpFolderItems();
