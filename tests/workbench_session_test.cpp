@@ -312,7 +312,7 @@ namespace {
   void linkedRowIsMarked() {
     Rig rig;
     Palette roles{};
-    roles.primary = {.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+    roles.onPrimaryContainer = {.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
     roles.onSurface = {.r = 0.0F, .g = 0.0F, .b = 1.0F, .a = 1.0F};
     setPalette(roles);
     luciole::ThumbnailService thumbnails;
@@ -333,7 +333,7 @@ namespace {
     TEST_CHECK(bound() == colorForRole(ColorRole::OnSurface));
     adapter.setLinkedEntry(note);
     TEST_CHECK(adapter.linkedEntry() == note);
-    TEST_CHECK(bound() == colorForRole(ColorRole::Primary));
+    TEST_CHECK(bound() == colorForRole(ColorRole::OnPrimaryContainer));
     adapter.setLinkedEntry(std::nullopt);
     TEST_CHECK(bound() == colorForRole(ColorRole::OnSurface));
   }

@@ -111,8 +111,8 @@ namespace {
     }
   }
 
-  // The cached totals drive the order after the walks are switched off, and a new limit drops them: folders then fall
-  // back to name order.
+  // Totals order folders only while the setting is on: switched off they stop ordering, switched back on the cached
+  // totals order again, and a new limit drops them: folders then fall back to name order.
   void totalsDriveTheOrderWhileCached() {
     Fixture fixture;
     Pump pump;
@@ -122,6 +122,8 @@ namespace {
     totalsKnown(pump, browser);
     TEST_CHECK(!bigFirst(browser));
     browser.setFolderSizeEnabled(false);
+    TEST_CHECK(bigFirst(browser));
+    browser.setFolderSizeEnabled(true);
     TEST_CHECK(!bigFirst(browser));
     browser.setFolderSizeLimit(browser.folderSizeLimit() - 1);
     TEST_CHECK(bigFirst(browser));

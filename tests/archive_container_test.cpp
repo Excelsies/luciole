@@ -238,7 +238,8 @@ namespace {
       TEST_CHECK(name(real) == luciole::archiveFolderName(file(real)));
     }
     TEST_CHECK(name("plain.zip") == "plain" && name("A.TAR.GZ") == "A" && name("f.zip.001") == "f");
-    TEST_CHECK(name("notes.txt") == "notes.txt" && name("download") == "download" && name("a.jarx") == "a.jarx");
+    // The folder never has the file's own name: a suffix is dropped, and a name with none is numbered.
+    TEST_CHECK(name("notes.txt") == "notes" && name("download") == "download (1)" && name("a.jarx") == "a");
     TEST_CHECK(name(".zip") == "Archive");
   }
 
