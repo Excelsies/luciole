@@ -43,6 +43,12 @@ namespace luciole {
     // Worker thread.
     std::optional<FolderTotalsSnapshot>
     totals(const DirectoryEntry& root, std::size_t itemLimit, const CancelToken& token) override;
+    // Main context. The folder's record in a cached ancestor's table, or its own table's root, when it is closed exact,
+    // was not cut and is the folder the row shows now (device, inode and modification time to the nanosecond, which
+    // the row must carry): its direct names under `rules`. A record that saw a folder change, a never-entered,
+    // unreadable or other-filesystem folder, and a folder folded away give nothing. Reads the cache; never asks for a
+    // walk.
+    std::optional<FolderItemCount> items(const DirectoryEntry& folder, FolderItemRules rules) override;
 
   private:
     struct Call;
@@ -63,6 +69,8 @@ namespace luciole {
     std::optional<Verdict> fromRecord(const Waiter& waiter) const;
     std::optional<Verdict> fromOwnTable(Waiter& waiter);
     std::optional<Verdict> fromOwnWalk(Waiter& waiter);
+    static std::optional<FolderItemCount>
+    itemsOf(const MeasureFind& found, const DirectoryEntry& row, FolderItemRules rules);
 
     MeasureCache* m_cache;
     std::size_t m_limit;

@@ -358,3 +358,37 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
   };
   return Verdict{answerOf(counted, *found.table, waiter.itemLimit, m_limit)};
 }
+
+std::optional<luciole::FolderItemCount>
+luciole::SharedFolderTotals::itemsOf(const MeasureFind& found, const DirectoryEntry& row, FolderItemRules rules) {
+  const auto* record = found.entry();
+  if (record == nullptr || found.table->changed != 0) {
+    return std::nullopt;
+  }
+  const auto& flags = record->flags;
+  const auto& tags = row.tags;
+  // A row without both tags cannot be told from the folder as it was when the walk read it.
+  const bool exact = !flags.partial
+      && !flags.notEntered
+      && !flags.otherFilesystem
+      && !flags.unreadable
+      && !flags.entriesCut
+      && !flags.truncated
+      && tags.etag
+      && tags.identity
+      && sameStamp(row, record->stamp);
+  const auto items = exact ? directItems(record->totals.items, record->names, rules) : std::nullopt;
+  return items ? std::optional(FolderItemCount{.items = *items, .changed = false}) : std::nullopt;
+}
+
+std::optional<luciole::FolderItemCount>
+luciole::SharedFolderTotals::items(const DirectoryEntry& folder, FolderItemRules rules) {
+  if (m_cache == nullptr) {
+    return std::nullopt; // closed
+  }
+  const auto place = folder.location();
+  if (auto found = itemsOf(m_cache->inAncestor(place), folder, rules)) {
+    return found;
+  }
+  return itemsOf(m_cache->own(place), folder, rules);
+}

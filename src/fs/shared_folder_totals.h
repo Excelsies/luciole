@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fs/cancel_token.h"
+#include "fs/folder_item_count.h"
 #include "fs/folder_totals.h"
 
 #include <cstddef>
@@ -21,6 +22,13 @@ namespace luciole {
     // snapshot) or the source is closed (no answer).
     virtual std::optional<FolderTotalsSnapshot>
     totals(const DirectoryEntry& root, std::size_t itemLimit, const CancelToken& token) = 0;
+    // Main context. The items `folder` shows under `rules`, when the source already holds an exact count of the
+    // folder as the row is now; nothing otherwise. Never waits and never starts a walk.
+    virtual std::optional<FolderItemCount> items(const DirectoryEntry& folder, FolderItemRules rules) {
+      static_cast<void>(folder);
+      static_cast<void>(rules);
+      return std::nullopt;
+    }
   };
 
   // The process has one slot. Installing replaces the source; a null source empties the slot. The slot is shared by
@@ -28,6 +36,10 @@ namespace luciole {
   void installFolderTotalsSource(std::shared_ptr<FolderTotalsSource> source);
   // Empties the slot when it holds `source`.
   void removeFolderTotalsSource(const FolderTotalsSource* source);
+
+  // Main context. The items of a local folder row from the installed source; nothing when no source is installed, the
+  // row is not a native folder that is no symlink, outside the Trash, or the source holds no exact count of it.
+  std::optional<FolderItemCount> sharedFolderItems(const DirectoryEntry& folder, FolderItemRules rules);
 
   using FolderTotalsPublish = std::function<void(const FolderTotalsSnapshot&)>;
 

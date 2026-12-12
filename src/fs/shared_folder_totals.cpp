@@ -47,3 +47,13 @@ std::optional<luciole::FolderTotalsSnapshot> luciole::detail::sharedFolderTotals
   }
   return answer;
 }
+
+std::optional<luciole::FolderItemCount>
+luciole::sharedFolderItems(const DirectoryEntry& folder, FolderItemRules rules) {
+  const auto location = folder.location();
+  if (folder.type != FileType::Directory || folder.symlink || !location.isNative() || location.isTrash()) {
+    return std::nullopt;
+  }
+  const auto source = installed();
+  return source ? source->items(folder, rules) : std::nullopt;
+}
