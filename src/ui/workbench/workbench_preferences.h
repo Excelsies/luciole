@@ -28,8 +28,9 @@ namespace luciole {
   // the steps counts as kDefaultPreviewSize.
   int steppedPreviewSize(int size, int steps);
 
-  // The choices the view applies; `showHidden` is the page's own setting for hidden entries.
-  WorkbenchChoices workbenchChoices(const BrowserSettings& settings, bool showHidden);
+  // The choices the view applies; `showHidden` and `showBackups` are the page's own settings for hidden entries and
+  // editor backups.
+  WorkbenchChoices workbenchChoices(const BrowserSettings& settings, bool showHidden, bool showBackups);
 
   // The sound visualizer's choice the settings hold.
   AudioVisualChoice audioVisualChoice(const WorkbenchSettings& settings);

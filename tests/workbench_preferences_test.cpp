@@ -212,16 +212,17 @@ namespace {
     settings.workbench.sizeBy = luciole::WorkbenchMeasure::Files;
     settings.workbench.colorBy = luciole::WorkbenchColor::Modified;
     settings.workbench.emphasis = 0.75;
-    const auto choices = luciole::workbenchChoices(settings, true);
+    const auto choices = luciole::workbenchChoices(settings, true, true);
     TEST_CHECK(choices.instrument == luciole::WorkbenchInstrument::Iris);
     TEST_CHECK(choices.ribbon == luciole::WorkbenchRibbon::Ladder);
     TEST_CHECK(!choices.strips);
     TEST_CHECK(choices.layout.sizeBy == luciole::WorkbenchMeasure::Files);
     TEST_CHECK(choices.layout.colorBy == luciole::WorkbenchColor::Modified);
     TEST_NEAR(choices.layout.emphasis, 0.75, 0.0);
-    TEST_CHECK(choices.layout.showHidden);
+    TEST_CHECK(choices.layout.showHidden && choices.layout.showBackups);
+    TEST_CHECK(!luciole::workbenchChoices(settings, true, false).layout.showBackups);
     TEST_CHECK(choices.activation == luciole::ActivationMode::SingleClick);
-    TEST_CHECK(!luciole::workbenchChoices(settings, false).layout.showHidden);
+    TEST_CHECK(!luciole::workbenchChoices(settings, false, true).layout.showHidden);
   }
   // A saved step is the preview's size; anything else reads as 100 percent.
   void previewSizeIsAStep() {

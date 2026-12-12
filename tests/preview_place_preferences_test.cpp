@@ -42,7 +42,9 @@ namespace {
     TEST_CHECK(service.reload());
     const auto& browser = service.settings().browser;
     TEST_CHECK(browser.workbench.previewPlace == WorkbenchPreviewPlace::JumpAheadWhenNarrow);
-    TEST_CHECK(luciole::workbenchChoices(browser, false).previewPlace == WorkbenchPreviewPlace::JumpAheadWhenNarrow);
+    TEST_CHECK(
+        luciole::workbenchChoices(browser, false, true).previewPlace == WorkbenchPreviewPlace::JumpAheadWhenNarrow
+    );
   }
 
   void readsBothWords() {
@@ -53,7 +55,7 @@ namespace {
     TEST_CHECK(service.reload());
     TEST_CHECK(service.settings().browser.workbench.previewPlace == WorkbenchPreviewPlace::HiddenWhenNarrow);
     TEST_CHECK(
-        luciole::workbenchChoices(service.settings().browser, false).previewPlace
+        luciole::workbenchChoices(service.settings().browser, false, true).previewPlace
         == WorkbenchPreviewPlace::HiddenWhenNarrow
     );
     fixture.write("[browser]\nworkbench_preview_place = 'jump_ahead_always'\n");

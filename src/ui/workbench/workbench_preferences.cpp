@@ -139,7 +139,7 @@ namespace luciole {
     return kPreviewSizes.at(static_cast<std::size_t>(index));
   }
 
-  WorkbenchChoices workbenchChoices(const BrowserSettings& settings, bool showHidden) {
+  WorkbenchChoices workbenchChoices(const BrowserSettings& settings, bool showHidden, bool showBackups) {
     const auto& workbench = settings.workbench;
     return {
         .instrument = workbench.instrument,
@@ -149,7 +149,8 @@ namespace luciole {
             {.sizeBy = workbench.sizeBy,
              .colorBy = workbench.colorBy,
              .emphasis = workbench.emphasis,
-             .showHidden = showHidden},
+             .showHidden = showHidden,
+             .showBackups = showBackups},
         .activation = settings.activationMode,
         .previewPlace = workbench.previewPlace,
     };
