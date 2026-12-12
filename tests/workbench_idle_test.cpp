@@ -31,6 +31,7 @@ namespace {
   constexpr int kFlatFiles = 5000;
   constexpr int kManyFolders = 2000;
   constexpr int kFilesInFolder = 5;
+  constexpr int kTesterFolders = 600;
 
   class Pump {
   public:
@@ -71,17 +72,27 @@ namespace {
     }
   }
 
-  void checkRest(const fs::path& root, const std::string& column) {
+  // What the page asks of its listing besides the Workbench: polling as the page switches it on, and the Size and Items
+  // cells of every row, as the list's columns do.
+  struct Page {
+    bool polling = false;
+    bool cells = false;
+  };
+
+  void checkRest(const fs::path& root, const std::string& column, Page page = {}) {
     SubtreeMeasureService service({});
     MeasureCache cache(service);
     WorkbenchModel model(cache, {.ancestorLevels = 2});
     Pump pump;
     // The page's side of the Workbench: its listing, the columns ahead and the reach between them, all live.
     luciole::BrowserController browser({}, false, true);
+    browser.setFolderSizeEnabled(page.cells);
     luciole::LookaheadColumns columns({}, false, true);
     luciole::LiveReach reach(browser);
     reach.attach({.model = &model, .cache = &cache, .columns = &columns});
     reach.setLive(true, false);
+    browser.setUpdatesDeferred(false);
+    browser.setPollingActive(page.polling);
     browser.open(Location::fromPath(root.native()));
     columns.follow(
         {.target = luciole::WorkbenchEntry{
@@ -92,8 +103,26 @@ namespace {
     TEST_CHECK(model.measuring());
     // A quiet run: nothing is measuring, no walk is queued, no timer is armed, and no dispatch happens.
     int quiet = 0;
+    const auto cellsPending = [&] {
+      bool pending = false;
+      for (const auto id : browser.model().rows()) {
+        if (page.cells) {
+          browser.requestFolderSize(id);
+          browser.requestFolderItems(id);
+        }
+        const auto* entry = browser.model().knownEntry(id);
+        pending = pending
+            || (page.cells
+                && entry != nullptr
+                && entry->type == luciole::FileType::Directory
+                && (browser.folderItems(id) == nullptr || browser.folderSize(id) == nullptr));
+      }
+      return pending;
+    };
     pump.until([&] {
       const bool still = !model.snapshot()
+          || browser.model().snapshot().status != luciole::DirectoryStatus::Ready
+          || cellsPending()
           || model.measuring()
           || !idle(service)
           || !pump.timerFree()
@@ -126,6 +155,12 @@ int main() {
     writeFiles(many / std::format("d{:04}", i), kFilesInFolder);
   }
   checkRest(many, "d0000");
+  // The page as a user has it: 600 subfolders, the Items and Size cells asked for, the listing polled.
+  const auto folders = folder.path() / "folders";
+  for (int i = 0; i < kTesterFolders; ++i) {
+    writeFiles(folders / std::format("d{:04}", i), kFilesInFolder);
+  }
+  checkRest(folders, "d0000", {.polling = true, .cells = true});
   std::println("workbench-idle: ok");
   return 0;
 }
