@@ -66,6 +66,8 @@ namespace luciole {
     std::function<std::chrono::steady_clock::time_point()> now = {};  // the steady clock when empty
     WalkGapLimits reach = {};                                         // children of the folder, and the folder
     WalkGapLimits far = {.longest = std::chrono::milliseconds(2000)}; // ancestors and Jump ahead folders
+    // How long a finished table's walk ran; the table's own time when empty.
+    std::function<std::chrono::steady_clock::duration(const MeasureTable&)> took = {};
   };
 
   // The walks one Workbench page asks of the shared cache, started in this order: the folder, then its invalidated

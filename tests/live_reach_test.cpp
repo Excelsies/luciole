@@ -224,7 +224,7 @@ namespace {
     write(fixture.path / "C" / "outside");
     page.pump.quiet();
     TEST_CHECK(page.items("C") == 3);
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.expectItems("C", 4);
     page.pump.until([&] { return !reach.pending(); });
   }
@@ -232,20 +232,84 @@ namespace {
   void aSecondReturnInsideTheGapDoesNotSweepAgain() {
     Fixture fixture;
     Page page(fixture);
-    LiveReach reach(page.browser, {.sweepEvery = std::chrono::milliseconds(400)});
+    auto now = std::chrono::steady_clock::now();
+    LiveReach reach(page.browser, {.now = [&now] { return now; }});
     reach.setLive(true, false);
     page.expectItems("C", 3);
     write(fixture.path / "C" / "first");
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.expectItems("C", 4);
     write(fixture.path / "C" / "second");
-    reach.focusReturned(); // inside the gap: nothing is read
+    now += std::chrono::seconds(29);
+    reach.focusChanged(true); // inside the thirty seconds: nothing is read
     page.pump.quiet();
     TEST_CHECK(page.items("C") == 4);
-    const auto later = std::chrono::steady_clock::now() + std::chrono::milliseconds(450);
-    page.pump.until([&] { return std::chrono::steady_clock::now() >= later; });
-    reach.focusReturned();
+    now += std::chrono::seconds(2);
+    reach.focusChanged(true);
     page.expectItems("C", 5);
+  }
+
+  // The window can get its focus back before the page shows again; the check then waits for the page.
+  void aReturnBeforeThePageIsLiveSweepsWhenItIs() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(false, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "outside");
+    reach.focusChanged(true);
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3 && !reach.armed());
+    reach.setLive(true, false);
+    page.expectItems("C", 4);
+  }
+
+  void aReturnThatEndsBeforeThePageIsLiveSweepsNothing() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(false, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "outside");
+    reach.focusChanged(true);
+    reach.focusChanged(false);
+    reach.setLive(true, false);
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3);
+  }
+
+  // In Columns view the controller the reach follows is not the one that shows the folder.
+  void aReachInColumnsViewHoldsAndAppliesNothing() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    reach.setSuspended(true);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "new");
+    reach.mutated(std::vector<Location>{at(fixture.path / "C" / "new")});
+    reach.focusChanged(true);
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3 && !reach.pending());
+    reach.setSuspended(false); // what came meanwhile was dropped
+    page.pump.quiet();
+    TEST_CHECK(page.items("C") == 3 && !reach.pending());
+  }
+
+  // The count of a row stays while the recount of its changed folder runs.
+  void aRowKeepsItsCountWhileTheRecountRuns() {
+    Fixture fixture;
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    page.expectItems("C", 3);
+    write(fixture.path / "C" / "new");
+    reach.mutated(std::vector<Location>{at(fixture.path / "C" / "new")});
+    page.pump.until([&] {
+      const auto items = page.items("C");
+      TEST_CHECK(items.has_value());
+      return items == 4;
+    });
   }
 
   void aReturnWhileHiddenSweepsNothing() {
@@ -255,7 +319,7 @@ namespace {
     reach.setLive(false, false);
     page.expectItems("C", 3);
     write(fixture.path / "C" / "outside");
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.pump.quiet();
     TEST_CHECK(page.items("C") == 3 && !reach.pending());
   }
@@ -285,7 +349,7 @@ namespace {
     for (int i = 0; i < 40; ++i) {
       write(fixture.path / std::format("h{:02}", i) / "outside");
     }
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.pump.until([&] { return modified(names[31]) > before; });
     page.pump.quiet();
     TEST_CHECK(modified(names[32]) == before && modified(names[39]) == before);
@@ -302,7 +366,7 @@ namespace {
     reach.setLive(true, false);
     std::size_t requested = 0;
     page.browser.model().setMetadataRequestedCallback([&](std::size_t, EntryId, std::uint8_t) { ++requested; });
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.pump.quiet();
     TEST_CHECK(requested == 0);
   }
@@ -322,7 +386,7 @@ namespace {
     page.expectItems("zz-last", 1);
     write(fixture.path / "a-first" / "outside");
     write(fixture.path / "zz-last" / "outside");
-    reach.focusReturned();
+    reach.focusChanged(true);
     page.expectItems("a-first", 2);
     page.pump.quiet();
     TEST_CHECK(page.items("zz-last") == 1);
@@ -359,6 +423,10 @@ int main() {
   aTransferNoticeReachesTheSameRows();
   aReturnAfterAnOutsideChangeUpdatesVisibleRows();
   aSecondReturnInsideTheGapDoesNotSweepAgain();
+  aReturnBeforeThePageIsLiveSweepsWhenItIs();
+  aReturnThatEndsBeforeThePageIsLiveSweepsNothing();
+  aReachInColumnsViewHoldsAndAppliesNothing();
+  aRowKeepsItsCountWhileTheRecountRuns();
   aReturnWhileHiddenSweepsNothing();
   aSweepReadsAtMostThirtyTwoRows();
   aSweepOverThousandsOfFilesRequestsNoFacts();

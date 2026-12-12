@@ -167,7 +167,15 @@ void luciole::LookaheadColumns::listingChanged(const BrowserController& browser)
   const auto before = std::exchange(shown->entries, now);
   if (before && *before != now && m_entriesChanged) {
     m_entriesChanged(shown->location);
+  } else if (!before && m_listed) {
+    m_listed(shown->location, model.rows().size());
   }
+}
+
+const luciole::BrowserController* luciole::LookaheadColumns::listing(const Location& folder) const {
+  const auto found =
+      std::ranges::find_if(m_shown, [&folder](const Listing& listing) { return listing.location == folder; });
+  return found != m_shown.end() ? found->browser.get() : nullptr;
 }
 
 void luciole::LookaheadColumns::setLive(bool active, bool deferred) {

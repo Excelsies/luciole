@@ -850,9 +850,7 @@ void BrowserPage::reviewOperation(luciole::JobId id, bool retry) {
 }
 
 void BrowserPage::windowFocusChanged(bool entered) {
-  if (entered) {
-    m_workbench.focusReturned();
-  }
+  m_workbench.focusChanged(entered);
   if (!m_popupSurface) {
     return;
   }

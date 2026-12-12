@@ -35,13 +35,13 @@ namespace {
   void theGapIsEightTimesTheWalkAndNeverUnderTwoSeconds() {
     const WalkGapLimits limits;
     WalkGap quick;
-    quick.ended(kStart, 100ms, false, limits);
+    quick.ended(kStart, 100ms, false);
     TEST_CHECK(quick.earliest(limits) == kStart + 2s);
     WalkGap slow;
-    slow.ended(kStart, 1s, false, limits);
+    slow.ended(kStart, 1s, false);
     TEST_CHECK(slow.earliest(limits) == kStart + 8s);
     WalkGap longest;
-    longest.ended(kStart, 10s, false, limits);
+    longest.ended(kStart, 10s, false);
     TEST_CHECK(longest.earliest(limits) == kStart + 60s); // 80 s is past the cap
   }
 
@@ -50,7 +50,7 @@ namespace {
     WalkGap gap;
     const auto expected = {4s, 8s, 16s, 32s, 60s, 60s};
     for (const auto wait : expected) {
-      gap.ended(kStart, 0s, true, limits);
+      gap.ended(kStart, 0s, true);
       TEST_CHECK(gap.earliest(limits) == kStart + wait);
     }
   }
@@ -59,37 +59,44 @@ namespace {
     const WalkGapLimits limits;
     WalkGap gap;
     for (int i = 0; i < 3; ++i) {
-      gap.ended(kStart, 0s, true, limits);
+      gap.ended(kStart, 0s, true);
     }
     TEST_CHECK(gap.earliest(limits) == kStart + 16s);
-    gap.ended(kStart, 0s, false, limits);
+    gap.ended(kStart, 0s, false);
     TEST_CHECK(gap.earliest(limits) == kStart + 2s);
   }
 
   void aWalkOverTheLimitIsNotAskedForAgain() {
     const WalkGapLimits limits;
     WalkGap gap;
-    gap.ended(kStart, 10s, false, limits);
+    gap.ended(kStart, 10s, false);
     TEST_CHECK(gap.earliest(limits).has_value());
-    gap.ended(kStart, 10s + 1ms, false, limits);
+    gap.ended(kStart, 10s + 1ms, false);
     TEST_CHECK(!gap.earliest(limits).has_value());
     const WalkGapLimits small{.longest = 1s};
-    gap.ended(kStart, 2s, false, small);
+    gap.ended(kStart, 2s, false);
     TEST_CHECK(!gap.earliest(small).has_value());
   }
 
-  // Walks on a clock the test moves; the tree is open/C with a few files in it.
+  // Walks on a clock the test moves; the tree is open/C with a few files in it. The time a walk took is the test's own
+  // (see walked), unless `measured`: then it is the time the walker measured, and the walker is one thread.
   struct Rig {
-    explicit Rig(const fs::path& base, int folders = 2, int files = 3)
-        : folder(luciole::test::walks::tree(base / "open" / "C", folders, files)), service(options()),
+    explicit Rig(const fs::path& base, int folders = 2, int files = 3, bool measured = false)
+        : folder(luciole::test::walks::tree(base / "open" / "C", folders, files)), service(options(measured)),
           cache(service, {.recordBudget = 250'000, .checkAge = 1h, .maxAge = 1h}),
-          walks(cache, [] {}, {}, {.now = [this] { return now; }, .reach = {}}),
-          open(Location::fromPath((base / "open").native())) {
+          walks(cache, [] {}, {}, walkOptions(measured)), open(Location::fromPath((base / "open").native())) {
       walks.enter(open, {});
     }
-    luciole::MeasureServiceOptions options() {
-      auto result = luciole::test::walks::quickPublication();
+    luciole::MeasureServiceOptions options(bool measured) {
+      auto result = luciole::test::walks::quickPublication(measured ? 1 : 2);
       result.afterPartial = [this] { gate.hold(); };
+      return result;
+    }
+    luciole::WorkbenchWalkOptions walkOptions(bool measured) {
+      luciole::WorkbenchWalkOptions result{.now = [this] { return now; }, .reach = {}};
+      if (!measured) {
+        result.took = [this](const luciole::MeasureTable&) { return took; };
+      }
       return result;
     }
     // Updates until the walk of the folder or of C ended.
@@ -119,7 +126,13 @@ namespace {
     Gate gate;
     luciole::SubtreeMeasureService service;
     luciole::MeasureCache cache;
+    // The walk that ended took `time`: the clock moves on by it, and the walks measure it.
+    void walked(Clock::duration time) {
+      took = time;
+      now += time;
+    }
     Clock::time_point now = kStart;
+    Clock::duration took{};
     WorkbenchWalks walks;
     Location open;
     Pump pump;
@@ -133,7 +146,7 @@ namespace {
     rig.walks.update();
     TEST_CHECK(rig.walkOfC() != nullptr && rig.walkOfC()->started);
     rig.serviceIdle();
-    rig.now += 500ms; // the walk took half a second: the gap is four
+    rig.walked(500ms); // the walk took half a second: the gap is four
     rig.walks.update();
     const auto ended = rig.now;
     TEST_CHECK(rig.walkOfC()->finished);
@@ -173,7 +186,7 @@ namespace {
     rig.walks.reachChild("C");
     rig.walks.update();
     rig.serviceIdle();
-    rig.now += 11s;
+    rig.walked(11s);
     rig.walks.update();
     TEST_CHECK(rig.walkOfC()->finished);
     rig.walks.reachChild("C");
@@ -183,10 +196,32 @@ namespace {
     TEST_CHECK(!rig.cache.own(rig.open.child("C")).stale); // it keeps its numbers as they were
   }
 
+  // The time a walk waited behind another is not the time it took: a small folder behind a busy walker is still walked
+  // again by a reach.
+  void aWalkThatWaitedBehindAnotherIsTimedFromWhenItRan() {
+    luciole::test::TempFolder temp{"luciole-walk-gap"};
+    Rig rig(temp.path(), 2, 3, true);
+    rig.settle();
+    const auto elsewhere = luciole::test::walks::tree(temp.path() / "elsewhere", 6, 1500);
+    rig.gate.armed = true;
+    const auto busy = rig.service.request(elsewhere, luciole::MeasurePriority::Current);
+    rig.pump.until([&] { return rig.gate.heldNow() > 0; });
+    rig.walks.reachChild("C");
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC() != nullptr && rig.walkOfC()->started && !rig.walkOfC()->finished);
+    rig.now += 11s; // it waits for the only worker longer than a walk may take
+    rig.gate.release();
+    rig.settle();
+    rig.walks.reachChild("C");
+    rig.now += 1h;
+    rig.walks.update();
+    TEST_CHECK(rig.walkOfC()->started && !rig.walkOfC()->finished); // asked for again, not left with its numbers
+  }
+
   void aReachOfTheWholeFolderWaitsForItsGapAndIsRefusedWhenTooLong() {
     luciole::test::TempFolder temp{"luciole-walk-gap"};
     Rig rig(temp.path());
-    rig.now += 500ms; // the folder's first walk took half a second
+    rig.walked(500ms); // the folder's first walk took half a second
     rig.settle();
     const auto ended = rig.now;
     rig.walks.reachFolder();
@@ -196,7 +231,7 @@ namespace {
     rig.walks.update();
     TEST_CHECK(rig.walks.folder()->started);
     rig.serviceIdle();
-    rig.now += 11s; // this walk took too long
+    rig.walked(11s); // this walk took too long
     rig.walks.update();
     TEST_CHECK(rig.walks.folderFinished());
     rig.walks.reachFolder();
@@ -210,7 +245,7 @@ namespace {
     Rig rig(temp.path());
     rig.settle();
     rig.serviceIdle();
-    rig.now += 11s;
+    rig.walked(11s);
     rig.walks.update();
     TEST_CHECK(rig.walks.folderFinished());
     rig.walks.remeasure(); // inside the gap, over the limit
@@ -234,7 +269,8 @@ namespace {
         return rig.walks.folderFinished() && walk().started;
       });
       rig.serviceIdle();
-      rig.now += took;
+      rig.pump.until([&] { return !rig.cache.own(parent).measuring; });
+      rig.walked(took);
       rig.walks.update();
       TEST_CHECK(walk().finished);
     }
@@ -284,6 +320,7 @@ int main() {
   aSecondNoticeInsideTheGapStartsNoWalk();
   aWalkThatEndsStaleDoublesTheGap();
   aWalkOverTheLimitIsNotStartedByAReach();
+  aWalkThatWaitedBehindAnotherIsTimedFromWhenItRan();
   aReachOfTheWholeFolderWaitsForItsGapAndIsRefusedWhenTooLong();
   aReloadIgnoresTheGapAndTheLimit();
   anAncestorWalkedAndFinishedIsWalkedAgainAfterItsGap();

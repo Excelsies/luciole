@@ -21,7 +21,7 @@ namespace luciole {
     using Clock = std::chrono::steady_clock;
 
     // A walk of the folder ended at `now` after `took`; `stale` when it was already out of date.
-    void ended(Clock::time_point now, Clock::duration took, bool stale, const WalkGapLimits& limits);
+    void ended(Clock::time_point now, Clock::duration took, bool stale);
     // When a reach may start the next walk: at once for a folder never walked here, none when the last walk was too
     // long.
     std::optional<Clock::time_point> earliest(const WalkGapLimits& limits) const;

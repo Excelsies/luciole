@@ -110,6 +110,7 @@ namespace {
       job.finished = finished;
     };
     luciole::MeasureTable result;
+    const auto began = std::chrono::steady_clock::now();
     try {
       result = luciole::measureSubtreeStable(job.location, options, [&](luciole::MeasureTable table) {
         store(std::move(table), false);
@@ -120,6 +121,7 @@ namespace {
     } catch (const std::exception&) {
       result = failedTable(i18n::tr("folder-size.error.failed"));
     }
+    result.took = std::chrono::steady_clock::now() - began;
     {
       const std::scoped_lock lock(queue.mutex);
       --queue.running;

@@ -75,6 +75,13 @@ namespace luciole {
     void setEntriesChangedCallback(std::function<void(const Location&)> callback) {
       m_entriesChanged = std::move(callback);
     }
+    // Runs with the folder and the row count of a shown listing the first time it is listed: what the row that shows
+    // the folder in the listing above must tell too.
+    void setListedCallback(std::function<void(const Location&, std::size_t)> callback) {
+      m_listed = std::move(callback);
+    }
+    // The shown listing of `folder`, or none.
+    const BrowserController* listing(const Location& folder) const;
     // The probe policy of listings made from now on; a test makes a local folder act as one without a monitor.
     void setProbePolicy(DirectorySession::ProbePolicy policy) { m_probePolicy = std::move(policy); }
     // Stops and retires every listing.
@@ -124,5 +131,6 @@ namespace luciole {
     std::uint64_t m_serial = 0;
     std::function<void()> m_changed;
     std::function<void(const Location&)> m_entriesChanged;
+    std::function<void(const Location&, std::size_t)> m_listed;
   };
 } // namespace luciole

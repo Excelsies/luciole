@@ -160,8 +160,8 @@ public:
     m_reach.notifyLocationsChanged(impact, shown, metadataOnly, includeMonitored);
   }
   void refreshIfStale() { m_reach.refreshIfStale(); }
-  // The window got focus back.
-  void focusReturned() { m_reach.focusReturned(); }
+  // The window got or lost the keyboard focus.
+  void focusChanged(bool entered) { m_reach.focusChanged(entered); }
   // The user reloaded: the folder's sizes are measured again; the numbers shown stay until the new ones arrive.
   void remeasure();
   // ~BrowserPage(), before the scene goes: gives the file pane back and frees the view.

@@ -2,7 +2,7 @@
 
 #include <algorithm>
 
-void luciole::WalkGap::ended(Clock::time_point now, Clock::duration took, bool stale, const WalkGapLimits&) {
+void luciole::WalkGap::ended(Clock::time_point now, Clock::duration took, bool stale) {
   m_known = true;
   m_end = now;
   m_took = took;

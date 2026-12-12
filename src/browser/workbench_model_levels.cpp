@@ -72,6 +72,7 @@ void luciole::WorkbenchModel::State::reachFar(std::span<const Location> changed,
     return everywhere || std::ranges::any_of(changed, [&](const Location& c) { return locationWithin(c, folder); });
   };
   std::vector<std::size_t> direct;
+  direct.reserve(levels->size());
   for (std::size_t i = 0; i < levels->size(); ++i) {
     const auto& folder = (*levels)[i].location;
     if (everywhere || std::ranges::any_of(changed, [&](const Location& c) { return c.parent() == folder; })) {
@@ -80,6 +81,7 @@ void luciole::WorkbenchModel::State::reachFar(std::span<const Location> changed,
   }
   // Copied: a walk asked for again changes the walks, not their count.
   std::vector<Location> asked;
+  asked.reserve(walks.walks().size());
   for (const auto& walk : walks.walks()) {
     if ((walk.want == Want::Ancestor || walk.want == Want::Jump) && holds(walk.location)) {
       asked.push_back(walk.location);

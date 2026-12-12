@@ -8,6 +8,7 @@
 #include "fs/transfer_types.h"
 
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <glib.h>
 #include <optional>
@@ -24,7 +25,9 @@ namespace luciole {
     std::chrono::milliseconds columnDelay{300};   // the same for a change inside a column ahead
     std::chrono::milliseconds mostWait{2000};     // the longest a held change waits, however many follow it
     std::chrono::milliseconds sweepEvery{30'000}; // the shortest time between two sweeps when the window gets focus
+    std::chrono::milliseconds settleFor{10'000};  // how long after a sweep its rows are compared with the listing
     WalkGapLimits listGap = {};                   // the gap of the list's own walk when no model measures it
+    std::function<std::chrono::steady_clock::time_point()> now = {}; // the steady clock when empty
   };
 
   // What the Workbench of a page measures and shows, which a reach tells of a change; each is optional.
@@ -42,7 +45,8 @@ namespace luciole {
   // which publishes a row only when it differs, and those children are measured again by the model, each under its
   // gap (see WalkGap); more than it can name reads the folder as a whole. A listing no monitor watches gets the
   // application's notices and, while the page is live, the page's polling. Nothing runs at rest: the one timer exists
-  // only while something is held, and nothing is applied while the page is hidden or deferred. Main context only.
+  // only while something is held, and nothing is applied while the page is hidden, deferred or in Columns view. What is
+  // held belongs to the folder the page lists: another folder starts over. Main context only.
   class LiveReach {
   public:
     explicit LiveReach(BrowserController& list, LiveReachOptions options = {});
@@ -55,13 +59,16 @@ namespace luciole {
     // The parts the Workbench shows now, or none. They must outlive the attachment.
     void attach(LiveParts parts);
     // Without a model, the walk of the page's folder is asked for by this call (the F5 of the sizes of its rows),
-    // under its gap; `listWalkEnded` tells when that walk ended.
+    // under its gap of that folder; `listWalkEnded` tells when a walk of the listed folder ended, whoever asked.
     void setListMeasure(std::function<void()> measure) { m_listMeasure = std::move(measure); }
-    void listWalkEnded();
+    void listWalkEnded(const Location& folder, std::chrono::steady_clock::duration took, bool stale);
 
     // The page is `active` (visible, no overlay) and updates are `deferred` (a drag, a menu, an inline rename). What
     // is held is applied once the page is active and not deferred. Cheap when nothing changed.
     void setLive(bool active, bool deferred);
+    // The page lists its folder in the Columns (Miller) view, whose columns are not the controller this follows: it
+    // holds and applies nothing, and what it held is dropped.
+    void setSuspended(bool suspended);
     // Items an operation changed.
     void mutated(std::span<const Location> changed);
     void mutated(const std::vector<TransferResult>& results);
@@ -72,10 +79,15 @@ namespace luciole {
     );
     // The page shows again: what waited is applied.
     void refreshIfStale();
-    // The window of the page got focus back: other programs may have changed what the page shows, which no notice
-    // told. The first folder rows of the list in its order, at most Reach::kMaxSwept of them within the first Reach::kMaxScanned rows, are read again, once per
-    // `sweepEvery`, and only while the page is live.
-    void focusReturned();
+    // The window got (`entered`) or lost the keyboard focus. Getting it back means other programs may have changed
+    // what the page shows, which no notice told: the first folder rows of the list in its order (at most
+    // Reach::kMaxSwept of them within the first Reach::kMaxScanned rows) are read again, once per `sweepEvery`, and
+    // only while the page is live. A return that comes before the page is live (the window shows again after it)
+    // waits for that, until the focus is lost again.
+    void focusChanged(bool entered);
+    // Once per frame of the page: the rows of a sweep that the listing published changed are measured again. Cheap
+    // unless a sweep is waiting.
+    void frame();
     // Something is held, or the timer runs.
     bool pending() const { return hasWork() || m_timer != nullptr; }
     // The timer source exists: only between a change that may be applied and its application.
@@ -89,22 +101,49 @@ namespace luciole {
       Location folder;
       Clock::time_point measured;
     };
+    // A folder row a sweep read again, with what its listing knew of it before; none while its facts were not loaded.
+    struct Swept {
+      std::string name;
+      std::optional<std::string> stamp;
+    };
+    // Where more changed below the folder than were kept: all of it, or everything below `root`.
+    struct Overflow {
+      bool all = false;
+      std::optional<Location> root;
+    };
 
-    bool live() const { return m_active && !m_deferred; }
-    bool hasWork() const {
-      return m_overflow || !m_changed.empty() || !m_inside.empty() || m_farOverflow || !m_far.empty() || m_listWaiting;
+    bool live() const { return m_active && !m_deferred && !m_suspended; }
+    bool heldWork() const {
+      return m_overflow.all
+          || m_overflow.root
+          || !m_changed.empty()
+          || !m_inside.empty()
+          || m_farOverflow
+          || !m_far.empty();
     }
+    bool hasWork() const { return heldWork() || m_listDue; }
+    Clock::time_point now() const;
+    // The folder the page lists; what is held for another folder is dropped first.
+    const std::optional<Location>& folder();
+    void forgetHeld();
     void add(const Location& location);
     void columnChanged(const Location& folder);
-    // Starts the one timer for `at`, or an earlier one already running is kept.
-    void schedule(Clock::time_point at);
+    // A shown column listed its folder for the first time, with `rows` entries: the row above it must tell the same.
+    void columnListed(const Location& column, std::size_t rows);
     void scheduleHeld(std::chrono::milliseconds delay);
+    // Runs the one timer at the earliest time something is due, or none.
+    void arm();
     void apply();
-    Reach reachOn(const Location& folder, std::span<const Location> changed, std::span<const Location> inside) const;
+    void applyHeld();
+    Reach reachOn(
+        const Location& folder, const Overflow& overflow, std::span<const Location> changed,
+        std::span<const Location> inside
+    ) const;
     void measureAgain(const Reach& reach);
     void requestListMeasure();
     void walked();
-    std::vector<std::string> sweptNames() const;
+    void sweep();
+    std::vector<Swept> sweptRows() const;
     void stopTimer();
 
     BrowserController& m_list;
@@ -114,18 +153,22 @@ namespace luciole {
     std::function<void()> m_listMeasure;
     bool m_active = false;
     bool m_deferred = false;
-    std::vector<Location> m_changed; // at most Reach::kMaxLocations
-    bool m_overflow = false;         // more than that changed: the folder is read again as a whole
-    std::vector<Location> m_far;     // inside a level above the folder or a Jump folder; at most Reach::kMaxLocations
-    bool m_farOverflow = false;      // more than that: every level and Jump folder is told
-    std::vector<Location> m_inside;  // shown columns whose entries changed
+    bool m_suspended = false;
+    bool m_returnPending = false;     // the window got focus back before the page was live
+    std::optional<Location> m_folder; // the folder what is held belongs to
+    std::vector<Location> m_changed;  // at most Reach::kMaxLocations
+    Overflow m_overflow;              // the changes past that
+    std::vector<Location> m_far;      // inside a level above the folder or a Jump folder; at most Reach::kMaxLocations
+    bool m_farOverflow = false;       // more than that: every level and Jump folder is told
+    std::vector<Location> m_inside;   // shown columns whose entries changed
     std::optional<Clock::time_point> m_heldSince;
+    std::optional<Clock::time_point> m_holdDue; // when what is held is applied
     std::optional<Clock::time_point> m_sweptAt;
-    std::vector<Awaited> m_awaited; // at most Reach::kMaxChildren
-    WalkGap m_listGap;
-    std::optional<Clock::time_point> m_listStarted; // when the list's walk was asked for
-    bool m_listWaiting = false;                     // that walk waits for its gap
-    Clock::time_point m_listDue;
+    std::vector<Swept> m_swept;                 // rows of the last sweep not yet compared
+    std::uint64_t m_sweptGeneration = 0;        // the listing's generation when they were last compared
+    std::vector<Awaited> m_awaited;             // at most Reach::kMaxChildren
+    WalkGap m_listGap;                          // of the page's folder
+    std::optional<Clock::time_point> m_listDue; // the list's walk waits for its gap until then
     GSource* m_timer = nullptr;
     Clock::time_point m_timerAt;
   };

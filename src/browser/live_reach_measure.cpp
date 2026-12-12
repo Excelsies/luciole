@@ -12,20 +12,20 @@ void luciole::LiveReach::measureAgain(const Reach& reach) {
   if (!reach.whole && reach.children.empty()) {
     return;
   }
-  const auto& folder = m_list.model().snapshot().location;
+  const auto& listed = folder();
   if (m_parts.model == nullptr) {
     requestListMeasure();
     return;
   }
   const auto picture = m_parts.model->snapshot();
-  if (!folder || !picture || picture->location != *folder) {
+  if (!listed || !picture || picture->location != *listed) {
     return;
   }
   if (reach.whole) {
     m_parts.model->reachFolder();
   }
   for (const auto& name : reach.children) {
-    const auto child = folder->child(name);
+    const auto child = listed->child(name);
     if (m_parts.cache != nullptr
         && m_awaited.size() < Reach::kMaxChildren
         && !std::ranges::contains(m_awaited, child, &Awaited::folder)) {
@@ -54,28 +54,27 @@ void luciole::LiveReach::walked() {
   }
 }
 
-// Without a model: the page's walk of its folder, no sooner than its gap after the last, and not at all after one
-// that took too long.
+// Without a model: the page's walk of its folder, no sooner than its gap after the last walk of that folder, and not
+// at all after one that took too long.
 void luciole::LiveReach::requestListMeasure() {
   const auto earliest = m_listGap.earliest(m_options.listGap);
   if (!m_listMeasure || !earliest) {
-    m_listWaiting = false;
+    m_listDue.reset();
     return;
   }
-  const auto now = Clock::now();
-  if (now < *earliest) {
-    m_listWaiting = true;
-    schedule(*earliest);
+  if (now() < *earliest) {
+    m_listDue = *earliest;
+    arm();
     return;
   }
-  m_listWaiting = false;
-  m_listStarted = now;
+  m_listDue.reset();
   m_listMeasure();
 }
 
-void luciole::LiveReach::listWalkEnded() {
-  if (const auto started = std::exchange(m_listStarted, std::nullopt)) {
-    const auto now = Clock::now();
-    m_listGap.ended(now, now - *started, false, m_options.listGap);
+// A walk of `listed` ended, whoever asked for it. A walk of a folder the page no longer lists says nothing.
+void luciole::LiveReach::listWalkEnded(const Location& listed, std::chrono::steady_clock::duration took, bool stale) {
+  const auto& shown = folder();
+  if (shown && *shown == listed) {
+    m_listGap.ended(now(), took, stale);
   }
 }

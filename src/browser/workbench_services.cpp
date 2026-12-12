@@ -347,7 +347,10 @@ void luciole::WorkbenchWalks::poll() {
     if (!walk.finished) {
       continue;
     }
-    walk.gap.ended(now, now - walk.startedAt, walk.found.stale, m_options.reach);
+    const auto* table = walk.found.table.get();
+    const auto took =
+        table == nullptr ? Clock::duration::zero() : (m_options.took ? m_options.took(*table) : table->took);
+    walk.gap.ended(now, took, walk.found.stale);
     walk.due = std::exchange(walk.soon, false)
         ? now
         : now + std::max<Clock::duration>(kAgainGap, (now - walk.startedAt) * kAgainFactor);

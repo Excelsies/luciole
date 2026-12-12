@@ -149,6 +149,8 @@ namespace luciole {
     // (32 bytes) and its name, whatever the budget.
     std::shared_ptr<const HardLinks> hardLinks = nullptr;
     std::optional<FileError> error; // the root could not be measured; records is empty
+    // How long the walk ran, from when a worker took it up: not the time it waited in the queue.
+    std::chrono::steady_clock::duration took{};
   };
 
   // The marks of a child record as its compact list entry keeps them.

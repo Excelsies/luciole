@@ -91,7 +91,12 @@ void WorkbenchController::setServices(luciole::WorkbenchServices& services) {
   m_services = &services;
   m_listed = std::make_unique<luciole::ListedFolderSizes>(services.measureCache(), [this] {
     m_page.browser().forgetFolderSizes();
-    m_reach.listWalkEnded();
+    if (const auto& listed = m_listed->folder()) {
+      const auto own = m_services->measureCache().own(*listed);
+      m_reach.listWalkEnded(
+          *listed, own.table != nullptr ? own.table->took : std::chrono::steady_clock::duration{}, own.stale
+      );
+    }
   });
   m_reach.setListMeasure([this] { m_listed->remeasure(nullptr); });
 }
@@ -118,6 +123,8 @@ void WorkbenchController::onFrame() {
     m_visited = folder;
   }
   syncListedSizes();
+  m_reach.setSuspended(m_page.viewMode() == luciole::ViewMode::Miller);
+  m_reach.frame();
   const bool wanted =
       m_page.viewMode() == luciole::ViewMode::Workbench && m_services != nullptr && m_page.fileList() != nullptr;
   if (wanted && !m_session) {
