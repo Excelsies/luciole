@@ -109,10 +109,32 @@ namespace {
       TEST_NEAR(events.answers[0].boxes[i].x, expected[i].x, 0.01);
       TEST_NEAR(events.answers[0].boxes[i].width, expected[i].width, 0.01);
     }
+    // The caret's box is the layout's own character box; a position the document does not hold has none.
+    handle.select(
+        {.point = std::nullopt,
+         .range = std::nullopt,
+         .top = 0,
+         .bottom = 100,
+         .caret = TextPosition{.block = 0, .line = 4, .column = 3}}
+    );
+    pumpUntil([&] { return events.answers.size() == 2; });
+    const auto caret = own.characterBox({.block = 0, .line = 4, .column = 3});
+    TEST_CHECK(caret.has_value() && events.answers[1].caretBox.has_value());
+    TEST_NEAR(events.answers[1].caretBox->x, caret->x, 0.01);
+    TEST_NEAR(events.answers[1].caretBox->y, caret->y, 0.01);
+    handle.select(
+        {.point = std::nullopt,
+         .range = std::nullopt,
+         .top = 0,
+         .bottom = 100,
+         .caret = TextPosition{.block = 9, .line = 0, .column = 0}}
+    );
+    pumpUntil([&] { return events.answers.size() == 3; });
+    TEST_CHECK(!events.answers[2].caretBox.has_value());
     // A query with nothing in it still answers, so the view knows the selection is gone.
     handle.select({.point = std::nullopt, .range = std::nullopt, .top = 0, .bottom = 100});
-    pumpUntil([&] { return events.answers.size() == 2; });
-    TEST_CHECK(!events.answers[1].located && events.answers[1].boxes.empty());
+    pumpUntil([&] { return events.answers.size() == 4; });
+    TEST_CHECK(!events.answers[3].located && events.answers[3].boxes.empty() && !events.answers[3].caretBox);
   }
 
   void aQueryBehindTilesIsAnsweredFirst() {

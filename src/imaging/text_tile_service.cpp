@@ -176,6 +176,9 @@ namespace luciole {
       if (query.range) {
         answer.boxes = layout.selectionBoxes(query.range->first, query.range->second, query.top, query.bottom);
       }
+      if (query.caret) {
+        answer.caretBox = layout.characterBox(*query.caret);
+      }
       return answer;
     }
 

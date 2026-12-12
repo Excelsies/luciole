@@ -175,6 +175,9 @@ private:
   bool selectionWaits() const;
   void driveSelection();
   void selected(std::uint64_t revision, luciole::TextSelectionAnswer answer);
+  // Scrolls just far enough to bring the caret's box (device pixels) into the viewport: up or down always, sideways
+  // only in a view that scrolls sideways.
+  void revealCaret(const luciole::TextBox& box);
   luciole::text_tile_view::BandKey wantedBands() const;
   void updateRing();
   void copySelection() const;
@@ -257,7 +260,9 @@ private:
   struct Asked {
     luciole::text_tile_view::BandKey key;
     std::optional<luciole::text_tile_view::Locate> locate;
+    std::optional<luciole::TextPosition> caret; // asked for its box, to scroll to it
   };
   std::optional<Asked> m_asking;
   std::optional<luciole::text_tile_view::Locate> m_wish; // the pointer's wish that waits to be asked
+  bool m_revealCaret = false; // a key moved the caret: scroll to it once the layout says where it is
 };

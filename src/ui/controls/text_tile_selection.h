@@ -26,6 +26,8 @@ namespace luciole {
     void selectAll(const formats::StyledDocument& document);
     void clear();
 
+    // The end of the selection the keys move; none before a press or a select-all.
+    const std::optional<TextPosition>& caret() const { return m_caret; }
     bool empty() const { return !m_anchor || !m_caret || *m_anchor == *m_caret; }
     // The selected range in document order, its end not included; none when empty.
     std::optional<std::pair<TextPosition, TextPosition>> range() const;

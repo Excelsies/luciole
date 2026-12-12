@@ -83,6 +83,7 @@ void TextTileView::startSelection() {
   m_selection.clear();
   m_bandKey.reset();
   m_bands->clear();
+  m_revealCaret = false;
   m_area->setFocusable(selectable());
   m_area->setCursorShape(selectable() ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT : 0);
   updateRing();
@@ -101,7 +102,7 @@ bool TextTileView::selectionWaits() const {
   if (!ready) {
     return false; // the layout waits for its tiles, and settled() says so
   }
-  return m_asking || m_wish || m_bandKey != wantedBands();
+  return m_asking || m_wish || m_revealCaret || m_bandKey != wantedBands();
 }
 
 void TextTileView::updateRing() {
@@ -174,10 +175,10 @@ void TextTileView::driveSelection() {
     return;
   }
   const auto wanted = wantedBands();
-  if (!m_wish && wanted == m_bandKey) {
+  if (!m_wish && !m_revealCaret && wanted == m_bandKey) {
     return;
   }
-  if (!m_wish && !wanted.range) {
+  if (!m_wish && !m_revealCaret && !wanted.range) {
     m_bands->clear();
     m_bandKey = wanted;
     markLayoutDirty();
@@ -189,8 +190,11 @@ void TextTileView::driveSelection() {
   if (m_wish) {
     query.point = m_wish->point;
   }
+  if (m_revealCaret) {
+    query.caret = m_selection.caret();
+  }
   m_handle.select(query);
-  m_asking = Asked{.key = wanted, .locate = std::exchange(m_wish, std::nullopt)};
+  m_asking = Asked{.key = wanted, .locate = std::exchange(m_wish, std::nullopt), .caret = query.caret};
 }
 
 void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer answer) {
@@ -204,6 +208,12 @@ void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer
   }
   m_bands->set(answer.boxes);
   m_bandKey = asked.key;
+  if (m_revealCaret && asked.caret == m_selection.caret()) { // else a key moved it on, and the next question asks again
+    m_revealCaret = false;
+    if (answer.caretBox) {
+      revealCaret(*answer.caretBox);
+    }
+  }
   if (asked.locate) {
     const auto& wish = *asked.locate;
     if (!answer.located) {
@@ -218,6 +228,29 @@ void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer
   }
   markLayoutDirty();
   needFrame();
+}
+
+void TextTileView::revealCaret(const luciole::TextBox& box) {
+  const double s = m_shown.scale;
+  const auto left = static_cast<float>(box.x / s);
+  const auto top = static_cast<float>(box.y / s);
+  const auto right = static_cast<float>((box.x + box.width) / s);
+  const auto bottom = static_cast<float>((box.y + box.height) / s);
+  float x = m_scrollX;
+  float y = m_scrollY;
+  if (top < y) {
+    y = top;
+  } else if (bottom > y + m_viewportHeight) {
+    y = bottom - m_viewportHeight;
+  }
+  if (maxScrollX() > 0) {
+    if (left < x) {
+      x = left;
+    } else if (right > x + m_viewportWidth) {
+      x = right - m_viewportWidth;
+    }
+  }
+  scrollTo(x, y);
 }
 
 void TextTileView::copySelection() const {
@@ -245,9 +278,11 @@ bool TextTileView::selectionKey(std::uint32_t sym, std::uint32_t mods) {
   } else if (mods == 0 && KeySymbol::isEscape(sym)) {
     taken = m_selection.range().has_value();
     m_selection.clear();
+    m_revealCaret = false;
   } else if (mods == KeyMod::Shift) {
     if (const auto move = moveOf(sym)) {
       m_selection.extend(*move, *m_source.document);
+      m_revealCaret = true;
       taken = true;
     }
   }

@@ -34,11 +34,13 @@ namespace luciole {
     std::optional<std::pair<TextPosition, TextPosition>> range; // anchor and caret: the boxes of the text between
     int top = 0;                                                // the rows [top, bottom) the boxes are wanted for
     int bottom = 0;
+    std::optional<TextPosition> caret = std::nullopt; // find the box of this position
   };
 
   struct TextSelectionAnswer {
     std::optional<TextPosition> located; // the position at the point; none between lines or outside the layout
     std::vector<TextBox> boxes;          // TextTileLayout::selectionBoxes of the range
+    std::optional<TextBox> caretBox;     // TextTileLayout::characterBox of the caret; none for a position not held
   };
 
   // Runs on the default main context, only for the latest revision of a document that is still open.

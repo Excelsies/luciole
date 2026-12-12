@@ -208,6 +208,69 @@ namespace {
     rig.copy();
     TEST_CHECK(rig.copied() == "other one\nother two\nother three\nother four");
   }
+
+  // The caret's row is inside the viewport: the view's scroll position, the viewport and the layout's own box agree.
+  bool caretRowIsInView(SelectRig& rig, const TextPosition& caret) {
+    const auto box = rig.layout()->characterBox(caret);
+    TEST_CHECK(box.has_value());
+    const double s = rig.rig.scale;
+    const double top = rig.rig.view->scrollY();
+    return box->y / s >= top - 0.5 && (box->y + box->height) / s <= top + rig.rig.view->height() + 0.5;
+  }
+
+  // A selection extended by key past the viewport's bottom scrolls with it, and back up.
+  void aKeyThatMovesTheCaretScrollsItIntoView(::test::SceneCapture& capture) {
+    SelectRig rig(capture);
+    std::string many;
+    for (int i = 0; i < 300; ++i) {
+      many += "int line" + std::to_string(i) + " = 1;\n";
+    }
+    rig.show(textOf(many, "a.cpp"));
+    rig.click(rig.point(at(0, 0)));
+    TEST_CHECK(rig.rig.view->scrollY() == 0.0F);
+    for (int i = 0; i < 60; ++i) {
+      rig.key(XKB_KEY_Down, KeyMod::Shift);
+    }
+    TEST_CHECK(rig.rig.view->scrollY() > 0.0F);
+    TEST_CHECK(caretRowIsInView(rig, at(60, 0)));
+    for (int i = 0; i < 60; ++i) {
+      rig.key(XKB_KEY_Up, KeyMod::Shift);
+    }
+    // Back at the first line, the view is scrolled to that line's top: the document's margin above it stays out of
+    // sight.
+    const auto first = rig.layout()->characterBox(at(0, 0));
+    TEST_CHECK(first.has_value());
+    TEST_NEAR(rig.rig.view->scrollY(), first->y / rig.rig.scale, 0.5);
+    TEST_CHECK(caretRowIsInView(rig, at(0, 0)));
+  }
+
+  // Shift+End on a line wider than the view scrolls sideways to the end of the line, and Home back.
+  void aLongLineIsFollowedSideways(::test::SceneCapture& capture) {
+    SelectRig rig(capture);
+    rig.show(textOf("int " + std::string(120, 'x') + " = 1;\nshort\n", "a.cpp"));
+    TEST_CHECK(rig.rig.view->maxScrollX() > 0.0F);
+    rig.click(rig.point(at(0, 0)));
+    rig.key(XKB_KEY_End, KeyMod::Shift);
+    TEST_CHECK(rig.rig.view->scrollX() > 0.0F);
+    const auto box = rig.layout()->characterBox(at(0, 120 + 4 + 5));
+    TEST_CHECK(box.has_value());
+    const double s = rig.rig.scale;
+    TEST_CHECK(box->x / s >= rig.rig.view->scrollX() - 0.5 && box->x / s <= rig.rig.view->scrollX() + rig.rig.width);
+    rig.key(XKB_KEY_Home, KeyMod::Shift);
+    const auto start = rig.layout()->characterBox(at(0, 0));
+    TEST_CHECK(start.has_value());
+    TEST_NEAR(rig.rig.view->scrollX(), start->x / s, 0.5); // the line's own start; its margin stays out of sight
+  }
+
+  // Wrapped prose has no sideways scroll, and a key that moves the caret leaves it at zero.
+  void proseIsNotScrolledSideways(::test::SceneCapture& capture) {
+    SelectRig rig(capture);
+    rig.show(textOf(std::string(2000, 'w') + "\nnext line\n", "notes.txt"));
+    TEST_CHECK(rig.rig.view->maxScrollX() == 0.0F);
+    rig.click(rig.point(at(0, 0)));
+    rig.key(XKB_KEY_End, KeyMod::Shift);
+    TEST_CHECK(rig.rig.view->scrollX() == 0.0F);
+  }
 } // namespace
 
 int main() {
@@ -229,6 +292,9 @@ int main() {
   printedJsonAndRenderedMarkdownCopyWhatIsShown(*capture);
   aHexDumpAndAWordsOnlyViewTakeNoSelection(*capture);
   aNewDocumentStartsWithNothingSelected(*capture);
+  aKeyThatMovesTheCaretScrollsItIntoView(*capture);
+  aLongLineIsFollowedSideways(*capture);
+  proseIsNotScrolledSideways(*capture);
   std::println("text-tile-view-select: all checks passed");
   return 0;
 }
