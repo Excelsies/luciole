@@ -85,6 +85,9 @@ namespace luciole {
     // only while the page is live. A return that comes before the page is live (the window shows again after it)
     // waits for that, until the focus is lost again.
     void focusChanged(bool entered);
+    // The page enters a view that shows the rows of its folder (the Workbench mounted, the List): the same check, once,
+    // whatever the thirty seconds, which then start over. Not in Columns view, and not before the page is live.
+    void viewShown();
     // Once per frame of the page: the rows of a sweep that the listing published changed are measured again. Cheap
     // unless a sweep is waiting.
     void frame();
@@ -103,6 +106,7 @@ namespace luciole {
     };
     // A folder row a sweep read again, with what its listing knew of it before; none while its facts were not loaded.
     struct Swept {
+      EntryId id;
       std::string name;
       std::optional<std::string> stamp;
     };
@@ -142,7 +146,7 @@ namespace luciole {
     void measureAgain(const Reach& reach);
     void requestListMeasure();
     void walked();
-    void sweep();
+    void sweep(bool force);
     std::vector<Swept> sweptRows() const;
     void stopTimer();
 
@@ -155,6 +159,7 @@ namespace luciole {
     bool m_deferred = false;
     bool m_suspended = false;
     bool m_returnPending = false;     // the window got focus back before the page was live
+    bool m_shownPending = false;      // a view was entered before the page was live
     std::optional<Location> m_folder; // the folder what is held belongs to
     std::vector<Location> m_changed;  // at most Reach::kMaxLocations
     Overflow m_overflow;              // the changes past that

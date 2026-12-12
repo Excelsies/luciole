@@ -114,8 +114,9 @@ void luciole::LiveReach::setLive(bool active, bool deferred) {
     arm();
     return;
   }
-  if (std::exchange(m_returnPending, false)) {
-    sweep();
+  const bool shown = std::exchange(m_shownPending, false);
+  if (std::exchange(m_returnPending, false) || shown) {
+    sweep(shown);
   }
   if (heldWork()) {
     m_holdDue = now();
@@ -130,6 +131,7 @@ void luciole::LiveReach::setSuspended(bool suspended) {
   m_suspended = suspended;
   if (suspended) {
     m_returnPending = false;
+    m_shownPending = false;
     forgetHeld();
   } else if (live() && heldWork()) {
     m_holdDue = now();

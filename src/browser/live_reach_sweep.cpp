@@ -32,24 +32,27 @@ void luciole::LiveReach::focusChanged(bool entered) {
     m_returnPending = true;
     return;
   }
-  sweep();
+  sweep(false);
 }
 
-void luciole::LiveReach::sweep() {
+void luciole::LiveReach::sweep(bool force) {
   const auto at = now();
-  if (m_sweptAt && at - *m_sweptAt < m_options.sweepEvery) {
+  if (!force && m_sweptAt && at - *m_sweptAt < m_options.sweepEvery) {
     return;
   }
-  m_sweptAt = at;
   const auto& listed = folder();
   auto rows = sweptRows();
+  if (rows.empty()) {
+    return; // nothing was read: the gap is not used
+  }
+  m_sweptAt = at;
   std::vector<std::string> names;
   names.reserve(rows.size());
   for (const auto& row : rows) {
     names.push_back(row.name);
   }
   const auto impact = [&](const Location& location, const DirectorySession&, bool) {
-    const bool affected = location == listed && !names.empty();
+    const bool affected = location == listed;
     return LocationImpact{
         .affected = affected, .fullRefresh = false, .directChildren = affected ? names : std::vector<std::string>{}
     };
@@ -57,6 +60,18 @@ void luciole::LiveReach::sweep() {
   m_swept = std::move(rows);
   m_sweptGeneration = m_list.model().snapshot().generation;
   m_list.notifyLocationsChanged(impact, true, false, true);
+}
+
+// A view that shows the rows of the folder is entered: the check of a window that got its focus back, now.
+void luciole::LiveReach::viewShown() {
+  if (m_suspended) {
+    return;
+  }
+  if (!live()) {
+    m_shownPending = true;
+    return;
+  }
+  sweep(true);
 }
 
 // The folders among the first Reach::kMaxScanned rows of the list, in its order, at most Reach::kMaxSwept of them.
@@ -72,7 +87,9 @@ std::vector<luciole::LiveReach::Swept> luciole::LiveReach::sweptRows() const {
   for (std::size_t i = 0; i < count; ++i) {
     const auto brief = entries.brief(i);
     if (brief.type == FileType::Directory && wanted.contains(brief.id)) {
-      folders.emplace(brief.id, Swept{.name = std::string(brief.name), .stamp = stampOf(entries.known(i))});
+      folders.emplace(
+          brief.id, Swept{.id = brief.id, .name = std::string(brief.name), .stamp = stampOf(entries.known(i))}
+      );
     }
   }
   std::vector<Swept> swept;
@@ -86,8 +103,13 @@ std::vector<luciole::LiveReach::Swept> luciole::LiveReach::sweptRows() const {
 }
 
 // The listing published after a sweep: a row whose facts differ from what they were is a changed child, like one a
-// notice named. A row with no facts before cannot be told; rows not published yet wait until `settleFor` has passed.
+// notice named. A row whose facts are the same stays followed until its stamp differs, the row is gone or the window
+// of the check ends; a row with no facts before cannot be told.
 void luciole::LiveReach::frame() {
+  if (m_swept.empty()) {
+    return;
+  }
+  folder(); // what a sweep read in another folder is dropped before anything is compared
   if (m_swept.empty()) {
     return;
   }
@@ -95,35 +117,29 @@ void luciole::LiveReach::frame() {
     m_swept.clear();
     return;
   }
-  const auto generation = m_list.model().snapshot().generation;
+  const auto& model = m_list.model();
+  const auto generation = model.snapshot().generation;
   if (generation == m_sweptGeneration || !live()) {
     return;
   }
   m_sweptGeneration = generation;
-  std::unordered_set<std::string_view> wanted;
-  wanted.reserve(m_swept.size());
-  for (const auto& row : m_swept) {
-    wanted.insert(row.name);
-  }
-  std::unordered_map<std::string_view, std::optional<std::string>> current;
-  const auto& entries = m_list.model().snapshot().entries;
-  const auto count = entries.size();
-  for (std::size_t i = 0; i < count; ++i) {
-    const auto brief = entries.brief(i);
-    if (wanted.contains(brief.name)) {
-      current.emplace(brief.name, stampOf(entries.known(i)));
-    }
-  }
   Reach changed;
   changed.children.reserve(m_swept.size());
   std::erase_if(m_swept, [&](const Swept& row) {
-    const auto found = current.find(row.name);
-    if (found == current.end() || !found->second) {
-      return found == current.end(); // gone, or its facts are not here yet
+    if (!model.rowOf(row.id)) {
+      return true; // gone
     }
-    if (row.stamp && *row.stamp != *found->second) {
-      changed.children.push_back(row.name);
+    const auto stamp = stampOf(model.knownEntry(row.id));
+    if (!stamp) {
+      return false; // its facts are not here yet
     }
+    if (!row.stamp) {
+      return true;
+    }
+    if (*row.stamp == *stamp) {
+      return false;
+    }
+    changed.children.push_back(row.name);
     return true;
   });
   changed.whole = changed.children.size() > Reach::kMaxChildren;

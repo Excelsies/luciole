@@ -455,6 +455,7 @@ test_table = [
   {'name': 'live-reach', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'live-reach-measure', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'live-reach-columns', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
+  {'name': 'live-reach-sweep', 'deps': [browser_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'live-reach-levels', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'walk-gap', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'workbench-state', 'deps': [browser_dep], 'env': gio_env},
