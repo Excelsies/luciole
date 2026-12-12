@@ -1,6 +1,7 @@
 #include "browser/lookahead_columns.h"
 #include "event_loop/glib_poll_source.h"
 #include "fs/directory_session.h"
+#include "fs/transfer_types.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -196,6 +197,89 @@ namespace {
     touch(fixture.path / "a" / "later.txt");
     pump.until([&] { return lists(columns, 0, "later.txt"); });
   }
+
+  // The upstream notice for a file changed at `path`.
+  luciole::LocationImpact noticeFor(const Location& folder, const fs::path& path) {
+    const std::vector<Location> changed{Location::fromPath(path.native())};
+    return luciole::locationsImpactOnLocation(changed, folder);
+  }
+
+  void aNoticeReachesAnUnmonitoredColumnThatIsNotPolled() {
+    Fixture fixture;
+    Pump pump;
+    std::atomic<int> probes{0};
+    LookaheadColumns columns({}, false, true);
+    columns.setProbePolicy(unmonitored(probes));
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    touch(fixture.path / "a" / "new.txt");
+    const auto impact = [&](const Location& folder, const DirectorySession&, bool) {
+      return noticeFor(folder, fixture.path / "a" / "new.txt");
+    };
+    columns.notifyLocationsChanged(impact, true, false, false);
+    pump.until([&] { return lists(columns, 0, "new.txt"); });
+    TEST_CHECK(probes == 0);
+  }
+
+  void aNoticeWaitsForAHiddenColumnUntilThePageShowsAgain() {
+    Fixture fixture;
+    Pump pump;
+    std::atomic<int> probes{0};
+    LookaheadColumns columns({}, false, true);
+    columns.setProbePolicy(unmonitored(probes));
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    touch(fixture.path / "a" / "new.txt");
+    const auto impact = [&](const Location& folder, const DirectorySession&, bool) {
+      return noticeFor(folder, fixture.path / "a" / "new.txt");
+    };
+    columns.notifyLocationsChanged(impact, false, false, false);
+    pump.quiet();
+    TEST_CHECK(!lists(columns, 0, "new.txt"));
+    columns.refreshIfStale();
+    pump.until([&] { return lists(columns, 0, "new.txt"); });
+  }
+
+  // The folders a shown listing reported as changed.
+  struct Changes {
+    explicit Changes(LookaheadColumns& columns) {
+      columns.setEntriesChangedCallback([this](const Location& folder) { folders.push_back(folder); });
+    }
+    std::vector<Location> folders;
+  };
+
+  void aListingReportsAChangeOfItsEntriesAfterTheFirstListing() {
+    Fixture fixture;
+    Pump pump;
+    LookaheadColumns columns({}, false, true);
+    Changes changes(columns);
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    pump.quiet(); // the content types that follow the listing
+    TEST_CHECK(changes.folders.empty());
+    touch(fixture.path / "a" / "new.txt");
+    pump.until([&] { return !changes.folders.empty(); });
+    TEST_CHECK(changes.folders.front() == columns.location(0));
+    changes.folders.clear();
+    std::ofstream(fixture.path / "a" / "one.txt") << "a longer content than before";
+    pump.until([&] { return !changes.folders.empty(); });
+  }
+
+  void aChangeOfSortOrReopeningReportsNothing() {
+    Fixture fixture;
+    Pump pump;
+    LookaheadColumns columns({}, false, true);
+    Changes changes(columns);
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    columns.setListing({.field = luciole::SortField::Name, .descending = true}, false, true);
+    columns.follow({.target = fixture.folder("b")});
+    pump.settled(columns);
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    pump.quiet();
+    TEST_CHECK(changes.folders.empty());
+  }
 } // namespace
 
 int main() {
@@ -204,6 +288,10 @@ int main() {
   aKeptListingIsNotProbed();
   aDeferredColumnListsTheFileWhenTheDeferralEnds();
   aListingTakenIntoViewFollowsTheLiveState();
+  aNoticeReachesAnUnmonitoredColumnThatIsNotPolled();
+  aNoticeWaitsForAHiddenColumnUntilThePageShowsAgain();
+  aListingReportsAChangeOfItsEntriesAfterTheFirstListing();
+  aChangeOfSortOrReopeningReportsNothing();
   std::println("lookahead-live: all checks passed");
   return 0;
 }

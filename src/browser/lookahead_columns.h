@@ -61,6 +61,20 @@ namespace luciole {
     // shown listings poll while their folder has no monitor, as the page's own listing does, and a listing that is
     // kept polls never. Applies to listings shown from now on as well.
     void setLive(bool active, bool deferred);
+    // A notice that matching locations mutated, as the page gives its own listing (see
+    // BrowserController::notifyLocationsChanged): each shown listing reads what the notice names again. Kept listings
+    // are not told; they read their folder when they are shown again.
+    void notifyLocationsChanged(
+        const std::function<LocationImpact(const Location&, const DirectorySession&, bool recursive)>& impact,
+        bool visible, bool metadataOnly, bool includeMonitored
+    );
+    // The page shows again: each shown listing applies the notices it kept while it was hidden.
+    void refreshIfStale();
+    // Runs with the folder of a shown listing whose entries changed after it was first listed: a name, a size or a
+    // time. Not for the first listing, a sort or filter change, or the content types that follow a listing.
+    void setEntriesChangedCallback(std::function<void(const Location&)> callback) {
+      m_entriesChanged = std::move(callback);
+    }
     // The probe policy of listings made from now on; a test makes a local folder act as one without a monitor.
     void setProbePolicy(DirectorySession::ProbePolicy policy) { m_probePolicy = std::move(policy); }
     // Stops and retires every listing.
@@ -87,12 +101,15 @@ namespace luciole {
     struct Listing {
       std::unique_ptr<BrowserController> browser;
       Location location;
+      std::optional<std::uint64_t> entries = std::nullopt; // what the listing's names, sizes and times hashed to
     };
     // The listing of `folder`: a shown one, a kept one refreshed, or a new one.
     Listing take(const Location& folder);
     // Stops a listing no longer shown and keeps it; past kSpare the oldest kept one is retired.
     void keep(Listing listing);
     void notify();
+    // A shown listing published: tells when what it lists changed.
+    void listingChanged(const BrowserController& browser);
 
     std::vector<Listing> m_shown;
     std::vector<Listing> m_spare; // stopped, most recent first
@@ -106,5 +123,6 @@ namespace luciole {
     std::optional<DirectorySession::ProbePolicy> m_probePolicy;
     std::uint64_t m_serial = 0;
     std::function<void()> m_changed;
+    std::function<void(const Location&)> m_entriesChanged;
   };
 } // namespace luciole

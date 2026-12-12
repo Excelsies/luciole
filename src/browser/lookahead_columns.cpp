@@ -44,6 +44,20 @@ namespace {
     return result;
   }
 
+  // What the listed names, sizes and times add up to, so a change of any of them shows and the content types that
+  // follow a listing do not.
+  std::uint64_t entriesHash(const luciole::DirectoryModel& model) {
+    std::uint64_t hash = 14695981039346656037ULL;
+    const auto mix = [&hash](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
+    for (const auto id : model.rows()) {
+      const auto* entry = model.entry(id);
+      mix(std::hash<std::string>{}(entry->name));
+      mix(entry->size.value_or(0));
+      mix(entry->modifiedSeconds.value_or(0));
+    }
+    return hash;
+  }
+
   bool running(const luciole::BrowserController& browser) {
     const auto status = browser.model().snapshot().status;
     return status != luciole::DirectoryStatus::Idle && status != luciole::DirectoryStatus::Cancelled;
@@ -85,7 +99,10 @@ luciole::LookaheadColumns::Listing luciole::LookaheadColumns::take(const Locatio
     // The list's grouping puts no headings in these columns.
     listing.browser->model().setGroupingEnabled(false);
   }
-  listing.browser->setChangedCallback([this] { notify(); });
+  listing.browser->setChangedCallback([this, browser = listing.browser.get()] {
+    listingChanged(*browser);
+    notify();
+  });
   // A kept listing still holds its folder's visit, so opening it again refreshes it in place.
   listing.browser->open(folder);
   listing.browser->setUpdatesDeferred(m_deferred);
@@ -122,6 +139,35 @@ void luciole::LookaheadColumns::follow(const LookaheadRequest& request) {
   m_shown = std::move(shown);
   m_preview = std::move(next.preview);
   notify();
+}
+
+void luciole::LookaheadColumns::notifyLocationsChanged(
+    const std::function<LocationImpact(const Location&, const DirectorySession&, bool recursive)>& impact, bool visible,
+    bool metadataOnly, bool includeMonitored
+) {
+  for (const auto& listing : m_shown) {
+    listing.browser->notifyLocationsChanged(impact, visible, metadataOnly, includeMonitored);
+  }
+}
+
+void luciole::LookaheadColumns::refreshIfStale() {
+  for (const auto& listing : m_shown) {
+    listing.browser->refreshIfStale();
+  }
+}
+
+void luciole::LookaheadColumns::listingChanged(const BrowserController& browser) {
+  const auto shown =
+      std::ranges::find_if(m_shown, [&browser](const Listing& listing) { return listing.browser.get() == &browser; });
+  const auto& model = browser.model();
+  if (shown == m_shown.end() || model.snapshot().status != DirectoryStatus::Ready) {
+    return;
+  }
+  const auto now = entriesHash(model);
+  const auto before = std::exchange(shown->entries, now);
+  if (before && *before != now && m_entriesChanged) {
+    m_entriesChanged(shown->location);
+  }
 }
 
 void luciole::LookaheadColumns::setLive(bool active, bool deferred) {
