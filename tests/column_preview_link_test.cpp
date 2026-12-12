@@ -258,7 +258,9 @@ namespace {
       TEST_CHECK(card->size == fs::file_size(real));
       TEST_CHECK(badge(rig) == "Link" && line(rig) == real.string());
       TEST_CHECK(rig.view->kindLabel().text() != "Link" && !rig.view->kindLabel().text().empty());
-      TEST_CHECK(rig.view->factsLabel().text().starts_with(luciole::columnPreviewFactsText({.bytes = card->size})));
+      TEST_CHECK(rig.view->factsLabel().text().starts_with(
+          luciole::columnPreviewFactsText({.bytes = card->size}, luciole::TimeFormat::Hour24)
+      ));
     }
     // A broken link and a link to a folder keep the link's own card.
     visit(rig, "link-broken");

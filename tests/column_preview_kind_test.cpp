@@ -28,6 +28,10 @@ namespace {
   using luciole::Location;
   using Kind = ColumnPreviewKind;
 
+  std::string factsText(const ColumnPreviewFacts& facts, luciole::TimeFormat timeFormat = luciole::TimeFormat::Hour24) {
+    return luciole::columnPreviewFactsText(facts, timeFormat);
+  }
+
   struct Row {
     std::string_view name;
     std::string_view type;
@@ -214,38 +218,36 @@ namespace {
   }
 
   void factsLine() {
-    TEST_CHECK(luciole::columnPreviewFactsText({}).empty());
-    TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 0}) == "0 bytes");
-    TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 3072}) == "3.0\u00A0KiB");
+    TEST_CHECK(factsText({}).empty());
+    TEST_CHECK(factsText({.bytes = 0}) == "0 bytes");
+    TEST_CHECK(factsText({.bytes = 3072}) == "3.0\u00A0KiB");
     // 2026-11-18 09:30:00 UTC; the test runs in UTC.
-    TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 1, .modified = 1'794'994'200}) == "1 byte · 2026-11-18 09:30");
-    TEST_CHECK(luciole::columnPreviewFactsText({.lines = 1}) == "1 line");
-    TEST_CHECK(luciole::columnPreviewFactsText({.lines = 12'000}) == "12,000 lines");
+    TEST_CHECK(factsText({.bytes = 1, .modified = 1'794'994'200}) == "1 byte · 2026-11-18 09:30");
+    // the clock follows the time format setting, as the side preview's does
     TEST_CHECK(
-        luciole::columnPreviewFactsText({.bytes = 8, .lines = 2, .encoding = "UTF-16 LE"})
-        == "8 bytes · UTF-16 LE · 2 lines"
+        factsText({.bytes = 1, .modified = 1'794'994'200}, luciole::TimeFormat::Hour12) == "1 byte · 2026-11-18 9:30 AM"
     );
-    TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{1, 1}}}) == "1 row, 1 column");
-    TEST_CHECK(luciole::columnPreviewFactsText({.cells = {{2500, 4}}}) == "2,500 rows, 4 columns");
-    TEST_CHECK(luciole::columnPreviewFactsText({.entries = 1}) == "1 entry");
-    TEST_CHECK(luciole::columnPreviewFactsText({.entries = 30}) == "30 entries");
-    TEST_CHECK(luciole::columnPreviewFactsText({.pages = 1}) == "1 page");
-    TEST_CHECK(luciole::columnPreviewFactsText({.bytes = 5, .pages = 2100}) == "5 bytes · 2,100 pages");
-    TEST_CHECK(luciole::columnPreviewFactsText({.pixels = {{640, 480}}}) == "640 × 480");
-    TEST_CHECK(luciole::columnPreviewFactsText({.seconds = 65.4}) == "1:05");
-    TEST_CHECK(luciole::columnPreviewFactsText({.seconds = 3723}) == "1:02:03");
-    TEST_CHECK(luciole::columnPreviewFactsText({.triangles = 1}) == "1 triangle");
-    TEST_CHECK(luciole::columnPreviewFactsText({.triangles = 1'000'000}) == "1,000,000 triangles");
-    TEST_CHECK(
-        luciole::columnPreviewFactsText({.bytes = 2048, .lines = 3, .triangles = 12})
-        == "2.0\u00A0KiB · 3 lines · 12 triangles"
-    );
+    TEST_CHECK(factsText({.lines = 1}) == "1 line");
+    TEST_CHECK(factsText({.lines = 12'000}) == "12,000 lines");
+    TEST_CHECK(factsText({.bytes = 8, .lines = 2, .encoding = "UTF-16 LE"}) == "8 bytes · UTF-16 LE · 2 lines");
+    TEST_CHECK(factsText({.cells = {{1, 1}}}) == "1 row, 1 column");
+    TEST_CHECK(factsText({.cells = {{2500, 4}}}) == "2,500 rows, 4 columns");
+    TEST_CHECK(factsText({.entries = 1}) == "1 entry");
+    TEST_CHECK(factsText({.entries = 30}) == "30 entries");
+    TEST_CHECK(factsText({.pages = 1}) == "1 page");
+    TEST_CHECK(factsText({.bytes = 5, .pages = 2100}) == "5 bytes · 2,100 pages");
+    TEST_CHECK(factsText({.pixels = {{640, 480}}}) == "640 × 480");
+    TEST_CHECK(factsText({.seconds = 65.4}) == "1:05");
+    TEST_CHECK(factsText({.seconds = 3723}) == "1:02:03");
+    TEST_CHECK(factsText({.triangles = 1}) == "1 triangle");
+    TEST_CHECK(factsText({.triangles = 1'000'000}) == "1,000,000 triangles");
+    TEST_CHECK(factsText({.bytes = 2048, .lines = 3, .triangles = 12}) == "2.0\u00A0KiB · 3 lines · 12 triangles");
     // Values that cannot be shown are left out.
     for (const double bad : {-1.0, std::numeric_limits<double>::quiet_NaN(), std::numeric_limits<double>::infinity()}) {
-      TEST_CHECK(luciole::columnPreviewFactsText({.seconds = bad}).empty());
+      TEST_CHECK(factsText({.seconds = bad}).empty());
     }
-    TEST_CHECK(luciole::columnPreviewFactsText({.pixels = {{0, 480}}}).empty());
-    TEST_CHECK(luciole::columnPreviewFactsText({.modified = std::numeric_limits<std::uint64_t>::max()}).empty());
+    TEST_CHECK(factsText({.pixels = {{0, 480}}}).empty());
+    TEST_CHECK(factsText({.modified = std::numeric_limits<std::uint64_t>::max()}).empty());
   }
 
   void archiveListing() {

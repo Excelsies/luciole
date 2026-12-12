@@ -6,6 +6,7 @@
 #include "fs/file_error.h"
 #include "fs/location.h"
 #include "imaging/text_document_loader.h"
+#include "model/directory_options.h"
 #include "thumbnails/document_preview.h"
 
 #include <cstddef>
@@ -81,7 +82,7 @@ namespace luciole {
   // lines" or "3.0 KiB · 120 lines · UTF-16 LE". Sizes are written as the list writes them, the date in local time,
   // counts with thousands separators and times as m:ss or h:mm:ss. Values that cannot be shown (a negative or
   // non-finite time, an empty picture, a date past the calendar) are left out.
-  std::string columnPreviewFactsText(const ColumnPreviewFacts& facts);
+  std::string columnPreviewFactsText(const ColumnPreviewFacts& facts, TimeFormat timeFormat);
 
   // The entries the archive itself holds, leaving out the folders the reader adds for its members' paths. Such a
   // folder keeps ArchiveEntry's default mode, while a folder the archive stores carries its own.

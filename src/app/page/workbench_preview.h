@@ -101,6 +101,8 @@ namespace luciole {
     void setMediaLoop(bool loop);
     // The archive container types listed as archives; applies to the next file shown.
     void setOpenAsArchive(const ArchiveContainerSet& openAsArchive) { m_openAsArchive = openAsArchive; }
+    // The clock of the date in the facts line, applied at once to a preview that is shown.
+    void setTimeFormat(TimeFormat timeFormat);
     // Ctrl with the wheel at scene point x, y, with the axis and values the compositor sent: a vertical turn over the
     // slot's content steps the size once per whole notch, down smaller, and the owner is told. True when taken.
     bool wheelSize(float x, float y, std::uint32_t axis, std::int32_t value120, std::int32_t discrete, double value);
@@ -160,6 +162,7 @@ namespace luciole {
     bool m_mediaLoop = false;
     ColumnPreviewCharsets m_charsets; // the encodings chosen for text files, kept while the program runs
     ArchiveContainerSet m_openAsArchive;
+    TimeFormat m_timeFormat = TimeFormat::Hour24;
     float m_overlayTop = 0;      // the header's height the overlay was last placed below
     float m_overlayTextSize = 0; // the text size the overlay was last given
     float m_overlayScale = 0;    // and the scale

@@ -88,7 +88,8 @@ namespace {
       view.setFile("recording of the weekly meeting.txt", "Plain text");
       view.setFacts(
           luciole::columnPreviewFactsText(
-              {.bytes = 148, .modified = 1'794'994'200, .lines = 3, .encoding = "UTF-16 LE"}
+              {.bytes = 148, .modified = 1'794'994'200, .lines = 3, .encoding = "UTF-16 LE"},
+              luciole::TimeFormat::Hour24
           )
       );
       (void)capture.capture(view, width, 220, 1);

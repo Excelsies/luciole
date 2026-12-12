@@ -136,6 +136,7 @@ void WorkbenchController::onFrame() {
   m_columnPreview->setAudioVisual(luciole::audioVisualChoice(m_settings.workbench));
   m_columnPreview->setMediaLoop(m_settings.workbench.mediaLoop);
   m_columnPreview->setOpenAsArchive(m_settings.openAsArchive);
+  m_columnPreview->setTimeFormat(m_settings.presentation.timeFormat);
   m_columnPreview->update();
   m_sizes.refresh();
   restAt();

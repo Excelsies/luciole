@@ -188,7 +188,7 @@ namespace luciole {
                         );
     m_view.setFile(entry.displayName(), target->previewed.typeLabel);
     m_shownFacts = facts();
-    m_view.setFacts(columnPreviewFactsText(m_shownFacts));
+    m_view.setFacts(columnPreviewFactsText(m_shownFacts, m_timeFormat));
     m_view.showMessage({});
     applyTextSize();
     applySizeControls();
@@ -226,7 +226,7 @@ namespace luciole {
     }
     if (facts != m_shownFacts) {
       m_shownFacts = std::move(facts);
-      m_view.setFacts(columnPreviewFactsText(m_shownFacts));
+      m_view.setFacts(columnPreviewFactsText(m_shownFacts, m_timeFormat));
     }
   }
 
@@ -262,14 +262,21 @@ namespace luciole {
       drop();
       // The load gone, the facts are the entry's own, or a link's target's: set now, as no update follows with a load.
       m_shownFacts = facts();
-      m_view.setFacts(columnPreviewFactsText(m_shownFacts));
+      m_view.setFacts(columnPreviewFactsText(m_shownFacts, m_timeFormat));
       applySizeControls();
       needFrame();
       return;
     }
     if (const auto now = facts(); now != m_shownFacts) {
       m_shownFacts = now;
-      m_view.setFacts(columnPreviewFactsText(now));
+      m_view.setFacts(columnPreviewFactsText(now, m_timeFormat));
+    }
+  }
+
+  void WorkbenchPreview::setTimeFormat(TimeFormat timeFormat) {
+    if (timeFormat != m_timeFormat) {
+      m_timeFormat = timeFormat;
+      m_view.setFacts(columnPreviewFactsText(m_shownFacts, m_timeFormat));
     }
   }
 

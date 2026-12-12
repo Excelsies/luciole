@@ -1,8 +1,8 @@
 #include "ui/workbench/column_preview_content.h"
 
+#include "browser/time_format.h"
 #include "formats/file_kind.h"
 #include "fs/archive_container.h"
-#include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "imaging/own_picture_type.h"
 #include "operations/archive_service.h"
@@ -19,7 +19,6 @@
 #include <cmath>
 #include <format>
 #include <glib.h>
-#include <memory>
 #include <vector>
 
 namespace luciole {
@@ -122,19 +121,13 @@ namespace luciole {
       return i18n::tr(count == 1 ? oneKey : manyKey, "count", workbench::countText(static_cast<double>(count)));
     }
 
-    // Local time as the side preview writes it; empty past what GLib's calendar holds.
-    std::string dateText(std::uint64_t seconds) {
+    // Local time as the side preview writes it, with the clock of the time format setting; empty past what GLib's
+    // calendar holds.
+    std::string dateText(std::uint64_t seconds, TimeFormat timeFormat) {
       if (seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
         return {};
       }
-      const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-          g_date_time_new_from_unix_local(static_cast<gint64>(seconds)), &g_date_time_unref
-      );
-      if (!date) {
-        return {};
-      }
-      const GString formatted(g_date_time_format(date.get(), "%Y-%m-%d %H:%M"));
-      return formatted ? std::string(formatted.get()) : std::string{};
+      return formatExactTimestamp(seconds, timeFormat);
     }
 
     // m:ss below an hour, else h:mm:ss; empty for a negative, non-finite or absurd time.
@@ -233,7 +226,7 @@ namespace luciole {
     return kindOf(file, contentType, regular, playback, openAsArchive, false);
   }
 
-  std::string columnPreviewFactsText(const ColumnPreviewFacts& facts) {
+  std::string columnPreviewFactsText(const ColumnPreviewFacts& facts, TimeFormat timeFormat) {
     std::vector<std::string> parts;
     if (facts.bytes) {
       parts.push_back(workbench::sizeText(static_cast<double>(*facts.bytes)));
@@ -241,7 +234,7 @@ namespace luciole {
     // Before the date, which the line gives up first when it is cut.
     parts.push_back(facts.encoding);
     if (facts.modified) {
-      parts.push_back(dateText(*facts.modified));
+      parts.push_back(dateText(*facts.modified, timeFormat));
     }
     if (facts.lines) {
       parts.push_back(
