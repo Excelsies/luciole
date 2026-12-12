@@ -37,7 +37,7 @@ void luciole::LiveReach::focusChanged(bool entered) {
 
 void luciole::LiveReach::sweep(bool force) {
   const auto at = now();
-  if (!force && m_sweptAt && at - *m_sweptAt < m_options.sweepEvery) {
+  if (m_sweptAt && at - *m_sweptAt < (force ? m_options.viewEvery : m_options.sweepEvery)) {
     return;
   }
   const auto& listed = folder();

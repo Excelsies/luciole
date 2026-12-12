@@ -283,6 +283,23 @@ namespace {
     page.pump.until([&] { return page.bytes("D") == d + static_cast<double>(kAdded); });
   }
 
+  // Entering views in quick succession reads the rows once; a second or two later it reads them again.
+  void viewsEnteredInQuickSuccessionReadTheRowsOnce() {
+    Tree tree;
+    ModelPage page(tree);
+    const double c = page.bytes("C");
+    page.reach.viewShown();
+    page.pump.quiet(10);
+    page.clock += 1s;
+    put(tree.root / "C" / "new", kAdded);
+    page.reach.viewShown(); // less than the floor after the last check: nothing is read
+    page.pump.quiet(40);
+    TEST_CHECK(page.bytes("C") == c);
+    page.clock += 2s;
+    page.reach.viewShown();
+    page.pump.until([&] { return page.bytes("C") == c + static_cast<double>(kAdded); });
+  }
+
   void aShownViewInColumnsReadsNothing() {
     Tree tree;
     ModelPage page(tree);
@@ -363,6 +380,7 @@ namespace {
     page.reach.viewShown();
     page.pump.quiet(40);
     TEST_CHECK(page.asked == 0);
+    page.clock += 3s; // past the floor between two checks
     put(tree.root / "C" / "new", kAdded);
     page.reach.viewShown();
     page.pump.until([&] { return page.asked == 1; });
@@ -377,6 +395,7 @@ int main() {
   aMountedViewReadsRowsThatChangedMeanwhile();
   aShownViewWithNothingChangedWalksNothing();
   aShownViewIgnoresTheGapAndRestartsIt();
+  viewsEnteredInQuickSuccessionReadTheRowsOnce();
   aShownViewInColumnsReadsNothing();
   aShownViewWhileHiddenReadsWhenThePageShows();
   theListEnteredAfterAnOutsideChangeAsksForItsWalk();

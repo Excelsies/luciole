@@ -25,6 +25,7 @@ namespace luciole {
     std::chrono::milliseconds columnDelay{300};   // the same for a change inside a column ahead
     std::chrono::milliseconds mostWait{2000};     // the longest a held change waits, however many follow it
     std::chrono::milliseconds sweepEvery{30'000}; // the shortest time between two sweeps when the window gets focus
+    std::chrono::milliseconds viewEvery{2000};    // the same when a view that shows the rows is entered
     std::chrono::milliseconds settleFor{10'000};  // how long after a sweep its rows are compared with the listing
     WalkGapLimits listGap = {};                   // the gap of the list's own walk when no model measures it
     std::function<std::chrono::steady_clock::time_point()> now = {}; // the steady clock when empty
@@ -86,7 +87,8 @@ namespace luciole {
     // waits for that, until the focus is lost again.
     void focusChanged(bool entered);
     // The page enters a view that shows the rows of its folder (the Workbench mounted, the List): the same check, once,
-    // whatever the thirty seconds, which then start over. Not in Columns view, and not before the page is live.
+    // whatever the thirty seconds, which then start over, but not within `viewEvery` of the last check. Not in Columns
+    // view, and not before the page is live.
     void viewShown();
     // Once per frame of the page: the rows of a sweep that the listing published changed are measured again. Cheap
     // unless a sweep is waiting.
