@@ -80,6 +80,7 @@ namespace luciole::measure_walk {
     Acc acc;
   };
   static_assert(sizeof(RecordAcc) == 224, "the walk's memory figures in MeasureOptions and the architecture notes");
+  static_assert(sizeof(MeasureRecord) == 360, "the walk's memory figures in MeasureOptions and the architecture notes");
 
   // A thread of the walk. Only that thread writes it. While a progress callback exists the thread holds `mutex`
   // whenever it writes `accs`, so a snapshot can read them, a chunk at a time: a deque only grows at its end, and
