@@ -4,6 +4,7 @@
 // folder folded away, a folder being walked and a closed source answer nothing.
 #include "fs/folder_item_count.h"
 #include "fs/shared_folder_totals.h"
+#include "items_fixture.h"
 #include "shared_totals_rig.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -23,55 +24,7 @@
 namespace {
   using namespace luciole;
   using namespace luciole::test::shared;
-
-  constexpr FolderItemRules kRules[] = {
-      {.hidden = true, .backups = true},
-      {.hidden = false, .backups = true},
-      {.hidden = true, .backups = false},
-      {.hidden = false, .backups = false},
-  };
-  // The kernel stamps a change with a clock that lags the real one by less than a jiffy, 10 ms at the slowest setting.
-  constexpr auto kClockLag = std::chrono::milliseconds(50);
-
-  void say(const fs::path& path, const std::string& text = "x") {
-    fs::create_directories(path.parent_path());
-    std::ofstream out(path, std::ios::binary);
-    out << text;
-    TEST_CHECK(out.good());
-  }
-
-  // child: visible, hidden, backup and listed-hidden names, and a folder below.
-  void childTree(const fs::path& child) {
-    say(child / "plain");
-    say(child / ".dot");
-    say(child / "note~");
-    say(child / ".old~");
-    say(child / "listed");
-    say(child / ".hidden", "listed\n");
-    say(child / "inner" / "deep");
-  }
-
-  std::uint64_t counted(const fs::path& folder, FolderItemRules rules) {
-    const auto result = countFolderItems(rowOf(folder), rules, {});
-    TEST_CHECK(!result.changed);
-    return result.items;
-  }
-
-  // The answer for every rule is the count of the folder itself.
-  void expectCounts(const fs::path& folder, const DirectoryEntry& row) {
-    for (const auto& rules : kRules) {
-      const auto answer = sharedFolderItems(row, rules);
-      TEST_CHECK(answer.has_value());
-      TEST_CHECK(!answer->changed);
-      TEST_CHECK(answer->items == counted(folder, rules));
-    }
-  }
-
-  void expectNone(const DirectoryEntry& row) {
-    for (const auto& rules : kRules) {
-      TEST_CHECK(!sharedFolderItems(row, rules).has_value());
-    }
-  }
+  using namespace luciole::test::items;
 
   // Literal numbers for a folder counted by hand: 7 names; hidden: .dot, .old~, listed, .hidden; backups: note~ and
   // .old~.
@@ -107,21 +60,28 @@ namespace {
     TEST_CHECK(rig.cache.tables() == 1);
   }
 
-  // A row whose etag is not the one the walk saw, even by a change within the second, is not answered, and the answer
-  // returns for a row read after the cache measured the folder again.
+  // A row whose etag is not the one the walk saw, even by a change within the second, is not answered; the row as it
+  // was before the change still is, with the count the walk saw, and the answer for a row read after the cache
+  // measured the folder again is the new count.
   void aTouchedChildIsDeclined(const fs::path& base) {
     const auto root = base / "touched";
     childTree(root / "child");
     Gate gate;
     Rig rig(gate);
     settle(rig.cache, root);
-    expectCounts(root / "child", rowOf(root / "child"));
-    std::this_thread::sleep_for(kClockLag); // a change made now is stamped later than the folder's last one
-    say(root / "child" / "late");
+    const auto before = rowOf(root / "child");
+    expectCounts(root / "child", before);
+    luciole::test::touchUntilStamped(root / "child", "late");
     const auto touched = rowOf(root / "child");
     expectNone(touched);
-    // The row as it was before the change still names the walk's stamp.
+    TEST_CHECK(sharedFolderItems(before, {.hidden = true, .backups = true})->items == 7); // the walk's count, by hand
+    TEST_CHECK(counted(root / "child", {.hidden = true, .backups = true}) == 8);
     TEST_CHECK(rig.cache.tables() == 1);
+    rig.cache.refresh(Location::fromPath(root.native()));
+    settle(rig.cache, root);
+    expectNone(before); // the walk now saw the change: the earlier row is the older folder
+    expectCounts(root / "child", rowOf(root / "child"));
+    TEST_CHECK(sharedFolderItems(rowOf(root / "child"), {.hidden = true, .backups = true})->items == 8);
   }
 
   void aRowWithoutTagsIsDeclined(const fs::path& base) {
@@ -143,7 +103,9 @@ namespace {
     expectCounts(root / "child", row);
   }
 
-  // A folder the walk's limit cut has a partial number; the quick count of the list has no limit.
+  // A folder the walk's limit cut has a partial number; the quick count of the list has no limit. The limit ends the
+  // walk after the root's own listing and before any child is entered, so all four children are records never
+  // entered and cut, and none is answered, nor is the root, whose record the limit cut.
   void aCutChildIsDeclined(const fs::path& base) {
     const auto root = base / "cut";
     for (int i = 0; i < 4; ++i) {
@@ -155,17 +117,12 @@ namespace {
     const auto found = rig.cache.find(Location::fromPath(root.native()));
     TEST_CHECK(found.table != nullptr && found.table->truncated);
     for (int i = 0; i < 4; ++i) {
-      const auto row = rowOf(root / std::format("c{}", i));
-      const auto answer = sharedFolderItems(row, {});
-      // Whatever the limit left of a child, an answer is the folder's own count.
-      TEST_CHECK(!answer.has_value() || answer->items == counted(root / std::format("c{}", i), {}));
+      const auto child = root / std::format("c{}", i);
+      const auto record = rig.cache.inAncestor(Location::fromPath(child.native()));
+      TEST_CHECK(record.entry() != nullptr && record.entry()->flags.notEntered && record.entry()->flags.truncated);
+      expectNone(rowOf(child));
     }
-    // The limit ended the walk before it entered the children: at least one is declined.
-    int declined = 0;
-    for (int i = 0; i < 4; ++i) {
-      declined += sharedFolderItems(rowOf(root / std::format("c{}", i)), {}).has_value() ? 0 : 1;
-    }
-    TEST_CHECK(declined >= 1);
+    expectNone(rowOf(root)); // its own record is cut too
   }
 
   // A child folded into the remainder of the root's record has no record of its own, so it is declined.
@@ -190,8 +147,9 @@ namespace {
     source->close();
   }
 
-  // While the walk is held at a partial table, the root is not finished and gives nothing; a folder it has finished
-  // already gives its count, and never a wrong one.
+  // While the walk is held at a partial table, the root is not finished and gives nothing, and a child answers exactly
+  // when its record is finished: held at the first table all children are still being walked, and at a later one
+  // some are finished and answer with their own count while the others and the root do not.
   void aFolderBeingWalkedIsDeclined(const fs::path& base) {
     const auto root = base / "walking";
     for (int i = 0; i < 3; ++i) {
@@ -203,16 +161,27 @@ namespace {
     const auto place = Location::fromPath(root.native());
     (void)rig.cache.measure(place, MeasurePriority::Current);
     const auto lease = rig.cache.lease(place);
-    pumpUntil([&] { return gate.heldNow() > 0; });
-    pumpUntil([&] { return rig.cache.own(place).table != nullptr; });
-    expectNone(rowOf(root));
-    for (int i = 0; i < 3; ++i) {
-      const auto folder = root / std::format("c{}", i);
-      for (const auto& rules : kRules) {
-        const auto answer = sharedFolderItems(rowOf(folder), rules);
-        TEST_CHECK(!answer.has_value() || answer->items == counted(folder, rules));
+    int finished = 0;
+    int walking = 0;
+    const auto mixed = [&] {
+      expectNone(rowOf(root));
+      finished = 0;
+      walking = 0;
+      for (int i = 0; i < 3; ++i) {
+        const auto folder = root / std::format("c{}", i);
+        const auto* record = rig.cache.inAncestor(Location::fromPath(folder.native())).entry();
+        TEST_CHECK(record != nullptr);
+        if (record->flags.partial) {
+          ++walking;
+          expectNone(rowOf(folder));
+        } else {
+          ++finished;
+          expectCounts(folder, rowOf(folder));
+        }
       }
-    }
+      return finished > 0 && walking > 0;
+    };
+    TEST_CHECK(stepUntil(gate, rig.cache, place, 1, mixed));
     gate.release();
     settle(rig.cache, root);
     expectCounts(root, rowOf(root));

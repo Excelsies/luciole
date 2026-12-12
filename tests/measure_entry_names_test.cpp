@@ -6,6 +6,7 @@
 #include "fs/measure_entry_names.h"
 #include "fs/subtree_measure_walk.h"
 #include "measure_table_text.h"
+#include "stamp_change.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -112,6 +113,29 @@ namespace {
     TEST_CHECK(!luciole::directItems(9, {.hidden = 1, .backups = 3, .hiddenBackups = 2}, off)); // both exceeds hidden
   }
 
+  // A counter stops at its largest value when summed and stays there when reduced; a difference stops at 0.
+  void countersSaturate() {
+    constexpr auto full = luciole::kMeasureNamesFull;
+    const auto sum = luciole::sumNames(
+        {.hidden = full - 1, .backups = full, .hiddenBackups = 4}, {.hidden = 2, .backups = 7, .hiddenBackups = 5}
+    );
+    TEST_CHECK((sum == MeasureNames{.hidden = full, .backups = full, .hiddenBackups = 9}));
+    const auto exact = luciole::sumNames(
+        {.hidden = full - 1, .backups = 0, .hiddenBackups = 0}, {.hidden = 1, .backups = 0, .hiddenBackups = 0}
+    );
+    TEST_CHECK(exact.hidden == full); // reaches the largest value exactly, which reads as full
+    const auto less = luciole::lessNames(
+        {.hidden = full, .backups = 3, .hiddenBackups = 5}, {.hidden = 9, .backups = 5, .hiddenBackups = 2}
+    );
+    TEST_CHECK(
+        (less == MeasureNames{.hidden = full, .backups = 0, .hiddenBackups = 3})
+    ); // full stays, 3 - 5 stops at 0
+    const auto none = luciole::lessNames(
+        {.hidden = 0, .backups = 0, .hiddenBackups = 0}, {.hidden = 1, .backups = 1, .hiddenBackups = 1}
+    );
+    TEST_CHECK((none == MeasureNames{}));
+  }
+
   // Every kind of name, in the root and in folders below it, some with a .hidden file of their own.
   void agreesWithTheListing(const fs::path& base, bool lockOne) {
     const auto root = base / (lockOne ? "mixed-locked" : "mixed");
@@ -168,8 +192,6 @@ namespace {
     return found;
   }
 
-  constexpr auto kClockLag = std::chrono::milliseconds(50);
-
   // A folder of the root vanishes after the walk met it and before it entered it: the numbers still say what the
   // folder holds afterwards, and the walk reports the change.
   void vanishedFolder(const fs::path& base) {
@@ -182,7 +204,6 @@ namespace {
     }
     writeFile(root / "file~");
     writeFile(root / ".hidden", "v002\n");
-    std::this_thread::sleep_for(kClockLag); // a change made now is stamped later than the folder's last one
     MeasureOptions options;
     options.progressInterval = std::chrono::milliseconds(0);
     options.progressPace = 0;
@@ -191,6 +212,8 @@ namespace {
         luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable& partial) {
           if (const auto name = pendingFolder(partial); name && acted.empty()) {
             acted = *name;
+            luciole::test::touchUntilStamped(root, ".probe"); // the root's time moves on, whatever the clock's lag
+            fs::remove(root / ".probe");
             fs::remove_all(root / *name);
           }
         });
@@ -211,6 +234,7 @@ int main() {
   const auto& base = folder.path();
   literalExample(base);
   directItemsRefusesWhatItCannotTrust();
+  countersSaturate();
   agreesWithTheListing(base, false);
   vanishedFolder(base);
   if (::geteuid() == 0) {

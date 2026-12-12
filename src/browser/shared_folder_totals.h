@@ -9,6 +9,7 @@
 #include <list>
 #include <memory>
 #include <optional>
+#include <thread>
 
 namespace luciole {
   // Answers the folder totals of FolderTotalsService from the folder measures the Workbench cache keeps, so a folder
@@ -47,7 +48,7 @@ namespace luciole {
     // was not cut and is the folder the row shows now (device, inode and modification time to the nanosecond, which
     // the row must carry): its direct names under `rules`. A record that saw a folder change, a never-entered,
     // unreadable or other-filesystem folder, and a folder folded away give nothing. Reads the cache; never asks for a
-    // walk.
+    // walk. Throws std::logic_error when called from another thread than the one that made the source.
     std::optional<FolderItemCount> items(const DirectoryEntry& folder, FolderItemRules rules) override;
 
   private:
@@ -79,5 +80,6 @@ namespace luciole {
     bool m_retrying = false;
     bool m_again = false;
     std::atomic<bool> m_closed{false};
+    std::thread::id m_owner = std::this_thread::get_id(); // the thread that made it: the main context
   };
 } // namespace luciole

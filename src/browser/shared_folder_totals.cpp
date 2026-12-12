@@ -7,6 +7,8 @@
 #include <glib.h>
 #include <limits>
 #include <mutex>
+#include <stdexcept>
+#include <thread>
 #include <utility>
 
 namespace {
@@ -362,7 +364,7 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
 std::optional<luciole::FolderItemCount>
 luciole::SharedFolderTotals::itemsOf(const MeasureFind& found, const DirectoryEntry& row, FolderItemRules rules) {
   const auto* record = found.entry();
-  if (record == nullptr || found.table->changed != 0) {
+  if (record == nullptr || found.stale || found.table->changed != 0) {
     return std::nullopt;
   }
   const auto& flags = record->flags;
@@ -383,6 +385,9 @@ luciole::SharedFolderTotals::itemsOf(const MeasureFind& found, const DirectoryEn
 
 std::optional<luciole::FolderItemCount>
 luciole::SharedFolderTotals::items(const DirectoryEntry& folder, FolderItemRules rules) {
+  if (std::this_thread::get_id() != m_owner) {
+    throw std::logic_error("the folder items are asked on the main context only");
+  }
   if (m_cache == nullptr) {
     return std::nullopt; // closed
   }

@@ -5,6 +5,7 @@
 #include "browser/browser_controller.h"
 #include "fs/folder_item_count.h"
 #include "shared_totals_rig.h"
+#include "stamp_change.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -21,9 +22,6 @@
 namespace {
   using namespace luciole;
   using namespace luciole::test::shared;
-
-  // The kernel stamps a change with a clock that lags the real one by less than a jiffy, 10 ms at the slowest setting.
-  constexpr auto kClockLag = std::chrono::milliseconds(50);
 
   void say(const fs::path& path) {
     fs::create_directories(path.parent_path());
@@ -125,8 +123,9 @@ namespace {
     Gate gate;
     Rig rig(gate);
     settle(rig.cache, root);
-    std::this_thread::sleep_for(kClockLag);
-    say(root / "mid" / "c"); // within the second of the walk, which the nanoseconds of the etag tell apart
+    luciole::test::touchUntilStamped(
+        root / "mid", "c"
+    ); // within the second of the walk, which the nanoseconds of the etag tell apart
     BrowserController browser({}, false);
     browser.open(Location::fromPath(root.native()));
     ready(browser);
