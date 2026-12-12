@@ -357,17 +357,15 @@ void BrowserPage::fontChanged() {
 bool BrowserPage::initialize(const std::optional<std::string>& initialLocation) {
   if (!initialLocation) {
     browser().home();
-  } else if (
-      luciole::startsInArchiveBrowser(
-          luciole::Location::fromUri(*initialLocation), settings().browseArchives, settings().openAsArchive
-      )
-  ) {
-    // An archive handed over by another app opens its folder and browses it; the name check keeps folders sync.
-    (void)browser().openTypedText(*initialLocation, [this](const luciole::Location& archive) {
-      m_archiveController.browse(archive);
-    });
   } else {
-    (void)browser().openText(*initialLocation);
+    // A file handed over by another app opens its folder, and an archive is browsed; a folder opens as it is.
+    (void)luciole::openStartPath(
+        browser(), *initialLocation,
+        {.browseArchives = settings().browseArchives,
+         .openAsArchive = settings().openAsArchive,
+         .browse = [this](const luciole::Location& archive) { m_archiveController.browse(archive); },
+         .reveal = [this](const luciole::Location& file) { revealOnReload({file}); }}
+    );
   }
   return true;
 }

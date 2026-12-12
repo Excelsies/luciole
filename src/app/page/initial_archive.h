@@ -1,7 +1,11 @@
 #pragma once
 
+#include "browser/browser_controller.h"
 #include "fs/archive_container_types.h"
 #include "fs/location.h"
+
+#include <functional>
+#include <string>
 
 namespace luciole {
   // Whether a location handed over at start opens in the archive browser: a file named like a real archive, or an
@@ -9,4 +13,16 @@ namespace luciole {
   // `browseArchives` is on; off, nothing opens there, as in every other way of opening a file. The name decides, so a
   // folder is never read.
   bool startsInArchiveBrowser(const Location& location, bool browseArchives, const ArchiveContainerSet& openAsArchive);
+
+  struct StartFileActions {
+    bool browseArchives = true;
+    ArchiveContainerSet openAsArchive;
+    std::function<void(const Location&)> browse; // a file that starts in the archive browser
+    std::function<void(const Location&)> reveal; // any other file, once its folder is open
+  };
+
+  // Opens the path handed over at start as the location bar opens a typed one: a folder, and a path that is not there,
+  // open as they are; a file opens its folder and goes to `actions.browse` or `actions.reveal`. False when the text
+  // names no location.
+  bool openStartPath(BrowserController& browser, const std::string& text, StartFileActions actions);
 } // namespace luciole

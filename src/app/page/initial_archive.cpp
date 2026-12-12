@@ -8,3 +8,13 @@ bool luciole::startsInArchiveBrowser(
 ) {
   return browseArchives && (isSupportedArchive(location, "") || opensAsArchive(location, "", openAsArchive));
 }
+
+bool luciole::openStartPath(BrowserController& browser, const std::string& text, StartFileActions actions) {
+  return browser.openTypedText(text, [actions = std::move(actions)](const Location& file) {
+    if (startsInArchiveBrowser(file, actions.browseArchives, actions.openAsArchive)) {
+      actions.browse(file);
+    } else {
+      actions.reveal(file);
+    }
+  });
+}
