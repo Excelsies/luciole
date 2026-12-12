@@ -16,19 +16,22 @@ namespace luciole::workbench::scene_style {
     // the text or drops it as too narrow.
     double labelWidth(double textWidth, double room) { return std::max(textWidth + kTextSlack, room); }
 
-    // The name and the item count are plain text, read in OnHover while the hub is under the pointer.
+    // The hub's lines are read in OnHover while the hub is under the pointer.
     Rgb inkOf(iris::HubInk ink, const ColorPalette& p, bool hot) {
+      if (hot) {
+        return p.onHover;
+      }
       switch (ink) {
       case iris::HubInk::Total:
         return p.primary;
       case iris::HubInk::Items:
-        return hot ? p.onHover : p.onSurfaceVariant;
+        return p.onSurfaceVariant;
       case iris::HubInk::Note:
         return p.secondary;
       case iris::HubInk::Name:
         break;
       }
-      return hot ? p.onHover : p.onSurface;
+      return p.onSurface;
     }
 
     void addHub(Builder& b, const iris::Scene& scene) {
@@ -62,9 +65,7 @@ namespace luciole::workbench::scene_style {
         auto shape = rectShape(iris::chipId(i), box.x, box.y, box.width, box.height, box.height / 2);
         // Chips differ only by their part index, which Builder::hovered leaves out.
         const bool hot = b.marks.hovered == shape.id;
-        shape.fill = opaque(hot ? p.hover : p.surfaceContainerHigh);
-        // Hover can sit close to the rest fill, so the pointer's chip also gets an edge.
-        shape.stroke = opaque(hot ? p.onSurfaceVariant : p.outlineVariant);
+        fillHighOrHover(shape, hot, p, opaque(p.outlineVariant));
         shape.strokeWidth = 1;
         b.put(shape);
         b.label(

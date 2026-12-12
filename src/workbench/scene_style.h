@@ -176,6 +176,10 @@ namespace luciole::workbench::scene_style {
   // True when `mark` is `piece` or one of the nodes merged into it.
   bool marked(NodeId mark, NodeId piece, std::span<const NodeId> merged = {});
 
+  // The fill of a control that rests on SurfaceContainerHigh: Hover under the pointer. Hover can sit close to that rest
+  // fill, so the pointer's control also gets an edge in OnSurfaceVariant; `restEdge` is its edge otherwise.
+  void fillHighOrHover(Shape& shape, bool hot, const ColorPalette& palette, Rgba8 restEdge);
+
   // True for a node whose totals are not final: still measuring, or a lower bound.
   bool hatched(const Tree& tree, NodeId id);
 

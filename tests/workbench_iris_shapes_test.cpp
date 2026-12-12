@@ -68,6 +68,22 @@ namespace {
     }
   }
 
+  // The hub under the pointer is filled with Hover, so every line of it is read in OnHover, a note included.
+  void hubLinesReadInOnHoverUnderThePointer() {
+    const auto tree = folderX();
+    auto scene = compactX({7});
+    scene.hub.lines.push_back(
+        {.ink = HubInk::Note, .text = "empty", .box = scene.hub.lines.back().box, .fontSize = 11}
+    );
+    const auto rest = irisShapes(tree, scene, {}, kPalette);
+    const auto hovered = irisShapes(tree, scene, hovering(scene.folder, SceneRole::Hub), kPalette);
+    TEST_CHECK(scene.hub.lines.size() == 4);
+    TEST_CHECK(sameRgb(labelWith(rest, "empty")->color, kPalette.secondary));
+    for (const auto& line : scene.hub.lines) {
+      TEST_CHECK(sameRgb(labelWith(hovered, line.text)->color, kPalette.onHover));
+    }
+  }
+
   void chipsAreButtonsAboveTheHub() {
     const auto tree = folderX();
     const auto scene = compactX({7});
@@ -290,6 +306,7 @@ namespace {
 
 int main() {
   hubLinesAreLabels();
+  hubLinesReadInOnHoverUnderThePointer();
   chipsAreButtonsAboveTheHub();
   chipsLightUpOneAtATime();
   chipsDrawNoPieceOfTheirFolder();

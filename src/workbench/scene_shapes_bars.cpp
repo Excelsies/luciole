@@ -144,11 +144,9 @@ namespace luciole::workbench {
       const auto& p = b.palette;
       auto shape = rectShape(flameId(item), box.x, y, box.w, h, kFlameBarRadius);
       const bool hot = b.hovered(shape.id);
-      shape.fill = opaque(hot ? p.hover : p.surfaceContainerHigh);
       shape.pattern = hatched(b.tree, item.node) ? ShapePattern::Hatched : ShapePattern::Solid;
       shape.hatch = tone(p.onSurfaceVariant, kHatch);
-      // Hover can sit close to this rest fill, so the pointer's bar also gets an edge.
-      shape.stroke = hot ? opaque(p.onSurfaceVariant) : tone(p.onSurfaceVariant, kHatch);
+      fillHighOrHover(shape, hot, p, tone(p.onSurfaceVariant, kHatch));
       shape.strokeWidth = hot ? static_cast<float>(kFlameHotWidth) : 0.0F;
       b.put(shape);
       if (!hasNode(b.tree, item.node)) {

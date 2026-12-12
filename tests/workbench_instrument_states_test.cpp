@@ -11,6 +11,7 @@
 #include <optional>
 #include <print>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -252,6 +253,16 @@ namespace {
     TEST_CHECK(head != nullptr && sameRgb(head->fill, roles.scene.hover));
     const auto rest = nestPeekShapes(fx.tree, peek, {}, roles.scene);
     TEST_CHECK(!sameRgb(findSceneShape(rest, {peek.node, SceneRole::Head})->fill, roles.scene.hover));
+    // The head's name and facts are read in OnHover under the pointer, in their own inks at rest.
+    const auto labelOfText = [](const SceneShapes& out, const std::string& text) {
+      const auto found = std::ranges::find_if(out.labels, [&](const ShapeLabel& l) { return l.text == text; });
+      return found == out.labels.end() ? nullptr : &*found;
+    };
+    TEST_CHECK(!peek.name.empty() && !peek.facts.empty());
+    for (const auto& text : {peek.name, peek.facts}) {
+      TEST_CHECK(labelOfText(hot, text) != nullptr && sameRgb(labelOfText(hot, text)->color, roles.scene.onHover));
+      TEST_CHECK(labelOfText(rest, text) != nullptr && !sameRgb(labelOfText(rest, text)->color, roles.scene.onHover));
+    }
   }
 } // namespace
 

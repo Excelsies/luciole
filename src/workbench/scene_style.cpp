@@ -21,6 +21,11 @@ namespace luciole::workbench::scene_style {
 
   Rgba8 opaque(Rgb color) { return tone(color, 1); }
 
+  void fillHighOrHover(Shape& shape, bool hot, const ColorPalette& palette, Rgba8 restEdge) {
+    shape.fill = opaque(hot ? palette.hover : palette.surfaceContainerHigh);
+    shape.stroke = hot ? opaque(palette.onSurfaceVariant) : restEdge;
+  }
+
   ShapeId sid(NodeId node, SceneRole role, std::size_t part) { return {.node = node, .role = shapeRole(role, part)}; }
 
   Shape hitArea(ShapeId id, double x, double y, double width, double height) {

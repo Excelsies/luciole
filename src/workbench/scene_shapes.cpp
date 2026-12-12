@@ -394,14 +394,17 @@ namespace luciole::workbench {
     const auto& card = peek.card;
     addCardShadow(b, peek);
     auto head = rectShape(sid(peek.node, SceneRole::Head), card.x, card.y, card.w, card.h, kNestCardRadius);
-    head.fill = opaque(b.hovered(head.id) ? palette.hover : palette.surfaceContainerLow);
+    const bool headHot = b.hovered(head.id);
+    head.fill = opaque(headHot ? palette.hover : palette.surfaceContainerLow);
     head.stroke = tone(palette.primary, kNestCardEdge);
     head.strokeWidth = 1;
     b.put(head);
     const double area = card.w * card.h;
     const auto headPiece =
         std::ranges::find_if(peek.pieces, [](const NestPiece& piece) { return piece.kind == NestPieceKind::PeekHead; });
-    const auto accent = headPiece == peek.pieces.end() ? palette.onSurface : headPiece->color.accent;
+    const auto accent = headHot          ? palette.onHover
+        : headPiece == peek.pieces.end() ? palette.onSurface
+                                         : headPiece->color.accent;
     if (auto* name = b.label(
             peek.node, peek.name, peek.nameAt.x, peek.nameAt.y, peek.nameWidth, accent, area, {}, kPeekNameFont
         )) {
@@ -409,8 +412,8 @@ namespace luciole::workbench {
     }
     const double factsFrom = peek.nameAt.x + peek.nameWidth + kPeekFactsGap;
     if (auto* facts = b.label(
-            peek.node, peek.facts, factsFrom, peek.factsAt.y, peek.factsAt.x - factsFrom, palette.onSurfaceVariant,
-            area, LabelAlign::End, kDetailFont
+            peek.node, peek.facts, factsFrom, peek.factsAt.y, peek.factsAt.x - factsFrom,
+            headHot ? palette.onHover : palette.onSurfaceVariant, area, LabelAlign::End, kDetailFont
         )) {
       facts->fit = LabelFit::Whole;
     }
