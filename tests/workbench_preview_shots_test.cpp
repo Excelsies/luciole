@@ -317,7 +317,7 @@ int main(int argc, char** argv) {
         {"tiny.png", "picture-tiny", ""},
         {"style.css", "text", ""},
         {"short-note.txt", "short-note", ""},
-        {"blob.bin", "hex", "Not UTF-8 text", false},
+        {"blob.bin", "hex", "Not text", false},
         {"data.csv", "table", "", false},
         {"essay.txt", "essay", "", false},
         {"README", "readme", "", false},

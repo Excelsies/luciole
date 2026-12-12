@@ -438,6 +438,7 @@
       "needs-tool": "Needs a tool",
       "no-access": "No access",
       "no-picture": "No picture",
+      "not-text": "Not text",
       "password-needed": "Password needed",
       "private-key": "Private key",
       "refused": "Refused",

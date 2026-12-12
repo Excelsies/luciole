@@ -307,7 +307,7 @@ namespace luciole {
     case TextDocumentState::Cut:
       return i18n::tr("preview.status.truncated");
     case TextDocumentState::NotText:
-      return document.facts.bytes == 0 ? i18n::tr("preview.status.empty") : i18n::tr("preview.status.not-utf8");
+      return document.facts.bytes == 0 ? i18n::tr("preview.status.empty") : i18n::tr("preview.badge.not-text");
     case TextDocumentState::PrivateKey:
       return i18n::tr("preview.badge.private-key");
     case TextDocumentState::Container:

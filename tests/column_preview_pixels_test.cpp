@@ -261,7 +261,7 @@ namespace {
     TEST_CHECK(failure("broken.zip", "Damaged").starts_with("This archive"));
   }
 
-  // The badge beside the kind: "Empty" for an empty file, "Truncated" for text cut at its line limit, "Not UTF-8
+  // The badge beside the kind: "Empty" for an empty file, "Truncated" for text cut at its line limit, "Not
   // text" for hex, none for text shown whole; the sentence the content says stays.
   void badgesNameTheState(Rig& rig) {
     std::string many;
@@ -286,7 +286,7 @@ namespace {
     badge("notes.md", "");
     badge("empty.txt", "Empty");
     badge("many-lines.txt", "Truncated");
-    badge("blob.bin", "Not UTF-8 text");
+    badge("blob.bin", "Not text");
     badge("notes.md", ""); // the next file drops it
   }
 

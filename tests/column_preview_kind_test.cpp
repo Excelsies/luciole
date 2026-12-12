@@ -405,7 +405,7 @@ namespace {
     TEST_CHECK(text(TextDocumentState::Shown).empty());
     TEST_CHECK(text(TextDocumentState::Shown, 0) == "Empty");
     TEST_CHECK(text(TextDocumentState::Cut) == "Truncated");
-    TEST_CHECK(text(TextDocumentState::NotText) == "Not UTF-8 text");
+    TEST_CHECK(text(TextDocumentState::NotText) == "Not text");
     TEST_CHECK(text(TextDocumentState::NotText, 0) == "Empty"); // a zero-byte picture or sound file
     TEST_CHECK(text(TextDocumentState::PrivateKey) == "Private key");
     TEST_CHECK(text(TextDocumentState::Container) == "Key container");
