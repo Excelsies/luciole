@@ -46,10 +46,34 @@ namespace desktop_palette_fixtures {
     return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
   }
 
+  struct Lab {
+    double l;
+    double a;
+    double b;
+  };
+
+  // OKLab (Ottosson's published matrices), written out here rather than taken from the code under test.
+  inline Lab oklab(const Color& c) {
+    const double r = linear(c.r);
+    const double g = linear(c.g);
+    const double bl = linear(c.b);
+    const double l = std::cbrt((0.4122214708 * r) + (0.5363325363 * g) + (0.0514459929 * bl));
+    const double m = std::cbrt((0.2119034982 * r) + (0.6806995451 * g) + (0.1073969566 * bl));
+    const double s = std::cbrt((0.0883024619 * r) + (0.2817188376 * g) + (0.6299787005 * bl));
+    return {
+        (0.2104542553 * l) + (0.7936177850 * m) - (0.0040720468 * s),
+        (1.9779984951 * l) - (2.4285922050 * m) + (0.4505937099 * s),
+        (0.0259040371 * l) + (0.7827717662 * m) - (0.8086757660 * s),
+    };
+  }
+
+  inline double oklabL(const Color& c) { return oklab(c).l; }
+
   struct Fixture {
     std::string name;
     Palette palette;
     bool dark;
+    bool hoverGiven = false; // the theme names its own hover color
   };
 
   // The structure of Noctalia's GTK 4 template: names, then the same colors in :root, some as references.
@@ -188,7 +212,7 @@ namespace desktop_palette_fixtures {
     {
       const luciole::test::TempFolder folder("desktop-palette-chromancy");
       writeChromancy(folder.path());
-      all.push_back({"chromancy dark", derive(table(folder.path())), true});
+      all.push_back({"chromancy dark", derive(table(folder.path())), true, true});
     }
     all.push_back(
         {"minimal dark",
@@ -216,7 +240,7 @@ namespace desktop_palette_fixtures {
              "@define-color active_toggle_bg_color #7fd6c2;\n@define-color active_toggle_fg_color #0f0c14;\n"
              "@define-color error_bg_color #ff6b7d;\n"
          ),
-         true}
+         true, true}
     );
     all.push_back(
         {"measured light",
@@ -226,7 +250,16 @@ namespace desktop_palette_fixtures {
              "@define-color border_color #9c8fa8;\n@define-color active_toggle_bg_color #2f9e8b;\n"
              "@define-color error_bg_color #c0263f;\n"
          ),
-         false}
+         false, true}
+    );
+    // A pure black window: every derived step from the surface starts at zero.
+    all.push_back(
+        {"black window",
+         fromCss(
+             "@define-color window_bg_color #000000;\n@define-color window_fg_color #eeeeee;\n"
+             "@define-color accent_bg_color #e0c070;\n"
+         ),
+         true}
     );
     return all;
   }

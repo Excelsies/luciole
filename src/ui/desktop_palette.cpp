@@ -19,7 +19,6 @@ namespace {
   constexpr float kVariantRatio = 3.0F;
   constexpr float kOutlineRatio = 1.25F;
   constexpr float kContainerStep = 0.07F;
-  constexpr float kHoverStep = 0.12F;
   constexpr float kOutlineStart = 0.16F;
   constexpr float kOutlineStride = 0.02F;
   constexpr float kVariantStart = 0.55F;
@@ -198,8 +197,11 @@ std::optional<Palette> luciole::desktopPalette(const GtkColorTable& names) {
   if (const auto sidebar = find(names, "sidebar_border_color"); !outline && sidebar && *sidebar != base.surface) {
     outline = sidebar;
   }
-  const Color hover =
-      find(names, "active_toggle_bg_color").value_or(mixOklab(base.surface, base.onSurface, kHoverStep));
+  // Without a theme color, Hover relates to the tertiary roles as the built-in palettes do: the container on a dark
+  // surface, the fill on a light one.
+  const auto givenHover = find(names, "active_toggle_bg_color");
+  const Color hover = givenHover ? *givenHover : (base.dark ? tertiary.container : tertiary.fill);
+  const Color derivedOnHover = givenHover ? textOn(hover, base) : (base.dark ? tertiary.onContainer : tertiary.onFill);
 
   return Palette{
       .primary = primaryAccent.fill,
@@ -229,6 +231,6 @@ std::optional<Palette> luciole::desktopPalette(const GtkColorTable& names) {
       .shadow = base.dark ? mixOklab(base.surface, rgba(0.0F, 0.0F, 0.0F), 0.5F) : base.onSurface,
       .scrim = rgba(0.0F, 0.0F, 0.0F),
       .hover = hover,
-      .onHover = find(names, "active_toggle_fg_color").value_or(textOn(hover, base)),
+      .onHover = find(names, "active_toggle_fg_color").value_or(derivedOnHover),
   };
 }
