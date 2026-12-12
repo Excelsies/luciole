@@ -18,7 +18,6 @@
 
 namespace {
   std::uint64_t nextContext = 0;
-  constexpr std::size_t kKeptRecounts = 32; // changed Items counts a publish keeps on screen while they recount
 
   // Same containment check as DirectoryTree::releaseLocation.
   bool locationWithin(const std::string& uri, const luciole::Location& root) {
@@ -1146,12 +1145,7 @@ void luciole::BrowserController::requestSortFolderSizes() {
 }
 
 void luciole::BrowserController::requestFolderItems(EntryId id) {
-  // A count kept for a folder that changed since is not claimed: the row asks for the recount again.
-  const auto counted = m_folderItemsCache.find(id);
-  const auto* entry = m_model.entry(id);
-  const bool current = counted != m_folderItemsCache.end()
-      && (!counted->second.etag || (entry != nullptr && entry->etag() == counted->second.etag));
-  const bool claimed = current || (m_folderItemsJob.running && m_folderItemsJob.id == id);
+  const bool claimed = folderItemsCurrent(id) || (m_folderItemsJob.running && m_folderItemsJob.id == id);
   if (claimed || (!m_folderItemsQueue.empty() && m_folderItemsQueue.back() == id)) {
     return;
   }
@@ -1231,33 +1225,11 @@ bool luciole::BrowserController::syncFolderItems() {
   if (m_folderItemsJob.running && m_model.entry(m_folderItemsJob.id) == nullptr) {
     cancelFolderItems(); // before the kept counts queue
   }
-  // A changed count stays, with its old etag, until its recount lands: on-screen rows first, up to kKeptRecounts.
-  // The queue runs newest first, so the on-screen rows go in last.
-  const std::unordered_set<EntryId> shown(m_visibleEntries.begin(), m_visibleEntries.end());
-  std::vector<EntryId> kept;
-  std::vector<EntryId> onScreen;
-  for (const auto& [id, cached] : m_folderItemsCache) {
-    const auto* entry = m_model.entry(id);
-    if (entry
-        && cached.count
-        && cached.etag
-        && entry->etag()
-        && *entry->etag() != *cached.etag
-        && m_model.visible(id)) {
-      (shown.contains(id) ? onScreen : kept).push_back(id);
-    }
-  }
-  onScreen.resize(std::min(onScreen.size(), kKeptRecounts));
-  kept.resize(std::min(kept.size(), kKeptRecounts - onScreen.size()));
-  kept.insert(kept.end(), onScreen.begin(), onScreen.end());
-  for (const auto id : kept) {
-    std::erase(m_folderItemsQueue, id);
-    m_folderItemsQueue.push_back(id);
-  }
+  const auto kept = keepChangedFolderItems();
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
-    if (std::ranges::contains(kept, iterator->first)) {
+    if (std::ranges::contains(kept, iterator->first)) { // kept: its recount is queued
       ++iterator;
     } else if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
       resort |= entry && cached.count && m_model.visible(iterator->first);
