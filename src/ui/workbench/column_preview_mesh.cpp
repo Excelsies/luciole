@@ -11,10 +11,10 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kLoadingKey = "view.placeholder.loading";
     constexpr std::string_view kModelUnreadableKey = "ui.column-preview-loads.this-model-could-not-be-read";
     constexpr std::string_view kModelKindKey = "ui.column-preview-loads.3d-model";
-    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
+    constexpr std::string_view kReadErrorKey = "preview.status.read-error";
 
     // A model read in the helper, shown in the orbit view.
     class MeshLoad final : public ColumnPreviewLoad {

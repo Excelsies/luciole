@@ -144,7 +144,7 @@ namespace {
     TEST_CHECK(
         row("thumbnails.font-facts.monospaced")
             == (facts->monospace ? "thumbnails.font-facts.yes" : "thumbnails.font-facts.no")
-        && !row("thumbnails.metadata-worker.format").empty()
+        && !row("properties.image.format").empty()
     );
     return *facts;
   }

@@ -22,6 +22,7 @@
 #include "i18n/i18n.h"
 #include "platform/desktop_integration.h"
 #include "render/animation/animation_manager.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/browser/action_shortcuts.h"
 #include "ui/browser/places_sidebar.h"
 #include "ui/builders.h"
@@ -224,7 +225,7 @@ void SidebarController::openDrive(const std::string& key) {
       return;
     }
     if (!error.empty()) {
-      m_page.actionError(i18n::tr("app.sidebar-controller.could-not-mount-drive", "error", error));
+      m_page.actionError(i18n::tr("sidebar.mount.failed", "error", error));
       return;
     }
     m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
@@ -239,8 +240,7 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
   }
   std::vector<ContextMenuControlEntry> entries{
       {.id = 1,
-       .label = drive->root || drive->activation ? i18n::tr("common.open")
-                                                 : i18n::tr("app.sidebar-controller.mount-and-open"),
+       .label = drive->root || drive->activation ? i18n::tr("common.open") : i18n::tr("sidebar.mount.open-action"),
        .glyph = "folder-open"}
   };
   if (drive->removal != luciole::DriveRemoval::None) {
@@ -253,7 +253,7 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
   if (canShowProperties) {
     entries.push_back({.label = "", .separator = true});
     if (canAnalyzeUsage) {
-      entries.push_back({.id = 4, .label = i18n::tr("browser.action-registry.disk-usage"), .glyph = "chart-pie"});
+      entries.push_back({.id = 4, .label = i18n::tr("actions.app.disk-usage"), .glyph = "chart-pie"});
     }
     entries.push_back({.id = 3, .label = i18n::tr("common.properties"), .glyph = "info-circle"});
   }
@@ -292,10 +292,7 @@ void SidebarController::openDriveMenu(const std::string& key, float x, float y) 
 
 void SidebarController::pinFolders(std::vector<luciole::Bookmark> bookmarks, std::size_t before, bool belowSeparator) {
   if (!m_pins.add(std::move(bookmarks), before, belowSeparator)) {
-    m_page.actionError(
-        m_pins.busy() ? i18n::tr("app.sidebar-controller.pins-are-being-saved-try")
-                      : i18n::tr("app.sidebar-controller.reload-valid-pins-before-editing-them")
-    );
+    m_page.actionError(m_pins.busy() ? i18n::tr("sidebar.pins.saving") : i18n::tr("sidebar.pins.reload-needed"));
   }
 }
 
@@ -313,7 +310,7 @@ std::unique_ptr<Node> SidebarController::buildResizeHandle() {
        .cursorShape = WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE,
        .focusable = true,
        .tabStop = true,
-       .tooltip = i18n::tr("app.sidebar-controller.resize-places-leftright-adjusts-home-resets"),
+       .tooltip = i18n::tr("sidebar.resize.tooltip"),
        .width = kHandleWidth,
        .onEnter = [this](const auto&) { m_page.surface().requestUpdate(); },
        .onLeave = [this] { m_page.surface().requestUpdate(); },
@@ -356,6 +353,7 @@ std::unique_ptr<Node> SidebarController::buildResizeHandle() {
        .onFocusLoss = [this] { m_page.surface().requestUpdate(); },
        .configure =
            [this](InputArea& handle) {
+             handle.setOnKeyboardModalityChange([this] { m_page.surface().requestUpdate(); });
              handle.setTabFocusKey("places-width");
              handle.setOnCancel([this] {
                if (std::exchange(m_resizingSidebar, false)) {
@@ -448,12 +446,15 @@ void SidebarController::refreshTrashAvailabilityAfterJob(luciole::JobId jobId) {
 }
 
 void SidebarController::onFrame() {
-  m_sidebarResizeLine->setFill(colorSpecFromRole(
-      m_resizingSidebar || m_sidebarResize->focused() ? ColorRole::Primary
-          : m_sidebarResize->hovered()                ? ColorRole::OnSurfaceVariant
-                                                      : ColorRole::OutlineVariant
-  ));
-  m_sidebarResizeLine->setVisible(m_resizingSidebar || m_sidebarResize->focused() || m_sidebarResize->hovered());
+  // Primary while resizing, Secondary for keyboard focus, Hover under the pointer.
+  const bool keyboardFocused = m_sidebarResize->focused() && InputDispatcher::keyboardModality();
+  m_sidebarResizeLine->setFill(
+      m_resizingSidebar                ? colorSpecFromRole(ColorRole::Primary)
+          : keyboardFocused            ? focusRingColorSpec()
+          : m_sidebarResize->hovered() ? colorSpecFromRole(ColorRole::Hover)
+                                       : colorSpecFromRole(ColorRole::OutlineVariant)
+  );
+  m_sidebarResizeLine->setVisible(m_resizingSidebar || keyboardFocused || m_sidebarResize->hovered());
 }
 
 void SidebarController::updateDriveUsage() { m_places->updateDriveUsage(); }
@@ -483,7 +484,7 @@ void SidebarController::layout() {
   m_toggle->setSelected(visible());
   m_toggle->setTooltip(
       luciole::shortcutTooltip(
-          visible() ? i18n::tr("app.sidebar-controller.hide-sidebar") : i18n::tr("app.sidebar-controller.show-sidebar"),
+          visible() ? i18n::tr("sidebar.toggle.hide") : i18n::tr("sidebar.toggle.show"),
           luciole::KeybindCommand::ToggleSidebar
       )
   );

@@ -42,11 +42,11 @@ namespace {
     std::unique_lock lock(mutex, std::defer_lock);
     while (!lock.try_lock_for(std::chrono::milliseconds(50))) {
       if (token.cancelled()) {
-        luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
+        luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-message"));
       }
     }
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-message"));
     }
     return lock;
   }
@@ -288,7 +288,7 @@ namespace {
     );
     auto configuration = luciole::readSystemdMounts(bus.get(), token);
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-message"));
     }
     const std::scoped_lock lock(cache.mutex);
     if (!cache.known) {
@@ -329,8 +329,7 @@ namespace {
     const auto slot = lockTimed(*slotMutex, token);
     if (luciole::mountState(config, luciole::readMountedFilesystems()) == luciole::SystemMountState::Unavailable) {
       luciole::throwFileError(
-          luciole::FileErrorKind::NotMounted,
-          i18n::tr("fs.system-mounts.system-automount-at-unavailable", "path", config.path)
+          luciole::FileErrorKind::NotMounted, i18n::tr("mounts.system.automount-unavailable", "path", config.path)
       );
     }
     auto directory = luciole::checkedFd(::open((config.path + "/.").c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
@@ -341,12 +340,11 @@ namespace {
     if (luciole::mountState(config, luciole::readMountedFilesystems()) != luciole::SystemMountState::Mounted
         || !shareFilesystem(config.type, filesystem)) {
       luciole::throwFileError(
-          luciole::FileErrorKind::NotMounted,
-          i18n::tr("fs.system-mounts.expected-share-not-mounted-at", "path", config.path)
+          luciole::FileErrorKind::NotMounted, i18n::tr("mounts.system.share-not-mounted", "path", config.path)
       );
     }
     if (token.cancelled()) {
-      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
+      luciole::throwFileError(luciole::FileErrorKind::Cancelled, i18n::tr("common.cancelled-message"));
     }
     return directory;
   }
@@ -429,7 +427,9 @@ bool luciole::sameMountSource(std::string_view left, std::string_view right) {
 }
 
 bool luciole::bindMount(std::string_view root, std::string_view options) {
-  return normalizeMountPath(root) != "/" && option(options, "subvol") != normalizeMountPath(root);
+  return option(options, "bind")
+      || option(options, "rbind")
+      || (!root.empty() && normalizeMountPath(root) != "/" && option(options, "subvol") != normalizeMountPath(root));
 }
 
 std::vector<luciole::MountConfiguration> luciole::readFstabMounts() {
@@ -474,7 +474,14 @@ std::vector<luciole::MountedFilesystem> luciole::readMountedFilesystems() {
     const auto* source = g_unix_mount_get_device_path(mount);
     const auto* type = g_unix_mount_get_fs_type(mount);
     if (path && source && type) {
-      result.push_back({.path = std::string(normalizeMountPath(path)), .source = source, .type = type});
+      const auto* root = g_unix_mount_get_root_path(mount);
+      const auto* options = g_unix_mount_get_options(mount);
+      result.push_back(
+          {.path = std::string(normalizeMountPath(path)),
+           .source = source,
+           .type = type,
+           .bind = bindMount(root ? root : "", options ? options : "")}
+      );
     }
   }
   g_list_free_full(mounts, reinterpret_cast<GDestroyNotify>(g_unix_mount_free));
@@ -637,13 +644,19 @@ luciole::mergeMountConfiguration(std::vector<MountConfiguration> result, std::sp
   return result;
 }
 
-luciole::Fd luciole::openSystemMount(const Location& location, const CancelToken& token, bool followFinal) {
+luciole::OpenedSystemMount
+luciole::openSystemMountWithConfig(const Location& location, const CancelToken& token, bool followFinal) {
   discoverSystemMountsOnce(token);
-  const auto config = resolveAutomountFor(location, configuredSystemMounts(), followFinal);
+  auto config = resolveAutomountFor(location, configuredSystemMounts(), followFinal);
   if (!config) {
     return {};
   }
-  return openConfiguredAutomount(*config, token);
+  auto root = openConfiguredAutomount(*config, token);
+  return {.root = std::move(root), .configuration = std::move(config)};
+}
+
+luciole::Fd luciole::openSystemMount(const Location& location, const CancelToken& token, bool followFinal) {
+  return openSystemMountWithConfig(location, token, followFinal).root;
 }
 
 std::vector<luciole::Fd>

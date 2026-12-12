@@ -119,6 +119,8 @@ namespace luciole::preference_schema {
           P::FilenameTruncation, "filename_truncation", [](S& s) -> auto& { return s.presentation.filenameTruncation; },
           {kFilenameTruncations}
       ),
+      describe(P::DateFormat, "date_format", [](S& s) -> auto& { return s.presentation.dateFormat; }, {kDateFormats}),
+      describe(P::TimeFormat, "time_format", [](S& s) -> auto& { return s.presentation.timeFormat; }, {kTimeFormats}),
       describe(P::ShowSizeCaption, "show_size_caption", [](S& s) -> auto& { return s.presentation.captions.size; }),
       describe(P::ShowTypeCaption, "show_type_caption", [](S& s) -> auto& { return s.presentation.captions.type; }),
       describe(
@@ -197,6 +199,7 @@ namespace luciole::preference_schema {
           P::ShowPermissionsColumn, "show_permissions_column", [](S& s) -> auto& { return s.columns.permissions; }
       ),
       describe(P::ShowLocationColumn, "show_location_column", [](S& s) -> auto& { return s.columns.location; }),
+      describe(P::ShowItemsColumn, "show_items_column", [](S& s) -> auto& { return s.columns.items; }),
       describe(P::ColumnOrder, "column_order", [](S& s) -> auto& { return s.columnOrder; }),
       describe(
           P::NameColumnWidth, luciole::kDetailsColumnWidthKeys[0], [](S& s) -> auto& { return s.columnWidths[0]; },
@@ -237,6 +240,10 @@ namespace luciole::preference_schema {
       describe(
           P::LocationColumnWidth, luciole::kDetailsColumnWidthKeys[9], [](S& s) -> auto& { return s.columnWidths[9]; },
           {columnWidth<9>, "expected an integer width from 64 to 2048"}
+      ),
+      describe(
+          P::ItemsColumnWidth, luciole::kDetailsColumnWidthKeys[10], [](S& s) -> auto& { return s.columnWidths[10]; },
+          {columnWidth<10>, "expected an integer width from 64 to 2048"}
       ),
       describe(
           P::ThumbnailPolicy, "thumbnail_policy", [](S& s) -> auto& { return s.thumbnails.policy; },

@@ -223,7 +223,7 @@ namespace {
     const auto facts = luciole::archiveFactsFor(folder.at("pack.zip"), {});
     TEST_CHECK(luciole::ActionRegistry::browsableFile(facts));
     const auto busy = luciole::ActionRegistry::browseArchiveState(true, facts);
-    TEST_CHECK(!busy.enabled && busy.reasonKey == "browser.action-registry.another-file-operation-is-still-finishing");
+    TEST_CHECK(!busy.enabled && busy.reasonKey == "actions.operation.busy");
     TEST_CHECK(luciole::ActionRegistry::browseArchiveState(false, facts).enabled);
     const auto text = luciole::archiveFactsFor(folder.at("note.txt"), {});
     TEST_CHECK(

@@ -253,6 +253,8 @@ template luciole::Grouping& luciole::preferenceValue(BrowserSettings&, Preferenc
 template luciole::ViewMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewMode>);
 template luciole::ViewDensity& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewDensity>);
 template luciole::FilenameTruncation& luciole::preferenceValue(BrowserSettings&, PreferenceKey<FilenameTruncation>);
+template luciole::DateFormat& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DateFormat>);
+template luciole::TimeFormat& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TimeFormat>);
 template luciole::DetailsColumnOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
 template luciole::ToolbarOrder& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ToolbarOrder>);
 template luciole::ThumbnailPolicy& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ThumbnailPolicy>);
@@ -281,6 +283,8 @@ template const luciole::ViewMode& luciole::preferenceValue(const BrowserSettings
 template const luciole::ViewDensity& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ViewDensity>);
 template const luciole::FilenameTruncation&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<FilenameTruncation>);
+template const luciole::DateFormat& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DateFormat>);
+template const luciole::TimeFormat& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<TimeFormat>);
 template const luciole::DetailsColumnOrder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DetailsColumnOrder>);
 template const luciole::ToolbarOrder& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ToolbarOrder>);

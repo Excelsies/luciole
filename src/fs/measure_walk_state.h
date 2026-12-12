@@ -30,7 +30,7 @@ namespace luciole::measure_walk {
     std::string name;
     std::uint32_t parent = kNoMeasureRecord;
     std::uint32_t depth = 0;
-    DirectoryStamp stamp;           // zero for a folder never entered
+    MeasureStamp stamp;           // zero for a folder never entered
     std::uint64_t ownAllocated = 0; // the folder's own blocks, as met; 0 for a folder on another filesystem
     std::int64_t ownNewest = 0;     // the folder's own modification time; 0 for a folder on another filesystem
     bool otherFilesystem = false;

@@ -340,7 +340,7 @@ namespace {
       TEST_CHECK(!i18n::tr(key).starts_with("!!") && luciole::archiveLimitSentence(i18n::tr(key)));
     }
     TEST_CHECK(!luciole::archiveLimitSentence("Archive has an empty file name."));
-    TEST_CHECK(!luciole::archiveLimitSentence(i18n::tr("operations.archive-reader.archive-has-empty-file-name")));
+    TEST_CHECK(!luciole::archiveLimitSentence(i18n::tr("archive.entry.empty-name")));
     // A limit says the archive is too large.
     constexpr std::string_view kTooLarge = "This archive is too large to list.";
     TEST_CHECK(said(FileErrorKind::Unsupported, "Archive has too many entries.") == kTooLarge);

@@ -32,17 +32,17 @@ std::optional<luciole::ChangeRevision> luciole::readChangeRevision(GFileInfo* in
 
 std::string luciole::fileTypeDescription(FileType type, bool symlink, InternedText contentType) {
   if (symlink || type == FileType::Symlink) {
-    return i18n::tr("fs.file-metadata.link");
+    return i18n::tr("properties.kind.link");
   }
   switch (type) {
   case FileType::Directory:
-    return i18n::tr("fs.file-metadata.folder");
+    return i18n::tr("properties.kind.folder");
   case FileType::Special:
-    return i18n::tr("fs.file-metadata.special");
+    return i18n::tr("properties.kind.special");
   case FileType::Shortcut:
-    return i18n::tr("fs.file-metadata.shortcut");
+    return i18n::tr("properties.kind.shortcut");
   case FileType::Mountable:
-    return i18n::tr("fs.file-metadata.mount");
+    return i18n::tr("properties.kind.mount");
   case FileType::Regular:
     if (contentType && !g_content_type_is_unknown(contentType->c_str())) {
       const GString description(g_content_type_get_description(contentType->c_str()));
@@ -55,7 +55,7 @@ std::string luciole::fileTypeDescription(FileType type, bool symlink, InternedTe
       }
       return text.empty() ? *contentType : std::string(text);
     }
-    return i18n::tr("fs.file-metadata.file");
+    return i18n::tr("properties.kind.file");
   default:
     return i18n::tr("common.unknown");
   }

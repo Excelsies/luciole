@@ -218,7 +218,7 @@ namespace luciole {
   void PartView::show() {
     workbench::SceneShapes scene;
     PartSnapshot shown;
-    std::string note = i18n::tr("ui.miller-view.loading");
+    std::string note = i18n::tr("view.placeholder.loading");
     // A scene a worker laid out keeps the scale of the frame it was made for, whatever the view's scale is now.
     if (!m_loading && m_part->holdsSceneUntilReply()) {
       m_sceneScale = m_part->shownTextScale().value_or(m_sceneScale);

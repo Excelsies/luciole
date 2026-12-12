@@ -1,5 +1,6 @@
 #include "app/page/folder_icon_controller.h"
 
+#include "app/operation_hub.h"
 #include "app/page/active_popup.h"
 #include "app/page/dialog_dropdown.h"
 #include "app/page/page_context.h"
@@ -14,6 +15,8 @@
 #include "ui/controls/icon_picker.h"
 #include "ui/dialogs/dialog_chrome.h"
 #include "wayland/wayland_seat.h"
+
+#include <array>
 
 namespace {
   bool eligibleFolder(const luciole::Location& folder) { return folder.nativePath().has_value() && !folder.isTrash(); }
@@ -54,7 +57,7 @@ void FolderIconController::showPicker(LoadResult result, std::uint64_t generatio
     return;
   }
   auto picker = std::make_unique<IconPicker>(m_icons, std::move(result.names));
-  picker->setTitle(i18n::tr("app.folder-icon-controller.choose-folder-icon"));
+  picker->setTitle(i18n::tr("settings.folder-icon.picker-title"));
   picker->setInitialIcon(std::move(result.current));
   auto* control = picker.get();
   picker->setOnCancel([this] { cancelPicker(); });
@@ -113,8 +116,7 @@ void FolderIconController::finishWrite(const WriteResult& result) {
   }
   if (!result.ok) {
     m_picker->setEnabled(true);
-    const std::string error =
-        result.error.empty() ? i18n::tr("app.folder-icon-controller.could-not-change-folder-icon") : result.error;
+    const std::string error = result.error.empty() ? i18n::tr("settings.folder-icon.change-failed") : result.error;
     m_picker->showError(error);
     m_page.actionError(error);
     return;
@@ -135,7 +137,7 @@ void FolderIconController::finishWrite(const WriteResult& result) {
   } else {
     m_page.dismissPopup();
   }
-  m_page.browser().refresh();
+  m_page.jobs().notifyLocationsChanged(std::array{folder}, true, true);
   if (m_onChanged) {
     m_onChanged(folder);
   }

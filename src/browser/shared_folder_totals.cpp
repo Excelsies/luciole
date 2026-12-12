@@ -44,7 +44,7 @@ namespace {
 
   // Whether the row still is the folder the walk saw: the same device and inode, and the same modification time, when
   // the row knows them.
-  bool sameStamp(const luciole::DirectoryEntry& row, const luciole::DirectoryStamp& stamp) {
+  bool sameStamp(const luciole::DirectoryEntry& row, const luciole::MeasureStamp& stamp) {
     const auto& tags = row.tags;
     if (tags.identity && (tags.device != stamp.device || tags.inode != stamp.inode)) {
       return false;

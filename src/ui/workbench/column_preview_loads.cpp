@@ -28,9 +28,9 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kLoadingKey = "view.placeholder.loading";
     constexpr std::string_view kArchiveUnreadableKey = "ui.column-preview-content.this-archive-could-not-be-read";
-    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
+    constexpr std::string_view kReadErrorKey = "preview.status.read-error";
     constexpr std::string_view kNoTextKey = "ui.column-preview-loads.this-document-has-no-text";
 
     // Bounds of a preview, which loads on its own as the cursor rests on a file; extraction has none.
@@ -401,7 +401,7 @@ namespace luciole {
                 fail(i18n::tr(kArchiveUnreadableKey), i18n::tr(kReadErrorKey));
               } else {
                 m_facts.entries = listing->members;
-                badge(listing->members == 0 ? i18n::tr("thumbnails.preview-service.empty") : "");
+                badge(listing->members == 0 ? i18n::tr("preview.status.empty") : "");
                 table().setTable(std::make_shared<const formats::TableGrid>(std::move(listing->grid)));
                 m_status = ColumnPreviewStatus::Shown;
               }

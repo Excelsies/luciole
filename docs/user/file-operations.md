@@ -6,11 +6,21 @@ Copy, move, create and rename files, and watch running jobs in the File Operatio
 
 Select items, press `Ctrl+C` to copy or `Ctrl+X` to cut, open the destination folder and press `Ctrl+V`. Paste is also in the context menus, including List view. Clipboard transfers and drag and drop work between Luciole windows and with other applications.
 
+After Paste finishes, the successfully copied or moved items in the current folder become selected. This includes numbered copies made in the same folder. Navigating away while the job runs keeps the selection in your new location.
+
 Files on a phone or camera connected over MTP or PTP can be copied or cut into a local folder, by clipboard or drag and drop; dragging copies by default. Folders arrive file by file, so if the phone disconnects, the finished files stay and **Retry** copies only the rest. Unlock the phone and choose **File transfer** in its USB settings first.
 
-Local files and folders can also be copied or moved onto a phone, and items moved or copied within the same phone. Open one of the phone's storages, such as **Internal shared storage**, first: the phone's top level only lists them. Each item is written under a hidden name and takes its real name only once it has fully arrived, so a cancelled or failed copy leaves nothing behind, and **Replace** removes the old file only after the new one is complete. Phones keep no modified dates for copied files; they show when the copy was made. Cameras, and copies between two different phones, are not supported, and clipboard images can only be pasted into local folders.
+Local files and folders can also be copied or moved onto an MTP phone, and items moved or copied within the same phone. Open one of the phone's storages, such as **Internal shared storage**, first: the phone's top level only lists them. Uploads use the final filename because some MTP devices cannot rename files. Files may appear before the upload finishes. Transfers within an MTP phone and **Replace** need local temporary space; Replace prepares the incoming item and a recovery copy of the old item before removing it from the device. A failed or cancelled publication may leave incomplete device contents. File Operations reports the affected destination and any retained recovery copy; recover it before temporary storage is cleared. Move removes the original source only after the copy is complete and verified. MTP phones keep no modified dates for copied files; they show when the copy was made. Uploads to PTP cameras and transfers between different MTP phones are not supported. Clipboard images can only be pasted into local folders.
+
+iPhones and iPads use GVfs AFC. Connect the unlocked device, trust the computer on the device when prompted, then mount it in Luciole. Open a writable folder in the media filesystem or one of the file-sharing application's Documents folders. Copy, cut, paste and ordinary file drops use the regular provider transfer service, including folder merges and conflict choices; the application list itself is not a writable folder, and app document roots cannot be copied, moved or deleted as items. Access is limited to locations exposed by iOS. Files are staged and published by the provider's rename operation, rather than using the MTP upload path.
+
+Files and folders on supported devices and direct remote locations can also be deleted permanently. When Trash is unavailable, the Delete key and context menu ask for permanent deletion instead. See [Trash](trash.md) for confirmation and provider limits.
 
 When copying or moving to removable storage or mounted network shares, progress follows the destination's writeback rather than racing ahead into the page cache. On removable storage, File Operations also shows **Writing to device…** while the filesystem finishes writing. Wait for completion before ejecting the drive. If writing fails after a file appears in the destination, the report marks the transfer partial and lists any retained replacement.
+
+A move between separate mount points can require copying and then removing the original, even when both folders are on the same drive. This includes separate bind mounts of folders on NTFS-3G. Luciole finishes writing the destination before removing the copied sources.
+
+Folder transfers to NTFS-3G and their Undo/Redo check folder contents without treating a change in the filesystem's directory index size as a file edit. Actual changes to copied files or folder contents still invalidate history.
 
 To copy paths as text, use **Copy Location**: **Path** (`Ctrl+Alt+C`) or **URI** (`Ctrl+Alt+U`). Several items are separated by newlines. To change these shortcuts, see [keybinds](keybinds.md).
 
@@ -64,6 +74,8 @@ When names collide, the dialog offers **Replace**, **Skip** and a numbered new n
 
 The folder background menu offers **New Folder** (`Ctrl+Shift+N`) and **New Document**, which has an empty file (`Ctrl+Alt+N`) and the files in your XDG Templates folder.
 
+Templates can be ordinary files or symbolic links to files, including links installed by Home Manager. A linked template keeps its name in the menu and creates an ordinary file containing the target's contents. Broken links, links to folders and links to special files are omitted.
+
 **Create Link** on one native item makes a symbolic or hard link where supported. **Show Link Target** on a symbolic link opens the folder holding its target and selects it; use it again to follow a chain.
 
 ## Rename
@@ -79,7 +91,7 @@ Choose **Regex** to replace every match of an ECMAScript regular expression. In 
 
 ## File Operations popover
 
-The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item.
+The toolbar **File Operations** button shows a busy glyph while jobs run, with a thin bar along its bottom edge while every running job's progress is known; its tooltip names the job or counts the active ones. Open it, or use **File Operations** in the main menu, to see every tab and window of this Luciole inline: progress bar and percentage, bytes transferred, transfer speed, file counts, remaining time, current item, pending decisions and results. Copy and move jobs measure their sources first across local folders, phones and cameras, mounted network shares and remote locations, falling back to a lower bound if a large remote tree hits the scan limit. A move that stays on the same drive renames the folder instead of copying it, and jobs with no byte payload (such as creating links) track item progress once multiple items complete or omit the bar for a single item. Extract and Compress jobs measure against the archive listing and the source files, showing byte and entry totals whenever they are knowable, see [archives](archives.md).
 
 Running rows show their actions as icons; hover one for its name.
 

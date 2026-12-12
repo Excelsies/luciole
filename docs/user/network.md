@@ -8,7 +8,7 @@ Press `Ctrl+L`, enter an address such as `smb://server/share` and press `Enter`.
 
 You can open an SMB server address and activate one of its listed shares. The mounted share becomes visible to other applications in the same desktop session.
 
-Use **Refresh** (`F5`) to see folder changes.
+Open network folders check for changes automatically while visible, and operations done in Luciole update open panes immediately. Use **Refresh** (`F5`) to reload immediately.
 
 ## Connect over SFTP
 
@@ -40,6 +40,8 @@ A server may not appear because it does not advertise itself or multicast is fil
 ## Use NFS and SMB automounts
 
 Open an NFS or SMB share from the sidebar or enter its local mount path. systemd mounts it from your fstab entry or native automount unit, even without `user` in fstab. The share stays in the sidebar while idle.
+
+The fstab options `x-gvfs-show`, `x-gvfs-hide` and `x-gvfs-name` control whether and how a share appears; see [sidebar](sidebar.md#use-drives).
 
 If the automount is stopped or the server is unreachable, Luciole shows an error. File operations, program launches and terminal actions on the share fail the same way instead of using the local folder beneath it.
 

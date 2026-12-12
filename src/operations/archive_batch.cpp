@@ -7,7 +7,6 @@
 #include "operations/archive_support.h"
 
 #include <algorithm>
-#include <format>
 #include <utility>
 
 namespace {
@@ -17,10 +16,7 @@ namespace {
     std::error_code code;
     auto path = fs::weakly_canonical(*location.nativePath(), code);
     if (code) {
-      throwFileError(
-          errnoError(code.value()).kind,
-          i18n::tr("operations.archive-batch.could-not-inspect-archive-paths", "error", code.message())
-      );
+      throwFileError(errnoError(code.value()).kind, i18n::tr("archive.batch.inspect-failed", "error", code.message()));
     }
     return path;
   }
@@ -29,19 +25,9 @@ namespace {
   }
   std::optional<FileError> protectedSource(const fs::path& destination, const std::vector<fs::path>& sources) {
     if (std::ranges::any_of(sources, [&](const auto& source) { return contains(destination, source); })) {
-      return FileError{
-          FileErrorKind::InvalidArgument,
-          i18n::tr("operations.archive-batch.output-folder-would-replace-selected-source")
-      };
+      return FileError{FileErrorKind::InvalidArgument, i18n::tr("archive.batch.replaces-source")};
     }
     return {};
-  }
-  std::string uniqueName(const fs::path& parent, const std::string& name, std::set<fs::path>& reserved) {
-    auto candidate = name;
-    for (std::size_t number = 1; !reserved.insert(parent / candidate).second; ++number) {
-      candidate = std::format("{} ({})", name, number);
-    }
-    return candidate;
   }
   TransferResult outcome(const ArchiveBatch::Task& task, TransferOutcome value, std::optional<FileError> error) {
     TransferResult result(task.source, value, std::move(error));
@@ -69,7 +55,7 @@ namespace {
       work.check();
       try {
         task.parent = resolved(*task.destination.parent());
-        task.name = uniqueName(task.parent, task.name, plan.reserved);
+        task.name = uniqueOutputName(task.parent, task.name, &plan.reserved);
         task.destination = task.destination.parent()->child(task.name);
         if (const auto error = protectedSource(resolved(task.destination), plan.sources)) {
           task.error = error;
@@ -152,8 +138,7 @@ void luciole::ArchiveBatch::advance() {
     while (index < plan.tasks.size()) {
       const auto& task = plan.tasks[index++];
       record(outcome(
-          task, TransferOutcome::Cancelled,
-          FileError{FileErrorKind::Cancelled, i18n::tr("operations.archive-batch.archive-batch-cancelled")}
+          task, TransferOutcome::Cancelled, FileError{FileErrorKind::Cancelled, i18n::tr("archive.batch.cancelled")}
       ));
     }
   }
@@ -164,7 +149,7 @@ void luciole::ArchiveBatch::advance() {
   }
   auto& task = plan.tasks[index];
   if (m_published.contains(task.parent / task.name)) {
-    task.name = uniqueName(task.parent, archiveExtractFolderName(task.source), plan.reserved);
+    task.name = uniqueOutputName(task.parent, archiveExtractFolderName(task.source), &plan.reserved);
     task.destination = task.destination.parent()->child(task.name);
     if (!task.error) {
       task.error = protectedSource(task.parent / task.name, plan.sources);
@@ -178,12 +163,11 @@ void luciole::ArchiveBatch::advance() {
     return;
   }
   m_active = true;
-  if (!worker->extract(task.source, task.destination, {}, nullptr, task.stamp)) {
+  if (!worker->extract(task.source, task.destination, {}, nullptr, task.stamp, DestinationNaming::AsPlanned)) {
     m_active = false;
-    record(outcome(
-        task, TransferOutcome::Failed,
-        FileError{FileErrorKind::Other, i18n::tr("operations.archive-batch.could-not-start-archive-extraction")}
-    ));
+    record(
+        outcome(task, TransferOutcome::Failed, FileError{FileErrorKind::Other, i18n::tr("archive.batch.start-failed")})
+    );
     ++index;
     schedule();
     notify();

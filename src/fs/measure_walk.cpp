@@ -43,7 +43,7 @@ namespace {
 
   constexpr std::uint64_t kMaxEntries = Records::kMost;
 
-  luciole::DirectoryStamp stampOf(const struct stat& info) {
+  luciole::MeasureStamp stampOf(const struct stat& info) {
     return {info.st_dev,          info.st_ino,         info.st_mtim.tv_sec,
             info.st_mtim.tv_nsec, info.st_ctim.tv_sec, info.st_ctim.tv_nsec};
   }
@@ -398,7 +398,7 @@ luciole::measureSubtree(const Location& root, const MeasureOptions& options, con
   return Walker(options, progress).run(root);
 }
 
-std::optional<luciole::DirectoryStamp> luciole::directoryStamp(const Location& folder) {
+std::optional<luciole::MeasureStamp> luciole::directoryStamp(const Location& folder) {
   const auto path = folder.isNative() ? folder.nativePath() : std::nullopt;
   struct stat info{};
   if (!path || ::stat(path->c_str(), &info) != 0 || !S_ISDIR(info.st_mode)) {

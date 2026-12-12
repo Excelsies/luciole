@@ -155,9 +155,11 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
 }
 
 namespace {
+  constexpr float kGutterInset = 4.0F;
+
   // The background's rectangle: the whole row, or inset by the gap the list's rows keep under selection gutters.
   LayoutRect insetRect(float width, float height, bool gutters) {
-    const float inset = gutters ? SelectionContour::kCellInset : 0.0F;
+    const float inset = gutters ? kGutterInset : 0.0F;
     return {inset, inset, width - inset * 2, height - inset * 2};
   }
 } // namespace

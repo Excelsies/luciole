@@ -37,6 +37,7 @@ namespace luciole {
     std::optional<DirectoryEntry> m_thumbnailSource;
     std::shared_ptr<const FileIconImage> m_thumbnail;
     int m_thumbnailPixels = 0;
+    bool m_metadataPending = false;
     bool m_thumbnailVisible = true;
     float m_size;
     float m_previewHeight = 0;
@@ -51,7 +52,8 @@ namespace luciole {
     Glyph* m_readOnlyGlyph = nullptr;
     SharedTextureCache::Lease m_texture;
     std::shared_ptr<const LoadedImageFile> m_requestedPixels;
-    std::string m_requestedSource;
+    bool m_textureSymbolic = false;
+    bool m_newItem = true;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     std::shared_ptr<const FileIconImage> m_asset;
     std::shared_ptr<const FileIconImage> m_prepared;

@@ -424,8 +424,7 @@ namespace luciole {
     if (moved || titledPreview != m_titledPreview) {
       m_titledPreview = titledPreview;
       m_shell->setTitle(
-          wb::Pane::Jump,
-          titledPreview ? i18n::tr("browser.action-registry.preview") : i18n::tr("ui.pane-shell.pane-jump-ahead")
+          wb::Pane::Jump, titledPreview ? i18n::tr("preview.panel.title") : i18n::tr("ui.pane-shell.pane-jump-ahead")
       );
       m_shell->arrange(renderer, rect);
     }

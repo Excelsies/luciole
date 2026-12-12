@@ -9,7 +9,13 @@ Prefer a distribution package when one exists. Otherwise [build from source](bui
 
 ## Arch Linux
 
-[`luciole-git`](https://aur.archlinux.org/packages/luciole-git) is available in the AUR and builds the latest development version. Install it with an AUR helper such as `paru` or `yay`:
+Install the stable release with `pacman`:
+
+```sh
+sudo pacman -S luciole
+```
+
+To build the latest commit, install [`luciole-git`](https://aur.archlinux.org/packages/luciole-git) from the AUR with `paru` or `yay` or a AUR helper of your choice:
 
 ```sh
 paru -S luciole-git
@@ -95,6 +101,58 @@ sudo apt install luciole
 ```
 
 The repository provides `amd64` and `arm64` packages only. For Trash and network locations, install `gvfs` and the backends you need, such as `gvfs-backends`.
+
+## Void Linux
+
+Luciole is provided by the third-party repository [`UniversalRepository`](https://universalrepo.pages.dev).
+
+### Install repository
+
+```sh
+echo 'repository=https://universalrepo.pages.dev/void' | sudo tee /etc/xbps.d/10-universalrepository.conf
+```
+
+### Sync and import the signing key
+
+```sh
+sudo xbps-install -S
+```
+
+### Install Luciole
+
+```sh
+sudo xbps-install -S luciole
+```
+
+## Gentoo
+
+Luciole is provided by the [GURU](https://wiki.gentoo.org/wiki/Project:GURU) repository as [`gui-apps/luciole`](https://codeberg.org/gentoo/guru/src/branch/master/gui-apps/luciole).
+
+### Install repository
+
+```sh
+sudo emerge app-eselect/eselect-repository
+sudo eselect repository enable guru
+sudo emerge --sync guru
+```
+
+### Install Luciole
+
+Accept the `~amd64` keyword, then install the latest release with `emerge`:
+
+```sh
+echo 'gui-apps/luciole ~amd64' | sudo tee /etc/portage/package.accept_keywords/luciole
+sudo emerge gui-apps/luciole
+```
+
+To build the latest commit, accept the live ebuild instead:
+
+```sh
+echo 'gui-apps/luciole **' | sudo tee /etc/portage/package.accept_keywords/luciole
+sudo emerge gui-apps/luciole
+```
+
+Releases are keyworded for `amd64` only. For Trash and network locations, enable the `gnome-base/gvfs` USE flags for the backends you need, such as `samba`. Portage lists the optional helpers after installation; see [optional features](#optional-features).
 
 ## NixOS
 
@@ -270,19 +328,22 @@ The third-party channel [`midnight`](https://codeberg.org/stampede/midnight) pro
 Run `guix pull --select=midnight`. The `luciole` package is then available for your configuration or for `guix shell`, which tries it without adding it permanently.
 
 > [!WARNING]
-> Add `gvfs-service-type` to the services of your *system* configuration. Trash and remote folders (`sftp://`, `ssh://`, `smb://`, WebDAV) need it, and the package alone does not enable it.
+> Add `gvfs-service-type` to the services of your _system_ configuration. Trash and remote folders (`sftp://`, `ssh://`, `smb://`, WebDAV) need it, and the package alone does not enable it.
 
 ## Optional features
 
 Missing helpers leave ordinary local browsing available. [PACKAGING.md](../../PACKAGING.md#runtime-integration-and-helpers) lists the full requirements.
 
-| Feature | Needs |
-|---|---|
-| Image formats | Installed GdkPixbuf image loaders (Glycin loaders when GdkPixbuf is built with Glycin) |
-| Video and audio thumbnails and metadata | FFmpeg |
-| PDF thumbnails and metadata | Poppler utilities |
+| Feature                                                                               | Needs                                                                                  |
+| ------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| Image formats                                                                         | Installed GdkPixbuf image loaders (Glycin loaders when GdkPixbuf is built with Glycin) |
+| Video and audio thumbnails and metadata                                               | FFmpeg                                                                                 |
+| PDF thumbnails and metadata                                                           | Poppler utilities                                                                      |
 | Photoshop, JNG, MIFF, Photo CD and PICT pictures, and CMYK TIFF files ([Workbench](workbench.md)) | ImageMagick 7 (`magick`) and Bubblewrap (`bwrap`), both needed |
-| [Installed `.thumbnailer` helpers](preview-and-properties.md#use-custom-thumbnailers) | Bubblewrap (`bwrap`) and the helper for each format |
-| Encrypted 7z archives | A system 7-Zip executable |
-| Terminal actions | `xdg-terminal-exec` and a suitable terminal |
-| Trash and mounted network locations | GIO/GVfs services |
+| Syntax highlighting in text previews                                                  | `bat`                                                                                  |
+| [Installed `.thumbnailer` helpers](preview-and-properties.md#use-custom-thumbnailers) | Bubblewrap (`bwrap`) and the helper for each format                                    |
+| Encrypted 7z archives                                                                 | A system 7-Zip executable                                                              |
+| Terminal actions                                                                      | `xdg-terminal-exec` and a suitable terminal                                            |
+| Trash and mounted network locations                                                   | GIO/GVfs services                                                                      |
+
+On distributions where the executable is named `batcat`, use a `bat` symlink on `PATH` as described in the [bat installation guide](https://github.com/sharkdp/bat#on-ubuntu-using-apt).

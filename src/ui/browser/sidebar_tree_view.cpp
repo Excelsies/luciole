@@ -3,6 +3,7 @@
 #include "browser/location_presentation.h"
 #include "config/keybinds.h"
 #include "i18n/i18n.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/browser/drive_glyph.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -38,10 +39,11 @@ namespace {
       m_prefix->setMaxWidth(prefix);
       m_arrow->setVisible(info.expandable);
       m_arrow->setGlyph(info.expanded ? "chevron-down" : Style::rtl() ? "chevron-left" : "chevron-right");
-      const auto foreground = selected ? ColorRole::OnPrimary
-          : keyboardFocused            ? ColorRole::OnSecondary
-          : hovered                    ? ColorRole::OnHover
-                                       : ColorRole::OnSurfaceVariant;
+      // Matches the button's label: only a focused current row gets the Secondary fill; focus alone is a ring.
+      const auto foreground = keyboardFocused && selected ? ColorRole::OnSecondary
+          : selected                                      ? ColorRole::OnPrimary
+          : hovered                                       ? ColorRole::OnHover
+                                                          : ColorRole::OnSurfaceVariant;
       m_arrow->setColor(colorSpecFromRole(foreground));
       setGlyph(glyph);
       setText(info.status.empty() ? text : text + " · " + info.status);
@@ -65,7 +67,10 @@ public:
     const auto id = m_owner.m_model.rows()[index];
     const auto* entry = m_owner.m_model.entry(id);
     const auto glyph = m_owner.m_glyphs.find(id);
-    const bool keyboardFocused = m_owner.m_grid->focusArea()->focused() && m_owner.m_model.selection().focused == id;
+    // Focus shows only after keyboard input, like the lib controls.
+    const bool keyboardFocused = InputDispatcher::keyboardModality()
+        && m_owner.m_grid->focusArea()->focused()
+        && m_owner.m_model.selection().focused == id;
     auto& button = static_cast<TreeButton&>(tile);
     button.bind(
         m_owner.m_tree.row(id), entry->displayName(), glyph == m_owner.m_glyphs.end() ? "folder" : glyph->second,
@@ -136,7 +141,7 @@ luciole::SidebarTreeView::SidebarTreeView() : m_adapter(std::make_unique<Adapter
   setPadding(8);
   addChild(
       ui::label(
-          {.text = i18n::tr("ui.sidebar-tree-view.folders"),
+          {.text = i18n::tr("sidebar.tree.folders"),
            .fontSize = Style::fontSizeCaption,
            .fontWeight = FontWeight::SemiBold,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
@@ -176,6 +181,13 @@ luciole::SidebarTreeView::SidebarTreeView() : m_adapter(std::make_unique<Adapter
       changed();
     }
   });
+  grid->focusArea()->setOnKeyboardModalityChange([this] {
+    m_dirty = true;
+    markLayoutDirty();
+    if (changed) {
+      changed();
+    }
+  });
   addChild(std::move(grid));
   m_model.setChangedCallback([this] {
     m_dirty = true;
@@ -195,6 +207,7 @@ luciole::SidebarTreeView::SidebarTreeView() : m_adapter(std::make_unique<Adapter
 luciole::SidebarTreeView::~SidebarTreeView() {
   m_grid->focusArea()->setOnFocusGain({});
   m_grid->focusArea()->setOnFocusLoss({});
+  m_grid->focusArea()->setOnKeyboardModalityChange({});
   m_grid->focusArea()->setOnKeyDown({});
   m_grid->setAdapter(nullptr);
   m_model.setChangedCallback({});
@@ -232,7 +245,7 @@ void luciole::SidebarTreeView::setRoots(
   };
   const auto recentAfter = showRecent ? pinBeforeRecent(pins.bookmarks()) : std::nullopt;
   if (showRecent && !recentAfter) {
-    addRoot(Location::recent(), i18n::tr("ui.sidebar-tree-view.recent"), "history");
+    addRoot(Location::recent(), i18n::tr("sidebar.tree.recent"), "history");
   }
   for (std::size_t i = 0; i < pins.bookmarks().size(); ++i) {
     const auto& pin = pins.bookmarks()[i];
@@ -261,7 +274,7 @@ void luciole::SidebarTreeView::setRoots(
     entry.setDisplayName(pin.label);
     entries.push_back(std::move(entry));
     if (recentAfter == i) {
-      addRoot(Location::recent(), i18n::tr("ui.sidebar-tree-view.recent"), "history");
+      addRoot(Location::recent(), i18n::tr("sidebar.tree.recent"), "history");
     }
   }
   const auto addDriveRoot = [&](const Drive& drive) {
@@ -273,7 +286,7 @@ void luciole::SidebarTreeView::setRoots(
     }
   }
   if (showNetwork) {
-    addRoot(Location::network(), i18n::tr("ui.sidebar-tree-view.network"), "network");
+    addRoot(Location::network(), i18n::tr("sidebar.tree.network"), "network");
   }
   for (const auto& drive : drives) {
     if (drive.kind == DriveKind::Network) {

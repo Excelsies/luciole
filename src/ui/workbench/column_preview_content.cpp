@@ -56,28 +56,28 @@ namespace luciole {
     constexpr auto kArchiveUnreadableKey = "ui.column-preview-content.this-archive-could-not-be-read";
     // The reader's catalog sentences that say the archive is past a bound.
     constexpr auto kLimitKeys = std::array{
-        "operations.archive-input.archive-exceeded-its-input-work-limit",
-        "operations.archive-input.archive-exceeds-seekable-input-size-limit",
-        "operations.archive-input.archive-is-empty-special-or-exceeds",
-        "operations.archive-provider-process.archive-provider-output-exceeds-its-limit",
-        "operations.archive-rar-input.rar-has-too-many-trailing-headers",
-        "operations.archive-rar-input.rar-member-headers-exceed-metadata-limit",
-        "operations.archive-rar-input.rar-trailing-headers-exceed-metadata-limit",
-        "operations.archive-reader.archive-contents-exceed-metadata-limit",
-        "operations.archive-reader.archive-data-exceeds-its-output-limit",
-        "operations.archive-reader.archive-exceeds-its-expanded-size-limit",
-        "operations.archive-reader.archive-file-size-is-inconsistent-or",
-        "operations.archive-reader.archive-hard-links-exceed-expanded-size",
-        "operations.archive-reader.compressed-archive-exceeds-its-decoded-container",
-        "operations.archive-sevenzip.7-zip-command-could-not-extract",
-        "operations.archive-sevenzip.7z-catalog-exceeds-its-metadata-limit",
-        "operations.archive-sevenzip.archive-contents-exceed-metadata-limit",
-        "operations.archive-support.archive-exceeds-expanded-size-limit",
-        "operations.archive-support.archive-has-too-many-entries",
-        "operations.archive-support.archive-operation-exceeded-its-time-limit",
-        "operations.archive-support.archive-paths-are-too-deep",
-        "operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container",
-        "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
+        "archive.input.work-limit",
+        "archive.input.seekable-size-limit",
+        "archive.input.size-invalid",
+        "archive.provider.output-limit",
+        "archive.rar.too-many-trailers",
+        "archive.rar.member-metadata-limit",
+        "archive.rar.trailer-metadata-limit",
+        "archive.reader.metadata-limit",
+        "archive.reader.output-limit",
+        "archive.reader.expanded-size-limit",
+        "archive.entry.size-inconsistent",
+        "archive.hard-link.size-limit",
+        "archive.reader.container-limit",
+        "archive.sevenzip.extract-limit",
+        "archive.sevenzip.catalog-limit",
+        "archive.sevenzip.metadata-limit",
+        "archive.error.expanded-size-limit",
+        "archive.error.too-many-entries",
+        "archive.error.time-limit",
+        "archive.path.too-deep",
+        "archive.xz.container-limit",
+        "archive.xz.memory-limit",
         "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
         "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit",
         "operations.archive-extra-formats.ar-long-name-table-too-large",
@@ -87,14 +87,11 @@ namespace luciole {
 
     // The reader's sentences that name what an archive needs.
     bool needsSevenZip(const FileError& error) {
-      return error.message.starts_with(i18n::tr("operations.archive-sevenzip.encrypted-7z-and-rar-archives-need"));
+      return error.message.starts_with(i18n::tr("archive.sevenzip.command-required"));
     }
 
     bool needsOther(const FileError& error) {
-      return needsSevenZip(error)
-          || error.message.starts_with(
-              i18n::tr("operations.archive-rar-input.multipart-rar-archives-are-not-supported")
-          );
+      return needsSevenZip(error) || error.message.starts_with(i18n::tr("archive.rar.multipart-unsupported"));
     }
 
     bool listed(std::span<const std::string_view> types, std::string_view type) {
@@ -360,40 +357,39 @@ namespace luciole {
       if (beyondLimit(error)) {
         return i18n::tr("ui.column-preview-content.too-large");
       }
-      return i18n::tr("thumbnails.preview-service.read-error");
+      return i18n::tr("preview.status.read-error");
     case FileErrorKind::Missing:
       return i18n::tr("ui.column-preview-content.missing-part");
     case FileErrorKind::Denied:
       return i18n::tr("ui.column-preview-content.no-access");
     case FileErrorKind::Changed:
-      return i18n::tr("thumbnails.preview-service.file-changed");
+      return i18n::tr("preview.status.file-changed");
     case FileErrorKind::InvalidArgument:
     case FileErrorKind::NameTooLong:
       return i18n::tr("ui.column-preview-content.damaged");
     default:
-      return i18n::tr("thumbnails.preview-service.read-error");
+      return i18n::tr("preview.status.read-error");
     }
   }
 
   std::string textBadge(const TextDocument& document) {
     switch (document.state) {
     case TextDocumentState::Shown:
-      return isEmptyText(document.facts) ? i18n::tr("thumbnails.preview-service.empty") : "";
+      return isEmptyText(document.facts) ? i18n::tr("preview.status.empty") : "";
     case TextDocumentState::Cut:
-      return i18n::tr("thumbnails.preview-service.truncated");
+      return i18n::tr("preview.status.truncated");
     case TextDocumentState::NotText:
-      return document.facts.bytes == 0 ? i18n::tr("thumbnails.preview-service.empty")
-                                       : i18n::tr("thumbnails.preview-service.not-utf-8-text");
+      return document.facts.bytes == 0 ? i18n::tr("preview.status.empty") : i18n::tr("preview.status.not-utf8");
     case TextDocumentState::PrivateKey:
       return i18n::tr("ui.column-preview-content.private-key");
     case TextDocumentState::Container:
       return i18n::tr("ui.column-preview-content.key-container");
     case TextDocumentState::Unreadable:
-      return i18n::tr("thumbnails.preview-service.read-error");
+      return i18n::tr("preview.status.read-error");
     case TextDocumentState::NotInEncoding:
       return i18n::tr("ui.column-preview-content.wrong-encoding");
     case TextDocumentState::Changed:
-      return i18n::tr("thumbnails.preview-service.file-changed");
+      return i18n::tr("preview.status.file-changed");
     case TextDocumentState::Cancelled:
       break;
     }
@@ -402,16 +398,16 @@ namespace luciole {
 
   std::string tableBadge(const formats::TableGrid& table) {
     if (table.rowCount == 0 || table.columnCount == 0) {
-      return i18n::tr("thumbnails.preview-service.empty");
+      return i18n::tr("preview.status.empty");
     }
-    return table.rowsCut || table.columnsCut || table.truncated ? i18n::tr("thumbnails.preview-service.truncated") : "";
+    return table.rowsCut || table.columnsCut || table.truncated ? i18n::tr("preview.status.truncated") : "";
   }
 
   std::string documentBadge(const formats::StyledDocument& document) {
     if (document.blocks.empty()) {
-      return i18n::tr("thumbnails.preview-service.empty");
+      return i18n::tr("preview.status.empty");
     }
-    return document.truncated() ? i18n::tr("thumbnails.preview-service.truncated") : "";
+    return document.truncated() ? i18n::tr("preview.status.truncated") : "";
   }
 
   std::string documentFailureBadge(DocumentFailure failure) {
@@ -421,7 +417,7 @@ namespace luciole {
     case DocumentFailure::Protected:
       return i18n::tr("ui.column-preview-content.password-needed");
     case DocumentFailure::Empty:
-      return i18n::tr("thumbnails.preview-service.empty");
+      return i18n::tr("preview.status.empty");
     case DocumentFailure::PrivateKey:
       return i18n::tr("ui.column-preview-content.private-key");
     case DocumentFailure::Cancelled:
@@ -430,13 +426,15 @@ namespace luciole {
     case DocumentFailure::NotLocal:
       break;
     }
-    return i18n::tr("thumbnails.preview-service.read-error");
+    return i18n::tr("preview.status.read-error");
   }
 
   bool isProblemBadge(std::string_view badge) {
     constexpr auto kProblems = std::array{
-        "thumbnails.preview-service.read-error", "ui.column-preview-content.damaged",
-        "ui.column-preview-content.no-access",   "ui.column-preview-content.missing-part",
+        "preview.status.read-error",
+        "ui.column-preview-content.damaged",
+        "ui.column-preview-content.no-access",
+        "ui.column-preview-content.missing-part",
         "ui.column-preview-content.cannot-play",
     };
     return std::ranges::any_of(kProblems, [&](const char* key) { return badge == i18n::tr(key); });

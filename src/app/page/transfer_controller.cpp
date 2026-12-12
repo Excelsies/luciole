@@ -6,6 +6,7 @@
 #include "app/page/page_context.h"
 #include "browser/browser_controller.h"
 #include "browser/location_presentation.h"
+#include "browser/time_format.h"
 #include "config/settings.h"
 #include "core/ui_phase.h"
 #include "fs/archive_container.h"
@@ -58,20 +59,20 @@ namespace {
       return std::nullopt;
     }
     if (luciole::transferDeviceDestination(destination)) {
-      return i18n::tr("app.transfer-controller.only-files-from-this-computer");
+      return i18n::tr("transfer.error.phone-target");
     }
     if (destination.isDeviceRoot()) {
-      return destination.uri().starts_with("mtp:") ? i18n::tr("app.transfer-controller.open-storage-on-phone-first")
-                                                   : i18n::tr("app.transfer-controller.files-cannot-be-copied-onto");
+      return destination.uri().starts_with("mtp:") ? i18n::tr("transfer.error.phone-no-storage")
+                                                   : i18n::tr("transfer.error.camera-target");
     }
     if (luciole::transferLocationSupported(destination)
         && std::ranges::any_of(sources, luciole::transferDeviceSource)) {
-      return i18n::tr("app.transfer-controller.files-from-phones-and-cameras");
+      return i18n::tr("transfer.error.device-source");
     }
     if (luciole::transferDeviceSource(destination)) {
-      return i18n::tr("app.transfer-controller.files-cannot-be-copied-onto");
+      return i18n::tr("transfer.error.camera-target");
     }
-    return i18n::tr("app.transfer-controller.file-transfers-support-local-and");
+    return i18n::tr("transfer.error.unsupported-location");
   }
   template <typename Callback> auto withTransferResults(const OperationJob& job, Callback callback) {
     if (job.kind() != JobKind::Restore) {
@@ -109,7 +110,9 @@ void TransferController::paste(
       return;
     }
     if (!selection) {
-      if (m_page.clipboard().hasImage() && !luciole::transferDeviceDestination(destination)) {
+      if (m_page.clipboard().hasImage()
+          && !luciole::transferDeviceDestination(destination)
+          && !destination.uri().starts_with("afc:")) {
         // No file URIs: the clipboard may still hold an image to save as a new file.
         pasteImage(request, scope, std::move(destination));
         return;
@@ -118,7 +121,7 @@ void TransferController::paste(
       if (!pending || !m_page.visible() || !m_page.requestCurrent(request, scope)) {
         return;
       }
-      m_page.actionError(i18n::tr("app.transfer-controller.clipboard-changed-or-its-file"));
+      m_page.actionError(i18n::tr("transfer.error.clipboard-files"));
       return;
     }
     const bool pending = std::exchange(m_pendingFilePaste, false);
@@ -135,6 +138,9 @@ void TransferController::paste(
     const auto job = startPayloadTransfer(
         selection->payload, destination, cut ? luciole::TransferAction::Move : luciole::TransferAction::Copy
     );
+    if (job && job->kind() == JobKind::Transfer) {
+      m_pasteContexts.emplace(job->id(), m_page.browser().contextSerial());
+    }
     if (cut) {
       if (job) {
         finishMove(*job, std::move(*selection));
@@ -160,7 +166,7 @@ void TransferController::pasteImage(
       return;
     }
     if (!image) {
-      m_page.actionError(i18n::tr("app.transfer-controller.clipboard-changed-or-its-image"));
+      m_page.actionError(i18n::tr("transfer.error.clipboard-image"));
       return;
     }
     if (m_page.operationsBusy()) {
@@ -219,13 +225,13 @@ void TransferController::extractDrop(
     finish(error.empty());
     if (!lifetime.expired() && context == m_page.browser().contextSerial()) {
       m_page.actionError(
-          error.empty() ? i18n::tr("app.transfer-controller.extraction-requested-in-source-application")
-                        : i18n::tr("app.transfer-controller.could-not-request-extraction", "error", error)
+          error.empty() ? i18n::tr("transfer.toast.extraction-requested")
+                        : i18n::tr("transfer.error.request-extraction", "error", error)
       );
     }
   };
   if (!m_extraction.request(std::move(offer), destination, completed)) {
-    completed(i18n::tr("app.transfer-controller.another-extraction-request-still-finishing"));
+    completed(i18n::tr("transfer.busy.extraction"));
   }
   m_page.requestSync();
 }
@@ -341,8 +347,8 @@ void TransferController::moveIntoNewFolder(
       std::move(payload), std::move(options), std::move(finish), m_page.browser().contextSerial()
   );
   auto editor = std::make_unique<NameDialog>(
-      m_page.dialogWidth(DialogWidth::Small), i18n::tr("app.transfer-controller.new-folder"), "folder-plus",
-      i18n::tr("app.transfer-controller.new-folder"), "", luciole::filenameProblem,
+      m_page.dialogWidth(DialogWidth::Small), i18n::tr("transfer.drop-menu.new-folder-name"), "folder-plus",
+      i18n::tr("transfer.drop-menu.new-folder-name"), "", luciole::filenameProblem,
       [this](std::string name) { submitNewFolder(std::move(name)); }, [this] { m_page.dismissPopup(); },
       i18n::tr("common.create"), i18n::tr("common.creating")
   );
@@ -362,7 +368,7 @@ void TransferController::moveIntoNewFolder(
   if (!creator.prepare(destination, luciole::CreateKind::Folder)) {
     m_newFolder->preparing = false;
     m_newFolderEditor->setSaving(false);
-    m_newFolderEditor->showError(i18n::tr("app.transfer-controller.another-creation-still-finishing"));
+    m_newFolderEditor->showError(i18n::tr("transfer.busy.creation"));
   }
 }
 
@@ -373,16 +379,15 @@ void TransferController::submitNewFolder(std::string name) {
   }
   auto& creator = pending->createJob->service<luciole::CreateService>();
   if (!creator.canCreate()) {
-    m_newFolderEditor->showError(i18n::tr("app.transfer-controller.destination-unavailable-close-dialog-and"));
+    m_newFolderEditor->showError(i18n::tr("transfer.conflict.destination-gone"));
     return;
   }
   watchNewFolder();
   if (!creator.create(std::move(name))) {
     const auto& error = creator.snapshot().error;
     m_newFolderEditor->showError(
-        error
-            ? luciole::nameErrorText(*error, i18n::tr("app.transfer-controller.destination-folder-no-longer-available"))
-            : i18n::tr("app.transfer-controller.destination-unavailable-close-dialog-and")
+        error ? luciole::nameErrorText(*error, i18n::tr("transfer.error.destination-gone"))
+              : i18n::tr("transfer.conflict.destination-gone")
     );
     return;
   }
@@ -437,9 +442,7 @@ void TransferController::syncNewFolder() {
       if (m_newFolderEditor) {
         m_newFolderEditor->setSaving(false);
         m_newFolderEditor->showError(
-            snapshot.error ? luciole::nameErrorText(
-                                 *snapshot.error, i18n::tr("app.transfer-controller.could-not-prepare-destination")
-                             )
+            snapshot.error ? luciole::nameErrorText(*snapshot.error, i18n::tr("transfer.error.prepare-destination"))
                            : std::string{}
         );
         if (m_page.popupSurface()) {
@@ -458,8 +461,8 @@ void TransferController::syncNewFolder() {
       const auto& error = snapshot.error;
       m_newFolderEditor->setSaving(false);
       m_newFolderEditor->showError(
-          error ? luciole::nameErrorText(*error, i18n::tr("app.transfer-controller.could-not-create-folder"))
-                : i18n::tr("app.transfer-controller.destination-folder-no-longer-available")
+          error ? luciole::nameErrorText(*error, i18n::tr("transfer.error.create-folder"))
+                : i18n::tr("transfer.error.destination-gone")
       );
       if (m_page.popupSurface()) {
         m_page.popupSurface()->requestLayout();
@@ -584,14 +587,14 @@ void TransferController::chooseDrop(
   std::vector<ContextMenuControlEntry> entries;
   entries.push_back(
       {.id = kDropCopy,
-       .label = i18n::tr("app.transfer-controller.copy-here"),
+       .label = i18n::tr("transfer.drop-menu.copy"),
        .enabled = pending->options.canCopy,
        .glyph = "copy",
        .shortcut = "Ctrl"} // check-i18n:ignore-line
   );
   entries.push_back(
       {.id = kDropMove,
-       .label = i18n::tr("app.transfer-controller.move-here"),
+       .label = i18n::tr("transfer.drop-menu.move"),
        .enabled = pending->options.canMove,
        .glyph = "file-import",
        .shortcut = "Shift"} // check-i18n:ignore-line
@@ -599,8 +602,7 @@ void TransferController::chooseDrop(
   entries.push_back({.label = "", .separator = true});
   entries.push_back(
       {.id = kDropLink,
-       .label =
-           i18n::trp("app.transfer-controller.create-links-here", static_cast<long>(pending->payload.locations.size())),
+       .label = i18n::trp("transfer.drop-menu.link", static_cast<long>(pending->payload.locations.size())),
        .enabled = pending->options.canCopy
            && std::ranges::all_of(
                       pending->payload.locations,
@@ -610,13 +612,13 @@ void TransferController::chooseDrop(
   );
   entries.push_back(
       {.id = kDropExtract,
-       .label = i18n::tr("app.transfer-controller.extract-here"),
+       .label = i18n::tr("transfer.drop-menu.extract"),
        .enabled = canExtract,
        .glyph = "file-export"}
   );
   entries.push_back(
       {.id = kDropNewFolder,
-       .label = i18n::tr("app.transfer-controller.move-into-new-folder"),
+       .label = i18n::tr("transfer.drop-menu.move-new-folder"),
        .enabled = canNewFolder,
        .glyph = "folder-plus"}
   );
@@ -625,7 +627,7 @@ void TransferController::chooseDrop(
       {.id = kDropCancel,
        .label = i18n::tr("common.cancel"),
        .glyph = "x",
-       .shortcut = i18n::tr("app.transfer-controller.esc")}
+       .shortcut = i18n::tr("transfer.drop-menu.cancel-shortcut")}
   );
   m_page.showContextMenu(std::move(entries), choose, {pending->options.x, pending->options.y, 1.0F, 1.0F});
 }
@@ -636,24 +638,37 @@ void TransferController::transferChanged(OperationJob& job) {
     return;
   }
   const auto& results = transfers.results();
+  auto& browser = m_page.browser();
+  const auto context = m_pasteContexts.extract(job.id());
+  if (!context.empty() && job.historyReplay() == HistoryReplay::None && context.mapped() == browser.contextSerial()) {
+    std::vector<luciole::Location> reveal;
+    const auto& folder = browser.model().snapshot().location;
+    for (const auto& result : results) {
+      if (arrived(result) && result.destination && folder && result.destination->parent() == folder) {
+        reveal.push_back(*result.destination);
+      }
+    }
+    if (!reveal.empty()) {
+      m_page.revealOnReload(std::move(reveal));
+    }
+  }
   const auto done = std::ranges::count_if(results, arrived);
-  std::string message = transfers.action() == luciole::TransferAction::Copy
-      ? i18n::trp("app.transfer-controller.items-copied", done)
-      : transfers.action() == luciole::TransferAction::Link ? i18n::trp("app.transfer-controller.items-linked", done)
-                                                            : i18n::trp("app.transfer-controller.items-moved", done);
+  std::string message = transfers.action() == luciole::TransferAction::Copy ? i18n::trp("transfer.toast.copied", done)
+      : transfers.action() == luciole::TransferAction::Link                 ? i18n::trp("transfer.toast.linked", done)
+                                                                            : i18n::trp("transfer.toast.moved", done);
   if (job.historyReplay() != HistoryReplay::None) {
-    message = job.historyReplay() == HistoryReplay::Undo ? i18n::trp("app.transfer-controller.items-undone", done)
-                                                         : i18n::trp("app.transfer-controller.items-redone", done);
+    message = job.historyReplay() == HistoryReplay::Undo ? i18n::trp("transfer.toast.undone", done)
+                                                         : i18n::trp("transfer.toast.redone", done);
   }
   if (const auto error = std::ranges::find_if(results, [](const auto& item) { return item.error.has_value(); });
       error != results.end()) {
     message += std::format(
-        " · {}: {}", error->source.displayName().value_or(i18n::tr("app.transfer-controller.item")),
+        " · {}: {}", error->source.displayName().value_or(i18n::tr("transfer.conflict.kind-item")),
         luciole::fileErrorText(*error->error)
     );
   }
   m_page.setActionMessage(std::move(message));
-  m_page.browser().refresh();
+  browser.refresh();
 }
 
 void TransferController::syncConflict() {
@@ -685,20 +700,14 @@ void TransferController::syncConflict() {
   auto facts = [&](const std::string& title, bool folder, std::optional<std::uint64_t> bytes,
                    std::optional<std::uint64_t> modified) {
     std::string description =
-        folder ? i18n::tr("app.transfer-controller.folder") : i18n::tr("app.transfer-controller.file");
+        folder ? i18n::tr("transfer.conflict.kind-folder") : i18n::tr("transfer.conflict.kind-file");
     if (!folder && bytes) {
       const luciole::GString size(g_format_size_full(*bytes, G_FORMAT_SIZE_IEC_UNITS));
       description += " · " + std::string(size.get());
     }
-    std::string date = i18n::tr("app.transfer-controller.modification-time-unknown");
+    std::string date = i18n::tr("transfer.conflict.mtime-unknown");
     if (modified && *modified <= static_cast<std::uint64_t>(G_MAXINT64)) {
-      const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> value(
-          g_date_time_new_from_unix_local(static_cast<gint64>(*modified)), &g_date_time_unref
-      );
-      if (value) {
-        const luciole::GString text(g_date_time_format(value.get(), "%Y-%m-%d %H:%M"));
-        date = text.get();
-      }
+      date = luciole::formatExactTimestamp(modified, m_page.settings().presentation.timeFormat);
     }
     return ui::column(
         {.align = FlexAlign::Stretch, .gap = Style::spaceXs, .flexGrow = 1.0F},
@@ -728,7 +737,7 @@ void TransferController::syncConflict() {
   auto root = ui::column(
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
-          i18n::tr("app.transfer-controller.item-already-exists"), "alert-triangle",
+          i18n::tr("transfer.conflict.title"), "alert-triangle",
           [choose] { choose(luciole::TransferConflictChoice::Cancel); }
       ),
       ui::label(
@@ -751,19 +760,18 @@ void TransferController::syncConflict() {
       ui::row(
           {.align = FlexAlign::Start, .gap = Style::spaceMd},
           facts(
-              i18n::tr("app.transfer-controller.incoming"), conflict->sourceDirectory, conflict->sourceSize,
+              i18n::tr("transfer.conflict.incoming-label"), conflict->sourceDirectory, conflict->sourceSize,
               conflict->sourceModified
           ),
           facts(
-              i18n::tr("app.transfer-controller.existing"), conflict->destinationDirectory, conflict->destinationSize,
+              i18n::tr("transfer.conflict.existing-label"), conflict->destinationDirectory, conflict->destinationSize,
               conflict->destinationModified
           )
       ),
       ui::label(
-          {.text = restore ? i18n::tr("app.transfer-controller.folder-replacement-unavailable-keep-both")
-               : conflict->canMerge && !archive
-               ? i18n::tr("app.transfer-controller.merge-keeps-existing-contents-and")
-               : i18n::tr("app.transfer-controller.replace-removes-existing-folder-and"),
+          {.text = restore                      ? i18n::tr("transfer.conflict.replace-unavailable")
+               : conflict->canMerge && !archive ? i18n::tr("transfer.conflict.merge-hint")
+                                                : i18n::tr("transfer.conflict.replace-folder-hint"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxWidth = width - 24.0F,
@@ -772,7 +780,7 @@ void TransferController::syncConflict() {
            .participatesInLayout = conflict->destinationDirectory}
       ),
       ui::label(
-          {.text = i18n::tr("app.transfer-controller.replace-is-permanent-undo-cannot"),
+          {.text = i18n::tr("transfer.conflict.replace-permanent"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxWidth = width - 24.0F,
@@ -801,18 +809,18 @@ void TransferController::syncConflict() {
                .onClick = [choose] { choose(luciole::TransferConflictChoice::Cancel); }}
           ),
           ui::button(
-              {.text = i18n::tr("app.transfer-controller.skip"),
+              {.text = i18n::tr("transfer.conflict.skip"),
                .variant = ButtonVariant::Default,
                .onClick = [choose] { choose(luciole::TransferConflictChoice::Skip); }}
           ),
           ui::button(
               {.out = &keepBoth,
-               .text = i18n::tr("app.transfer-controller.keep-both"),
+               .text = i18n::tr("transfer.conflict.keep-both"),
                .variant = ButtonVariant::Primary,
                .onClick = [choose] { choose(luciole::TransferConflictChoice::KeepBoth); }}
           ),
           ui::button(
-              {.text = i18n::tr("app.transfer-controller.merge"),
+              {.text = i18n::tr("transfer.conflict.merge"),
                .variant = ButtonVariant::Default,
                .visible = !archive && !restore && conflict->canMerge,
                .participatesInLayout = !archive && !restore && conflict->canMerge,
@@ -823,8 +831,8 @@ void TransferController::syncConflict() {
                .enabled = !restore || (!conflict->sourceDirectory && !conflict->destinationDirectory),
                .variant = ButtonVariant::Destructive,
                .tooltip = restore && (conflict->sourceDirectory || conflict->destinationDirectory)
-                   ? i18n::tr("app.transfer-controller.folder-replacement-unavailable-keep-both-2")
-                   : i18n::tr("app.transfer-controller.replace-existing-item"),
+                   ? i18n::tr("transfer.conflict.replace-unavailable-short")
+                   : i18n::tr("transfer.conflict.replace"),
                .onClick = [choose] { choose(luciole::TransferConflictChoice::Replace); }}
           )
       )
@@ -899,12 +907,12 @@ std::shared_ptr<OperationJob> TransferController::startPayloadTransfer(
         || !destination.isNative()
         || destination.isTrash()
         || !std::ranges::all_of(payload.locations, luciole::isTopLevelTrashItem)) {
-      m_page.actionError(i18n::tr("app.transfer-controller.move-items-directly-from-trash"));
+      m_page.actionError(i18n::tr("transfer.error.trash-source"));
       return nullptr;
     }
     auto job = m_page.jobs().create<luciole::RestoreService>();
     if (!job->service<luciole::RestoreService>().move(std::move(payload.locations), destination)) {
-      m_page.actionError(i18n::tr("app.transfer-controller.could-not-start-moving-items"));
+      m_page.actionError(i18n::tr("transfer.error.trash-move-start"));
       return nullptr;
     }
     m_page.setActionMessage({});
@@ -920,7 +928,7 @@ std::shared_ptr<OperationJob> TransferController::startPayloadTransfer(
   m_page.setActionMessage({});
   auto job = start({std::move(payload.locations), destination, action});
   if (!job) {
-    m_page.actionError(i18n::tr("app.transfer-controller.another-file-transfer-still-finishing"));
+    m_page.actionError(i18n::tr("transfer.busy.transfer"));
   }
   return job;
 }

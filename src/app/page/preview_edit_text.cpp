@@ -33,7 +33,7 @@ namespace luciole {
       case FileErrorKind::Changed:
         return i18n::tr("app.preview-edit-text.file-changed-while-it-was-read");
       case FileErrorKind::Cancelled:
-        return i18n::tr("common.cancelled-sentence");
+        return i18n::tr("common.cancelled-message");
       default:
         return i18n::tr("app.preview-edit-text.this-file-cannot-be-read-reason", "reason", clause(error.message));
       }

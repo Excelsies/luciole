@@ -140,9 +140,9 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
   void startCheck(Entry& entry) {
     entry.checking = true;
     const auto serial = ++entry.checkSerial;
-    runJob<std::optional<DirectoryStamp>>(
+    runJob<std::optional<MeasureStamp>>(
         [location = entry.location] { return directoryStamp(location); },
-        [weak = weak_from_this(), uri = entry.location.uri(), serial](JobResult<std::optional<DirectoryStamp>> reply) {
+        [weak = weak_from_this(), uri = entry.location.uri(), serial](JobResult<std::optional<MeasureStamp>> reply) {
           const auto state = weak.lock();
           if (!state) {
             return;

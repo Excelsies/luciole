@@ -20,6 +20,7 @@
 #include "ui/workbench/list_rows.h"
 #include "ui/workbench/pdf_pages_view.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <functional>
@@ -54,6 +55,14 @@ namespace {
       }
     }
     return {};
+  }
+
+  // Whether a label of `node` or under it says `text`.
+  bool says(const Node& node, std::string_view text) {
+    if (const auto* label = dynamic_cast<const Label*>(&node); label != nullptr && label->text() == text) {
+      return true;
+    }
+    return std::ranges::any_of(node.children(), [&](const auto& child) { return says(*child, text); });
   }
 
   // The links, made before the listing is read: each name says nothing of its target's kind.
@@ -145,6 +154,7 @@ namespace {
     visit(rig, "link-pdf");
     const auto* pages = dynamic_cast<luciole::PdfPagesView*>(rig.view->content());
     TEST_CHECK(pages != nullptr && pages->layout().count() == 3);
+    TEST_CHECK(pages != nullptr && says(pages->details(), "Pages") && says(pages->details(), "Page size"));
     TEST_CHECK(badge(rig) == "Link" && line(rig) == pathOf(rig, "paper.pdf"));
 
     visit(rig, "link-archive");

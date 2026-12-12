@@ -47,9 +47,9 @@ namespace {
   std::string noticeText(QuietNotice notice) {
     switch (notice) {
     case QuietNotice::Loading:
-      return i18n::tr("ui.miller-view.loading");
+      return i18n::tr("view.placeholder.loading");
     case QuietNotice::Empty:
-      return i18n::tr("ui.miller-view.this-folder-is-empty");
+      return i18n::tr("view.placeholder.empty-folder");
     case QuietNotice::Unreadable:
       return i18n::tr("ui.quiet-column-view.this-folder-could-not-be-read");
     case QuietNotice::Gone:

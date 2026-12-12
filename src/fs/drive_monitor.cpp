@@ -238,7 +238,7 @@ namespace {
     std::ifstream file(std::format("/proc/{}/comm", pid));
     std::string name;
     std::getline(file, name);
-    return name.empty() ? i18n::tr("fs.drive-monitor.process", "pid", pid) : name;
+    return name.empty() ? i18n::tr("mounts.drive.process", "pid", pid) : name;
   }
 
   // The first name of a themed icon, without "-symbolic"; empty for other icons.
@@ -309,14 +309,14 @@ struct luciole::DriveMonitor::State : std::enable_shared_from_this<State> {
     if (handle.volume) {
       drive.key = "volume:" + identifier(handle.volume.get());
       const GString name(g_volume_get_name(handle.volume.get()));
-      drive.label = name ? name.get() : i18n::tr("fs.drive-monitor.volume");
+      drive.label = name ? name.get() : i18n::tr("mounts.drive.volume-fallback");
       if (!mount) {
         handle.mount.reset(g_volume_get_mount(handle.volume.get()));
         mount = handle.mount.get();
       }
     } else {
       const GString name(g_mount_get_name(mount));
-      drive.label = name ? name.get() : i18n::tr("fs.drive-monitor.mount");
+      drive.label = name ? name.get() : i18n::tr("mounts.drive.mount");
     }
     if (handle.volume) {
       handle.device.reset(g_volume_get_drive(handle.volume.get()));
@@ -375,7 +375,8 @@ struct luciole::DriveMonitor::State : std::enable_shared_from_this<State> {
             : configuredEntry        ? std::string_view(configuredEntry->source)
                                      : std::string_view{},
         .hasDevice = device != nullptr,
-        .removable = isRemovableDrive(device)
+        .removable = (mountedEntry && mountedEntry->removable)
+            || isRemovableDrive(device)
             || canEjectVolume(handle.volume.get())
             || (mount != nullptr && g_mount_can_eject(mount) != FALSE),
     });
@@ -505,6 +506,7 @@ struct luciole::DriveMonitor::State : std::enable_shared_from_this<State> {
            .kind = DriveKind::Network}
       );
     }
+    mergeRemovableMounts(drives, systemMounts.mountedFilesystems(), systemMounts.configuredFilesystems());
     // Group Local -> Removable -> Network, keeping surviving rows in their prior order within each section; root stays
     // first. Each prior slot matches once so duplicate keys (cloned UUIDs) keep their interleaved order.
     struct RankedDrive {
@@ -677,11 +679,7 @@ void luciole::DriveMonitor::mount(
   }
   const auto handle = m_state->handles.find(key);
   if (drive == nullptr || handle == m_state->handles.end() || (!handle->second.systemMount && !handle->second.volume)) {
-    done(
-        std::unexpected(
-            FileError{FileErrorKind::Unavailable, i18n::tr("fs.drive-monitor.this-drive-no-longer-available")}
-        )
-    );
+    done(std::unexpected(FileError{FileErrorKind::Unavailable, i18n::tr("mounts.drive.unavailable")}));
     return;
   }
   if (handle->second.systemMount) {
@@ -717,7 +715,7 @@ struct luciole::DriveMonitor::State::RemoveRequest {
 
   void failBusy() {
     result.busy = true;
-    result.error = i18n::tr("fs.drive-monitor.drive-is-in-use");
+    result.error = i18n::tr("mounts.drive.in-use");
     complete();
   }
 
@@ -742,9 +740,7 @@ struct luciole::DriveMonitor::State::RemoveRequest {
     if (!process) {
       request->result.error = !request->initialError.empty()
           ? request->initialError
-          : (owned && owned->message != nullptr
-                 ? owned->message
-                 : i18n::tr("fs.drive-monitor.could-not-request-administrator-authentication"));
+          : (owned && owned->message != nullptr ? owned->message : i18n::tr("mounts.auth.request-failed"));
       request->complete();
       return;
     }
@@ -785,7 +781,7 @@ struct luciole::DriveMonitor::State::RemoveRequest {
       if (!stderrText.empty()) {
         request->result.error = stderrText;
       } else if (exitStatus == 127) {
-        request->result.error = i18n::tr("fs.drive-monitor.authentication-failed");
+        request->result.error = i18n::tr("mounts.auth.failed");
       } else {
         request->result.error = request->initialError;
       }
@@ -1021,12 +1017,7 @@ void luciole::DriveMonitor::remove(const std::string& key, std::function<void(Dr
       || !handle->second.mount
       || drive->removal == DriveRemoval::None
       || (drive->removal == DriveRemoval::PowerOff && !handle->second.device)) {
-    done(
-        {.error = i18n::tr("fs.drive-monitor.this-drive-can-no-longer-be"),
-         .busy = false,
-         .cancelled = false,
-         .blockers = {}}
-    );
+    done({.error = i18n::tr("mounts.drive.not-removable"), .busy = false, .cancelled = false, .blockers = {}});
     return;
   }
   const auto nativePath = drive->root && drive->root->isNative() ? drive->root->nativePath() : std::nullopt;
@@ -1085,6 +1076,40 @@ void luciole::DriveMonitor::remove(const std::string& key, std::function<void(Dr
         request.release()
     );
     break;
+  }
+}
+
+void luciole::mergeRemovableMounts(
+    std::vector<Drive>& drives, std::span<const MountedFilesystem> mounted,
+    std::span<const ConfiguredFilesystem> configured
+) {
+  for (const auto& entry : mounted) {
+    if (!entry.removableFallback) {
+      continue;
+    }
+    const auto root = Location::fromPath(entry.path);
+    if (std::ranges::contains(drives, root, &Drive::root)) {
+      continue;
+    }
+    // Some volume monitors expose the block volume without attaching its system-managed mount.
+    if (const auto volume = std::ranges::find(drives, "volume:" + entry.source, &Drive::key); volume != drives.end()) {
+      if (!volume->root) {
+        volume->root = root;
+        volume->kind = DriveKind::Removable;
+        volume->glyph = "device-usb";
+      }
+      continue;
+    }
+    const auto* config = configuredFilesystemFor(entry.path, {}, {}, configured);
+    drives.push_back({
+        .key = "mount:" + root.uri(),
+        .label = config ? config->label : root.displayName().value_or(entry.path),
+        .glyph = "device-usb",
+        .root = root,
+        .usage = std::nullopt,
+        .iconName = {},
+        .kind = DriveKind::Removable,
+    });
   }
 }
 

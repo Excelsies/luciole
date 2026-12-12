@@ -42,7 +42,8 @@ jobs:
     container:
       image: archlinux:latest
     steps:
-      - name: Install dependencies
+      - &arch-deps
+        name: Install dependencies
         run: |
           pacman -Syu --noconfirm --needed \
             base-devel git meson ninja pkgconf ccache zstd \
@@ -53,8 +54,8 @@ jobs:
             gdk-pixbuf2 glycin libheif libwebp librsvg libpng \
             tomlplusplus acl libarchive xz curl libxml2 \
             nlohmann-json stb \
-            python ffmpeg ffmpegthumbnailer poppler 7zip \
-            just clang
+            python ffmpeg ffmpegthumbnailer poppler 7zip bat \
+            just clang mold
 
       - uses: actions/checkout@v6
 
@@ -62,8 +63,14 @@ jobs:
       # PR runs reuse it without evicting each other from the repository quota.
       - name: Configure ccache
         run: |
-          echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache" >> "$GITHUB_ENV"
-          echo "CCACHE_MAXSIZE=1G" >> "$GITHUB_ENV"
+          {
+            echo "CCACHE_DIR=$GITHUB_WORKSPACE/.ccache"
+            echo "CCACHE_MAXSIZE=400M"
+            echo "CFLAGS=-g0"
+            echo "CXXFLAGS=-g0"
+            echo "CC_LD=mold"
+            echo "CXX_LD=mold"
+          } >> "$GITHUB_ENV"
 
       - name: Restore ccache
         uses: actions/cache/restore@v4
@@ -78,6 +85,10 @@ jobs:
       - name: Test
         run: just test debug
 
+      - name: ccache stats
+        if: always()
+        run: ccache -s
+
       - name: Save ccache
         if: github.event_name == 'push'
         uses: actions/cache/save@v4
@@ -85,12 +96,41 @@ jobs:
           path: .ccache
           key: ccache-arch-${{ github.sha }}
 
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      - *arch-deps
+
+      # Depth 2 keeps the PR merge commit's first parent: the base tip GitHub merged onto.
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 2
+
       - name: Check clang-tidy version
         run: |
           clang-tidy --version | grep -q 'version 23\.' || { clang-tidy --version; echo "error: expected clang-tidy 23" >&2; exit 1; }
 
+      # A PR tidies the changed .cpp files and the sources that include changed headers;
+      # anything else, and every push to main, runs the full pass.
       - name: Lint
-        run: just lint
+        env:
+          EVENT: ${{ github.event_name }}
+        # pull_request.base.sha goes stale when the base branch advances; HEAD^1 does not.
+        run: |
+          files=()
+          if [[ "$EVENT" == pull_request ]]; then
+            git config --global --add safe.directory "$GITHUB_WORKSPACE"
+            mapfile -t files < <(git diff --name-only --diff-filter=d HEAD^1 HEAD | python3 .github/workflows/scripts/tidy-targets.py src tests)
+            if [[ "${files[0]-}" == ALL ]]; then
+              files=()
+            elif (( ${#files[@]} == 0 )); then
+              echo "No C++ sources changed."; exec just lint-python lint-prose
+            fi
+          fi
+          just lint "${files[@]}"
 
   build-musl:
     name: Build and test (Alpine/musl)
@@ -117,10 +157,12 @@ jobs:
             --workdir /src \
             --env BUILD_REVISION="$GITHUB_SHA" \
             --env CCACHE_DIR=/src/.ccache \
-            --env CCACHE_MAXSIZE=1G \
+            --env CCACHE_MAXSIZE=400M \
+            --env CFLAGS=-g0 --env CXXFLAGS=-g0 \
+            --env CC_LD=mold --env CXX_LD=mold \
             alpine:edge sh -euxc '
               apk add --no-cache \
-                build-base meson ninja pkgconf ccache dbus libwebp-dev \
+                build-base meson ninja pkgconf ccache mold dbus libwebp-dev \
                 wayland-dev wayland-protocols mesa-dev libxkbcommon-dev \
                 freetype-dev fontconfig-dev cairo-dev pango-dev harfbuzz-dev \
                 glib-dev curl-dev libxml2-dev gdk-pixbuf-dev librsvg-dev libpng-dev \
@@ -132,10 +174,11 @@ jobs:
               meson setup build-musl --buildtype=debug \
                 -Dtests=enabled -Dnative_optimizations=false \
                 -Dbuild_revision="$BUILD_REVISION"
-              meson compile -C build-musl --jobs 2 luciole folder-totals-test disk-usage-test
+              meson compile -C build-musl luciole folder-totals-test disk-usage-test
               meson test -C build-musl --no-rebuild --print-errorlogs folder-totals disk-usage
               ./build-musl/luciole --help
               ./build-musl/luciole --version
+              ccache -s
             '
 
       - name: Save ccache

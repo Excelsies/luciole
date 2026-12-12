@@ -46,7 +46,7 @@ namespace {
   void badgeMatches(
       ::test::SceneCapture& capture, luciole::FileIconCache& icons, std::string_view message, bool problem, float scale
   ) {
-    FilePreviewView side(icons, false, [] {}, [] {}, [] {});
+    FilePreviewView side(icons, false, [] {}, [] {}, [] {}, [] {});
     auto snapshot = pdfSnapshot();
     snapshot.image = nullptr;
     snapshot.message = std::string(message);
@@ -121,7 +121,7 @@ namespace {
   void pageCardMatchesTheSidePreview(::test::SceneCapture& capture, luciole::FileIconCache& icons) {
     setPalette(luciole::test::tiles::testPalette());
     for (const float scale : {1.0F, 1.5F}) {
-      FilePreviewView side(icons, false, [] {}, [] {}, [] {});
+      FilePreviewView side(icons, false, [] {}, [] {}, [] {}, [] {});
       auto snapshot = pdfSnapshot();
       snapshot.image = nullptr;
       snapshot.text = " "; // a page with nothing drawn on it

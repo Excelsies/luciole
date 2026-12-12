@@ -39,7 +39,7 @@ namespace luciole {
             ),
             ui::button(
                 {.out = &question.save,
-                 .text = i18n::tr("app.create-controller.save"),
+                 .text = i18n::tr("create.dialog.save"),
                  .variant = ButtonVariant::Primary,
                  .onClick = std::move(save)}
             )

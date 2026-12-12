@@ -1,7 +1,9 @@
 #include "app/job_activity.h"
 #include "app/operation_hub.h"
 #include "event_loop/glib_poll_source.h"
+#include "fs/directory_session.h"
 #include "fs/gio_interop.h"
+#include "fs/gio_ptr.h"
 #include "fs/posix_fd.h"
 #include "operations/copy_receipt.h"
 #include "operations/transfer_pacing.h"
@@ -18,6 +20,7 @@
 #include <filesystem>
 #include <fstream>
 #include <glib.h>
+#include <optional>
 #include <semaphore>
 #include <stdexcept>
 #include <string_view>
@@ -445,6 +448,42 @@ namespace {
     TEST_CHECK(workspace.hub.resumeActivity(job->id()) && !service.paused());
     service.cancel();
     pump.until([&] { return !service.busy(); });
+  }
+
+  void archiveDragRetention(Pump& pump) {
+    Fixture fixture;
+    fixture.write("payload");
+    luciole::ArchiveService browser;
+    TEST_CHECK(browser.compress({fixture.at("payload")}, fixture.at("payload.zip"), luciole::ArchiveFormat::Zip));
+    pump.until([&] { return !browser.busy(); });
+    TEST_CHECK(!browser.error() && browser.inspect(fixture.at("payload.zip")));
+    pump.until([&] { return !browser.busy(); });
+    TEST_CHECK(browser.catalog() && !browser.error());
+    Workspace workspace;
+    const auto destinationWindow = workspace.model.addWindow();
+    const auto destinationPage = workspace.model.addTab(destinationWindow);
+    auto copy = workspace.hub.create<luciole::TransferService>(destinationPage);
+    TEST_CHECK(copy->service<luciole::TransferService>().start(
+        {{fixture.at("payload")}, fixture.at("destination"), luciole::TransferAction::Copy}
+    ));
+    pump.until([&] { return !copy->running(); });
+    TEST_CHECK(workspace.hub.canUndo());
+    auto job = workspace.hub.create<luciole::ArchiveService>(workspace.page);
+    const auto id = job->id();
+    auto& service = job->service<luciole::ArchiveService>();
+    TEST_CHECK(service.exportMembers(browser.catalog(), {"payload"}));
+    pump.until([&] { return !job->running(); });
+    TEST_CHECK(!service.error() && service.exportedMembers().size() == 1 && workspace.hub.canUndo());
+    const auto path = *service.exportedMembers().front().nativePath();
+    TEST_CHECK(fs::exists(path));
+    job.reset();
+    TEST_CHECK(workspace.model.close(workspace.page));
+    workspace.hub.detach(workspace.page);
+    workspace.hub.update(destinationWindow);
+    TEST_CHECK(workspace.hub.find(id) && fs::exists(path) && workspace.hub.canUndo());
+    workspace.hub.shutdown();
+    pump.until([&] { return !workspace.hub.shutdownPending(); });
+    TEST_CHECK(!fs::exists(path));
   }
 
   void batchRenameHistory(Pump& pump) {
@@ -1492,6 +1531,61 @@ namespace {
     const auto results = workspace.hub.activities();
     TEST_CHECK(results.size() == 1 && results[0].finished && results[0].state == ActivityState::Cancelled);
   }
+  void meteredArchiveActivity(Pump& pump) {
+    Fixture fixture;
+    {
+      std::ofstream out(fixture.root / "bulk.bin", std::ios::binary);
+      const std::string block(1 << 20, 'B');
+      for (int i = 0; i < 128; ++i) {
+        out << block;
+      }
+    }
+    luciole::ArchiveService writer;
+    TEST_CHECK(writer.compress({fixture.at("bulk.bin")}, fixture.at("bulk.tar"), luciole::ArchiveFormat::Tar));
+    pump.until([&] { return !writer.busy(); });
+    TEST_CHECK(!writer.error());
+    Workspace workspace;
+    auto job = workspace.hub.create<luciole::ArchiveService>(workspace.page);
+    auto& archive = job->service<luciole::ArchiveService>();
+    TEST_CHECK(archive.extract(fixture.at("bulk.tar"), fixture.at("out")));
+    pump.until([&] {
+      return archive.totalBytes() > 0 && archive.totalItems() > 0;
+    }); // Both denominators land before payload is written.
+    std::optional<luciole::JobActivity> live;
+    pump.until([&] {
+      const auto activities = workspace.hub.activities();
+      if (!activities.empty() && activities.front().progress) {
+        live = activities.front();
+        return true;
+      }
+      return !archive.busy();
+    });
+    TEST_CHECK(live && live->progress >= 0.0F && live->progress <= 1.0F);
+    TEST_CHECK(live && !live->progressText.empty() && live->detailLeft.contains(" of "));
+    TEST_CHECK(live && live->statusRight.contains("Extracting"));
+    pump.until([&] { return !archive.busy(); });
+    TEST_CHECK(!archive.error() && fs::exists(fixture.root / "out/bulk.bin"));
+    auto batchJob = workspace.hub.create<luciole::ArchiveService>(workspace.page);
+    auto& batch = batchJob->service<luciole::ArchiveService>();
+    fs::create_directory(fixture.root / "batch-out");
+    TEST_CHECK(batch.extractMany({fixture.at("bulk.tar")}, fixture.at("batch-out")));
+    std::optional<luciole::JobActivity> batchMid;
+    pump.until([&] {
+      if (batch.totalBytes() > 0) {
+        for (const auto& activity : workspace.hub.activities()) {
+          if (activity.id == batchJob->id()) {
+            batchMid = activity;
+          }
+        }
+        return true;
+      }
+      return !batch.busy();
+    });
+    // A batch row keeps the per-archive fraction even while its running child publishes byte meters.
+    TEST_CHECK(batchMid && batchMid->detailLeft.empty() && batchMid->statusRight.empty() && batchMid->progress);
+    pump.until([&] { return !batch.busy(); });
+    TEST_CHECK(!batch.error() && fs::exists(fixture.root / "batch-out/bulk/bulk.bin"));
+  }
   void cancelledPacedTransferCleanup(Pump& pump) {
     Fixture fixture;
     {
@@ -1575,6 +1669,147 @@ namespace {
     TEST_CHECK(!fs::exists(fixture.root / "before.txt") && fs::exists(fixture.root / "after.txt"));
     TEST_CHECK(workspace.hub.canUndo());
   }
+
+  void mutationLocationBroadcasts(Pump& pump) {
+    struct Observer final : OperationHub::Owner {
+      std::vector<luciole::Location> locations;
+      std::vector<luciole::TransferResult> transfers;
+      std::vector<luciole::Location> aliasOriginals;
+      std::vector<luciole::NativeMutationAlias> aliases;
+      unsigned locationBroadcasts = 0;
+      unsigned aliasBroadcasts = 0;
+      unsigned transferBroadcasts = 0;
+      bool lastMetadataOnly = false;
+      bool lastIncludeMonitored = false;
+      bool wantAliases = false;
+      void jobChanged(OperationJob&) override {}
+      void transfersFinished(const std::vector<luciole::TransferResult>& results) override {
+        transfers = results;
+        ++transferBroadcasts;
+      }
+      void
+      locationsChanged(std::span<const luciole::Location> changed, bool metadataOnly, bool includeMonitored) override {
+        locations.assign(changed.begin(), changed.end());
+        lastMetadataOnly = metadataOnly;
+        lastIncludeMonitored = includeMonitored;
+        ++locationBroadcasts;
+      }
+      void aliasesChanged(
+          std::span<const luciole::Location> originalLocations, std::span<const luciole::NativeMutationAlias> resolved,
+          bool metadataOnly, bool includeMonitored
+      ) override {
+        aliasOriginals.assign(originalLocations.begin(), originalLocations.end());
+        aliases.assign(resolved.begin(), resolved.end());
+        lastMetadataOnly = metadataOnly;
+        lastIncludeMonitored = includeMonitored;
+        ++aliasBroadcasts;
+      }
+      bool wantsNativeAliases() const override { return wantAliases; }
+    } observer;
+    Fixture fixture;
+    const auto rootLocation = luciole::Location::fromPath(fixture.root.native());
+    Workspace workspace;
+    const auto other = workspace.model.addTab(workspace.model.addWindow());
+    workspace.hub.attach(other, observer);
+
+    // Read-only preparation that never mutates must not broadcast.
+    {
+      const auto job = workspace.hub.create<luciole::CreateService>(workspace.page);
+      auto& service = job->service<luciole::CreateService>();
+      TEST_CHECK(service.prepare(rootLocation, luciole::CreateKind::Folder));
+      pump.until([&] { return !service.busy(); });
+      service.cancel();
+      workspace.hub.update(workspace.window);
+      TEST_CHECK(observer.locationBroadcasts == 0);
+    }
+
+    // Creating a folder broadcasts its parent and destination to other pages with direct-child precision.
+    {
+      const auto job = workspace.hub.create<luciole::CreateService>(workspace.page);
+      auto& service = job->service<luciole::CreateService>();
+      TEST_CHECK(service.prepare(rootLocation, luciole::CreateKind::Folder));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.create("created-dir"));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(observer.locationBroadcasts == 1 && !observer.lastMetadataOnly);
+      const auto impact = luciole::locationsImpactOnLocation(observer.locations, rootLocation);
+      TEST_CHECK(
+          impact.affected && !impact.fullRefresh && impact.directChildren == std::vector<std::string>{"created-dir"}
+      );
+      TEST_CHECK(!luciole::locationsAffectLocation(observer.locations, fixture.at("unrelated")));
+    }
+
+    // Renaming broadcasts source and destination to other pages.
+    {
+      const auto job = workspace.hub.create<luciole::RenameService>(workspace.page);
+      auto& service = job->service<luciole::RenameService>();
+      TEST_CHECK(service.prepare(fixture.at("created-dir")));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(observer.locationBroadcasts == 1);
+      TEST_CHECK(service.rename("renamed-dir"));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(observer.locationBroadcasts == 2);
+      const auto impact = luciole::locationsImpactOnLocation(observer.locations, rootLocation);
+      TEST_CHECK(
+          impact.affected
+          && !impact.fullRefresh
+          && std::ranges::contains(impact.directChildren, "created-dir")
+          && std::ranges::contains(impact.directChildren, "renamed-dir")
+      );
+      TEST_CHECK(luciole::locationsAffectLocation(observer.locations, fixture.at("renamed-dir")));
+    }
+
+    // Permission mutations broadcast metadataOnly = true so views can refresh facts without dropping rows.
+    {
+      fixture.write("perm.txt");
+      const auto job = workspace.hub.create<luciole::PermissionService>(workspace.page);
+      auto& service = job->service<luciole::PermissionService>();
+      TEST_CHECK(service.prepare(fixture.at("perm.txt")));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.snapshot().info.has_value());
+      const std::uint32_t nextMode = (service.snapshot().info->mode & 07777U) == 0600U ? 0640U : 0600U;
+      luciole::PermissionEdit edit;
+      edit.mode = nextMode;
+      TEST_CHECK(service.apply(std::move(edit)));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(observer.locationBroadcasts == 3 && observer.lastMetadataOnly);
+    }
+
+    // When no attached page requests native aliases, local mutations skip alias resolution.
+    TEST_CHECK(observer.aliasBroadcasts == 0);
+
+    // Mutating through a symlinked directory resolves native aliases matching the real folder's cached identity.
+    {
+      observer.wantAliases = true;
+      fs::create_directory(fixture.root / "real-dir");
+      fs::create_directory_symlink(fixture.root / "real-dir", fixture.root / "alias-dir");
+      luciole::DirectorySession realSession;
+      realSession.open(fixture.at("real-dir"));
+      pump.until([&] { return realSession.snapshot().status == luciole::DirectoryStatus::Ready; });
+      TEST_CHECK(realSession.folderIdentity().has_value());
+
+      observer.aliases.clear();
+      const auto job = workspace.hub.create<luciole::CreateService>(workspace.page);
+      auto& service = job->service<luciole::CreateService>();
+      TEST_CHECK(service.prepare(fixture.at("alias-dir"), luciole::CreateKind::EmptyFile));
+      pump.until([&] { return !service.busy(); });
+      TEST_CHECK(service.create("via-link.txt"));
+      pump.until([&] { return !service.busy(); });
+      pump.until([&] {
+        const auto impact = luciole::aliasesImpactOnFolder(observer.aliases, realSession.folderIdentity());
+        return impact.affected
+            && !impact.fullRefresh
+            && impact.directChildren == std::vector<std::string>{"via-link.txt"};
+      });
+    }
+
+    // SMB case-insensitive matching works through locationsAffectLocation too.
+    const std::array smbChanged{luciole::Location::fromUri("smb://nas/Share/Folder/File.txt")};
+    TEST_CHECK(luciole::locationsAffectLocation(smbChanged, luciole::Location::fromUri("smb://NAS/share/folder")));
+    TEST_CHECK(luciole::locationsAffectLocation(smbChanged, luciole::Location::fromUri("smb://nas/share"), true));
+
+    workspace.hub.detach(other);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -1599,9 +1834,11 @@ int main(int argc, char** argv) {
   conflictCancelAndRehome(pump);
   historyAndInspection(pump);
   cancelledArchive(pump);
+  meteredArchiveActivity(pump);
   batchArchiveActivity(pump);
   preparedJobCompletion(pump);
   boundedReports(pump);
+  archiveDragRetention(pump);
   batchRenameHistory(pump);
   renameHistoryReplacement(pump);
   creationHistory(pump);
@@ -1618,5 +1855,6 @@ int main(int argc, char** argv) {
   copyCleanupReport(pump);
   cancelledPacedTransferCleanup(pump);
   detachedPreparingRenameCommit(pump);
+  mutationLocationBroadcasts(pump);
   pump.until([] { return !luciole::CopyReceipt::cleanupPending() && !luciole::transfer::cleanupPending(); });
 }

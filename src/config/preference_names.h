@@ -34,7 +34,8 @@ namespace luciole::preference_schema {
        {luciole::SortField::Owner, "owner"},
        {luciole::SortField::Group, "group"},
        {luciole::SortField::Permissions, "permissions"},
-       {luciole::SortField::Location, "location"}}
+       {luciole::SortField::Location, "location"},
+       {luciole::SortField::Items, "items"}}
   );
   inline constexpr auto kGroupings = std::to_array<Named<luciole::Grouping>>(
       {{luciole::Grouping::None, "none"}, {luciole::Grouping::Type, "type"}, {luciole::Grouping::Modified, "modified"}}
@@ -67,6 +68,14 @@ namespace luciole::preference_schema {
   );
   inline constexpr auto kFilenameTruncations = std::to_array<Named<luciole::FilenameTruncation>>(
       {{luciole::FilenameTruncation::Middle, "middle"}, {luciole::FilenameTruncation::End, "end"}}
+  );
+  inline constexpr auto kDateFormats = std::to_array<Named<luciole::DateFormat>>(
+      {{luciole::DateFormat::Iso, "iso"},
+       {luciole::DateFormat::Friendly, "friendly"},
+       {luciole::DateFormat::Relative, "relative"}}
+  );
+  inline constexpr auto kTimeFormats = std::to_array<Named<luciole::TimeFormat>>(
+      {{luciole::TimeFormat::Hour24, "24h"}, {luciole::TimeFormat::Hour12, "12h"}}
   );
   inline constexpr auto kThumbnailPolicies = std::to_array<Named<luciole::ThumbnailPolicy>>(
       {{luciole::ThumbnailPolicy::Never, "never"},

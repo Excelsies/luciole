@@ -25,7 +25,7 @@ namespace luciole {
     constexpr std::uint32_t kModifiers = KeyMod::Shift | KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super;
 
     std::string readSentence(const FileError& error) {
-      return i18n::tr(error.kind == FileErrorKind::Cancelled ? "common.cancelled-sentence" : kUnreadableKey);
+      return i18n::tr(error.kind == FileErrorKind::Cancelled ? "common.cancelled-message" : kUnreadableKey);
     }
 
     std::optional<std::string> refusal(const std::expected<void, editing::TableError>& result) {

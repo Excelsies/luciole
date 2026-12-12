@@ -62,7 +62,6 @@ bool luciole::DirectoryModel::applySnapshot(
     return true;
   }
   const auto focused = m_selection.focused;
-  const auto focusedRow = focused ? rowOf(*focused) : std::nullopt;
   const auto focusedParent = focused ? treeParent(*focused) : std::nullopt;
   const bool focusedSelected = focused && m_selection.selected.contains(*focused);
   m_preserveRootOrder = preserveRootOrder;
@@ -137,16 +136,18 @@ bool luciole::DirectoryModel::applySnapshot(
   std::vector<EntryId> removalOrder;
   if (sameLocation
       && snapshot.status == DirectoryStatus::Ready
-      && focusedRow
+      && focused
       && (slots.empty() || slots[sourceSlot(slots, snapshot.entries, *focused)] == kNoRow)
       && !replaced.contains(*focused)) {
-    // Keep the previous visible order only for an actual removal, never a filter or an incomplete scan.
-    removalOrder.reserve(m_rows.size() - 1);
-    removalOrder.insert(
-        removalOrder.end(), m_rows.begin() + static_cast<std::ptrdiff_t>(*focusedRow + 1), m_rows.end()
-    );
-    for (auto index = *focusedRow; index > 0; --index) {
-      removalOrder.push_back(m_rows[index - 1]);
+    if (const auto focusedRow = rowOf(*focused)) {
+      // Keep the previous visible order only for an actual removal, never a filter or an incomplete scan.
+      removalOrder.reserve(m_rows.size() - 1);
+      removalOrder.insert(
+          removalOrder.end(), m_rows.begin() + static_cast<std::ptrdiff_t>(*focusedRow + 1), m_rows.end()
+      );
+      for (auto index = *focusedRow; index > 0; --index) {
+        removalOrder.push_back(m_rows[index - 1]);
+      }
     }
   }
   m_presentations = std::move(presentations);
@@ -318,6 +319,14 @@ void luciole::DirectoryModel::folderSizesChanged() {
   rebuildProjection();
   notify();
 }
+void luciole::DirectoryModel::setFolderItemsLookup(FolderItemsLookup lookup) { m_folderItems = std::move(lookup); }
+void luciole::DirectoryModel::folderItemsChanged() {
+  if (m_sort.field != SortField::Items || !m_folderItems) {
+    return;
+  }
+  rebuildProjection();
+  notify();
+}
 std::optional<luciole::Location> luciole::DirectoryModel::location(EntryId id) const {
   const auto source = sourceOf(id);
   return source ? std::optional(m_snapshot.entries.location(*source)) : std::nullopt;
@@ -349,7 +358,7 @@ std::string_view luciole::DirectoryModel::typeLabel(EntryId id) const {
   if (m_snapshot.entries.isCatalogue() || m_presentations[*source].typeLabel == nullptr) {
     const auto* item = m_snapshot.entries.known(*source);
     if (!item) {
-      return *m_typeLabels.insert(i18n::tr("browser.directory-model.reading-metadata")).first;
+      return *m_typeLabels.insert(i18n::tr("location.listing.reading-metadata")).first;
     }
     return *m_typeLabels.insert(fileTypeDescription(item->type, item->symlink, item->contentType)).first;
   }
@@ -361,8 +370,13 @@ std::optional<std::uint64_t> luciole::DirectoryModel::sortNumber(EntryId id, con
     return std::nullopt;
   }
   // A folder's own size is one directory record, alike for nearly every folder; what it holds is its total.
-  if (m_sort.field == SortField::Size && m_folderSizes && known->type == FileType::Directory && !known->symlink) {
-    return m_folderSizes(id);
+  if (known->type == FileType::Directory && !known->symlink) {
+    if (m_sort.field == SortField::Size && m_folderSizes) {
+      return m_folderSizes(id);
+    }
+    if (m_sort.field == SortField::Items && m_folderItems) {
+      return m_folderItems(id);
+    }
   }
   return entrySortNumber(*known, m_sort.field);
 }
@@ -658,7 +672,7 @@ void luciole::DirectoryModel::prepareGroups() {
       group.folder = brief.type == FileType::Directory || brief.linksToDirectory;
       group.unknown = !entry && !group.folder;
       group.label = group.folder ? fileTypeDescription(FileType::Directory, false, {})
-          : !entry               ? i18n::tr("browser.file-groups.pending")
+          : !entry               ? i18n::tr("view.group.pending")
                                  : std::string(typeLabel(brief.id));
       group.key = group.label;
     }
@@ -857,10 +871,10 @@ std::optional<std::string> luciole::DirectoryModel::selectPattern(const std::str
     return error;
   }
   if (!canSelect()) {
-    return i18n::tr("browser.directory-model.listing-not-available-for-selection");
+    return i18n::tr("location.selection.listing-unavailable");
   }
   if (m_singleSelection) {
-    return i18n::tr("browser.directory-model.only-one-item-can-be");
+    return i18n::tr("location.selection.single-only");
   }
   const auto folded = foldedDisplayText(pattern);
   const std::unique_ptr<GPatternSpec, decltype(&g_pattern_spec_free)> spec(

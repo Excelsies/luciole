@@ -281,8 +281,7 @@ namespace luciole {
           m_inner = startKindLoad(m_view, m_request, m_workers, innerFrameNeeded());
         } catch (const std::invalid_argument&) {
           fail(
-              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"),
-              i18n::tr("thumbnails.preview-service.read-error")
+              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr("preview.status.read-error")
           );
         }
       }

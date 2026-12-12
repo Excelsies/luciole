@@ -120,8 +120,9 @@ In addition to linked-library runtime packages, ship or recommend the following 
 | `ffmpegthumbnailer` | Recommended for shared video-thumbnail filmstrips; executable/runtime closure only, no development headers. |
 | GStreamer plugins | With playback built: gst-plugins-base for `playbin`, `parsebin`, `videoconvertscale`, `appsink` and `capsfilter`, plus the demuxers and decoders for the formats the package supports and an audio output (PipeWire or PulseAudio). A file whose plugins are missing ends in the player's error state. |
 | `pdftoppm`, `pdfinfo` | PDF support, usually from Poppler utilities. |
+| `bat` | Optional syntax highlighting in text previews. |
 | `bwrap` (Bubblewrap) | Optional sandbox for installed XDG `.thumbnailer` helpers. Requires working namespace isolation. |
-| `7zz`, `7z` or `7za` | Encrypted 7z input; searched in that order. `LUCIOLE_7Z` can select an absolute executable path. |
+| `7zz`, `7z` or `7za` | Encrypted 7z input, including compatible p7zip; encrypted RAR additionally requires RAR decoding support. Searched in that order. `LUCIOLE_7Z` can select an absolute executable path. |
 | `xdg-terminal-exec` | Recommended for automatic terminal selection; configured commands and supported terminals can also be used directly. |
 
 Missing optional helpers do not prevent ordinary local browsing. File Roller, Ark, Qt/KIO, unrar and a Samba server are not Luciole dependencies. User scripts require their own interpreters; Luciole does not require a scripting language at runtime.
@@ -135,6 +136,8 @@ A usable session bus and daemon activation are required; a GNOME desktop session
 Administrator access uses GVfs's `admin:///` provider. Keep its normal distribution authorization policy and privileged-helper setup. Luciole installs no setuid binary, Polkit policy or authentication agent, and its window continues running under the user's account. The existing Nix GVfs package supplies the backend; enabling the system services and authentication agent remains a system configuration choice.
 
 Device mounting and LUKS unlocking additionally use `gvfs-udisks2-volume-monitor` and the UDisks2 system service over the system bus. Provide the monitor's GIO module/metadata and session D-Bus activation files. UDisks owns the encryption backend and filesystem helpers; include their normal device-mapper udev rules so unlocked mappings can be identified. Luciole does not invoke cryptsetup or require its development library. System authorization remains subject to UDisks/Polkit policy and an available desktop authentication agent when needed. An optional system secret service can retain provider credentials for the session. The NixOS module keeps service activation manual.
+
+iOS device access is optional and uses the GVfs AFC backend (`gvfsd-afc`, `afc.mount`) and AFC volume monitor, commonly packaged as `gvfs-afc`. Provide the system USB multiplexing service (`usbmuxd`), its device permissions and the normal pairing support. Luciole does not require libimobiledevice as a build dependency or initiate privileged device services. Users unlock and trust the computer on the device before mounting it.
 
 SFTP needs `gvfsd-sftp`, its `sftp.mount` descriptor (which also advertises the `ssh` alias), and the SSH client used by that provider. An SSH client or the GIO client module alone does not supply SFTP browsing. Keep the backend executable, mount data and daemon activation available to the same desktop session as Luciole.
 
@@ -245,7 +248,7 @@ meson compile -C build-check
 meson test -C build-check --print-errorlogs
 ```
 
-Tests additionally need Python 3, `dbus-daemon`, `glib-compile-schemas`, `wayland-server` development files and libwebp development files. Provide FFmpeg, ffmpegthumbnailer, Poppler utilities, 7-Zip and image loaders, including AVIF/HEIF support. The `thumbnail` suite's format checks expect a Glycin-enabled GdkPixbuf; without Glycin its PNG-compressed ICO check fails. Ordinary headless suites need no compositor; their local-VFS override does not verify GVfs activation.
+Tests additionally need Python 3, `dbus-daemon`, `glib-compile-schemas`, `wayland-server` development files and libwebp development files. Provide FFmpeg, Poppler utilities, 7-Zip and image loaders, including AVIF/HEIF support. The optional `ffmpegthumbnailer` executable enables the real filmstrip comparison in the `thumbnail` suite; without it the suite checks plain video thumbnails, and missing and failing helper fallback checks always run. The suite's format checks expect a Glycin-enabled GdkPixbuf; without Glycin its PNG-compressed ICO check fails. Ordinary headless suites need no compositor; their local-VFS override does not verify GVfs activation.
 
 Smoke-test the installed binary's help/version, configuration validation, fonts, completions and an installed window with asset overrides unset. Verify image/helper availability and session access to `trash:///`. Use disposable files for operation checks. Destructive whole-Trash checks require a private mount namespace hiding user drives, not just temporary HOME/XDG directories.
 

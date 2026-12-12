@@ -24,19 +24,18 @@ namespace {
   driveRemovalError(luciole::DriveRemoval removal, const luciole::DriveRemoveResult& result, const std::string& users) {
     using enum luciole::DriveRemoval;
     if (!result.busy) {
-      return removal == Eject ? i18n::tr("app.sidebar-controller.could-not-eject-drive", "error", result.error)
-          : removal == PowerOff
-          ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive", "error", result.error)
-          : i18n::tr("app.sidebar-controller.could-not-unmount-drive", "error", result.error);
+      return removal == Eject   ? i18n::tr("sidebar.eject.failed", "error", result.error)
+          : removal == PowerOff ? i18n::tr("sidebar.safe-remove.failed", "error", result.error)
+                                : i18n::tr("sidebar.unmount.failed", "error", result.error);
     }
     if (users.empty()) {
-      return removal == Eject   ? i18n::tr("app.sidebar-controller.could-not-eject-drive-files")
-          : removal == PowerOff ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive-files")
-                                : i18n::tr("app.sidebar-controller.could-not-unmount-drive-files");
+      return removal == Eject   ? i18n::tr("sidebar.eject.files-open")
+          : removal == PowerOff ? i18n::tr("sidebar.safe-remove.files-open")
+                                : i18n::tr("sidebar.unmount.files-open");
     }
-    return removal == Eject   ? i18n::tr("app.sidebar-controller.could-not-eject-drive-it", "users", users)
-        : removal == PowerOff ? i18n::tr("app.sidebar-controller.could-not-safely-remove-drive-it", "users", users)
-                              : i18n::tr("app.sidebar-controller.could-not-unmount-drive-it", "users", users);
+    return removal == Eject   ? i18n::tr("sidebar.eject.in-use", "users", users)
+        : removal == PowerOff ? i18n::tr("sidebar.safe-remove.in-use", "users", users)
+                              : i18n::tr("sidebar.unmount.in-use", "users", users);
   }
 } // namespace
 
@@ -67,13 +66,13 @@ void SidebarController::removeDrive(const std::string& key) {
       {.align = FlexAlign::Stretch},
       luciole::dialogHeader(
           i18n::tr(
-              "app.sidebar-controller.remove-drive-title", "action", luciole::driveRemovalLabel(drive->removal), "name",
+              "sidebar.drive-removal.confirm-title", "action", luciole::driveRemovalLabel(drive->removal), "name",
               drive->label
           ),
           "player-eject", dismiss, &title
       ),
       ui::label(
-          {.text = i18n::tr("app.sidebar-controller.files-on-this-drive-will-no"),
+          {.text = i18n::tr("sidebar.drive-removal.confirm-hint"),
            .maxWidth = m_page.dialogWidth(DialogWidth::Small) - 24.0F,
            .maxLines = 4}
       ),
@@ -116,7 +115,7 @@ void SidebarController::beginDriveRemoval(const luciole::Drive& selected) {
       || drive->root != selected.root
       || drive->removal != selected.removal
       || drive->label != selected.label) {
-    m_page.actionError(i18n::tr("app.sidebar-controller.this-drive-changed-or-is-no"));
+    m_page.actionError(i18n::tr("sidebar.drive-removal.drive-changed"));
     return;
   }
   const auto key = selected.key;
@@ -151,11 +150,7 @@ void SidebarController::removeDriveWithoutAsking(
   removeDriveAfterPreparation(
       [this, root, lifetime = std::weak_ptr(m_lifetime)](auto done) {
         if (lifetime.expired()) {
-          done(
-              luciole::FileError{
-                  luciole::FileErrorKind::Cancelled, i18n::tr("app.sidebar-controller.drive-removal-cancelled")
-              }
-          );
+          done(luciole::FileError{luciole::FileErrorKind::Cancelled, i18n::tr("sidebar.drive-removal.cancelled")});
           return;
         }
         m_page.jobs().prepareDriveRemoval(root, std::move(done));
@@ -165,12 +160,12 @@ void SidebarController::removeDriveWithoutAsking(
       },
       [this, key, root, lifetime = std::weak_ptr(m_lifetime)](auto done) {
         if (lifetime.expired()) {
-          done({.error = i18n::tr("app.sidebar-controller.drive-removal-cancelled"), .busy = false, .blockers = {}});
+          done({.error = i18n::tr("sidebar.drive-removal.cancelled"), .busy = false, .blockers = {}});
           return;
         }
         const auto* current = m_drives.find(key);
         if (!current || current->root != root) {
-          done({.error = i18n::tr("app.sidebar-controller.this-drive-can-no-longer"), .busy = false, .blockers = {}});
+          done({.error = i18n::tr("sidebar.drive-removal.not-removable"), .busy = false, .blockers = {}});
           return;
         }
         m_drives.remove(key, std::move(done));
@@ -208,7 +203,7 @@ void SidebarController::removeDriveWithoutAsking(
           names += users[i];
         }
         if (users.size() > 1) {
-          names = i18n::tr("app.sidebar-controller.names-and-last", "names", names, "last", users.back());
+          names = i18n::tr("sidebar.drive-removal.names-list", "names", names, "last", users.back());
         } else if (!users.empty()) {
           names = users.front();
         }

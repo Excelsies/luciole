@@ -160,7 +160,7 @@ namespace {
     in.read(text.data(), 2000);
     text.resize(static_cast<std::size_t>(in.gcount()));
     snapshot.text = text.find('\0') == std::string::npos && !shot.starts_with("picture") ? text : std::string{};
-    FilePreviewView view(icons, false, [] {}, [] {}, [] {});
+    FilePreviewView view(icons, false, [] {}, [] {}, [] {}, [] {});
     view.sync(snapshot, 300, 560, std::string(model.typeLabel(0)));
     write(capture.capture(view, 300, 560, 1), std::format("side-{}", shot));
   }

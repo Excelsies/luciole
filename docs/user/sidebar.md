@@ -58,6 +58,16 @@ Right-click a mounted drive for **Open**, its removal action when available, and
 
 Phones, players and cameras over MTP or PTP take their icon from udev's `ID_MEDIA_PLAYER_ICON_NAME`. A udev rule can set it to any [Tabler icon](https://tabler.io/icons) name, such as `device-watch`.
 
+Mounted external disks appear under **Removable** even at custom mount points such as `/mnt/backup`. You do not need to change fstab or mount the disk through Luciole. If the desktop does not provide a removal action for that mount, use your usual system tool to unmount it.
+
+For internal partitions and network shares mounted through fstab, the usual visible locations are your home folder, directly in `/media`, and under `/media/<user>` or `/run/media/<user>`. Add `x-gvfs-show` to list one elsewhere, or `x-gvfs-hide` to leave a mount out, including an external disk. `x-gvfs-name=Data%20Disk` sets its sidebar name.
+
+If your user folders are bind mounts from a drive mounted elsewhere, add `x-gvfs-show` to that drive's base mount to show the drive itself. On NixOS, add it to the base mount's `fileSystems."/mnt/data".options`; the bind-mounted user folders remain hidden as duplicate drive rows.
+
+```text
+UUID=1234-abcd  /mnt/data  ext4  defaults,x-gvfs-show,x-gvfs-name=Data%20Disk  0 2
+```
+
 ## Unlock an encrypted drive
 
 1. Click the LUKS drive's row under Drives or Removable.

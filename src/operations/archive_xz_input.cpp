@@ -19,7 +19,7 @@ namespace {
       throwFileError(
           FileErrorKind::Unsupported,
           sentence(
-              kind, "operations.archive-xz-input.xz-archive-exceeds-decoder-memory-limit",
+              kind, "archive.xz.memory-limit",
               "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
               "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit"
           )
@@ -29,7 +29,7 @@ namespace {
       throwFileError(
           FileErrorKind::Unsupported,
           sentence(
-              kind, "operations.archive-xz-input.xz-archive-uses-unsupported-compression-or",
+              kind, "archive.xz.unsupported",
               "operations.archive-lzma-header.lzma-archive-uses-unsupported-compression-or",
               "operations.archive-lzma-header.lzip-archive-uses-unsupported-compression-or"
           )
@@ -39,8 +39,7 @@ namespace {
       throwFileError(
           FileErrorKind::Other,
           sentence(
-              kind, "operations.archive-xz-input.could-not-allocate-memory-for-xz",
-              "operations.archive-lzma-header.could-not-allocate-memory-for-lzma",
+              kind, "archive.xz.alloc-failed", "operations.archive-lzma-header.could-not-allocate-memory-for-lzma",
               "operations.archive-lzma-header.could-not-allocate-memory-for-lzip"
           )
       );
@@ -48,8 +47,7 @@ namespace {
     throwFileError(
         FileErrorKind::InvalidArgument,
         sentence(
-            kind, "operations.archive-xz-input.xz-archive-is-corrupt-or-truncated",
-            "operations.archive-lzma-header.lzma-archive-is-corrupt-or-truncated",
+            kind, "archive.xz.corrupt", "operations.archive-lzma-header.lzma-archive-is-corrupt-or-truncated",
             "operations.archive-lzma-header.lzip-archive-is-corrupt-or-truncated"
         )
     );
@@ -114,10 +112,7 @@ std::size_t luciole::archive_work::XzInput::read(std::span<char> buffer) {
     const auto status = lzma_code(&m_stream, m_eof ? LZMA_FINISH : LZMA_RUN);
     const auto produced = before - m_stream.avail_out;
     if (produced > m_budget - m_decoded) {
-      throwFileError(
-          FileErrorKind::Unsupported,
-          i18n::tr("operations.archive-xz-input.compressed-archive-exceeds-its-decoded-container")
-      );
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.xz.container-limit"));
     }
     m_decoded += produced;
     if (status == LZMA_STREAM_END && m_kind == LzmaContainer::Lzip && nextLzipMember()) {

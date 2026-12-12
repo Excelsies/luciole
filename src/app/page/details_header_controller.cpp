@@ -67,7 +67,7 @@ std::unique_ptr<Flex> DetailsHeaderController::buildHeader() {
            .controlHeight = Style::controlHeightSm,
            .contentAlign = ButtonContentAlign::Start,
            .variant = ButtonVariant::Ghost,
-           .tooltip = i18n::tr("app.details-header-controller.sort-by-name-click-again-to"),
+           .tooltip = i18n::tr("properties.column.sort-name-tooltip"),
            .paddingH = Style::spaceSm,
            .onClick = [this] { sortBy(luciole::SortField::Name); }}
       )
@@ -81,10 +81,8 @@ std::unique_ptr<Flex> DetailsHeaderController::buildHeader() {
              .controlHeight = Style::controlHeightSm,
              .contentAlign = ButtonContentAlign::Start,
              .variant = ButtonVariant::Ghost,
-             .tooltip = i18n::tr(
-                 "app.details-header-controller.sort-by-column", "column",
-                 i18n::tr(luciole::detailsColumnLabelKey(column))
-             ),
+             .tooltip =
+                 i18n::tr("properties.column.sort-tooltip", "column", i18n::tr(luciole::detailsColumnLabelKey(column))),
              .paddingH = Style::spaceSm,
              .onClick = [this, column] { sortBy(luciole::detailsColumnSort(column)); }}
         )
@@ -484,13 +482,17 @@ void DetailsHeaderController::layoutHeader(Renderer& renderer) {
     const float edge = header->x() + (Style::rtl() ? 0.0F : header->width()) - m_detailsOffset;
     handle->arrange(renderer, {edge - 4.0F, 0, 8.0F, m_detailsHeaderViewport->height()});
     auto* line = m_columnResizeLines[index];
-    const bool active = handle->hovered() || (m_columnResize && m_columnResize->index == index);
+    const bool resizing = m_columnResize && m_columnResize->index == index;
     const bool followed = std::ranges::any_of(m_columnOrder, [this, header](const auto column) {
       const auto* next = columnHeader(column);
       return next->visible() && (Style::rtl() ? next->x() < header->x() : next->x() > header->x());
     });
-    line->setVisible(followed || active);
-    line->setColor(colorSpecFromRole(active ? ColorRole::Primary : ColorRole::OutlineVariant));
+    line->setVisible(followed || resizing || handle->hovered());
+    line->setColor(colorSpecFromRole(
+        resizing                ? ColorRole::Primary
+            : handle->hovered() ? ColorRole::Hover
+                                : ColorRole::OutlineVariant
+    ));
     line->arrange(renderer, {3.5F, 4.0F, 1.0F, std::max(0.0F, handle->height() - 8.0F)});
   }
 }
@@ -632,8 +634,9 @@ void DetailsHeaderController::sortBy(luciole::SortField field) {
       : field == luciole::SortField::Group              ? Action::SortGroup
       : field == luciole::SortField::Permissions        ? Action::SortPermissions
       : field == luciole::SortField::Location           ? Action::SortLocation
+      : field == luciole::SortField::Items              ? Action::SortItems
 
-                                              : Action::SortModified;
+                                           : Action::SortModified;
   if (m_page.browser().model().sort().field == field) {
     m_page.dispatchAction(options.descending ? Action::Descending : Action::Ascending);
   } else {

@@ -515,6 +515,7 @@ bool WorkspaceApplication::running() {
   // Without a window every job is cancelled, as closing the last window always did; the application exits once
   // they stop.
   if (!live) {
+    m_clipboard.cancelDrag(true);
     m_hub.shutdown();
     m_visits.flush();
   }
@@ -1021,7 +1022,12 @@ luciole::WindowId WorkspaceApplication::newWindow(std::unique_ptr<FileChooserSes
         page->configurationChanged();
       }
     }
+    syncHostVisibility(*raw);
     raw->surface.requestLayout();
+  });
+  host->surface.setOutputChangedCallback([this, raw](wl_output* output) {
+    raw->visibleOnOutput = output != nullptr;
+    syncHostVisibility(*raw);
   });
   host->dispatcher.setCursorShapeCallback([this](auto serial, auto shape) {
     m_connection.extension<luciole::DesktopIntegration>().setCursorShape(serial, shape);
@@ -1255,7 +1261,7 @@ void WorkspaceApplication::execute(
     const bool activate =
         command == WorkspaceCommand::NewTab || (command == WorkspaceCommand::OpenTab && page.options().switchToNewTab);
     if (!newTab(window, destination ? destination : page.location(), 0, activate, opening)) {
-      page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
+      page.workspaceError(i18n::tr("app.limit.tabs"));
     }
     break;
   }
@@ -1292,7 +1298,7 @@ void WorkspaceApplication::execute(
     // Single-window mode turns an explicit new window into a tab of the current one.
     if (m_defaults.singleWindow) {
       if (!newTab(window, destination ? destination : page.location())) {
-        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another"));
+        page.workspaceError(i18n::tr("app.limit.tabs"));
       }
       break;
     }
@@ -1300,10 +1306,10 @@ void WorkspaceApplication::execute(
       const bool restored = !destination && restoreLastWindow(id);
       if (!restored && !newTab(id, destination ? destination : page.location(), 0, true, opening)) {
         m_hosts.at(id)->surface.close();
-        page.workspaceError(i18n::tr("app.workspace-application.close-tab-before-opening-another-window"));
+        page.workspaceError(i18n::tr("app.limit.tabs-window"));
       }
     } else {
-      page.workspaceError(i18n::tr("app.workspace-application.eight-window-limit-has-been-reached"));
+      page.workspaceError(i18n::tr("app.limit.windows"));
     }
     break;
   }
@@ -1359,7 +1365,7 @@ void WorkspaceApplication::execute(
     if (m_model.windows().at(window).secondary) {
       m_model.unsplit(window);
     } else if (!newPane(window, page.location(), source)) {
-      page.workspaceError(i18n::tr("app.workspace-application.browser-page-limit-has-been-reached"));
+      page.workspaceError(i18n::tr("app.limit.pages"));
     }
     break;
   case WorkspaceCommand::SwitchArea:
@@ -1845,35 +1851,31 @@ void WorkspaceApplication::tabMenu(Host& host, luciole::TabId tab, float x, floa
   auto& page = *m_pages.at(m_model.windows().at(host.id).active);
   std::vector<ContextMenuControlEntry> entries{
       {.id = 0,
-       .label = i18n::tr("app.workspace-application.new-tab"),
+       .label = i18n::tr("app.tab-menu.new"),
        .glyph = "plus",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::NewTab)},
       {.id = 1,
-       .label = i18n::tr("app.workspace-application.duplicate-tab"),
+       .label = i18n::tr("app.tab-menu.duplicate"),
        .glyph = "copy",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::DuplicateTab)},
       {.id = 2,
-       .label = i18n::tr("app.workspace-application.close-tab"),
+       .label = i18n::tr("app.tab-menu.close"),
        .glyph = "x",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::CloseTab)},
       {.id = 3,
-       .label = i18n::tr("app.workspace-application.reopen-closed-tab"),
+       .label = i18n::tr("app.tab-menu.reopen-closed"),
        .glyph = "history",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::ReopenTab)},
       {.label = "", .separator = true},
       {.id = 4,
-       .label = i18n::tr("app.workspace-application.split-view"),
+       .label = i18n::tr("app.tab-menu.split-view"),
        .glyph = "columns",
        .shortcut = luciole::keybindShortcutOptionalLabel(luciole::KeybindCommand::SplitView)},
-      {.id = 5, .label = i18n::tr("app.workspace-application.swap-panes"), .glyph = "arrows-cross"}
+      {.id = 5, .label = i18n::tr("app.tab-menu.swap-panes"), .glyph = "arrows-cross"}
   };
   if (!m_defaults.singleWindow) {
-    entries.push_back(
-        {.id = 6, .label = i18n::tr("app.workspace-application.move-tab-to-new-window"), .glyph = "device-desktop"}
-    );
-    entries.push_back(
-        {.id = 7, .label = i18n::tr("app.workspace-application.move-tab-to-next-window"), .glyph = "arrow-right"}
-    );
+    entries.push_back({.id = 6, .label = i18n::tr("app.tab-menu.move-new-window"), .glyph = "device-desktop"});
+    entries.push_back({.id = 7, .label = i18n::tr("app.tab-menu.move-next-window"), .glyph = "arrow-right"});
   }
   const auto window = host.id;
   page.workspaceMenu(
@@ -1996,7 +1998,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .controlHeight = kTabCloseSize,
              .variant = ButtonVariant::Ghost,
              .customPalette = closeTabPalette(foreground),
-             .tooltip = i18n::tr("app.workspace-application.close-tab-2"),
+             .tooltip = i18n::tr("app.tab.close-tooltip"),
              .followsCloseButtons = true,
              .minWidth = kTabCloseSize,
              .maxWidth = kTabCloseSize,
@@ -2016,9 +2018,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .glyphSize = Style::baseGlyphSize,
            .controlHeight = Style::controlHeightSm,
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip(
-               i18n::tr("app.workspace-application.new-tab-2"), luciole::KeybindCommand::NewTab
-           ),
+           .tooltip = luciole::shortcutTooltip(i18n::tr("app.tab.new-tooltip"), luciole::KeybindCommand::NewTab),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::NewTab);
            }}
@@ -2035,9 +2035,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
            .controlHeight = Style::controlHeightSm,
            .selected = window.secondary.has_value(),
            .variant = ButtonVariant::Ghost,
-           .tooltip = luciole::shortcutTooltip(
-               i18n::tr("app.workspace-application.split-view-2"), luciole::KeybindCommand::SplitView
-           ),
+           .tooltip = luciole::shortcutTooltip(i18n::tr("app.toolbar.split-view"), luciole::KeybindCommand::SplitView),
            .onClick = [this, windowId] {
              defer(windowId, m_model.windows().at(windowId).active, WorkspaceCommand::Split);
            }}
@@ -2050,7 +2048,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = i18n::tr("app.workspace-application.minimize-window"),
+             .tooltip = i18n::tr("app.window.minimize"),
              .onClick = [&host] { host.surface.minimize(); }}
         )
     );
@@ -2060,7 +2058,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = i18n::tr("app.workspace-application.toggle-maximized"),
+             .tooltip = i18n::tr("app.window.toggle-maximized"),
              .onClick = [&host] { host.surface.toggleMaximized(); }}
         )
     );
@@ -2070,9 +2068,7 @@ void WorkspaceApplication::rebuildStrip(Host& host, const luciole::TabWindow& wi
              .glyphSize = Style::baseGlyphSize,
              .controlHeight = Style::controlHeightSm,
              .variant = ButtonVariant::Ghost,
-             .tooltip = luciole::shortcutTooltip(
-                 i18n::tr("app.workspace-application.close-window"), luciole::KeybindCommand::CloseWindow
-             ),
+             .tooltip = luciole::shortcutTooltip(i18n::tr("app.window.close"), luciole::KeybindCommand::CloseWindow),
              .onClick = [&host] { host.surface.close(); }}
         )
     );
@@ -2166,6 +2162,23 @@ void WorkspaceApplication::focusChanged(Host& host, InputArea* focused) {
   }
 }
 
+bool WorkspaceApplication::windowVisible(const Host& host) {
+  return !host.closed && host.surface.isRunning() && !host.surface.suspended() && host.visibleOnOutput;
+}
+
+void WorkspaceApplication::syncHostVisibility(Host& host) {
+  const bool visible = windowVisible(host);
+  const auto window = m_model.windows().find(host.id);
+  auto* page =
+      window != m_model.windows().end() && window->second.active ? m_pages.at(window->second.active).get() : nullptr;
+  for (auto tab : host.mounted) {
+    m_pages.at(tab)->windowVisibilityChanged(visible);
+  }
+  if (page && !std::ranges::contains(host.mounted, window->second.active)) {
+    page->windowVisibilityChanged(visible);
+  }
+}
+
 void WorkspaceApplication::prepare(Host& host) {
   if (host.closed
       || !host.surface.isRunning()
@@ -2204,6 +2217,7 @@ void WorkspaceApplication::prepare(Host& host) {
     });
     divider->setOnEnter([&host](const auto&) { host.surface.requestLayout(); });
     divider->setOnLeave([&host] { host.surface.requestLayout(); });
+    divider->setOnKeyboardModalityChange([&host] { host.surface.requestLayout(); });
     host.divider = divider.get();
     auto line = ui::box({.fill = colorSpecFromRole(ColorRole::OutlineVariant), .width = 1.0F});
     divider->addChild(std::move(line));
@@ -2227,6 +2241,7 @@ void WorkspaceApplication::prepare(Host& host) {
     });
     preview->setOnEnter([&host](const auto&) { host.surface.requestLayout(); });
     preview->setOnLeave([&host] { host.surface.requestLayout(); });
+    preview->setOnKeyboardModalityChange([&host] { host.surface.requestLayout(); });
     host.previewDivider = preview.get();
     preview->addChild(
         ui::box({.out = &host.previewResizeLine, .fill = colorSpecFromRole(ColorRole::OutlineVariant), .width = 1})
@@ -2300,6 +2315,7 @@ void WorkspaceApplication::prepare(Host& host) {
     page.root()->setParticipatesInLayout(false);
     page.root()->setZIndex(tab == window.active ? 10 : 0);
   }
+  syncHostVisibility(host);
   const bool dragging = std::ranges::any_of(host.mounted, [this](auto tab) { return m_pages.at(tab)->dragging(); });
   for (const auto& [tab, button] : host.buttons) {
     const bool selected =
@@ -2361,16 +2377,17 @@ void WorkspaceApplication::prepare(Host& host) {
       ? std::min(static_cast<float>(host.previewDragWidth.value_or(active.previewWidth())), previewBudget)
       : 0;
   host.previewDivider->setVisible(previewWidth > 0);
-  const auto lineRole = [](bool strong, bool hovered) {
-    return colorSpecFromRole(
-        strong        ? ColorRole::Primary
-            : hovered ? ColorRole::OnSurfaceVariant
-                      : ColorRole::OutlineVariant
-    );
+  // Divider lines: Primary while dragging, Secondary for keyboard focus, Hover under the pointer.
+  const auto lineColor = [](bool dragging, const InputArea& divider) {
+    if (dragging) {
+      return colorSpecFromRole(ColorRole::Primary);
+    }
+    if (divider.focused() && InputDispatcher::keyboardModality()) {
+      return focusRingColorSpec();
+    }
+    return colorSpecFromRole(divider.hovered() ? ColorRole::Hover : ColorRole::OutlineVariant);
   };
-  host.previewResizeLine->setFill(
-      lineRole(host.previewDragWidth || host.previewDivider->focused(), host.previewDivider->hovered())
-  );
+  host.previewResizeLine->setFill(lineColor(host.previewDragWidth.has_value(), *host.previewDivider));
   host.previewDivider->arrange(renderer, {right - previewWidth - 3, top, 6, bodyHeight});
   host.previewDivider->children().front()->arrange(renderer, {2.5F, 0, 1, bodyHeight});
   for (auto tab : visible) {
@@ -2387,7 +2404,7 @@ void WorkspaceApplication::prepare(Host& host) {
   host.divider->setVisible(split);
   host.divider->arrange(renderer, {left + first - 3, top, 6, bodyHeight});
   auto* splitLine = host.divider->children().front().get();
-  static_cast<Box*>(splitLine)->setFill(lineRole(host.resizing || host.divider->focused(), host.divider->hovered()));
+  static_cast<Box*>(splitLine)->setFill(lineColor(host.resizing, *host.divider));
   splitLine->arrange(renderer, {2.5F, 0, 1.0F, bodyHeight});
   // The active pane of a split view carries a Primary bar along its top edge.
   host.activePaneBar->setVisible(split);

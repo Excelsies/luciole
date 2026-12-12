@@ -46,7 +46,7 @@ void WorkbenchController::contextMenu(const luciole::WorkbenchContextRequest& re
       {.id = kMenuOpen, .label = i18n::tr("common.open"), .glyph = "folder-open"}
   };
   if (*isFolder) {
-    entries.push_back({.id = kMenuOpenInNewTab, .label = i18n::tr("config.keybinds.open-in-new-tab"), .glyph = "plus"});
+    entries.push_back({.id = kMenuOpenInNewTab, .label = i18n::tr("shortcuts.command.open-new-tab"), .glyph = "plus"});
   }
   m_menus.showContextMenu(
       std::move(entries),

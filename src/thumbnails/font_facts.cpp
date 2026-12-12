@@ -250,7 +250,7 @@ luciole::MetadataFields luciole::fontFactFields(const FontFacts& facts) {
     );
   }
   if (!facts.outlines.empty()) {
-    fields.push_back({"thumbnails.metadata-worker.format", formatName(facts)});
+    fields.push_back({"properties.image.format", formatName(facts)});
   }
   fields.push_back({"thumbnails.font-facts.glyphs", std::to_string(facts.glyphs)});
   fields.push_back({"thumbnails.font-facts.faces", std::to_string(facts.faces)});

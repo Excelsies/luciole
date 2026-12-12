@@ -2,10 +2,10 @@
 
 #include "browser/directory_tree.h"
 #include "browser/entry_details.h"
+#include "browser/time_format.h"
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/entry_access.h"
-#include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "model/details_columns.h"
 #include "render/animation/animation_manager.h"
@@ -56,20 +56,6 @@ namespace {
     Label* m_label = nullptr;
   };
 
-  std::string modifiedTime(std::optional<std::uint64_t> seconds, const char* format) {
-    if (!seconds || *seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
-      return i18n::tr("common.unknown");
-    }
-    const std::unique_ptr<GDateTime, decltype(&g_date_time_unref)> date(
-        g_date_time_new_from_unix_local(static_cast<gint64>(*seconds)), &g_date_time_unref
-    );
-    if (!date) {
-      return i18n::tr("common.unknown");
-    }
-    const luciole::GString text(g_date_time_format(date.get(), format));
-    return text ? text.get() : i18n::tr("common.unknown");
-  }
-
   std::string fileSize(const luciole::DirectoryEntry& entry) {
     std::string size;
     if (entry.type != luciole::FileType::Directory && entry.size) {
@@ -85,6 +71,10 @@ namespace {
       size = i18n::tr("common.unknown");
     }
     return size;
+  }
+  // Text and glyph color over a file item's state fill; file icons keep their own colors.
+  ColorSpec itemContent(bool chosen, bool hovered, ColorRole rest) {
+    return itemStateColors(chosen, hovered, {clearColorSpec(), colorSpecFromRole(rest)}).label;
   }
   // Adapted from Noctalia's FileEntryRow, with URI-backed entries and model selection.
   class FileRow final : public InputArea {
@@ -137,14 +127,17 @@ namespace {
         const luciole::DirectoryEntry& entry, std::string_view typeLabel, bool selected, bool ring, bool hovered,
         luciole::DetailsColumns columns, luciole::DetailsColumnOrder order, bool cut, bool path, float iconSize,
         luciole::BrowsePresentation presentation, bool readOnly, const luciole::TreeRowInfo& tree,
-        std::string_view folderSize, bool renaming
+        std::string_view folderSize, std::string_view folderItems, bool renaming
     ) {
       m_tree = tree;
+      // The Miller path entry is the current folder of a parent column: active, drawn like a selection.
+      const bool chosen = (selected || path) && !renaming;
+      const bool hover = hovered && !renaming;
       m_treePrefix->setVisible(tree.enabled);
       m_treePrefix->setParticipatesInLayout(tree.enabled);
       m_expander->setVisible(tree.expandable);
       m_expander->setGlyph(tree.expanded ? "chevron-down" : Style::rtl() ? "chevron-left" : "chevron-right");
-      m_expander->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      m_expander->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
       m_columns = columns;
       m_columnOrder = order;
       m_icon->setOpacity(cut ? 0.4F : entry.hidden ? kHiddenIconOpacity : 1.0F);
@@ -154,8 +147,8 @@ namespace {
       const bool directory = entry.type == luciole::FileType::Directory;
       m_arrow->setVisible(m_miller && directory);
       m_arrow->setParticipatesInLayout(m_miller && directory);
-      m_arrow->setColor(colorSpecFromRole(path ? ColorRole::Primary : ColorRole::OnSurfaceVariant));
-      m_icon->bindFile(entry, colorSpecFromRole(ColorRole::OnSurface));
+      m_arrow->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
+      m_icon->bindFile(entry, itemContent(chosen, hover, ColorRole::OnSurface));
       m_iconSize = iconSize;
       m_icon->setIconSize(m_iconSize);
       m_icon->setEmblems(presentation.showEmblems && entry.symlink, presentation.showEmblems && readOnly);
@@ -167,26 +160,32 @@ namespace {
       m_parent->setText(entry.parentDisplayName());
       m_parent->setVisible(!entry.parentDisplayName().empty());
       m_parent->setParticipatesInLayout(!entry.parentDisplayName().empty());
-      m_parent->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      m_parent->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
       for (const auto column : luciole::kDefaultDetailsColumnOrder) {
         auto* label = m_details[static_cast<std::size_t>(column)];
-        const bool folderSizeCell = directory && !entry.symlink && column == luciole::DetailsColumn::Size;
+        const bool folder = directory && !entry.symlink;
+        const bool folderSizeCell = folder && column == luciole::DetailsColumn::Size;
+        const bool folderItemsCell = folder && column == luciole::DetailsColumn::Items;
         label->setText(
-            columns.visible(column)
-                ? (folderSizeCell ? std::string(folderSize) : luciole::entryColumnText(entry, column, typeLabel))
-                : ""
+            !columns.visible(column) ? ""
+                : folderSizeCell     ? std::string(folderSize)
+                : folderItemsCell
+                ? std::string(folderItems)
+                : luciole::entryColumnText(entry, column, typeLabel, presentation.dateFormat, presentation.timeFormat)
         );
         label->setOpacity(entry.hidden && !selected ? kHiddenTextOpacity : 1.0F);
-        label->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+        label->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
       }
-      m_name->setColor(colorSpecFromRole(path ? ColorRole::Primary : ColorRole::OnSurface));
-      m_selectionGutters = presentation.selectionGutters;
+      m_name->setColor(itemContent(chosen, hover, ColorRole::OnSurface));
+      // Selected rows get their fill from the SelectionContour decoration.
       m_background->setFill(
-          !selected && !renaming && (hovered || path) ? colorSpecFromRole(ColorRole::SurfaceContainerHigh)
-                                                      : clearColorSpec()
+          selected || renaming ? clearColorSpec()
+              : path           ? colorSpecFromRole(ColorRole::PrimaryContainer)
+              : hovered        ? colorSpecFromRole(ColorRole::Hover)
+                               : clearColorSpec()
       );
       if (ring) {
-        m_background->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
         m_background->clearBorder();
       }
@@ -220,8 +219,7 @@ namespace {
       m_nameColumn->setMaxWidth(nameWidth);
       m_name->setMaxWidth(nameWidth);
       m_parent->setMaxWidth(nameWidth);
-      const float inset = m_selectionGutters ? SelectionContour::kCellInset : 0.0F;
-      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
+      m_background->arrange(renderer, {0, 0, width(), height()});
       m_row->arrange(renderer, {0, 0, width(), height()});
     }
 
@@ -269,7 +267,6 @@ namespace {
     Glyph* m_arrow = nullptr;
     bool m_miller;
     float m_iconSize = 24.0F;
-    bool m_selectionGutters = true;
     luciole::DetailsColumns m_columns;
     luciole::DetailsColumnOrder m_columnOrder = luciole::kDefaultDetailsColumnOrder;
     luciole::DetailsColumnOrder m_appliedColumnOrder = luciole::kDefaultDetailsColumnOrder;
@@ -319,6 +316,8 @@ namespace {
         const luciole::DirectoryEntry& entry, std::string_view typeLabel, bool selected, bool ring, bool hovered,
         float iconSize, bool cut, luciole::BrowsePresentation presentation, bool readOnly, bool renaming
     ) {
+      const bool chosen = selected && !renaming;
+      const bool hover = hovered && !renaming;
       m_icon->setOpacity(cut ? 0.4F : entry.hidden ? kHiddenIconOpacity : 1.0F);
       const float textOpacity = entry.hidden && !selected ? kHiddenTextOpacity : 1.0F;
       m_name->setOpacity(renaming ? 0.0F : textOpacity);
@@ -328,19 +327,20 @@ namespace {
       m_presentation = presentation;
       m_iconSize = iconSize;
       m_icon->setIconSize(iconSize);
-      m_icon->bindFile(entry, colorSpecFromRole(ColorRole::OnSurface));
+      m_icon->bindFile(entry, itemContent(chosen, hover, ColorRole::OnSurface));
       m_icon->setEmblems(presentation.showEmblems && entry.symlink, presentation.showEmblems && readOnly);
       const std::array captionText{
           presentation.captions.size ? fileSize(entry) : std::string{},
           presentation.captions.type ? std::string(typeLabel) : std::string{},
-          presentation.captions.modified ? modifiedTime(entry.modifiedSeconds, "%Y-%m-%d") : std::string{}
+          presentation.captions.modified ? luciole::formatCompactDate(entry.modifiedSeconds, presentation.dateFormat)
+                                         : std::string{}
       };
       for (std::size_t i = 0; i < m_captions.size(); ++i) {
         auto* caption = m_captions[i];
         caption->setText(captionText[i]);
         caption->setVisible(!captionText[i].empty());
         caption->setParticipatesInLayout(!captionText[i].empty());
-        caption->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+        caption->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
       }
       m_name->setText(entry.displayName());
       m_name->setEllipsize(
@@ -350,14 +350,12 @@ namespace {
       m_parent->setText(entry.parentDisplayName());
       m_parent->setMaxWidth(std::max(0.0F, width() - Style::spaceSm * 2));
       m_parent->setVisible(!entry.parentDisplayName().empty());
-      m_parent->setColor(colorSpecFromRole(ColorRole::OnSurfaceVariant));
+      m_parent->setColor(itemContent(chosen, hover, ColorRole::OnSurfaceVariant));
       m_name->setMaxWidth(std::max(0.0F, width() - Style::spaceSm * 2));
-      m_name->setColor(colorSpecFromRole(ColorRole::OnSurface));
-      m_background->setFill(
-          !selected && !renaming && hovered ? colorSpecFromRole(ColorRole::SurfaceContainerHigh) : clearColorSpec()
-      );
+      m_name->setColor(itemContent(chosen, hover, ColorRole::OnSurface));
+      m_background->setFill(!selected && hover ? colorSpecFromRole(ColorRole::Hover) : clearColorSpec());
       if (ring) {
-        m_background->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+        m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
       } else {
         m_background->clearBorder();
       }
@@ -365,27 +363,26 @@ namespace {
 
   protected:
     void doLayout(Renderer& renderer) override {
-      const auto metrics = luciole::gridMetrics(m_iconSize, m_presentation, m_parent->visible());
+      const auto metrics = luciole::gridMetrics(renderer, m_iconSize, m_presentation, m_parent->visible());
       const float labelWidth = std::max(1.0F, width() - metrics.inset * 2);
-      const float inset = m_presentation.selectionGutters ? SelectionContour::kCellInset : 0.0F;
-      m_background->arrange(renderer, {inset, inset, width() - inset * 2, height() - inset * 2});
+      m_background->arrange(renderer, {0, 0, width(), height()});
       m_icon->arrange(renderer, {(width() - m_iconSize) * 0.5F, metrics.inset, m_iconSize, m_iconSize});
       m_name->setMaxWidth(labelWidth);
       LayoutConstraints nameConstraints;
       nameConstraints.setExactWidth(labelWidth);
-      const float nameHeight = std::clamp(m_name->Node::measure(renderer, nameConstraints).height, 1.0F, 40.0F);
+      const float nameHeight = std::max(1.0F, m_name->Node::measure(renderer, nameConstraints).height);
       m_name->arrange(renderer, {metrics.inset, metrics.nameTop, labelWidth, nameHeight});
       float y = metrics.nameTop + nameHeight;
       for (auto* caption : m_captions) {
         if (caption->visible()) {
           caption->setMaxWidth(labelWidth);
-          caption->arrange(renderer, {metrics.inset, y, labelWidth, 18.0F});
-          y += 18.0F;
+          caption->arrange(renderer, {metrics.inset, y, labelWidth, metrics.captionHeight});
+          y += metrics.captionHeight;
         }
       }
       if (m_parent->visible()) {
         m_parent->setMaxWidth(labelWidth);
-        m_parent->arrange(renderer, {metrics.inset, y, labelWidth, 20.0F});
+        m_parent->arrange(renderer, {metrics.inset, y, labelWidth, metrics.parentHeight});
       }
     }
 
@@ -570,11 +567,10 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
   if (entry != nullptr) {
     const bool readOnly = luciole::entryAccess(*entry).write == false || m_readOnly == true;
     const bool selected = m_columnActive && model.selection().selected.contains(id);
-    // The keyboard cursor stays visible inside a multi-selection; a lone selected item shows only its fill.
+    // The keyboard cursor shows as a ring, over the selection fill too.
     const auto& selection = model.selection();
     const bool renaming = m_renamingEntry && id == *m_renamingEntry;
-    const bool ring =
-        !renaming && m_focused() && selection.focused == id && (!selected || selection.selected.size() != 1);
+    const bool ring = !renaming && m_focused() && selection.focused == id;
     if (m_mode == ViewMode::Grid) {
       static_cast<FileTile&>(tile).bind(
           *entry, model.typeLabel(id), selected, ring, hovered, m_gridIconSize, m_cut && m_cut(entry->location()),
@@ -582,8 +578,9 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
       );
     } else {
       std::string folderSize;
-      const bool sizeColumnVisible = m_columns.visible(luciole::DetailsColumn::Size);
-      if (entry->type == luciole::FileType::Directory && !entry->symlink && sizeColumnVisible) {
+      std::string folderItems;
+      const bool folder = entry->type == luciole::FileType::Directory && !entry->symlink;
+      if (folder && m_columns.visible(luciole::DetailsColumn::Size)) {
         if (m_folderSizes) {
           m_browser.requestFolderSize(id);
           if (const auto* totals = m_browser.folderSize(id)) {
@@ -594,13 +591,19 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
         }
       }
       state.folderSize = folderSize;
+      if (folder && m_columns.visible(luciole::DetailsColumn::Items)) {
+        m_browser.requestFolderItems(id);
+        if (const auto* count = m_browser.folderItems(id)) {
+          folderItems = entryFolderItemsText(*count);
+        }
+      }
       static_cast<FileRow&>(tile).bind(
           *entry, model.typeLabel(id), selected, ring, hovered, m_columns, m_columnOrder,
           m_cut && m_cut(entry->location()), (m_pathEntry == id && !m_columnActive) || m_linkedEntry == id,
           m_mode == ViewMode::Miller ? millerRowIconSize(m_presentation, m_rowIconSize)
                                      : fileRowIconSize(m_rowIconSize),
           m_presentation, readOnly, m_mode == ViewMode::List ? m_browser.treeRow(id) : TreeRowInfo{}, folderSize,
-          renaming
+          folderItems, renaming
       );
     }
   }

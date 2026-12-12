@@ -116,7 +116,7 @@ void TextTileView::reset() {
 
 void TextTileView::showLoading() {
   show(luciole::TextDocument{});
-  m_words = i18n::tr("ui.miller-view.loading");
+  m_words = i18n::tr("view.placeholder.loading");
 }
 
 void TextTileView::show(const luciole::TextDocument& document) {

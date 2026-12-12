@@ -21,14 +21,14 @@ namespace luciole {
   inline constexpr std::uint32_t kNoMeasureRecord = 0xFFFFFFFFU;
 
   // Identity and change times of a directory when it was read.
-  struct DirectoryStamp {
+  struct MeasureStamp {
     std::uint64_t device = 0;
     std::uint64_t inode = 0;
     std::int64_t modifiedSeconds = 0;
     std::int64_t modifiedNanoseconds = 0; // within the second
     std::int64_t changedSeconds = 0;
     std::int64_t changedNanoseconds = 0; // within the second
-    bool operator==(const DirectoryStamp&) const = default;
+    bool operator==(const MeasureStamp&) const = default;
   };
 
   // Everything below a directory, counted as `du <folder>` counts it: a file with several names adds its bytes and one
@@ -112,7 +112,7 @@ namespace luciole {
     std::uint32_t firstChild = 0; // child records are contiguous
     std::uint32_t childCount = 0;
     std::uint32_t depth = 0;
-    DirectoryStamp stamp; // zero when the directory was never opened
+    MeasureStamp stamp; // zero when the directory was never opened
     MeasureTotals totals;
     MeasureOwned owned;
     MeasureLinked linked;
@@ -188,5 +188,5 @@ namespace luciole {
   measureSubtree(const Location& root, const MeasureOptions& options, const MeasureProgress& progress = {});
 
   // Blocking stat of a local directory, following a symlink as the walk's root does; nullopt when it fails.
-  std::optional<DirectoryStamp> directoryStamp(const Location& folder);
+  std::optional<MeasureStamp> directoryStamp(const Location& folder);
 } // namespace luciole

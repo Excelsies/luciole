@@ -29,12 +29,15 @@ Click the field next to the location bar or press `Ctrl+F` to use the same scope
 
 Hidden-file and backup-file visibility still apply. Search covers names only; there is no content search or index.
 
+Right-click a single search or filter result and choose **Show in Containing Folder** to leave the query, open its folder and select the item. This also works when the item is already in the current folder.
+
 ## Go back, forward or up
 
 | Action | Shortcut |
 | --- | --- |
 | Back / Forward | `Alt+Left` / `Alt+Right` |
 | Parent folder | `Alt+Up` or `Backspace` |
+| Open selected item | `Enter` or `Alt+Down` |
 | Home | `Alt+Home` |
 | Edit location | `Ctrl+L` |
 | Focus search | `Ctrl+F` |

@@ -46,7 +46,7 @@ luciole::Location luciole::Location::fromUri(const std::string& uri) {
   const bool admin = g_ascii_strcasecmp(scheme.get(), "admin") == 0;
   const auto address = admin ? "admin:" + uri.substr(uri.find(':') + 1) : uri;
   if (admin && !Location(address).isAdmin()) {
-    throw std::invalid_argument(i18n::tr("fs.location.administrator-locations-require-admin-with-no"));
+    throw std::invalid_argument(i18n::tr("location.admin.invalid-uri"));
   }
   const auto file = gioFile(Location(address));
   const GString canonical(g_file_get_uri(file.get()));
@@ -69,7 +69,7 @@ luciole::Location luciole::Location::fromCanonicalNativeUri(std::string uri) {
 }
 
 std::optional<std::string> luciole::Location::nativePath() const {
-  if (isTrash() || m_uri.starts_with("admin:")) {
+  if (isTrash() || isRecent() || m_uri.starts_with("admin:")) {
     return std::nullopt;
   }
   const GString path(g_file_get_path(gioFile(*this).get()));

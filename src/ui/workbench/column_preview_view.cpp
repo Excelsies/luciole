@@ -31,7 +31,7 @@ namespace luciole {
     constexpr float kSizeWidthPerText = 3.2F; // the step's width in text sizes: "300%" fits
     constexpr int kNoticeLines = 3;
     constexpr int kLinkLines = 3; // of a link's path or sentence
-    constexpr auto kLinkBadgeKey = "fs.file-metadata.link";
+    constexpr auto kLinkBadgeKey = "properties.kind.link";
     constexpr auto kEnableTooltipKey = "ui.column-preview-view.edit-this-file-here";
     constexpr auto kSmallerKey = "ui.column-preview-view.smaller";
     constexpr auto kLargerKey = "ui.column-preview-view.larger";
@@ -129,7 +129,7 @@ namespace luciole {
                 ),
                 ui::button(
                     {.out = &m_save,
-                     .text = i18n::tr("app.create-controller.save"),
+                     .text = i18n::tr("create.dialog.save"),
                      .variant = ButtonVariant::Primary,
                      .paddingH = Style::spaceSm,
                      .onClick =

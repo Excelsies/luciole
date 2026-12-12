@@ -6,6 +6,7 @@
 #include "render/animation/animation_manager.h"
 #include "render/core/render_styles.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "render/scene/node.h"
 #include "render/scene/rect_node.h"
 #include "ui/controls/box.h"
@@ -77,7 +78,6 @@ Select::Select() {
     if (!m_enabled || data.button != BTN_LEFT) {
       return;
     }
-    // The press serial: GNOME dismisses a popup grabbed with the click's release serial at once.
     toggleOpen(data.serial != 0 ? std::optional<std::uint32_t>(data.serial) : std::nullopt);
   });
   triggerArea->setOnFocusGain([this] {
@@ -85,6 +85,10 @@ Select::Select() {
     markPaintDirty();
   });
   triggerArea->setOnFocusLoss([this] {
+    applyVisualState();
+    markPaintDirty();
+  });
+  triggerArea->setOnKeyboardModalityChange([this] {
     applyVisualState();
     markPaintDirty();
   });
@@ -340,7 +344,8 @@ void Select::applyVisualState() {
 
   const bool triggerHovered = m_triggerArea != nullptr && m_triggerArea->hovered();
   const bool triggerPressed = m_triggerArea != nullptr && m_triggerArea->pressed();
-  const bool triggerFocused = m_triggerArea != nullptr && m_triggerArea->focused();
+  const bool triggerFocused =
+      m_triggerArea != nullptr && m_triggerArea->focused() && InputDispatcher::keyboardModality();
 
   Color triggerBg = resolved(ColorRole::SurfaceContainer, m_surfaceOpacity);
   Color triggerBorder = resolved(ColorRole::OutlineVariant);
@@ -351,11 +356,11 @@ void Select::applyVisualState() {
     triggerBg = resolved(ColorRole::SurfaceContainer, m_surfaceOpacity * 0.75F);
     triggerBorder = resolved(ColorRole::OutlineVariant, Style::disabledOutlineAlpha);
     triggerText = colorSpecFromRole(ColorRole::OnSurface, 0.55F);
+  } else if (triggerFocused) {
+    triggerBorder = resolveColorSpec(focusRingColorSpec());
   } else if (triggerHovered || triggerPressed) {
     triggerBg = resolved(ColorRole::SurfaceContainer, m_surfaceOpacity);
     triggerBorder = resolved(ColorRole::Hover);
-  } else if (triggerFocused) {
-    triggerBorder = resolveColorSpec(focusRingColorSpec());
   }
 
   m_triggerLabel->setColor(triggerText);

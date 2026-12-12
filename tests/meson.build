@@ -3,6 +3,7 @@
 # 'suite' names a group that `meson test --suite` runs: own-picture is what `just test-pictures` runs under the sanitizers.
 # 'parallel': false runs a test with no other test beside it, for a test whose
 # result needs a processor to itself.
+# Lifetime tests can own initialization order instead of using the common setup.
 gio_env = ['G_DEBUG=fatal-warnings', 'GIO_USE_VFS=local']
 source_root_arg = '-DLUCIOLE_SOURCE_ROOT="' + meson.project_source_root() + '"'
 python = import('python').find_installation('python3')
@@ -65,6 +66,7 @@ test_table = [
   {'name': 'preview-service', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'private-key', 'deps': [model_dep]},
   {'name': 'view-mode', 'deps': [model_dep]},
+  {'name': 'preview-syntax', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'preview-metadata', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'font-facts', 'deps': [thumbnails_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'font-preview', 'deps': [thumbnails_dep], 'timeout': 90, 'env': gio_env},
@@ -111,11 +113,14 @@ test_table = [
   {'name': 'archive-ar', 'deps': [operations_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'archive-cpio', 'deps': [operations_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'browser-actions', 'deps': [browser_dep, ui_dep, config_dep], 'env': gio_env},
+  {'name': 'file-grid-layout', 'deps': [browser_dep, ui_dep], 'env': gio_env},
   {'name': 'empty-trash-service', 'deps': [operations_dep, event_loop_dep], 'env': gio_env},
   {'name': 'restore-service', 'deps': [operations_dep, event_loop_dep], 'env': gio_env},
   {'name': 'trash-browse', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'recent-files', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'worker-i18n-lifetime', 'deps': [fs_dep], 'env': gio_env, 'setup': false},
   {'name': 'trash-service', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'trash-history', 'deps': [app_jobs_dep, event_loop_dep], 'env': gio_env},
   {'name': 'create-service', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'rename-service', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'batch-rename-service', 'deps': [operations_dep, event_loop_dep], 'env': gio_env},
@@ -413,6 +418,7 @@ test_table = [
   {'name': 'directory-model', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'selection-size-note', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'file-groups', 'deps': [browser_dep], 'env': gio_env},
+  {'name': 'time-format', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'launch-activation', 'deps': [platform_dep, dependency('wayland-server')], 'sources': [activation_server]},
   {'name': 'modal-dialog', 'deps': [platform_dep, dependency('wayland-server')], 'sources': [dialog_server]},
   {'name': 'extraction-launcher', 'deps': [platform_dep, event_loop_dep], 'env': gio_env},
@@ -428,6 +434,7 @@ test_table = [
   {'name': 'lookahead-columns', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'workbench-state', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'navigation-services', 'deps': [browser_dep, platform_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'folder-item-count', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'folder-totals', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'shared-folder-totals', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'shared-folder-totals-cut', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
@@ -781,8 +788,9 @@ foreach entry : test_table
     test_env += ['XDG_CONFIG_HOME=' + meson.current_build_dir() / ('xdg-' + name), 'GSETTINGS_BACKEND=memory']
   endif
   local_gio = 'GIO_USE_VFS=local' in entry.get('env', [])
+  setup_sources = entry.get('setup', true) ? files('library_test_setup.cpp') : []
   exe = executable(name + '-test',
-    'library_test_setup.cpp',
+    setup_sources,
     name.replace('-', '_') + '_test.cpp',
     entry.get('sources', []),
     dependencies: entry['deps'] + [noctalia_ui_dep] + (local_gio ? [gio] : []),

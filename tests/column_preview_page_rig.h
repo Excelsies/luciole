@@ -81,6 +81,7 @@ namespace luciole::test::page {
         .status = luciole::PreviewStatus::Ready,
         .text = {},
         .message = {},
+        .highlights = {},
         .image = bluePage(),
         .imageUpgradeFailed = false,
         .metadata =

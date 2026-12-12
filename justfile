@@ -184,12 +184,20 @@ format-nix-check:
     just _files nix | xargs -0 -r nixfmt --check
 
 [arg("m", pattern="debug|release|asan")]
-_clang_tidy m=mode: (_ensure-configured m)
-    meson compile -C "build-$1" luciole
-    run-clang-tidy -quiet -p "build-$1" -j "$(nproc)" -warnings-as-errors='*' -header-filter="$(realpath .)/src/.*|^\.\./src/.*" "$(realpath .)/src/.*"
+_generated-headers m=mode: (_ensure-configured m)
+    # clang-tidy needs the generated headers, not a build.
+    ninja -C "build-$1" $(ninja -C "build-$1" -t targets all | sed -n 's/^\([^:]*\.h\): CUSTOM_COMMAND.*/\1/p')
 
-[arg("m", pattern="debug|release|asan")]
-lint m=mode: (_clang_tidy m) lint-python lint-prose
+# clang-tidy over src/ and tests/, or only the given files: `just lint`, `just lint src/main.cpp`. Another build
+# directory is `mode=`, as in `just mode=asan lint`. Files go through run-clang-tidy, one process each: a single
+# clang-tidy process over several files applies the last file's .clang-tidy to all of them.
+lint *files: (_generated-headers mode)
+    #!/usr/bin/env bash
+    set -euo pipefail
+    pattern="$(realpath src)/.*|$(realpath tests)/.*\.cpp"
+    if (($# > 0)); then pattern="$(realpath -e -- "$@" | sed 's/[.]/\\./g' | paste -sd'|')"; fi
+    run-clang-tidy -quiet -p "build-{{ mode }}" -j "$(nproc)" -warnings-as-errors='*' "^($pattern)$"
+    just lint-python lint-prose
 
 lint-nix:
     just _files nix | xargs -0 -r -n1 statix check
@@ -274,7 +282,7 @@ test-workflows:
 [arg("m", pattern="debug|release|asan")]
 fix m=mode: (_ensure-configured m)
     meson compile -C "build-$1" luciole
-    run-clang-tidy -quiet -p "build-$1" -j "$(nproc)" -fix -header-filter='(\.\./)?src/.*' "$(realpath src)/.*"
+    run-clang-tidy -quiet -p "build-$1" -j "$(nproc)" -fix "$(realpath src)/.*"
     just format-code
 
 [arg("m", pattern="debug|release|asan")]

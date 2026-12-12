@@ -276,7 +276,7 @@ void luciole::AnimationFrames::startFill(std::size_t frames, std::size_t bytes, 
     // Each pass reads a frame or ends a play that holds one, so it runs at most 2 * frames + 1 times.
     while (decoder != nullptr && result.frames.size() < frames && taken + decoder->frameBytes() <= bytes) {
       if (token.cancelled()) {
-        stop(i18n::tr("common.cancelled-sentence"));
+        stop(i18n::tr("common.cancelled-message"));
         break;
       }
       auto read = readFrame(*decoder);

@@ -43,13 +43,14 @@ namespace {
     bool error = false;
     // The preview is ready: it has text, or the file is empty.
     bool shown = false;
+    std::shared_ptr<const std::vector<luciole::PreviewHighlightSpan>> highlights = nullptr;
   };
   TextResult readText(const luciole::DirectoryEntry& entry, GCancellable* cancel) {
     using namespace luciole;
     const auto location = entry.location();
     const auto path = location.nativePath();
     if (!path) {
-      return {{}, i18n::tr("thumbnails.preview-service.remote-file")};
+      return {{}, i18n::tr("preview.status.remote-file")};
     }
     const GioPtr<GFileInfo> fs(
         g_file_query_filesystem_info(gioFile(location).get(), G_FILE_ATTRIBUTE_FILESYSTEM_REMOTE, cancel, nullptr)
@@ -57,7 +58,7 @@ namespace {
     if (!fs
         || !g_file_info_has_attribute(fs.get(), G_FILE_ATTRIBUTE_FILESYSTEM_REMOTE)
         || g_file_info_get_attribute_boolean(fs.get(), G_FILE_ATTRIBUTE_FILESYSTEM_REMOTE)) {
-      return {{}, i18n::tr("thumbnails.preview-service.remote-file")};
+      return {{}, i18n::tr("preview.status.remote-file")};
     }
     struct File {
       int fd;
@@ -69,14 +70,14 @@ namespace {
     } file{::open(path->c_str(), O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)};
     struct stat before{};
     if (file.fd < 0 || ::fstat(file.fd, &before) < 0) {
-      return {{}, i18n::tr("thumbnails.preview-service.read-error"), true};
+      return {{}, i18n::tr("preview.status.read-error"), true};
     }
     if (!S_ISREG(before.st_mode)) {
-      return {{}, i18n::tr("thumbnails.preview-service.no-text-preview")};
+      return {{}, i18n::tr("preview.status.no-text")};
     }
     if ((entry.size && *entry.size != static_cast<std::uint64_t>(before.st_size))
         || (entry.modifiedSeconds && *entry.modifiedSeconds != static_cast<std::uint64_t>(before.st_mtim.tv_sec))) {
-      return {{}, i18n::tr("thumbnails.preview-service.file-changed")};
+      return {{}, i18n::tr("preview.status.file-changed")};
     }
     const GioPtr<GFileInfo> info(g_file_query_info(
         gioFile(location).get(),
@@ -90,10 +91,10 @@ namespace {
     if (!info
         || (identity && readFileIdentity(info.get()) != identity)
         || (etag && (!g_file_info_get_etag(info.get()) || *etag != g_file_info_get_etag(info.get())))) {
-      return {{}, i18n::tr("thumbnails.preview-service.file-changed")};
+      return {{}, i18n::tr("preview.status.file-changed")};
     }
     if (entry.contentRevision && readChangeRevision(info.get()) != entry.contentRevision) {
-      return {{}, i18n::tr("thumbnails.preview-service.file-changed")};
+      return {{}, i18n::tr("preview.status.file-changed")};
     }
     constexpr std::size_t limit = 64U * 1024U;
     std::string bytes;
@@ -104,7 +105,7 @@ namespace {
         continue;
       }
       if (count < 0) {
-        return {{}, i18n::tr("thumbnails.preview-service.read-error"), true};
+        return {{}, i18n::tr("preview.status.read-error"), true};
       }
       if (!count) {
         break;
@@ -119,7 +120,7 @@ namespace {
         || ::lstat(path->c_str(), &named) < 0
         || stamp(before) != stamp(after)
         || stamp(before) != stamp(named)) {
-      return {{}, i18n::tr("thumbnails.preview-service.file-changed")};
+      return {{}, i18n::tr("preview.status.file-changed")};
     }
     // Checks only the bytes read above.
     if (containsPrivateKey(bytes)) {
@@ -138,7 +139,7 @@ namespace {
       if (!truncated
           || bytes.data() + bytes.size() - end > 3
           || g_utf8_get_char_validated(end, bytes.data() + bytes.size() - end) != static_cast<gunichar>(-2)) {
-        return {{}, i18n::tr("thumbnails.preview-service.not-utf-8-text")};
+        return {{}, i18n::tr("preview.status.not-utf8")};
       }
       bytes.resize(static_cast<std::size_t>(end - bytes.data()));
     }
@@ -168,13 +169,15 @@ namespace {
     // Preview status labels are short: the view shows them as a badge on the Details card. A file that changed
     // under the listing is a passing state the watcher resolves, not an error.
     const bool shown = !text.empty() || bytes.empty();
+    auto spans = highlightPreview(text, entry.name, cancel);
     return {
         std::move(text),
-        truncated           ? i18n::tr("thumbnails.preview-service.truncated")
-            : bytes.empty() ? i18n::tr("thumbnails.preview-service.empty")
+        truncated           ? i18n::tr("preview.status.truncated")
+            : bytes.empty() ? i18n::tr("preview.status.empty")
                             : "",
         false,
         shown,
+        spans.empty() ? nullptr : std::make_shared<const std::vector<PreviewHighlightSpan>>(std::move(spans)),
     };
   }
 
@@ -198,6 +201,7 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
   ThumbnailOptions options;
   std::string colors; // fontSheetVariant of the shown entry
   std::size_t folderSizeLimit = std::numeric_limits<std::size_t>::max();
+  TimeFormat timeFormat = TimeFormat::Hour24;
   bool running = false, pending = false, alive = true, folderTotals = true;
   void resetSelection() {
     ++serial;
@@ -219,8 +223,7 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
     }
     view.imageUpgradeFailed = !pendingImage->pixels;
     view.status = view.image && view.image->pixels ? PreviewStatus::Ready : PreviewStatus::Unavailable;
-    view.message =
-        !pendingImage->pixels && view.image ? i18n::tr("thumbnails.preview-service.low-resolution") : std::string();
+    view.message = !pendingImage->pixels && view.image ? i18n::tr("preview.status.low-resolution") : std::string();
     pendingImage.reset();
   }
   void notify() {
@@ -250,8 +253,9 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
           const std::unique_ptr<TextResult> text(static_cast<TextResult*>(g_task_propagate_pointer(task, nullptr)));
           state->running = false;
           if (state->alive && work.serial == state->serial && text) {
-            state->view.text = text->text;
-            state->view.message = text->message;
+            state->view.text = std::move(text->text);
+            state->view.message = std::move(text->message);
+            state->view.highlights = std::move(text->highlights);
             state->view.status = text->error ? PreviewStatus::Error
                 : text->shown                ? PreviewStatus::Ready
                                              : PreviewStatus::Unavailable;
@@ -314,6 +318,17 @@ void luciole::PreviewService::setFolderSizeLimit(std::size_t items) {
   m_state->view.totals = m_state->totals.snapshot();
   m_state->notify();
 }
+void luciole::PreviewService::setTimeFormat(TimeFormat timeFormat) {
+  if (timeFormat == m_state->timeFormat) {
+    return;
+  }
+  m_state->timeFormat = timeFormat;
+  if (m_state->view.entry) {
+    m_state->metadata.show(*m_state->view.entry, m_state->options, timeFormat);
+    m_state->view.metadata = m_state->metadata.fields();
+    m_state->notify();
+  }
+}
 luciole::PreviewService::~PreviewService() {
   clear();
   m_state->alive = false;
@@ -359,7 +374,7 @@ void luciole::PreviewService::show(
       m_state->view.image = std::move(prepared);
       m_state->view.status = PreviewStatus::Ready;
       m_state->view.message =
-          m_state->view.imageUpgradeFailed ? i18n::tr("thumbnails.preview-service.low-resolution") : std::string();
+          m_state->view.imageUpgradeFailed ? i18n::tr("preview.status.low-resolution") : std::string();
       m_state->notify();
     }
     return;
@@ -373,7 +388,7 @@ void luciole::PreviewService::show(
   state.options = options;
   state.colors = std::move(colors);
   state.view.entry = *entry;
-  state.metadata.show(*entry, options);
+  state.metadata.show(*entry, options, state.timeFormat);
   state.view.metadata = state.metadata.fields();
   // Folder contents are calculated once per selection: a new selection supersedes the running walk, while the same
   // folder keeps its totals across preview size changes.

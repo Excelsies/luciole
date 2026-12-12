@@ -227,8 +227,7 @@ namespace luciole {
           m_status = ColumnPreviewStatus::Loading;
         } catch (const std::invalid_argument&) {
           fail(
-              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"),
-              i18n::tr("thumbnails.preview-service.read-error")
+              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr("preview.status.read-error")
           );
         }
       }
@@ -294,7 +293,7 @@ namespace luciole {
   PreviewNotice unreadablePictureNotice() {
     return {
         i18n::tr("ui.column-preview-notice.this-picture-is-damaged-or-uses-variant"),
-        i18n::tr("thumbnails.preview-service.read-error")
+        i18n::tr("preview.status.read-error")
     };
   }
 

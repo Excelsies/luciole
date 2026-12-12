@@ -38,6 +38,7 @@
   stb,
   ffmpeg,
   ffmpegthumbnailer,
+  bat,
   bubblewrap,
   poppler-utils,
   _7zz,
@@ -188,6 +189,7 @@ stdenv.mkDerivation (finalAttrs: {
           xdg-terminal-exec
           ffmpeg
           ffmpegthumbnailer
+          bat
           bubblewrap
           poppler-utils
           _7zz

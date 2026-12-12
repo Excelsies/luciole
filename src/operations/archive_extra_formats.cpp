@@ -103,7 +103,7 @@ namespace {
     }
     input.seek(0, SEEK_SET);
     if (seen == bound) {
-      throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-has-too-many-entries"));
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.error.too-many-entries"));
     }
   }
 
@@ -213,10 +213,7 @@ void luciole::archive_work::requireGzipTrailers(struct archive* reader, const Lo
       const auto status = inflate(&stream, Z_NO_FLUSH);
       const auto produced = out.size() - stream.avail_out;
       if (produced > budget - total) {
-        throwFileError(
-            FileErrorKind::Unsupported,
-            i18n::tr("operations.archive-reader.compressed-archive-exceeds-its-decoded-container")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.container-limit"));
       }
       total += produced;
       if (status == Z_MEM_ERROR) {
@@ -275,7 +272,7 @@ int luciole::archive_work::nextHeader(struct archive* reader, struct archive_ent
     }
     work.check();
     if (skipped >= work.limits.maxEntries) {
-      throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-support.archive-has-too-many-entries"));
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.error.too-many-entries"));
     }
   }
 }

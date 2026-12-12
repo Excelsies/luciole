@@ -16,8 +16,8 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
-    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
+    constexpr std::string_view kLoadingKey = "view.placeholder.loading";
+    constexpr std::string_view kReadErrorKey = "preview.status.read-error";
 
     using Info = std::expected<PdfInfo, PdfFailure>;
 
@@ -104,7 +104,7 @@ namespace luciole {
         case PdfFailure::Changed:
           fail(
               i18n::tr("ui.column-preview-pdf.this-file-changed-select-it-again"),
-              i18n::tr("thumbnails.preview-service.file-changed")
+              i18n::tr("preview.status.file-changed")
           );
           break;
         case PdfFailure::TimedOut:
@@ -131,8 +131,8 @@ namespace luciole {
         m_pages->setTextSize(m_textSize);
         m_pages->setZoom(m_zoom);
         std::vector<std::pair<std::string, std::string>> details{
-            {i18n::tr("thumbnails.metadata-parse.pages"), std::to_string(info.pages)},
-            {i18n::tr("thumbnails.metadata-parse.page-size"), info.pageSize}
+            {i18n::tr("properties.document.pages"), std::to_string(info.pages)},
+            {i18n::tr("properties.document.page-size"), info.pageSize}
         };
         // Of a link, the link's place, then what it leads to.
         details.emplace_back(i18n::tr("common.location"), locationEditText(m_linkedFrom.value_or(m_location)));
@@ -142,7 +142,7 @@ namespace luciole {
         m_pages->setDocument(info, details);
         m_view.setContent(std::move(made));
         m_facts.pages = info.pages;
-        badge(info.pages > info.shapes.size() ? i18n::tr("thumbnails.preview-service.truncated") : "");
+        badge(info.pages > info.shapes.size() ? i18n::tr("preview.status.truncated") : "");
         m_status = ColumnPreviewStatus::Shown;
       }
 

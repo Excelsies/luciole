@@ -23,11 +23,21 @@ Open a supported archive member to browse its contents inside Luciole. The bread
 
 Other members open in their associated application. Large members and nested archives stream into private temporary storage. Luciole checks available space when the output size is known and reports write failures if space runs out. There is no fixed member-size or member-count quota. Closing the archive view keeps externally opened files available. Temporary files can remain while the tab is available to reopen and are removed when Luciole exits. If another file operation is still finishing, Luciole says so instead of opening.
 
+### Drag members out
+
+Select files or folders in the archive, then drag the selection onto a folder or the file view in another Luciole window or a compatible Wayland file manager. You can open a second Luciole window with `Ctrl+N` before browsing the archive. The receiver copies only the selected entries, with their original names and directory contents. Dragging a file out of an archive subfolder copies the file itself, not the parent folders. The archive is never modified.
+
+Luciole prepares the selection in private temporary storage when the receiver requests it. Large selections may take time and need free space in `TMPDIR`. The receiving file manager handles name conflicts and the final copy. Keep Luciole running until the receiving application has finished. Cancelled drags that never reach a destination discard their prepared files; successfully dropped temporary files remain until Luciole exits.
+
+Luciole also registers itself for archive types, so you can choose it as the default application for archives, for example to open ones downloaded in a chat app. `luciole path/to/archive.zip` does the same from a terminal: Luciole opens the archive's folder and browses the archive there.
+
 ## Extract
 
-Select one or more supported native archives and choose **Extract Here** or **Extract To**. **Extract Here** creates a separate folder beside each archive. For one archive, **Extract To** chooses its new output-folder path. For multiple archives, it chooses an existing parent folder and creates a separate output folder for each archive inside it. Matching archive names get numbered folders, such as `photos` and `photos (1)`.
+Select one or more supported native archives and choose **Extract Here** or **Extract To**. **Extract Here** creates a separate folder beside each archive. For one archive, **Extract To** chooses its new output-folder path. For multiple archives, it chooses an existing parent folder and creates a separate output folder for each archive inside it. The folder takes the archive's name without its suffix. If a file or another archive in the batch already uses that name, the folder is numbered, such as `photos (1)`.
 
 A batch runs in selection order and appears as one job in **File Operations**, with progress and a result for each archive. Passwords are requested separately when needed. If one archive fails, the remaining archives are still attempted. Cancel stops the current archive and the remaining queue; completed extractions stay in place.
+
+Using **Extract Here** from the file view selects the successfully extracted folders, including numbered output folders. Failed or skipped archives do not become selected outputs. Navigating away while extraction runs keeps the selection in your new location.
 
 The **Extract…** and **Extract Here** buttons on an archive page act on its selected members, or on the whole archive when nothing is selected. Existing output folders use the normal conflict dialog, see [file operations](file-operations.md#resolve-name-conflicts).
 
@@ -37,20 +47,22 @@ For a nested archive, the default extraction destination is beside the original 
 
 Extraction uses a private hidden staging folder beside its destination and checks available space there. A small `/tmp` does not limit the size of the extracted output. Capacity checks are estimates, so write errors are still reported. Archives that are unsafe or unsupported are refused with a message.
 
-Opening archive members, creating archives and provider scratch files still use temporary storage following `TMPDIR`, including private per-user folders configured through pam_tmpdir. Ancestors above the temporary and destination folders can allow search access while hiding directory listings.
+Opening or dragging archive members, creating archives and provider scratch files still use temporary storage following `TMPDIR`, including private per-user folders configured through pam_tmpdir. Ancestors above the temporary and destination folders can allow search access while hiding directory listings.
 
 ## Supported inputs
 
 | Input | Notes |
 |---|---|
 | ZIP, TAR, 7z, RAR | Depends on the archive capabilities available on your system |
-| Encrypted 7z | Needs a system 7-Zip executable |
-| Encrypted RAR | Needs a system 7-Zip executable |
+| Encrypted 7z | Needs a system 7-Zip or compatible p7zip executable |
+| Encrypted RAR | Needs a system 7-Zip executable with RAR decoding support |
 | Split ZIP `name.zip.001`, `.002`, ... | Select `.001`, with all contiguous parts beside it |
 | Spanned `.z01` sets | Not supported; split-archive creation is not supported either |
 | `dump.sql.gz` (`.gz`, `.bz2`, `.xz`, `.zst` without `.tar`) | Browses and extracts as one file without the suffix; size is unknown until extracted |
 
 Luciole asks for a password when one is needed and never stores it.
+
+Member names beginning with `@` or containing wildcard characters are treated literally. Encrypted archives with control characters in member names can still be refused because the command-line archive provider cannot reliably address those names.
 
 A gzip file, a `.tar.gz` or a single `.gz`, is read to its end before anything is listed or extracted, and is refused when its checksum or length does not match, when it is cut, or when anything but zero padding follows its last member.
 

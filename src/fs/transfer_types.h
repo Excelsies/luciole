@@ -1,14 +1,18 @@
 #pragma once
 
 #include "fs/file_error.h"
+#include "fs/file_metadata.h"
 #include "fs/location.h"
 
 #include <optional>
+#include <span>
+#include <string>
 #include <utility>
 #include <vector>
 
 namespace luciole {
-  // Verified transfer backends; this check never performs remote I/O.
+  // Ordinary source items on supported transfer backends, excluding virtual AFC/device roots.
+  // AFC application Documents roots and the media root are destinations only.
   bool transferLocationSupported(const Location& location);
   // Items on an MTP phone or PTP camera, below the device root. They copy or move into local folders, and onto the
   // same phone.
@@ -32,9 +36,9 @@ namespace luciole {
   enum class TransferAction { Move, Copy, Link };
   enum class TransferOutcome { Moved, Copied, Skipped, Failed, Cancelled, Partial, Linked, Deleted };
   struct TransferResult {
-    TransferResult(
-        Location location, TransferOutcome value = TransferOutcome::Failed, std::optional<FileError> failure = {}
-    )
+    TransferResult(Location location, TransferOutcome value = TransferOutcome::Failed)
+        : source(std::move(location)), outcome(value) {}
+    TransferResult(Location location, TransferOutcome value, std::optional<FileError> failure)
         : source(std::move(location)), outcome(value), error(std::move(failure)) {}
     Location source;
     TransferOutcome outcome = TransferOutcome::Failed;
@@ -43,6 +47,31 @@ namespace luciole {
     bool retryable = false;
     std::optional<Location> destination;
   };
+  struct LocationImpact {
+    bool affected = false;
+    bool fullRefresh = false;
+    std::vector<std::string> directChildren;
+  };
+
+  // Resolved kernel identities for matching direct symlink and bind-mount aliases of mutated native items.
+  struct NativeMutationAlias {
+    std::optional<FolderIdentity> parentIdentity;
+    std::string childName;
+    std::optional<FolderIdentity> itemIdentity;
+  };
+
+  LocationImpact transferImpactOnLocation(
+      const std::vector<TransferResult>& results, const Location& location, bool recursive = false
+  );
+  LocationImpact
+  locationsImpactOnLocation(std::span<const Location> changed, const Location& location, bool recursive = false);
+  LocationImpact aliasesImpactOnFolder(
+      std::span<const NativeMutationAlias> aliases, const std::optional<FolderIdentity>& folderIdentity
+  );
+  // Worker-only. Resolves kernel identities for native locations without triggering automounts.
+  std::vector<NativeMutationAlias>
+  resolveNativeMutationAliases(std::span<const Location> locations, bool followFinalItem = false);
   bool
   transferAffectsLocation(const std::vector<TransferResult>& results, const Location& location, bool recursive = false);
+  bool locationsAffectLocation(std::span<const Location> changed, const Location& location, bool recursive = false);
 } // namespace luciole

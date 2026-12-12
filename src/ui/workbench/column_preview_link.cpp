@@ -14,12 +14,12 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kLoadingKey = "ui.miller-view.loading";
+    constexpr std::string_view kLoadingKey = "view.placeholder.loading";
     constexpr std::string_view kMissingKey = "ui.column-preview-link.target-of-this-link-is-missing";
     constexpr std::string_view kLoopKey = "ui.column-preview-link.link-points-back-to-itself";
     constexpr std::string_view kUnreachableKey = "ui.column-preview-link.target-of-this-link-could-not-be-reached";
     constexpr std::string_view kChangedKey = "ui.column-preview-link.links-target-changed-while-it-was-read";
-    constexpr std::string_view kReadErrorKey = "thumbnails.preview-service.read-error";
+    constexpr std::string_view kReadErrorKey = "preview.status.read-error";
 
     class LinkLoad final : public ColumnPreviewLoad {
     public:
@@ -160,7 +160,7 @@ namespace luciole {
                 }
               } else {
                 m_inner.reset();
-                fail(i18n::tr(kChangedKey), i18n::tr("thumbnails.preview-service.file-changed"));
+                fail(i18n::tr(kChangedKey), i18n::tr("preview.status.file-changed"));
               }
               needFrame();
             }

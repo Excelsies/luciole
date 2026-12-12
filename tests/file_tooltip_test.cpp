@@ -145,9 +145,17 @@ namespace {
     show();
     TEST_NEAR(presenter.x(), 92.0F, 0.5F);
     TEST_NEAR(presenter.y(), 76.0F, 0.5F);
+    // Moving inside the hovered item keeps the tooltip where it appeared.
+    x = 82;
+    y = 61;
+    sync();
+    TEST_CHECK(presenter.visible());
+    TEST_NEAR(presenter.x(), 92.0F, 0.5F);
+    TEST_NEAR(presenter.y(), 76.0F, 0.5F);
+    // Leaving the item dismisses it; the next dwell places it at the new pointer.
     x = 580;
     y = 380;
-    sync();
+    presenter.sync(renderer, scene, x, y, {600, 400}, std::nullopt);
     TEST_CHECK(!presenter.visible());
     show();
     TEST_CHECK(presenter.x() >= 8 && presenter.x() + presenter.width() <= 592);
@@ -178,6 +186,13 @@ namespace {
     recycled = first;
     recycled.context = "another page";
     TEST_CHECK(!luciole::sameTooltipFile(first, recycled));
+    auto twelveHour = first;
+    twelveHour.timeFormat = luciole::TimeFormat::Hour12;
+    TEST_CHECK(!luciole::sameTooltipFile(first, twelveHour));
+    data.show(twelveHour);
+    wait([&] { return replies == 3; });
+    const auto modified12h = value(data, "Modified");
+    TEST_CHECK(modified12h.ends_with(" AM") || modified12h.ends_with(" PM"));
     data.show(first);
     data.refresh();
     data.show(other);

@@ -276,7 +276,7 @@ namespace {
   }
 
   luciole::FileError cancelledError() {
-    return {.kind = luciole::FileErrorKind::Cancelled, .message = i18n::tr("common.cancelled-sentence")};
+    return {.kind = luciole::FileErrorKind::Cancelled, .message = i18n::tr("common.cancelled-message")};
   }
 
   luciole::FileError readError(luciole::FileErrorKind kind, std::string message) {
@@ -359,7 +359,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     const Location& location, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
 ) {
   if (token.cancelled()) {
-    return refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"));
+    return refuse(Status::Cancelled, i18n::tr("common.cancelled-message"));
   }
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
@@ -381,7 +381,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     return std::move(*refused);
   }
   if (const int error = writeAll(temporary.fd(), bytes, token); error != 0) {
-    return error == ECANCELED ? refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"))
+    return error == ECANCELED ? refuse(Status::Cancelled, i18n::tr("common.cancelled-message"))
                               : failure("fs.user-file-save.cannot-write-file", error);
   }
   if (auto refused = copyMetadata(*target, temporary.fd())) {
@@ -391,7 +391,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     return failure("fs.user-file-save.cannot-flush-file-to-disk", errno);
   }
   if (token.cancelled()) {
-    return refuse(Status::Cancelled, i18n::tr("common.cancelled-sentence"));
+    return refuse(Status::Cancelled, i18n::tr("common.cancelled-message"));
   }
   return replace(*target, temporary, expected);
 }

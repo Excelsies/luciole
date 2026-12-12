@@ -5,6 +5,7 @@
 #include "fs/gio_ptr.h"
 #include "i18n/i18n.h"
 #include "model/directory_options.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/browser/drive_glyph.h"
 #include "ui/browser/sidebar_tree_view.h"
 #include "ui/builders.h"
@@ -42,7 +43,7 @@ namespace {
   // refresh lands. The row already shows the name.
   std::string driveTooltip(const luciole::Drive& drive) {
     if (!drive.root) {
-      return i18n::tr("ui.places-sidebar.not-mounted");
+      return i18n::tr("sidebar.drive.not-mounted");
     }
     // Edit text covers both native paths and URIs, so network mounts keep an address line.
     std::string text = luciole::locationEditText(*drive.root);
@@ -59,11 +60,11 @@ namespace {
 std::string luciole::driveRemovalLabel(DriveRemoval removal) {
   switch (removal) {
   case DriveRemoval::PowerOff:
-    return i18n::tr("ui.places-sidebar.safely-remove");
+    return i18n::tr("sidebar.drive.safely-remove");
   case DriveRemoval::Eject:
-    return i18n::tr("ui.places-sidebar.eject");
+    return i18n::tr("sidebar.drive.eject");
   case DriveRemoval::Unmount:
-    return i18n::tr("ui.places-sidebar.unmount");
+    return i18n::tr("sidebar.drive.unmount");
   case DriveRemoval::None:
     break;
   }
@@ -76,8 +77,8 @@ std::string luciole::driveSpaceText(const DriveUsage& usage) {
   const GString sizeText(g_format_size_full(usage.size, G_FORMAT_SIZE_IEC_UNITS));
   const auto percent = std::llround(100.0 * static_cast<double>(used) / static_cast<double>(usage.size));
   return i18n::tr(
-      "ui.places-sidebar.free-of-used", "free", freeText ? freeText.get() : "?", "size",
-      sizeText ? sizeText.get() : "?", "percent", percent
+      "sidebar.drive.usage", "free", freeText ? freeText.get() : "?", "size", sizeText ? sizeText.get() : "?",
+      "percent", percent
   );
 }
 
@@ -104,6 +105,39 @@ luciole::PlacesSidebar::PlacesSidebar(PinService& pins, DriveMonitor& drives) : 
 void luciole::PlacesSidebar::releaseLocation(const Location& root) {
   if (m_tree) {
     m_tree->releaseLocation(root);
+  }
+}
+
+void luciole::PlacesSidebar::setPollingActive(bool active) {
+  m_pollingActive = active;
+  if (m_tree) {
+    m_tree->setPollingActive(active);
+  }
+}
+
+void luciole::PlacesSidebar::setUpdatesDeferred(bool deferred) {
+  m_updatesDeferred = deferred;
+  if (m_tree) {
+    m_tree->setUpdatesDeferred(deferred);
+  }
+}
+
+bool luciole::PlacesSidebar::hasUnmonitoredNative() const {
+  return m_tree != nullptr && m_tree->hasUnmonitoredNative();
+}
+
+void luciole::PlacesSidebar::notifyLocationsChanged(
+    const std::function<LocationImpact(const Location&, const DirectorySession&)>& impact, bool visible,
+    bool metadataOnly, bool includeMonitored
+) {
+  if (m_tree) {
+    m_tree->notifyLocationsChanged(impact, visible, metadataOnly, includeMonitored);
+  }
+}
+
+void luciole::PlacesSidebar::refreshIfStale() {
+  if (m_tree) {
+    m_tree->refreshIfStale();
   }
 }
 
@@ -301,11 +335,15 @@ void luciole::PlacesSidebar::addDriveRow(const Drive& drive) {
       m_driveContext(key, x, y);
     }
   });
+  // These callbacks replace the button's own, so the hint keeps its focus visual: shown only after keyboard input.
   raw->inputArea()->setOnFocusGain([this, raw] {
-    raw->setKeyboardFocusHint(true);
+    raw->setKeyboardFocusHint(InputDispatcher::keyboardModality());
     m_scroll->requestScrollIntoView(raw);
   });
   raw->inputArea()->setOnFocusLoss([raw] { raw->setKeyboardFocusHint(false); });
+  raw->inputArea()->setOnKeyboardModalityChange([raw] {
+    raw->setKeyboardFocusHint(InputDispatcher::keyboardModality());
+  });
   // The eject glyph is part of the row: one input area keeps hover steady, and a press over the glyph's end of
   // the row removes the drive instead of opening it.
   Glyph* eject = nullptr;
@@ -381,7 +419,7 @@ luciole::PlacesSidebar::SeparatorRow luciole::PlacesSidebar::addSeparatorRow(std
   auto* raw = button.get();
   raw->setDirection(heading.empty() ? FlexDirection::Horizontal : FlexDirection::Vertical);
   raw->setAlign(heading.empty() ? FlexAlign::Center : FlexAlign::Stretch);
-  raw->setTooltip(i18n::tr("ui.places-sidebar.drag-to-move-or-right-click"));
+  raw->setTooltip(i18n::tr("sidebar.places.item-tooltip"));
   Node* line = nullptr;
   if (heading.empty()) {
     auto rule = ui::separator({.orientation = SeparatorOrientation::HorizontalRule, .flexGrow = 1.0F});
@@ -564,11 +602,15 @@ void luciole::PlacesSidebar::addRow(
       cancelDragCandidate();
     });
   }
+  // These callbacks replace the button's own, so the hint keeps its focus visual: shown only after keyboard input.
   raw->inputArea()->setOnFocusGain([this, raw] {
-    raw->setKeyboardFocusHint(true);
+    raw->setKeyboardFocusHint(InputDispatcher::keyboardModality());
     m_scroll->requestScrollIntoView(raw);
   });
   raw->inputArea()->setOnFocusLoss([raw] { raw->setKeyboardFocusHint(false); });
+  raw->inputArea()->setOnKeyboardModalityChange([raw] {
+    raw->setKeyboardFocusHint(InputDispatcher::keyboardModality());
+  });
   m_rows.push_back(
       {.bookmark = bookmark,
        .pinIndex = index,
@@ -640,6 +682,8 @@ void luciole::PlacesSidebar::rebuild() {
           m_changed();
         }
       };
+      tree->setPollingActive(m_pollingActive);
+      tree->setUpdatesDeferred(m_updatesDeferred);
       addChild(std::move(tree));
     }
     // Explicit expansion can activate an idle system automount through DirectorySession.
@@ -679,7 +723,7 @@ void luciole::PlacesSidebar::rebuild() {
         )
     );
   };
-  heading(i18n::tr("ui.places-sidebar.places"), &m_heading);
+  heading(i18n::tr("sidebar.section.places"), &m_heading);
   // Where a dragged separator would land; drawn over the rows, outside the layout.
   m_separatorDrag.reset();
   content->addChild(makeListDropIndicator(1.0F, &m_separatorIndicator));
@@ -687,7 +731,7 @@ void luciole::PlacesSidebar::rebuild() {
   const auto recentAfter = m_showRecent ? pinBeforeRecent(pins) : std::nullopt;
   const auto addRecent = [&] {
     addRow(
-        {.label = i18n::tr("ui.places-sidebar.recent"), .location = Location::recent(), .iconName = {}}, "history",
+        {.label = i18n::tr("sidebar.places.recent"), .location = Location::recent(), .iconName = {}}, "history",
         std::nullopt
     );
   };
@@ -734,20 +778,20 @@ void luciole::PlacesSidebar::rebuild() {
     }
   };
   if (m_showDrives) {
-    addDriveSection(i18n::tr("ui.places-sidebar.drives"), DriveKind::Local);
-    addDriveSection(i18n::tr("ui.places-sidebar.removable"), DriveKind::Removable);
+    addDriveSection(i18n::tr("sidebar.section.drives"), DriveKind::Local);
+    addDriveSection(i18n::tr("sidebar.section.removable"), DriveKind::Removable);
   }
   bool remoteHeading = false;
   const auto ensureRemoteHeading = [&] {
     if (!remoteHeading) {
-      addSectionHeading(i18n::tr("ui.places-sidebar.remote"));
+      addSectionHeading(i18n::tr("sidebar.section.remote"));
       remoteHeading = true;
     }
   };
   if (m_showNetwork) {
     ensureRemoteHeading();
     addRow(
-        {.label = i18n::tr("ui.places-sidebar.network"), .location = Location::network(), .iconName = {}}, "network",
+        {.label = i18n::tr("sidebar.section.network"), .location = Location::network(), .iconName = {}}, "network",
         std::nullopt
     );
   }

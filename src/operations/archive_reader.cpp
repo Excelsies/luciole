@@ -44,15 +44,13 @@ namespace {
       if (work.progress.sourceStamp.empty()) {
         work.progress.sourceStamp = original;
       } else if (work.progress.sourceStamp != original) {
-        throwFileError(
-            FileErrorKind::Changed, i18n::tr("operations.archive-reader.archive-changed-while-waiting-for-its")
-        );
+        throwFileError(FileErrorKind::Changed, i18n::tr("archive.reader.changed-during-password"));
       }
       initialize(passwords, raw);
     }
     void initialize(const Passwords* passwords, bool raw) {
       if (!value) {
-        throwFileError(FileErrorKind::Other, i18n::tr("operations.archive-reader.could-not-initialize-archive-reader"));
+        throwFileError(FileErrorKind::Other, i18n::tr("archive.reader.init-failed"));
       }
       if (XzInput::recognizes(input)) {
         xz.emplace(input, work);
@@ -208,10 +206,7 @@ namespace {
         if (format == ARCHIVE_FORMAT_RAR
             && archive_filter_bytes(value.get(), -1) == before
             && input.seek(0, SEEK_END) != before) {
-          throwFileError(
-              FileErrorKind::InvalidArgument,
-              i18n::tr("operations.archive-reader.rar-archive-has-truncated-trailing-header")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.rar-trailer-truncated"));
         }
         requireArchiveEnd(value.get(), input);
         return false;
@@ -219,7 +214,7 @@ namespace {
       requireArchive(status, value.get(), work);
       if (single) {
         if (!xz && archive_filter_code(value.get(), 0) == ARCHIVE_FILTER_NONE) {
-          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.file-is-not-compressed"));
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.not-compressed"));
         }
         // The raw format names its only entry "data".
         archive_entry_set_pathname(entry, single->c_str());
@@ -255,10 +250,7 @@ namespace {
     Reader raw(Location::fromPath(archive.filename), work, nullptr, true);
     struct archive_entry* header = nullptr;
     if (!raw.next(header)) {
-      throwFileError(
-          FileErrorKind::InvalidArgument,
-          i18n::tr("operations.archive-reader.compressed-archive-has-no-decoded-container")
-      );
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.no-container"));
     }
     std::uint64_t total = 0;
     for (;;) {
@@ -272,10 +264,7 @@ namespace {
       }
       requireArchive(status, raw.value.get(), work);
       if (offset < 0 || static_cast<std::uint64_t>(offset) != total || size > budget - total) {
-        throwFileError(
-            FileErrorKind::Unsupported,
-            i18n::tr("operations.archive-reader.compressed-archive-exceeds-its-decoded-container")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.container-limit"));
       }
       total += size;
     }
@@ -295,9 +284,7 @@ namespace {
       const auto bytes = entry.path.size() + entry.link.size() + entry.name.size();
       if (bytes > reader.work.limits.maxMetadataBytes - metadata
           || result->entries.size() >= reader.work.limits.maxEntries) {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-contents-exceed-metadata-limit")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.metadata-limit"));
       }
       metadata += bytes;
       entry.displayName = filenameDisplayText(entry.name);
@@ -322,9 +309,7 @@ namespace {
       const auto path = safePath(bounded(archive_entry_pathname(header)), reader.work);
       if (path.empty()) {
         if (archive_entry_filetype(header) != AE_IFDIR) {
-          throwFileError(
-              FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-has-empty-file-name")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.empty-name"));
         }
         reader.skip();
         continue;
@@ -344,17 +329,13 @@ namespace {
       const bool hiddenLink = reader.nativeSevenZip() && type != AE_IFDIR && unsupportedType;
       if ((hiddenLink || (entry.encrypted && unsupportedType))
           && (archive_format(reader.value.get()) & ARCHIVE_FORMAT_BASE_MASK) == ARCHIVE_FORMAT_7ZIP) {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.encrypted-7z-link-metadata-is-not")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.encrypted-links-unsupported"));
       }
       if (const char* target = archive_entry_hardlink(header)) {
         entry.kind = ArchiveEntryKind::Hardlink;
         entry.link = safePath(bounded(target), reader.work);
         if (entry.link.empty()) {
-          throwFileError(
-              FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-has-invalid-hard-link-target")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.hard-link.target-invalid"));
         }
         requireHardlinkData(reader.value.get(), header, entry.link, result->entries, known);
       } else if (type == AE_IFREG) {
@@ -366,9 +347,7 @@ namespace {
         entry.link = bounded(archive_entry_symlink(header));
         (void)linkTarget(path, entry.link, reader.work);
       } else {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-contains-unsupported-special-file")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.entry.special-unsupported"));
       }
       entry.mode = static_cast<unsigned>(archive_entry_perm(header)) & 0777U;
       if (archive_entry_mtime_is_set(header) && archive_entry_mtime(header) >= 0) {
@@ -377,9 +356,7 @@ namespace {
       if (entry.kind == ArchiveEntryKind::File && archive_entry_size_is_set(header)) {
         const auto size = archive_entry_size(header);
         if (size < 0) {
-          throwFileError(
-              FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-contains-negative-file-size")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.negative-size"));
         }
         entry.size = static_cast<std::uint64_t>(size);
         reader.work.account(*entry.size);
@@ -395,10 +372,7 @@ namespace {
                 || static_cast<std::uint64_t>(offset) < end
                 || static_cast<std::uint64_t>(offset) > *entry.size
                 || static_cast<std::uint64_t>(length) > *entry.size - static_cast<std::uint64_t>(offset)) {
-              throwFileError(
-                  FileErrorKind::InvalidArgument,
-                  i18n::tr("operations.archive-reader.archive-contains-invalid-sparse-file-extents")
-              );
+              throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.sparse-invalid"));
             }
             *entry.dataBytes += static_cast<std::uint64_t>(length);
             end = static_cast<std::uint64_t>(offset) + static_cast<std::uint64_t>(length);
@@ -406,9 +380,7 @@ namespace {
         }
       }
       if (explicitNames.contains(path) && entry.kind != ArchiveEntryKind::Directory) {
-        throwFileError(
-            FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-contains-duplicate-file-names")
-        );
+        throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.duplicate-names"));
       }
       explicitNames.insert(path);
       auto components = parts(entry.parent);
@@ -420,9 +392,7 @@ namespace {
         prefix += component;
         const auto found = known.find(prefix);
         if (found != known.end() && result->entries[found->second].kind != ArchiveEntryKind::Directory) {
-          throwFileError(
-              FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-entry-traverses-file-or-link")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.traverses-link"));
         }
         if (found == known.end()) {
           add(
@@ -440,10 +410,7 @@ namespace {
       if (const auto found = known.find(path); found != known.end()) {
         if (entry.kind != ArchiveEntryKind::Directory
             || result->entries[found->second].kind != ArchiveEntryKind::Directory) {
-          throwFileError(
-              FileErrorKind::InvalidArgument,
-              i18n::tr("operations.archive-reader.archive-entries-have-conflicting-types")
-          );
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.entry.conflicting-types"));
         }
         result->entries[found->second].mode = entry.mode;
       } else {
@@ -465,7 +432,7 @@ namespace {
     result->encrypted = result->encrypted || reader.nativeSevenZip();
     result->expandedBytes = reader.work.expanded;
     result->format = archive_format_name(reader.value.get()) ? std::string(archive_format_name(reader.value.get()))
-                                                             : i18n::tr("operations.archive-reader.archive");
+                                                             : i18n::tr("archive.reader.default-name");
     if (reader.xz) {
       result->compression = std::string(reader.xz->compression());
     } else if (archive_filter_code(reader.value.get(), 0) != ARCHIVE_FILTER_NONE) {
@@ -489,7 +456,7 @@ namespace {
     auto current = opened(::fcntl(root, F_DUPFD_CLOEXEC, 0));
     for (const auto& name : parts(path)) {
       if (::mkdirat(current.get(), name.c_str(), 0700) != 0 && errno != EEXIST) {
-        systemError(i18n::tr("operations.archive-reader.could-not-create-extracted-folder"));
+        systemError(i18n::tr("archive.extract.folder-failed"));
       }
       current = opened(::openat(current.get(), name.c_str(), O_RDONLY | O_CLOEXEC | O_DIRECTORY | O_NOFOLLOW));
     }
@@ -515,15 +482,11 @@ namespace {
           || size > static_cast<std::uint64_t>(INT64_MAX) - static_cast<std::uint64_t>(offset)
           || static_cast<std::uint64_t>(offset) > reader.work.limits.maxExpandedBytes
           || size > reader.work.limits.maxExpandedBytes - static_cast<std::uint64_t>(offset)) {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-data-exceeds-its-output-limit")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.output-limit"));
       }
       const auto next = static_cast<std::uint64_t>(offset) + size;
       if (next - end > reader.work.limits.maxExpandedBytes - total) {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-exceeds-its-expanded-size-limit")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.expanded-size-limit"));
       }
       total += next - end;
       end = next;
@@ -536,7 +499,7 @@ namespace {
           continue;
         }
         if (count <= 0) {
-          systemError(i18n::tr("operations.archive-reader.could-not-write-extracted-data"));
+          systemError(i18n::tr("archive.extract.write-failed"));
         }
         done += static_cast<std::size_t>(count);
       }
@@ -547,14 +510,12 @@ namespace {
         || length > static_cast<std::uint64_t>(INT64_MAX)
         || length > reader.work.limits.maxExpandedBytes
         || length - end > reader.work.limits.maxExpandedBytes - total) {
-      throwFileError(
-          FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-file-size-is-inconsistent-or")
-      );
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.entry.size-inconsistent"));
     }
     total += length - end;
     // Private extraction data uses buffered writes; the caller checks close before publication.
     if (::ftruncate(output, static_cast<off_t>(length)) != 0) {
-      systemError(i18n::tr("operations.archive-reader.could-not-finish-extracted-data"));
+      systemError(i18n::tr("archive.extract.finish-failed"));
     }
   }
   // One 7-Zip run unpacks every selected body; each produced file is then checked against
@@ -580,7 +541,7 @@ namespace {
       total += *entry.size;
       largest = std::max(largest, *entry.size);
       encrypted = encrypted || entry.encrypted;
-      nameBytes += path.size() + 1;
+      nameBytes += kSevenZipLiteralInclude.size() + path.size() + 1;
       names.push_back(path);
     }
     // Huge selections would exceed argv limits, so the provider temporarily extracts the whole archive.
@@ -590,10 +551,7 @@ namespace {
       for (const auto& entry : catalog) {
         const auto bytes = entry.size.value_or(0);
         if (bytes > UINT64_MAX - temporaryBytes) {
-          throwFileError(
-              FileErrorKind::Unsupported,
-              i18n::tr("operations.archive-reader.archive-storage-size-exceeds-supported-range")
-          );
+          throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.storage-size-range"));
         }
         temporaryBytes += bytes;
         largest = std::max(largest, entry.size.value_or(0));
@@ -604,9 +562,7 @@ namespace {
     const auto directory = (fs::path(stage) / ".7z").native();
     extractSevenZip(reader.input, work, passwords, names, encrypted, largest, directory, reader.sevenzipType);
     const auto missing = [] {
-      throwFileError(
-          FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.7-zip-command-did-not-produce")
-      );
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.member-not-produced"));
     };
     const auto root = opened(::open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
     for (const auto& path : bodies) {
@@ -627,12 +583,79 @@ namespace {
         missing();
       }
       if (::renameat(parent.get(), entry.name.c_str(), data, std::to_string(index.at(path)).c_str()) != 0) {
-        systemError(i18n::tr("operations.archive-reader.could-not-stage-extracted-7z-data"));
+        systemError(i18n::tr("archive.extract.stage-7z-failed"));
       }
     }
     std::error_code ignored;
     fs::remove_all(directory, ignored);
     work.progress.bytes.store(total);
+  }
+  void publishExtractionTotals(
+      Work& work, const ArchiveCatalog& contents, const std::map<std::string, std::size_t>& entries,
+      const std::set<std::string>& wanted, const std::set<std::string>& bodies, bool providerRun
+  ) {
+    if (providerRun) {
+      return;
+    }
+    std::uint64_t selectedBytes = 0;
+    bool sizesKnown = true;
+    for (const auto& path : bodies) {
+      const auto& size = contents.entries[entries.at(path)].size;
+      if (!size || *size > UINT64_MAX - selectedBytes) {
+        sizesKnown = false;
+        continue;
+      }
+      selectedBytes += *size;
+    }
+    work.progress.totalBytes.store(sizesKnown ? selectedBytes : 0);
+    work.progress.totalItems.store(wanted.size());
+  }
+  std::set<std::string> wantedEntries(
+      const ArchiveCatalog& contents, const std::map<std::string, std::size_t>& entries,
+      const std::vector<std::string>& selected, ExtractMode mode, Work& work
+  ) {
+    std::set<std::string> wanted;
+    const std::set<std::string> chosen(selected.begin(), selected.end());
+    if (mode == ExtractMode::Export && (chosen.empty() || chosen.size() != selected.size())) {
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.selection-gone"));
+    }
+    std::optional<std::string> exportParent;
+    for (const auto& path : chosen) {
+      if (!entries.contains(path)) {
+        throwFileError(FileErrorKind::Changed, i18n::tr("archive.reader.selection-gone"));
+      }
+      if (mode == ExtractMode::Export) {
+        const auto& parent = contents.entries[entries.at(path)].parent;
+        if (exportParent && *exportParent != parent) {
+          throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.selection-gone"));
+        }
+        exportParent = parent;
+      }
+    }
+    for (const auto& entry : contents.entries) {
+      work.check();
+      bool include = chosen.empty() || chosen.contains(entry.path);
+      for (auto parent = entry.parent; !include && !parent.empty(); parent = parentName(parent)) {
+        include = chosen.contains(parent);
+      }
+      if (include) {
+        wanted.insert(entry.path);
+      }
+    }
+    if (mode == ExtractMode::Export) {
+      const auto prefix = exportParent->empty() ? 0 : exportParent->size() + 1;
+      std::map<std::string, std::string> links;
+      for (const auto& path : wanted) {
+        const auto& entry = contents.entries[entries.at(path)];
+        if (entry.kind == ArchiveEntryKind::Symlink) {
+          const auto rebased = path.substr(prefix);
+          (void)linkTarget(rebased, entry.link, work);
+          links.emplace(rebased, entry.link);
+        }
+      }
+      validateLinks(links, work);
+    }
+    return wanted;
   }
 } // namespace
 
@@ -643,39 +666,38 @@ luciole::archive_work::Prepared luciole::archive_work::inspect(
   const ArchiveLocale locale;
   auto work = workFor(limits, cancel, progress);
   Reader reader(source, work, &passwords);
-  return {.stage = {}, .catalog = ::catalog(reader), .output = std::nullopt};
+  return {.stage = {}, .catalog = ::catalog(reader), .output = std::nullopt, .exported = {}};
 }
 luciole::archive_work::Prepared luciole::archive_work::extract(
     const Location& source, const Location& destination, const std::vector<std::string>& selected,
-    const std::shared_ptr<const ArchiveCatalog>& expected, bool open, ArchiveLimits limits, const CancelToken& cancel,
-    Progress& progress, const Passwords& passwords
+    const std::shared_ptr<const ArchiveCatalog>& expected, ExtractMode mode, ArchiveLimits limits,
+    const CancelToken& cancel, Progress& progress, const Passwords& passwords
 ) {
   const ArchiveLocale locale;
   auto work = workFor(limits, cancel, progress);
   Reader scan(source, work, &passwords);
   auto contents = ::catalog(scan);
   if (expected && (expected->source != source || expected->stamp != contents->stamp)) {
-    throwFileError(
-        FileErrorKind::Changed, i18n::tr("operations.archive-reader.archive-changed-reload-its-contents-before")
-    );
+    throwFileError(FileErrorKind::Changed, i18n::tr("archive.reader.changed-reload"));
   }
   Reader reader(source, work, &passwords);
   reader.sevenzip = scan.sevenzip;
   reader.sevenzipType = scan.sevenzipType;
   if (reader.original != contents->stamp) {
-    throwFileError(FileErrorKind::Changed, i18n::tr("operations.archive-reader.archive-changed-before-extraction"));
+    throwFileError(FileErrorKind::Changed, i18n::tr("archive.reader.changed-before-extract"));
   }
+  const bool open = mode == ExtractMode::Open;
   const auto [destinationParent, destinationName] =
-      open ? std::pair<std::string, std::string>{"", "member"} : destinationParts(destination);
+      mode == ExtractMode::Publish ? destinationParts(destination) : std::pair<std::string, std::string>{"", "member"};
   Stage stage(destinationParent);
   const auto containerPath = fs::path(stage.path) / "payload";
   if (::mkdir(containerPath.c_str(), 0700) != 0) {
-    systemError(i18n::tr("operations.archive-reader.could-not-prepare-archive-staging"));
+    systemError(i18n::tr("archive.extract.staging-failed"));
   }
   const auto payloadPath = containerPath / destinationName;
   const auto dataPath = fs::path(stage.path) / ".data";
   if (::mkdir(payloadPath.c_str(), 0700) != 0 || ::mkdir(dataPath.c_str(), 0700) != 0) {
-    systemError(i18n::tr("operations.archive-reader.could-not-prepare-archive-staging"));
+    systemError(i18n::tr("archive.extract.staging-failed"));
   }
   const auto payload = opened(::open(payloadPath.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
   const auto data = opened(::open(dataPath.c_str(), O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
@@ -683,30 +705,12 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
   for (std::size_t i = 0; i < contents->entries.size(); ++i) {
     entries.emplace(contents->entries[i].path, i);
   }
-  std::set<std::string> wanted;
-  const std::set<std::string> chosen(selected.begin(), selected.end());
-  for (const auto& path : chosen) {
-    if (!entries.contains(path)) {
-      throwFileError(FileErrorKind::Changed, i18n::tr("operations.archive-reader.archive-selection-no-longer-exists"));
-    }
-  }
-  for (const auto& entry : contents->entries) {
-    work.check();
-    bool include = chosen.empty() || chosen.contains(entry.path);
-    for (auto parent = entry.parent; !include && !parent.empty(); parent = parentName(parent)) {
-      include = chosen.contains(parent);
-    }
-    if (include) {
-      wanted.insert(entry.path);
-    }
-  }
+  const auto wanted = wantedEntries(*contents, entries, selected, mode, work);
   if (open
       && (wanted.size() != 1
           || contents->entries[entries.at(*wanted.begin())].kind == ArchiveEntryKind::Directory
           || contents->entries[entries.at(*wanted.begin())].kind == ArchiveEntryKind::Symlink)) {
-    throwFileError(
-        FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.select-one-regular-archive-member-to")
-    );
+    throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.reader.open-one-member"));
   }
   const auto body = [&](const std::string& path) {
     std::set<std::string> seen;
@@ -714,22 +718,18 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
     for (unsigned depth = 0; depth <= work.limits.maxDepth; ++depth) {
       work.check();
       if (!seen.insert(current).second || !entries.contains(current)) {
-        throwFileError(
-            FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-has-missing-or-cyclic-hard")
-        );
+        throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.hard-link.target-cyclic"));
       }
       const auto& entry = contents->entries[entries.at(current)];
       if (entry.kind == ArchiveEntryKind::File) {
         return current;
       }
       if (entry.kind != ArchiveEntryKind::Hardlink) {
-        throwFileError(
-            FileErrorKind::InvalidArgument, i18n::tr("operations.archive-reader.archive-hard-link-does-not-target")
-        );
+        throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.hard-link.target-not-regular"));
       }
       current = entry.link;
     }
-    throwFileError(FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-hard-link-chain-is-too"));
+    throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.hard-link.chain-too-deep"));
   };
   std::set<std::string> bodies;
   std::map<std::string, std::size_t> bodyUses;
@@ -747,9 +747,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
   };
   const auto addSize = [](std::uint64_t& total, std::uint64_t bytes) {
     if (bytes > UINT64_MAX - total) {
-      throwFileError(
-          FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-storage-size-exceeds-supported-range")
-      );
+      throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.reader.storage-size-range"));
     }
     total += bytes;
   };
@@ -757,8 +755,9 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
   for (const auto& path : bodies) {
     addSize(stagingBytes, dataSize(path));
   }
+  publishExtractionTotals(work, *contents, entries, wanted, bodies, reader.nativeSevenZip());
   requireSpace(data.get(), stagingBytes);
-  if (!open) {
+  if (mode == ExtractMode::Publish) {
     const auto parent = opened(::open(destinationParent.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
     auto destinationBytes = stagingBytes;
     if (statFd(parent.get()).st_dev != statFd(data.get()).st_dev) {
@@ -779,7 +778,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
     const auto& entry = contents->entries[entries.at(path)];
     const auto mode = open ? 0600U : 0600U | (entry.mode & 0155U);
     if (::fchmod(output, static_cast<mode_t>(mode)) != 0) {
-      systemError(i18n::tr("operations.archive-reader.could-not-set-extracted-permissions"));
+      systemError(i18n::tr("archive.extract.permissions-failed"));
     }
   };
   if (reader.nativeSevenZip()) {
@@ -807,8 +806,9 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
         bodySizes.emplace(path, static_cast<std::uint64_t>(statFd(output.get()).st_size));
         publish(path, output.get());
         if (output.close() != 0) {
-          systemError(i18n::tr("operations.archive-reader.could-not-close-extracted-data"));
+          systemError(i18n::tr("archive.extract.close-failed"));
         }
+        work.progress.completedItems.fetch_add(bodyUses.at(path));
       } else {
         reader.skip();
       }
@@ -822,9 +822,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
     if (entry.kind == ArchiveEntryKind::File || entry.kind == ArchiveEntryKind::Hardlink) {
       const auto bytes = bodySizes.at(body(path));
       if (bytes > work.limits.maxExpandedBytes - logicalBytes) {
-        throwFileError(
-            FileErrorKind::Unsupported, i18n::tr("operations.archive-reader.archive-hard-links-exceed-expanded-size")
-        );
+        throwFileError(FileErrorKind::Unsupported, i18n::tr("archive.hard-link.size-limit"));
       }
       logicalBytes += bytes;
     }
@@ -836,19 +834,20 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
     if (entry.kind == ArchiveEntryKind::Directory) {
       auto folder = directoryAt(payload.get(), path);
       if (::fchmod(folder.get(), static_cast<mode_t>(0700U | (entry.mode & 0055U))) != 0) {
-        systemError(i18n::tr("operations.archive-reader.could-not-set-folder-permissions"));
+        systemError(i18n::tr("archive.extract.folder-permissions-failed"));
       }
+      work.progress.completedItems.fetch_add(1);
     } else if (entry.kind == ArchiveEntryKind::File || entry.kind == ArchiveEntryKind::Hardlink) {
       const auto target = body(path);
       const auto id = std::to_string(entries.at(target));
       if (--bodyUses.at(target) == 0) {
         // The last alias can take ownership of the body without requiring filesystem hard-link support.
         if (::renameat(data.get(), id.c_str(), parent.get(), entry.name.c_str()) != 0) {
-          systemError(i18n::tr("operations.archive-reader.could-not-publish-extracted-file"));
+          systemError(i18n::tr("archive.extract.publish-failed"));
         }
       } else if (::linkat(data.get(), id.c_str(), parent.get(), entry.name.c_str(), 0) != 0) {
         if (errno != EPERM && errno != EOPNOTSUPP && errno != ENOSYS && errno != EMLINK) {
-          systemError(i18n::tr("operations.archive-reader.could-not-publish-extracted-file"));
+          systemError(i18n::tr("archive.extract.publish-failed"));
         }
         // Filesystems such as FAT represent archived hard-link aliases as independent files.
         requireSpace(parent.get(), bodySizes.at(target));
@@ -860,7 +859,7 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
         work.check();
         publish(target, output.get());
         if (output.close() != 0) {
-          systemError(i18n::tr("operations.archive-reader.could-not-close-extracted-data"));
+          systemError(i18n::tr("archive.extract.close-failed"));
         }
       }
     }
@@ -871,12 +870,26 @@ luciole::archive_work::Prepared luciole::archive_work::extract(
       (void)linkTarget(path, entry.link, work);
       auto parent = directoryAt(payload.get(), entry.parent);
       if (::symlinkat(entry.link.c_str(), parent.get(), entry.name.c_str()) != 0) {
-        systemError(i18n::tr("operations.archive-reader.could-not-create-extracted-link"));
+        systemError(i18n::tr("archive.extract.link-failed"));
       }
+      work.progress.completedItems.fetch_add(1);
     }
   }
   work.check();
   const auto output =
       open ? Location::fromPath((payloadPath / *wanted.begin()).native()) : Location::fromPath(payloadPath.native());
-  return {.stage = stage.release(), .catalog = std::move(contents), .output = output, .expandedBytes = logicalBytes};
+  std::vector<Location> exported;
+  if (mode == ExtractMode::Export) {
+    exported.reserve(selected.size());
+    for (const auto& path : selected) {
+      exported.push_back(Location::fromPath((payloadPath / path).native()));
+    }
+  }
+  return {
+      .stage = stage.release(),
+      .catalog = std::move(contents),
+      .output = output,
+      .expandedBytes = logicalBytes,
+      .exported = std::move(exported)
+  };
 }

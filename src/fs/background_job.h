@@ -48,7 +48,7 @@ namespace luciole {
     runJob<Reply>(
         [token = std::move(token), work = std::move(work)] mutable -> Reply {
           if (token.cancelled()) {
-            throwFileError(FileErrorKind::Cancelled, i18n::tr("common.cancelled-sentence"));
+            throwFileError(FileErrorKind::Cancelled, i18n::tr("common.cancelled-message"));
           }
           return work();
         },

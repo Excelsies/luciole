@@ -25,6 +25,8 @@ Your choices become defaults for new pages; existing tabs and panes keep their o
 
 `Ctrl`+wheel, `Ctrl+Plus` and `Ctrl+Minus` change the icon size in every view. `Ctrl+0` resets it. Each view keeps its own size, except Workbench, which resizes its rows with List view's size: the wheel works over the list, a column ahead or Jump Ahead.
 
+Grid filenames wrap to two lines. Tiles grow vertically with the system font so filenames and enabled captions stay inside their selection and hover highlights.
+
 ## Browse in columns
 
 Selecting a folder reveals its child column; selecting another folder replaces that branch. Drag the dividers to resize columns.
@@ -41,7 +43,7 @@ List headers sort by their column. Grid uses the toolbar's **Sort** menu, and th
 
 Shown hidden items sort among visible ones by default. **Hidden Last**, in the **Sort** menu and Settings, puts them after the visible ones; **Folders First** then applies within each group.
 
-**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. The order settles a moment after sizes arrive (within about a quarter of a second). Network folders and links to folders are not counted.
+**Size** orders folders by the size of everything inside them, in every view. Luciole counts it in the background on local drives while **Calculate Folder Sizes** is on, and a folder still being counted sorts after the others until its size is known. The order settles a moment after sizes arrive (within about a quarter of a second). Network folders and links to folders are not counted. With the setting off, folders are ordered by name instead. **Items** orders folders by how many items they hold; files have no count and come after the folders in both directions.
 
 ## Group items
 
@@ -55,7 +57,7 @@ Expanded list folders keep their children in the parent's group. In Workbench th
 
 ## Choose list columns
 
-**Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions and location. Missing metadata shows as unavailable.
+**Settings → List Columns** controls which columns show and their order. Extra columns include accessed and created time, owner, group, permissions, location and items. Missing metadata shows as unavailable.
 
 Folders show their recursive size in the **Size** column, computed in the background. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. The limit counts the way Workbench counts it, below the open folder's own entries, as described further down. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
@@ -82,10 +84,12 @@ Workbench measures a folder when it opens it and again when its own entries chan
 
 A folder that changes while Workbench measures it, so that a count may have missed an entry, is measured again once. The first result shows as still being measured; the second stands as it is, so a folder that keeps changing through both walks keeps “≥” until its next measure. When an entry cannot be read and the measure cannot tell which folder held it, every folder of that measure reads “≥”, also the folders it read in full: their sizes are right, and the mark says only that the measure cannot rule out a missing entry in them.
 
+The **Items** column shows how many items each folder directly holds, counting what opening the folder would list: hidden and backup files count only while they are shown. Luciole reads only the names inside each folder, so counts are quick and fill in apart from sizes, whether or not **Calculate Folder Sizes** is on. Files, links to folders and network folders leave the cell blank.
+
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
 
-Files show icons based on their names while details and thumbnails load, including video icons for recognized video filenames. Files without a recognized type show a generic file icon. The icon can change when Luciole reads the actual file type; theme artwork also loads asynchronously.
+Files show icons based on their names while details and thumbnails load, including video icons for recognized video filenames. Files without a recognized type show a generic file icon. The icon can change when Luciole reads the actual file type; theme artwork also loads asynchronously. In large folders, already displayed icons and thumbnails stay visible while unchanged entries' details reload.
 
 ## Select items
 
@@ -114,11 +118,17 @@ A renamed or moved folder starts from the defaults. Columns is a mode for the wh
 
 Overflowing names are shortened in the middle by default, keeping the beginning and ending visible. **Settings → Views → Long Filenames** also offers **Shorten at the End**, applied to open panes at once. Grid wraps names over two lines first.
 
+## Format dates and times
+
+File dates default to ISO 24-hour (`2026-12-03 19:34`). **Settings → Views → Date Format** also offers **Friendly** (`Today, 05:05`, `Yesterday, 19:34`, `Nov 10, 07:15`, `Aug 9, 2025`) and **Relative** (`5 minutes ago`, `Yesterday`, `3 weeks ago`) for List columns, Grid captions and archives, refreshing visible rows once a minute while open. **Settings → Views → Time Format** switches between **24-Hour** and **12-Hour** clocks everywhere timestamps appear; tooltips, Properties, Preview and transfer conflict dialogs keep exact dates so hovering or inspecting a file always shows the exact timestamp.
+
 ## Show custom folder icons
 
-Luciole shows the icon set by a folder's `metadata::custom-icon-name` or `metadata::custom-icon` attribute (an image's `file://` URI), or by the `Icon=` key in its `.directory` file (a themed icon name or an absolute image path). Changes appear after the next listing, for example `F5`. Network filesystems keep plain icons.
+Luciole shows the icon set by a folder's `metadata::custom-icon-name` or `metadata::custom-icon` attribute (an image's `file://` URI), or by the `Icon=` key in its `.directory` file (a themed icon name or an absolute image path). Icons changed through Properties update open views immediately; external changes to `.directory` or attributes appear after the next listing, for example `F5`. Local NTFS volumes mounted with `ntfs-3g` support these custom icons too. Network filesystems keep plain icons.
 
 Links show their target's icon with a link emblem.
+
+Links at your configured XDG user-folder paths, such as Documents or Downloads, keep the corresponding special folder icon. Custom icons still take priority.
 
 To choose an icon yourself, click **Change Icon…** in a local folder's Properties header. The choice is stored in the folder's `metadata::custom-icon-name` and its `.directory` file. Choose **Reset to Default** to restore the standard icon.
 

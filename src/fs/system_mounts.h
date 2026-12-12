@@ -5,6 +5,7 @@
 #include "fs/posix_fd.h"
 
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <span>
 #include <string>
@@ -35,6 +36,9 @@ namespace luciole {
     std::string path;
     std::string source;
     std::string type;
+    bool bind = false;
+    bool removable = false;
+    bool removableFallback = false;
     bool operator==(const MountedFilesystem&) const = default;
   };
 
@@ -68,6 +72,11 @@ namespace luciole {
   mergeMountConfiguration(std::vector<MountConfiguration> result, std::span<const MountConfiguration> native);
   std::vector<ConfiguredFilesystem> readConfiguredFilesystems();
   std::vector<MountedFilesystem> readMountedFilesystems();
+  // Worker-only. Probe block sources in /dev, never the mount targets.
+  void annotateRemovableMounts(
+      std::span<MountedFilesystem> mounted, const std::function<bool(const std::string&)>& probe = {},
+      const char* fstab = "/etc/fstab"
+  );
   const MountedFilesystem* mountedFilesystemAt(std::string_view path, std::span<const MountedFilesystem> mounted);
   // Matches a configured fstab entry by path, source, or (when both are absent) unique display label.
   const ConfiguredFilesystem* configuredFilesystemFor(
@@ -103,6 +112,12 @@ namespace luciole {
   // Worker-only. Triggers and verifies the system automount and returns an open descriptor on its root so idle expiry
   // cannot unmount it while the caller runs. Returns an invalid Fd when location is not inside a configured automount.
   // When followFinal is false, a final symlink component is not followed.
+  struct OpenedSystemMount {
+    Fd root;
+    std::optional<MountConfiguration> configuration;
+  };
+  OpenedSystemMount
+  openSystemMountWithConfig(const Location& location, const CancelToken& token, bool followFinal = true);
   Fd openSystemMount(const Location& location, const CancelToken& token, bool followFinal = true);
   // Worker-only. Opens and verifies each distinct configured automount referenced by locations.
   std::vector<Fd>

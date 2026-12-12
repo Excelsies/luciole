@@ -1,11 +1,14 @@
 #pragma once
 
 #include "browser/directory_model.h"
+#include "fs/background_job.h"
 #include "fs/cancel_token.h"
+#include "fs/folder_item_count.h"
 #include "fs/folder_totals.h"
 #include "fs/location_mount.h"
 #include "fs/native_listing.h"
 #include "fs/recursive_search.h"
+#include "fs/transfer_types.h"
 
 #include <array>
 #include <glib.h>
@@ -98,6 +101,17 @@ namespace luciole {
     bool forward();
     bool up();
     void refresh();
+    bool monitored() const { return m_session.monitored(); }
+    bool hasUnmonitoredNative() const;
+    void setPollingActive(bool active);
+    void setUpdatesDeferred(bool deferred);
+    void setVisibleEntries(std::vector<EntryId> ids);
+    // Notifies this controller (and its expanded tree or recursive search) that matching locations mutated.
+    void notifyLocationsChanged(
+        const std::function<LocationImpact(const Location&, const DirectorySession&, bool recursive)>& impact,
+        bool visible, bool metadataOnly = false, bool includeMonitored = false
+    );
+    void refreshIfStale();
     MountInteraction* mountInteraction() const;
     void stop();
     void toggleHidden();
@@ -126,7 +140,7 @@ namespace luciole {
     // orders folders by these totals and re-sorts as they arrive): lazily walked, cached per entry, invalidated on
     // publication. A bound row goes ahead of folders queued only for the sort. Nothing is walked while disabled.
     void requestFolderSize(EntryId id);
-    // Disabling drops queued walks and stops running ones; cached sizes stay.
+    // Disabling drops queued walks and stops running ones; cached sizes stay but no longer order rows.
     void setFolderSizeEnabled(bool enabled);
     bool folderSizeEnabled() const { return m_folderSizeEnabled; }
     // Drops cached sizes and running walks so visible rows count again under the new limit.
@@ -135,6 +149,12 @@ namespace luciole {
     // Drops cached sizes and running walks and asks for the visible rows again: what they were answered from changed.
     void forgetFolderSizes();
     const FolderTotalsSnapshot* folderSize(EntryId id) const;
+    // Item counts for the Items column's bound rows, and for every listed folder while sorting by Items: what each
+    // folder directly holds under the listing's hidden and backup rules, read one folder at a time apart from the size
+    // walks so both columns fill independently. Cached per entry; dropped when the folder or those rules change.
+    void requestFolderItems(EntryId id);
+    // Null until counted, and for a folder that could not be counted.
+    const FolderItemCount* folderItems(EntryId id) const;
 
     std::uint64_t contextSerial() const { return m_contextSerial; }
     bool canBack() const;
@@ -191,8 +211,21 @@ namespace luciole {
     void requestSortFolderSizes();
     void scheduleFolderSort();
     // Re-sorts by the current totals; like a publication, it keeps a pending viewport restore.
-    void resortFolderSizes();
+    void resortFolderTotals();
     void cancelFolderSort();
+    bool sortsByFolderSize() const;
+    // Null count: the folder could not be counted (refused, unreadable or replaced); kept so it is not retried.
+    struct FolderItemsCache {
+      std::optional<FolderItemCount> count;
+      std::optional<std::string> etag;
+    };
+    FolderItemRules folderItemRules() const;
+    void pumpFolderItems();
+    void folderItemsCounted(std::uint64_t serial, JobResult<FolderItemCount> result);
+    // As syncFolderSizes(), for item counts.
+    bool syncFolderItems();
+    void cancelFolderItems();
+    void requestSortFolderItems();
     GSource* m_folderSortTimeout = nullptr;
     bool m_sortingBySize = false;
     std::size_t m_sortRowCount = 0;
@@ -213,6 +246,18 @@ namespace luciole {
     std::unordered_map<EntryId, FolderSizeCache> m_folderSizeCache;
     std::size_t m_folderSizeLimit = folderSizeItemLimit(kDefaultFolderSizeLimit);
     bool m_folderSizeEnabled = false;
+    FolderTotalsService::NetworkFilesystemCheck m_networkCheck;
+    // One count at a time: a names-only read is quick, so the queue drains fast without a second worker.
+    struct {
+      EntryId id = 0;
+      CancelToken token;
+      std::uint64_t serial = 0;
+      bool running = false;
+    } m_folderItemsJob;
+    std::vector<EntryId> m_folderItemsQueue;
+    std::unordered_map<EntryId, FolderItemsCache> m_folderItemsCache;
+    FolderItemRules m_folderItemRules; // What m_folderItemsCache was counted under.
+    bool m_sortingByItems = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
     DirectoryModel m_model;
     std::unique_ptr<DirectoryTree> m_tree;
@@ -224,6 +269,11 @@ namespace luciole {
     bool m_searchComposing = false;
     bool m_searchActive = false;
     bool m_searchRecursive = true;
+    bool m_pollingActive = false;
+    bool m_updatesDeferred = false;
+    bool m_stale = false;
+    bool m_staleMetadata = false;
+    std::vector<EntryId> m_visibleEntries;
     std::uint64_t m_revision = 0;
     std::uint64_t m_contextSerial = 0;
     struct Reference {

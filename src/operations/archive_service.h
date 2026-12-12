@@ -78,6 +78,7 @@ namespace luciole {
     bool retry;
     ArchiveFormat format = ArchiveFormat::Zip;
   };
+  enum class DestinationNaming { RenumberIfHeld, AsPlanned };
 
   // One archive job, including staged publication through the existing transfer service.
   class ArchiveService {
@@ -95,9 +96,12 @@ namespace luciole {
     // `expected` is a catalog of `source` read earlier, by this or another instance; extraction fails when the
     // archive no longer matches it. Without one, the catalog this instance read is used. Batch preflight can
     // additionally supply a lightweight source fingerprint captured before an archive waits in the queue.
+    // A folder is renumbered when a file already holds `destinationFolder`'s name; an existing folder is left to the
+    // transfer's conflict gate.
     bool extract(
         Location source, Location destinationFolder, std::vector<std::string> selected = {},
-        std::shared_ptr<const ArchiveCatalog> expected = nullptr, std::string expectedStamp = {}
+        std::shared_ptr<const ArchiveCatalog> expected = nullptr, std::string expectedStamp = {},
+        DestinationNaming naming = DestinationNaming::RenumberIfHeld
     );
     // Extract each archive into its own folder, beside its source or inside a supplied existing parent.
     bool extractMany(std::vector<Location> sources, const std::optional<Location>& destinationParent = {});
@@ -105,6 +109,11 @@ namespace luciole {
     std::size_t completedArchives() const;
     std::optional<Location> currentArchive() const;
     bool openMember(const std::string& path);
+    // Extract selected sibling entries to private temporary storage for a Copy-only file offer.
+    // Successful exports stay available until shutdown, including after the original view closes.
+    bool exportMembers(std::shared_ptr<const ArchiveCatalog> expected, std::vector<std::string> selected);
+    bool exporting() const;
+    const std::vector<Location>& exportedMembers() const;
     void cancel();
     void shutdown();
     bool busy() const;
@@ -112,6 +121,10 @@ namespace luciole {
     TransferFlush flushPhase() const;
     std::uint64_t bytes() const;
     std::size_t items() const;
+    // Measured denominators of the running job; 0 = unknown.
+    std::uint64_t totalBytes() const;
+    std::size_t totalItems() const;
+    std::size_t completedItems() const;
     const std::optional<FileError>& error() const;
     const std::shared_ptr<const ArchiveCatalog>& catalog() const;
     // The member opened last. `archive` tells whether to browse it in place: a plain archive or one of the extra
