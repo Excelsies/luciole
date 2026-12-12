@@ -134,6 +134,9 @@ namespace luciole {
     std::uint32_t detailDepth = 0;      // the walk's detail depth: records go this many levels below the root
     std::uint64_t entries = 0;          // entries examined: the root's own and those below it up to the budget
     std::uint64_t unreadable = 0;       // directories at any depth that could not be read
+    // Entries whose fstatat failed in a folder the walk could not name, so far. The records of a table handed out while
+    // the walk runs are not marked for them: that happens when the walk ends.
+    std::uint64_t entryFailures = 0;
     std::uint64_t otherFilesystems = 0; // directories at any depth that were not entered for their device
     bool partial = false;               // handed out while the walk runs
     bool truncated = false;             // the budget, the deadline or the depth limit stopped the walk

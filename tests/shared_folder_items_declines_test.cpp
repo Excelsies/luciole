@@ -1,7 +1,9 @@
 // The conditions under which the Workbench cache gives the folder list no count, on a real tree and the real walk: a
-// table made stale by a change notification, a folder that cannot be read, a mount point, a root whose listing was
-// cut, a table that saw a change during its walk, and a call from another thread. A sibling that is exact is answered
-// in each. The walk marks the last three also as cut, so for them the cut flag declines as well.
+// table made stale by a change notification, a folder that cannot be read, a name that failed to be read while the
+// table is still being built, a mount point, a root whose listing was cut, a table that saw a change during its walk,
+// and a call from another thread. A sibling that is exact is answered in each except the third. The walk marks a mount
+// point, a cut listing and a changed table also as cut, so for them the cut flag declines as well. The rule that hides
+// a mount root's lost+found has no test here: it needs a folder owned by root at a mount root.
 #include "fs/folder_item_count.h"
 #include "fs/shared_folder_totals.h"
 #include "items_fixture.h"
@@ -74,6 +76,45 @@ namespace {
     TEST_CHECK(found.entry() != nullptr && found.entry()->flags.unreadable);
     expectNone(rowOf(root / "locked"));
     expectCounts(root / "open", rowOf(root / "open"));
+  }
+
+  // A folder that can be listed but not searched: the walk finishes its record while every name in it fails to be read.
+  // The engine does not say in which folder, so a table still being built declines every answer once it has met such a
+  // failure, and the cache does not keep a count that is short.
+  void aFailedNameInAProgressTableIsDeclined(const fs::path& base) {
+    if (::geteuid() == 0) {
+      std::println("failed name: skipped, mode r-- does not stop the superuser");
+      return;
+    }
+    const auto root = base / "failed-name";
+    childTree(root / "open");
+    childTree(root / "listed-only");
+    fs::permissions(root / "listed-only", fs::perms::owner_read);
+    const struct Unlock {
+      fs::path folder;
+      ~Unlock() {
+        std::error_code ignored;
+        fs::permissions(folder, fs::perms::owner_all, ignored);
+      }
+    } guard{root / "listed-only"};
+    Gate gate;
+    Rig rig(gate);
+    gate.armed = true;
+    const auto place = at(root);
+    (void)rig.cache.measure(place, MeasurePriority::Current);
+    const auto lease = rig.cache.lease(place);
+    const auto finishedWithFailures = [&] {
+      const auto* record = rig.cache.inAncestor(at(root / "listed-only")).entry();
+      if (record == nullptr || record->flags.partial) {
+        return false;
+      }
+      expectNone(rowOf(root / "listed-only")); // it would read 0 items
+      return true;
+    };
+    TEST_CHECK(stepUntil(gate, rig.cache, place, 1, finishedWithFailures));
+    gate.release();
+    settle(rig.cache, root);
+    expectNone(rowOf(root / "listed-only")); // the final table marks every record
   }
 
   // A mount point is a record on another filesystem that the walk marks cut, so two conditions decline it and neither
@@ -188,6 +229,7 @@ int main() {
   const auto& base = folder.path();
   aStaleTableIsDeclined(base);
   anUnreadableChildIsDeclined(base);
+  aFailedNameInAProgressTableIsDeclined(base);
   aMountPointIsDeclined();
   aCutListingIsDeclined(base);
   aTableThatSawAChangeIsDeclined(base);

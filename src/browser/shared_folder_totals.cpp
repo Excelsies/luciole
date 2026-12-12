@@ -364,12 +364,18 @@ std::optional<luciole::SharedFolderTotals::Verdict> luciole::SharedFolderTotals:
 std::optional<luciole::FolderItemCount>
 luciole::SharedFolderTotals::itemsOf(const MeasureFind& found, const DirectoryEntry& row, FolderItemRules rules) {
   const auto* record = found.entry();
-  if (record == nullptr || found.stale || found.table->changed != 0) {
+  // A table still being built does not yet mark its records for a name whose fstatat failed in a folder the walk could
+  // not name, so the folder that held it can read one short.
+  if (record == nullptr
+      || found.stale
+      || found.table->changed != 0
+      || (found.table->partial && found.table->entryFailures != 0)) {
     return std::nullopt;
   }
   const auto& flags = record->flags;
   const auto& tags = row.tags;
-  // A row without both tags cannot be told from the folder as it was when the walk read it.
+  // The walk sets `truncated` on every record that is not exact, so most of these flags follow from it; they stay as a
+  // second guard. A row without both tags cannot be told from the folder as it was when the walk read it.
   const bool exact = !flags.partial
       && !flags.notEntered
       && !flags.otherFilesystem

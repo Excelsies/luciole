@@ -311,6 +311,7 @@ namespace luciole::measure_walk {
     table.detailDepth = options.detailDepth;
     table.entries = facts.entries;
     table.partial = !facts.final;
+    table.entryFailures = facts.entryFailures;
     table.truncated = facts.limited || facts.tooDeep;
     table.cancelled = facts.cancelled;
     table.changed = facts.changed;
