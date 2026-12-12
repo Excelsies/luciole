@@ -142,6 +142,7 @@ test_table = [
   {'name': 'pane-shell', 'deps': [ui_dep]},
   {'name': 'pane-shell-titles', 'deps': [ui_dep]},
   {'name': 'workbench-chrome', 'deps': [ui_dep]},
+  {'name': 'workbench-instrument-states', 'deps': [ui_dep]},
   {'name': 'table-view', 'cpu_budget': true, 'deps': [ui_dep]},
   {'name': 'table-view-height', 'deps': [ui_dep]},
   {'name': 'table-view-editing', 'deps': [ui_dep]},

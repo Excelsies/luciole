@@ -97,7 +97,7 @@ namespace luciole::workbench {
       const double top = row.y - ring::kRowHeight / 2;
       auto shape = rectShape(rowId, row.box.x, top, row.box.width, ring::kRowHeight, kIrisRowRadius);
       shape.fill = tone(p.surfaceContainerHigh, hot || cursor ? 1.0 : 0.0);
-      shape.stroke = opaque(p.primary);
+      shape.stroke = opaque(p.focusRing);
       shape.strokeWidth = cursor ? 1.0F : 0.0F;
       shape.hittable = false;
       b.put(shape);
@@ -115,7 +115,7 @@ namespace luciole::workbench {
       b.put(dot);
       const Rgb accent = entry ? sector.color.accent : p.secondary;
       const bool marked = hot || cursor;
-      const Rgba8 strong = opaque(cursor ? p.primary : accent);
+      const Rgba8 strong = opaque(cursor ? p.focusRing : accent);
       const double width = cursor ? kIrisLeaderCursorWidth : marked ? kIrisLeaderMarkedWidth : 1.0;
       const std::size_t steps = row.leader.empty() ? 0 : row.leader.size() - 1;
       for (std::size_t k = 0; k < steps; ++k) {
@@ -260,13 +260,15 @@ namespace luciole::workbench {
     hub.strokeWidth = 1;
     b.put(hub);
     const bool onMore = stop == iris::CursorStop::More;
-    const auto cursorSpot = onMore ? moreSpot(scene) : spotOf(scene, marks.cursor, false);
+    const bool showCursor = marks.focusVisible;
+    const auto cursorSpot = !showCursor ? std::nullopt : onMore ? moreSpot(scene) : spotOf(scene, marks.cursor, false);
     for (const auto* rows : {&scene.rows.right, &scene.rows.left}) {
       for (const auto& row : *rows) {
         if (row.shown && row.sector < scene.main.sectors.size()) {
           const auto& sector = scene.main.sectors[row.sector];
-          const bool cursor = onMore ? sector.kind == iris::SectorKind::More
-                                     : cursorSpot && marked(marks.cursor, sector.node, sector.merged);
+          const bool cursor = showCursor
+              && (onMore ? sector.kind == iris::SectorKind::More
+                         : cursorSpot && marked(marks.cursor, sector.node, sector.merged));
           addRow(b, scene, row, cursor);
         }
       }
@@ -287,7 +289,7 @@ namespace luciole::workbench {
     }
     addIrisOverlay(b, scene, scene.readout ? iris::readoutLine(tree, scene, marks, stop) : iris::ReadoutLine{});
     if (cursorSpot) {
-      addSectorMark(b, center, *cursorSpot, opaque(palette.primary), false);
+      addSectorMark(b, center, *cursorSpot, opaque(palette.focusRing), false);
     }
     if (const auto linked = spotOf(scene, marks.linked, true)) {
       addSectorMark(b, center, *linked, opaque(palette.tertiary), true);

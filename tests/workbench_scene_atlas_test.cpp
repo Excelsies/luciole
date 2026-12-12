@@ -284,10 +284,12 @@ namespace {
     const auto* focus = firstDrawn(linked, {heavy, SceneRole::Mark});
     TEST_CHECK(sameRgb(focus->stroke, kPalette.tertiary) && focus->pattern == ShapePattern::DashedOutline);
     TEST_CHECK(focus->circle.radius > item->r + 3);
-    const auto cursor =
-        atlasShapes(fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy}, kPalette, kFont);
+    const auto cursor = atlasShapes(
+        fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette,
+        kFont
+    );
     const auto* ring = firstDrawn(cursor, {heavy, SceneRole::Mark});
-    TEST_CHECK(sameRgb(ring->stroke, kPalette.primary) && ring->strokeWidth == 3);
+    TEST_CHECK(sameRgb(ring->stroke, kPalette.focusRing) && ring->strokeWidth == 3);
     TEST_CHECK(ring->circle.radius > item->r + 4);
   }
 

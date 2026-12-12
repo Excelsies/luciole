@@ -368,7 +368,7 @@ namespace luciole::workbench {
         const auto state = lit[r][i];
         fill = state == Lit::Chain ? accent : state == Lit::Subtree ? mix(fill, accent, kFlameSubTint) : fill;
         auto shape = rectShape(flameId(item), box.x, y, box.w, h, box.r);
-        const bool cursor = firstAhead && marked(marks.cursor, item.node, item.list);
+        const bool cursor = marks.focusVisible && firstAhead && marked(marks.cursor, item.node, item.list);
         const bool hot = b.hovered(shape.id);
         const bool pin = item.pinned && h >= kGrainLeast;
         shape.fill = opaque(fill);
@@ -387,7 +387,7 @@ namespace luciole::workbench {
           // The keyboard cursor stays at full strength over a dimmed piece.
           b.put(ringAround(
               sid(item.node, SceneRole::Mark), shape.rect, -kFlameCursorWidth / 2, box.r - kFlameCursorWidth / 2,
-              opaque(palette.primary), kFlameCursorWidth
+              opaque(palette.focusRing), kFlameCursorWidth
           ));
         }
         if (item.label != FlameLabel::None) {

@@ -224,7 +224,7 @@ namespace luciole::workbench {
         b.put(shape);
       }
     }
-    const auto cursor = recordOf(marks.cursor);
+    const auto cursor = marks.focusVisible ? recordOf(marks.cursor) : std::nullopt;
     const auto pillOpacity = static_cast<float>(focused ? kFlowDim : 1.0);
     const auto fits = [&font](std::string_view text) { return labelTextWidth(text, font); };
     for (const auto& pill : layout.stem) {
@@ -275,7 +275,7 @@ namespace luciole::workbench {
           b.put(ringAround(mark, box, kRingGrow, kFlowRadius + kRingGrow, opaque(color.accent), kFlowRingWidth));
         }
         if (cursor == i && r.kind == FlowRecordKind::Folder && r.node == marks.cursor) {
-          const auto ink = opaque(palette.primary);
+          const auto ink = opaque(palette.focusRing);
           b.put(ringAround(mark, box, kFlowCursorGrow, kFlowRadius + 1, ink, kFlowCursorWidth));
         }
       }

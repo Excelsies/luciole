@@ -231,17 +231,17 @@ namespace {
     const auto files = fileFolder("f");
     const auto scene = buildScene(files.tree, fullInput()).value();
     const NodeId first = files.tree.children[0];
-    const ShapeMarks marks{.hovered = {}, .linked = kNoNode, .cursor = first};
+    const ShapeMarks marks{.hovered = {}, .linked = kNoNode, .cursor = first, .focusVisible = true};
     const auto plain = irisShapes(files.tree, scene, marks, kPalette);
     TEST_CHECK(firstDrawn(plain, {first, SceneRole::Mark}) != nullptr);
     TEST_CHECK(firstDrawn(plain, {0, SceneRole::Mark}) == nullptr);
     const auto more = irisShapes(files.tree, scene, marks, kPalette, CursorStop::More);
     TEST_CHECK(firstDrawn(more, {first, SceneRole::Mark}) == nullptr);
     const auto* mark = firstDrawn(more, {0, SceneRole::Mark});
-    TEST_CHECK(mark != nullptr && sameRgb(mark->stroke, kPalette.primary));
+    TEST_CHECK(mark != nullptr && sameRgb(mark->stroke, kPalette.focusRing));
     // The "+N more" row shows the cursor's outline.
     const auto* row = firstDrawn(more, {0, SceneRole::Row});
-    TEST_CHECK(row != nullptr && row->strokeWidth > 0 && sameRgb(row->stroke, kPalette.primary));
+    TEST_CHECK(row != nullptr && row->strokeWidth > 0 && sameRgb(row->stroke, kPalette.focusRing));
     TEST_CHECK(firstDrawn(plain, {0, SceneRole::Row})->strokeWidth == 0);
     // Its count shows whole or not at all.
     const auto count = std::ranges::find_if(plain.labels, [](const ShapeLabel& label) {

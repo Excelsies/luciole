@@ -1,0 +1,166 @@
+#include "state_palette.h"
+#include "test_check.h"
+#include "ui/palette.h"
+#include "ui/workbench/workbench_chrome.h"
+#include "workbench/scene_shapes.h"
+#include "workbench_fixture.h"
+#include "workbench_scene_fixture.h"
+
+#include <algorithm>
+#include <cstddef>
+#include <optional>
+#include <print>
+#include <span>
+#include <vector>
+
+// The six instruments take the app's item state roles: the keyboard cursor is the focus ring color and shows only
+// when the view's focus is visible, and the controls the pointer rests on take the Hover roles. Everything is built
+// by the real shape builders with the palette the application hands them.
+namespace {
+  using namespace luciole::workbench;
+  using luciole::test::drawn;
+  using luciole::test::findSceneShape;
+  using luciole::test::firstDrawn;
+  using luciole::test::sameRgb;
+
+  const LayoutSettings kSettings{};
+
+  LabelFont evenFont() {
+    LabelFont font;
+    font.ascii.fill(6);
+    font.other = 12;
+    return font;
+  }
+  const LabelFont kFont = evenFont();
+
+  // The state palette in force, and the workbench's view of it.
+  struct Roles {
+    luciole::test::StatePalette colors;
+    ColorPalette scene = luciole::workbenchPalette(::palette);
+  };
+
+  ShapeMarks cursorAt(NodeId node, bool visible) {
+    return {.hovered = {}, .linked = kNoNode, .cursor = node, .focusVisible = visible};
+  }
+
+  NodeId heavyOf(const luciole::test::SceneFixture& fx) { return fx.tree.children[fx.tree.nodes[fx.work].firstChild]; }
+
+  // The ring is the focus ring color, and no ring shows while the focus is hidden.
+  void checkRing(const SceneShapes& shown, const SceneShapes& hidden, NodeId node, const Roles& roles) {
+    TEST_CHECK(roles.scene.focusRing != roles.scene.primary);
+    const auto rings = drawn(shown, {node, SceneRole::Mark});
+    TEST_CHECK(!rings.empty());
+    TEST_CHECK(std::ranges::any_of(rings, [&](const Shape* ring) { return sameRgb(ring->stroke, roles.scene.focusRing); }));
+    TEST_CHECK(drawn(hidden, {node, SceneRole::Mark}).empty());
+  }
+
+  void nestCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = buildNestScene(fx.tree, kSettings, 900, 600, roles.scene);
+    const NodeId heavy = heavyOf(fx);
+    const auto shown = nestShapes(fx.tree, scene, cursorAt(heavy, true), roles.scene);
+    const auto hidden = nestShapes(fx.tree, scene, cursorAt(heavy, false), roles.scene);
+    checkRing(shown, hidden, heavy, roles);
+    // The faint halo is the same color, so no Primary shows in the cursor.
+    for (const auto* ring : drawn(shown, {heavy, SceneRole::Mark})) {
+      TEST_CHECK(sameRgb(ring->stroke, roles.scene.focusRing));
+    }
+  }
+
+  void nestPeekCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = buildNestScene(fx.tree, kSettings, 900, 600, roles.scene);
+    const auto peek =
+        buildNestPeek(fx.tree, kSettings, scene, nestFocus(fx.tree, scene, heavyOf(fx)).value(), roles.scene).value();
+    const auto tile = std::ranges::find_if(peek.pieces, [](const NestPiece& piece) {
+      return piece.kind == NestPieceKind::PeekTile;
+    });
+    TEST_CHECK(tile != peek.pieces.end());
+    const auto shown = nestPeekShapes(fx.tree, peek, cursorAt(tile->node, true), roles.scene);
+    const auto hidden = nestPeekShapes(fx.tree, peek, cursorAt(tile->node, false), roles.scene);
+    checkRing(shown, hidden, tile->node, roles);
+  }
+
+  void flameCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = flameScene(fx.tree, kSettings, 1000, 266, {.firstAhead = kFont, .ahead = kFont, .ancestor = kFont, .value = kFont});
+    NodeId target = kNoNode;
+    for (const auto& row : scene.rows) {
+      if (row.row.kind == FlameRowKind::Ahead && row.row.level == 1 && !row.items.empty()) {
+        target = row.items.front().node;
+      }
+    }
+    TEST_CHECK(target != kNoNode);
+    const auto shown = flameShapes(fx.tree, kSettings, scene, cursorAt(target, true), roles.scene);
+    const auto hidden = flameShapes(fx.tree, kSettings, scene, cursorAt(target, false), roles.scene);
+    checkRing(shown, hidden, target, roles);
+  }
+
+  void flowCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto layout = flowLayout(fx.tree, kSettings, 900, 300);
+    const auto folder = std::ranges::find_if(layout.topology.records, [](const FlowRecord& record) {
+      return record.kind == FlowRecordKind::Folder && record.column == 1;
+    });
+    TEST_CHECK(folder != layout.topology.records.end());
+    const auto shown = flowShapes(fx.tree, kSettings, layout, cursorAt(folder->node, true), roles.scene, kFont);
+    const auto hidden = flowShapes(fx.tree, kSettings, layout, cursorAt(folder->node, false), roles.scene, kFont);
+    checkRing(shown, hidden, folder->node, roles);
+  }
+
+  void atlasCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    PackingCache packings;
+    const AtlasSource source{.tree = fx.tree, .settings = kSettings, .packings = packings};
+    const ViewSize view{.width = 900, .height = 600};
+    const auto scene = buildScene(source, fx.work, restCamera(view), view);
+    const NodeId heavy = heavyOf(fx);
+    const auto shown = atlasShapes(fx.tree, kSettings, scene, cursorAt(heavy, true), roles.scene, kFont);
+    const auto hidden = atlasShapes(fx.tree, kSettings, scene, cursorAt(heavy, false), roles.scene, kFont);
+    checkRing(shown, hidden, heavy, roles);
+  }
+
+  iris::Scene irisSceneOf(const Tree& tree) {
+    iris::SceneInput input;
+    input.width = 1400;
+    input.height = 737;
+    return iris::buildScene(tree, input).value();
+  }
+
+  void irisCursor() {
+    const Roles roles;
+    auto fx = luciole::test::sceneFixture();
+    const auto scene = irisSceneOf(fx.tree);
+    const NodeId heavy = heavyOf(fx);
+    const auto shown = irisShapes(fx.tree, scene, cursorAt(heavy, true), roles.scene);
+    const auto hidden = irisShapes(fx.tree, scene, cursorAt(heavy, false), roles.scene);
+    checkRing(shown, hidden, heavy, roles);
+    // The cursor's label row takes a ring and a leader in the same color, and shows neither while hidden.
+    const auto* row = firstDrawn(shown, {heavy, SceneRole::Row});
+    TEST_CHECK(row != nullptr && row->strokeWidth > 0 && sameRgb(row->stroke, roles.scene.focusRing));
+    const auto leaders = drawn(shown, {heavy, SceneRole::Leader});
+    TEST_CHECK(!leaders.empty());
+    for (const auto* line : leaders) {
+      TEST_CHECK(sameRgb(line->fill, roles.scene.focusRing));
+    }
+    TEST_CHECK(firstDrawn(hidden, {heavy, SceneRole::Row})->strokeWidth == 0);
+    for (const auto* line : drawn(hidden, {heavy, SceneRole::Leader})) {
+      TEST_CHECK(!sameRgb(line->fill, roles.scene.focusRing));
+    }
+  }
+} // namespace
+
+int main() {
+  nestCursor();
+  nestPeekCursor();
+  flameCursor();
+  flowCursor();
+  atlasCursor();
+  irisCursor();
+  std::println("workbench instrument state checks passed");
+}

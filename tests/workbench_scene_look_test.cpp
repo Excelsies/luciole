@@ -174,12 +174,14 @@ namespace {
     const NodeId heavy = fx.tree.children[fx.tree.nodes[fx.work].firstChild];
     const auto plain = nestShapes(fx.tree, scene, {}, kPalette);
     const auto* base = findSceneShape(plain, {heavy, SceneRole::Piece});
-    // The cursor: a primary ring outside the tile, and a faint halo.
-    const auto cursor = nestShapes(fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy}, kPalette);
+    // The cursor: a focus ring outside the tile, and a faint halo.
+    const auto cursor = nestShapes(
+        fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette
+    );
     const auto rings = drawn(cursor, {heavy, SceneRole::Mark});
     TEST_CHECK(rings.size() == 2);
     TEST_CHECK(std::ranges::any_of(rings, [&](const Shape* ring) {
-      return sameRgb(ring->stroke, kPalette.primary) && ring->stroke.a == 255 && ring->rect.x < base->rect.x;
+      return sameRgb(ring->stroke, kPalette.focusRing) && ring->stroke.a == 255 && ring->rect.x < base->rect.x;
     }));
     // The linked node: a tertiary outline and tint on the tile itself.
     const auto linked = nestShapes(fx.tree, scene, {.hovered = {}, .linked = heavy}, kPalette);
@@ -325,9 +327,11 @@ namespace {
     auto fx = luciole::test::sceneFixture();
     const auto scene = irisScene(fx.tree, 1400, 737);
     const NodeId heavy = fx.tree.children[fx.tree.nodes[fx.work].firstChild];
-    const auto cursor = irisShapes(fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy}, kPalette);
+    const auto cursor = irisShapes(
+        fx.tree, scene, {.hovered = {}, .linked = kNoNode, .cursor = heavy, .focusVisible = true}, kPalette
+    );
     const auto* ring = firstDrawn(cursor, {heavy, SceneRole::Mark});
-    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.primary) && ring->fill.a == 0);
+    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.focusRing) && ring->fill.a == 0);
     TEST_CHECK(ring->sector.r0 < scene.dial.rIn && ring->sector.r1 > scene.dial.rOut);
     const auto linked = irisShapes(fx.tree, scene, {.hovered = {}, .linked = heavy}, kPalette);
     const auto* focus = firstDrawn(linked, {heavy, SceneRole::Mark});

@@ -305,13 +305,13 @@ namespace luciole::workbench {
       b.put(layer);
     }
 
-    // The keyboard cursor on a tile: a primary ring just outside it over a faint halo.
+    // The keyboard cursor on a tile: a focus ring just outside it over a faint halo.
     void addCursor(Builder& b, const NestPiece& piece) {
       const auto box = boxOf(piece.rect);
       const auto id = sid(piece.node, SceneRole::Mark);
-      const auto& primary = b.palette.primary;
-      b.put(ringAround(id, box, 2, kNestTileRadius + 2, tone(primary, kNestCursorHalo), kNestCursorHaloWidth));
-      b.put(ringAround(id, box, 1, kNestTileRadius + 1, opaque(primary), kNestCursorWidth));
+      const auto& ring = b.palette.focusRing;
+      b.put(ringAround(id, box, 2, kNestTileRadius + 2, tone(ring, kNestCursorHalo), kNestCursorHaloWidth));
+      b.put(ringAround(id, box, 1, kNestTileRadius + 1, opaque(ring), kNestCursorWidth));
     }
 
     SceneShapes buildNest(
@@ -360,7 +360,7 @@ namespace luciole::workbench {
         shape.pattern = ShapePattern::DashedOutline;
         b.put(shape);
       }
-      if (cursor && *cursor < scene.pieces.size()) {
+      if (marks.focusVisible && cursor && *cursor < scene.pieces.size()) {
         const auto& piece = scene.pieces[*cursor];
         if (piece.kind == NestPieceKind::Tile || piece.kind == NestPieceKind::More) {
           addCursor(b, piece);
@@ -423,9 +423,9 @@ namespace luciole::workbench {
       }
     }
     for (const auto& piece : peek.pieces) {
-      if (piece.kind == NestPieceKind::PeekTile && marked(marks.cursor, piece.node)) {
+      if (marks.focusVisible && piece.kind == NestPieceKind::PeekTile && marked(marks.cursor, piece.node)) {
         const auto ring = ringAround(
-            sid(piece.node, SceneRole::Mark), boxOf(piece.rect), 1, kNestPeekTileRadius + 1, opaque(palette.primary),
+            sid(piece.node, SceneRole::Mark), boxOf(piece.rect), 1, kNestPeekTileRadius + 1, opaque(palette.focusRing),
             kNestCursorWidth
         );
         b.put(ring);

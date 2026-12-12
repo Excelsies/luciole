@@ -96,7 +96,7 @@ namespace luciole::workbench {
         }
         if (cursor == i && item.role == BubbleRole::Bubble) {
           const double radius = std::max(item.r + kAtlasCursorGrow, kAtlasCursorLeast);
-          b.put(ringCircle(id, center, radius, opaque(p.primary), kAtlasCursorWidth));
+          b.put(ringCircle(id, center, radius, opaque(p.focusRing), kAtlasCursorWidth));
         }
       }
     }
@@ -175,7 +175,7 @@ namespace luciole::workbench {
       }
       addAtlasLabel(b, settings, item, view, color, font, underLabels);
     }
-    addAtlasMarks(b, scene, focus(marks.linked), focus(marks.cursor));
+    addAtlasMarks(b, scene, focus(marks.linked), marks.focusVisible ? focus(marks.cursor) : std::nullopt);
     putKeptLabelShapes(b, underLabels);
     return b.finish();
   }

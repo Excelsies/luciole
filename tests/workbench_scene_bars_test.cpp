@@ -173,11 +173,11 @@ namespace {
     }
     TEST_CHECK(sub > 0 && dim > 0);
     const auto cursor =
-        flameShapes(fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = focus}, kPalette);
-    // The cursor is a full strength primary ring on the piece, over any dimming.
+        flameShapes(fx.tree, kSettings, scene, {.hovered = {}, .linked = kNoNode, .cursor = focus, .focusVisible = true}, kPalette);
+    // The cursor is a full strength focus ring on the piece, over any dimming.
     const auto* ring = firstDrawn(cursor, {focus, SceneRole::Mark});
     const auto* piece = findSceneShape(cursor, {focus, SceneRole::Piece});
-    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.primary) && ring->strokeWidth == 2);
+    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.focusRing) && ring->strokeWidth == 2);
     TEST_CHECK(
         ring->opacity == 1 && sameRect(ring->rect, piece->rect.x, piece->rect.y, piece->rect.width, piece->rect.height)
     );
@@ -431,10 +431,11 @@ namespace {
       }
     }
     const auto cursor = flowShapes(
-        fx.tree, kSettings, layout, {.hovered = {}, .linked = kNoNode, .cursor = target->node}, kPalette, LabelFont{}
+        fx.tree, kSettings, layout, {.hovered = {}, .linked = kNoNode, .cursor = target->node, .focusVisible = true},
+        kPalette, LabelFont{}
     );
     const auto* ring = firstDrawn(cursor, {target->node, SceneRole::Mark});
-    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.primary) && ring->strokeWidth == 1.75F);
+    TEST_CHECK(ring != nullptr && sameRgb(ring->stroke, kPalette.focusRing) && ring->strokeWidth == 1.75F);
   }
 
   // A folder of files alone says so beside its bar.
