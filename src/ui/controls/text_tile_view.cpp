@@ -253,7 +253,7 @@ void TextTileView::open(const Key& key) {
     );
   }
   m_requested = key;
-  dropSelectionQuery(); // a layout made again drops the questions about the old one
+  requeueQuery(); // a layout made again drops the question about the old one; its wish is asked of the new
 }
 
 void TextTileView::relayout() {

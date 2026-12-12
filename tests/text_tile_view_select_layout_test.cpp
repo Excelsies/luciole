@@ -154,6 +154,46 @@ namespace {
     TEST_CHECK(rig.copied() == text.substr(0, text.size() - 1));
   }
 
+  // Frames until the timer of a new layout has fired and the layout is asked for but not yet on screen.
+  void intoTheRelayoutWindow(SelectRig& rig) {
+    const auto deadline = Clock::now() + std::chrono::seconds(10);
+    for (;;) {
+      rig.rig.frame();
+      if (TimerManager::instance().pollTimeoutMs() == -1) {
+        break;
+      }
+      TEST_CHECK(Clock::now() < deadline);
+    }
+    TEST_CHECK(!rig.rig.view->settled()); // the window is open: the press below meets a layout about to be replaced
+  }
+
+  // A press and a drag that arrive while the layout on screen is about to be replaced start a new selection when the
+  // layout settles; the old anchor takes no part.
+  void aPressInTheRelayoutWindowIsKept(::test::SceneCapture& capture) {
+    SelectRig rig(capture);
+    const auto text = cssLines(2000);
+    rig.show(textOf(text, "style.css"));
+    rig.drag(rig.point(at(0, 3)), rig.point(at(2, 5)));
+    rig.copy();
+    TEST_CHECK(rig.copied().starts_with("le0 {"));
+    rig.rig.view->setTextSize(16);
+    intoTheRelayoutWindow(rig);
+    const auto from = rig.point(at(6, 2));
+    const auto to = rig.point(at(8, 4));
+    rig.press(from);
+    rig.moveTo(to);
+    rig.release(to);
+    rig.rig.settle();
+    rig.copy();
+    std::vector<std::string> lines;
+    for (std::size_t begin = 0; begin < text.size();) {
+      const auto end = text.find('\n', begin);
+      lines.push_back(text.substr(begin, end - begin));
+      begin = end + 1;
+    }
+    TEST_CHECK(rig.copied() == lines[6].substr(2) + "\n" + lines[7] + "\n" + lines[8].substr(0, 4));
+  }
+
   void nothingRunsAtRest(::test::SceneCapture& capture) {
     SelectRig rig(capture);
     rig.show(textOf(kCode, "a.cpp"));
@@ -232,6 +272,7 @@ int main() {
   bandsExistOnlyNearTheViewport(*capture);
   colorsArrivingKeepTheSelection(*capture);
   aLongDocumentIsAnsweredOffTheMainThread(*capture);
+  aPressInTheRelayoutWindowIsKept(*capture);
   nothingRunsAtRest(*capture);
   theRingShowsOnlyForKeyboardFocus(*capture);
   theFocusedViewTakesCtrlCWhateverIsSelected(*capture);

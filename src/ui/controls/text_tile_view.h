@@ -167,6 +167,8 @@ private:
   void wireSelection();
   void startSelection();
   void dropSelectionQuery();
+  // The question on its way goes unanswered: its pointer wish is asked again, behind a newer one.
+  void requeueQuery();
   void pointerMoved(const InputArea::PointerData& pointer);
   void pointerPressed(const InputArea::PointerData& pointer);
   void locate(luciole::text_tile_view::Locate wish);
@@ -182,7 +184,7 @@ private:
   void updateRing();
   void copySelection() const;
   void placeBands(float top, float viewportHeight);
-  std::pair<double, double> devicePoint(const InputArea::PointerData& pointer) const;
+  std::pair<double, double> documentPoint(const InputArea::PointerData& pointer) const;
   bool layoutReady() const;
   void layoutWords(Renderer& renderer, float width, float height);
   // Sets the words' label for `width` and measures it, within `height` when given.
@@ -264,5 +266,6 @@ private:
   };
   std::optional<Asked> m_asking;
   std::optional<luciole::text_tile_view::Locate> m_wish; // the pointer's wish that waits to be asked
+  std::optional<luciole::text_tile_view::Locate> m_afterPress; // the drag that follows a press that waits
   bool m_revealCaret = false; // a key moved the caret: scroll to it once the layout says where it is
 };

@@ -92,6 +92,21 @@ void TextTileView::startSelection() {
 void TextTileView::dropSelectionQuery() {
   m_asking.reset();
   m_wish.reset();
+  m_afterPress.reset();
+}
+
+void TextTileView::requeueQuery() {
+  const auto old = m_asking ? m_asking->locate : std::nullopt;
+  m_asking.reset();
+  if (!old) {
+    return;
+  }
+  if (!m_wish) {
+    m_wish = old;
+  } else if (old->kind == view::Locate::Kind::Press && m_wish->kind == view::Locate::Kind::Drag) {
+    m_afterPress = m_wish;
+    m_wish = old;
+  }
 }
 
 bool TextTileView::selectionWaits() const {
@@ -117,7 +132,7 @@ void TextTileView::updateRing() {
 void TextTileView::pointerMoved(const InputArea::PointerData& pointer) {
   hover(pointer.localX, pointer.localY);
   if (m_area->pressed() && selectable()) {
-    locate({.kind = view::Locate::Kind::Drag, .extend = false, .point = devicePoint(pointer)});
+    locate({.kind = view::Locate::Kind::Drag, .extend = false, .point = documentPoint(pointer)});
   }
 }
 
@@ -126,12 +141,12 @@ void TextTileView::pointerPressed(const InputArea::PointerData& pointer) {
     return;
   }
   const bool shift = modifiers && (modifiers() & KeyMod::Shift) != 0;
-  locate({.kind = view::Locate::Kind::Press, .extend = shift, .point = devicePoint(pointer)});
+  locate({.kind = view::Locate::Kind::Press, .extend = shift, .point = documentPoint(pointer)});
 }
 
-std::pair<double, double> TextTileView::devicePoint(const InputArea::PointerData& pointer) const {
+std::pair<double, double> TextTileView::documentPoint(const InputArea::PointerData& pointer) const {
   const double s = m_shown.scale;
-  return {std::round(m_scrollX * s) + pointer.localX * s, std::round(m_scrollY * s) + pointer.localY * s};
+  return {(std::round(m_scrollX * s) / s) + pointer.localX, (std::round(m_scrollY * s) / s) + pointer.localY};
 }
 
 bool TextTileView::layoutReady() const {
@@ -142,13 +157,15 @@ bool TextTileView::layoutReady() const {
 }
 
 void TextTileView::locate(view::Locate wish) {
-  if (!layoutReady()) {
-    return; // the position is asked of the layout on screen, which a newer one is about to replace
-  }
+  // A wish waits for a layout that is on screen and the latest; the press goes first, the newest drag follows it.
   if (wish.kind == view::Locate::Kind::Drag && m_wish && m_wish->kind == view::Locate::Kind::Press) {
-    return; // the press goes first; the next motion follows it
+    m_afterPress = wish;
+  } else {
+    m_wish = wish;
+    if (wish.kind == view::Locate::Kind::Press) {
+      m_afterPress.reset();
+    }
   }
-  m_wish = wish;
   needFrame();
 }
 
@@ -188,13 +205,14 @@ void TextTileView::driveSelection() {
       .point = std::nullopt, .range = wanted.range, .top = wanted.top, .bottom = wanted.bottom
   };
   if (m_wish) {
-    query.point = m_wish->point;
+    query.point = {m_wish->point.first * m_shown.scale, m_wish->point.second * m_shown.scale};
   }
   if (m_revealCaret) {
     query.caret = m_selection.caret();
   }
   m_handle.select(query);
   m_asking = Asked{.key = wanted, .locate = std::exchange(m_wish, std::nullopt), .caret = query.caret};
+  m_wish = std::exchange(m_afterPress, std::nullopt);
 }
 
 void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer answer) {
@@ -203,6 +221,8 @@ void TextTileView::selected(std::uint64_t revision, luciole::TextSelectionAnswer
   }
   const auto asked = *std::exchange(m_asking, std::nullopt);
   if (revision != m_shown.revision) {
+    m_asking = asked;
+    requeueQuery();
     needFrame();
     return;
   }

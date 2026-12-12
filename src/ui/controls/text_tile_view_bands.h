@@ -32,7 +32,7 @@ namespace luciole::text_tile_view {
     enum class Kind : std::uint8_t { Press, Drag };
     Kind kind = Kind::Press;
     bool extend = false; // a press with Shift: the anchor stays
-    std::pair<double, double> point;
+    std::pair<double, double> point; // logical pixels from the document's top left
     bool operator==(const Locate&) const = default;
   };
 
