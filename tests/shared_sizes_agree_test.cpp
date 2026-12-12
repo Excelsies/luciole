@@ -137,13 +137,13 @@ namespace {
       std::string measured;
       until(rig, *session, [&] {
         measured = session->folderSizeText(entryOf(rig, name));
-        return !measured.empty() && measured.find("≥") == std::string::npos;
+        return !measured.empty() && !measured.contains("≥");
       });
       // The List's row is declined by the table the limit cut and read by its own walk, which is exact.
       std::string cell;
       rig.until([&] {
         cell = listCell(rig, name);
-        return cell.find("≥") == std::string::npos;
+        return !cell.contains("≥");
       });
       TEST_CHECK(measured == exact && cell == exact);
       const auto totals = service(rig, name);

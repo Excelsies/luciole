@@ -88,9 +88,9 @@ namespace {
       TEST_CHECK(found != rules.end());
       return found - rules.begin();
     };
-    const auto denyAll = position("domain=\"coder\" rights=\"none\" pattern=\"*\"");
-    const auto readers = position("rights=\"read\" pattern=\"{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}\"");
-    const auto writer = position("rights=\"write\" pattern=\"{PAM,PNM}\"");
+    const auto denyAll = position(R"(domain="coder" rights="none" pattern="*")");
+    const auto readers = position(R"(rights="read" pattern="{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}")");
+    const auto writer = position(R"(rights="write" pattern="{PAM,PNM}")");
     TEST_CHECK(denyAll < readers && readers < writer);
     // The allow list is the end of the policy, and nothing else gives a right.
     TEST_CHECK(static_cast<std::size_t>(writer) == rules.size() - 1);
@@ -100,8 +100,8 @@ namespace {
       TEST_CHECK(!rule.contains("rights=\"read|write\"") && !rule.contains("rights=\"all\""));
     }
     for (const char* denied :
-         {"domain=\"delegate\" rights=\"none\" pattern=\"*\"", "domain=\"filter\" rights=\"none\" pattern=\"*\"",
-          "domain=\"path\" rights=\"none\" pattern=\"@*\"", "domain=\"path\" rights=\"none\" pattern=\"|*\""}) {
+         {R"(domain="delegate" rights="none" pattern="*")", R"(domain="filter" rights="none" pattern="*")",
+          R"(domain="path" rights="none" pattern="@*")", R"(domain="path" rights="none" pattern="|*")"}) {
       (void)position(denied);
     }
     // No reader of a language that runs, of a vector page or of a float format with layers is in the list.

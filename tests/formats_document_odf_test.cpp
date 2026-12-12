@@ -182,7 +182,7 @@ namespace {
     TEST_CHECK(text(document.blocks[1]) == "after");
   }
 
-  std::string listStyles() {
+  std::string_view listStyles() {
     return R"(<text:list-style style:name="Nums"><text:list-level-style-number text:level="1" text:start-value="3"/>)"
            R"(<text:list-level-style-number text:level="2"/></text:list-style>)"
            R"(<text:list-style style:name="Dots"><text:list-level-style-bullet text:level="1"/>)"
@@ -313,6 +313,7 @@ namespace {
           R"(<text:list text:style-name="N">)" + items + "</text:list>", numberedStyle("N", format, start, sync)
       ));
       std::vector<std::string> out;
+      out.reserve(document.blocks.size());
       for (const auto& block : document.blocks) {
         out.push_back(block.marker);
       }

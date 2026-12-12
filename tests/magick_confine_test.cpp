@@ -20,7 +20,7 @@ namespace {
   using luciole::test::table::TemporaryFolder;
   namespace fs = std::filesystem;
 
-  luciole::MagickRun run(const fs::path& input, std::vector<std::string> arguments) {
+  luciole::MagickRun run(const fs::path& input, const std::vector<std::string>& arguments) {
     const luciole::Fd file(::open(input.c_str(), O_RDONLY | O_CLOEXEC));
     TEST_CHECK(file.valid());
     const luciole::GioPtr<GCancellable> cancel(g_cancellable_new());
@@ -100,9 +100,8 @@ namespace {
   void aFileOfAnotherKindIsRefused(const TemporaryFolder& folder) {
     const auto marker = folder.path() / "ran";
     const std::string postscript = "%!PS-Adobe-3.0\n(" + marker.native() + ") (w) file closefile\nshowpage\n";
-    const std::string msl = "<?xml version=\"1.0\"?><image><read filename=\"/input\"/><write filename=\""
-        + marker.native()
-        + "\"/></image>";
+    const std::string msl =
+        R"(<?xml version="1.0"?><image><read filename="/input"/><write filename=")" + marker.native() + "\"/></image>";
     for (const auto& [name, mime] :
          {std::pair{"ps.psd", "image/vnd.adobe.photoshop"}, std::pair{"ps.tif", "image/tiff"},
           std::pair{"ps.miff", "image/x-miff"}, std::pair{"ps.pict", "image/x-pict"}}) {
@@ -284,7 +283,7 @@ namespace {
     for (const auto& item :
          {Case{"second", real + "\n  printf 'Path: /usr/share/ImageMagick-7/policy.xml\\n  Policy: Coder\\n'"},
           Case{"third", real + "\n  printf 'Path: [built-in]\\n'\n  printf 'Path: /etc/ImageMagick-7/policy.xml\\n'"},
-          Case{"none", "  printf '\\nPath: [built-in]\\n  Policy: Undefined\\n'"}, Case{"empty", "  :"},
+          Case{"none", R"(  printf '\nPath: [built-in]\n  Policy: Undefined\n')"}, Case{"empty", "  :"},
           Case{"endless", real + "\n  printf '%0300000d' 0"},
           Case{"broken", "  echo 'magick: listing failed' >&2\n  exit 3"}}) {
       const auto bin = magickWithListing(folder, std::string("policy-") + item.name, item.listing);

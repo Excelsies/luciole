@@ -59,6 +59,7 @@ namespace luciole::test::pdf {
   // `count` pages of A4, the n-th filled with a shade that grows with n.
   inline std::string plain(std::size_t count) {
     std::vector<Page> pages;
+    pages.reserve(count);
     for (std::size_t i = 0; i < count; ++i) {
       pages.push_back({.width = 595, .height = 842, .rgb = {static_cast<int>(i % 200) + 40, 90, 160}});
     }

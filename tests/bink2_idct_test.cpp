@@ -234,6 +234,7 @@ namespace {
     for (int seed = 1; seed <= kSeeds; ++seed) {
       std::mt19937 random(static_cast<unsigned>(seed) * 7919U);
       std::vector<std::pair<std::uint64_t, std::uint8_t>> flips;
+      flips.reserve(kFlipsEach);
       for (int i = 0; i < kFlipsEach; ++i) {
         flips.emplace_back(first + random() % (last - first), static_cast<std::uint8_t>(1U << (random() % 8U)));
       }

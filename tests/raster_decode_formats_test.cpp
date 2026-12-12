@@ -99,7 +99,7 @@ namespace {
         luciole::imageFailureMessage(ImageFailure::Unreadable, "x")
     };
     for (const auto& message : messageKinds) {
-      TEST_CHECK(message.ends_with("x"));
+      TEST_CHECK(message.ends_with('x'));
     }
     TEST_CHECK(luciole::imageFailureOf("unsupported: x") == ImageFailure::Unsupported);
     TEST_CHECK(luciole::imageFailureOf("too large: x") == ImageFailure::TooLarge);
@@ -115,7 +115,7 @@ namespace {
       out.insert(out.end(), body.begin(), body.end());
       return out;
     };
-    const auto reads = [&](const Bytes& bytes, int width, std::vector<std::uint8_t> rgba) {
+    const auto reads = [&](const Bytes& bytes, int width, const std::vector<std::uint8_t>& rgba) {
       const auto image = luciole::decodeRasterImage(bytes, 64, kBudget, nullptr, "image/x-portable-pixmap");
       TEST_CHECK(image && image->width == width && image->height == 1);
       TEST_CHECK(image && image->rgba == rgba);

@@ -114,22 +114,22 @@ namespace luciole::test::shared {
       changed.wait_for(lock, std::chrono::seconds(30), [&] { return open || held <= allowed; });
     }
     void step(int tables) {
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       allowed += tables;
       changed.notify_all();
     }
     int allowedNow() {
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       return allowed;
     }
     void release() {
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       open = true;
       armed = false;
       changed.notify_all();
     }
     int heldNow() {
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       return held;
     }
   };

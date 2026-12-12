@@ -72,6 +72,7 @@ namespace {
     int changes = 0;
     service.setChangedCallback([&] { ++changes; });
     std::vector<luciole::MeasureHandle> handles;
+    handles.reserve(folders.size());
     for (const auto& folder : folders) {
       handles.push_back(service.request(folder, MeasurePriority::Current));
     }
@@ -111,6 +112,7 @@ namespace {
     {
       SubtreeMeasureService service(slowTimer());
       std::vector<luciole::MeasureHandle> handles;
+      handles.reserve(folders.size());
       for (const auto& folder : folders) {
         handles.push_back(service.request(folder, MeasurePriority::Current));
       }
@@ -123,6 +125,7 @@ int main() {
   const Scratch scratch;
   const auto tiny = folderOf(scratch.path() / "tiny", 3);
   std::vector<Location> folders;
+  folders.reserve(40);
   for (int i = 0; i < 40; ++i) {
     folders.push_back(folderOf(scratch.path() / std::format("many{:02}", i), 2));
   }

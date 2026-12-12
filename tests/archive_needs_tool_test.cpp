@@ -70,7 +70,7 @@ namespace {
 
 int main() {
   luciole::test::TempFolder temp{"luciole-archive-needs-tool", "/tmp"};
-  const auto root = temp.path();
+  const auto& root = temp.path();
   fs::create_directory(root / "tmp");
   TEST_CHECK(::setenv("TMPDIR", (root / "tmp").c_str(), 1) == 0);
   TEST_CHECK(::setenv("PATH", "/luciole-no-helper-tools", 1) == 0);

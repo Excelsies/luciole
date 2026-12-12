@@ -9,6 +9,7 @@
 #include <cmath>
 #include <fstream>
 #include <print>
+#include <utility>
 #include <vector>
 
 // The Bink 2 player through the ordinary MediaPlayer: open, first frame, play, seeks, loop, end, resizing, damaged
@@ -109,7 +110,7 @@ namespace {
     std::optional<luciole::MediaFacts> found;
     bool done = false;
     probe.start(path.string(), [&](std::optional<luciole::MediaFacts> result) {
-      found = result;
+      found = std::move(result);
       done = true;
     });
     TEST_CHECK(pump.until([&] { return done; }));

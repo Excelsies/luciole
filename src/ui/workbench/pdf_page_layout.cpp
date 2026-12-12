@@ -84,7 +84,7 @@ namespace luciole {
       ++first;
     }
     // The first page that starts at or after `bottom`.
-    auto last = static_cast<std::size_t>(std::lower_bound(m_tops.begin(), m_tops.end(), bottom) - m_tops.begin());
+    auto last = static_cast<std::size_t>(std::ranges::lower_bound(m_tops, bottom) - m_tops.begin());
     last = std::min(last, first + kMostInBand);
     return {first, std::max(first, last)};
   }
@@ -93,7 +93,7 @@ namespace luciole {
     if (m_ratios.empty()) {
       return {};
     }
-    const auto after = std::upper_bound(m_tops.begin(), m_tops.end(), y) - m_tops.begin();
+    const auto after = std::ranges::upper_bound(m_tops, y) - m_tops.begin();
     const auto page = static_cast<std::size_t>(std::max<std::ptrdiff_t>(after - 1, 0));
     return {page, (y - m_tops[page]) / pageHeight(page)};
   }

@@ -119,6 +119,7 @@ namespace {
     const auto children = [](const MeasureTable& table) {
       std::vector<const MeasureRecord*> found;
       const auto& top = table.records[0];
+      found.reserve(top.childCount);
       for (std::uint32_t i = 0; i < top.childCount; ++i) {
         found.push_back(&table.records[top.firstChild + i]);
       }
@@ -143,9 +144,9 @@ namespace {
     const auto folded = measure(root, options);
     TEST_CHECK(folded.records[0].folded != nullptr && folded.records[0].folded->entries.size() == 2);
     const auto& list = *folded.records[0].folded;
-    for (std::size_t i = 0; i < list.entries.size(); ++i) {
-      TEST_CHECK(list.entries[i].flags == (luciole::FoldedChildren::kTruncated | luciole::FoldedChildren::kNotEntered));
-      TEST_CHECK(list.entries[i].apparentBytes == 0);
+    for (const auto& entry : list.entries) {
+      TEST_CHECK(entry.flags == (luciole::FoldedChildren::kTruncated | luciole::FoldedChildren::kNotEntered));
+      TEST_CHECK(entry.apparentBytes == 0);
     }
     options.childCap = 512;
     options.entryBudget = 5 + 2; // one whole folder, one cut after two files, two never entered

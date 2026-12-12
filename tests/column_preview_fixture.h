@@ -76,13 +76,13 @@ namespace luciole::test::preview {
     for (std::size_t column = 0; column < columns; ++column) {
       text += std::format(",column-{:02}-with-a-long-name", column);
     }
-    text += "\n";
+    text += '\n';
     for (std::size_t row = 0; row < rows; ++row) {
       text += std::to_string(row);
       for (std::size_t column = 0; column < columns; ++column) {
         text += std::format(",{}", (row * 31) + column);
       }
-      text += "\n";
+      text += '\n';
     }
     return text;
   }
@@ -142,7 +142,7 @@ namespace luciole::test::preview {
     };
     const auto item = [&](std::string_view text) {
       return std::format(
-          "<w:p><w:pPr><w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr></w:pPr>{}</w:p>", run(text)
+          R"(<w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr></w:pPr>{}</w:p>)", run(text)
       );
     };
     const auto cell = [&](std::string_view text) { return std::format("<w:tc><w:p>{}</w:p></w:tc>", run(text)); };
@@ -287,6 +287,7 @@ namespace luciole::test::preview {
            {"data.bin", std::string(70000, 'd')}}
       );
       std::vector<table::ZipMember> many;
+      many.reserve(150);
       for (int entry = 0; entry < 150; ++entry) {
         many.emplace_back(
             std::format("src/module-{:03}/file-{:03}.cpp", entry / 10, entry), std::string(100 + entry, 'x')

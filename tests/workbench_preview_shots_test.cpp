@@ -159,9 +159,9 @@ namespace {
     std::string text(2000, '\0');
     in.read(text.data(), 2000);
     text.resize(static_cast<std::size_t>(in.gcount()));
-    snapshot.text = text.find('\0') == std::string::npos && !shot.starts_with("picture") ? text : std::string{};
+    snapshot.text = !text.contains('\0') && !shot.starts_with("picture") ? text : std::string{};
     FilePreviewView view(icons, false, [] {}, [] {}, [] {}, [] {});
-    view.sync(snapshot, 300, 560, std::string(model.typeLabel(0)));
+    view.sync(snapshot, 300, 560, model.typeLabel(0));
     write(capture.capture(view, 300, 560, 1), std::format("side-{}", shot));
   }
 

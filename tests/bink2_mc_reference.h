@@ -87,7 +87,7 @@ namespace test::bink2::reference {
     } else if (vmode == 0) {
       for (j = 0; j < 16; j++) {
         for (i = 0; i < 16; i++) {
-          dst[i] = (unsigned char)clip8(LH_FILTER(msrc + i));
+          dst[i] = static_cast<unsigned char>(clip8(LH_FILTER(msrc + i)));
         }
         dst += dst_stride;
         msrc += ss;
@@ -95,7 +95,7 @@ namespace test::bink2::reference {
     } else if (hmode == 0) {
       for (i = 0; i < 16; i++) {
         for (j = 0; j < 16; j++) {
-          dst[j * dst_stride + i] = (unsigned char)clip8(LV_FILTER(msrc + j * ss + i, ss));
+          dst[j * dst_stride + i] = static_cast<unsigned char>(clip8(LV_FILTER(msrc + j * ss + i, ss)));
         }
       }
     } else {
@@ -111,7 +111,7 @@ namespace test::bink2::reference {
       }
       for (j = 0; j < 16; j++) {
         for (i = 0; i < 16; i++) {
-          dst[i] = (unsigned char)clip8(LV_FILTER(temp + (j + 2) * 16 + i, 16));
+          dst[i] = static_cast<unsigned char>(clip8(LV_FILTER(temp + (j + 2) * 16 + i, 16)));
         }
         dst += dst_stride;
       }
@@ -183,7 +183,7 @@ namespace test::bink2::reference {
     } else if (vmode == 0) {
       for (j = 0; j < 8; j++) {
         for (i = 0; i < 8; i++) {
-          dst[i] = (unsigned char)clip8(chroma_h(hmode, msrc + i));
+          dst[i] = static_cast<unsigned char>(clip8(chroma_h(hmode, msrc + i)));
         }
         dst += dst_stride;
         msrc += ss;
@@ -191,7 +191,7 @@ namespace test::bink2::reference {
     } else if (hmode == 0) {
       for (i = 0; i < 8; i++) {
         for (j = 0; j < 8; j++) {
-          dst[j * dst_stride + i] = (unsigned char)clip8(chroma_v(vmode, msrc + j * ss + i, ss));
+          dst[j * dst_stride + i] = static_cast<unsigned char>(clip8(chroma_v(vmode, msrc + j * ss + i, ss)));
         }
       }
     } else {
@@ -209,7 +209,7 @@ namespace test::bink2::reference {
       }
       for (j = 0; j < 8; j++) {
         for (i = 0; i < 8; i++) {
-          dst[i] = (unsigned char)clip8((vw * temp[j * 8 + i] + vmode * temp[j * 8 + i + 8] + 8) >> 4);
+          dst[i] = static_cast<unsigned char>(clip8((vw * temp[j * 8 + i] + vmode * temp[j * 8 + i + 8] + 8) >> 4));
         }
         dst += dst_stride;
       }

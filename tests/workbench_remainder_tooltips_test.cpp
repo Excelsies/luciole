@@ -97,7 +97,7 @@ namespace {
   // The Flow draws the folded piece as a bar and the folders its column leaves out as a More record: both speak.
   void theFlowSpeaksForTheFoldedPieceAndItsMoreRecord() {
     const auto tree = wideTree();
-    const NodeId folded = static_cast<NodeId>(kKept + 1);
+    const auto folded = static_cast<NodeId>(kKept + 1);
     RibbonRig rig(WorkbenchRibbon::Flow);
     rig.show(inputsOf(tree));
     std::size_t spoken = 0;
@@ -141,7 +141,7 @@ namespace {
     const auto at = inside(*more);
     rig.dispatcher.pointerMotion(at.x, at.y, 1);
     const auto tip = textOf(rig.view->shapeView().inputArea().tooltipContent());
-    TEST_CHECK(tip.contains(" more entries\n") && tip.contains("iB  ·  ") && tip.ends_with("%"));
+    TEST_CHECK(tip.contains(" more entries\n") && tip.contains("iB  ·  ") && tip.ends_with('%'));
   }
 } // namespace
 

@@ -63,6 +63,7 @@ namespace {
   // The script names as the user reads them: fontScripts and the facts hold catalog keys.
   std::vector<std::string> scriptNames(const std::vector<std::string_view>& keys) {
     std::vector<std::string> names;
+    names.reserve(keys.size());
     for (const auto key : keys) {
       names.push_back(i18n::tr(key));
     }

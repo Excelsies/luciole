@@ -270,9 +270,9 @@ namespace {
     TEST_CHECK(kept.name == "s0" && kept.totals.apparentBytes == 400 && kept.owned.apparentBytes == 400);
     TEST_CHECK(top.otherDirectories.totals.apparentBytes == 300 && top.otherDirectories.totals.files == 3);
     TEST_CHECK(kept.owned.apparentBytes + top.otherDirectories.totals.apparentBytes == top.owned.apparentBytes);
-    for (std::size_t i = 0; i < top.folded->entries.size(); ++i) {
-      TEST_CHECK(top.folded->entries[i].apparentBytes == 400);
-      TEST_CHECK(top.folded->entries[i].ownedBytes == 100 && top.folded->entries[i].ownedFiles == 1); // s0 owns lnk
+    for (const auto& entry : top.folded->entries) {
+      TEST_CHECK(entry.apparentBytes == 400);
+      TEST_CHECK(entry.ownedBytes == 100 && entry.ownedFiles == 1); // s0 owns lnk
     }
   }
 
@@ -326,6 +326,7 @@ namespace {
     std::vector<std::vector<std::size_t>> orders = {{2, 1, 0}, {1, 2, 0}, {2, 0, 1}, {1, 0, 2}, {0, 2, 1}};
     for (const auto& order : orders) {
       std::vector<MeasureAmendment> shuffled;
+      shuffled.reserve(order.size());
       for (const auto at : order) {
         shuffled.push_back(inOrder[at]);
       }

@@ -126,12 +126,13 @@ namespace {
     options.detailDepth = 0;
     options.progressInterval = std::chrono::milliseconds(0);
     std::vector<Call> calls;
-    const auto final = luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](MeasureTable) {
-      Call call{.start = Clock::now(), .end = {}};
-      std::this_thread::sleep_for(kFlatCallbackCost);
-      call.end = Clock::now();
-      calls.push_back(call);
-    });
+    const auto final =
+        luciole::measureSubtree(luciole::Location::fromPath(root.native()), options, [&](const MeasureTable&) {
+          Call call{.start = Clock::now(), .end = {}};
+          std::this_thread::sleep_for(kFlatCallbackCost);
+          call.end = Clock::now();
+          calls.push_back(call);
+        });
     TEST_CHECK(!final.error && !final.truncated && final.records.size() == 1);
     for (std::size_t i = 1; i < calls.size(); ++i) {
       TEST_CHECK(calls[i].start - calls[i - 1].end >= (calls[i - 1].end - calls[i - 1].start) * kPace);

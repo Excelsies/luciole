@@ -35,7 +35,7 @@ namespace {
     return found != read.colors.end() && found->second == hex(color);
   }
 
-  bool has(const GtkColors& read, std::string_view name) { return read.colors.find(name) != read.colors.end(); }
+  bool has(const GtkColors& read, std::string_view name) { return read.colors.contains(name); }
 
   void testDefinitionForms() {
     const luciole::test::TempFolder folder("gtk-colors-forms");

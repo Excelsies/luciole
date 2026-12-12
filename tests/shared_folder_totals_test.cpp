@@ -350,7 +350,7 @@ namespace {
     pumpUntil([&] { return gate.heldNow() > 0; });
     // The call waits only while the walk has not closed the child; a first partial table that holds it closed fails
     // here.
-    const auto early = rig.cache.inAncestor(Location::fromPath((root / "child").native())).entry();
+    const auto* const early = rig.cache.inAncestor(Location::fromPath((root / "child").native())).entry();
     TEST_CHECK(early == nullptr || early->flags.partial);
     Call call(rowOf(root / "child"));
     pumpUntil([&] { return rig.source->waiting() == 1; }, std::chrono::seconds(5));

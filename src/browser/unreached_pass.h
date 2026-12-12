@@ -67,7 +67,7 @@ namespace luciole {
       MeasureCache::Lease lease;
     };
 
-    void plan(std::shared_ptr<const MeasureTable> table);
+    void plan(const std::shared_ptr<const MeasureTable>& table);
     void harvest();
     bool apply(const Location& folder, bool last); // whether the cache took a batch
     void start(const Location& folder, std::size_t slots);

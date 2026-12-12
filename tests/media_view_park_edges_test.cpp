@@ -253,7 +253,7 @@ namespace {
     rig.key(XKB_KEY_Right);
     rig.view->setIdleRelease(60s); // it stays open once it has reached its place
     bool seen = false;
-    for (int i = 0; i < 2000 && !(settledAndOpen(rig) && rig.state() == MediaState::Paused); ++i) {
+    for (int i = 0; i < 2000 && (!settledAndOpen(rig) || rig.state() != MediaState::Paused); ++i) {
       (void)rig.frame();
       seen = seen || rig.view->messageLabel().text().starts_with("Seeking");
     }

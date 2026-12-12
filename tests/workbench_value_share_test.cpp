@@ -89,7 +89,7 @@ namespace {
       settings.sizeBy = measure;
       TEST_CHECK(entryFacts(tree, 1, &settings).share.empty());
       const std::vector<NodeId> merged{3, 4};
-      TEST_CHECK(!mergedText(tree, merged, &settings).contains("%"));
+      TEST_CHECK(!mergedText(tree, merged, &settings).contains('%'));
     }
   }
 
@@ -153,10 +153,10 @@ namespace {
     LayoutSettings settings;
     settings.sizeBy = luciole::WorkbenchMeasure::Items;
     TEST_CHECK(entryFacts(tree, 1, &settings).share.empty());
-    TEST_CHECK(!secondLine(entryText(entryFacts(tree, 1, &settings))).contains("%"));
+    TEST_CHECK(!secondLine(entryText(entryFacts(tree, 1, &settings))).contains('%'));
     const std::vector<NodeId> merged{2, 3};
     const auto text = mergedText(tree, merged, &settings);
-    TEST_CHECK(!text.contains("%") && text.contains("13 items") && text.contains("5.0\u00A0MiB"));
+    TEST_CHECK(!text.contains('%') && text.contains("13 items") && text.contains("5.0\u00A0MiB"));
   }
 
   void noPercentageForAZeroTotal() {

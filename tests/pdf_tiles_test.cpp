@@ -136,6 +136,7 @@ namespace {
     TEST_CHECK(luciole::planPdfTiles({}, 400, 500, 1.0F).empty());
     // Many pages in view still give no more than the bound.
     std::vector<luciole::PdfTilePage> pages;
+    pages.reserve(10);
     for (std::size_t page = 0; page < 10; ++page) {
       pages.push_back(
           {.page = page, .left = -3000, .top = static_cast<float>(page) * 40, .width = 8000, .height = 8000}

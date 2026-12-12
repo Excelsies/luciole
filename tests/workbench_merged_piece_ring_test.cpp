@@ -176,12 +176,14 @@ namespace {
     for (int trial = 0; trial < 600 && dial; ++trial) {
       const std::size_t count = 10 + static_cast<std::size_t>(trial % 9);
       std::vector<double> sizes;
+      sizes.reserve(count);
       for (std::size_t i = 0; i < count; ++i) {
         sizes.push_back(1e6 * std::pow(unit(generator), 6));
       }
       std::ranges::sort(sizes, std::greater{});
       std::vector<std::string> names;
       std::vector<WorkbenchRow> rows{{.parent = -1, .name = "r", .folder = true, .bytes = 1e7, .items = 1.0 * count}};
+      names.reserve(count);
       for (std::size_t i = 0; i < count; ++i) {
         names.push_back(std::format("d{}", i));
       }

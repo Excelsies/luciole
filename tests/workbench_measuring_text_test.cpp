@@ -178,10 +178,10 @@ namespace {
     // total and no percentage.
     const auto tip = shapeTip(tree, scene, pieceOf(1));
     TEST_CHECK(tip.rows.empty() && tip.text.starts_with(std::string("iris\n") + kNotMeasured + "  ·  "));
-    TEST_CHECK(!tip.text.contains("%") && !tip.text.contains("about"));
+    TEST_CHECK(!tip.text.contains('%') && !tip.text.contains("about"));
     const auto bigTip = shapeTip(tree, scene, pieceOf(2));
     TEST_CHECK(bigTip.rows.empty() && bigTip.text.starts_with("big\nat least 2.0\u00A0KiB  ·  "));
-    TEST_CHECK(!bigTip.text.contains("%"));
+    TEST_CHECK(!bigTip.text.contains('%'));
     // A finished folder without a total has no percentage row.
     auto finished = cutShortTree();
     for (auto& node : finished.nodes) {

@@ -116,7 +116,7 @@ namespace {
     const auto prefix = std::format("{} more entries\n", more->merged.size());
     for (const auto role : {SceneRole::More, SceneRole::Row}) {
       const auto tip = shapeTip(files.tree, scene, idOf(0, role));
-      TEST_CHECK(tip.rows.empty() && tip.text.starts_with(prefix) && tip.text.ends_with("%"));
+      TEST_CHECK(tip.rows.empty() && tip.text.starts_with(prefix) && tip.text.ends_with('%'));
       TEST_CHECK(!tip.text.contains("Not counted"));
     }
     const auto tree = subBesideFiles();

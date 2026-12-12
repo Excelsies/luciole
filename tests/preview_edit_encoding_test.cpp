@@ -265,7 +265,7 @@ namespace {
       rig.saveKeys();
       stopEditing(rig);
       TEST_CHECK(rig.slot().encodingRow().encoding().chosen == charset);
-      TEST_CHECK(rig.slot().factsLabel().text().contains(std::string(luciole::charsetLabel(charset))));
+      TEST_CHECK(rig.slot().factsLabel().text().contains(luciole::charsetLabel(charset)));
       rig.visit("hand.txt" == std::string_view(name) ? "found.txt" : "hand.txt"); // away and back
       rig.visit(name);
       rig.frames([&] { return rig.slot().encodingRow().encoding().chosen == charset; });

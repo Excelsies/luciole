@@ -44,7 +44,8 @@ namespace luciole {
       Head sentenceKey; // the catalog key of "This is an ImageMagick picture, which this build cannot show."
       bool (*matches)(Head);
       bool imageMagick = false; // a picture ImageMagick reads: the sentence says what it needs, while that is missing
-      Head onlyType = {};       // when set, the row is found by its bytes only for a file of this content type
+      // When set, the row is found by its bytes only for a file of this content type.
+      Head onlyType = {}; // NOLINT(readability-redundant-member-init): rows omit it.
     };
 
     constexpr std::array kFormats{
@@ -127,7 +128,7 @@ namespace luciole {
         startUserFileRead(
             request.entry.location(), kNoticeHeadBytes, m_token,
             [this, alive = lifetime(), type](std::expected<UserFileContent, FileError> read) {
-              if (!alive.expired() && !(!read && read.error().kind == FileErrorKind::Cancelled)) {
+              if (!alive.expired() && (read || read.error().kind != FileErrorKind::Cancelled)) {
                 decide(read ? read->bytes : std::string{}, type);
               }
             }

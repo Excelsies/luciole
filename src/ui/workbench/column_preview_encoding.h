@@ -12,8 +12,8 @@ class Select;
 namespace luciole {
   // The encodings a text can be read as and the one it is read as.
   struct ColumnPreviewEncoding {
-    std::vector<std::string> candidates =
-        {};                  // converter names, most likely first // NOLINT(readability-redundant-member-init)
+    // Converter names, most likely first.
+    std::vector<std::string> candidates = {}; // NOLINT(readability-redundant-member-init)
     std::string chosen = {}; // the encoding in use; empty for none // NOLINT(readability-redundant-member-init)
     bool operator==(const ColumnPreviewEncoding&) const = default;
   };

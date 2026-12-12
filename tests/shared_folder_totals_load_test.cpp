@@ -37,6 +37,7 @@ namespace {
     Rig rig(gate);
     settle(rig.cache, root);
     std::vector<DirectoryEntry> rows;
+    rows.reserve(kRows);
     for (int i = 0; i < kRows; ++i) {
       rows.push_back(rowOf(root / std::format("d{:04}", i)));
     }

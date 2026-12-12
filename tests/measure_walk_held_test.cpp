@@ -260,13 +260,13 @@ namespace {
       options.progressPace = 0;
       const auto table = luciole::measureSubtree(
           luciole::Location::fromPath(root.native()), options, [&](luciole::MeasureTable partial) {
-            const std::lock_guard lock(mutex);
+            const std::scoped_lock lock(mutex);
             last = partial.records[0].totals;
             ++tables;
           }
       );
       TEST_CHECK(tables > 0 && table.truncated);
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       TEST_CHECK(table.records[0].totals.apparentBytes >= last.apparentBytes);
       TEST_CHECK(table.records[0].totals.files >= last.files);
     }

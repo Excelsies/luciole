@@ -87,7 +87,7 @@ namespace {
           service.endFrame();
           if (held && held != last) {
             ++distinct;
-            last = held;
+            last = std::move(held);
           }
           return std::chrono::steady_clock::now() >= end;
         },

@@ -18,6 +18,7 @@ namespace {
   void makeWithMagick(const fs::path& pam, const fs::path& output, const std::string& spec) {
     const std::array<std::string, 3> arguments{"magick", pam.native(), spec};
     std::vector<char*> argv;
+    argv.reserve(arguments.size());
     for (const auto& argument : arguments) {
       argv.push_back(const_cast<char*>(argument.c_str()));
     }

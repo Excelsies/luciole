@@ -194,7 +194,7 @@ namespace luciole {
   } // namespace
 
   bool previewsLinkTarget(const DirectoryEntry& entry) {
-    if (!(entry.symlink || entry.type == FileType::Symlink) || entry.linksToDirectory) {
+    if ((!entry.symlink && entry.type != FileType::Symlink) || entry.linksToDirectory) {
       return false;
     }
     const auto location = entry.location();

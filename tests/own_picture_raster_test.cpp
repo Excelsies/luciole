@@ -262,6 +262,7 @@ namespace {
     for (std::size_t c = 0; c < channels; ++c) {
       for (std::size_t y = 2; y > 0; --y) {
         std::vector<std::uint8_t> values;
+        values.reserve(3);
         for (std::size_t x = 0; x < 3; ++x) {
           values.push_back(sgiValue(c, (y - 1) * 3 + x));
         }

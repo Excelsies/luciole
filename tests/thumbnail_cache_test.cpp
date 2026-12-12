@@ -79,10 +79,10 @@ namespace {
     ::unsetenv("LUCIOLE_TEST_HELPER_LOG");
   }
 
-  luciole::DirectoryEntry named(std::string name, std::string type) {
+  luciole::DirectoryEntry named(std::string name, const std::string& type) {
     luciole::DirectoryEntry entry;
     entry.name = std::move(name);
-    entry.contentType = std::move(type);
+    entry.contentType = type;
     return entry;
   }
 

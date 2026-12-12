@@ -208,7 +208,7 @@ namespace {
     AddAtFirst add{.root = root};
     int tables = 0;
     const auto final =
-        luciole::measureSubtreeStable(Location::fromPath(root.native()), options, [&](MeasureTable table) {
+        luciole::measureSubtreeStable(Location::fromPath(root.native()), options, [&](const MeasureTable& table) {
           add();
           ++tables;
           if (table.changed > 0) {
@@ -227,7 +227,7 @@ namespace {
     AddAtFirst add{.root = root};
     int changed = 0;
     const auto final =
-        luciole::measureSubtreeStable(Location::fromPath(root.native()), options, [&](MeasureTable table) {
+        luciole::measureSubtreeStable(Location::fromPath(root.native()), options, [&](const MeasureTable& table) {
           add();
           options.cancel.cancel();
           changed += table.changed > 0 ? 1 : 0;

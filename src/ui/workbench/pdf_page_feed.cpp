@@ -50,7 +50,7 @@ namespace luciole {
     using Render = std::expected<LoadedImageFile, PdfFailure>;
     runJob<Render>(
         job.token,
-        [source = m_source, wish, token = job.token]() -> Render {
+        [source = m_source, wish, token = job.token] -> Render {
           return wish.tile ? renderPdfTile(source, wish.page + 1, wish.side, *wish.tile, token)
                            : renderPdfPage(source, wish.page + 1, wish.side, token);
         },

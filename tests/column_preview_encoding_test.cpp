@@ -85,7 +85,7 @@ namespace {
       layout();
     }
 
-    void set(ColumnPreviewEncoding encoding) {
+    void set(const ColumnPreviewEncoding& encoding) {
       view->encodingRow().setEncoding(encoding);
       layout();
     }

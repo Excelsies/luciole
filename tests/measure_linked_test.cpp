@@ -199,6 +199,7 @@ namespace {
           names.push_back(table.records[c].name);
         }
       }
+      amendments.reserve(names.size());
       for (const auto& name : names) {
         amendments.push_back(
             luciole::test::amendment(

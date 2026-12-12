@@ -325,6 +325,7 @@ namespace luciole {
 
   std::vector<std::size_t> PdfPagesView::residentPages() const {
     std::vector<std::size_t> pages;
+    pages.reserve(m_resident.size());
     for (const auto& [page, resident] : m_resident) {
       pages.push_back(page);
     }

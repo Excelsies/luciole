@@ -42,9 +42,9 @@ namespace luciole::test::formats {
 
   // The sanitizer's allocator aborts on an allocation that fails instead of returning null, and its shadow memory
   // needs the address space a cap takes away.
-#if defined(__SANITIZE_ADDRESS__)
+#ifdef __SANITIZE_ADDRESS__
   inline constexpr bool kAddressSanitizer = true;
-#elif defined(__has_feature)
+#elifdef __has_feature
 #if __has_feature(address_sanitizer)
   inline constexpr bool kAddressSanitizer = true;
 #else

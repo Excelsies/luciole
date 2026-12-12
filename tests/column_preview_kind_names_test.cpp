@@ -201,7 +201,7 @@ namespace {
              Case{"a.wrl", "words", false},
              Case{"a.x3d", "<?xml version=\"1.0\"?>\n<X3D version=\"3.3\">", true},
              Case{"a.x3d", "<html>", false},
-             Case{"a.dae", "<?xml version=\"1.0\"?><COLLADA xmlns=\"x\">", true},
+             Case{"a.dae", R"(<?xml version="1.0"?><COLLADA xmlns="x">)", true},
              Case{"a.amf", "<?xml version=\"1.0\"?>\n<amf unit=\"mm\">", true},
              Case{"a.amf", "amf is words", false},
              Case{"a.usda", "#usda 1.0\n", true},

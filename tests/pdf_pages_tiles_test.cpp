@@ -72,6 +72,7 @@ namespace {
                                            "-png",       "-q",
                                            pdf.string(), out.string()};
     std::vector<char*> argv;
+    argv.reserve(command.size());
     for (const auto& word : command) {
       argv.push_back(const_cast<char*>(word.c_str()));
     }

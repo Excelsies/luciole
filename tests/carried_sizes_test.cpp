@@ -50,7 +50,7 @@ namespace {
     }
     tree.nodes[0].firstChild = 0;
     tree.nodes[0].childCount = static_cast<std::uint32_t>(ids.size());
-    tree.children = ids;
+    tree.children = std::move(ids);
     std::ranges::sort(shares, {}, &luciole::WorkbenchShare::name);
     return {
         .serial = 1,
@@ -90,6 +90,7 @@ namespace {
   std::shared_ptr<const FoldedChildren>
   listOf(const std::vector<std::tuple<std::string, double, std::uint8_t, double, double>>& items) {
     std::vector<std::tuple<std::string, double, std::uint8_t, double, double, double, double>> all;
+    all.reserve(items.size());
     for (const auto& [name, bytes, flags, owned, ownedFiles] : items) {
       all.emplace_back(name, bytes, flags, owned, ownedFiles, owned, ownedFiles);
     }
@@ -100,6 +101,7 @@ namespace {
   std::shared_ptr<const FoldedChildren>
   listOf(const std::vector<std::tuple<std::string, double, std::uint8_t>>& items) {
     std::vector<std::tuple<std::string, double, std::uint8_t, double, double>> all;
+    all.reserve(items.size());
     for (const auto& [name, bytes, flags] : items) {
       all.emplace_back(name, bytes, flags, bytes, 0);
     }
@@ -185,7 +187,7 @@ namespace {
   // known or a row is one.
   void rootFollowsTheRows() {
     const auto previous = snapshotOf({sized("a", 1000), sized("b", 2000)});
-    const auto carried = [&](std::vector<Child> rows, const WorkbenchSnapshot& before) {
+    const auto carried = [&](const std::vector<Child>& rows, const WorkbenchSnapshot& before) {
       auto tree = snapshotOf(rows).tree;
       tree.nodes[tree.root].lowerBound = true; // the new first walk was cut
       std::shared_ptr<const FoldedChildren> none;

@@ -130,7 +130,7 @@ namespace {
 
 int main() {
   const luciole::test::TempFolder folder("luciole-link-resolve");
-  const auto root = folder.path();
+  const auto& root = folder.path();
   aLinkToAFileHasTheTargetsOwnFacts(root);
   theTargetsNameDecidesNotTheLinks(root);
   chainsAndFolderLinksAreFollowedToTheEnd(root);

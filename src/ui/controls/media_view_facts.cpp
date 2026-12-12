@@ -1,5 +1,7 @@
 #include "ui/controls/media_view.h"
 
+#include <utility>
+
 // Reading what the container says of the file. The first read has the probe's usual time limit. When it ends because
 // the time ran out, which says nothing of the file, one more read follows with a longer limit, as the first one
 // loaded GStreamer's plugins; the message says it is still reading meanwhile. When that times out too, the details
@@ -12,7 +14,7 @@ void MediaView::readFacts() {
     return;
   }
   const auto limit = m_factsRetried ? m_retryLimit : m_firstLimit;
-  m_probe.start(m_path, [this](std::optional<luciole::MediaFacts> facts) { factsArrived(facts); }, limit);
+  m_probe.start(m_path, [this](std::optional<luciole::MediaFacts> facts) { factsArrived(std::move(facts)); }, limit);
 }
 
 // Keeps a playing time the player found when the container states none.

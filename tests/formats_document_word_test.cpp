@@ -81,7 +81,7 @@ namespace {
             + run(" ")
             + run("slant", "<w:i w:val=\"1\"/>")
             + run("both", "<w:b/><w:i/>")
-            + run("off", "<w:b w:val=\"0\"/><w:i w:val=\"false\"/>")
+            + run("off", R"(<w:b w:val="0"/><w:i w:val="false"/>)")
         )
         + para(run("second"))
     );
@@ -175,7 +175,7 @@ namespace {
     return para(
         run(text),
         std::format(
-            "{}<w:numPr><w:ilvl w:val=\"{}\"/><w:numId w:val=\"{}\"/></w:numPr>",
+            R"({}<w:numPr><w:ilvl w:val="{}"/><w:numId w:val="{}"/></w:numPr>)",
             style.empty() ? "" : std::format(R"(<w:pStyle w:val="{}"/>)", style), level, numId
         )
     );
@@ -277,7 +277,7 @@ namespace {
 
   void emptyListItemsKeepTheirMarker() {
     Members members =
-        documentOf(para("", "<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"1\"/></w:numPr>") + para("") + para(""));
+        documentOf(para("", R"(<w:numPr><w:ilvl w:val="0"/><w:numId w:val="1"/></w:numPr>)") + para("") + para(""));
     members["word/numbering.xml"] = wrapped(
         "numbering",
         R"(<w:abstractNum w:abstractNumId="0">)"
@@ -471,6 +471,7 @@ namespace {
 
   std::vector<std::string> markersOf(const StyledDocument& document) {
     std::vector<std::string> out;
+    out.reserve(document.blocks.size());
     for (const auto& block : document.blocks) {
       out.push_back(block.marker);
     }

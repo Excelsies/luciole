@@ -275,6 +275,7 @@ namespace {
     gate.paceMs = 15;
     gate.armed = true;
     std::vector<std::string> shown;
+    shown.reserve(kCount);
     for (int i = 0; i < kCount; ++i) {
       shown.push_back(model.snapshot()->folderSizeText(std::format("s{:04}", i)));
     }

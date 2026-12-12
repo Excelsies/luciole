@@ -129,7 +129,7 @@ namespace luciole {
       if (c == kDegree) {
         return before;
       }
-      const bool endsWord = before && !(i + 1 < count && inWord(text[i + 1].kind));
+      const bool endsWord = before && (i + 1 >= count || !inWord(text[i + 1].kind));
       switch (c) {
       case 0xB2: // superscript two
       case 0xB3: // superscript three

@@ -33,7 +33,7 @@ namespace {
       result.reset();
       probe.start(
           path.string(),
-          [this](std::optional<MediaFacts> facts) {
+          [this](const std::optional<MediaFacts>& facts) {
             result = facts;
             ++calls;
           },
@@ -149,7 +149,7 @@ namespace {
     int calls = 0;
     for (int i = 0; i < kDropped; ++i) {
       MediaProbe dropped;
-      dropped.start(clip.string(), [&calls](std::optional<MediaFacts> /*facts*/) { ++calls; });
+      dropped.start(clip.string(), [&calls](const std::optional<MediaFacts>& /*facts*/) { ++calls; });
       dropped.cancel();
     }
     // One read that is kept marks the end of the queue: once it called back, every read before it was handled.
@@ -184,7 +184,7 @@ namespace {
       TEST_CHECK(!probed.result->has_value());
     }
     Probed relative;
-    relative.probe.start("clip.avi", [&relative](std::optional<MediaFacts> facts) { relative.result = facts; });
+    relative.probe.start("clip.avi", [&relative](const std::optional<MediaFacts>& facts) { relative.result = facts; });
     TEST_CHECK(relative.finished(pump));
     TEST_CHECK(!relative.result->has_value());
   }
@@ -236,7 +236,7 @@ namespace {
     int late = 0;
     {
       MediaProbe dropped;
-      dropped.start(clip.string(), [&late](std::optional<MediaFacts> /*facts*/) { ++late; });
+      dropped.start(clip.string(), [&late](const std::optional<MediaFacts>& /*facts*/) { ++late; });
     }
     pump.run(std::chrono::milliseconds(500));
     TEST_CHECK(late == 0);
@@ -248,7 +248,7 @@ int main() {
   if (!MediaProbe::available()) {
     MediaProbe probe;
     bool called = false;
-    probe.start("/clip.avi", [&called](std::optional<MediaFacts> /*facts*/) { called = true; });
+    probe.start("/clip.avi", [&called](const std::optional<MediaFacts>& /*facts*/) { called = true; });
     TEST_CHECK(!probe.busy() && !called);
     std::println("media-probe: playback not built");
     return 0;

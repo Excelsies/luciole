@@ -55,7 +55,7 @@ namespace luciole {
           ++cluster;
           continue;
         }
-        std::size_t end = static_cast<std::size_t>(g_utf8_next_char(input.data() + cluster) - input.data());
+        auto end = static_cast<std::size_t>(g_utf8_next_char(input.data() + cluster) - input.data());
         while (end < input.size() && g_unichar_combining_class(g_utf8_get_char(input.data() + end)) != 0) {
           end = static_cast<std::size_t>(g_utf8_next_char(input.data() + end) - input.data());
         }

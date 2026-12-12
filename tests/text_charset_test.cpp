@@ -37,7 +37,9 @@ namespace {
           at < names.size() ? std::to_string(at) : "none",
           std::ranges::fold_left(
               names, std::string(),
-              [](std::string joined, const std::string& name) { return joined.empty() ? name : joined + " " + name; }
+              [](const std::string& joined, const std::string& name) {
+                return joined.empty() ? name : joined + " " + name;
+              }
           )
       );
       TEST_CHECK(names.size() <= kMaxCharsetCandidates);
@@ -150,7 +152,7 @@ namespace {
   }
 
   void testSupportedList() {
-    const auto list = supportedCharsets();
+    const auto& list = supportedCharsets();
     TEST_CHECK(list.size() > 30);
     TEST_CHECK(list.front().name == "UTF-8");
     for (const auto& charset : list) {

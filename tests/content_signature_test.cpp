@@ -79,7 +79,7 @@ namespace {
         {"HEIF sequence", ftyp("msf1"), "image/heif", ContentClass::Picture},
         {"SVG", "<?xml version=\"1.0\"?>\n<svg xmlns=\"http://www.w3.org/2000/svg\"/>", "image/svg+xml",
          ContentClass::Picture},
-        {"SVG without a declaration", "<svg width=\"1\" height=\"1\"></svg>", "image/svg+xml", ContentClass::Picture},
+        {"SVG without a declaration", R"(<svg width="1" height="1"></svg>)", "image/svg+xml", ContentClass::Picture},
         {"PDF", pad("%PDF-1.7\n"), "application/pdf", ContentClass::Pdf},
         {"MP4", ftyp("isom"), "video/mp4", ContentClass::Video},
         {"MP4 of the second ISO base", ftyp("iso5"), "video/mp4", ContentClass::Video},
@@ -130,7 +130,7 @@ namespace {
         {"plain ZIP", zip("a.txt", "hello"), "application/zip", ContentClass::Archive},
         {"OOXML without its parts", zip("[Content_Types].xml", "<Types/>"), "application/zip", ContentClass::Archive},
         {"gzip", pad("\x1F\x8B\x08\0"s), "application/gzip", ContentClass::Archive},
-        {"bzip2", pad("BZh9\x31\x41\x59\x26\x53\x59"s), "application/x-bzip2", ContentClass::Archive},
+        {"bzip2", pad(R"(BZh91AY&SY)"s), "application/x-bzip2", ContentClass::Archive},
         {"xz",
          pad("\xFD"
              "7zXZ\0"s),

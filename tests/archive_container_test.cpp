@@ -246,7 +246,7 @@ namespace {
   void theMenuAlwaysBrowsesAContainer() {
     for (const auto& type : luciole::kArchiveContainerTypes) {
       const auto name = "pack." + std::string(type.name);
-      TEST_CHECK(luciole::isBrowsableArchive(file(name), std::string(type.mime)));
+      TEST_CHECK(luciole::isBrowsableArchive(file(name), type.mime));
       TEST_CHECK(luciole::isBrowsableArchive(file(name), "application/zip"));
     }
     luciole::ArchiveFacts facts{
@@ -417,7 +417,7 @@ namespace {
     TEST_CHECK(service.reload());
     for (const auto* bad :
          {"[\"jarr\"]", "[\"JAR\"]", "[\".jar\"]", "[\"zip\"]", "[\"\"]", "[1]", "\"jar\"", "true",
-          "[\"jar\", \"nope\"]", "[[\"jar\"]]"}) {
+          R"(["jar", "nope"])", "[[\"jar\"]]"}) {
       fixture.write("config.toml", std::string("[browser]\nopen_as_archive = ") + bad + "\n");
       TEST_CHECK(!service.reload());
       TEST_CHECK(

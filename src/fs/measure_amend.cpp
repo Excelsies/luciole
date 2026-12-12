@@ -109,7 +109,7 @@ namespace {
       std::span<const MeasureAmendment> amendments, const std::unordered_map<std::string_view, std::uint32_t>& never
   ) {
     std::vector<std::size_t> order(amendments.size());
-    std::iota(order.begin(), order.end(), std::size_t{0});
+    std::ranges::iota(order, std::size_t{0});
     const auto rank = [&](std::size_t at) -> std::uint64_t {
       const auto found = never.find(amendments[at].name);
       return found != never.end() ? found->second : std::uint64_t{UINT32_MAX} + 1;

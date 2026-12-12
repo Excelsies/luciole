@@ -290,7 +290,7 @@ namespace {
     Pump pump;
     model.setLocation(Location::fromPath((base / "during").native()));
     pump.until([&] {
-      const std::lock_guard lock(gate.mutex);
+      const std::scoped_lock lock(gate.mutex);
       return gate.tables > 0;
     });
     write(base / "during" / "d0" / "late", 5000); // changes while the first walk is held
@@ -298,7 +298,7 @@ namespace {
     model.remeasure();
     model.remeasure();
     {
-      const std::lock_guard lock(gate.mutex);
+      const std::scoped_lock lock(gate.mutex);
       gate.open = true;
       gate.changed.notify_all();
     }
@@ -344,18 +344,18 @@ namespace {
       }
     });
     const auto stored = [&] {
-      const std::lock_guard lock(gate.mutex);
+      const std::scoped_lock lock(gate.mutex);
       return gate.stored;
     };
     const auto release = [&] {
-      const std::lock_guard lock(gate.mutex);
+      const std::scoped_lock lock(gate.mutex);
       gate.released = gate.stored;
       gate.changed.notify_all();
     };
     Pump pump;
     model.setLocation(Location::fromPath((base / "grow").native()));
     std::size_t looked = 0;
-    while (!(model.snapshot() && !model.measuring())) {
+    while (!model.snapshot() || model.measuring()) {
       pump.until([&] { return stored() > looked || (model.snapshot() && !model.measuring()); });
       if (stored() > looked) {
         // The model publishes at most every kPublishInterval: wait for what it makes of this table.

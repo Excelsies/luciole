@@ -239,6 +239,7 @@ namespace luciole::workbench::ring {
     }
     std::vector<double> kept;
     double rest = 0;
+    kept.reserve(keep.size());
     for (const auto i : keep) {
       kept.push_back(clean[i]);
     }

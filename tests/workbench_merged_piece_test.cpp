@@ -145,6 +145,7 @@ namespace {
     section();
     std::vector<WorkbenchRow> rows{{.parent = -1, .name = "r", .folder = true, .bytes = 1e6, .items = 9}};
     std::vector<std::string> names;
+    names.reserve(9);
     for (int i = 0; i < 9; ++i) {
       names.push_back(std::format("d{}", i));
     }

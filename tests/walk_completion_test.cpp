@@ -23,6 +23,7 @@
 #include <string_view>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 namespace {
@@ -76,10 +77,10 @@ namespace {
   // it only stores into preallocated atomics. Folder number n owns slot n.
   class Run final : public luciole::TreeWalkVisitor, public luciole::FolderDoneSink {
   public:
-    Run(const fs::path& root, std::size_t capacity, const luciole::CancelToken& token)
-        : m_root(root), m_token(token), m_slots(capacity), m_fires(capacity), m_doneAt(capacity), m_lastVisit(capacity),
-          m_direct(capacity), m_limitedAtFire(capacity), m_cancelledAtFire(capacity), m_failedAt(capacity),
-          m_paths(capacity), m_parents(capacity, 0) {}
+    Run(fs::path root, std::size_t capacity, const luciole::CancelToken& token)
+        : m_root(std::move(root)), m_token(token), m_slots(capacity), m_fires(capacity), m_doneAt(capacity),
+          m_lastVisit(capacity), m_direct(capacity), m_limitedAtFire(capacity), m_cancelledAtFire(capacity),
+          m_failedAt(capacity), m_paths(capacity), m_parents(capacity, 0) {}
 
     std::unique_ptr<luciole::WalkThread> startThread() override { return std::make_unique<Worker>(); }
     void visit(

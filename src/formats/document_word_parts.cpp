@@ -170,7 +170,7 @@ namespace luciole::formats::word {
         } else if (abstractDepth == depth) {
           abstractDepth.reset();
           if (entries() < limits.maxStyles) {
-            numbering.m_abstracts.insert_or_assign(std::move(abstractId), std::move(abstract));
+            numbering.m_abstracts.insert_or_assign(std::move(abstractId), abstract);
           } else {
             numbering.m_capped = true;
           }

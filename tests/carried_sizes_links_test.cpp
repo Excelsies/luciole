@@ -45,6 +45,7 @@ namespace {
 
   WorkbenchSnapshot snapshotOf(Tree tree) {
     std::vector<luciole::WorkbenchShare> shares;
+    shares.reserve(tree.children.size());
     for (const auto id : tree.children) {
       shares.push_back({.name = tree.nodes[id].name, .id = id, .share = 0});
     }

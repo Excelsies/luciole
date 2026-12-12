@@ -245,7 +245,7 @@ namespace {
     }
     const auto tip = rig.tipAt(inside(*more));
     TEST_CHECK(tip.starts_with("4 more entries\n84.0\u00A0MiB  \u00B7  "));
-    TEST_CHECK(tip.ends_with("%") && !tip.contains("Not counted") && !tip.contains("at least"));
+    TEST_CHECK(tip.ends_with('%') && !tip.contains("Not counted") && !tip.contains("at least"));
   }
 
   // The Flame's merged piece of crowded folders says what it is too.
@@ -275,7 +275,7 @@ namespace {
       return;
     }
     const auto tip = rig.tipAt(inside(*more));
-    TEST_CHECK(tip.contains(" more entries\n") && tip.ends_with("%") && !tip.contains("Not counted"));
+    TEST_CHECK(tip.contains(" more entries\n") && tip.ends_with('%') && !tip.contains("Not counted"));
   }
 
   Tree tooltipAtlasTree() {

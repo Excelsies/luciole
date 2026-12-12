@@ -97,6 +97,7 @@ namespace {
   std::vector<luciole::MeasureAmendment>
   amendmentsFor(const fs::path& root, const std::vector<std::string>& names, const MeasureOptions& options) {
     std::vector<luciole::MeasureAmendment> result;
+    result.reserve(names.size());
     for (const auto& name : names) {
       result.push_back(luciole::test::amendment(name, measure(root / name, options)));
     }

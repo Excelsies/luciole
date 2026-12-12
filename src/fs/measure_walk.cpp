@@ -354,7 +354,7 @@ namespace {
         );
       } else {
         acc.goneFolders += 1;
-        if (task.path.find('\0') == std::string::npos) {
+        if (!task.path.contains('\0')) {
           acc.goneItems += 1; // an entry of the record's own folder
           acc.goneNames = sumNames(
               acc.goneNames,

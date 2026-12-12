@@ -96,6 +96,7 @@ namespace {
 
   void listRecent(Rig& rig, const Folder& folder, const std::vector<Item>& items, EntryId first) {
     std::vector<DirectoryEntry> entries;
+    entries.reserve(items.size());
     for (std::size_t i = 0; i < items.size(); ++i) {
       entries.push_back(recentItem(folder, items[i], first + i));
     }
@@ -350,6 +351,7 @@ namespace {
     };
     std::vector<DirectoryEntry> entries;
     EntryId id = 100;
+    entries.reserve(names.size());
     for (const auto& name : names) {
       entries.push_back(
           {.id = id++,

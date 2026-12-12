@@ -163,7 +163,7 @@ namespace {
     TEST_CHECK(service.extract(location(source), location(output), {"payload.txt"}, catalog));
     waitFor(service);
     TEST_CHECK(!service.error() && read(output / "payload.txt") == kPayload);
-    TEST_CHECK(luciole::isBrowsableArchive(location(source), std::string(type.mime)));
+    TEST_CHECK(luciole::isBrowsableArchive(location(source), type.mime));
   }
 
   std::string decoded(std::string_view base64) {

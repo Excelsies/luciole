@@ -226,7 +226,7 @@ void MediaView::doLayout(Renderer& renderer) {
     m_barKeys.fit();
   }
   // The frames are decoded for the box at the scale, no more than a preview picture is.
-  const double device = static_cast<double>(renderer.renderScale());
+  const auto device = static_cast<double>(renderer.renderScale());
   const double fit = std::min(
       1.0, static_cast<double>(luciole::kMaxPreviewImageSide) / std::max({boxWidth * device, boxHeight * device, 1.0})
   );

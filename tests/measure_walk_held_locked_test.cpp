@@ -89,12 +89,12 @@ namespace {
       options.progressInterval = std::chrono::milliseconds(0);
       options.progressPace = 0;
       const auto table = luciole::measureSubtree(
-          luciole::Location::fromPath(root.native()), options, [&](luciole::MeasureTable partial) {
-            const std::lock_guard lock(mutex);
+          luciole::Location::fromPath(root.native()), options, [&](const luciole::MeasureTable& partial) {
+            const std::scoped_lock lock(mutex);
             last = partial.unreadable;
           }
       );
-      const std::lock_guard lock(mutex);
+      const std::scoped_lock lock(mutex);
       TEST_CHECK(table.unreadable >= last);
       most = std::max(most, table.unreadable);
     }

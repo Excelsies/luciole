@@ -457,7 +457,7 @@ namespace {
     // Folders finished before the walk ended were handed out with their files.
     TEST_CHECK(std::ranges::any_of(lists, [](const auto& entry) { return entry.second != nullptr; }));
     for (std::uint32_t i = 0; i < table.records.size(); ++i) {
-      const auto known = lists.at(luciole::test::measurePathOf(table, i));
+      const auto* const known = lists.at(luciole::test::measurePathOf(table, i));
       TEST_CHECK(known == nullptr || known == table.records[i].files.get());
     }
   }

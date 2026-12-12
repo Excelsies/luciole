@@ -21,7 +21,7 @@ namespace luciole {
     bool measuring = false; // a walk of the table's root is queued or running
     // When the cache took the table of a finished walk, on the main context; zero until it has. An amendment of the
     // table leaves it. Not a file time: never compare it with one.
-    std::chrono::steady_clock::time_point measured{};
+    std::chrono::steady_clock::time_point measured;
     // The table was walked under the ancestor budget, which is not the limit of the setting: when it is truncated, it
     // is cut by that budget, not by the limit.
     bool ancestorBudget = false;
