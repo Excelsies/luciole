@@ -141,7 +141,7 @@ namespace luciole::workbench {
     const auto number = "+" + countText(static_cast<double>(count));
     const bool twoLines = rect.h >= 46;
     return {
-        .text = i18n::tr("workbench.nest-labels.plus-count-more", "count", countText(static_cast<double>(count))),
+        .text = i18n::tr("workbench.nest.more", "count", countText(static_cast<double>(count))),
         .shortText = number,
         .maxWidth = rect.w - 8,
         .center = {.x = rect.x + rect.w / 2, .y = rect.y + rect.h / 2 - (twoLines ? 8 : 0)},

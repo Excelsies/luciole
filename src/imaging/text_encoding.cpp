@@ -160,7 +160,7 @@ namespace luciole {
     bytes.remove_prefix(std::min(wide.markBytes, bytes.size()));
     if (bytes.size() % size != 0) {
       if (!cut && !lenient) {
-        return std::unexpected(i18n::tr("imaging.text-encoding.text-ends-inside-character"));
+        return std::unexpected(i18n::tr("encoding.unicode.truncated-character"));
       }
       bytes.remove_suffix(bytes.size() % size);
     }
@@ -179,7 +179,7 @@ namespace luciole {
     for (std::size_t at = 0; at < count; ++at) {
       std::uint32_t point = unit(at);
       if (point == 0) {
-        return std::unexpected(i18n::tr("imaging.text-encoding.text-holds-nul-character"));
+        return std::unexpected(i18n::tr("encoding.unicode.nul-character"));
       }
       bool bad = false;
       if (pairs) {
@@ -197,12 +197,12 @@ namespace luciole {
         bad = point > kLastPoint || highSurrogate(point) || lowSurrogate(point);
       }
       if (bad && !lenient) {
-        return std::unexpected(i18n::tr("imaging.text-encoding.text-is-not-valid-utf-16-or"));
+        return std::unexpected(i18n::tr("encoding.unicode.invalid"));
       }
       // With a mark the encoding is known, so up to 1 + units / kStrayShare stray units are tolerated as damage.
       strays += bad ? 1 : 0;
       if (strays > 1 + count / kStrayShare) {
-        return std::unexpected(i18n::tr("imaging.text-encoding.text-is-not-valid-utf-16-or"));
+        return std::unexpected(i18n::tr("encoding.unicode.invalid"));
       }
       appendUtf8(out, bad ? kReplacement : point);
     }

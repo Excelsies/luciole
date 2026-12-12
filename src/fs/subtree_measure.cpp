@@ -118,7 +118,7 @@ namespace {
         }
       });
     } catch (const std::exception&) {
-      result = failedTable(i18n::tr("fs.subtree-measure.folder-could-not-be-measured"));
+      result = failedTable(i18n::tr("folder-size.error.failed"));
     }
     {
       const std::scoped_lock lock(queue.mutex);

@@ -36,6 +36,9 @@
       "not-readable": "Archives require readable native items.",
       "special-files": "Special files cannot be compressed."
     },
+    "browse-archive": {
+      "needs-one": "Select one archive."
+    },
     "clipboard": {
       "copy": "Copy",
       "copy-folder-path": "Copy Folder Path",
@@ -260,6 +263,10 @@
       "show-hidden": "Show Hidden Files",
       "show-sidebar": "Show Sidebar",
       "use-default": "Use Default View for This Folder"
+    },
+    "workbench": {
+      "label": "Workbench View",
+      "preview-unavailable": "Workbench previews files in its columns."
     }
   },
   "app": {
@@ -269,58 +276,8 @@
       "tabs-window": "Close a tab before opening another window.",
       "windows": "The eight-window limit has been reached."
     },
-    "preview-edit-controller": {
-      "this-file-changed-on-disk-while-it": "This file changed on disk while it was edited, so saving it is refused."
-    },
-    "preview-edit-question": {
-      "no": "No",
-      "save-changes-to-name": "Save Changes to {name}?"
-    },
-    "preview-edit-table": {
-      "file-changed-while-it-was-read": "The file changed while it was read.",
-      "table-could-not-be-shown-after-this": "The table could not be shown after this change.",
-      "this-change-would-give-table-more-rows": "This change would give the table more rows or columns than the preview shows.",
-      "this-file-cannot-be-read": "This file cannot be read.",
-      "this-is-link-open-its-target-to": "This is a link: open its target to edit it.",
-      "this-table-has-more-rows-or-columns": "This table has more rows or columns than the preview shows, so it cannot be edited.",
-      "this-table-has-no-rows-to-edit": "This table has no rows to edit.",
-      "xlsx-and-ods-spreadsheets-are-read-only": "XLSX and ODS spreadsheets are read-only here."
-    },
-    "preview-edit-text": {
-      "character-on-line-is-not-in-charset": "“{character}” ({code}) on line {line} is not in {charset}.",
-      "code-point-on-line-is-not-in-charset": "{code} on line {line} is not in {charset}.",
-      "file-changed-on-disk-since-it-was": "The file changed on disk since it was read, so it was not saved.",
-      "file-changed-while-it-was-read": "The file changed while it was read.",
-      "file-has-other-hard-links-so-it": "The file has other hard links, so it was not saved.",
-      "file-is-read-only-so-it-was": "The file is read-only, so it was not saved.",
-      "file-s-extended-attributes-could-not-be": "The file's extended attributes could not be kept, so it was not saved.",
-      "file-s-owner-or-permissions-could-not": "The file's owner or permissions could not be kept, so it was not saved.",
-      "file-was-saved-but-it-may-not": "The file was saved, but it may not be on the disk yet.",
-      "folder-is-read-only-so-file-was": "The folder is read-only, so the file was not saved.",
-      "folder-of-this-file-is-read-only": "The folder of this file is read-only.",
-      "only-local-files-can-be-edited": "Only local files can be edited.",
-      "only-local-files-can-be-saved": "Only local files can be saved.",
-      "only-part-of-this-file-fits": "Only part of this file fits here: it is larger than 1 MiB.",
-      "only-regular-files-can-be-edited": "Only regular files can be edited.",
-      "only-regular-files-can-be-saved": "Only regular files can be saved.",
-      "save-was-cancelled": "The save was cancelled.",
-      "saving-would-change-parts-you-did-not": "Saving would change parts you did not edit.",
-      "the-file-was-not-saved-reason": "The file was not saved: {reason}.",
-      "there-is-no-space-left-on-disk": "There is no space left on the disk, so the file was not saved.",
-      "this-file-cannot-be-read-reason": "This file cannot be read: {reason}.",
-      "this-file-has-other-hard-links": "This file has other hard links.",
-      "this-file-holds-private-key": "This file holds a private key.",
-      "this-file-is-encoding-text-which-cannot": "This file is {encoding} text, which cannot be edited.",
-      "this-file-is-not-utf-8-text": "This file is not UTF-8 text.",
-      "this-file-is-read-only": "This file is read-only.",
-      "this-file-mixes-line-endings-saving-writes": "This file mixes line endings. Saving writes {ending}, its most common one, throughout.",
-      "this-system-cannot-write-charset-text": "This system cannot write {charset} text, so the file was not saved."
-    },
     "setup": {
       "select-placeholder": "Select…"
-    },
-    "sidebar-drive-removal": {
-      "answer-open-question-first": "Answer the open question first, then try again."
     },
     "tab": {
       "close-tooltip": "Close tab",
@@ -343,15 +300,16 @@
       "close": "Close window",
       "minimize": "Minimize window",
       "toggle-maximized": "Toggle maximized"
-    },
-    "workbench-session": {
-      "count-more-in-folder": "{count} more in {folder}",
-      "count-more-not-listed": "{count} more not listed"
     }
   },
   "archive": {
     "action": {
       "label": "Archive"
+    },
+    "ar": {
+      "member-header-malformed": "The ar archive has a malformed member header.",
+      "name-table-limit": "The ar archive's long-name table is too large.",
+      "trailer-truncated": "The ar archive has a truncated trailing header."
     },
     "batch": {
       "cancelled": "Archive batch cancelled.",
@@ -364,6 +322,79 @@
       "fast": "Fast",
       "label": "Compression",
       "maximum": "Maximum"
+    },
+    "container-family": {
+      "android": "Android",
+      "books": "Books and Comics",
+      "games": "Games and Projects",
+      "graphics": "Graphics, Maps, and 3D",
+      "java": "Java",
+      "office-open-xml": "Office Open XML",
+      "opendocument": "OpenDocument",
+      "packages": "Extensions and Packages"
+    },
+    "container-type": {
+      "3mf": "3D Manufacturing Model (.3mf)",
+      "aab": "Android App Bundle (.aab)",
+      "aar": "Android Library (.aar)",
+      "apk": "Android Package (.apk)",
+      "apks": "Android Package Set (.apks)",
+      "appx": "Windows App Package (.appx)",
+      "cb7": "Comic Book, 7z (.cb7)",
+      "cbr": "Comic Book, RAR (.cbr)",
+      "cbt": "Comic Book, TAR (.cbt)",
+      "cbz": "Comic Book, ZIP (.cbz)",
+      "crate": "Rust Crate (.crate)",
+      "docm": "Word Macro Document (.docm)",
+      "docx": "Word Document (.docx)",
+      "dotm": "Word Macro Template (.dotm)",
+      "dotx": "Word Template (.dotx)",
+      "ear": "Enterprise Archive (.ear)",
+      "egg": "Python Egg (.egg)",
+      "epub": "EPUB Book (.epub)",
+      "gem": "Ruby Gem (.gem)",
+      "ipa": "iOS App (.ipa)",
+      "jar": "Java Archive (.jar)",
+      "kmz": "Google Earth Placemarks (.kmz)",
+      "kra": "Krita Document (.kra)",
+      "love": "LÖVE Game (.love)",
+      "mcaddon": "Minecraft Add-On (.mcaddon)",
+      "mcpack": "Minecraft Pack (.mcpack)",
+      "mctemplate": "Minecraft World Template (.mctemplate)",
+      "mcworld": "Minecraft World (.mcworld)",
+      "mrpack": "Modrinth Modpack (.mrpack)",
+      "msix": "Windows MSIX Package (.msix)",
+      "nupkg": "NuGet Package (.nupkg)",
+      "odb": "OpenDocument Database (.odb)",
+      "odf": "OpenDocument Formula (.odf)",
+      "odg": "OpenDocument Drawing (.odg)",
+      "odp": "OpenDocument Presentation (.odp)",
+      "ods": "OpenDocument Spreadsheet (.ods)",
+      "odt": "OpenDocument Text (.odt)",
+      "ora": "OpenRaster Image (.ora)",
+      "otg": "OpenDocument Drawing Template (.otg)",
+      "otp": "OpenDocument Presentation Template (.otp)",
+      "ots": "OpenDocument Spreadsheet Template (.ots)",
+      "ott": "OpenDocument Text Template (.ott)",
+      "oxt": "OpenOffice Extension (.oxt)",
+      "pk3": "Quake III Package (.pk3)",
+      "pk4": "Doom 3 Package (.pk4)",
+      "potm": "PowerPoint Macro Template (.potm)",
+      "potx": "PowerPoint Template (.potx)",
+      "ppsx": "PowerPoint Slide Show (.ppsx)",
+      "pptm": "PowerPoint Macro Presentation (.pptm)",
+      "pptx": "PowerPoint Presentation (.pptx)",
+      "sb3": "Scratch Project (.sb3)",
+      "usdz": "Universal Scene Description (.usdz)",
+      "vsix": "Visual Studio Code Extension (.vsix)",
+      "war": "Web Application Archive (.war)",
+      "whl": "Python Wheel (.whl)",
+      "xapk": "Extended Android Package (.xapk)",
+      "xlsm": "Excel Macro Workbook (.xlsm)",
+      "xlsx": "Excel Workbook (.xlsx)",
+      "xltm": "Excel Macro Template (.xltm)",
+      "xltx": "Excel Template (.xltx)",
+      "xpi": "Firefox Extension (.xpi)"
     },
     "count": {
       "files": "{count} file",
@@ -435,12 +466,24 @@
       "not-folder": "The extraction destination is not a folder.",
       "not-permitted": "Writing to the extraction destination is not permitted."
     },
+    "gzip": {
+      "alloc-failed": "Could not allocate memory for the gzip decoder.",
+      "continue-failed": "Could not continue the gzip decoder.",
+      "corrupt": "The gzip file is corrupt ({reason}).",
+      "nested-unverified": "A gzip stream inside another compression cannot be verified.",
+      "start-failed": "Could not start the gzip decoder.",
+      "trailing-data": "The gzip file has data after its end.",
+      "truncated": "The gzip file is truncated."
+    },
     "hard-link": {
       "chain-too-deep": "Archive hard-link chain is too deep.",
       "size-limit": "Archive hard links exceed the expanded-size limit.",
       "target-cyclic": "Archive has a missing or cyclic hard-link target.",
       "target-invalid": "Archive has an invalid hard-link target.",
       "target-not-regular": "Archive hard link does not target a regular file."
+    },
+    "hard-link-data": {
+      "unsupported": "Archive hard link carries data that its target does not hold; not supported."
     },
     "icon": {
       "folder": "Folder",
@@ -464,6 +507,21 @@
       "escapes-folder": "Archive link escapes the extraction folder.",
       "escapes-via-link": "Archive link escapes through another link.",
       "too-deep": "Archive link is too deep."
+    },
+    "lzip": {
+      "alloc-failed": "Could not allocate memory for the Lzip decoder.",
+      "corrupt": "Lzip archive is corrupt or truncated.",
+      "memory-limit": "Lzip archive exceeds the decoder memory limit.",
+      "trailing-data": "Lzip archive has data after its end.",
+      "unsupported": "Lzip archive uses unsupported compression or integrity checks."
+    },
+    "lzma": {
+      "alloc-failed": "Could not allocate memory for the LZMA decoder.",
+      "corrupt": "LZMA archive is corrupt or truncated.",
+      "memory-limit": "LZMA archive exceeds the decoder memory limit.",
+      "trailing-data": "LZMA archive has data after its end.",
+      "unrecognized-stream": "The input is not an XZ, LZMA or lzip stream.",
+      "unsupported": "LZMA archive uses unsupported compression or integrity checks."
     },
     "password": {
       "confirm-label": "Confirm Password",
@@ -616,15 +674,6 @@
       "corrupt": "XZ archive is corrupt or truncated.",
       "memory-limit": "XZ archive exceeds the decoder memory limit.",
       "unsupported": "XZ archive uses unsupported compression or integrity checks."
-    }
-  },
-  "browser": {
-    "selection-size-note": {
-      "not-counted": "Not counted: {count} of {files} selected files has no known size.",
-      "not-counted-plural": "Not counted: {count} of {files} selected files have no known size."
-    },
-    "workbench-snapshot": {
-      "this-location-is-not-local-folder": "This location is not a local folder."
     }
   },
   "clipboard": {
@@ -814,31 +863,148 @@
     }
   },
   "editing": {
-    "table-session": {
-      "change-gives-table-too-many-rows-columns-cells": "This change would give the table more rows, columns or cells than can be edited.",
-      "change-leaves-unclosed-quote": "This change would leave a quote that is never closed.",
-      "change-makes-file-larger-than-1-mib": "This change would make the file larger than 1 MiB, the most that can be edited.",
-      "column-not-in-table": "That column is not in the table.",
-      "file-has-too-many-rows-columns-cells": "This file has more rows, columns or cells than can be edited as a table.",
-      "file-has-unclosed-quote": "This file has a quote that is never closed.",
-      "file-has-unclosed-quote-cannot-be-edited": "This file has a quote that is never closed, so it cannot be edited.",
-      "file-larger-than-1-mib-table": "This file is larger than 1 MiB, the most that can be edited as a table.",
-      "only-column-cannot-be-deleted": "The only column of a table cannot be deleted.",
-      "only-row-cannot-be-deleted": "The only row of a table cannot be deleted.",
-      "row-not-in-table": "That row is not in the table.",
-      "same-cell-changed-twice": "The same cell was changed twice in one edit."
+    "bar": {
+      "enable": "Enable Editing",
+      "enable-tooltip": "Edit this file here",
+      "stop": "Stop Editing",
+      "unsaved": "Unsaved changes"
     },
-    "text-buffer": {
-      "edit-makes-line-longer-than-16-kib": "The edit would make line {line} longer than 16 KiB.",
-      "edit-would-make-text-larger-than-1": "The edit would make the text larger than 1 MiB.",
-      "indent-unit-needs-a-space": "The indent unit needs at least one space.",
-      "inserted-text-contains-nul-byte": "The inserted text contains a NUL byte.",
-      "inserted-text-is-not-valid-utf-8": "The inserted text is not valid UTF-8.",
-      "line-longer-than-16-kib": "Line {line} is longer than 16 KiB.",
-      "text-contains-carriage-return": "The text contains a carriage return.",
-      "text-contains-nul-byte": "The text contains a NUL byte.",
-      "text-is-larger-than-1-mib": "The text is larger than 1 MiB.",
-      "text-is-not-valid-utf-8": "The text is not valid UTF-8."
+    "notice": {
+      "changes-unedited-parts": "Saving would change parts you did not edit.",
+      "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
+    },
+    "read": {
+      "changed": "The file changed while it was read.",
+      "not-local": "Only local files are read.",
+      "not-regular": "Only regular files are read.",
+      "replaced": "The file was replaced while opening."
+    },
+    "save": {
+      "attributes-not-kept": "The file's extended attributes could not be kept, so it was not saved.",
+      "cancelled": "The save was cancelled.",
+      "changed-on-disk": "The file changed on disk since it was read, so it was not saved.",
+      "changed-while-edited": "This file changed on disk while it was edited, so saving it is refused.",
+      "character-not-in-charset": "“{character}” ({code}) on line {line} is not in {charset}.",
+      "charset-unavailable": "This system cannot write {charset} text, so the file was not saved.",
+      "code-point-not-in-charset": "{code} on line {line} is not in {charset}.",
+      "failed": "The file was not saved: {reason}.",
+      "folder-read-only": "The folder is read-only, so the file was not saved.",
+      "hard-links": "The file has other hard links, so it was not saved.",
+      "no-space": "There is no space left on the disk, so the file was not saved.",
+      "not-local": "Only local files can be saved.",
+      "not-regular": "Only regular files can be saved.",
+      "not-synced": "The file was saved, but it may not be on the disk yet.",
+      "owner-not-kept": "The file's owner or permissions could not be kept, so it was not saved.",
+      "read-only": "The file is read-only, so it was not saved."
+    },
+    "save-question": {
+      "answer-first": "Answer the open question first, then try again.",
+      "discard": "No",
+      "title": "Save Changes to {name}?"
+    },
+    "table": {
+      "beyond-grid": "This table has more rows or columns than the preview shows, so it cannot be edited.",
+      "change-too-large": "This change would make the file larger than 1 MiB, the most that can be edited.",
+      "change-too-many-cells": "This change would give the table more rows, columns or cells than can be edited.",
+      "change-unclosed-quote": "This change would leave a quote that is never closed.",
+      "changed-while-read": "The file changed while it was read.",
+      "column-out-of-range": "That column is not in the table.",
+      "duplicate-cell": "The same cell was changed twice in one edit.",
+      "grid-full": "This change would give the table more rows or columns than the preview shows.",
+      "grid-lost": "The table could not be shown after this change.",
+      "last-column": "The only column of a table cannot be deleted.",
+      "last-row": "The only row of a table cannot be deleted.",
+      "link-read-only": "This is a link: open its target to edit it.",
+      "no-rows": "This table has no rows to edit.",
+      "row-out-of-range": "That row is not in the table.",
+      "spreadsheet-read-only": "XLSX and ODS spreadsheets are read-only here.",
+      "too-large": "This file is larger than 1 MiB, the most that can be edited as a table.",
+      "too-many-cells": "This file has more rows, columns or cells than can be edited as a table.",
+      "unclosed-quote": "This file has a quote that is never closed.",
+      "unclosed-quote-read-only": "This file has a quote that is never closed, so it cannot be edited.",
+      "unreadable": "This file cannot be read."
+    },
+    "table-bar": {
+      "delete-column": "Delete column",
+      "delete-row": "Delete row",
+      "insert-column": "Insert column to the right",
+      "insert-row": "Insert row below"
+    },
+    "text": {
+      "carriage-return": "The text contains a carriage return.",
+      "edit-line-too-long": "The edit would make line {line} longer than 16 KiB.",
+      "edit-too-large": "The edit would make the text larger than 1 MiB.",
+      "indent-needs-space": "The indent unit needs at least one space.",
+      "insert-invalid-utf8": "The inserted text is not valid UTF-8.",
+      "insert-nul-byte": "The inserted text contains a NUL byte.",
+      "invalid-utf8": "The text is not valid UTF-8.",
+      "line-too-long": "Line {line} is longer than 16 KiB.",
+      "nul-byte": "The text contains a NUL byte.",
+      "too-large": "The text is larger than 1 MiB."
+    },
+    "unavailable": {
+      "changed-while-read": "The file changed while it was read.",
+      "encoding": "This file is {encoding} text, which cannot be edited.",
+      "folder-read-only": "The folder of this file is read-only.",
+      "hard-links": "This file has other hard links.",
+      "not-local": "Only local files can be edited.",
+      "not-regular": "Only regular files can be edited.",
+      "not-utf8": "This file is not UTF-8 text.",
+      "private-key": "This file holds a private key.",
+      "read-failed": "This file cannot be read: {reason}.",
+      "read-only": "This file is read-only.",
+      "too-large": "Only part of this file fits here: it is larger than 1 MiB."
+    },
+    "write": {
+      "attribute-keep-failed": "Cannot keep {name}: {reason}",
+      "attribute-remove-failed": "Cannot remove {name}: {reason}",
+      "attributes-list-failed": "Cannot list the extended attributes: {reason}",
+      "changed-since-read": "The file changed on disk since it was read.",
+      "changed-while-saving": "The file changed on disk while it was being saved.",
+      "close-failed": "The saved file could not be closed: {reason}",
+      "create-failed": "Cannot create a file in the folder: {reason}",
+      "folder-open-failed": "Cannot open the folder: {reason}",
+      "folder-read-only": "The folder is read-only: {reason}",
+      "folder-sync-failed": "The folder could not be flushed to disk: {reason}",
+      "hard-links": "The file has {count} names; saving would separate them.",
+      "immutable": "The file is append-only or immutable.",
+      "inspect-failed": "Cannot inspect the file: {reason}",
+      "not-local": "Only local files can be saved.",
+      "not-regular": "Only regular files are saved.",
+      "open-failed": "Cannot open the file: {reason}",
+      "owner-not-kept": "This user cannot keep the file's owner and group: {reason}",
+      "permissions-failed": "Cannot set the permissions: {reason}",
+      "permissions-not-kept": "This user cannot keep the file's permissions.",
+      "read-only": "The file is read-only: {reason}",
+      "replace-failed": "Cannot replace the file: {reason}",
+      "replaced-inspect-failed": "The file was replaced but cannot be inspected: {reason}",
+      "resolve-failed": "Cannot resolve the file: {reason}",
+      "sync-failed": "Cannot flush the file to disk: {reason}",
+      "temp-name-failed": "Cannot choose a temporary name: {reason}",
+      "temp-name-taken": "Cannot find a free temporary name in the folder.",
+      "write-failed": "Cannot write the file: {reason}"
+    }
+  },
+  "encoding": {
+    "convert": {
+      "invalid": "This file is not valid {charset} text.",
+      "invalid-at-offset": "This file is not valid {charset} text: it stops being {charset} at byte {offset}.",
+      "truncated-character": "The file ends inside a character of {charset} text.",
+      "unavailable": "This system cannot convert {charset} text."
+    },
+    "detect": {
+      "failed": "The encoding detector failed on this file.",
+      "start-failed": "The encoding detector could not start."
+    },
+    "picker": {
+      "label": "Encoding",
+      "other": "Other…",
+      "suggested": "Suggested…"
+    },
+    "unicode": {
+      "invalid": "The text is not valid UTF-16 or UTF-32.",
+      "nul-character": "The text holds a NUL character.",
+      "truncated-character": "The text ends inside a character."
     }
   },
   "errors": {
@@ -900,214 +1066,59 @@
       "single-file": "Choose one file."
     }
   },
-  "fs": {
-    "archive-container-types": {
-      "3mf": "3D Manufacturing Model (.3mf)",
-      "aab": "Android App Bundle (.aab)",
-      "aar": "Android Library (.aar)",
-      "apk": "Android Package (.apk)",
-      "apks": "Android Package Set (.apks)",
-      "appx": "Windows App Package (.appx)",
-      "cb7": "Comic Book, 7z (.cb7)",
-      "cbr": "Comic Book, RAR (.cbr)",
-      "cbt": "Comic Book, TAR (.cbt)",
-      "cbz": "Comic Book, ZIP (.cbz)",
-      "crate": "Rust Crate (.crate)",
-      "docm": "Word Macro Document (.docm)",
-      "docx": "Word Document (.docx)",
-      "dotm": "Word Macro Template (.dotm)",
-      "dotx": "Word Template (.dotx)",
-      "ear": "Enterprise Archive (.ear)",
-      "egg": "Python Egg (.egg)",
-      "epub": "EPUB Book (.epub)",
-      "family-android": "Android",
-      "family-books-and-comics": "Books and Comics",
-      "family-extensions-and-packages": "Extensions and Packages",
-      "family-games-and-projects": "Games and Projects",
-      "family-graphics-maps-and-3d": "Graphics, Maps, and 3D",
-      "family-java": "Java",
-      "family-office-open-xml": "Office Open XML",
-      "family-opendocument": "OpenDocument",
-      "gem": "Ruby Gem (.gem)",
-      "ipa": "iOS App (.ipa)",
-      "jar": "Java Archive (.jar)",
-      "kmz": "Google Earth Placemarks (.kmz)",
-      "kra": "Krita Document (.kra)",
-      "love": "LÖVE Game (.love)",
-      "mcaddon": "Minecraft Add-On (.mcaddon)",
-      "mcpack": "Minecraft Pack (.mcpack)",
-      "mctemplate": "Minecraft World Template (.mctemplate)",
-      "mcworld": "Minecraft World (.mcworld)",
-      "mrpack": "Modrinth Modpack (.mrpack)",
-      "msix": "Windows MSIX Package (.msix)",
-      "nupkg": "NuGet Package (.nupkg)",
-      "odb": "OpenDocument Database (.odb)",
-      "odf": "OpenDocument Formula (.odf)",
-      "odg": "OpenDocument Drawing (.odg)",
-      "odp": "OpenDocument Presentation (.odp)",
-      "ods": "OpenDocument Spreadsheet (.ods)",
-      "odt": "OpenDocument Text (.odt)",
-      "ora": "OpenRaster Image (.ora)",
-      "otg": "OpenDocument Drawing Template (.otg)",
-      "otp": "OpenDocument Presentation Template (.otp)",
-      "ots": "OpenDocument Spreadsheet Template (.ots)",
-      "ott": "OpenDocument Text Template (.ott)",
-      "oxt": "OpenOffice Extension (.oxt)",
-      "pk3": "Quake III Package (.pk3)",
-      "pk4": "Doom 3 Package (.pk4)",
-      "potm": "PowerPoint Macro Template (.potm)",
-      "potx": "PowerPoint Template (.potx)",
-      "ppsx": "PowerPoint Slide Show (.ppsx)",
-      "pptm": "PowerPoint Macro Presentation (.pptm)",
-      "pptx": "PowerPoint Presentation (.pptx)",
-      "sb3": "Scratch Project (.sb3)",
-      "usdz": "Universal Scene Description (.usdz)",
-      "vsix": "Visual Studio Code Extension (.vsix)",
-      "war": "Web Application Archive (.war)",
-      "whl": "Python Wheel (.whl)",
-      "xapk": "Extended Android Package (.xapk)",
-      "xlsm": "Excel Macro Workbook (.xlsm)",
-      "xlsx": "Excel Workbook (.xlsx)",
-      "xltm": "Excel Macro Template (.xltm)",
-      "xltx": "Excel Template (.xltx)",
-      "xpi": "Firefox Extension (.xpi)"
-    },
-    "link-resolve": {
-      "only-local-links-are-resolved": "Only local links are resolved."
-    },
-    "picture-kind-name": {
-      "dpx-picture": "DPX picture",
-      "farbfeld-picture": "Farbfeld picture",
-      "fits-picture": "FITS picture",
-      "jng-picture": "JNG picture",
-      "krita-picture": "Krita picture",
-      "macintosh-pict-picture": "Macintosh PICT picture",
-      "miff-picture": "MIFF picture",
-      "openraster-picture": "OpenRaster picture",
-      "pam-picture": "PAM picture",
-      "pcx-picture": "PCX picture",
-      "pfm-picture": "PFM picture",
-      "photo-cd-picture": "Photo CD picture",
-      "photoshop-picture": "Photoshop picture",
-      "sgi-picture": "SGI picture",
-      "sun-raster-picture": "Sun raster picture",
-      "wbmp-picture": "WBMP picture",
-      "xbm-picture": "XBM picture",
-      "xwd-picture": "XWD picture"
-    },
-    "subtree-measure": {
-      "folder-could-not-be-measured": "The folder could not be measured."
-    },
-    "subtree-measure-walk": {
-      "only-local-folders-can-be-measured": "Only local folders can be measured.",
-      "remote-folders-are-not-measured": "Remote folders are not measured."
-    },
-    "user-file-save": {
-      "cannot-choose-temporary-name": "Cannot choose a temporary name: {reason}",
-      "cannot-create-file-in-folder": "Cannot create a file in the folder: {reason}",
-      "cannot-find-free-temporary-name-in-folder": "Cannot find a free temporary name in the folder.",
-      "cannot-flush-file-to-disk": "Cannot flush the file to disk: {reason}",
-      "cannot-inspect-file": "Cannot inspect the file: {reason}",
-      "cannot-keep-name-reason": "Cannot keep {name}: {reason}",
-      "cannot-list-extended-attributes": "Cannot list the extended attributes: {reason}",
-      "cannot-open-file": "Cannot open the file: {reason}",
-      "cannot-open-folder": "Cannot open the folder: {reason}",
-      "cannot-remove-name-reason": "Cannot remove {name}: {reason}",
-      "cannot-replace-file": "Cannot replace the file: {reason}",
-      "cannot-resolve-file": "Cannot resolve the file: {reason}",
-      "cannot-set-permissions": "Cannot set the permissions: {reason}",
-      "cannot-write-file": "Cannot write the file: {reason}",
-      "file-changed-on-disk-since-it-was": "The file changed on disk since it was read.",
-      "file-changed-on-disk-while-it-was": "The file changed on disk while it was being saved.",
-      "file-changed-while-it-was-read": "The file changed while it was read.",
-      "file-is-append-only-or-immutable": "The file is append-only or immutable.",
-      "file-is-read-only": "The file is read-only: {reason}",
-      "file-was-replaced-but-cannot-be-inspected": "The file was replaced but cannot be inspected: {reason}",
-      "file-was-replaced-while-opening": "The file was replaced while opening.",
-      "folder-is-read-only": "The folder is read-only: {reason}",
-      "only-local-files-are-read": "Only local files are read.",
-      "only-local-files-can-be-saved": "Only local files can be saved.",
-      "only-regular-files-are-read": "Only regular files are read.",
-      "only-regular-files-are-saved": "Only regular files are saved.",
-      "the-file-has-count-names-saving-would": "The file has {count} names; saving would separate them.",
-      "the-folder-could-not-be-flushed-to": "The folder could not be flushed to disk: {reason}",
-      "the-saved-file-could-not-be-closed": "The saved file could not be closed: {reason}",
-      "this-user-cannot-keep-file-s-owner": "This user cannot keep the file's owner and group: {reason}",
-      "this-user-cannot-keep-file-s-permissions": "This user cannot keep the file's permissions."
+  "file-type": {
+    "picture": {
+      "dpx": "DPX picture",
+      "farbfeld": "Farbfeld picture",
+      "fits": "FITS picture",
+      "jng": "JNG picture",
+      "krita": "Krita picture",
+      "miff": "MIFF picture",
+      "openraster": "OpenRaster picture",
+      "pam": "PAM picture",
+      "pcx": "PCX picture",
+      "pfm": "PFM picture",
+      "photo-cd": "Photo CD picture",
+      "photoshop": "Photoshop picture",
+      "pict": "Macintosh PICT picture",
+      "sgi": "SGI picture",
+      "sun-raster": "Sun raster picture",
+      "wbmp": "WBMP picture",
+      "xbm": "XBM picture",
+      "xwd": "XWD picture"
     }
   },
-  "imaging": {
-    "animation-frames": {
-      "frame-could-not-be-read": "A frame could not be read.",
-      "frame-is-malformed": "A frame is malformed.",
-      "image-changed-while-it-played": "The image changed while it played.",
-      "image-could-not-be-read": "The image could not be read.",
-      "image-has-no-frames": "The image has no frames.",
-      "image-is-too-large-to-animate": "The image is too large to animate."
+  "folder-size": {
+    "amount": {
+      "about": "about {text}",
+      "at-least": "at least {text}",
+      "at-least-short": "≥ {text}",
+      "measuring": "measuring…",
+      "not-measured": "not measured"
     },
-    "content-signature": {
-      "7-zip-archive": "a 7-Zip archive",
-      "aac-sound-file": "an AAC sound file",
-      "aiff-sound-file": "an AIFF sound file",
-      "avi-video": "an AVI video",
-      "avif-picture": "an AVIF picture",
-      "bmp-picture": "a BMP picture",
-      "bzip2-archive": "a bzip2 archive",
-      "excel-workbook": "an Excel workbook",
-      "fits-picture": "a FITS picture",
-      "flac-sound-file": "a FLAC sound file",
-      "flash-video": "a Flash video",
-      "font-collection": "a font collection",
-      "gif-picture": "a GIF picture",
-      "gltf-model": "a glTF model",
-      "gzip-archive": "a gzip archive",
-      "heic-picture": "a HEIC picture",
-      "icon": "an icon",
-      "jpeg-picture": "a JPEG picture",
-      "matroska-video": "a Matroska video",
-      "miff-picture": "a MIFF picture",
-      "mp3-sound-file": "an MP3 sound file",
-      "mp4-video": "an MP4 video",
-      "mpeg-4-sound-file": "an MPEG-4 sound file",
-      "mpeg-transport-stream": "an MPEG transport stream",
-      "mpeg-video": "an MPEG video",
-      "ogg-sound-file": "an Ogg sound file",
-      "opendocument-spreadsheet": "an OpenDocument spreadsheet",
-      "opendocument-text": "an OpenDocument text",
-      "opentype-font": "an OpenType font",
-      "pam-picture": "a PAM picture",
-      "pdf-document": "a PDF document",
-      "ply-model": "a PLY model",
-      "png-picture": "a PNG picture",
-      "quicktime-video": "a QuickTime video",
-      "rar-archive": "a RAR archive",
-      "svg-picture": "an SVG picture",
-      "tar-archive": "a tar archive",
-      "text": "text",
-      "tiff-picture": "a TIFF picture",
-      "truetype-font": "a TrueType font",
-      "wav-sound-file": "a WAV sound file",
-      "webm-video": "a WebM video",
-      "webp-picture": "a WebP picture",
-      "windows-media-file": "a Windows Media file",
-      "woff-font": "a WOFF font",
-      "woff2-font": "a WOFF2 font",
-      "word-document": "a Word document",
-      "xz-archive": "an xz archive",
-      "zip-archive": "a ZIP archive"
+    "error": {
+      "failed": "The folder could not be measured.",
+      "not-local": "Only local folders can be measured.",
+      "remote": "Remote folders are not measured."
     },
-    "text-charset": {
-      "the-encoding-detector-could-not-start": "The encoding detector could not start.",
-      "the-encoding-detector-failed-on-this-file": "The encoding detector failed on this file.",
-      "the-file-ends-inside-character-of-charset": "The file ends inside a character of {charset} text.",
-      "this-file-is-not-valid-charset-text": "This file is not valid {charset} text.",
-      "this-file-is-not-valid-charset-text-at-byte-offset": "This file is not valid {charset} text: it stops being {charset} at byte {offset}.",
-      "this-system-cannot-convert-charset-text": "This system cannot convert {charset} text."
+    "not-counted": {
+      "ancestor": "Not counted: measuring this folder stopped at a limit, at another filesystem or at a folder that cannot be read.",
+      "entries-cut": "some entries could not be read, or changed while they were counted",
+      "entries-other-filesystem": "These entries include another filesystem, which is not counted.",
+      "general": "some folders below were not counted in full",
+      "lead": "Not counted: {parts}.",
+      "mounts": "{names} is on another filesystem",
+      "mounts-plural": "{names} are on another filesystem",
+      "names-last": "{head} and {last}",
+      "names-more": "{names} and {count} more",
+      "other-filesystem-inside": "Another filesystem inside this folder is not counted.",
+      "unreadable": "{count} unreadable folder ({names})",
+      "unreadable-plural": "{count} unreadable folders ({names})"
     },
-    "text-encoding": {
-      "text-ends-inside-character": "The text ends inside a character.",
-      "text-holds-nul-character": "The text holds a NUL character.",
-      "text-is-not-valid-utf-16-or": "The text is not valid UTF-16 or UTF-32."
+    "reason": {
+      "not-expanded": "not expanded",
+      "other-filesystem": "on another filesystem",
+      "unreadable": "unreadable"
     }
   },
   "jobs": {
@@ -1466,104 +1477,6 @@
       "trash": "Trash"
     }
   },
-  "media": {
-    "bink2-demux": {
-      "gstreamer-did-not-take-the-elements": "GStreamer did not take the Bink 2 elements.",
-      "video-only-from-a-seekable-local-file": "A Bink 2 video can only be played from a seekable local file."
-    },
-    "bink2-demux-loop": {
-      "file-ended-early-or-changed": "The video file ended early or changed.",
-      "internal-data-stream-error": "Internal data stream error.",
-      "picture-could-not-be-handed-on": "A picture of the video could not be handed on again.",
-      "picture-could-not-be-mapped": "A picture of the video could not be mapped.",
-      "size-not-known": "The size of the video file is not known.",
-      "sound-of-frame-damaged": "The sound of frame {frame} is damaged.",
-      "streams-could-not-be-made": "The video's streams could not be made.",
-      "video-could-not-be-played": "The video could not be played: {reason}."
-    },
-    "bink2-stream": {
-      "cannot-decode": "This Bink 2 video cannot be decoded.",
-      "cannot-read": "The file cannot be read.",
-      "claims-frames": "The video claims {frames} frames.",
-      "claims-tracks": "The video claims {tracks} sound tracks.",
-      "file-too-short": "The file is too short to be a Bink 2 video.",
-      "frame-damaged": "Frame {frame} of the video is damaged.",
-      "header-damaged": "The Bink 2 header or frame index is damaged.",
-      "needs-previous": "Frame {frame} needs the frame before it.",
-      "no-frame-rate": "The video has no usable frame rate.",
-      "no-key-frame": "The video does not start with a key frame.",
-      "no-memory": "Not enough memory to decode the video.",
-      "no-such-frame": "There is no such frame.",
-      "not-bink2": "This is not a Bink 2 video.",
-      "revision-not-supported": "Bink 2 revision '{revision}' is not supported.",
-      "shorter-than-frames": "The file is shorter than the {frames} frames it claims need.",
-      "sound-damaged": "The sound of frame {frame} is damaged.",
-      "stopped": "Opening the video was stopped.",
-      "threads": "The decoder's threads could not be started: {reason}.",
-      "too-many-chunks": "The video claims too many sound chunks.",
-      "track-chunks": "Sound track {track} claims chunks of {bytes} bytes.",
-      "track-rate": "Sound track {track} runs at {rate} samples a second.",
-      "transparency": "Bink 2 videos with a transparency plane are not supported.",
-      "video-size": "The video is {width} by {height} pixels; at most {side} are played."
-    },
-    "error-words": {
-      "sound-or-video-output-could-not-be": "The sound or video output could not be used.",
-      "this-file-could-not-be-opened-you": "This file could not be opened: you do not have permission to read it.",
-      "this-file-could-not-be-read": "This file could not be read.",
-      "this-file-is-damaged-or-none-of": "This file is damaged, or none of its streams can be played.",
-      "this-file-is-not-media-file-this": "This file is not a media file this build recognizes, or it is damaged.",
-      "this-file-needs-decoder-that-is-not": "This file needs a decoder that is not installed.",
-      "this-file-uses-format-this-build-cannot": "This file uses a format this build cannot decode."
-    },
-    "gstreamer-runtime": {
-      "file-has-no-playable-streams": "This file has no playable streams.",
-      "gstreamer-cannot-start-reason": "GStreamer cannot start: {reason}",
-      "gstreamer-has-no-element": "GStreamer has no {name} element.",
-      "only-local-files-are-played": "Only local files are played.",
-      "only-regular-files-are-played": "Only regular files are played.",
-      "the-file-cannot-be-played": "The file cannot be played.",
-      "the-file-cannot-be-read-reason": "The file cannot be read: {reason}."
-    },
-    "media-player-gstreamer": {
-      "only-absolute-paths-of-local-files-are": "Only absolute paths of local files are played."
-    },
-    "media-player-none": {
-      "playback-is-not-available-in-this-build": "Playback is not available in this build."
-    },
-    "media-player-state": {
-      "no-sound-device": "This file cannot be played: no sound device was found."
-    },
-    "missing-plugin": {
-      "description-missing-cannot-be-played": "The {description} is not installed, so this file cannot be played.",
-      "not-in-a-format-this-build-can-play": "This file is not in a format this build can play.",
-      "picture-not-shown-description-missing": "The picture is not shown: the {description} is not installed.",
-      "picture-not-shown-video-format": "The picture is not shown: this file uses a video format that this build cannot decode.",
-      "picture-not-shown-video-format-code": "The picture is not shown: this file uses a video format ({code}) that this build cannot decode.",
-      "uses-a-format": "This file uses a format that this build cannot decode.",
-      "uses-a-format-code": "This file uses a format ({code}) that this build cannot decode.",
-      "uses-a-video-format": "This file uses a video format that this build cannot decode.",
-      "uses-a-video-format-code": "This file uses a video format ({code}) that this build cannot decode.",
-      "uses-an-audio-format": "This file uses an audio format that this build cannot decode.",
-      "uses-an-audio-format-code": "This file uses an audio format ({code}) that this build cannot decode."
-    }
-  },
-  "model": {
-    "audio-visual-kind": {
-      "bars": "Bars",
-      "cosmic-peanut": "Cosmic Peanut",
-      "dark-sun": "Dark Sun",
-      "eclipse": "Eclipse",
-      "halo": "Halo",
-      "orbit": "Orbit",
-      "pulsar": "Pulsar",
-      "radar": "Radar",
-      "stargate": "Stargate"
-    },
-    "private-key": {
-      "key-container-content-not-shown": "This is a binary certificate or key container. Its content is not shown.",
-      "private-key-text-not-shown": "This file looks like it contains a private key. Its text is not shown."
-    }
-  },
   "mounts": {
     "auth": {
       "failed": "Authentication failed.",
@@ -1600,34 +1513,6 @@
     "system": {
       "automount-unavailable": "The system automount at {path} is unavailable.",
       "share-not-mounted": "The expected share is not mounted at {path}."
-    }
-  },
-  "operations": {
-    "archive-extra-formats": {
-      "ar-archive-has-malformed-member-header": "The ar archive has a malformed member header.",
-      "ar-archive-has-truncated-trailing-header": "The ar archive has a truncated trailing header.",
-      "ar-long-name-table-too-large": "The ar archive's long-name table is too large.",
-      "archive-hard-link-carries-data-that-its": "Archive hard link carries data that its target does not hold; not supported.",
-      "could-not-allocate-memory-for-gzip-decoder": "Could not allocate memory for the gzip decoder.",
-      "could-not-continue-gzip-decoder": "Could not continue the gzip decoder.",
-      "could-not-start-gzip-decoder": "Could not start the gzip decoder.",
-      "gzip-file-has-data-after-its-end": "The gzip file has data after its end.",
-      "gzip-file-is-truncated": "The gzip file is truncated.",
-      "gzip-stream-inside-another-compression-cannot-be": "A gzip stream inside another compression cannot be verified.",
-      "the-gzip-file-is-corrupt-reason": "The gzip file is corrupt ({reason})."
-    },
-    "archive-lzma-header": {
-      "could-not-allocate-memory-for-lzip": "Could not allocate memory for the Lzip decoder.",
-      "could-not-allocate-memory-for-lzma": "Could not allocate memory for the LZMA decoder.",
-      "input-is-not-xz-lzma-or-lzip": "The input is not an XZ, LZMA or lzip stream.",
-      "lzip-archive-exceeds-decoder-memory-limit": "Lzip archive exceeds the decoder memory limit.",
-      "lzip-archive-has-data-after-its-end": "Lzip archive has data after its end.",
-      "lzip-archive-is-corrupt-or-truncated": "Lzip archive is corrupt or truncated.",
-      "lzip-archive-uses-unsupported-compression-or": "Lzip archive uses unsupported compression or integrity checks.",
-      "lzma-archive-exceeds-decoder-memory-limit": "LZMA archive exceeds the decoder memory limit.",
-      "lzma-archive-has-data-after-its-end": "LZMA archive has data after its end.",
-      "lzma-archive-is-corrupt-or-truncated": "LZMA archive is corrupt or truncated.",
-      "lzma-archive-uses-unsupported-compression-or": "LZMA archive uses unsupported compression or integrity checks."
     }
   },
   "permissions": {
@@ -1898,9 +1783,282 @@
       "visited-skipped": "Folder already visited; subtree skipped."
     }
   },
+  "playback": {
+    "bink2": {
+      "decode-failed": "This Bink 2 video cannot be decoded.",
+      "elements-refused": "GStreamer did not take the Bink 2 elements.",
+      "ended-early": "The video file ended early or changed.",
+      "frame-count": "The video claims {frames} frames.",
+      "frame-damaged": "Frame {frame} of the video is damaged.",
+      "header-damaged": "The Bink 2 header or frame index is damaged.",
+      "needs-previous": "Frame {frame} needs the frame before it.",
+      "no-frame-rate": "The video has no usable frame rate.",
+      "no-key-frame": "The video does not start with a key frame.",
+      "no-memory": "Not enough memory to decode the video.",
+      "no-such-frame": "There is no such frame.",
+      "not-bink2": "This is not a Bink 2 video.",
+      "not-seekable": "A Bink 2 video can only be played from a seekable local file.",
+      "picture-handoff-failed": "A picture of the video could not be handed on again.",
+      "picture-map-failed": "A picture of the video could not be mapped.",
+      "play-failed": "The video could not be played: {reason}.",
+      "playing-sound-damaged": "The sound of frame {frame} is damaged.",
+      "read-failed": "The file cannot be read.",
+      "revision-unsupported": "Bink 2 revision '{revision}' is not supported.",
+      "shorter-than-frames": "The file is shorter than the {frames} frames it claims need.",
+      "size-unknown": "The size of the video file is not known.",
+      "sound-damaged": "The sound of frame {frame} is damaged.",
+      "stopped": "Opening the video was stopped.",
+      "stream-error": "Internal data stream error.",
+      "streams-failed": "The video's streams could not be made.",
+      "threads-failed": "The decoder's threads could not be started: {reason}.",
+      "too-many-chunks": "The video claims too many sound chunks.",
+      "too-short": "The file is too short to be a Bink 2 video.",
+      "track-chunks": "Sound track {track} claims chunks of {bytes} bytes.",
+      "track-count": "The video claims {tracks} sound tracks.",
+      "track-rate": "Sound track {track} runs at {rate} samples a second.",
+      "transparency-unsupported": "Bink 2 videos with a transparency plane are not supported.",
+      "video-size": "The video is {width} by {height} pixels; at most {side} are played."
+    },
+    "control": {
+      "details-timed-out": "The details of this file took too long to read.",
+      "loop-off": "Turn off looping",
+      "loop-on": "Turn on looping",
+      "mute": "Mute",
+      "no-sound-device": "No sound device was found.",
+      "pause": "Pause",
+      "play": "Play",
+      "reading": "Still reading the file...",
+      "seeking": "Seeking...",
+      "unmute": "Unmute"
+    },
+    "decoder": {
+      "audio-format": "This file uses an audio format that this build cannot decode.",
+      "audio-format-code": "This file uses an audio format ({code}) that this build cannot decode.",
+      "format": "This file uses a format that this build cannot decode.",
+      "format-code": "This file uses a format ({code}) that this build cannot decode.",
+      "missing": "The {description} is not installed, so this file cannot be played.",
+      "no-format": "This file is not in a format this build can play.",
+      "picture-missing": "The picture is not shown: the {description} is not installed.",
+      "picture-video-format": "The picture is not shown: this file uses a video format that this build cannot decode.",
+      "picture-video-format-code": "The picture is not shown: this file uses a video format ({code}) that this build cannot decode.",
+      "video-format": "This file uses a video format that this build cannot decode.",
+      "video-format-code": "This file uses a video format ({code}) that this build cannot decode."
+    },
+    "error": {
+      "cannot-play": "The file cannot be played.",
+      "damaged": "This file is damaged, or none of its streams can be played.",
+      "decoder-missing": "This file needs a decoder that is not installed.",
+      "format-unsupported": "This file uses a format this build cannot decode.",
+      "gstreamer-element-missing": "GStreamer has no {name} element.",
+      "gstreamer-start-failed": "GStreamer cannot start: {reason}",
+      "no-sound-device": "This file cannot be played: no sound device was found.",
+      "no-streams": "This file has no playable streams.",
+      "not-absolute-path": "Only absolute paths of local files are played.",
+      "not-local": "Only local files are played.",
+      "not-media": "This file is not a media file this build recognizes, or it is damaged.",
+      "not-regular": "Only regular files are played.",
+      "output-failed": "The sound or video output could not be used.",
+      "permission-denied": "This file could not be opened: you do not have permission to read it.",
+      "read-failed": "The file cannot be read: {reason}.",
+      "unavailable": "Playback is not available in this build.",
+      "unreadable": "This file could not be read."
+    },
+    "visual": {
+      "bars": "Bars",
+      "cosmic-peanut": "Cosmic Peanut",
+      "dark-sun": "Dark Sun",
+      "eclipse": "Eclipse",
+      "halo": "Halo",
+      "orbit": "Orbit",
+      "pulsar": "Pulsar",
+      "radar": "Radar",
+      "stargate": "Stargate"
+    },
+    "visualizer": {
+      "cycle-tooltip": "Visual: {name} (click for the next, Shift-click for the previous)",
+      "turn-off": "Turn off the audio visualizer",
+      "turn-on": "Turn on the audio visualizer"
+    }
+  },
   "preview": {
+    "animation": {
+      "changed": "The image changed while it played.",
+      "frame-malformed": "A frame is malformed.",
+      "frame-read-failed": "A frame could not be read.",
+      "no-frames": "The image has no frames.",
+      "read-failed": "The image could not be read.",
+      "too-large": "The image is too large to animate."
+    },
+    "archive": {
+      "changed": "This archive changed while it was read.",
+      "damaged": "This archive is damaged, so its entries are not listed.",
+      "missing": "This archive, or a part of it, is missing.",
+      "open-failed": "This archive cannot be opened.",
+      "password-protected": "This archive asks for a password, so its entries are not listed.",
+      "read-failed": "This archive could not be read.",
+      "too-large": "This archive is too large to list."
+    },
+    "badge": {
+      "cannot-play": "Cannot play",
+      "damaged": "Damaged",
+      "key-container": "Key container",
+      "missing-part": "Missing part",
+      "needs-tool": "Needs a tool",
+      "no-access": "No access",
+      "no-picture": "No picture",
+      "password-needed": "Password needed",
+      "private-key": "Private key",
+      "timed-out": "Timed out",
+      "too-large": "Too large",
+      "too-slow": "Too slow",
+      "unsupported": "Unsupported",
+      "wrong-encoding": "Wrong encoding"
+    },
+    "content-kind": {
+      "aac": "an AAC sound file",
+      "aiff": "an AIFF sound file",
+      "asf": "a Windows Media file",
+      "avi": "an AVI video",
+      "avif": "an AVIF picture",
+      "bmp": "a BMP picture",
+      "bzip2": "a bzip2 archive",
+      "excel": "an Excel workbook",
+      "fits": "a FITS picture",
+      "flac": "a FLAC sound file",
+      "flv": "a Flash video",
+      "font-collection": "a font collection",
+      "gif": "a GIF picture",
+      "gltf": "a glTF model",
+      "gzip": "a gzip archive",
+      "heic": "a HEIC picture",
+      "ico": "an icon",
+      "jpeg": "a JPEG picture",
+      "m4a": "an MPEG-4 sound file",
+      "matroska": "a Matroska video",
+      "miff": "a MIFF picture",
+      "mp3": "an MP3 sound file",
+      "mp4": "an MP4 video",
+      "mpeg": "an MPEG video",
+      "mpeg-ts": "an MPEG transport stream",
+      "ods": "an OpenDocument spreadsheet",
+      "odt": "an OpenDocument text",
+      "ogg": "an Ogg sound file",
+      "otf": "an OpenType font",
+      "pam": "a PAM picture",
+      "pdf": "a PDF document",
+      "ply": "a PLY model",
+      "png": "a PNG picture",
+      "quicktime": "a QuickTime video",
+      "rar": "a RAR archive",
+      "sevenzip": "a 7-Zip archive",
+      "svg": "an SVG picture",
+      "tar": "a tar archive",
+      "text": "text",
+      "tiff": "a TIFF picture",
+      "ttf": "a TrueType font",
+      "wav": "a WAV sound file",
+      "webm": "a WebM video",
+      "webp": "a WebP picture",
+      "woff": "a WOFF font",
+      "woff2": "a WOFF2 font",
+      "word": "a Word document",
+      "xz": "an xz archive",
+      "zip": "a ZIP archive"
+    },
+    "document": {
+      "empty": "This document file is empty.",
+      "no-text": "This document has no text.",
+      "not-local": "Only local files are shown as documents.",
+      "password-protected": "This document is password protected, so its text is not shown.",
+      "read-failed": "This document could not be read.",
+      "too-large": "This document is too large to preview."
+    },
     "error": {
       "source-changed": "The previewed item changed. Select it again."
+    },
+    "facts": {
+      "columns": "{count} column",
+      "columns-plural": "{count} columns",
+      "entries": "{count} entry",
+      "entries-plural": "{count} entries",
+      "lines": "{count} line",
+      "lines-plural": "{count} lines",
+      "pages": "{count} page",
+      "pages-plural": "{count} pages",
+      "rows": "{count} row",
+      "rows-plural": "{count} rows",
+      "triangles": "{count} triangle",
+      "triangles-plural": "{count} triangles"
+    },
+    "format-notice": {
+      "3ds": "This is a 3DS model, which this build cannot show.",
+      "3mf": "This is a 3MF model, which this build cannot show.",
+      "adx": "This is a CRI ADX sound file, which this build cannot play.",
+      "alembic": "This is an Alembic scene, which this build cannot show.",
+      "amf": "This is an AMF model, which this build cannot show.",
+      "av1": "This is an AV1 video stream, which this build cannot play.",
+      "blender": "This is a Blender scene, which this build cannot show.",
+      "collada": "This is a COLLADA model, which this build cannot show.",
+      "dfpwm": "This is a DFPWM sound file, which this build cannot play.",
+      "dxf": "This is a DXF drawing, which this build cannot show.",
+      "fbx": "This is an FBX model, which this build cannot show.",
+      "g722": "This is a G.722 sound file, which this build cannot play.",
+      "iges": "This is an IGES model, which this build cannot show.",
+      "illustrator": "This is an Illustrator file, which this build cannot show.",
+      "imagemagick": "This is an ImageMagick picture, which needs ImageMagick and a working Bubblewrap installed to show.",
+      "jng": "This is a JNG picture, which needs ImageMagick and a working Bubblewrap installed to show.",
+      "lightwave": "This is a LightWave model, which this build cannot show.",
+      "mlp": "This is a Meridian Lossless Packing sound file, which this build cannot play.",
+      "mng": "This is an MNG animation, which this build cannot show.",
+      "off": "This is an OFF model, which this build cannot show.",
+      "photo-cd": "This is a Photo CD picture, which needs ImageMagick and a working Bubblewrap installed to show.",
+      "photoshop": "This is a Photoshop picture, which needs ImageMagick and a working Bubblewrap installed to show.",
+      "pict": "This is a Macintosh PICT picture, which needs ImageMagick and a working Bubblewrap installed to show.",
+      "postscript": "This is a PostScript document, which this build cannot show.",
+      "step": "This is a STEP model, which this build cannot show.",
+      "swf": "This is a Flash movie, which this build cannot play.",
+      "tiff": "This is a TIFF picture in a form that needs ImageMagick and a working Bubblewrap installed to show.",
+      "truehd": "This is a Dolby TrueHD sound file, which this build cannot play.",
+      "usd": "This is a USD scene, which this build cannot show.",
+      "vrml": "This is a VRML model, which this build cannot show.",
+      "x3d": "This is an X3D model, which this build cannot show."
+    },
+    "link": {
+      "loop": "This link points back to itself, so it has no target.",
+      "not-local": "Only local links are resolved.",
+      "target-changed": "This link's target changed while it was read. Select it again.",
+      "target-missing": "The target of this link is missing.",
+      "unreachable": "The target of this link could not be reached."
+    },
+    "load": {
+      "cancelled": "Reading was cancelled.",
+      "failed": "This file could not be previewed.",
+      "missing": "This file no longer exists.",
+      "permission-denied": "This file could not be read: permission denied.",
+      "read-failed": "This file could not be read."
+    },
+    "mismatch": {
+      "named": "This file is named as {named} but holds {actual}.",
+      "unnamed": "This file holds {actual}, which its name does not say."
+    },
+    "model": {
+      "compressed": "This model uses Draco or meshopt compression, which this build does not read.",
+      "empty": "This model file is empty.",
+      "gltf-version": "This file is not a glTF 2.0 model, the only glTF version Luciole reads.",
+      "load-failed": "This model could not be read.",
+      "missing-buffer": "This model needs a file beside it that could not be read.",
+      "no-triangles": "This model has no triangles to show.",
+      "not-gltf": "This file is damaged or is not a glTF model.",
+      "not-local": "Only local files are shown as models.",
+      "not-obj": "This file is damaged or is not an OBJ model.",
+      "not-ply": "This file is damaged or is not a PLY model.",
+      "not-stl": "This file is damaged or is not an STL model.",
+      "open-failed": "This model cannot be opened.",
+      "read-failed": "This model could not be read.",
+      "reset-view": "Reset view",
+      "too-large": "This model is too large to preview.",
+      "type-name": "3D model",
+      "unknown-format": "This file is not a model format Luciole reads."
     },
     "panel": {
       "calculating": "Calculating…",
@@ -1914,6 +2072,37 @@
       "partial": "Partial result",
       "title": "Preview"
     },
+    "pdf": {
+      "changed": "This file changed. Select it again.",
+      "link-target-label": "Link target",
+      "not-local": "Only local PDF files are shown page by page.",
+      "page-changed": "This file changed. Select it again.",
+      "page-failed": "This page could not be shown.",
+      "page-timed-out": "This page took too long to draw.",
+      "password-protected": "This PDF asks for a password, so its pages are not shown.",
+      "read-failed": "This PDF could not be read.",
+      "timed-out": "This PDF took too long to read.",
+      "too-large": "This PDF is larger than the size limit for previews."
+    },
+    "picture": {
+      "damaged": "This picture is damaged or uses a variant this build does not decode.",
+      "no-picture": "This file holds no picture in its first part, and its other parts are not read.",
+      "timed-out": "This picture took too long to read.",
+      "too-large": "This picture is too large to preview.",
+      "unsupported": "This picture format is not supported."
+    },
+    "private-key": {
+      "container-content-hidden": "This is a binary certificate or key container. Its content is not shown.",
+      "container-not-shown": "This is a binary certificate or key container, so it is not shown.",
+      "file-not-shown": "This file holds a private key, so it is not shown.",
+      "text-hidden": "This file looks like it contains a private key. Its text is not shown."
+    },
+    "spreadsheet": {
+      "empty": "This spreadsheet file is empty.",
+      "no-sheet": "This sheet does not exist.",
+      "read-failed": "This spreadsheet could not be read.",
+      "too-large": "This spreadsheet is too large to preview."
+    },
     "status": {
       "empty": "Empty",
       "file-changed": "File changed",
@@ -1924,6 +2113,27 @@
       "remote-file": "Remote file",
       "truncated": "Truncated"
     },
+    "table": {
+      "empty": "This table is empty.",
+      "first-part": "Showing the first {part}",
+      "first-rows-columns": "Showing the first {rows} and {columns}",
+      "not-a-table": "This file is not a table.",
+      "not-local": "Only local files are shown as tables.",
+      "read-failed": "This table could not be read.",
+      "truncated": "Some of this table is not shown."
+    },
+    "text": {
+      "changed": "This file changed while it was read.",
+      "draw-failed": "This text could not be drawn.",
+      "empty": "Empty file",
+      "first-lines": "Showing the first {count} lines",
+      "first-size": "Showing the first {size}",
+      "first-size-of-total": "Showing the first {size} of {total}",
+      "hex": "Not UTF-8 text: showing it as hex",
+      "hex-first-size": "Not UTF-8 text: showing the first {size} as hex",
+      "read-failed": "This file could not be read: {reason}",
+      "truncated": "Preview truncated"
+    },
     "tooltip": {
       "bytes": "{count} byte",
       "bytes-plural": "{count} bytes",
@@ -1931,6 +2141,11 @@
       "source-changed": "This item changed",
       "status": "Status",
       "target": "Target"
+    },
+    "zoom": {
+      "larger": "Larger",
+      "reset": "Back to 100%",
+      "smaller": "Smaller"
     }
   },
   "properties": {
@@ -1968,6 +2183,37 @@
       "request-busy": "A Properties request is still finishing.",
       "source-changed": "A selected item changed. Reopen Properties.",
       "too-many-items": "Select at most 4096 items for permission editing."
+    },
+    "font": {
+      "axes": "Axes",
+      "color-glyphs": "Color glyphs",
+      "faces": "Faces",
+      "family": "Family",
+      "full-name": "Full name",
+      "glyphs": "Glyphs",
+      "monospaced": "Monospaced",
+      "no": "No",
+      "scripts": "Scripts",
+      "style": "Style",
+      "version": "Version",
+      "yes": "Yes"
+    },
+    "font-script": {
+      "arabic": "Arabic",
+      "armenian": "Armenian",
+      "bengali": "Bengali",
+      "cyrillic": "Cyrillic",
+      "devanagari": "Devanagari",
+      "ethiopic": "Ethiopic",
+      "georgian": "Georgian",
+      "greek": "Greek",
+      "han": "Han",
+      "hangul": "Hangul",
+      "hebrew": "Hebrew",
+      "kana": "Kana",
+      "latin": "Latin",
+      "tamil": "Tamil",
+      "thai": "Thai"
     },
     "image": {
       "bit-depth": "Bit depth",
@@ -2277,6 +2523,19 @@
     }
   },
   "settings": {
+    "archive-like": {
+      "hint": "A type that is switched on opens in the archive browser instead of its default application.",
+      "inactive-hint": "These switches have no effect while Browse Archives in Luciole is off.",
+      "title": "Archive-Like Files"
+    },
+    "audio-visual": {
+      "hint": "What a sound file shows while it plays",
+      "label": "Visual"
+    },
+    "audio-visualizer": {
+      "hint": "A sound file in the preview shows a visual while it plays",
+      "label": "Audio Visualizer"
+    },
     "browse-archives": {
       "hint": "Otherwise Open uses the default application; Browse Archive stays in the context menu",
       "label": "Browse Archives in Luciole"
@@ -2552,6 +2811,10 @@
       "hint": "Width of the side preview",
       "label": "Preview Width"
     },
+    "record-visits": {
+      "hint": "How often and how recently folders are entered and files opened",
+      "label": "Record Visits"
+    },
     "reduce-animations": {
       "hint": "Skip fades, smooth scrolling and drawer slides",
       "label": "Reduce Animations"
@@ -2720,6 +2983,52 @@
     "view-switch": {
       "hint": "The main menu still switches views",
       "label": "View Switch"
+    },
+    "visit-history": {
+      "busy-status": "Clearing visit history…",
+      "button": "Clear Visit History",
+      "hint": "Forgets every saved and unsaved visit count",
+      "label": "Recorded Visits"
+    },
+    "workbench": {
+      "title": "Workbench"
+    },
+    "workbench-color-by": {
+      "hint": "What the color of a piece stands for",
+      "label": "Color by"
+    },
+    "workbench-emphasis": {
+      "hint": "At 0% every entry is equal; at 100% sizes keep their true proportion",
+      "label": "Emphasis"
+    },
+    "workbench-instrument": {
+      "hint": "The shape that shows what lies in the folder",
+      "label": "Instrument"
+    },
+    "workbench-measure": {
+      "equal": "Equal",
+      "files": "Files",
+      "recent-changes": "Recent Changes",
+      "visits": "Visits"
+    },
+    "workbench-preview-place": {
+      "hide-if-narrow": "Hide If Narrow",
+      "hint": "Where a file's preview is shown",
+      "jump-ahead-always": "Always Jump Ahead",
+      "jump-ahead-if-narrow": "Jump Ahead If Narrow",
+      "label": "Preview Placement"
+    },
+    "workbench-ribbon": {
+      "hint": "The levels above the folder",
+      "label": "Ribbon"
+    },
+    "workbench-size-by": {
+      "hint": "What the size of a piece stands for",
+      "label": "Size by"
+    },
+    "workbench-strips": {
+      "hint": "Narrow bands beside the list, one per folder above",
+      "label": "Ancestor Strips"
     }
   },
   "shortcuts": {
@@ -2995,6 +3304,10 @@
       "unsearched": "{count} folder could not be searched",
       "unsearched-plural": "{count} folders could not be searched"
     },
+    "selection-size": {
+      "not-counted": "Not counted: {count} of {files} selected files has no known size.",
+      "not-counted-plural": "Not counted: {count} of {files} selected files have no known size."
+    },
     "size": {
       "at-least": "at least {size}",
       "at-least-files": "at least {size} in files",
@@ -3005,94 +3318,6 @@
     },
     "typeahead": {
       "select": "Select: {text}"
-    }
-  },
-  "thumbnails": {
-    "document-preview": {
-      "only-local-files-are-shown-as-documents": "Only local files are shown as documents.",
-      "reading-was-cancelled": "Reading was cancelled.",
-      "this-document-could-not-be-read": "This document could not be read.",
-      "this-document-file-is-empty": "This document file is empty.",
-      "this-document-is-password-protected-so-its": "This document is password protected, so its text is not shown.",
-      "this-document-is-too-large-to-preview": "This document is too large to preview.",
-      "this-file-holds-private-key-so-it": "This file holds a private key, so it is not shown."
-    },
-    "font-facts": {
-      "axes": "Axes",
-      "color-glyphs": "Color glyphs",
-      "faces": "Faces",
-      "family": "Family",
-      "full-name": "Full name",
-      "glyphs": "Glyphs",
-      "monospaced": "Monospaced",
-      "no": "No",
-      "scripts": "Scripts",
-      "style": "Style",
-      "version": "Version",
-      "yes": "Yes"
-    },
-    "font-sample": {
-      "arabic": "Arabic",
-      "armenian": "Armenian",
-      "bengali": "Bengali",
-      "cyrillic": "Cyrillic",
-      "devanagari": "Devanagari",
-      "ethiopic": "Ethiopic",
-      "georgian": "Georgian",
-      "greek": "Greek",
-      "han": "Han",
-      "hangul": "Hangul",
-      "hebrew": "Hebrew",
-      "kana": "Kana",
-      "latin": "Latin",
-      "tamil": "Tamil",
-      "thai": "Thai"
-    },
-    "mesh-preview": {
-      "damaged-or-not-gltf": "This file is damaged or is not a glTF model.",
-      "damaged-or-not-obj": "This file is damaged or is not an OBJ model.",
-      "damaged-or-not-ply": "This file is damaged or is not a PLY model.",
-      "damaged-or-not-stl": "This file is damaged or is not an STL model.",
-      "not-a-gltf-2-0-model": "This file is not a glTF 2.0 model, the only glTF version Luciole reads.",
-      "only-local-files-are-shown-as-models": "Only local files are shown as models.",
-      "this-file-is-not-model-format-luciole": "This file is not a model format Luciole reads.",
-      "this-model-cannot-be-opened": "This model cannot be opened.",
-      "this-model-could-not-be-read": "This model could not be read.",
-      "this-model-file-is-empty": "This model file is empty.",
-      "this-model-has-no-triangles-to-show": "This model has no triangles to show.",
-      "this-model-is-too-large-to-preview": "This model is too large to preview.",
-      "this-model-needs-a-file-beside-it": "This model needs a file beside it that could not be read.",
-      "this-model-uses-draco-or-meshopt-compression": "This model uses Draco or meshopt compression, which this build does not read."
-    },
-    "model-formats": {
-      "3ds-model": "This is a 3DS model, which this build cannot show.",
-      "3mf-model": "This is a 3MF model, which this build cannot show.",
-      "alembic-scene": "This is an Alembic scene, which this build cannot show.",
-      "amf-model": "This is an AMF model, which this build cannot show.",
-      "blender-scene": "This is a Blender scene, which this build cannot show.",
-      "collada-model": "This is a COLLADA model, which this build cannot show.",
-      "dxf-drawing": "This is a DXF drawing, which this build cannot show.",
-      "fbx-model": "This is an FBX model, which this build cannot show.",
-      "iges-model": "This is an IGES model, which this build cannot show.",
-      "lightwave-model": "This is a LightWave model, which this build cannot show.",
-      "off-model": "This is an OFF model, which this build cannot show.",
-      "step-model": "This is a STEP model, which this build cannot show.",
-      "usd-scene": "This is a USD scene, which this build cannot show.",
-      "vrml-model": "This is a VRML model, which this build cannot show.",
-      "x3d-model": "This is an X3D model, which this build cannot show."
-    },
-    "sheet-preview": {
-      "this-sheet-does-not-exist": "This sheet does not exist.",
-      "this-spreadsheet-could-not-be-read": "This spreadsheet could not be read.",
-      "this-spreadsheet-file-is-empty": "This spreadsheet file is empty.",
-      "this-spreadsheet-is-too-large-to-preview": "This spreadsheet is too large to preview."
-    },
-    "table-loader": {
-      "only-local-files-are-shown-as-tables": "Only local files are shown as tables.",
-      "this-file-could-not-be-read": "This file could not be read.",
-      "this-file-could-not-be-read-permission": "This file could not be read: permission denied.",
-      "this-file-is-not-table": "This file is not a table.",
-      "this-file-no-longer-exists": "This file no longer exists."
     }
   },
   "transfer": {
@@ -3644,259 +3869,6 @@
       "trashed-plural": "{count} items moved to Trash"
     }
   },
-  "ui": {
-    "ancestor-strips": {
-      "levels": "{count} level",
-      "levels-plural": "{count} levels",
-      "resize-the-ancestor-strips": "Resize the ancestor strips; Left/Right adjusts, Home or a double-click resets"
-    },
-    "atlas-part": {
-      "recenter": "Recenter (0)",
-      "zoom-in": "Zoom in (+)",
-      "zoom-out": "Zoom out (-)"
-    },
-    "audio-visual-view": {
-      "turn-off-the-audio-visualizer": "Turn off the audio visualizer",
-      "turn-on-the-audio-visualizer": "Turn on the audio visualizer",
-      "visual-click-for-the-next": "Visual: {name} (click for the next, Shift-click for the previous)"
-    },
-    "column-preview-content": {
-      "archive-too-large-to-list": "This archive is too large to list.",
-      "cannot-play": "Cannot play",
-      "count-column": "{count} column",
-      "count-columns": "{count} columns",
-      "count-entries": "{count} entries",
-      "count-entry": "{count} entry",
-      "count-line": "{count} line",
-      "count-lines": "{count} lines",
-      "count-page": "{count} page",
-      "count-pages": "{count} pages",
-      "count-row": "{count} row",
-      "count-rows": "{count} rows",
-      "count-triangle": "{count} triangle",
-      "count-triangles": "{count} triangles",
-      "damaged": "Damaged",
-      "key-container": "Key container",
-      "missing-part": "Missing part",
-      "needs-a-tool": "Needs a tool",
-      "no-access": "No access",
-      "no-picture": "No picture",
-      "password-needed": "Password needed",
-      "private-key": "Private key",
-      "this-archive-cannot-be-opened": "This archive cannot be opened.",
-      "this-archive-changed-while-it-was-read": "This archive changed while it was read.",
-      "this-archive-could-not-be-read": "This archive could not be read.",
-      "this-archive-is-damaged-so-its-entries": "This archive is damaged, so its entries are not listed.",
-      "this-archive-or-part-of-it-is": "This archive, or a part of it, is missing.",
-      "too-large": "Too large",
-      "unsupported": "Unsupported",
-      "wrong-encoding": "Wrong encoding"
-    },
-    "column-preview-encoding": {
-      "encoding": "Encoding",
-      "other": "Other…",
-      "suggested": "Suggested…"
-    },
-    "column-preview-link": {
-      "link-points-back-to-itself": "This link points back to itself, so it has no target.",
-      "links-target-changed-while-it-was-read": "This link's target changed while it was read. Select it again.",
-      "target-of-this-link-could-not-be-reached": "The target of this link could not be reached.",
-      "target-of-this-link-is-missing": "The target of this link is missing.",
-      "this-file-could-not-be-previewed": "This file could not be previewed."
-    },
-    "column-preview-loads": {
-      "3d-model": "3D model",
-      "this-archive-asks-for-password-so-its": "This archive asks for a password, so its entries are not listed.",
-      "this-document-has-no-text": "This document has no text.",
-      "this-model-could-not-be-read": "This model could not be read.",
-      "this-table-could-not-be-read": "This table could not be read."
-    },
-    "column-preview-look": {
-      "this-file-holds-actual-which-its-name-does": "This file holds {actual}, which its name does not say.",
-      "this-file-is-named-as-name-but-holds-actual": "This file is named as {named} but holds {actual}."
-    },
-    "column-preview-notice": {
-      "av1-video-stream": "This is an AV1 video stream, which this build cannot play.",
-      "cri-adx-sound-file": "This is a CRI ADX sound file, which this build cannot play.",
-      "dfpwm-sound-file": "This is a DFPWM sound file, which this build cannot play.",
-      "dolby-truehd-sound-file": "This is a Dolby TrueHD sound file, which this build cannot play.",
-      "flash-movie": "This is a Flash movie, which this build cannot play.",
-      "g-722-sound-file": "This is a G.722 sound file, which this build cannot play.",
-      "illustrator-file": "This is an Illustrator file, which this build cannot show.",
-      "imagemagick-picture": "This is an ImageMagick picture, which needs ImageMagick and a working Bubblewrap installed to show.",
-      "jng-picture": "This is a JNG picture, which needs ImageMagick and a working Bubblewrap installed to show.",
-      "macintosh-pict-picture": "This is a Macintosh PICT picture, which needs ImageMagick and a working Bubblewrap installed to show.",
-      "meridian-lossless-packing-sound-file": "This is a Meridian Lossless Packing sound file, which this build cannot play.",
-      "mng-animation": "This is an MNG animation, which this build cannot show.",
-      "photo-cd-picture": "This is a Photo CD picture, which needs ImageMagick and a working Bubblewrap installed to show.",
-      "photoshop-picture": "This is a Photoshop picture, which needs ImageMagick and a working Bubblewrap installed to show.",
-      "postscript-document": "This is a PostScript document, which this build cannot show.",
-      "this-file-holds-no-picture-in-its-first-part": "This file holds no picture in its first part, and its other parts are not read.",
-      "this-picture-format-is-not-supported": "This picture format is not supported.",
-      "this-picture-is-damaged-or-uses-variant": "This picture is damaged or uses a variant this build does not decode.",
-      "this-picture-is-too-large-to-preview": "This picture is too large to preview.",
-      "this-picture-took-too-long-to-read": "This picture took too long to read.",
-      "tiff-picture": "This is a TIFF picture in a form that needs ImageMagick and a working Bubblewrap installed to show.",
-      "timed-out": "Timed out"
-    },
-    "column-preview-pdf": {
-      "link-target": "Link target",
-      "only-local-pdf-files-are-shown-page": "Only local PDF files are shown page by page.",
-      "this-file-changed-select-it-again": "This file changed. Select it again.",
-      "this-pdf-asks-for-password-so-its": "This PDF asks for a password, so its pages are not shown.",
-      "this-pdf-could-not-be-read": "This PDF could not be read.",
-      "this-pdf-is-larger-than-size-limit": "This PDF is larger than the size limit for previews.",
-      "this-pdf-took-too-long-to-read": "This PDF took too long to read.",
-      "too-slow": "Too slow"
-    },
-    "column-preview-view": {
-      "back-to-100": "Back to 100%",
-      "edit-this-file-here": "Edit this file here",
-      "enable-editing": "Enable Editing",
-      "larger": "Larger",
-      "smaller": "Smaller",
-      "stop-editing": "Stop Editing",
-      "unsaved-changes": "Unsaved changes"
-    },
-    "jump-list-view": {
-      "measuring": "Measuring…",
-      "not-measured-here": "Not measured here",
-      "nothing-two-levels-down": "Nothing two levels down"
-    },
-    "media-view": {
-      "details-took-too-long-to-read": "The details of this file took too long to read.",
-      "mute": "Mute",
-      "no-sound-device-was-found": "No sound device was found.",
-      "pause": "Pause",
-      "play": "Play",
-      "seeking": "Seeking...",
-      "still-reading-the-file": "Still reading the file...",
-      "turn-off-looping": "Turn off looping",
-      "turn-on-looping": "Turn on looping",
-      "unmute": "Unmute"
-    },
-    "mesh-view": {
-      "reset-view": "Reset view"
-    },
-    "pane-header": {
-      "collapse-name": "Collapse {name}",
-      "expand-name-to-the-whole-view": "Expand {name} to the whole view",
-      "restore-name": "Restore {name}",
-      "return-name-to-its-pane": "Return {name} to its pane",
-      "title-closed-too-narrow": "{title} (closed: too narrow)",
-      "title-closed-too-short": "{title} (closed: too short)",
-      "title-closed-too-short-and-narrow": "{title} (closed: too short and narrow)",
-      "title-closed-too-small": "{title} (closed: too small)",
-      "tooltip-closed-too-narrow": "{name}: closed, the window is too narrow",
-      "tooltip-closed-too-short": "{name}: closed, the window is too short",
-      "tooltip-closed-too-short-and-narrow": "{name}: closed, the window is too short and narrow",
-      "tooltip-closed-too-small": "{name}: closed, the window is too small"
-    },
-    "pane-shell": {
-      "pane-instrument": "Instrument",
-      "pane-jump-ahead": "Jump Ahead",
-      "pane-ribbon": "Ribbon",
-      "rail-show-jump-ahead": "Show Jump ahead",
-      "rail-show-the-instrument": "Show the instrument",
-      "resize-instrument": "Resize the instrument; Up/Down adjusts, Home or a double-click resets",
-      "resize-left-column": "Resize the left column; Left/Right adjusts, Home or a double-click resets",
-      "resize-ribbon": "Resize the ribbon; Up/Down adjusts, Home or a double-click resets"
-    },
-    "pdf-pages-view": {
-      "this-file-changed-select-it-again": "This file changed. Select it again.",
-      "this-page-could-not-be-shown": "This page could not be shown.",
-      "this-page-took-too-long-to-draw": "This page took too long to draw."
-    },
-    "quiet-column-view": {
-      "no-folders-ahead": "No folders ahead",
-      "pin-this-column": "Pin this column",
-      "this-folder-could-not-be-read": "This folder could not be read",
-      "this-folder-no-longer-exists": "This folder no longer exists",
-      "unpin-this-column": "Unpin this column"
-    },
-    "settings-dialog-archives": {
-      "archive-like-files": "Archive-Like Files",
-      "caption-switches-need-browse-archives": "These switches have no effect while Browse Archives in Luciole is off.",
-      "caption-types-open-in-archive-browser": "A type that is switched on opens in the archive browser instead of its default application."
-    },
-    "settings-dialog-workbench": {
-      "always-jump-ahead": "Always Jump Ahead",
-      "ancestor-strips": "Ancestor Strips",
-      "at-0-every-entry-is-equal-at": "At 0% every entry is equal; at 100% sizes keep their true proportion",
-      "atlas": "Atlas",
-      "audio-visualizer": "Audio Visualizer",
-      "clear-visit-history": "Clear Visit History",
-      "clearing-visit-history": "Clearing visit history…",
-      "color-by": "Color by",
-      "emphasis": "Emphasis",
-      "equal": "Equal",
-      "files": "Files",
-      "flame-graph": "Flame Graph",
-      "flow": "Flow",
-      "forgets-every-saved-and-unsaved-visit-count": "Forgets every saved and unsaved visit count",
-      "hide-if-narrow": "Hide If Narrow",
-      "how-often-and-how-recently-folders-are": "How often and how recently folders are entered and files opened",
-      "instrument": "Instrument",
-      "iris": "Iris",
-      "jump-ahead-if-narrow": "Jump Ahead If Narrow",
-      "ladder": "Ladder",
-      "levels-above-folder": "The levels above the folder",
-      "narrow-bands-beside-list-one-per-folder": "Narrow bands beside the list, one per folder above",
-      "nest": "Nest",
-      "preview-placement": "Preview Placement",
-      "recent-changes": "Recent Changes",
-      "record-visits": "Record Visits",
-      "recorded-visits": "Recorded Visits",
-      "ribbon": "Ribbon",
-      "shape-that-shows-what-lies-in-folder": "The shape that shows what lies in the folder",
-      "size-by": "Size by",
-      "sound-file-in-preview-shows-visual-while": "A sound file in the preview shows a visual while it plays",
-      "visits": "Visits",
-      "visual": "Visual",
-      "what-color-of-piece-stands-for": "What the color of a piece stands for",
-      "what-size-of-piece-stands-for": "What the size of a piece stands for",
-      "what-sound-file-shows-while-it-plays": "What a sound file shows while it plays",
-      "where-file-s-preview-is-shown": "Where a file's preview is shown",
-      "workbench": "Workbench"
-    },
-    "table-edit-bar": {
-      "delete-column": "Delete column",
-      "delete-row": "Delete row",
-      "insert-column-to-right": "Insert column to the right",
-      "insert-row-below": "Insert row below"
-    },
-    "table-view": {
-      "showing-the-first-part": "Showing the first {part}",
-      "showing-the-first-rows-and-columns": "Showing the first {rows} and {columns}",
-      "some-of-this-table-is-not-shown": "Some of this table is not shown.",
-      "this-table-is-empty": "This table is empty."
-    },
-    "text-tile-view": {
-      "preview-truncated": "Preview truncated",
-      "this-text-could-not-be-drawn": "This text could not be drawn."
-    },
-    "text-tile-view-style": {
-      "empty-file": "Empty file",
-      "not-utf-8-text-showing-it-as-hex": "Not UTF-8 text: showing it as hex",
-      "not-utf-8-text-showing-the-first-size-as-hex": "Not UTF-8 text: showing the first {size} as hex",
-      "showing-the-first-count-lines": "Showing the first {count} lines",
-      "showing-the-first-size": "Showing the first {size}",
-      "showing-the-first-size-of-total": "Showing the first {size} of {total}",
-      "this-file-changed-while-it-was-read": "This file changed while it was read.",
-      "this-file-could-not-be-read-reason": "This file could not be read: {reason}",
-      "this-is-binary-certificate-or-key-container": "This is a binary certificate or key container, so it is not shown."
-    },
-    "workbench-center-view": {
-      "resize-first-column": "Resize the first column ahead; Left/Right adjusts, Home or a double-click resets",
-      "resize-second-column": "Resize the second column ahead; Left/Right adjusts, Home or a double-click resets",
-      "resize-third-column": "Resize the third column ahead; Left/Right adjusts, Home or a double-click resets"
-    },
-    "workbench-chrome": {
-      "instrument-name": "Instrument: {name}",
-      "reset-layout": "Reset layout: sizes, collapsed panes and column widths",
-      "ribbon-name": "Ribbon: {name}"
-    }
-  },
   "view": {
     "column": {
       "resize-tooltip": "Resize column; Left/Right adjusts, Home resets"
@@ -4000,117 +3972,157 @@
     }
   },
   "workbench": {
-    "actions": {
-      "select-one-archive": "Select one archive.",
-      "workbench-previews-files-in-its-columns": "Workbench previews files in its columns."
+    "age": {
+      "days": "{count} d ago",
+      "future": "in the future",
+      "hours": "{count} h ago",
+      "just-now": "just now",
+      "minutes": "{count} min ago",
+      "months": "{count} mo ago",
+      "years": "{count} y ago"
     },
-    "atlas-hud": {
-      "plus-count-levels": "+{count} levels"
+    "amount": {
+      "bytes": "{count} byte",
+      "bytes-plural": "{count} bytes",
+      "files": "{count} file",
+      "files-plural": "{count} files",
+      "items": "{count} item",
+      "items-plural": "{count} items",
+      "opens": "{count} open",
+      "opens-plural": "{count} opens"
     },
-    "columns": {
-      "column-does-not-fit": "{label} (does not fit)"
+    "atlas": {
+      "more-levels": "+{count} levels",
+      "recenter": "Recenter (0)",
+      "zoom-in": "Zoom in (+)",
+      "zoom-out": "Zoom out (-)"
     },
-    "entry-text": {
-      "file": "file",
+    "column-ahead": {
+      "empty": "No folders ahead",
+      "missing": "This folder no longer exists",
+      "pin": "Pin this column",
+      "read-failed": "This folder could not be read",
+      "unpin": "Unpin this column"
+    },
+    "divider": {
+      "first-column": "Resize the first column ahead; Left/Right adjusts, Home or a double-click resets",
+      "instrument": "Resize the instrument; Up/Down adjusts, Home or a double-click resets",
+      "left-column": "Resize the left column; Left/Right adjusts, Home or a double-click resets",
+      "ribbon": "Resize the ribbon; Up/Down adjusts, Home or a double-click resets",
+      "second-column": "Resize the second column ahead; Left/Right adjusts, Home or a double-click resets",
+      "strips": "Resize the ancestor strips; Left/Right adjusts, Home or a double-click resets",
+      "third-column": "Resize the third column ahead; Left/Right adjusts, Home or a double-click resets"
+    },
+    "entry": {
       "hidden": "hidden",
-      "modified-ago": "modified {ago}",
+      "kind-file": "file",
+      "modified": "modified {ago}",
       "more-entries": "{count} more entries",
       "more-files": "{count} more file",
       "more-files-plural": "{count} more files",
       "more-folders": "{count} more folder",
       "more-folders-plural": "{count} more folders",
-      "newest-modified-ago": "newest modified {ago}"
+      "newest-modified": "newest modified {ago}"
     },
-    "flow-topology": {
-      "count-folders": "{count} folders",
-      "files": "files",
-      "plus-count-more": "+{count} more"
+    "flame": {
+      "no-folders-hint": "The files are in the list below",
+      "no-folders-title": "No folders inside"
     },
-    "format": {
-      "count-byte": "{count} byte",
-      "count-bytes": "{count} bytes",
-      "count-item": "{count} item",
-      "count-items": "{count} items",
-      "days-ago": "{count} d ago",
-      "hours-ago": "{count} h ago",
-      "in-the-future": "in the future",
-      "just-now": "just now",
-      "minutes-ago": "{count} min ago",
-      "months-ago": "{count} mo ago",
-      "years-ago": "{count} y ago"
+    "flow": {
+      "collapsed-folders": "{count} folders",
+      "empty-hint": "There is nothing to chart",
+      "files-node": "files",
+      "more": "+{count} more",
+      "no-folders-hint": "Its files are in the list below",
+      "no-folders-title": "No subfolders here",
+      "not-expanded-hint": "Its totals are known, its contents are not",
+      "not-expanded-title": "Not expanded in this snapshot",
+      "not-measured-title": "Not measured here",
+      "read-failed-hint": "The list shows what is known",
+      "read-failed-title": "This folder could not be read"
     },
-    "iris-facts": {
-      "count-more-entries": "{count} more entries",
-      "count-more-in-folder": "{count} more in {folder}",
+    "instrument": {
+      "atlas": "Atlas",
+      "iris": "Iris",
+      "nest": "Nest"
+    },
+    "iris": {
+      "more": "+{count} more",
+      "more-levels": "⋯ {count} more levels",
+      "no-match": "Nothing matches “{filter}”",
+      "not-expanded": "Not expanded in this snapshot: {items}",
+      "not-listed": "Not listed yet: {items}",
+      "not-measured": "Not measured here",
+      "only-hidden": "Only {count} hidden entry (Ctrl+H shows them)",
+      "only-hidden-plural": "Only {count} hidden entries (Ctrl+H shows them)",
+      "other-filesystem": "On another filesystem, not scanned",
+      "read-failed": "This folder could not be read"
+    },
+    "jump-ahead": {
+      "empty": "Nothing two levels down",
+      "measuring": "Measuring…",
+      "not-measured": "Not measured here"
+    },
+    "layout": {
+      "reset-tooltip": "Reset layout: sizes, collapsed panes and column widths"
+    },
+    "list": {
+      "column-left-out": "{label} (does not fit)"
+    },
+    "location": {
+      "not-local": "This location is not a local folder."
+    },
+    "more-menu": {
+      "header": "{count} more in {folder}",
+      "not-listed": "{count} more not listed"
+    },
+    "nest": {
+      "more": "+{count} more"
+    },
+    "pane": {
+      "instrument": "Instrument",
+      "instrument-title": "Instrument: {name}",
+      "jump-ahead": "Jump Ahead",
+      "ribbon": "Ribbon",
+      "ribbon-title": "Ribbon: {name}"
+    },
+    "pane-header": {
+      "collapse": "Collapse {name}",
+      "expand": "Expand {name} to the whole view",
+      "restore": "Restore {name}",
+      "return": "Return {name} to its pane",
+      "title-too-narrow": "{title} (closed: too narrow)",
+      "title-too-short": "{title} (closed: too short)",
+      "title-too-short-narrow": "{title} (closed: too short and narrow)",
+      "title-too-small": "{title} (closed: too small)",
+      "tooltip-too-narrow": "{name}: closed, the window is too narrow",
+      "tooltip-too-short": "{name}: closed, the window is too short",
+      "tooltip-too-short-narrow": "{name}: closed, the window is too short and narrow",
+      "tooltip-too-small": "{name}: closed, the window is too small"
+    },
+    "rail": {
+      "show-instrument": "Show the instrument",
+      "show-jump-ahead": "Show Jump ahead"
+    },
+    "ribbon": {
+      "flame": "Flame Graph",
+      "flow": "Flow",
+      "ladder": "Ladder"
+    },
+    "strips": {
+      "levels": "{count} level",
+      "levels-plural": "{count} levels"
+    },
+    "toolbar": {
+      "view-tooltip": "Workbench view"
+    },
+    "tooltip": {
+      "more-entries": "{count} more entries",
+      "more-in-folder": "{count} more in {folder}",
       "share": "Share",
       "state": "State",
-      "top-of-this-view": "Top of this view",
-      "up-to-name": "Up to {name}"
-    },
-    "iris-overlay": {
-      "count-more-levels": "⋯ {count} more levels"
-    },
-    "iris-scene": {
-      "folder-could-not-be-read": "This folder could not be read",
-      "not-expanded-in-this-snapshot-items": "Not expanded in this snapshot: {items}",
-      "not-listed-yet-items": "Not listed yet: {items}",
-      "not-measured-here": "Not measured here",
-      "nothing-matches-filter": "Nothing matches “{filter}”",
-      "on-another-filesystem-not-scanned": "On another filesystem, not scanned",
-      "only-count-hidden-entries": "Only {count} hidden entries (Ctrl+H shows them)",
-      "only-count-hidden-entry": "Only {count} hidden entry (Ctrl+H shows them)",
-      "plus-count-more": "+{count} more"
-    },
-    "keybinds": {
-      "workbench-view": "Workbench View"
-    },
-    "measure": {
-      "about-text": "about {text}",
-      "at-least-short-text": "≥ {text}",
-      "at-least-text": "at least {text}",
-      "count-file": "{count} file",
-      "count-files": "{count} files",
-      "count-open": "{count} open",
-      "count-opens": "{count} opens",
-      "measuring": "measuring…",
-      "not-measured": "not measured",
-      "reason-not-expanded": "not expanded",
-      "reason-on-another-filesystem": "on another filesystem",
-      "reason-unreadable": "unreadable"
-    },
-    "nest-labels": {
-      "plus-count-more": "+{count} more"
-    },
-    "not-counted": {
-      "above": "Not counted: measuring this folder stopped at a limit, at another filesystem or at a folder that cannot be read.",
-      "entries-cut": "some entries could not be read, or changed while they were counted",
-      "entries-include-other-filesystem": "These entries include another filesystem, which is not counted.",
-      "general": "some folders below were not counted in full",
-      "lead": "Not counted: {parts}.",
-      "locked": "{count} unreadable folder ({names})",
-      "locked-plural": "{count} unreadable folders ({names})",
-      "mounts": "{names} is on another filesystem",
-      "mounts-plural": "{names} are on another filesystem",
-      "names-and-count-more": "{names} and {count} more",
-      "names-and-last": "{head} and {last}",
-      "other-filesystem-inside": "Another filesystem inside this folder is not counted."
-    },
-    "scene-shapes-bars": {
-      "files-are-in-list-below": "The files are in the list below",
-      "no-folders-inside": "No folders inside"
-    },
-    "scene-shapes-flow": {
-      "its-files-are-in-list-below": "Its files are in the list below",
-      "its-totals-are-known-its-contents-are": "Its totals are known, its contents are not",
-      "list-shows-what-is-known": "The list shows what is known",
-      "no-subfolders-here": "No subfolders here",
-      "not-expanded-in-this-snapshot": "Not expanded in this snapshot",
-      "not-measured-here": "Not measured here",
-      "there-is-nothing-to-chart": "There is nothing to chart",
-      "this-folder-could-not-be-read": "This folder could not be read"
-    },
-    "view": {
-      "workbench-view": "Workbench view"
+      "top": "Top of this view",
+      "up-to": "Up to {name}"
     }
   }
 }

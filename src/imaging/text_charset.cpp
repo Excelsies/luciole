@@ -152,13 +152,11 @@ namespace luciole {
       const std::string copy(whole); // g_utf8_validate stops at the first bad byte
       if (g_utf8_validate(copy.data(), static_cast<gssize>(copy.size()), &end) != FALSE) {
         // The two checks differ on this text: no byte can be named.
-        return std::unexpected(
-            i18n::tr("imaging.text-charset.this-file-is-not-valid-charset-text", "charset", "UTF-8")
-        );
+        return std::unexpected(i18n::tr("encoding.convert.invalid", "charset", "UTF-8"));
       }
       return std::unexpected(
           i18n::tr(
-              "imaging.text-charset.this-file-is-not-valid-charset-text-at-byte-offset", "charset", "UTF-8", "offset",
+              "encoding.convert.invalid-at-offset", "charset", "UTF-8", "offset",
               std::to_string(static_cast<std::size_t>(end - copy.data()) + 1)
           )
       );
@@ -177,21 +175,14 @@ namespace luciole {
       const std::string label(charsetLabel(charset));
       if (error && error->code == G_CONVERT_ERROR_ILLEGAL_SEQUENCE) {
         return std::unexpected(
-            i18n::tr(
-                "imaging.text-charset.this-file-is-not-valid-charset-text-at-byte-offset", "charset", label, "offset",
-                std::to_string(read + 1)
-            )
+            i18n::tr("encoding.convert.invalid-at-offset", "charset", label, "offset", std::to_string(read + 1))
         );
       }
       if (error) {
-        return std::unexpected(
-            i18n::tr("imaging.text-charset.this-system-cannot-convert-charset-text", "charset", label)
-        );
+        return std::unexpected(i18n::tr("encoding.convert.unavailable", "charset", label));
       }
       if (read < bytes.size() && !cut) {
-        return std::unexpected(
-            i18n::tr("imaging.text-charset.the-file-ends-inside-character-of-charset", "charset", label)
-        );
+        return std::unexpected(i18n::tr("encoding.convert.truncated-character", "charset", label));
       }
       return std::string(out.get(), written);
     }

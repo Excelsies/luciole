@@ -10,7 +10,7 @@
 #include <sys/stat.h>
 
 namespace {
-  constexpr std::string_view kRegularOnlyKey = "media.gstreamer-runtime.only-regular-files-are-played";
+  constexpr std::string_view kRegularOnlyKey = "playback.error.not-regular";
 
   // Lowers every decoder whose class says it runs on a graphics device below automatic choice.
   void preferProcessorDecoders() {
@@ -170,11 +170,11 @@ std::string luciole::media::startProblem() {
   const auto& failure = startFailure();
   switch (failure.cause) {
   case StartFailure::Cause::CannotStart:
-    return i18n::tr("media.gstreamer-runtime.gstreamer-cannot-start-reason", "reason", failure.detail);
+    return i18n::tr("playback.error.gstreamer-start-failed", "reason", failure.detail);
   case StartFailure::Cause::BinkElements:
-    return i18n::tr("media.bink2-demux.gstreamer-did-not-take-the-elements");
+    return i18n::tr("playback.bink2.elements-refused");
   case StartFailure::Cause::MissingElement:
-    return i18n::tr("media.gstreamer-runtime.gstreamer-has-no-element", "name", failure.detail);
+    return i18n::tr("playback.error.gstreamer-element-missing", "name", failure.detail);
   case StartFailure::Cause::None:
     break;
   }
@@ -184,7 +184,7 @@ std::string luciole::media::startProblem() {
 std::string luciole::media::fileProblem(const std::string& path) {
   struct stat status{};
   if (::stat(path.c_str(), &status) != 0) {
-    return i18n::tr("media.gstreamer-runtime.the-file-cannot-be-read-reason", "reason", g_strerror(errno));
+    return i18n::tr("playback.error.read-failed", "reason", g_strerror(errno));
   }
   return S_ISREG(status.st_mode) ? std::string{} : i18n::tr(kRegularOnlyKey);
 }

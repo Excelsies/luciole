@@ -52,9 +52,9 @@ namespace luciole::media {
           if (!video) {
             return std::nullopt;
           }
-          return i18n::tr("media.missing-plugin.picture-not-shown-description-missing", "description", description);
+          return i18n::tr("playback.decoder.picture-missing", "description", description);
         }
-        return i18n::tr("media.missing-plugin.description-missing-cannot-be-played", "description", description);
+        return i18n::tr("playback.decoder.missing", "description", description);
       }
       GstCaps* caps = nullptr;
       gst_structure_get(&structure, "detail", GST_TYPE_CAPS, &caps, nullptr);
@@ -75,26 +75,25 @@ namespace luciole::media {
         if (kind != Kind::Video) {
           return std::nullopt;
         }
-        return code.empty() ? i18n::tr("media.missing-plugin.picture-not-shown-video-format")
-                            : i18n::tr("media.missing-plugin.picture-not-shown-video-format-code", "code", code);
+        return code.empty() ? i18n::tr("playback.decoder.picture-video-format")
+                            : i18n::tr("playback.decoder.picture-video-format-code", "code", code);
       }
       if (kind == Kind::Other) {
-        return i18n::tr("media.missing-plugin.not-in-a-format-this-build-can-play");
+        return i18n::tr("playback.decoder.no-format");
       }
       const bool coded = !code.empty();
       switch (kind) {
       case Kind::Video:
-        return coded ? i18n::tr("media.missing-plugin.uses-a-video-format-code", "code", code)
-                     : i18n::tr("media.missing-plugin.uses-a-video-format");
+        return coded ? i18n::tr("playback.decoder.video-format-code", "code", code)
+                     : i18n::tr("playback.decoder.video-format");
       case Kind::Audio:
-        return coded ? i18n::tr("media.missing-plugin.uses-an-audio-format-code", "code", code)
-                     : i18n::tr("media.missing-plugin.uses-an-audio-format");
+        return coded ? i18n::tr("playback.decoder.audio-format-code", "code", code)
+                     : i18n::tr("playback.decoder.audio-format");
       case Kind::Plain:
       case Kind::Other:
         break;
       }
-      return coded ? i18n::tr("media.missing-plugin.uses-a-format-code", "code", code)
-                   : i18n::tr("media.missing-plugin.uses-a-format");
+      return coded ? i18n::tr("playback.decoder.format-code", "code", code) : i18n::tr("playback.decoder.format");
     }
   } // namespace
 } // namespace luciole::media

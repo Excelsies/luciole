@@ -12,7 +12,7 @@ namespace {
 
   // countedText with the item sentences: the one-or-many choice and the grouping, whatever the noun.
   std::string counted(double count) {
-    return countedText(count, "workbench.format.count-item", "workbench.format.count-items");
+    return countedText(count, "workbench.amount.items", "workbench.amount.items-plural");
   }
 
   constexpr double kInfinity = std::numeric_limits<double>::infinity();

@@ -25,13 +25,11 @@ namespace luciole::workbench {
       double divisor;
     };
     constexpr std::array<AgeStep, 5> kAgeSteps{{
-        {.limit = 3600.0, .agoKey = "workbench.format.minutes-ago", .divisor = 60.0},
-        {.limit = 86400.0, .agoKey = "workbench.format.hours-ago", .divisor = 3600.0},
-        {.limit = 86400.0 * 30.0, .agoKey = "workbench.format.days-ago", .divisor = 86400.0},
-        {.limit = 86400.0 * 365.0, .agoKey = "workbench.format.months-ago", .divisor = 86400.0 * 30.0},
-        {.limit = std::numeric_limits<double>::infinity(),
-         .agoKey = "workbench.format.years-ago",
-         .divisor = 86400.0 * 365.0},
+        {.limit = 3600.0, .agoKey = "workbench.age.minutes", .divisor = 60.0},
+        {.limit = 86400.0, .agoKey = "workbench.age.hours", .divisor = 3600.0},
+        {.limit = 86400.0 * 30.0, .agoKey = "workbench.age.days", .divisor = 86400.0},
+        {.limit = 86400.0 * 365.0, .agoKey = "workbench.age.months", .divisor = 86400.0 * 30.0},
+        {.limit = std::numeric_limits<double>::infinity(), .agoKey = "workbench.age.years", .divisor = 86400.0 * 365.0},
     }};
 
     // Byte offsets where code points start; a stray continuation byte stays with the code point before it.
@@ -61,7 +59,7 @@ namespace luciole::workbench {
     const double whole = std::min(roundHalfUp(bytes), kLargestSize);
     if (whole < 1024.0) {
       return i18n::tr(
-          whole == 1.0 ? "workbench.format.count-byte" : "workbench.format.count-bytes", "count",
+          whole == 1.0 ? "workbench.amount.bytes" : "workbench.amount.bytes-plural", "count",
           std::format("{:.0f}", whole)
       );
     }
@@ -101,7 +99,7 @@ namespace luciole::workbench {
   }
 
   std::string itemsText(double count) {
-    return countedText(count, "workbench.format.count-item", "workbench.format.count-items");
+    return countedText(count, "workbench.amount.items", "workbench.amount.items-plural");
   }
 
   std::string agoText(double seconds) {
@@ -109,10 +107,10 @@ namespace luciole::workbench {
       return {};
     }
     if (seconds < 0.0) {
-      return i18n::tr("workbench.format.in-the-future");
+      return i18n::tr("workbench.age.future");
     }
     if (seconds < 60.0) {
-      return i18n::tr("workbench.format.just-now");
+      return i18n::tr("workbench.age.just-now");
     }
     for (const auto& step : kAgeSteps) {
       if (seconds < step.limit) {

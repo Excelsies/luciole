@@ -203,7 +203,7 @@ namespace luciole::workbench {
 
   std::string hudText(const Tree& tree, const HudEntry& entry) {
     if (entry.kind == HudEntryKind::MoreLevels) {
-      return i18n::tr("workbench.atlas-hud.plus-count-levels", "count", entry.levels);
+      return i18n::tr("workbench.atlas.more-levels", "count", entry.levels);
     }
     const std::size_t up = entry.levels - 1;
     const NodeId node = entry.kind == HudEntryKind::Current ? tree.root

@@ -219,10 +219,10 @@ namespace {
       std::string text = value;
       if (label == "properties.image.orientation"
           || label == "properties.image.color"
-          || label == "thumbnails.font-facts.monospaced"
-          || label == "thumbnails.font-facts.color-glyphs") {
+          || label == "properties.font.monospaced"
+          || label == "properties.font.color-glyphs") {
         text = i18n::tr(value);
-      } else if (label == "thumbnails.font-facts.scripts") {
+      } else if (label == "properties.font.scripts") {
         // Script keys joined by commas.
         text.clear();
         for (const auto part : std::views::split(std::string_view(value), ',')) {

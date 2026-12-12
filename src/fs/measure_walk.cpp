@@ -124,10 +124,7 @@ namespace {
     luciole::MeasureTable run(const luciole::Location& root) {
       const auto path = root.isNative() && !root.isTrash() ? root.nativePath() : std::nullopt;
       if (!path) {
-        return failure(
-            {luciole::FileErrorKind::Unsupported,
-             i18n::tr("fs.subtree-measure-walk.only-local-folders-can-be-measured")}
-        );
+        return failure({luciole::FileErrorKind::Unsupported, i18n::tr("folder-size.error.not-local")});
       }
       luciole::Fd fd(::open(path->c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
       struct stat info{};
@@ -136,9 +133,7 @@ namespace {
         return failure(luciole::errnoError(errno));
       }
       if (luciole::networkFilesystem(filesystem, info.st_dev)) {
-        return failure(
-            {luciole::FileErrorKind::Unsupported, i18n::tr("fs.subtree-measure-walk.remote-folders-are-not-measured")}
-        );
+        return failure({luciole::FileErrorKind::Unsupported, i18n::tr("folder-size.error.remote")});
       }
       m_rootDevice = info.st_dev;
       if (!m_walk.firstVisit(info)) {

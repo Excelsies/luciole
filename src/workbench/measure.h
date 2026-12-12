@@ -71,15 +71,15 @@ namespace luciole::workbench {
 
   // What a label says of a value of zero that is not final: still being measured, or never measured.
   // Catalog keys of what a label says of a value of zero that is not final.
-  inline constexpr std::string_view kMeasuringKey = "workbench.measure.measuring";
-  inline constexpr std::string_view kNotMeasuredKey = "workbench.measure.not-measured";
+  inline constexpr std::string_view kMeasuringKey = "folder-size.amount.measuring";
+  inline constexpr std::string_view kNotMeasuredKey = "folder-size.amount.not-measured";
   // The keys of "at least {text}" before a lower bound above zero, and of "≥ {text}" where a label is too tight for
   // it.
-  inline constexpr std::string_view kAtLeastKey = "workbench.measure.at-least-text";
-  inline constexpr std::string_view kAtLeastShortKey = "workbench.measure.at-least-short-text";
+  inline constexpr std::string_view kAtLeastKey = "folder-size.amount.at-least";
+  inline constexpr std::string_view kAtLeastShortKey = "folder-size.amount.at-least-short";
   enum class PrefixForm : std::uint8_t { Long, Short };
   // The key of "about {text}", before a share that is not final.
-  inline constexpr std::string_view kAboutKey = "workbench.measure.about-text";
+  inline constexpr std::string_view kAboutKey = "folder-size.amount.about";
 
   // Why a folder's entries are not all known.
   enum class FolderReason : std::uint8_t { OtherFilesystem, NotExpanded, Unreadable };

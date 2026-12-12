@@ -20,9 +20,9 @@ namespace luciole {
 
     constexpr std::int32_t kDividerZ = 60; // above the input area of a list's grid (50)
     constexpr std::array<std::string_view, wb::kColumnsAhead> kDividerTipKeys{
-        "ui.workbench-center-view.resize-first-column",
-        "ui.workbench-center-view.resize-second-column",
-        "ui.workbench-center-view.resize-third-column",
+        "workbench.divider.first-column",
+        "workbench.divider.second-column",
+        "workbench.divider.third-column",
     };
 
     // Owned nodes go before the dividers, so the dividers stay last and on top.

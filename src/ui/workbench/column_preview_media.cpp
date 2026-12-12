@@ -96,7 +96,7 @@ namespace luciole {
         const auto reason = std::exchange(m_unplayable, {});
         release();
         m_poster.reset();
-        fail(reason, i18n::tr("ui.column-preview-content.cannot-play"));
+        fail(reason, i18n::tr("preview.badge.cannot-play"));
         needFrame();
       }
 

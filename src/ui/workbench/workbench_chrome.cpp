@@ -24,15 +24,14 @@ namespace luciole {
 
     constexpr std::size_t kKinds = 3;
     constexpr std::array<std::string_view, kKinds> kInstrumentNameKeys{
-        "ui.settings-dialog-workbench.nest", "ui.settings-dialog-workbench.iris", "ui.settings-dialog-workbench.atlas"
+        "workbench.instrument.nest", "workbench.instrument.iris", "workbench.instrument.atlas"
     };
     constexpr std::array<std::string_view, kKinds> kInstrumentGlyphs{"chart-treemap", "chart-donut", "chart-bubble"};
     constexpr std::array<std::string_view, kKinds> kRibbonNameKeys{
-        "ui.settings-dialog-workbench.flame-graph", "ui.settings-dialog-workbench.flow",
-        "ui.settings-dialog-workbench.ladder"
+        "workbench.ribbon.flame", "workbench.ribbon.flow", "workbench.ribbon.ladder"
     };
     constexpr std::array<std::string_view, kKinds> kRibbonGlyphs{"flame", "chart-sankey", "stairs"};
-    constexpr std::string_view kResetTipKey = "ui.workbench-chrome.reset-layout";
+    constexpr std::string_view kResetTipKey = "workbench.layout.reset-tooltip";
     // A switch as tall as the header's buttons, with glyphs of their size.
     constexpr float kSwitchHeight = 20;
     constexpr float kSwitchScale = kSwitchHeight / Style::controlHeightSm;
@@ -141,10 +140,10 @@ namespace luciole {
     const auto shownRibbon = indexOf(static_cast<std::size_t>(ribbon));
     m_shell.setTitle(
         wb::Pane::Instrument,
-        i18n::tr("ui.workbench-chrome.instrument-name", "name", i18n::tr(kInstrumentNameKeys[shownInstrument]))
+        i18n::tr("workbench.pane.instrument-title", "name", i18n::tr(kInstrumentNameKeys[shownInstrument]))
     );
     m_shell.setTitle(
-        wb::Pane::Ribbon, i18n::tr("ui.workbench-chrome.ribbon-name", "name", i18n::tr(kRibbonNameKeys[shownRibbon]))
+        wb::Pane::Ribbon, i18n::tr("workbench.pane.ribbon-title", "name", i18n::tr(kRibbonNameKeys[shownRibbon]))
     );
     m_showing = true;
     m_instrument->setSelectedIndex(shownInstrument);

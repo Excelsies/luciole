@@ -13,7 +13,7 @@ void SettingsDialog::addArchiveContainers() {
   auto toggles = std::make_shared<std::vector<Toggle*>>(luciole::kArchiveContainerCount, nullptr);
   m_pages.back()->addChild(
       ui::label(
-          {.text = i18n::tr("ui.settings-dialog-archives.caption-types-open-in-archive-browser"),
+          {.text = i18n::tr("settings.archive-like.hint"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 3}
@@ -23,7 +23,7 @@ void SettingsDialog::addArchiveContainers() {
   m_pages.back()->addChild(
       ui::label(
           {.out = &off,
-           .text = i18n::tr("ui.settings-dialog-archives.caption-switches-need-browse-archives"),
+           .text = i18n::tr("settings.archive-like.inactive-hint"),
            .fontSize = Style::fontSizeCaption,
            .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
            .maxLines = 2}

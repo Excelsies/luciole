@@ -51,11 +51,11 @@ namespace {
   std::string noticeText(JumpNotice notice) {
     switch (notice) {
     case JumpNotice::Empty:
-      return i18n::tr("ui.jump-list-view.nothing-two-levels-down");
+      return i18n::tr("workbench.jump-ahead.empty");
     case JumpNotice::Measuring:
-      return i18n::tr("ui.jump-list-view.measuring");
+      return i18n::tr("workbench.jump-ahead.measuring");
     case JumpNotice::NotMeasured:
-      return i18n::tr("ui.jump-list-view.not-measured-here");
+      return i18n::tr("workbench.jump-ahead.not-measured");
     case JumpNotice::None:
       break;
     }
@@ -243,7 +243,7 @@ void luciole::JumpListView::setContent(JumpListContent content, std::uint64_t se
                                : JumpNotice::Empty;
   m_noticeLabel->setText(noticeText(m_notice));
   if (m_notice == JumpNotice::NotMeasured) {
-    m_noticeLabel->setTooltip(i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder"));
+    m_noticeLabel->setTooltip(i18n::tr("workbench.location.not-local"));
   } else {
     m_noticeLabel->clearTooltip();
   }

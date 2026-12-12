@@ -87,8 +87,8 @@ namespace {
     TEST_CHECK(pane.editor->scrollY() > 0);
     TEST_CHECK(caretInView(pane));
     const auto sentence = i18n::tr(
-        "app.preview-edit-text.character-on-line-is-not-in-charset", "character", "\xF0\x9F\x98\x80", "code", "U+1F600",
-        "line", "99999", "charset", "Windows-1252"
+        "editing.save.character-not-in-charset", "character", "\xF0\x9F\x98\x80", "code", "U+1F600", "line", "99999",
+        "charset", "Windows-1252"
     );
     pane.view.setEditBar({.shown = true, .editing = true, .saveAvailable = true, .unsaved = true, .notice = sentence});
     pane.settle();

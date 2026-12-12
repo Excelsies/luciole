@@ -124,11 +124,11 @@ namespace {
     }
     // Checks only the bytes read above.
     if (containsPrivateKey(bytes)) {
-      return {{}, i18n::tr("model.private-key.private-key-text-not-shown")};
+      return {{}, i18n::tr("preview.private-key.text-hidden")};
     }
     const bool wholeFile = static_cast<std::uint64_t>(before.st_size) <= bytes.size();
     if (entry.contentType && isKeyContentType(*entry.contentType) && !looksLikePemText(bytes, !wholeFile)) {
-      return {{}, i18n::tr("model.private-key.key-container-content-not-shown")};
+      return {{}, i18n::tr("preview.private-key.container-content-hidden")};
     }
     bool truncated = static_cast<std::uint64_t>(before.st_size) > bytes.size();
     if (bytes.starts_with("\xEF\xBB\xBF")) {

@@ -16,7 +16,7 @@ namespace luciole::workbench {
     std::string typeOf(const std::string& name) {
       auto type = fileExtension(name);
       std::ranges::transform(type, type.begin(), [](char c) { return c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c; });
-      return type.empty() ? i18n::tr("workbench.entry-text.file") : type;
+      return type.empty() ? i18n::tr("workbench.entry.kind-file") : type;
     }
 
     // A folded piece holds many entries, so the time it tells is the newest of them.
@@ -27,7 +27,7 @@ namespace luciole::workbench {
         return {};
       }
       return i18n::tr(
-          isRemainder(node) ? "workbench.entry-text.newest-modified-ago" : "workbench.entry-text.modified-ago", "ago",
+          isRemainder(node) ? "workbench.entry.newest-modified" : "workbench.entry.modified", "ago",
           agoText(age(tree, id))
       );
     }
@@ -39,10 +39,10 @@ namespace luciole::workbench {
 
   std::string entryName(const Node& node) {
     if (isFileRemainder(node)) {
-      return countedText(node.items, "workbench.entry-text.more-files", "workbench.entry-text.more-files-plural");
+      return countedText(node.items, "workbench.entry.more-files", "workbench.entry.more-files-plural");
     }
     if (isFolderRemainder(node)) {
-      return countedText(node.items, "workbench.entry-text.more-folders", "workbench.entry-text.more-folders-plural");
+      return countedText(node.items, "workbench.entry.more-folders", "workbench.entry.more-folders-plural");
     }
     return node.name.empty() ? std::string("/") : node.name;
   }
@@ -107,7 +107,7 @@ namespace luciole::workbench {
       add(folderReasonText(reason));
     }
     if (facts.hidden) {
-      add(i18n::tr("workbench.entry-text.hidden"));
+      add(i18n::tr("workbench.entry.hidden"));
     }
     std::string text = facts.name + "\n" + line;
     if (!facts.notCounted.empty()) {
@@ -141,7 +141,7 @@ namespace luciole::workbench {
           state, count,
           measure == WorkbenchMeasure::Items
               ? itemsText(count)
-              : countedText(count, "workbench.measure.count-file", "workbench.measure.count-files")
+              : countedText(count, "workbench.amount.files", "workbench.amount.files-plural")
       );
     }
   } // namespace
@@ -179,8 +179,7 @@ namespace luciole::workbench {
         line += approximateText(shown->state, shareText(shown->share));
       }
     }
-    auto text =
-        i18n::tr("workbench.entry-text.more-entries", "count", countText(static_cast<double>(held))) + "\n" + line;
+    auto text = i18n::tr("workbench.entry.more-entries", "count", countText(static_cast<double>(held))) + "\n" + line;
     // Entries still being measured need no other reason, unless another filesystem lies inside one of them.
     const bool mounted =
         std::ranges::any_of(nodes, [&](NodeId id) { return hasNode(tree, id) && tree.nodes[id].otherFilesystemBelow; });

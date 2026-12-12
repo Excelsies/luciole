@@ -10,7 +10,7 @@ namespace luciole {
       return {};
     }
     return i18n::trp(
-        "browser.selection-size-note.not-counted", static_cast<long>(summary.unknownSizes), "files", summary.files
+        "status-bar.selection-size.not-counted", static_cast<long>(summary.unknownSizes), "files", summary.files
     );
   }
 } // namespace luciole

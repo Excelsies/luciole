@@ -127,12 +127,12 @@ namespace {
     GError* error = nullptr;
     GioPtr<GlyImage> image(gly_loader_load(loader.get(), &error));
     if (image == nullptr) {
-      return errorText(error, i18n::tr("imaging.animation-frames.image-could-not-be-read"));
+      return errorText(error, i18n::tr("preview.animation.read-failed"));
     }
     const auto width = gly_image_get_width(image.get());
     const auto height = gly_image_get_height(image.get());
     if (!withinLimits(width, height)) {
-      return i18n::tr("imaging.animation-frames.image-is-too-large-to-animate");
+      return i18n::tr("preview.animation.too-large");
     }
     if (decoder.width == 0) {
       decoder.sourceWidth = static_cast<int>(width);
@@ -141,7 +141,7 @@ namespace {
           decoder.sourceWidth, decoder.sourceHeight, decoder.maxWidth, decoder.maxHeight, decoder.budgetBytes
       );
     } else if (static_cast<int>(width) != decoder.sourceWidth || static_cast<int>(height) != decoder.sourceHeight) {
-      return i18n::tr("imaging.animation-frames.image-changed-while-it-played");
+      return i18n::tr("preview.animation.changed");
     }
     decoder.request.reset(gly_frame_request_new());
     gly_frame_request_set_loop_animation(decoder.request.get(), FALSE);
@@ -170,9 +170,7 @@ namespace {
         return {.step = Step::End, .frame = {}, .message = {}};
       }
       return {
-          .step = Step::Error,
-          .frame = {},
-          .message = errorText(error, i18n::tr("imaging.animation-frames.frame-could-not-be-read"))
+          .step = Step::Error, .frame = {}, .message = errorText(error, i18n::tr("preview.animation.frame-read-failed"))
       };
     }
     const auto width = gly_frame_get_width(frame.get());
@@ -183,7 +181,7 @@ namespace {
     const bool whole =
         withinLimits(width, height) && stride >= width * 4U && size >= stride * (height - 1U) + width * 4U;
     if (gly_frame_get_memory_format(frame.get()) != GLY_MEMORY_R8G8B8A8_PREMULTIPLIED || bytes == nullptr || !whole) {
-      return {.step = Step::Error, .frame = {}, .message = i18n::tr("imaging.animation-frames.frame-is-malformed")};
+      return {.step = Step::Error, .frame = {}, .message = i18n::tr("preview.animation.frame-malformed")};
     }
     auto out = std::make_shared<AnimationFrame>();
     out->width = decoder.width;
@@ -287,7 +285,7 @@ void luciole::AnimationFrames::startFill(std::size_t frames, std::size_t bytes, 
       }
       if (decoder->index == 0) {
         result.fatal = decoder->playsRead == 0;
-        stop(read.message.empty() ? i18n::tr("imaging.animation-frames.image-has-no-frames") : read.message);
+        stop(read.message.empty() ? i18n::tr("preview.animation.no-frames") : read.message);
         break;
       }
       result.playLength = decoder->index;
@@ -360,7 +358,7 @@ void luciole::AnimationFrames::notify() {
 
 void luciole::AnimationFrames::fail(std::string message) {
   m_state = AnimationState::Failed;
-  m_message = message.empty() ? i18n::tr("imaging.animation-frames.image-could-not-be-read") : std::move(message);
+  m_message = message.empty() ? i18n::tr("preview.animation.read-failed") : std::move(message);
   stopDecoding();
 }
 

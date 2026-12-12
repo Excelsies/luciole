@@ -17,21 +17,21 @@ namespace {
     std::array<Range, 2> letters;
   };
   constexpr std::array<Script, 15> kScripts{{
-      {.nameKey = "thumbnails.font-sample.latin", .language = "en", .letters = {{{0x41, 0x5A}, {0x61, 0x7A}}}},
-      {.nameKey = "thumbnails.font-sample.greek", .language = "el", .letters = {{{0x391, 0x3A9}, {0x3B1, 0x3C9}}}},
-      {.nameKey = "thumbnails.font-sample.cyrillic", .language = "ru", .letters = {{{0x410, 0x44F}, {}}}},
-      {.nameKey = "thumbnails.font-sample.armenian", .language = "hy", .letters = {{{0x531, 0x556}, {0x561, 0x586}}}},
-      {.nameKey = "thumbnails.font-sample.hebrew", .language = "he", .letters = {{{0x5D0, 0x5EA}, {}}}},
-      {.nameKey = "thumbnails.font-sample.arabic", .language = "ar", .letters = {{{0x621, 0x64A}, {}}}},
-      {.nameKey = "thumbnails.font-sample.devanagari", .language = "hi", .letters = {{{0x905, 0x939}, {}}}},
-      {.nameKey = "thumbnails.font-sample.bengali", .language = "bn", .letters = {{{0x985, 0x9B9}, {}}}},
-      {.nameKey = "thumbnails.font-sample.tamil", .language = "ta", .letters = {{{0xB85, 0xBB9}, {}}}},
-      {.nameKey = "thumbnails.font-sample.thai", .language = "th", .letters = {{{0xE01, 0xE2E}, {}}}},
-      {.nameKey = "thumbnails.font-sample.georgian", .language = "ka", .letters = {{{0x10D0, 0x10FA}, {}}}},
-      {.nameKey = "thumbnails.font-sample.ethiopic", .language = "am", .letters = {{{0x1200, 0x135A}, {}}}},
-      {.nameKey = "thumbnails.font-sample.kana", .language = "ja", .letters = {{{0x3041, 0x3096}, {0x30A1, 0x30FA}}}},
-      {.nameKey = "thumbnails.font-sample.hangul", .language = "ko", .letters = {{{0xAC00, 0xD7A3}, {}}}},
-      {.nameKey = "thumbnails.font-sample.han", .language = "zh-cn", .letters = {{{0x4E00, 0x9FFF}, {}}}},
+      {.nameKey = "properties.font-script.latin", .language = "en", .letters = {{{0x41, 0x5A}, {0x61, 0x7A}}}},
+      {.nameKey = "properties.font-script.greek", .language = "el", .letters = {{{0x391, 0x3A9}, {0x3B1, 0x3C9}}}},
+      {.nameKey = "properties.font-script.cyrillic", .language = "ru", .letters = {{{0x410, 0x44F}, {}}}},
+      {.nameKey = "properties.font-script.armenian", .language = "hy", .letters = {{{0x531, 0x556}, {0x561, 0x586}}}},
+      {.nameKey = "properties.font-script.hebrew", .language = "he", .letters = {{{0x5D0, 0x5EA}, {}}}},
+      {.nameKey = "properties.font-script.arabic", .language = "ar", .letters = {{{0x621, 0x64A}, {}}}},
+      {.nameKey = "properties.font-script.devanagari", .language = "hi", .letters = {{{0x905, 0x939}, {}}}},
+      {.nameKey = "properties.font-script.bengali", .language = "bn", .letters = {{{0x985, 0x9B9}, {}}}},
+      {.nameKey = "properties.font-script.tamil", .language = "ta", .letters = {{{0xB85, 0xBB9}, {}}}},
+      {.nameKey = "properties.font-script.thai", .language = "th", .letters = {{{0xE01, 0xE2E}, {}}}},
+      {.nameKey = "properties.font-script.georgian", .language = "ka", .letters = {{{0x10D0, 0x10FA}, {}}}},
+      {.nameKey = "properties.font-script.ethiopic", .language = "am", .letters = {{{0x1200, 0x135A}, {}}}},
+      {.nameKey = "properties.font-script.kana", .language = "ja", .letters = {{{0x3041, 0x3096}, {0x30A1, 0x30FA}}}},
+      {.nameKey = "properties.font-script.hangul", .language = "ko", .letters = {{{0xAC00, 0xD7A3}, {}}}},
+      {.nameKey = "properties.font-script.han", .language = "zh-cn", .letters = {{{0x4E00, 0x9FFF}, {}}}},
   }};
   constexpr std::size_t kMaxSampleCharacters = 48;
   constexpr std::size_t kMaxGridCharacters = 48;

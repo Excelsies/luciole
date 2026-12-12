@@ -515,7 +515,7 @@ namespace {
        .keybind = K::ViewMiller,
        .rule = [](const C& c, const R&) { return checked(c.viewMode == luciole::ViewMode::Miller); }},
       {.action = A::Workbench,
-       .labelKey = "workbench.keybinds.workbench-view",
+       .labelKey = "actions.workbench.label",
        .glyph = "layout-dashboard",
        .keybind = K::ViewWorkbench,
        .rule = [](const C& c, const R&) { return checked(c.viewMode == luciole::ViewMode::Workbench); }},
@@ -536,7 +536,7 @@ namespace {
        .rule =
            [](const C& c, const R&) {
              if (c.viewMode == luciole::ViewMode::Workbench) {
-               return unavailable("workbench.actions.workbench-previews-files-in-its-columns");
+               return unavailable("actions.workbench.preview-unavailable");
              }
              return checked(c.showPreview);
            }},
@@ -1048,7 +1048,7 @@ luciole::ActionState luciole::ActionRegistry::browseArchiveState(bool operations
   if (!file.location.nativePath().has_value() || !file.readable.value_or(true)) {
     return unavailable("actions.archive.not-readable");
   }
-  return require(browsableFile(file), "workbench.actions.select-one-archive");
+  return require(browsableFile(file), "actions.browse-archive.needs-one");
 }
 
 luciole::BrowserAction luciole::ActionRegistry::openAction(const ActionContext& context, const ActionRequest& request) {

@@ -25,10 +25,10 @@ namespace {
 
   // The least width the position bar keeps beside the time labels.
   constexpr float kMinBarWidth = 24;
-  constexpr std::string_view kNoSoundDeviceKey = "ui.media-view.no-sound-device-was-found";
-  constexpr std::string_view kSeekingKey = "ui.media-view.seeking";
-  constexpr std::string_view kReadingKey = "ui.media-view.still-reading-the-file";
-  constexpr std::string_view kUnreadKey = "ui.media-view.details-took-too-long-to-read";
+  constexpr std::string_view kNoSoundDeviceKey = "playback.control.no-sound-device";
+  constexpr std::string_view kSeekingKey = "playback.control.seeking";
+  constexpr std::string_view kReadingKey = "playback.control.reading";
+  constexpr std::string_view kUnreadKey = "playback.control.details-timed-out";
 
   // 0:05, 12:34 or 1:02:03; "--:--" while unknown.
   std::string clockText(double seconds) {
@@ -315,13 +315,11 @@ void MediaView::refreshControls() {
   refreshMessage(failed && !soundFailed);
   refreshNotice(soundFailed);
   m_play->setGlyph(m_playRequested ? "media-pause" : "media-play");
-  m_play->setTooltip(m_playRequested ? i18n::tr("ui.media-view.pause") : i18n::tr("ui.media-view.play"));
+  m_play->setTooltip(m_playRequested ? i18n::tr("playback.control.pause") : i18n::tr("playback.control.play"));
   m_loopButton->setGlyph(m_looping ? "repeat" : "repeat-off");
-  m_loopButton->setTooltip(
-      m_looping ? i18n::tr("ui.media-view.turn-off-looping") : i18n::tr("ui.media-view.turn-on-looping")
-  );
+  m_loopButton->setTooltip(m_looping ? i18n::tr("playback.control.loop-off") : i18n::tr("playback.control.loop-on"));
   m_mute->setGlyph(m_muted ? "volume-mute" : "volume-high");
-  m_mute->setTooltip(m_muted ? i18n::tr("ui.media-view.unmute") : i18n::tr("ui.media-view.mute"));
+  m_mute->setTooltip(m_muted ? i18n::tr("playback.control.unmute") : i18n::tr("playback.control.mute"));
   const double duration = m_player && m_player->duration() > 0 ? m_player->duration() : m_facts.seconds;
   const auto total = duration > 0 ? clockText(duration) : clockText(-1);
   if (m_total->text() != total) {

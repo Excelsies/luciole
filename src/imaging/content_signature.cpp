@@ -13,87 +13,66 @@ namespace luciole {
   namespace {
     using Head = std::string_view;
 
-    constexpr DetectedContent kPng{"image/png", ContentClass::AnimatedPicture, "imaging.content-signature.png-picture"};
-    constexpr DetectedContent kJpeg{"image/jpeg", ContentClass::Picture, "imaging.content-signature.jpeg-picture"};
-    constexpr DetectedContent kGif{"image/gif", ContentClass::AnimatedPicture, "imaging.content-signature.gif-picture"};
-    constexpr DetectedContent kWebp{
-        "image/webp", ContentClass::AnimatedPicture, "imaging.content-signature.webp-picture"
-    };
-    constexpr DetectedContent kBmp{"image/bmp", ContentClass::Picture, "imaging.content-signature.bmp-picture"};
-    constexpr DetectedContent kTiff{"image/tiff", ContentClass::Picture, "imaging.content-signature.tiff-picture"};
-    constexpr DetectedContent kIcon{
-        "image/vnd.microsoft.icon", ContentClass::Picture, "imaging.content-signature.icon"
-    };
-    constexpr DetectedContent kAvif{
-        "image/avif", ContentClass::AnimatedPicture, "imaging.content-signature.avif-picture"
-    };
-    constexpr DetectedContent kHeic{"image/heif", ContentClass::Picture, "imaging.content-signature.heic-picture"};
-    constexpr DetectedContent kSvg{"image/svg+xml", ContentClass::Picture, "imaging.content-signature.svg-picture"};
-    constexpr DetectedContent kPdf{"application/pdf", ContentClass::Pdf, "imaging.content-signature.pdf-document"};
-    constexpr DetectedContent kMp4{"video/mp4", ContentClass::Video, "imaging.content-signature.mp4-video"};
-    constexpr DetectedContent kQuickTime{
-        "video/quicktime", ContentClass::Video, "imaging.content-signature.quicktime-video"
-    };
-    constexpr DetectedContent kM4a{"audio/mp4", ContentClass::Audio, "imaging.content-signature.mpeg-4-sound-file"};
-    constexpr DetectedContent kMatroska{
-        "video/x-matroska", ContentClass::Video, "imaging.content-signature.matroska-video"
-    };
-    constexpr DetectedContent kWebm{"video/webm", ContentClass::Video, "imaging.content-signature.webm-video"};
-    constexpr DetectedContent kAvi{"video/x-msvideo", ContentClass::Video, "imaging.content-signature.avi-video"};
-    constexpr DetectedContent kFlv{"video/x-flv", ContentClass::Video, "imaging.content-signature.flash-video"};
-    constexpr DetectedContent kAsf{
-        "video/x-ms-asf", ContentClass::Video, "imaging.content-signature.windows-media-file"
-    };
-    constexpr DetectedContent kMpegProgram{"video/mpeg", ContentClass::Video, "imaging.content-signature.mpeg-video"};
-    constexpr DetectedContent kMpegTransport{
-        "video/mp2t", ContentClass::Video, "imaging.content-signature.mpeg-transport-stream"
-    };
-    constexpr DetectedContent kOgg{"audio/ogg", ContentClass::Audio, "imaging.content-signature.ogg-sound-file"};
-    constexpr DetectedContent kFlac{"audio/flac", ContentClass::Audio, "imaging.content-signature.flac-sound-file"};
-    constexpr DetectedContent kMp3{"audio/mpeg", ContentClass::Audio, "imaging.content-signature.mp3-sound-file"};
-    constexpr DetectedContent kAac{"audio/aac", ContentClass::Audio, "imaging.content-signature.aac-sound-file"};
-    constexpr DetectedContent kWav{"audio/x-wav", ContentClass::Audio, "imaging.content-signature.wav-sound-file"};
-    constexpr DetectedContent kAiff{"audio/x-aiff", ContentClass::Audio, "imaging.content-signature.aiff-sound-file"};
+    constexpr DetectedContent kPng{"image/png", ContentClass::AnimatedPicture, "preview.content-kind.png"};
+    constexpr DetectedContent kJpeg{"image/jpeg", ContentClass::Picture, "preview.content-kind.jpeg"};
+    constexpr DetectedContent kGif{"image/gif", ContentClass::AnimatedPicture, "preview.content-kind.gif"};
+    constexpr DetectedContent kWebp{"image/webp", ContentClass::AnimatedPicture, "preview.content-kind.webp"};
+    constexpr DetectedContent kBmp{"image/bmp", ContentClass::Picture, "preview.content-kind.bmp"};
+    constexpr DetectedContent kTiff{"image/tiff", ContentClass::Picture, "preview.content-kind.tiff"};
+    constexpr DetectedContent kIcon{"image/vnd.microsoft.icon", ContentClass::Picture, "preview.content-kind.ico"};
+    constexpr DetectedContent kAvif{"image/avif", ContentClass::AnimatedPicture, "preview.content-kind.avif"};
+    constexpr DetectedContent kHeic{"image/heif", ContentClass::Picture, "preview.content-kind.heic"};
+    constexpr DetectedContent kSvg{"image/svg+xml", ContentClass::Picture, "preview.content-kind.svg"};
+    constexpr DetectedContent kPdf{"application/pdf", ContentClass::Pdf, "preview.content-kind.pdf"};
+    constexpr DetectedContent kMp4{"video/mp4", ContentClass::Video, "preview.content-kind.mp4"};
+    constexpr DetectedContent kQuickTime{"video/quicktime", ContentClass::Video, "preview.content-kind.quicktime"};
+    constexpr DetectedContent kM4a{"audio/mp4", ContentClass::Audio, "preview.content-kind.m4a"};
+    constexpr DetectedContent kMatroska{"video/x-matroska", ContentClass::Video, "preview.content-kind.matroska"};
+    constexpr DetectedContent kWebm{"video/webm", ContentClass::Video, "preview.content-kind.webm"};
+    constexpr DetectedContent kAvi{"video/x-msvideo", ContentClass::Video, "preview.content-kind.avi"};
+    constexpr DetectedContent kFlv{"video/x-flv", ContentClass::Video, "preview.content-kind.flv"};
+    constexpr DetectedContent kAsf{"video/x-ms-asf", ContentClass::Video, "preview.content-kind.asf"};
+    constexpr DetectedContent kMpegProgram{"video/mpeg", ContentClass::Video, "preview.content-kind.mpeg"};
+    constexpr DetectedContent kMpegTransport{"video/mp2t", ContentClass::Video, "preview.content-kind.mpeg-ts"};
+    constexpr DetectedContent kOgg{"audio/ogg", ContentClass::Audio, "preview.content-kind.ogg"};
+    constexpr DetectedContent kFlac{"audio/flac", ContentClass::Audio, "preview.content-kind.flac"};
+    constexpr DetectedContent kMp3{"audio/mpeg", ContentClass::Audio, "preview.content-kind.mp3"};
+    constexpr DetectedContent kAac{"audio/aac", ContentClass::Audio, "preview.content-kind.aac"};
+    constexpr DetectedContent kWav{"audio/x-wav", ContentClass::Audio, "preview.content-kind.wav"};
+    constexpr DetectedContent kAiff{"audio/x-aiff", ContentClass::Audio, "preview.content-kind.aiff"};
     constexpr DetectedContent kOdt{
-        "application/vnd.oasis.opendocument.text", ContentClass::Document, "imaging.content-signature.opendocument-text"
+        "application/vnd.oasis.opendocument.text", ContentClass::Document, "preview.content-kind.odt"
     };
     constexpr DetectedContent kOds{
-        "application/vnd.oasis.opendocument.spreadsheet", ContentClass::Spreadsheet,
-        "imaging.content-signature.opendocument-spreadsheet"
+        "application/vnd.oasis.opendocument.spreadsheet", ContentClass::Spreadsheet, "preview.content-kind.ods"
     };
     constexpr DetectedContent kDocx{
         "application/vnd.openxmlformats-officedocument.wordprocessingml.document", ContentClass::Document,
-        "imaging.content-signature.word-document"
+        "preview.content-kind.word"
     };
     constexpr DetectedContent kXlsx{
         "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", ContentClass::Spreadsheet,
-        "imaging.content-signature.excel-workbook"
+        "preview.content-kind.excel"
     };
-    constexpr DetectedContent kZip{"application/zip", ContentClass::Archive, "imaging.content-signature.zip-archive"};
-    constexpr DetectedContent kGzip{
-        "application/gzip", ContentClass::Archive, "imaging.content-signature.gzip-archive"
-    };
-    constexpr DetectedContent kBzip2{
-        "application/x-bzip2", ContentClass::Archive, "imaging.content-signature.bzip2-archive"
-    };
-    constexpr DetectedContent kXz{"application/x-xz", ContentClass::Archive, "imaging.content-signature.xz-archive"};
+    constexpr DetectedContent kZip{"application/zip", ContentClass::Archive, "preview.content-kind.zip"};
+    constexpr DetectedContent kGzip{"application/gzip", ContentClass::Archive, "preview.content-kind.gzip"};
+    constexpr DetectedContent kBzip2{"application/x-bzip2", ContentClass::Archive, "preview.content-kind.bzip2"};
+    constexpr DetectedContent kXz{"application/x-xz", ContentClass::Archive, "preview.content-kind.xz"};
     constexpr DetectedContent k7z{
-        "application/x-7z-compressed", ContentClass::Archive, "imaging.content-signature.7-zip-archive"
+        "application/x-7z-compressed", ContentClass::Archive, "preview.content-kind.sevenzip"
     };
-    constexpr DetectedContent kRar{
-        "application/vnd.rar", ContentClass::Archive, "imaging.content-signature.rar-archive"
-    };
-    constexpr DetectedContent kTar{"application/x-tar", ContentClass::Archive, "imaging.content-signature.tar-archive"};
-    constexpr DetectedContent kGlb{"model/gltf-binary", ContentClass::Model, "imaging.content-signature.gltf-model"};
-    constexpr DetectedContent kPly{"application/x-ply", ContentClass::Model, "imaging.content-signature.ply-model"};
-    constexpr DetectedContent kTrueType{"font/ttf", ContentClass::Font, "imaging.content-signature.truetype-font"};
-    constexpr DetectedContent kOpenType{"font/otf", ContentClass::Font, "imaging.content-signature.opentype-font"};
+    constexpr DetectedContent kRar{"application/vnd.rar", ContentClass::Archive, "preview.content-kind.rar"};
+    constexpr DetectedContent kTar{"application/x-tar", ContentClass::Archive, "preview.content-kind.tar"};
+    constexpr DetectedContent kGlb{"model/gltf-binary", ContentClass::Model, "preview.content-kind.gltf"};
+    constexpr DetectedContent kPly{"application/x-ply", ContentClass::Model, "preview.content-kind.ply"};
+    constexpr DetectedContent kTrueType{"font/ttf", ContentClass::Font, "preview.content-kind.ttf"};
+    constexpr DetectedContent kOpenType{"font/otf", ContentClass::Font, "preview.content-kind.otf"};
     constexpr DetectedContent kCollection{
-        "font/collection", ContentClass::Font, "imaging.content-signature.font-collection"
+        "font/collection", ContentClass::Font, "preview.content-kind.font-collection"
     };
-    constexpr DetectedContent kWoff{"font/woff", ContentClass::Font, "imaging.content-signature.woff-font"};
-    constexpr DetectedContent kWoff2{"font/woff2", ContentClass::Font, "imaging.content-signature.woff2-font"};
-    constexpr DetectedContent kText{"text/plain", ContentClass::Text, "imaging.content-signature.text"};
+    constexpr DetectedContent kWoff{"font/woff", ContentClass::Font, "preview.content-kind.woff"};
+    constexpr DetectedContent kWoff2{"font/woff2", ContentClass::Font, "preview.content-kind.woff2"};
+    constexpr DetectedContent kText{"text/plain", ContentClass::Text, "preview.content-kind.text"};
 
     bool at(Head head, std::size_t offset, Head bytes) {
       return head.size() >= offset + bytes.size() && head.substr(offset, bytes.size()) == bytes;

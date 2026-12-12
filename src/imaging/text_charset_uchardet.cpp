@@ -17,10 +17,10 @@ namespace luciole {
   std::expected<std::string, std::string> detectedCharset(std::string_view sample) {
     const std::unique_ptr<uchardet, DetectorDeleter> detector(uchardet_new());
     if (!detector) {
-      return std::unexpected(i18n::tr("imaging.text-charset.the-encoding-detector-could-not-start"));
+      return std::unexpected(i18n::tr("encoding.detect.start-failed"));
     }
     if (uchardet_handle_data(detector.get(), sample.data(), sample.size()) != 0) {
-      return std::unexpected(i18n::tr("imaging.text-charset.the-encoding-detector-failed-on-this-file"));
+      return std::unexpected(i18n::tr("encoding.detect.failed"));
     }
     uchardet_data_end(detector.get());
     const std::string_view name = uchardet_get_charset(detector.get());

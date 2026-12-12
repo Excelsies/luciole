@@ -29,15 +29,14 @@ namespace luciole::workbench {
       std::string out;
       for (std::size_t i = 0; i < shown; ++i) {
         if (joinLast && i + 1 == shown) {
-          out =
-              i18n::tr("workbench.not-counted.names-and-last", "head", out, "last", names[i].empty() ? "/" : names[i]);
+          out = i18n::tr("folder-size.not-counted.names-last", "head", out, "last", names[i].empty() ? "/" : names[i]);
           break;
         }
         out += i == 0 ? "" : ", ";
         out += names[i].empty() ? "/" : names[i];
       }
       if (names.size() > shown) {
-        out = i18n::tr("workbench.not-counted.names-and-count-more", "names", out, "count", names.size() - shown);
+        out = i18n::tr("folder-size.not-counted.names-more", "names", out, "count", names.size() - shown);
       }
       return out;
     }
@@ -93,7 +92,7 @@ namespace luciole::workbench {
         if (!found.mounts.empty()) {
           parts.push_back(
               i18n::trp(
-                  "workbench.not-counted.mounts", static_cast<long>(found.mounts.size()), "names",
+                  "folder-size.not-counted.mounts", static_cast<long>(found.mounts.size()), "names",
                   namesOf(found.mounts, true)
               )
           );
@@ -101,24 +100,24 @@ namespace luciole::workbench {
         if (!found.locked.empty()) {
           parts.push_back(
               i18n::trp(
-                  "workbench.not-counted.locked", static_cast<long>(found.locked.size()), "names",
+                  "folder-size.not-counted.unreadable", static_cast<long>(found.locked.size()), "names",
                   namesOf(found.locked, false)
               )
           );
         }
       }
       if (found.cut && !found.capped) {
-        parts.emplace_back(i18n::tr("workbench.not-counted.entries-cut"));
+        parts.emplace_back(i18n::tr("folder-size.not-counted.entries-cut"));
       }
       if (found.unplaced || found.capped || parts.empty()) {
-        parts.emplace_back(i18n::tr("workbench.not-counted.general"));
+        parts.emplace_back(i18n::tr("folder-size.not-counted.general"));
       }
       std::string joined;
       for (std::size_t i = 0; i < parts.size(); ++i) {
         joined += i == 0 ? "" : "; ";
         joined += parts[i];
       }
-      return i18n::tr("workbench.not-counted.lead", "parts", joined);
+      return i18n::tr("folder-size.not-counted.lead", "parts", joined);
     }
   } // namespace
 
@@ -136,7 +135,7 @@ namespace luciole::workbench {
         any = true;
         if (std::ranges::contains(tree.ancestors, id)) {
           // A folder above the open one is measured only up to a limit, so what it was cut by is not in its flags.
-          text = i18n::tr("workbench.not-counted.above");
+          text = i18n::tr("folder-size.not-counted.ancestor");
           any = false;
           break;
         }
@@ -155,8 +154,8 @@ namespace luciole::workbench {
           })) {
         text += (text.empty() ? "" : " ")
             + i18n::tr(
-                    entries ? "workbench.not-counted.entries-include-other-filesystem"
-                            : "workbench.not-counted.other-filesystem-inside"
+                    entries ? "folder-size.not-counted.entries-other-filesystem"
+                            : "folder-size.not-counted.other-filesystem-inside"
             );
       }
       return text;

@@ -63,13 +63,13 @@ namespace luciole {
     const auto wanted = attributeNames(from);
     const auto present = attributeNames(to);
     if (!wanted || !present) {
-      return failure("fs.user-file-save.cannot-list-extended-attributes", wanted ? present.error() : wanted.error());
+      return failure("editing.write.attributes-list-failed", wanted ? present.error() : wanted.error());
     }
     for (const auto& name : *present) {
       if (!std::ranges::contains(*wanted, name) && ::fremovexattr(to, name.c_str()) != 0) {
         return refuse(
             UserFileSaveStatus::AttributesNotKept,
-            i18n::tr("fs.user-file-save.cannot-remove-name-reason", "name", name, "reason", systemMessage(errno))
+            i18n::tr("editing.write.attribute-remove-failed", "name", name, "reason", systemMessage(errno))
         );
       }
     }
@@ -81,7 +81,7 @@ namespace luciole {
         const int error = value ? errno : value.error();
         return refuse(
             UserFileSaveStatus::AttributesNotKept,
-            i18n::tr("fs.user-file-save.cannot-keep-name-reason", "name", name, "reason", systemMessage(error))
+            i18n::tr("editing.write.attribute-keep-failed", "name", name, "reason", systemMessage(error))
         );
       }
     }

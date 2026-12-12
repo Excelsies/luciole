@@ -16,11 +16,9 @@
 class CodeEditorView;
 
 namespace luciole {
-  inline constexpr std::string_view kTooLargeToEditKey = "app.preview-edit-text.only-part-of-this-file-fits";
-  inline constexpr std::string_view kCharacterNotInEncodingKey =
-      "app.preview-edit-text.character-on-line-is-not-in-charset";
-  inline constexpr std::string_view kChangesUneditedPartsKey =
-      "app.preview-edit-text.saving-would-change-parts-you-did-not";
+  inline constexpr std::string_view kTooLargeToEditKey = "editing.unavailable.too-large";
+  inline constexpr std::string_view kCharacterNotInEncodingKey = "editing.save.character-not-in-charset";
+  inline constexpr std::string_view kChangesUneditedPartsKey = "editing.notice.changes-unedited-parts";
 
   // A text file read whole for editing: its text, the facts that write it back, and the revision read.
   struct EditableText {

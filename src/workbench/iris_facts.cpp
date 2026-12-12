@@ -14,8 +14,7 @@
 
 namespace luciole::workbench::iris {
   namespace {
-    constexpr std::string_view kTopTipKey =
-        "workbench.iris-facts.top-of-this-view"; // the hub of a folder with nowhere to go up to
+    constexpr std::string_view kTopTipKey = "workbench.tooltip.top"; // the hub of a folder with nowhere to go up to
 
     ReadoutLine entryLine(const Tree& tree, const Scene& scene, NodeId id) {
       const auto& node = tree.nodes[id];
@@ -56,16 +55,15 @@ namespace luciole::workbench::iris {
         if (sector->kind == SectorKind::More) {
           return ReadoutLine{
               .text = i18n::tr(
-                  "workbench.iris-facts.count-more-entries", "count",
-                  countText(static_cast<double>(sector->merged.size()))
+                  "workbench.tooltip.more-entries", "count", countText(static_cast<double>(sector->merged.size()))
               ),
               .facts = {}
           };
         }
         return ReadoutLine{
             .text = i18n::tr(
-                "workbench.iris-facts.count-more-in-folder", "count",
-                countText(static_cast<double>(sector->merged.size())), "folder", entryName(tree.nodes[id.node])
+                "workbench.tooltip.more-in-folder", "count", countText(static_cast<double>(sector->merged.size())),
+                "folder", entryName(tree.nodes[id.node])
             ),
             .facts = {}
         };
@@ -129,7 +127,7 @@ namespace luciole::workbench::iris {
           .text = {},
       };
       if (!facts.share.empty()) { // a folder without a total has no percentage
-        tip.rows.push_back({.key = i18n::tr("workbench.iris-facts.share"), .value = facts.share});
+        tip.rows.push_back({.key = i18n::tr("workbench.tooltip.share"), .value = facts.share});
       }
       std::string reasons;
       for (const auto reason : facts.reasons) {
@@ -137,15 +135,14 @@ namespace luciole::workbench::iris {
         reasons += folderReasonText(reason);
       }
       if (!reasons.empty()) {
-        tip.rows.push_back({.key = i18n::tr("workbench.iris-facts.state"), .value = std::move(reasons)});
+        tip.rows.push_back({.key = i18n::tr("workbench.tooltip.state"), .value = std::move(reasons)});
       }
       return tip;
     }
     case SceneRole::Hub: {
       const auto parent = parentOf(tree, id.node);
-      auto text = hasNode(tree, parent)
-          ? i18n::tr("workbench.iris-facts.up-to-name", "name", entryName(tree.nodes[parent]))
-          : i18n::tr(kTopTipKey);
+      auto text = hasNode(tree, parent) ? i18n::tr("workbench.tooltip.up-to", "name", entryName(tree.nodes[parent]))
+                                        : i18n::tr(kTopTipKey);
       if (const auto why = notCountedText(tree, id.node); !why.empty()) {
         text += "\n" + why;
       }

@@ -38,8 +38,7 @@ namespace luciole {
   std::optional<MeshFormat> meshFormat(std::string_view fileName);
 
   // The catalog key of what a model whose geometry is all Draco or meshopt compressed says: nothing is drawn, and why.
-  inline constexpr std::string_view kMeshCompressedKey =
-      "thumbnails.mesh-preview.this-model-uses-draco-or-meshopt-compression";
+  inline constexpr std::string_view kMeshCompressedKey = "preview.model.compressed";
 
   // Bytes the helper reads for one preview: the file and, for glTF, its outside buffers together.
   inline constexpr std::uint64_t kMaxMeshSourceBytes = 256ULL * 1024U * 1024U;

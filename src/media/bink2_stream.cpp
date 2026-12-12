@@ -46,15 +46,15 @@ namespace luciole::media::bink2 {
   std::expected<void, std::string>
   checkContainerHead(std::span<const std::uint8_t> head, std::optional<std::uint64_t> size) {
     if (head.size() < kHeaderBytes) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.file-too-short"));
+      return std::unexpected(bink2::refusal("playback.bink2.too-short"));
     }
     if (head[0] != 'K' || head[1] != 'B' || head[2] != '2') {
-      return std::unexpected(bink2::refusal("media.bink2-stream.not-bink2"));
+      return std::unexpected(bink2::refusal("playback.bink2.not-bink2"));
     }
     if (head[3] < 'f' || head[3] > 'n') {
       return std::unexpected(
           bink2::refusal(
-              "media.bink2-stream.revision-not-supported", {{"revision", std::string(1, static_cast<char>(head[3]))}}
+              "playback.bink2.revision-unsupported", {{"revision", std::string(1, static_cast<char>(head[3]))}}
           )
       );
     }
@@ -69,36 +69,35 @@ namespace luciole::media::bink2 {
     if (width == 0 || height == 0 || width > side || height > side) {
       return std::unexpected(
           bink2::refusal(
-              "media.bink2-stream.video-size",
+              "playback.bink2.video-size",
               {{"width", std::to_string(width)}, {"height", std::to_string(height)}, {"side", std::to_string(side)}}
           )
       );
     }
     if (frames == 0 || frames > kMaxFrames) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.claims-frames", {{"frames", std::to_string(frames)}}));
+      return std::unexpected(bink2::refusal("playback.bink2.frame-count", {{"frames", std::to_string(frames)}}));
     }
     // The rate becomes the caps' fraction, whose parts are signed 32 bit.
     constexpr auto kMaxRatePart = static_cast<std::uint32_t>(std::numeric_limits<std::int32_t>::max());
     if (rateNumerator == 0 || rateDenominator == 0 || rateNumerator > kMaxRatePart || rateDenominator > kMaxRatePart) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.no-frame-rate"));
+      return std::unexpected(bink2::refusal("playback.bink2.no-frame-rate"));
     }
     if ((flags & kAlphaFlag) != 0) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.transparency"));
+      return std::unexpected(bink2::refusal("playback.bink2.transparency-unsupported"));
     }
     if (tracks > 7) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.claims-tracks", {{"tracks", std::to_string(tracks)}}));
+      return std::unexpected(bink2::refusal("playback.bink2.track-count", {{"tracks", std::to_string(tracks)}}));
     }
     // The track tables follow the header, then the frame index of frames + 1 entries.
     const std::uint64_t tables = kHeaderBytes + (head[3] >= 'i' ? 4U : 0U);
     const std::uint64_t indexEnd = tables + 12ULL * tracks + 4ULL * (static_cast<std::uint64_t>(frames) + 1);
     if (size && *size < indexEnd) {
       return std::unexpected(
-          bink2::refusal("media.bink2-stream.shorter-than-frames", {{"frames", std::to_string(frames)}})
+          bink2::refusal("playback.bink2.shorter-than-frames", {{"frames", std::to_string(frames)}})
       );
     }
     if (head.size() < tables + 8ULL * tracks) {
-      return size ? std::unexpected(bink2::refusal("media.bink2-stream.file-too-short"))
-                  : std::expected<void, std::string>{};
+      return size ? std::unexpected(bink2::refusal("playback.bink2.too-short")) : std::expected<void, std::string>{};
     }
     for (std::uint32_t track = 0; track < tracks; ++track) {
       const auto largest = le32(&head[tables + 4ULL * track]);
@@ -107,7 +106,7 @@ namespace luciole::media::bink2 {
       if (rate < kMinSoundRate || rate > kMaxSoundRate) {
         return std::unexpected(
             bink2::refusal(
-                "media.bink2-stream.track-rate", {{"track", std::to_string(track)}, {"rate", std::to_string(rate)}}
+                "playback.bink2.track-rate", {{"track", std::to_string(track)}, {"rate", std::to_string(rate)}}
             )
         );
       }
@@ -117,8 +116,7 @@ namespace luciole::media::bink2 {
       if (largest == 0 || largest > static_cast<std::uint64_t>(rate) * channels * 2 * kMaxSoundLead) {
         return std::unexpected(
             bink2::refusal(
-                "media.bink2-stream.track-chunks",
-                {{"track", std::to_string(track)}, {"bytes", std::to_string(largest)}}
+                "playback.bink2.track-chunks", {{"track", std::to_string(track)}, {"bytes", std::to_string(largest)}}
             )
         );
       }
@@ -140,7 +138,7 @@ namespace luciole::media::bink2 {
     std::array<std::uint8_t, kHeadBytes> head{};
     const auto headBytes = static_cast<std::size_t>(std::min<std::uint64_t>(size, head.size()));
     if (headBytes > 0 && !read(0, head.data(), headBytes)) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.cannot-read"));
+      return std::unexpected(bink2::refusal("playback.bink2.read-failed"));
     }
     if (auto problem = checkContainerHead(std::span(head).first(headBytes), size); !problem) {
       return std::unexpected(std::move(problem.error()));
@@ -148,13 +146,13 @@ namespace luciole::media::bink2 {
     const std::uint32_t rateNumerator = le32(&head[28]);
     const std::uint32_t rateDenominator = le32(&head[32]);
     if (const auto chunks = static_cast<std::uint64_t>(le32(&head[8])) * le32(&head[40]); chunks > kMaxSoundChunks) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.too-many-chunks"));
+      return std::unexpected(bink2::refusal("playback.bink2.too-many-chunks"));
     }
     auto stream = StreamOpening::make();
     stream->m_read = std::move(read);
     stream->m_file = bink2_open_callbacks(readThrough, &stream->m_read, static_cast<unsigned long>(size));
     if (stream->m_file == nullptr) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.header-damaged"));
+      return std::unexpected(bink2::refusal("playback.bink2.header-damaged"));
     }
     unsigned long frames = 0;
     unsigned long width = 0;
@@ -185,7 +183,7 @@ namespace luciole::media::bink2 {
     std::array<int, 3> stride{};
     std::array<unsigned long, 3> bytes{};
     if (bink2_frame_geometry(stream->m_file, stride.data(), bytes.data()) != 0) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.cannot-decode"));
+      return std::unexpected(bink2::refusal("playback.bink2.decode-failed"));
     }
     for (std::size_t plane = 0; plane < 3; ++plane) {
       stream->m_layout.stride[plane] = stride[plane];
@@ -199,7 +197,7 @@ namespace luciole::media::bink2 {
       }
     }
     if (stream->m_keys.empty() || stream->m_keys.front() != 0) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.no-key-frame"));
+      return std::unexpected(bink2::refusal("playback.bink2.no-key-frame"));
     }
     if (auto indexed = stream->indexSound(stopped); !indexed) {
       return std::unexpected(std::move(indexed.error()));
@@ -207,13 +205,13 @@ namespace luciole::media::bink2 {
     for (auto& scratch : stream->m_scratch) {
       scratch = bink2_scratch_create(stream->m_file);
       if (scratch == nullptr) {
-        return std::unexpected(bink2::refusal("media.bink2-stream.no-memory"));
+        return std::unexpected(bink2::refusal("playback.bink2.no-memory"));
       }
     }
     try {
       stream->m_pool = std::make_unique<SlicePool>();
     } catch (const std::system_error& error) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.threads", {{"reason", error.what()}}));
+      return std::unexpected(bink2::refusal("playback.bink2.threads-failed", {{"reason", error.what()}}));
     }
     return stream;
   }
@@ -227,14 +225,12 @@ namespace luciole::media::bink2 {
       const std::uint64_t bytesPerSample = static_cast<std::uint64_t>(m_info.audio[track].channels) * 2;
       for (std::uint64_t frame = 0; frame < m_info.frames; ++frame) {
         if (frame % kIndexCheck == 0 && stopped && stopped()) {
-          return std::unexpected(bink2::refusal("media.bink2-stream.stopped"));
+          return std::unexpected(bink2::refusal("playback.bink2.stopped"));
         }
         unsigned long bytes = 0;
         const int status = bink2_frame_sound_bytes(m_file, frame, static_cast<int>(track), &bytes);
         if (status < 0) {
-          return std::unexpected(
-              bink2::refusal("media.bink2-stream.sound-damaged", {{"frame", std::to_string(frame)}})
-          );
+          return std::unexpected(bink2::refusal("playback.bink2.sound-damaged", {{"frame", std::to_string(frame)}}));
         }
         // A frame that reaches past the end of a cut file has no sound to count.
         before.push_back(before.back() + (status == 0 ? bytes / bytesPerSample : 0));
@@ -257,7 +253,7 @@ namespace luciole::media::bink2 {
 
   std::expected<void, std::string> Stream::decodeSound(std::uint64_t frame) {
     if (frame >= m_info.frames || bink2_frame_prepare_sound(m_file, frame) != BINK2_OK) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.sound-damaged", {{"frame", std::to_string(frame)}}));
+      return std::unexpected(bink2::refusal("playback.bink2.sound-damaged", {{"frame", std::to_string(frame)}}));
     }
     return {};
   }
@@ -277,17 +273,17 @@ namespace luciole::media::bink2 {
 
   std::expected<void, std::string> Stream::decode(std::uint64_t frame, const Planes& cur, const Planes* ref) {
     if (frame >= m_info.frames) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.no-such-frame"));
+      return std::unexpected(bink2::refusal("playback.bink2.no-such-frame"));
     }
     const auto damaged = [frame] {
-      return std::unexpected(bink2::refusal("media.bink2-stream.frame-damaged", {{"frame", std::to_string(frame)}}));
+      return std::unexpected(bink2::refusal("playback.bink2.frame-damaged", {{"frame", std::to_string(frame)}}));
     };
     if (bink2_frame_prepare(m_file, frame) != BINK2_OK) {
       return damaged();
     }
     const bool key = bink2_frame_is_key(m_file, frame) == 1;
     if (!key && ref == nullptr) {
-      return std::unexpected(bink2::refusal("media.bink2-stream.needs-previous", {{"frame", std::to_string(frame)}}));
+      return std::unexpected(bink2::refusal("playback.bink2.needs-previous", {{"frame", std::to_string(frame)}}));
     }
     Bink2Planes target{};
     Bink2Planes before{};

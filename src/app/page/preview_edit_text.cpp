@@ -29,13 +29,13 @@ namespace luciole {
     std::string readRefusal(const FileError& error) {
       switch (error.kind) {
       case FileErrorKind::Unsupported:
-        return i18n::tr("app.preview-edit-text.only-regular-files-can-be-edited");
+        return i18n::tr("editing.unavailable.not-regular");
       case FileErrorKind::Changed:
-        return i18n::tr("app.preview-edit-text.file-changed-while-it-was-read");
+        return i18n::tr("editing.unavailable.changed-while-read");
       case FileErrorKind::Cancelled:
         return i18n::tr("common.cancelled-message");
       default:
-        return i18n::tr("app.preview-edit-text.this-file-cannot-be-read-reason", "reason", clause(error.message));
+        return i18n::tr("editing.unavailable.read-failed", "reason", clause(error.message));
       }
     }
 
@@ -48,15 +48,15 @@ namespace luciole {
       }
       switch (refused->status) {
       case Status::ReadOnlyFile:
-        return i18n::tr("app.preview-edit-text.this-file-is-read-only");
+        return i18n::tr("editing.unavailable.read-only");
       case Status::ReadOnlyFolder:
-        return i18n::tr("app.preview-edit-text.folder-of-this-file-is-read-only");
+        return i18n::tr("editing.unavailable.folder-read-only");
       case Status::HardLinked:
-        return i18n::tr("app.preview-edit-text.this-file-has-other-hard-links");
+        return i18n::tr("editing.unavailable.hard-links");
       case Status::NotLocal:
-        return i18n::tr("app.preview-edit-text.only-local-files-can-be-edited");
+        return i18n::tr("editing.unavailable.not-local");
       case Status::NotRegularFile:
-        return i18n::tr("app.preview-edit-text.only-regular-files-can-be-edited");
+        return i18n::tr("editing.unavailable.not-regular");
       default:
         return std::nullopt;
       }
@@ -114,7 +114,7 @@ namespace luciole {
         return std::unexpected(text.error());
       }
       if (containsPrivateKey(*text)) {
-        return std::unexpected(i18n::tr("app.preview-edit-text.this-file-holds-private-key"));
+        return std::unexpected(i18n::tr("editing.unavailable.private-key"));
       }
       if (!writesBackUnchanged(read.bytes, *text, charset)) {
         return std::unexpected(i18n::tr(kChangesUneditedPartsKey));
@@ -137,22 +137,17 @@ namespace luciole {
       return std::unexpected(i18n::tr(kTooLargeToEditKey));
     }
     if (containsPrivateKey(read->bytes)) {
-      return std::unexpected(i18n::tr("app.preview-edit-text.this-file-holds-private-key"));
+      return std::unexpected(i18n::tr("editing.unavailable.private-key"));
     }
     if (!charset.empty() && textEncodingOfCharset(charset) != TextEncoding::Utf8) {
       return editableThrough(*read, charset);
     }
     // The loader shows such text converted; saving it would rewrite the file as UTF-8, so it is not offered.
     if (const auto wide = detectWideText(read->bytes)) {
-      return std::unexpected(
-          i18n::tr(
-              "app.preview-edit-text.this-file-is-encoding-text-which-cannot", "encoding",
-              textEncodingName(wide->encoding)
-          )
-      );
+      return std::unexpected(i18n::tr("editing.unavailable.encoding", "encoding", textEncodingName(wide->encoding)));
     }
     if (!formats::textFacts(read->bytes).validUtf8) {
-      return std::unexpected(i18n::tr("app.preview-edit-text.this-file-is-not-utf-8-text"));
+      return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
     }
     return editableOf(read->bytes, read->identity, {}, false);
   }
@@ -174,7 +169,7 @@ namespace luciole {
   }
 
   std::string mixedEndingsNotice(formats::LineEnding ending) {
-    return i18n::tr("app.preview-edit-text.this-file-mixes-line-endings-saving-writes", "ending", endingName(ending));
+    return i18n::tr("editing.notice.mixed-line-endings", "ending", endingName(ending));
   }
 
   std::string saveSentence(const UserFileSaveResult& result) {
@@ -182,31 +177,31 @@ namespace luciole {
     case Status::Saved:
       return {};
     case Status::SavedNotFlushed:
-      return i18n::tr("app.preview-edit-text.file-was-saved-but-it-may-not");
+      return i18n::tr("editing.save.not-synced");
     case Status::ChangedOnDisk:
-      return i18n::tr("app.preview-edit-text.file-changed-on-disk-since-it-was");
+      return i18n::tr("editing.save.changed-on-disk");
     case Status::ReadOnlyFile:
-      return i18n::tr("app.preview-edit-text.file-is-read-only-so-it-was");
+      return i18n::tr("editing.save.read-only");
     case Status::ReadOnlyFolder:
-      return i18n::tr("app.preview-edit-text.folder-is-read-only-so-file-was");
+      return i18n::tr("editing.save.folder-read-only");
     case Status::HardLinked:
-      return i18n::tr("app.preview-edit-text.file-has-other-hard-links-so-it");
+      return i18n::tr("editing.save.hard-links");
     case Status::NotRegularFile:
-      return i18n::tr("app.preview-edit-text.only-regular-files-can-be-saved");
+      return i18n::tr("editing.save.not-regular");
     case Status::OwnerNotKept:
-      return i18n::tr("app.preview-edit-text.file-s-owner-or-permissions-could-not");
+      return i18n::tr("editing.save.owner-not-kept");
     case Status::AttributesNotKept:
-      return i18n::tr("app.preview-edit-text.file-s-extended-attributes-could-not-be");
+      return i18n::tr("editing.save.attributes-not-kept");
     case Status::NoSpace:
-      return i18n::tr("app.preview-edit-text.there-is-no-space-left-on-disk");
+      return i18n::tr("editing.save.no-space");
     case Status::Cancelled:
-      return i18n::tr("app.preview-edit-text.save-was-cancelled");
+      return i18n::tr("editing.save.cancelled");
     case Status::NotLocal:
-      return i18n::tr("app.preview-edit-text.only-local-files-can-be-saved");
+      return i18n::tr("editing.save.not-local");
     case Status::Failed:
-      return i18n::tr("app.preview-edit-text.the-file-was-not-saved-reason", "reason", clause(result.message));
+      return i18n::tr("editing.save.failed", "reason", clause(result.message));
     }
-    return i18n::tr("app.preview-edit-text.the-file-was-not-saved-reason", "reason", clause(result.message));
+    return i18n::tr("editing.save.failed", "reason", clause(result.message));
   }
 
   TextEditSession::TextEditSession(EditableText text, std::string_view name)
@@ -271,16 +266,14 @@ namespace luciole {
     const auto inEditor = encodeCharset(m_buffer.text(), m_charset, m_byteOrderMark);
     const auto& missing = inEditor ? bytes.error() : inEditor.error();
     if (missing.kind != EncodeError::Kind::Character) {
-      return std::unexpected(
-          i18n::tr("app.preview-edit-text.this-system-cannot-write-charset-text", "charset", charsetLabel(m_charset))
-      );
+      return std::unexpected(i18n::tr("editing.save.charset-unavailable", "charset", charsetLabel(m_charset)));
     }
     // A control, format or unassigned character shows as nothing: the code point names it alone.
     if (g_unichar_isprint(static_cast<gunichar>(missing.codePoint)) == FALSE) {
       return std::unexpected(
           i18n::tr(
-              "app.preview-edit-text.code-point-on-line-is-not-in-charset", "code", codePointText(missing.codePoint),
-              "line", std::to_string(missing.line), "charset", charsetLabel(m_charset)
+              "editing.save.code-point-not-in-charset", "code", codePointText(missing.codePoint), "line",
+              std::to_string(missing.line), "charset", charsetLabel(m_charset)
           )
       );
     }

@@ -48,7 +48,7 @@ namespace luciole {
     addChild(
         ui::label(
             {.out = &m_label,
-             .text = i18n::tr("ui.column-preview-encoding.encoding"),
+             .text = i18n::tr("encoding.picker.label"),
              .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
              .maxLines = 1,
              .configure = [](Label& label) { label.setUseMarkup(false); }}
@@ -71,7 +71,7 @@ namespace luciole {
         )
     );
     // The way back to the suggested list, then every encoding.
-    std::vector<std::string> everything{i18n::tr("ui.column-preview-encoding.suggested")};
+    std::vector<std::string> everything{i18n::tr("encoding.picker.suggested")};
     for (const auto& charset : supportedCharsets()) {
       everything.emplace_back(charset.label);
     }
@@ -133,7 +133,7 @@ namespace luciole {
       return;
     }
     auto options = labelsOf(m_encoding.candidates);
-    options.push_back(i18n::tr("ui.column-preview-encoding.other"));
+    options.push_back(i18n::tr("encoding.picker.other"));
     const auto at = indexOf(m_encoding.candidates, m_encoding.chosen);
     m_candidates->setOptions(std::move(options));
     m_candidates->setSelectedIndexSilently(m_other ? m_encoding.candidates.size() : at);

@@ -12,8 +12,8 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kLoadingKey = "view.placeholder.loading";
-    constexpr std::string_view kModelUnreadableKey = "ui.column-preview-loads.this-model-could-not-be-read";
-    constexpr std::string_view kModelKindKey = "ui.column-preview-loads.3d-model";
+    constexpr std::string_view kModelUnreadableKey = "preview.model.load-failed";
+    constexpr std::string_view kModelKindKey = "preview.model.type-name";
     constexpr std::string_view kReadErrorKey = "preview.status.read-error";
 
     // A model read in the helper, shown in the orbit view.
@@ -54,7 +54,7 @@ namespace luciole {
         } else if (!*mesh) {
           fail(
               mesh->error(),
-              mesh->error() == i18n::tr(kMeshCompressedKey) ? i18n::tr("ui.column-preview-content.unsupported")
+              mesh->error() == i18n::tr(kMeshCompressedKey) ? i18n::tr("preview.badge.unsupported")
                                                             : i18n::tr(kReadErrorKey)
           );
         } else {

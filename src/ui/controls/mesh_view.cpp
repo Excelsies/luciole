@@ -99,9 +99,9 @@ MeshCamera meshCamera(const MeshGeometry& geometry, const MeshOrbit& orbit, floa
 MeshView::MeshView()
     : m_area(static_cast<InputArea*>(addChild(std::make_unique<InputArea>()))),
       m_reset(
-          static_cast<Button*>(addChild(paneHeaderButton("focus-centered", i18n::tr("ui.mesh-view.reset-view"), [this] {
-            resetOrbit();
-          })))
+          static_cast<Button*>(addChild(
+              paneHeaderButton("focus-centered", i18n::tr("preview.model.reset-view"), [this] { resetOrbit(); })
+          ))
       ) {
   setClipChildren(true);
   m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT}));

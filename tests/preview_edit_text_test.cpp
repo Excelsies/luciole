@@ -182,7 +182,7 @@ namespace {
       }
       return out;
     };
-    const std::string sentence = i18n::tr("app.preview-edit-text.this-file-holds-private-key");
+    const std::string sentence = i18n::tr("editing.unavailable.private-key");
     TEST_CHECK(refusalAs(fixture.write("k16.txt", "\xFF\xFE" + widen(text, 2)), "UTF-16LE") == sentence);
     TEST_CHECK(refusalAs(fixture.write("k32.txt", widen(text, 4)), "UTF-32LE") == sentence);
     TEST_CHECK(refusalAs(fixture.write("k1252.txt", "caf\xE9\n" + text), "WINDOWS-1252") == sentence);

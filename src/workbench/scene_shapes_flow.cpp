@@ -43,29 +43,22 @@ namespace luciole::workbench {
     FlowNote flowNote(FlowEmpty empty) {
       switch (empty) {
       case FlowEmpty::Empty:
-        return {
-            .title = i18n::tr("view.placeholder.empty-folder"),
-            .hint = i18n::tr("workbench.scene-shapes-flow.there-is-nothing-to-chart")
-        };
+        return {.title = i18n::tr("view.placeholder.empty-folder"), .hint = i18n::tr("workbench.flow.empty-hint")};
       case FlowEmpty::NoFolders:
         return {
-            .title = i18n::tr("workbench.scene-shapes-flow.no-subfolders-here"),
-            .hint = i18n::tr("workbench.scene-shapes-flow.its-files-are-in-list-below")
+            .title = i18n::tr("workbench.flow.no-folders-title"), .hint = i18n::tr("workbench.flow.no-folders-hint")
         };
       case FlowEmpty::NotExpanded:
         return {
-            .title = i18n::tr("workbench.scene-shapes-flow.not-expanded-in-this-snapshot"),
-            .hint = i18n::tr("workbench.scene-shapes-flow.its-totals-are-known-its-contents-are")
+            .title = i18n::tr("workbench.flow.not-expanded-title"), .hint = i18n::tr("workbench.flow.not-expanded-hint")
         };
       case FlowEmpty::Unreadable:
         return {
-            .title = i18n::tr("workbench.scene-shapes-flow.this-folder-could-not-be-read"),
-            .hint = i18n::tr("workbench.scene-shapes-flow.list-shows-what-is-known")
+            .title = i18n::tr("workbench.flow.read-failed-title"), .hint = i18n::tr("workbench.flow.read-failed-hint")
         };
       case FlowEmpty::NotMeasured:
         return {
-            .title = i18n::tr("workbench.scene-shapes-flow.not-measured-here"),
-            .hint = i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder")
+            .title = i18n::tr("workbench.flow.not-measured-title"), .hint = i18n::tr("workbench.location.not-local")
         };
       case FlowEmpty::None:
         break;

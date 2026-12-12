@@ -21,13 +21,13 @@ namespace luciole {
 
     constexpr std::int32_t kDividerZ = 60; // above the input area of a list's grid (50)
     constexpr std::array<std::string_view, 3> kPaneNameKeys{
-        "ui.pane-shell.pane-instrument", "ui.pane-shell.pane-jump-ahead", "ui.pane-shell.pane-ribbon"
+        "workbench.pane.instrument", "workbench.pane.jump-ahead", "workbench.pane.ribbon"
     };
     constexpr std::array<std::string_view, 2> kRailTipKeys{
-        "ui.pane-shell.rail-show-the-instrument", "ui.pane-shell.rail-show-jump-ahead"
+        "workbench.rail.show-instrument", "workbench.rail.show-jump-ahead"
     };
     constexpr std::array<std::string_view, 3> kDividerTipKeys{
-        "ui.pane-shell.resize-left-column", "ui.pane-shell.resize-instrument", "ui.pane-shell.resize-ribbon"
+        "workbench.divider.left-column", "workbench.divider.instrument", "workbench.divider.ribbon"
     };
 
     // Enumerators index the arrays above; an out-of-range value reads the last entry.

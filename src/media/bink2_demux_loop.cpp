@@ -38,10 +38,7 @@ namespace {
       return;
     }
     if (flow == GST_FLOW_NOT_LINKED || (flow < GST_FLOW_EOS && flow != GST_FLOW_ERROR)) {
-      postError(
-          demux, GST_STREAM_ERROR_FAILED, i18n::tr("media.bink2-demux-loop.internal-data-stream-error"),
-          gst_flow_get_name(flow)
-      );
+      postError(demux, GST_STREAM_ERROR_FAILED, i18n::tr("playback.bink2.stream-error"), gst_flow_get_name(flow));
       pushToAll(demux, gst_event_new_eos());
     }
   }
@@ -56,10 +53,7 @@ namespace {
       endOn(demux, GST_FLOW_FLUSHING);
       return;
     }
-    postError(
-        demux, GST_STREAM_ERROR_DECODE, i18n::tr("media.bink2-demux-loop.file-ended-early-or-changed"),
-        gst_flow_get_name(failure)
-    );
+    postError(demux, GST_STREAM_ERROR_DECODE, i18n::tr("playback.bink2.ended-early"), gst_flow_get_name(failure));
     endOn(demux, GST_FLOW_ERROR);
   }
 
@@ -125,7 +119,7 @@ namespace {
   bool startStream(Demux& demux) {
     gint64 size = 0;
     if (gst_pad_peer_query_duration(demux.sink, GST_FORMAT_BYTES, &size) == FALSE || size <= 0) {
-      postError(demux, GST_STREAM_ERROR_TYPE_NOT_FOUND, i18n::tr("media.bink2-demux-loop.size-not-known"));
+      postError(demux, GST_STREAM_ERROR_TYPE_NOT_FOUND, i18n::tr("playback.bink2.size-unknown"));
       gst_pad_pause_task(demux.sink);
       return false;
     }
@@ -166,7 +160,7 @@ namespace {
     demux.duration = frameTime(info, info.frames);
     demux.seekable = true;
     if (demux.pool == nullptr || !addPads(demux)) {
-      postError(demux, GST_STREAM_ERROR_FAILED, i18n::tr("media.bink2-demux-loop.streams-could-not-be-made"));
+      postError(demux, GST_STREAM_ERROR_FAILED, i18n::tr("playback.bink2.streams-failed"));
       gst_pad_pause_task(demux.sink);
       return false;
     }
@@ -242,8 +236,7 @@ namespace {
       const std::uint64_t samples = pcm.size() / frameBytes;
       if (samples != wanted) {
         postError(
-            demux, GST_STREAM_ERROR_DECODE,
-            i18n::tr("media.bink2-demux-loop.sound-of-frame-damaged", "frame", demux.audioNext)
+            demux, GST_STREAM_ERROR_DECODE, i18n::tr("playback.bink2.playing-sound-damaged", "frame", demux.audioNext)
         );
         return GST_FLOW_ERROR;
       }
@@ -296,7 +289,7 @@ namespace {
         demux.before, static_cast<GstBufferCopyFlags>(GST_BUFFER_COPY_ALL & ~GST_BUFFER_COPY_DEEP), 0, -1
     );
     if (copy == nullptr) {
-      postError(demux, GST_STREAM_ERROR_DECODE, i18n::tr("media.bink2-demux-loop.picture-could-not-be-handed-on"));
+      postError(demux, GST_STREAM_ERROR_DECODE, i18n::tr("playback.bink2.picture-handoff-failed"));
       endOn(demux, GST_FLOW_ERROR);
       return;
     }
@@ -338,7 +331,7 @@ namespace {
         gst_buffer_unmap(picture, &map);
       }
       gst_buffer_unref(picture);
-      postError(demux, GST_STREAM_ERROR_DECODE, i18n::tr("media.bink2-demux-loop.picture-could-not-be-mapped"));
+      postError(demux, GST_STREAM_ERROR_DECODE, i18n::tr("playback.bink2.picture-map-failed"));
       endOn(demux, GST_FLOW_ERROR);
       return;
     }
@@ -488,10 +481,7 @@ void luciole::media::bink2::runStreamingTask(gpointer data) {
   try {
     streamingPass(demux);
   } catch (const std::exception& error) {
-    postError(
-        demux, GST_STREAM_ERROR_FAILED,
-        i18n::tr("media.bink2-demux-loop.video-could-not-be-played", "reason", error.what())
-    );
+    postError(demux, GST_STREAM_ERROR_FAILED, i18n::tr("playback.bink2.play-failed", "reason", error.what()));
     gst_pad_pause_task(demux.sink);
   }
 }

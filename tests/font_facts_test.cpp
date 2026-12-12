@@ -134,16 +134,13 @@ namespace {
       return found == rows.end() ? std::string() : found->value;
     };
     TEST_CHECK(
-        row("thumbnails.font-facts.family") == facts->family
-        && row("thumbnails.font-facts.glyphs") == std::to_string(glyphs)
+        row("properties.font.family") == facts->family && row("properties.font.glyphs") == std::to_string(glyphs)
     );
     TEST_CHECK(
-        row("thumbnails.font-facts.faces") == std::to_string(faces.size())
-        && row("thumbnails.font-facts.axes").empty() == !variable
+        row("properties.font.faces") == std::to_string(faces.size()) && row("properties.font.axes").empty() == !variable
     );
     TEST_CHECK(
-        row("thumbnails.font-facts.monospaced")
-            == (facts->monospace ? "thumbnails.font-facts.yes" : "thumbnails.font-facts.no")
+        row("properties.font.monospaced") == (facts->monospace ? "properties.font.yes" : "properties.font.no")
         && !row("properties.image.format").empty()
     );
     return *facts;

@@ -21,23 +21,21 @@ namespace luciole::editing {
       if (bytes.size() > kTableByteLimit) {
         return std::unexpected(refusal(
             TableRefusal::TooLarge,
-            opened ? i18n::tr("editing.table-session.file-larger-than-1-mib-table")
-                   : i18n::tr("editing.table-session.change-makes-file-larger-than-1-mib")
+            opened ? i18n::tr("editing.table.too-large") : i18n::tr("editing.table.change-too-large")
         ));
       }
       formats::Table table = formats::readTable(bytes, dialect);
       if (table.truncated) {
         return std::unexpected(refusal(
             TableRefusal::Truncated,
-            opened ? i18n::tr("editing.table-session.file-has-too-many-rows-columns-cells")
-                   : i18n::tr("editing.table-session.change-gives-table-too-many-rows-columns-cells")
+            opened ? i18n::tr("editing.table.too-many-cells") : i18n::tr("editing.table.change-too-many-cells")
         ));
       }
       if (table.unterminatedQuote) {
         return std::unexpected(refusal(
             TableRefusal::UnterminatedQuote,
-            opened ? i18n::tr("editing.table-session.file-has-unclosed-quote-cannot-be-edited")
-                   : i18n::tr("editing.table-session.change-leaves-unclosed-quote")
+            opened ? i18n::tr("editing.table.unclosed-quote-read-only")
+                   : i18n::tr("editing.table.change-unclosed-quote")
         ));
       }
       return table;
@@ -46,15 +44,15 @@ namespace luciole::editing {
     TableError writerRefusal(formats::EditError error) {
       switch (error) {
       case formats::EditError::RowOutOfRange:
-        return refusal(TableRefusal::RowOutOfRange, i18n::tr("editing.table-session.row-not-in-table"));
+        return refusal(TableRefusal::RowOutOfRange, i18n::tr("editing.table.row-out-of-range"));
       case formats::EditError::ColumnOutOfRange:
-        return refusal(TableRefusal::ColumnOutOfRange, i18n::tr("editing.table-session.column-not-in-table"));
+        return refusal(TableRefusal::ColumnOutOfRange, i18n::tr("editing.table.column-out-of-range"));
       case formats::EditError::DuplicateCell:
-        return refusal(TableRefusal::DuplicateCell, i18n::tr("editing.table-session.same-cell-changed-twice"));
+        return refusal(TableRefusal::DuplicateCell, i18n::tr("editing.table.duplicate-cell"));
       case formats::EditError::UnterminatedQuote:
         break;
       }
-      return refusal(TableRefusal::UnterminatedQuote, i18n::tr("editing.table-session.file-has-unclosed-quote"));
+      return refusal(TableRefusal::UnterminatedQuote, i18n::tr("editing.table.unclosed-quote"));
     }
   } // namespace
 
@@ -112,9 +110,7 @@ namespace luciole::editing {
 
   std::expected<void, TableError> TableSession::deleteRow(std::size_t row) {
     if (row == 0 && rowCount() == 1) {
-      return std::unexpected(
-          refusal(TableRefusal::LastRow, i18n::tr("editing.table-session.only-row-cannot-be-deleted"))
-      );
+      return std::unexpected(refusal(TableRefusal::LastRow, i18n::tr("editing.table.last-row")));
     }
     return commit(formats::deleteRow(bytes(), m_dialect, row));
   }
@@ -125,9 +121,7 @@ namespace luciole::editing {
 
   std::expected<void, TableError> TableSession::deleteColumn(std::size_t column) {
     if (column == 0 && columnCount() == 1) {
-      return std::unexpected(
-          refusal(TableRefusal::LastColumn, i18n::tr("editing.table-session.only-column-cannot-be-deleted"))
-      );
+      return std::unexpected(refusal(TableRefusal::LastColumn, i18n::tr("editing.table.last-column")));
     }
     return commit(formats::deleteColumn(bytes(), m_dialect, column));
   }

@@ -322,11 +322,7 @@ luciole::unmeasuredSnapshot(const Location& location, const workbench::LayoutSet
       .jumpLocations = {},
       .shares = {},
       .total = 0,
-      .error =
-          FileError{
-              .kind = FileErrorKind::Unsupported,
-              .message = i18n::tr("browser.workbench-snapshot.this-location-is-not-local-folder")
-          },
+      .error = FileError{.kind = FileErrorKind::Unsupported, .message = i18n::tr("workbench.location.not-local")},
       .notMeasured = true
   });
 }

@@ -8,7 +8,7 @@
 namespace luciole::media::bink2 {
   namespace {
     constexpr char kJoin = '|';
-    constexpr std::string_view kPrefix = "media.bink2-";
+    constexpr std::string_view kPrefix = "playback.bink2.";
     constexpr std::size_t kMostValues = 3;
 
     std::vector<std::string_view> split(std::string_view text) {

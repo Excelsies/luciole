@@ -29,9 +29,9 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kLoadingKey = "view.placeholder.loading";
-    constexpr std::string_view kArchiveUnreadableKey = "ui.column-preview-content.this-archive-could-not-be-read";
+    constexpr std::string_view kArchiveUnreadableKey = "preview.archive.read-failed";
     constexpr std::string_view kReadErrorKey = "preview.status.read-error";
-    constexpr std::string_view kNoTextKey = "ui.column-preview-loads.this-document-has-no-text";
+    constexpr std::string_view kNoTextKey = "preview.document.no-text";
 
     // Bounds of a preview, which loads on its own as the cursor rests on a file; extraction has none.
     constexpr ArchiveLimits kArchiveLimits{
@@ -322,15 +322,10 @@ namespace luciole {
           m_status = ColumnPreviewStatus::Shown;
           m_showsTable = true;
         } else if (hasTable()) {
-          table().setMessage(
-              result ? i18n::tr("ui.column-preview-loads.this-table-could-not-be-read") : result.error()
-          );
+          table().setMessage(result ? i18n::tr("preview.table.read-failed") : result.error());
           badge(i18n::tr(kReadErrorKey));
         } else {
-          fail(
-              result ? i18n::tr("ui.column-preview-loads.this-table-could-not-be-read") : result.error(),
-              i18n::tr(kReadErrorKey)
-          );
+          fail(result ? i18n::tr("preview.table.read-failed") : result.error(), i18n::tr(kReadErrorKey));
         }
         needFrame();
       }
@@ -372,10 +367,7 @@ namespace luciole {
       void read() {
         if (m_service->phase() == ArchivePhase::WaitingPassword) {
           m_service.reset();
-          fail(
-              i18n::tr("ui.column-preview-loads.this-archive-asks-for-password-so-its"),
-              i18n::tr("ui.column-preview-content.password-needed")
-          );
+          fail(i18n::tr("preview.archive.password-protected"), i18n::tr("preview.badge.password-needed"));
           return;
         }
         if (m_service->busy()) {

@@ -1029,7 +1029,7 @@ void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luc
     const auto label = i18n::tr(luciole::detailsColumnLabelKey(candidate));
     entries.push_back(
         {.id = static_cast<int>(candidate) + 1,
-         .label = leftOut ? i18n::tr("workbench.columns.column-does-not-fit", "label", label) : label,
+         .label = leftOut ? i18n::tr("workbench.list.column-left-out", "label", label) : label,
          .enabled = !leftOut,
          .checkmark = true,
          .toggleState = luciole::detailsColumnVisible(m_columns.columnVisibility(), candidate) ? 1 : 0,

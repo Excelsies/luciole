@@ -36,22 +36,20 @@ namespace {
   // The reason `text` cannot be editor text, ignoring the line limit.
   std::optional<std::string> textRefusal(std::string_view text) {
     if (text.contains('\r')) {
-      return i18n::tr("editing.text-buffer.text-contains-carriage-return");
+      return i18n::tr("editing.text.carriage-return");
     }
     if (text.contains('\0')) {
-      return i18n::tr("editing.text-buffer.text-contains-nul-byte");
+      return i18n::tr("editing.text.nul-byte");
     }
     if (!luciole::formats::textFacts(text).validUtf8) {
-      return i18n::tr("editing.text-buffer.text-is-not-valid-utf-8");
+      return i18n::tr("editing.text.invalid-utf8");
     }
     return std::nullopt;
   }
 
-  std::string lineTooLong(std::size_t line) {
-    return i18n::tr("editing.text-buffer.line-longer-than-16-kib", "line", line + 1);
-  }
+  std::string lineTooLong(std::size_t line) { return i18n::tr("editing.text.line-too-long", "line", line + 1); }
 
-  constexpr std::string_view kNoSpacesKey = "editing.text-buffer.indent-unit-needs-a-space";
+  constexpr std::string_view kNoSpacesKey = "editing.text.indent-needs-space";
 
   std::string indentText(luciole::editing::IndentUnit unit) { return unit.tab ? "\t" : std::string(unit.spaces, ' '); }
 
@@ -76,7 +74,7 @@ namespace {
 
 std::expected<luciole::editing::TextBuffer, std::string> luciole::editing::TextBuffer::create(std::string_view text) {
   if (text.size() > kEditByteLimit) {
-    return std::unexpected(i18n::tr("editing.text-buffer.text-is-larger-than-1-mib"));
+    return std::unexpected(i18n::tr("editing.text.too-large"));
   }
   if (auto reason = textRefusal(text)) {
     return std::unexpected(std::move(*reason));
@@ -157,7 +155,7 @@ luciole::editing::TextBuffer::refusal(TextPosition start, TextPosition end, std:
     removed += m_lines[line].size() + 1;
   }
   if (m_bytes - removed + text.size() > kEditByteLimit) {
-    return i18n::tr("editing.text-buffer.edit-would-make-text-larger-than-1");
+    return i18n::tr("editing.text.edit-too-large");
   }
   const auto tail = m_lines[end.line].size() - end.byte;
   std::size_t from = 0;
@@ -168,7 +166,7 @@ luciole::editing::TextBuffer::refusal(TextPosition start, TextPosition end, std:
     auto width = (last ? text.size() : lf) - from;
     width += (line == start.line ? start.byte : 0) + (last ? tail : 0);
     if (width > kEditLineBytes) {
-      return i18n::tr("editing.text-buffer.edit-makes-line-longer-than-16-kib", "line", line + 1);
+      return i18n::tr("editing.text.edit-line-too-long", "line", line + 1);
     }
     if (last) {
       return std::nullopt;
@@ -240,10 +238,10 @@ luciole::editing::EditResult luciole::editing::TextBuffer::edit(
 
 luciole::editing::EditResult luciole::editing::TextBuffer::insertText(std::string_view text, std::uint64_t nowMs) {
   if (text.contains('\0')) {
-    return std::unexpected(i18n::tr("editing.text-buffer.inserted-text-contains-nul-byte"));
+    return std::unexpected(i18n::tr("editing.text.insert-nul-byte"));
   }
   if (!formats::textFacts(text).validUtf8) {
-    return std::unexpected(i18n::tr("editing.text-buffer.inserted-text-is-not-valid-utf-8"));
+    return std::unexpected(i18n::tr("editing.text.insert-invalid-utf8"));
   }
   const auto clean = withLf(text);
   const bool typing =

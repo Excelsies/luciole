@@ -12,14 +12,14 @@ namespace luciole::media {
       switch (code) {
       case GST_STREAM_ERROR_TYPE_NOT_FOUND:
       case GST_STREAM_ERROR_WRONG_TYPE:
-        return i18n::tr("media.error-words.this-file-is-not-media-file-this");
+        return i18n::tr("playback.error.not-media");
       case GST_STREAM_ERROR_CODEC_NOT_FOUND:
-        return i18n::tr("media.error-words.this-file-uses-format-this-build-cannot");
+        return i18n::tr("playback.error.format-unsupported");
       case GST_STREAM_ERROR_DECODE:
       case GST_STREAM_ERROR_DEMUX:
       case GST_STREAM_ERROR_FORMAT:
       case GST_STREAM_ERROR_FAILED:
-        return i18n::tr("media.error-words.this-file-is-damaged-or-none-of");
+        return i18n::tr("playback.error.damaged");
       default:
         return i18n::tr(kCannotPlayKey);
       }
@@ -32,16 +32,16 @@ namespace luciole::media {
       case GST_RESOURCE_ERROR_READ:
       case GST_RESOURCE_ERROR_SEEK:
       case GST_RESOURCE_ERROR_BUSY:
-        return i18n::tr("media.error-words.this-file-could-not-be-read");
+        return i18n::tr("playback.error.unreadable");
       case GST_RESOURCE_ERROR_NOT_AUTHORIZED:
         // The refusal of a network source carries its own sentence; any other source refusing access is a file the
         // user may not read.
         return error.message != nullptr && i18n::tr(kLocalOnlyKey) == error.message
             ? i18n::tr(kLocalOnlyKey)
-            : i18n::tr("media.error-words.this-file-could-not-be-opened-you");
+            : i18n::tr("playback.error.permission-denied");
       case GST_RESOURCE_ERROR_OPEN_WRITE:
       case GST_RESOURCE_ERROR_NO_SPACE_LEFT:
-        return i18n::tr("media.error-words.sound-or-video-output-could-not-be");
+        return i18n::tr("playback.error.output-failed");
       default:
         return i18n::tr(kCannotPlayKey);
       }
@@ -74,7 +74,7 @@ namespace luciole::media {
       return resourceWords(*error);
     }
     if (error->domain == GST_CORE_ERROR && error->code == GST_CORE_ERROR_MISSING_PLUGIN) {
-      return i18n::tr("media.error-words.this-file-needs-decoder-that-is-not");
+      return i18n::tr("playback.error.decoder-missing");
     }
     return i18n::tr(kCannotPlayKey);
   }

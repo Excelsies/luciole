@@ -3127,7 +3127,7 @@ void BrowserPage::syncBrowser() {
   m_viewSwitch->setOptionTooltip(2, luciole::shortcutTooltip(i18n::tr("view.mode.column"), Action::Miller));
   if (!choosing()) {
     m_viewSwitch->setOptionTooltip(
-        3, luciole::shortcutTooltip(i18n::tr("workbench.view.workbench-view"), Action::Workbench)
+        3, luciole::shortcutTooltip(i18n::tr("workbench.toolbar.view-tooltip"), Action::Workbench)
     );
   }
   const bool showEmptyTrash = !choosing() && snapshot.location && snapshot.location->isTrash();
@@ -3673,7 +3673,7 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
                        {.label = "",
                         .glyph = "layout-dashboard",
                         .tooltip =
-                            luciole::shortcutTooltip(i18n::tr("workbench.view.workbench-view"), Action::Workbench)}
+                            luciole::shortcutTooltip(i18n::tr("workbench.toolbar.view-tooltip"), Action::Workbench)}
                    );
                  }
                  return views;

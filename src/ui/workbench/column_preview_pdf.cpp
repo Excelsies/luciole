@@ -33,7 +33,7 @@ namespace luciole {
         m_view.showMessage(i18n::tr(kLoadingKey));
         const auto path = m_location.nativePath();
         if (!path) {
-          fail(i18n::tr("ui.column-preview-pdf.only-local-pdf-files-are-shown-page"), i18n::tr(kReadErrorKey));
+          fail(i18n::tr("preview.pdf.not-local"), i18n::tr(kReadErrorKey));
           return;
         }
         m_source = {.path = *path, .size = request.entry.size, .modified = request.entry.modifiedSeconds};
@@ -78,7 +78,7 @@ namespace luciole {
     private:
       void arrived(JobResult<Info> info) {
         if (!info) {
-          fail(i18n::tr("ui.column-preview-pdf.this-pdf-could-not-be-read"), i18n::tr(kReadErrorKey));
+          fail(i18n::tr("preview.pdf.read-failed"), i18n::tr(kReadErrorKey));
         } else if (!*info) {
           refuse(info->error());
         } else {
@@ -90,34 +90,19 @@ namespace luciole {
       void refuse(PdfFailure failure) {
         switch (failure) {
         case PdfFailure::Encrypted:
-          fail(
-              i18n::tr("ui.column-preview-pdf.this-pdf-asks-for-password-so-its"),
-              i18n::tr("ui.column-preview-content.password-needed")
-          );
+          fail(i18n::tr("preview.pdf.password-protected"), i18n::tr("preview.badge.password-needed"));
           break;
         case PdfFailure::TooLarge:
-          fail(
-              i18n::tr("ui.column-preview-pdf.this-pdf-is-larger-than-size-limit"),
-              i18n::tr("ui.column-preview-content.too-large")
-          );
+          fail(i18n::tr("preview.pdf.too-large"), i18n::tr("preview.badge.too-large"));
           break;
         case PdfFailure::Changed:
-          fail(
-              i18n::tr("ui.column-preview-pdf.this-file-changed-select-it-again"),
-              i18n::tr("preview.status.file-changed")
-          );
+          fail(i18n::tr("preview.pdf.changed"), i18n::tr("preview.status.file-changed"));
           break;
         case PdfFailure::TimedOut:
-          fail(
-              i18n::tr("ui.column-preview-pdf.this-pdf-took-too-long-to-read"),
-              i18n::tr("ui.column-preview-pdf.too-slow")
-          );
+          fail(i18n::tr("preview.pdf.timed-out"), i18n::tr("preview.badge.too-slow"));
           break;
         case PdfFailure::Unreadable:
-          fail(
-              i18n::tr("ui.column-preview-pdf.this-pdf-could-not-be-read"),
-              i18n::tr("ui.column-preview-content.damaged")
-          );
+          fail(i18n::tr("preview.pdf.read-failed"), i18n::tr("preview.badge.damaged"));
           break;
         case PdfFailure::Cancelled:
           break;
@@ -137,7 +122,7 @@ namespace luciole {
         // Of a link, the link's place, then what it leads to.
         details.emplace_back(i18n::tr("common.location"), locationEditText(m_linkedFrom.value_or(m_location)));
         if (m_linkedFrom) {
-          details.emplace_back(i18n::tr("ui.column-preview-pdf.link-target"), locationEditText(m_location));
+          details.emplace_back(i18n::tr("preview.pdf.link-target-label"), locationEditText(m_location));
         }
         m_pages->setDocument(info, details);
         m_view.setContent(std::move(made));

@@ -7,7 +7,7 @@
 namespace luciole {
   std::string atlasButtonTip(std::size_t index) {
     constexpr std::array<const char*, kAtlasButtonCount> kKeys{
-        "ui.atlas-part.zoom-in", "ui.atlas-part.zoom-out", "ui.atlas-part.recenter"
+        "workbench.atlas.zoom-in", "workbench.atlas.zoom-out", "workbench.atlas.recenter"
     };
     // The caller checks the index against kAtlasButtonCount; a wrong one throws.
     return i18n::tr(kKeys.at(index));

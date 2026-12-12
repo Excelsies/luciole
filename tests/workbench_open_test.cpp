@@ -227,7 +227,7 @@ namespace {
     TEST_CHECK(luciole::ActionRegistry::browseArchiveState(false, facts).enabled);
     const auto text = luciole::archiveFactsFor(folder.at("note.txt"), {});
     TEST_CHECK(
-        luciole::ActionRegistry::browseArchiveState(false, text).reasonKey == "workbench.actions.select-one-archive"
+        luciole::ActionRegistry::browseArchiveState(false, text).reasonKey == "actions.browse-archive.needs-one"
     );
   }
 } // namespace

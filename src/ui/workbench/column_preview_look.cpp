@@ -28,8 +28,8 @@ namespace luciole {
   namespace {
     const Logger kLog("column-preview-look");
 
-    constexpr std::string_view kNamedKey = "ui.column-preview-look.this-file-is-named-as-name-but-holds-actual";
-    constexpr std::string_view kUnnamedKey = "ui.column-preview-look.this-file-holds-actual-which-its-name-does";
+    constexpr std::string_view kNamedKey = "preview.mismatch.named";
+    constexpr std::string_view kUnnamedKey = "preview.mismatch.unnamed";
 
     // The kind that shows a format, for the kinds a look can reach; none for a format no loader here shows.
     std::optional<ColumnPreviewKind> kindFor(ContentClass format, bool playback) {
@@ -278,9 +278,7 @@ namespace luciole {
         try {
           m_inner = startKindLoad(m_view, m_request, m_workers, innerFrameNeeded());
         } catch (const std::invalid_argument&) {
-          fail(
-              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr("preview.status.read-error")
-          );
+          fail(i18n::tr("preview.load.failed"), i18n::tr("preview.status.read-error"));
         }
       }
 

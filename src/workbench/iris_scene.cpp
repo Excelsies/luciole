@@ -144,9 +144,7 @@ namespace luciole::workbench::iris {
       row.nameWidth =
           dial.compact ? width - 8 - kCompactMetricWidth - 2 * 8 - 14 : width - 8 - 18 - kMetricWidth - 3 * 8 - 22;
       if (sector.kind == SectorKind::More) {
-        row.name = i18n::tr(
-            "workbench.iris-scene.plus-count-more", "count", countText(static_cast<double>(sector.merged.size()))
-        );
+        row.name = i18n::tr("workbench.iris.more", "count", countText(static_cast<double>(sector.merged.size())));
       } else {
         row.name = drawnName(tree.nodes[sector.node]);
         row.metric = measureLabel(tree, sector.node, input.settings.sizeBy);
@@ -301,33 +299,30 @@ namespace luciole::workbench::iris {
     }
     switch (folderState(node)) {
     case FolderState::NotMeasured:
-      return i18n::tr("workbench.iris-scene.not-measured-here");
+      return i18n::tr("workbench.iris.not-measured");
     case FolderState::Unreadable:
-      return i18n::tr("workbench.iris-scene.folder-could-not-be-read");
+      return i18n::tr("workbench.iris.read-failed");
     case FolderState::OtherFilesystem:
-      return i18n::tr("workbench.iris-scene.on-another-filesystem-not-scanned");
+      return i18n::tr("workbench.iris.other-filesystem");
     case FolderState::NotExpanded:
-      return i18n::tr("workbench.iris-scene.not-expanded-in-this-snapshot-items", "items", itemsLabel(tree, folder));
+      return i18n::tr("workbench.iris.not-expanded", "items", itemsLabel(tree, folder));
     case FolderState::Listed:
       break;
     }
     const auto all = children(tree, folder);
     if (node.items > 0 && all.empty()) {
-      return i18n::tr("workbench.iris-scene.not-listed-yet-items", "items", itemsLabel(tree, folder));
+      return i18n::tr("workbench.iris.not-listed", "items", itemsLabel(tree, folder));
     }
     if (!filter.empty()) {
-      return i18n::tr(
-          "workbench.iris-scene.nothing-matches-filter", "filter", middleEllipsis(filter, kFilterNoteChars)
-      );
+      return i18n::tr("workbench.iris.no-match", "filter", middleEllipsis(filter, kFilterNoteChars));
     }
     const auto hidden = static_cast<std::size_t>(std::ranges::count_if(all, [&tree](NodeId id) {
       return hasNode(tree, id) && tree.nodes[id].hidden;
     }));
     if (hidden > 0) {
       return i18n::tr(
-          hidden == 1 ? "workbench.iris-scene.only-count-hidden-entry"
-                      : "workbench.iris-scene.only-count-hidden-entries",
-          "count", countText(static_cast<double>(hidden))
+          hidden == 1 ? "workbench.iris.only-hidden" : "workbench.iris.only-hidden-plural", "count",
+          countText(static_cast<double>(hidden))
       );
     }
     return i18n::tr("view.placeholder.empty-folder");

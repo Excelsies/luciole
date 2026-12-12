@@ -135,12 +135,12 @@ namespace {
   // The sentence an encoding that cannot be saved back says is one line; the one naming a character in a text takes at
   // most two, at the widest names and code points.
   void editNoticesFit(::test::SceneCapture& capture) {
-    noticeFits(capture, i18n::tr("app.preview-edit-text.saving-would-change-parts-you-did-not"), 1.0F);
+    noticeFits(capture, i18n::tr("editing.notice.changes-unedited-parts"), 1.0F);
     noticeFits(
         capture,
         i18n::tr(
-            "app.preview-edit-text.character-on-line-is-not-in-charset", "character", "\xF0\x9F\x98\x80", "code",
-            "U+1F600", "line", "99999", "charset", "Windows-1252"
+            "editing.save.character-not-in-charset", "character", "\xF0\x9F\x98\x80", "code", "U+1F600", "line",
+            "99999", "charset", "Windows-1252"
         ),
         2.0F
     );

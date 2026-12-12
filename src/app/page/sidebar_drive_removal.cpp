@@ -138,7 +138,7 @@ void SidebarController::beginDriveRemoval(const luciole::Drive& selected) {
         m_removingDrive = false;
         // A page that kept its changes has said why (its failed save, or the question was closed on purpose).
         if (reason == luciole::CloseGate::Abandon::Busy) {
-          m_page.actionError(i18n::tr("app.sidebar-drive-removal.answer-open-question-first"));
+          m_page.actionError(i18n::tr("editing.save-question.answer-first"));
         }
       }
   );

@@ -18,7 +18,7 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kUnsupportedKey = "ui.column-preview-content.unsupported";
+    constexpr std::string_view kUnsupportedKey = "preview.badge.unsupported";
 
     using Head = std::string_view;
 
@@ -48,24 +48,24 @@ namespace luciole {
     };
 
     constexpr std::array kFormats{
-        FormatRow{"miff", "ui.column-preview-notice.imagemagick-picture", miff, true},
-        FormatRow{"psd", "ui.column-preview-notice.photoshop-picture", psd, true},
-        FormatRow{"jng", "ui.column-preview-notice.jng-picture", jng, true},
-        FormatRow{"pcd", "ui.column-preview-notice.photo-cd-picture", photoCd, true},
-        FormatRow{"pict pct pic", "ui.column-preview-notice.macintosh-pict-picture", nullptr, true},
+        FormatRow{"miff", "preview.format-notice.imagemagick", miff, true},
+        FormatRow{"psd", "preview.format-notice.photoshop", psd, true},
+        FormatRow{"jng", "preview.format-notice.jng", jng, true},
+        FormatRow{"pcd", "preview.format-notice.photo-cd", photoCd, true},
+        FormatRow{"pict pct pic", "preview.format-notice.pict", nullptr, true},
         // No name: a TIFF the loaders read needs nothing, so this row is found only by the bytes of a TIFF refused as
         // unsupported (the form is one only ImageMagick reads, and it cannot run).
-        FormatRow{"", "ui.column-preview-notice.tiff-picture", tiff, true, "image/tiff"},
-        FormatRow{"mng", "ui.column-preview-notice.mng-animation", mng},
-        FormatRow{"ps eps", "ui.column-preview-notice.postscript-document", postscript},
-        FormatRow{"ai", "ui.column-preview-notice.illustrator-file", postscript},
-        FormatRow{"thd", "ui.column-preview-notice.dolby-truehd-sound-file", trueHd},
-        FormatRow{"mlp", "ui.column-preview-notice.meridian-lossless-packing-sound-file", mlp},
-        FormatRow{"adx", "ui.column-preview-notice.cri-adx-sound-file", adx},
-        FormatRow{"swf", "ui.column-preview-notice.flash-movie", flash},
-        FormatRow{"dfpwm", "ui.column-preview-notice.dfpwm-sound-file", nullptr},
-        FormatRow{"g722", "ui.column-preview-notice.g-722-sound-file", nullptr},
-        FormatRow{"obu", "ui.column-preview-notice.av1-video-stream", nullptr},
+        FormatRow{"", "preview.format-notice.tiff", tiff, true, "image/tiff"},
+        FormatRow{"mng", "preview.format-notice.mng", mng},
+        FormatRow{"ps eps", "preview.format-notice.postscript", postscript},
+        FormatRow{"ai", "preview.format-notice.illustrator", postscript},
+        FormatRow{"thd", "preview.format-notice.truehd", trueHd},
+        FormatRow{"mlp", "preview.format-notice.mlp", mlp},
+        FormatRow{"adx", "preview.format-notice.adx", adx},
+        FormatRow{"swf", "preview.format-notice.swf", flash},
+        FormatRow{"dfpwm", "preview.format-notice.dfpwm", nullptr},
+        FormatRow{"g722", "preview.format-notice.g722", nullptr},
+        FormatRow{"obu", "preview.format-notice.av1", nullptr},
     };
 
     // What a name says it is, in one lookup over the 3D formats without a reader and the table above.
@@ -226,9 +226,7 @@ namespace luciole {
                                     : startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
           m_status = ColumnPreviewStatus::Loading;
         } catch (const std::invalid_argument&) {
-          fail(
-              i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr("preview.status.read-error")
-          );
+          fail(i18n::tr("preview.load.failed"), i18n::tr("preview.status.read-error"));
         }
       }
 
@@ -287,35 +285,23 @@ namespace luciole {
   }
 
   PreviewNotice unsupportedPictureNotice() {
-    return {i18n::tr("ui.column-preview-notice.this-picture-format-is-not-supported"), i18n::tr(kUnsupportedKey)};
+    return {i18n::tr("preview.picture.unsupported"), i18n::tr(kUnsupportedKey)};
   }
 
   PreviewNotice unreadablePictureNotice() {
-    return {
-        i18n::tr("ui.column-preview-notice.this-picture-is-damaged-or-uses-variant"),
-        i18n::tr("preview.status.read-error")
-    };
+    return {i18n::tr("preview.picture.damaged"), i18n::tr("preview.status.read-error")};
   }
 
   PreviewNotice timedOutPictureNotice() {
-    return {
-        i18n::tr("ui.column-preview-notice.this-picture-took-too-long-to-read"),
-        i18n::tr("ui.column-preview-notice.timed-out")
-    };
+    return {i18n::tr("preview.picture.timed-out"), i18n::tr("preview.badge.timed-out")};
   }
 
   PreviewNotice noPicturePictureNotice() {
-    return {
-        i18n::tr("ui.column-preview-notice.this-file-holds-no-picture-in-its-first-part"),
-        i18n::tr("ui.column-preview-content.no-picture")
-    };
+    return {i18n::tr("preview.picture.no-picture"), i18n::tr("preview.badge.no-picture")};
   }
 
   PreviewNotice largePictureNotice() {
-    return {
-        i18n::tr("ui.column-preview-notice.this-picture-is-too-large-to-preview"),
-        i18n::tr("ui.column-preview-content.too-large")
-    };
+    return {i18n::tr("preview.picture.too-large"), i18n::tr("preview.badge.too-large")};
   }
 
   std::unique_ptr<ColumnPreviewLoad> startNoticeLoad(

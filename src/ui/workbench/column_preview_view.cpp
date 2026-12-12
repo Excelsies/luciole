@@ -32,10 +32,10 @@ namespace luciole {
     constexpr int kNoticeLines = 3;
     constexpr int kLinkLines = 3; // of a link's path or sentence
     constexpr auto kLinkBadgeKey = "properties.kind.link";
-    constexpr auto kEnableTooltipKey = "ui.column-preview-view.edit-this-file-here";
-    constexpr auto kSmallerKey = "ui.column-preview-view.smaller";
-    constexpr auto kLargerKey = "ui.column-preview-view.larger";
-    constexpr auto kResetKey = "ui.column-preview-view.back-to-100";
+    constexpr auto kEnableTooltipKey = "editing.bar.enable-tooltip";
+    constexpr auto kSmallerKey = "preview.zoom.smaller";
+    constexpr auto kLargerKey = "preview.zoom.larger";
+    constexpr auto kResetKey = "preview.zoom.reset";
 
     void show(Node& node, bool shown) {
       node.setVisible(shown);
@@ -117,7 +117,7 @@ namespace luciole {
                 {.out = &m_editRow, .align = FlexAlign::Center, .gap = Style::spaceSm},
                 ui::button(
                     {.out = &m_enable,
-                     .text = i18n::tr("ui.column-preview-view.enable-editing"),
+                     .text = i18n::tr("editing.bar.enable"),
                      .variant = ButtonVariant::Default,
                      .paddingH = Style::spaceSm,
                      .onClick =
@@ -141,7 +141,7 @@ namespace luciole {
                 ),
                 ui::button(
                     {.out = &m_stop,
-                     .text = i18n::tr("ui.column-preview-view.stop-editing"),
+                     .text = i18n::tr("editing.bar.stop"),
                      .variant = ButtonVariant::Default,
                      .paddingH = Style::spaceSm,
                      .onClick =
@@ -153,7 +153,7 @@ namespace luciole {
                 ),
                 ui::label(
                     {.out = &m_unsaved,
-                     .text = i18n::tr("ui.column-preview-view.unsaved-changes"),
+                     .text = i18n::tr("editing.bar.unsaved"),
                      .color = quiet,
                      .maxLines = 1,
                      .ellipsize = TextEllipsize::End,

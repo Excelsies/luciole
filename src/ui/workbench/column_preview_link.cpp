@@ -15,10 +15,10 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kLoadingKey = "view.placeholder.loading";
-    constexpr std::string_view kMissingKey = "ui.column-preview-link.target-of-this-link-is-missing";
-    constexpr std::string_view kLoopKey = "ui.column-preview-link.link-points-back-to-itself";
-    constexpr std::string_view kUnreachableKey = "ui.column-preview-link.target-of-this-link-could-not-be-reached";
-    constexpr std::string_view kChangedKey = "ui.column-preview-link.links-target-changed-while-it-was-read";
+    constexpr std::string_view kMissingKey = "preview.link.target-missing";
+    constexpr std::string_view kLoopKey = "preview.link.loop";
+    constexpr std::string_view kUnreachableKey = "preview.link.unreachable";
+    constexpr std::string_view kChangedKey = "preview.link.target-changed";
     constexpr std::string_view kReadErrorKey = "preview.status.read-error";
 
     class LinkLoad final : public ColumnPreviewLoad {
@@ -135,7 +135,7 @@ namespace luciole {
         try {
           m_inner = startColumnPreviewLoad(m_view, request, m_workers, m_frameNeeded);
         } catch (const std::invalid_argument&) {
-          fail(i18n::tr("ui.column-preview-link.this-file-could-not-be-previewed"), i18n::tr(kReadErrorKey));
+          fail(i18n::tr("preview.load.failed"), i18n::tr(kReadErrorKey));
         }
         needFrame();
       }

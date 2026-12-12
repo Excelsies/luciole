@@ -1490,7 +1490,7 @@ namespace {
     model.applySnapshot(snapshot());
     luciole::ActionContext context{.model = model, .query = {}, .pinned = {}, .viewMode = luciole::ViewMode::Workbench};
     const auto request = R::capture(context);
-    TEST_CHECK(R::definition(A::Workbench).labelKey == "workbench.keybinds.workbench-view");
+    TEST_CHECK(R::definition(A::Workbench).labelKey == "actions.workbench.label");
     TEST_CHECK(R::state(A::Workbench, context, request).checked == 1);
     TEST_CHECK(R::state(A::List, context, request).checked == 0);
     TEST_CHECK(R::state(A::Miller, context, request).checked == 0);

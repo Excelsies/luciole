@@ -225,7 +225,7 @@ SettingsDialog::SettingsDialog(
   addSearchRow(cachedRow.get(), cachedTitle, cachedSubtitle);
   m_section->addChild(std::move(cachedRow));
   addFilePickerPage();
-  section(i18n::tr("ui.settings-dialog-archives.archive-like-files"), "file-zip");
+  section(i18n::tr("settings.archive-like.title"), "file-zip");
   addArchiveContainers();
   section(i18n::tr("settings.section.keybinds"), "keyboard");
   addKeybinds();
@@ -336,7 +336,7 @@ void SettingsDialog::addViewsPage(std::function<void()> clearVisits) {
       {{i18n::tr("settings.view-mode.grid"), luciole::ViewMode::Grid},
        {i18n::tr("settings.view-mode.list"), luciole::ViewMode::List},
        {i18n::tr("settings.view-mode.columns"), luciole::ViewMode::Miller},
-       {i18n::tr("ui.settings-dialog-workbench.workbench"), luciole::ViewMode::Workbench}},
+       {i18n::tr("settings.workbench.title"), luciole::ViewMode::Workbench}},
       i18n::tr("settings.view-mode.hint")
   );
   addChoice(
@@ -960,8 +960,7 @@ void SettingsDialog::sync(
   );
   m_clearVisits->setEnabled(!clearingVisits);
   m_clearVisits->setText(
-      clearingVisits ? i18n::tr("settings.cache-clear.busy")
-                     : i18n::tr("ui.settings-dialog-workbench.clear-visit-history")
+      clearingVisits ? i18n::tr("settings.cache-clear.busy") : i18n::tr("settings.visit-history.button")
   );
   m_current = settings;
   m_inherited = inherited;
@@ -971,7 +970,7 @@ void SettingsDialog::sync(
   const bool transient = !error.empty() || clearingThumbnails || clearingVisits || busy;
   const std::string text = !error.empty() ? error
       : clearingThumbnails                ? i18n::tr("settings.cache-clear.busy-status")
-      : clearingVisits                    ? i18n::tr("ui.settings-dialog-workbench.clearing-visit-history")
+      : clearingVisits                    ? i18n::tr("settings.visit-history.busy-status")
       : busy                              ? i18n::tr("common.saving")
                                           : m_pendingStatus;
   setStatus(text, !error.empty() || (!transient && m_pendingStatusError));

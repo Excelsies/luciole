@@ -40,31 +40,31 @@ namespace {
   const char* titleKey(ClosedReason reason) {
     switch (reason) {
     case ClosedReason::TooShort:
-      return "ui.pane-header.title-closed-too-short";
+      return "workbench.pane-header.title-too-short";
     case ClosedReason::TooNarrow:
-      return "ui.pane-header.title-closed-too-narrow";
+      return "workbench.pane-header.title-too-narrow";
     case ClosedReason::TooShortAndNarrow:
-      return "ui.pane-header.title-closed-too-short-and-narrow";
+      return "workbench.pane-header.title-too-short-narrow";
     case ClosedReason::TooSmall:
     case ClosedReason::None:
       break;
     }
-    return "ui.pane-header.title-closed-too-small";
+    return "workbench.pane-header.title-too-small";
   }
 
   const char* tooltipKey(ClosedReason reason) {
     switch (reason) {
     case ClosedReason::TooShort:
-      return "ui.pane-header.tooltip-closed-too-short";
+      return "workbench.pane-header.tooltip-too-short";
     case ClosedReason::TooNarrow:
-      return "ui.pane-header.tooltip-closed-too-narrow";
+      return "workbench.pane-header.tooltip-too-narrow";
     case ClosedReason::TooShortAndNarrow:
-      return "ui.pane-header.tooltip-closed-too-short-and-narrow";
+      return "workbench.pane-header.tooltip-too-short-narrow";
     case ClosedReason::TooSmall:
     case ClosedReason::None:
       break;
     }
-    return "ui.pane-header.tooltip-closed-too-small";
+    return "workbench.pane-header.tooltip-too-small";
   }
 } // namespace
 
@@ -166,15 +166,15 @@ void PaneHeader::refresh() {
   m_collapse->setEnabled(!forced);
   m_collapse->setTooltip(
       forced            ? closedPaneTooltip(name, m_reason)
-          : m_collapsed ? i18n::tr("ui.pane-header.restore-name", "name", name)
-                        : i18n::tr("ui.pane-header.collapse-name", "name", name)
+          : m_collapsed ? i18n::tr("workbench.pane-header.restore", "name", name)
+                        : i18n::tr("workbench.pane-header.collapse", "name", name)
   );
   show(*m_collapse, !m_expanded || m_expand == nullptr);
   if (m_expand != nullptr) {
     m_expand->setGlyph(m_expanded ? "arrows-minimize" : "arrows-maximize");
     m_expand->setTooltip(
-        m_expanded ? i18n::tr("ui.pane-header.return-name-to-its-pane", "name", name)
-                   : i18n::tr("ui.pane-header.expand-name-to-the-whole-view", "name", name)
+        m_expanded ? i18n::tr("workbench.pane-header.return", "name", name)
+                   : i18n::tr("workbench.pane-header.expand", "name", name)
     );
     show(*m_expand, !m_collapsed);
   }

@@ -225,12 +225,11 @@ void AudioVisualView::refreshButtons() {
   showIn(*m_next, m_soundOnly);
   m_toggle->setGlyph(m_choice.on ? "ripple" : "ripple-off");
   m_toggle->setTooltip(
-      m_choice.on ? i18n::tr("ui.audio-visual-view.turn-off-the-audio-visualizer")
-                  : i18n::tr("ui.audio-visual-view.turn-on-the-audio-visualizer")
+      m_choice.on ? i18n::tr("playback.visualizer.turn-off") : i18n::tr("playback.visualizer.turn-on")
   );
   m_next->setEnabled(m_choice.on);
   m_next->setTooltip(
-      i18n::tr("ui.audio-visual-view.visual-click-for-the-next", "name", i18n::tr(audioVisualLabelKey(m_choice.kind)))
+      i18n::tr("playback.visualizer.cycle-tooltip", "name", i18n::tr(audioVisualLabelKey(m_choice.kind)))
   );
 }
 

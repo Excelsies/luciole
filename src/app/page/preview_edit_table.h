@@ -23,9 +23,8 @@ namespace luciole {
   struct TableEditAvailability;
   struct TableEditRequest;
 
-  inline constexpr std::string_view kSpreadsheetReadOnlyKey =
-      "app.preview-edit-table.xlsx-and-ods-spreadsheets-are-read-only";
-  inline constexpr std::string_view kLinkReadOnlyKey = "app.preview-edit-table.this-is-link-open-its-target-to";
+  inline constexpr std::string_view kSpreadsheetReadOnlyKey = "editing.table.spreadsheet-read-only";
+  inline constexpr std::string_view kLinkReadOnlyKey = "editing.table.link-read-only";
   // A table of at most this many bytes gets its new grid at once after a change; a larger one from a worker.
   inline constexpr std::size_t kInlineGridBytes = 256 * 1024;
 

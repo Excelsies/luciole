@@ -17,10 +17,10 @@ namespace luciole {
     };
 
     constexpr std::array<EditFace, kTableEditCount> kFaces{{
-        {.glyph = "row-insert-bottom", .tooltipKey = "ui.table-edit-bar.insert-row-below"},
-        {.glyph = "row-remove", .tooltipKey = "ui.table-edit-bar.delete-row"},
-        {.glyph = "column-insert-right", .tooltipKey = "ui.table-edit-bar.insert-column-to-right"},
-        {.glyph = "column-remove", .tooltipKey = "ui.table-edit-bar.delete-column"},
+        {.glyph = "row-insert-bottom", .tooltipKey = "editing.table-bar.insert-row"},
+        {.glyph = "row-remove", .tooltipKey = "editing.table-bar.delete-row"},
+        {.glyph = "column-insert-right", .tooltipKey = "editing.table-bar.insert-column"},
+        {.glyph = "column-remove", .tooltipKey = "editing.table-bar.delete-column"},
         {.glyph = "arrow-back-up", .tooltipKey = "common.undo"},
         {.glyph = "arrow-forward-up", .tooltipKey = "common.redo"},
     }};

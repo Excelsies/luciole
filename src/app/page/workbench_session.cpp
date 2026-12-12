@@ -206,7 +206,7 @@ namespace luciole {
     rows.reserve(request.listed.size() + 2);
     rows.push_back({
         .label = i18n::tr(
-            "app.workbench-session.count-more-in-folder", "count", count(request.count), "folder",
+            "workbench.more-menu.header", "count", count(request.count), "folder",
             workbench::middleEllipsis(folder, kFolderChars)
         ),
         .header = true,
@@ -222,9 +222,7 @@ namespace luciole {
     }
     if (request.count > request.listed.size()) {
       rows.push_back(
-          {.label = i18n::tr(
-               "app.workbench-session.count-more-not-listed", "count", count(request.count - request.listed.size())
-           ),
+          {.label = i18n::tr("workbench.more-menu.not-listed", "count", count(request.count - request.listed.size())),
            .enabled = false}
       );
     }

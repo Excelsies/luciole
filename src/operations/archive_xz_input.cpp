@@ -18,38 +18,24 @@ namespace {
     if (status == LZMA_MEMLIMIT_ERROR) {
       throwFileError(
           FileErrorKind::Unsupported,
-          sentence(
-              kind, "archive.xz.memory-limit",
-              "operations.archive-lzma-header.lzma-archive-exceeds-decoder-memory-limit",
-              "operations.archive-lzma-header.lzip-archive-exceeds-decoder-memory-limit"
-          )
+          sentence(kind, "archive.xz.memory-limit", "archive.lzma.memory-limit", "archive.lzip.memory-limit")
       );
     }
     if (status == LZMA_OPTIONS_ERROR || status == LZMA_UNSUPPORTED_CHECK) {
       throwFileError(
           FileErrorKind::Unsupported,
-          sentence(
-              kind, "archive.xz.unsupported",
-              "operations.archive-lzma-header.lzma-archive-uses-unsupported-compression-or",
-              "operations.archive-lzma-header.lzip-archive-uses-unsupported-compression-or"
-          )
+          sentence(kind, "archive.xz.unsupported", "archive.lzma.unsupported", "archive.lzip.unsupported")
       );
     }
     if (status == LZMA_MEM_ERROR) {
       throwFileError(
           FileErrorKind::Other,
-          sentence(
-              kind, "archive.xz.alloc-failed", "operations.archive-lzma-header.could-not-allocate-memory-for-lzma",
-              "operations.archive-lzma-header.could-not-allocate-memory-for-lzip"
-          )
+          sentence(kind, "archive.xz.alloc-failed", "archive.lzma.alloc-failed", "archive.lzip.alloc-failed")
       );
     }
     throwFileError(
         FileErrorKind::InvalidArgument,
-        sentence(
-            kind, "archive.xz.corrupt", "operations.archive-lzma-header.lzma-archive-is-corrupt-or-truncated",
-            "operations.archive-lzma-header.lzip-archive-is-corrupt-or-truncated"
-        )
+        sentence(kind, "archive.xz.corrupt", "archive.lzma.corrupt", "archive.lzip.corrupt")
     );
   }
   lzma_ret startDecoder(lzma_stream* stream, LzmaContainer kind) {
@@ -81,7 +67,7 @@ luciole::archive_work::XzInput::XzInput(Input& input, Work& work)
     : m_input(input), m_work(work), m_budget(decodedContainerBudget(work.limits)) {
   const auto kind = peek(input);
   if (!kind) {
-    throwFileError(FileErrorKind::Other, i18n::tr("operations.archive-lzma-header.input-is-not-xz-lzma-or-lzip"));
+    throwFileError(FileErrorKind::Other, i18n::tr("archive.lzma.unrecognized-stream"));
   }
   m_kind = *kind;
   const auto status = startDecoder(&m_stream, m_kind);
@@ -119,18 +105,13 @@ std::size_t luciole::archive_work::XzInput::read(std::span<char> buffer) {
       continue;
     }
     if (status == LZMA_FORMAT_ERROR && m_laterMember) {
-      throwFileError(
-          FileErrorKind::InvalidArgument, i18n::tr("operations.archive-lzma-header.lzip-archive-has-data-after-its-end")
-      );
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.lzip.trailing-data"));
     }
     if (status == LZMA_STREAM_END) {
       m_finished = true;
       // LZMA-alone cannot be concatenated, so anything after its end is not part of the archive.
       if (m_kind == LzmaContainer::Alone && (m_stream.avail_in != 0 || (!m_eof && m_input.read(m_encoded) != 0))) {
-        throwFileError(
-            FileErrorKind::InvalidArgument,
-            i18n::tr("operations.archive-lzma-header.lzma-archive-has-data-after-its-end")
-        );
+        throwFileError(FileErrorKind::InvalidArgument, i18n::tr("archive.lzma.trailing-data"));
       }
     } else if (status != LZMA_OK) {
       decodeError(status, m_kind);

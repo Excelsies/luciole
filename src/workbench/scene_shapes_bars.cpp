@@ -205,17 +205,15 @@ namespace luciole::workbench {
       const bool hint = box.height >= kFlameEmptyHintFrom;
       const double area = box.width * box.height;
       b.label(
-          folder, i18n::tr("workbench.scene-shapes-bars.no-folders-inside"), box.x,
-          hint ? middle - kFlameEmptyTitleAbove : middle, box.width, p.onSurfaceVariant, area, LabelAlign::Center,
-          kCaptionFont
+          folder, i18n::tr("workbench.flame.no-folders-title"), box.x, hint ? middle - kFlameEmptyTitleAbove : middle,
+          box.width, p.onSurfaceVariant, area, LabelAlign::Center, kCaptionFont
       );
       if (!hint) {
         return;
       }
       if (auto* line = b.label(
-              folder, i18n::tr("workbench.scene-shapes-bars.files-are-in-list-below"), box.x,
-              middle + kFlameEmptyHintBelow, box.width, p.onSurfaceVariant, area, LabelAlign::Center,
-              kFlameEmptyHintFont
+              folder, i18n::tr("workbench.flame.no-folders-hint"), box.x, middle + kFlameEmptyHintBelow, box.width,
+              p.onSurfaceVariant, area, LabelAlign::Center, kFlameEmptyHintFont
           )) {
         line->color = tone(p.onSurfaceVariant, kFlameEmptyHint);
       }

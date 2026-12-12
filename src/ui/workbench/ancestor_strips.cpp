@@ -38,7 +38,7 @@ namespace luciole {
     constexpr float kBottomPadding = 24;
     constexpr float kFaceGap = 10;
     constexpr float kQuarterTurn = std::numbers::pi_v<float> / 2; // names read from top to bottom
-    constexpr std::string_view kEdgeTipKey = "ui.ancestor-strips.resize-the-ancestor-strips";
+    constexpr std::string_view kEdgeTipKey = "workbench.divider.strips";
 
     // The face of a band by its level.
     std::optional<Face> faceOf(const wb::Strip& strip) {
@@ -198,7 +198,7 @@ namespace luciole {
     }
     slot.name->setVisible(face.has_value());
     if (face) {
-      const auto stackName = i18n::trp("ui.ancestor-strips.levels", static_cast<long>(merged));
+      const auto stackName = i18n::trp("workbench.strips.levels", static_cast<long>(merged));
       (void)slot.name->setText(stack ? stackName : m_ancestors[slot.ancestor].name);
       slot.name->setFontSize(face->font);
     }

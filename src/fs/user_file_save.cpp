@@ -95,7 +95,7 @@ namespace {
         std::array<std::uint8_t, 8> nonce{};
         const auto filled = retryInterrupted([&] { return ::getrandom(nonce.data(), nonce.size(), GRND_NONBLOCK); });
         if (filled != static_cast<ssize_t>(nonce.size())) {
-          return failure("fs.user-file-save.cannot-choose-temporary-name", filled < 0 ? errno : EIO);
+          return failure("editing.write.temp-name-failed", filled < 0 ? errno : EIO);
         }
         std::uint64_t value = 0;
         for (const auto byte : nonce) {
@@ -110,10 +110,10 @@ namespace {
           return std::nullopt;
         }
         if (errno != EEXIST) {
-          return refusal(Status::ReadOnlyFolder, "fs.user-file-save.cannot-create-file-in-folder", errno);
+          return refusal(Status::ReadOnlyFolder, "editing.write.create-failed", errno);
         }
       }
-      return refuse(Status::Failed, i18n::tr("fs.user-file-save.cannot-find-free-temporary-name-in-folder"));
+      return refuse(Status::Failed, i18n::tr("editing.write.temp-name-taken"));
     }
 
     int fd() const { return m_file.get(); }
@@ -148,42 +148,34 @@ namespace {
   // With no expected revision, any revision of the file is accepted.
   std::expected<Target, UserFileSaveResult>
   openTarget(const std::string& path, const std::optional<UserFileIdentity>& expected) {
-    const auto changed = [] {
-      return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-since-it-was"));
-    };
+    const auto changed = [] { return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read")); };
     std::error_code error;
     const auto resolved = std::filesystem::canonical(path, error);
     if (error) {
       return std::unexpected(
-          error == std::errc::no_such_file_or_directory
-              ? changed()
-              : failure("fs.user-file-save.cannot-resolve-file", error.value())
+          error == std::errc::no_such_file_or_directory ? changed()
+                                                        : failure("editing.write.resolve-failed", error.value())
       );
     }
     Target target{.folder = Fd(), .name = resolved.filename().native(), .file = Fd()};
     if (target.name.empty()) {
-      return std::unexpected(
-          refuse(Status::NotRegularFile, i18n::tr("fs.user-file-save.only-regular-files-are-saved"))
-      );
+      return std::unexpected(refuse(Status::NotRegularFile, i18n::tr("editing.write.not-regular")));
     }
     target.folder = Fd(::open(resolved.parent_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
     if (!target.folder.valid()) {
-      return std::unexpected(failure("fs.user-file-save.cannot-open-folder", errno));
+      return std::unexpected(failure("editing.write.folder-open-failed", errno));
     }
     if (::fstatat(target.folder.get(), target.name.c_str(), &target.info, AT_SYMLINK_NOFOLLOW) != 0) {
-      return std::unexpected(errno == ENOENT ? changed() : failure("fs.user-file-save.cannot-inspect-file", errno));
+      return std::unexpected(errno == ENOENT ? changed() : failure("editing.write.inspect-failed", errno));
     }
     // A link here appeared after the path was resolved; it is refused like any other non-regular file.
     if (!S_ISREG(target.info.st_mode)) {
-      return std::unexpected(
-          refuse(Status::NotRegularFile, i18n::tr("fs.user-file-save.only-regular-files-are-saved"))
-      );
+      return std::unexpected(refuse(Status::NotRegularFile, i18n::tr("editing.write.not-regular")));
     }
     if (target.info.st_nlink > 1) {
-      return std::unexpected(refuse(
-          Status::HardLinked,
-          i18n::tr("fs.user-file-save.the-file-has-count-names-saving-would", "count", target.info.st_nlink)
-      ));
+      return std::unexpected(
+          refuse(Status::HardLinked, i18n::tr("editing.write.hard-links", "count", target.info.st_nlink))
+      );
     }
     if (expected && !sameRevision(identityOf(target.info), *expected)) {
       return std::unexpected(changed());
@@ -193,7 +185,7 @@ namespace {
     target.file = Fd(::openat(target.folder.get(), target.name.c_str(), flags));
     struct stat opened{};
     if (!target.file.valid() || ::fstat(target.file.get(), &opened) != 0) {
-      return std::unexpected(failure("fs.user-file-save.cannot-open-file", errno));
+      return std::unexpected(failure("editing.write.open-failed", errno));
     }
     if (expected && !sameRevision(identityOf(opened), *expected)) {
       return std::unexpected(changed());
@@ -204,19 +196,19 @@ namespace {
 
   std::optional<UserFileSaveResult> checkWritable(const Target& target) {
     if (::faccessat(target.folder.get(), ".", W_OK | X_OK, AT_EACCESS) != 0) {
-      return refusal(Status::ReadOnlyFolder, "fs.user-file-save.folder-is-read-only", errno);
+      return refusal(Status::ReadOnlyFolder, "editing.write.folder-read-only", errno);
     }
     if (::faccessat(target.folder.get(), target.name.c_str(), W_OK, AT_EACCESS) != 0) {
-      return refusal(Status::ReadOnlyFile, "fs.user-file-save.file-is-read-only", errno);
+      return refusal(Status::ReadOnlyFile, "editing.write.read-only", errno);
     }
     // The access check passes an append-only file, which the rename would still refuse.
     struct statx attributes{};
     if (::statx(target.file.get(), "", AT_EMPTY_PATH, 0, &attributes) != 0) {
-      return failure("fs.user-file-save.cannot-inspect-file", errno);
+      return failure("editing.write.inspect-failed", errno);
     }
     const std::uint64_t fixed = STATX_ATTR_APPEND | STATX_ATTR_IMMUTABLE;
     if ((attributes.stx_attributes & attributes.stx_attributes_mask & fixed) != 0) {
-      return refuse(Status::ReadOnlyFile, i18n::tr("fs.user-file-save.file-is-append-only-or-immutable"));
+      return refuse(Status::ReadOnlyFile, i18n::tr("editing.write.immutable"));
     }
     return std::nullopt;
   }
@@ -224,7 +216,7 @@ namespace {
   // Owner, group, attributes and mode, in that order: a change of owner clears set-ID bits and capabilities.
   std::optional<UserFileSaveResult> copyMetadata(const Target& target, int temporary) {
     if (::fchown(temporary, target.info.st_uid, target.info.st_gid) != 0) {
-      return refusal(Status::OwnerNotKept, "fs.user-file-save.this-user-cannot-keep-file-s-owner", errno);
+      return refusal(Status::OwnerNotKept, "editing.write.owner-not-kept", errno);
     }
     if (auto refused = copyUserFileAttributes(target.file.get(), temporary)) {
       return refused;
@@ -232,12 +224,12 @@ namespace {
     const auto mode = target.info.st_mode & 07777;
     struct stat written{};
     if (::fchmod(temporary, mode) != 0 || ::fstat(temporary, &written) != 0) {
-      return failure("fs.user-file-save.cannot-set-permissions", errno);
+      return failure("editing.write.permissions-failed", errno);
     }
     if ((written.st_mode & 07777) != mode
         || written.st_uid != target.info.st_uid
         || written.st_gid != target.info.st_gid) {
-      return refuse(Status::OwnerNotKept, i18n::tr("fs.user-file-save.this-user-cannot-keep-file-s-permissions"));
+      return refuse(Status::OwnerNotKept, i18n::tr("editing.write.permissions-not-kept"));
     }
     return std::nullopt;
   }
@@ -253,24 +245,24 @@ namespace {
           || !S_ISREG(current.st_mode)
           || current.st_nlink != 1
           || identityOf(current) != expected) {
-        return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-while-it-was"));
+        return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-while-saving"));
       }
       if (::renameat(target.folder.get(), temporary.name().c_str(), target.folder.get(), target.name.c_str()) != 0) {
-        return refusal(Status::ReadOnlyFolder, "fs.user-file-save.cannot-replace-file", errno);
+        return refusal(Status::ReadOnlyFolder, "editing.write.replace-failed", errno);
       }
     }
     temporary.keep();
     struct stat saved{};
     if (::fstat(temporary.fd(), &saved) != 0) {
-      return failure("fs.user-file-save.file-was-replaced-but-cannot-be-inspected", errno);
+      return failure("editing.write.replaced-inspect-failed", errno);
     }
     UserFileSaveResult result{.status = Status::Saved, .identity = identityOf(saved), .message = {}};
     if (retryInterrupted([&] { return ::fsync(target.folder.get()); }) != 0) {
       result.status = Status::SavedNotFlushed;
-      result.message = i18n::tr("fs.user-file-save.the-folder-could-not-be-flushed-to", "reason", systemMessage(errno));
+      result.message = i18n::tr("editing.write.folder-sync-failed", "reason", systemMessage(errno));
     } else if (temporary.close() != 0) {
       result.status = Status::SavedNotFlushed;
-      result.message = i18n::tr("fs.user-file-save.the-saved-file-could-not-be-closed", "reason", systemMessage(errno));
+      result.message = i18n::tr("editing.write.close-failed", "reason", systemMessage(errno));
     }
     return result;
   }
@@ -291,9 +283,7 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
   }
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return std::unexpected(
-        readError(FileErrorKind::Unsupported, i18n::tr("fs.user-file-save.only-local-files-are-read"))
-    );
+    return std::unexpected(readError(FileErrorKind::Unsupported, i18n::tr("editing.read.not-local")));
   }
   const OpenPathGuard reading(*path);
   struct stat named{};
@@ -301,9 +291,7 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
     return std::unexpected(errnoError(errno));
   }
   if (!S_ISREG(named.st_mode)) {
-    return std::unexpected(
-        readError(FileErrorKind::Unsupported, i18n::tr("fs.user-file-save.only-regular-files-are-read"))
-    );
+    return std::unexpected(readError(FileErrorKind::Unsupported, i18n::tr("editing.read.not-regular")));
   }
   const Fd file(::open(path->c_str(), O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOCTTY));
   struct stat before{};
@@ -311,9 +299,7 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
     return std::unexpected(errnoError(errno));
   }
   if (!S_ISREG(before.st_mode) || before.st_dev != named.st_dev || before.st_ino != named.st_ino) {
-    return std::unexpected(
-        readError(FileErrorKind::Changed, i18n::tr("fs.user-file-save.file-was-replaced-while-opening"))
-    );
+    return std::unexpected(readError(FileErrorKind::Changed, i18n::tr("editing.read.replaced")));
   }
   UserFileContent content;
   content.bytes.reserve(std::min(limit, static_cast<std::size_t>(before.st_size)));
@@ -348,9 +334,7 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
   }
   content.identity = identityOf(after);
   if (content.identity != identityOf(before)) {
-    return std::unexpected(
-        readError(FileErrorKind::Changed, i18n::tr("fs.user-file-save.file-changed-while-it-was-read"))
-    );
+    return std::unexpected(readError(FileErrorKind::Changed, i18n::tr("editing.read.changed")));
   }
   return content;
 }
@@ -363,7 +347,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
   }
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return refuse(Status::NotLocal, i18n::tr("fs.user-file-save.only-local-files-can-be-saved"));
+    return refuse(Status::NotLocal, i18n::tr("editing.write.not-local"));
   }
   auto target = openTarget(*path, expected);
   if (!target) {
@@ -374,7 +358,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     return std::move(*refused);
   }
   if (!target->exact) {
-    return refuse(Status::ChangedOnDisk, i18n::tr("fs.user-file-save.file-changed-on-disk-since-it-was"));
+    return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
   }
   TemporaryFile temporary(target->folder.get());
   if (auto refused = temporary.create()) {
@@ -382,13 +366,13 @@ luciole::UserFileSaveResult luciole::saveUserFile(
   }
   if (const int error = writeAll(temporary.fd(), bytes, token); error != 0) {
     return error == ECANCELED ? refuse(Status::Cancelled, i18n::tr("common.cancelled-message"))
-                              : failure("fs.user-file-save.cannot-write-file", error);
+                              : failure("editing.write.write-failed", error);
   }
   if (auto refused = copyMetadata(*target, temporary.fd())) {
     return std::move(*refused);
   }
   if (retryInterrupted([&] { return ::fsync(temporary.fd()); }) != 0) {
-    return failure("fs.user-file-save.cannot-flush-file-to-disk", errno);
+    return failure("editing.write.sync-failed", errno);
   }
   if (token.cancelled()) {
     return refuse(Status::Cancelled, i18n::tr("common.cancelled-message"));
@@ -399,7 +383,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
 std::optional<luciole::UserFileSaveResult> luciole::userFileSaveRefusal(const Location& location) {
   const auto path = location.isNative() ? location.nativePath() : std::nullopt;
   if (!path) {
-    return refuse(Status::NotLocal, i18n::tr("fs.user-file-save.only-local-files-can-be-saved"));
+    return refuse(Status::NotLocal, i18n::tr("editing.write.not-local"));
   }
   const auto target = openTarget(*path, std::nullopt);
   if (!target) {

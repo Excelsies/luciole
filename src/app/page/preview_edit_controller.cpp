@@ -15,7 +15,7 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kChangedOnDiskKey = "app.preview-edit-controller.this-file-changed-on-disk-while-it";
+    constexpr std::string_view kChangedOnDiskKey = "editing.save.changed-while-edited";
   } // namespace
 
   PreviewEditController::PreviewEditController(Hooks hooks) : m_hooks(std::move(hooks)) {

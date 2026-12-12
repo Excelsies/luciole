@@ -23,7 +23,7 @@ bool luciole::MediaPlayer::stopsPending() noexcept { return false; }
 
 bool luciole::MediaPlayer::open(const std::string& /*path*/) {
   m_state->state = MediaState::Error;
-  m_state->error = i18n::tr("media.media-player-none.playback-is-not-available-in-this-build");
+  m_state->error = i18n::tr("playback.error.unavailable");
   return false;
 }
 

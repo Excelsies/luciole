@@ -23,9 +23,7 @@ namespace luciole {
     SaveQuestion question;
     question.root = ui::column(
         {.align = FlexAlign::Stretch},
-        dialogHeader(
-            i18n::tr("app.preview-edit-question.save-changes-to-name", "name", name), "device-floppy", std::move(close)
-        ),
+        dialogHeader(i18n::tr("editing.save-question.title", "name", name), "device-floppy", std::move(close)),
         ui::label(
             {.out = &question.sentence,
              .color = colorSpecFromRole(ColorRole::Error),
@@ -35,7 +33,7 @@ namespace luciole {
         ui::row(
             {.align = FlexAlign::Center, .justify = FlexJustify::End, .gap = Style::spaceSm},
             ui::button(
-                {.out = &question.no, .text = i18n::tr("app.preview-edit-question.no"), .onClick = std::move(no)}
+                {.out = &question.no, .text = i18n::tr("editing.save-question.discard"), .onClick = std::move(no)}
             ),
             ui::button(
                 {.out = &question.save,

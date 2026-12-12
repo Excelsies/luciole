@@ -348,13 +348,13 @@ namespace luciole::workbench {
   std::string folderReasonText(FolderReason reason) {
     switch (reason) {
     case FolderReason::OtherFilesystem:
-      return i18n::tr("workbench.measure.reason-on-another-filesystem");
+      return i18n::tr("folder-size.reason.other-filesystem");
     case FolderReason::NotExpanded:
-      return i18n::tr("workbench.measure.reason-not-expanded");
+      return i18n::tr("folder-size.reason.not-expanded");
     case FolderReason::Unreadable:
       break;
     }
-    return i18n::tr("workbench.measure.reason-unreadable");
+    return i18n::tr("folder-size.reason.unreadable");
   }
 
   std::vector<FolderReason> folderReasons(const Tree& tree, NodeId id) {
@@ -390,18 +390,14 @@ namespace luciole::workbench {
     };
     switch (measure) {
     case WorkbenchMeasure::Visits:
-      return countedText(
-          measureValue(tree, id, measure), "workbench.measure.count-open", "workbench.measure.count-opens"
-      );
+      return countedText(measureValue(tree, id, measure), "workbench.amount.opens", "workbench.amount.opens-plural");
     case WorkbenchMeasure::Items:
       return folder ? counted(measure, itemsText(measureValue(tree, id, measure))) : "–";
     case WorkbenchMeasure::Files:
       return folder
           ? counted(
                 measure,
-                countedText(
-                    measureValue(tree, id, measure), "workbench.measure.count-file", "workbench.measure.count-files"
-                )
+                countedText(measureValue(tree, id, measure), "workbench.amount.files", "workbench.amount.files-plural")
             )
           : "–";
     case WorkbenchMeasure::Modified:

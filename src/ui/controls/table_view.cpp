@@ -56,20 +56,17 @@ namespace luciole {
 
     std::string noticeOf(const formats::TableGrid& table) {
       if (table.rowCount == 0 || table.columnCount == 0) {
-        return i18n::tr("ui.table-view.this-table-is-empty");
+        return i18n::tr("preview.table.empty");
       }
-      const std::string rows =
-          counted(table.rowCount, "ui.column-preview-content.count-row", "ui.column-preview-content.count-rows");
-      const std::string columns = counted(
-          table.columnCount, "ui.column-preview-content.count-column", "ui.column-preview-content.count-columns"
-      );
+      const std::string rows = counted(table.rowCount, "preview.facts.rows", "preview.facts.rows-plural");
+      const std::string columns = counted(table.columnCount, "preview.facts.columns", "preview.facts.columns-plural");
       if (table.rowsCut && table.columnsCut) {
-        return i18n::tr("ui.table-view.showing-the-first-rows-and-columns", "rows", rows, "columns", columns);
+        return i18n::tr("preview.table.first-rows-columns", "rows", rows, "columns", columns);
       }
       if (table.rowsCut || table.columnsCut) {
-        return i18n::tr("ui.table-view.showing-the-first-part", "part", table.rowsCut ? rows : columns);
+        return i18n::tr("preview.table.first-part", "part", table.rowsCut ? rows : columns);
       }
-      return table.truncated ? i18n::tr("ui.table-view.some-of-this-table-is-not-shown") : std::string{};
+      return table.truncated ? i18n::tr("preview.table.truncated") : std::string{};
     }
   } // namespace
 

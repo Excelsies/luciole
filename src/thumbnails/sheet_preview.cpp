@@ -26,11 +26,11 @@ namespace {
   constexpr std::string_view kResultMagic = "NSR1";
   constexpr std::string_view kErrorMagic = "NSE1";
   constexpr std::size_t kMaxMessageBytes = 256;
-  constexpr std::string_view kUnreadableKey = "thumbnails.sheet-preview.this-spreadsheet-could-not-be-read";
-  constexpr std::string_view kTooLargeKey = "thumbnails.sheet-preview.this-spreadsheet-is-too-large-to-preview";
-  constexpr std::string_view kEmptyKey = "thumbnails.sheet-preview.this-spreadsheet-file-is-empty";
-  constexpr std::string_view kNoSheetKey = "thumbnails.sheet-preview.this-sheet-does-not-exist";
-  constexpr std::string_view kCancelledKey = "thumbnails.document-preview.reading-was-cancelled";
+  constexpr std::string_view kUnreadableKey = "preview.spreadsheet.read-failed";
+  constexpr std::string_view kTooLargeKey = "preview.spreadsheet.too-large";
+  constexpr std::string_view kEmptyKey = "preview.spreadsheet.empty";
+  constexpr std::string_view kNoSheetKey = "preview.spreadsheet.no-sheet";
+  constexpr std::string_view kCancelledKey = "preview.load.cancelled";
   // Bits of the answer's flag byte.
   constexpr std::uint8_t kTruncatedFlag = 1;
   constexpr std::uint8_t kRowsCutFlag = 2;

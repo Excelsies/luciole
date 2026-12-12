@@ -16,12 +16,12 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kChangedWhileReadKey = "app.preview-edit-table.file-changed-while-it-was-read";
-    constexpr std::string_view kUnreadableKey = "app.preview-edit-table.this-file-cannot-be-read";
-    constexpr std::string_view kBeyondGridKey = "app.preview-edit-table.this-table-has-more-rows-or-columns";
-    constexpr std::string_view kNoRowsToEditKey = "app.preview-edit-table.this-table-has-no-rows-to-edit";
-    constexpr std::string_view kGridFullKey = "app.preview-edit-table.this-change-would-give-table-more-rows";
-    constexpr std::string_view kGridLostKey = "app.preview-edit-table.table-could-not-be-shown-after-this";
+    constexpr std::string_view kChangedWhileReadKey = "editing.table.changed-while-read";
+    constexpr std::string_view kUnreadableKey = "editing.table.unreadable";
+    constexpr std::string_view kBeyondGridKey = "editing.table.beyond-grid";
+    constexpr std::string_view kNoRowsToEditKey = "editing.table.no-rows";
+    constexpr std::string_view kGridFullKey = "editing.table.grid-full";
+    constexpr std::string_view kGridLostKey = "editing.table.grid-lost";
     constexpr std::uint32_t kModifiers = KeyMod::Shift | KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super;
 
     std::string readSentence(const FileError& error) {

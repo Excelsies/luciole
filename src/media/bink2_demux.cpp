@@ -37,8 +37,7 @@ namespace {
     if (!pull) {
       gst_element_message_full(
           GST_ELEMENT(parent), GST_MESSAGE_ERROR, GST_STREAM_ERROR, GST_STREAM_ERROR_WRONG_TYPE,
-          g_strdup(i18n::tr("media.bink2-demux.video-only-from-a-seekable-local-file").c_str()), nullptr, __FILE__,
-          "activateSink", __LINE__
+          g_strdup(i18n::tr("playback.bink2.not-seekable").c_str()), nullptr, __FILE__, "activateSink", __LINE__
       );
       return FALSE;
     }

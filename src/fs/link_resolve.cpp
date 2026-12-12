@@ -47,7 +47,7 @@ namespace luciole {
   ResolvedLink resolveLink(const Location& link, const CancelToken& token) {
     const auto path = link.isNative() ? link.nativePath() : std::nullopt;
     if (!path) {
-      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("fs.link-resolve.only-local-links-are-resolved"));
+      throwFileError(FileErrorKind::InvalidArgument, i18n::tr("preview.link.not-local"));
     }
     const std::unique_ptr<char, decltype(&std::free)> real(::realpath(path->c_str(), nullptr), &std::free);
     if (!real) {

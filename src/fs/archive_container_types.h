@@ -40,84 +40,80 @@ namespace luciole {
     using enum ArchiveFamily;
     using enum ArchiveContainerFormat;
     inline constexpr auto kArchiveContainerTypes = std::to_array<ArchiveContainerType>({
-        {"jar", "fs.archive-container-types.jar", Java, Zip, "application/java-archive"},
-        {"war", "fs.archive-container-types.war", Java, Zip, ""},
-        {"ear", "fs.archive-container-types.ear", Java, Zip, "", true},
-        {"aar", "fs.archive-container-types.aar", Java, Zip, "", true},
-        {"apk", "fs.archive-container-types.apk", Android, Zip, "application/vnd.android.package-archive"},
-        {"aab", "fs.archive-container-types.aab", Android, Zip, "application/vnd.android.app-bundle"},
-        {"apks", "fs.archive-container-types.apks", Android, Zip, "", true},
-        {"xapk", "fs.archive-container-types.xapk", Android, Zip, "", true},
-        {"docx", "fs.archive-container-types.docx", OfficeOpenXml, Zip,
+        {"jar", "archive.container-type.jar", Java, Zip, "application/java-archive"},
+        {"war", "archive.container-type.war", Java, Zip, ""},
+        {"ear", "archive.container-type.ear", Java, Zip, "", true},
+        {"aar", "archive.container-type.aar", Java, Zip, "", true},
+        {"apk", "archive.container-type.apk", Android, Zip, "application/vnd.android.package-archive"},
+        {"aab", "archive.container-type.aab", Android, Zip, "application/vnd.android.app-bundle"},
+        {"apks", "archive.container-type.apks", Android, Zip, "", true},
+        {"xapk", "archive.container-type.xapk", Android, Zip, "", true},
+        {"docx", "archive.container-type.docx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.wordprocessingml.document"},
-        {"docm", "fs.archive-container-types.docm", OfficeOpenXml, Zip,
-         "application/vnd.ms-word.document.macroEnabled.12"},
-        {"dotx", "fs.archive-container-types.dotx", OfficeOpenXml, Zip,
+        {"docm", "archive.container-type.docm", OfficeOpenXml, Zip, "application/vnd.ms-word.document.macroEnabled.12"},
+        {"dotx", "archive.container-type.dotx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.wordprocessingml.template"},
-        {"dotm", "fs.archive-container-types.dotm", OfficeOpenXml, Zip,
-         "application/vnd.ms-word.template.macroEnabled.12"},
-        {"xlsx", "fs.archive-container-types.xlsx", OfficeOpenXml, Zip,
+        {"dotm", "archive.container-type.dotm", OfficeOpenXml, Zip, "application/vnd.ms-word.template.macroEnabled.12"},
+        {"xlsx", "archive.container-type.xlsx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"},
-        {"xlsm", "fs.archive-container-types.xlsm", OfficeOpenXml, Zip,
-         "application/vnd.ms-excel.sheet.macroEnabled.12"},
-        {"xltx", "fs.archive-container-types.xltx", OfficeOpenXml, Zip,
+        {"xlsm", "archive.container-type.xlsm", OfficeOpenXml, Zip, "application/vnd.ms-excel.sheet.macroEnabled.12"},
+        {"xltx", "archive.container-type.xltx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.spreadsheetml.template"},
-        {"xltm", "fs.archive-container-types.xltm", OfficeOpenXml, Zip,
+        {"xltm", "archive.container-type.xltm", OfficeOpenXml, Zip,
          "application/vnd.ms-excel.template.macroEnabled.12"},
-        {"pptx", "fs.archive-container-types.pptx", OfficeOpenXml, Zip,
+        {"pptx", "archive.container-type.pptx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.presentationml.presentation"},
-        {"pptm", "fs.archive-container-types.pptm", OfficeOpenXml, Zip,
+        {"pptm", "archive.container-type.pptm", OfficeOpenXml, Zip,
          "application/vnd.ms-powerpoint.presentation.macroEnabled.12"},
-        {"potx", "fs.archive-container-types.potx", OfficeOpenXml, Zip,
+        {"potx", "archive.container-type.potx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.presentationml.template"},
-        {"potm", "fs.archive-container-types.potm", OfficeOpenXml, Zip,
+        {"potm", "archive.container-type.potm", OfficeOpenXml, Zip,
          "application/vnd.ms-powerpoint.template.macroEnabled.12"},
-        {"ppsx", "fs.archive-container-types.ppsx", OfficeOpenXml, Zip,
+        {"ppsx", "archive.container-type.ppsx", OfficeOpenXml, Zip,
          "application/vnd.openxmlformats-officedocument.presentationml.slideshow"},
-        {"odt", "fs.archive-container-types.odt", OpenDocument, Zip, "application/vnd.oasis.opendocument.text"},
-        {"ott", "fs.archive-container-types.ott", OpenDocument, Zip,
-         "application/vnd.oasis.opendocument.text-template"},
-        {"ods", "fs.archive-container-types.ods", OpenDocument, Zip, "application/vnd.oasis.opendocument.spreadsheet"},
-        {"ots", "fs.archive-container-types.ots", OpenDocument, Zip,
+        {"odt", "archive.container-type.odt", OpenDocument, Zip, "application/vnd.oasis.opendocument.text"},
+        {"ott", "archive.container-type.ott", OpenDocument, Zip, "application/vnd.oasis.opendocument.text-template"},
+        {"ods", "archive.container-type.ods", OpenDocument, Zip, "application/vnd.oasis.opendocument.spreadsheet"},
+        {"ots", "archive.container-type.ots", OpenDocument, Zip,
          "application/vnd.oasis.opendocument.spreadsheet-template"},
-        {"odp", "fs.archive-container-types.odp", OpenDocument, Zip, "application/vnd.oasis.opendocument.presentation"},
-        {"otp", "fs.archive-container-types.otp", OpenDocument, Zip,
+        {"odp", "archive.container-type.odp", OpenDocument, Zip, "application/vnd.oasis.opendocument.presentation"},
+        {"otp", "archive.container-type.otp", OpenDocument, Zip,
          "application/vnd.oasis.opendocument.presentation-template"},
-        {"odg", "fs.archive-container-types.odg", OpenDocument, Zip, "application/vnd.oasis.opendocument.graphics"},
-        {"otg", "fs.archive-container-types.otg", OpenDocument, Zip,
+        {"odg", "archive.container-type.odg", OpenDocument, Zip, "application/vnd.oasis.opendocument.graphics"},
+        {"otg", "archive.container-type.otg", OpenDocument, Zip,
          "application/vnd.oasis.opendocument.graphics-template"},
-        {"odf", "fs.archive-container-types.odf", OpenDocument, Zip, "application/vnd.oasis.opendocument.formula"},
-        {"odb", "fs.archive-container-types.odb", OpenDocument, Zip, "application/vnd.oasis.opendocument.base"},
-        {"epub", "fs.archive-container-types.epub", Books, Zip, "application/epub+zip"},
-        {"cbz", "fs.archive-container-types.cbz", Books, Zip, "application/vnd.comicbook+zip"},
-        {"cbr", "fs.archive-container-types.cbr", Books, Rar, "application/vnd.comicbook-rar"},
-        {"cb7", "fs.archive-container-types.cb7", Books, SevenZip, "application/x-cb7"},
-        {"cbt", "fs.archive-container-types.cbt", Books, Tar, "application/x-cbt"},
-        {"xpi", "fs.archive-container-types.xpi", Packages, Zip, "application/x-xpinstall"},
-        {"vsix", "fs.archive-container-types.vsix", Packages, Zip, "", true},
-        {"nupkg", "fs.archive-container-types.nupkg", Packages, Zip, "", true},
-        {"whl", "fs.archive-container-types.whl", Packages, Zip, "", true},
-        {"egg", "fs.archive-container-types.egg", Packages, Zip, "", true},
-        {"oxt", "fs.archive-container-types.oxt", Packages, Zip, "application/vnd.openofficeorg.extension"},
-        {"ipa", "fs.archive-container-types.ipa", Packages, Zip, "", true},
-        {"appx", "fs.archive-container-types.appx", Packages, Zip, "application/appx"},
-        {"msix", "fs.archive-container-types.msix", Packages, Zip, "application/msix"},
-        {"crate", "fs.archive-container-types.crate", Packages, TarGzip, "", true},
-        {"gem", "fs.archive-container-types.gem", Packages, Tar, "", true},
-        {"kmz", "fs.archive-container-types.kmz", Graphics, Zip, "application/vnd.google-earth.kmz"},
-        {"3mf", "fs.archive-container-types.3mf", Graphics, Zip, "model/3mf"},
-        {"usdz", "fs.archive-container-types.usdz", Graphics, Zip, "", true},
-        {"ora", "fs.archive-container-types.ora", Graphics, Zip, "image/openraster"},
-        {"kra", "fs.archive-container-types.kra", Graphics, Zip, "application/x-krita"},
-        {"mcpack", "fs.archive-container-types.mcpack", Games, Zip, "", true},
-        {"mcworld", "fs.archive-container-types.mcworld", Games, Zip, "", true},
-        {"mcaddon", "fs.archive-container-types.mcaddon", Games, Zip, "", true},
-        {"mctemplate", "fs.archive-container-types.mctemplate", Games, Zip, "", true},
-        {"mrpack", "fs.archive-container-types.mrpack", Games, Zip, "application/x-modrinth-modpack+zip"},
-        {"pk3", "fs.archive-container-types.pk3", Games, Zip, "", true},
-        {"pk4", "fs.archive-container-types.pk4", Games, Zip, "", true},
-        {"love", "fs.archive-container-types.love", Games, Zip, "", true},
-        {"sb3", "fs.archive-container-types.sb3", Games, Zip, "", true},
+        {"odf", "archive.container-type.odf", OpenDocument, Zip, "application/vnd.oasis.opendocument.formula"},
+        {"odb", "archive.container-type.odb", OpenDocument, Zip, "application/vnd.oasis.opendocument.base"},
+        {"epub", "archive.container-type.epub", Books, Zip, "application/epub+zip"},
+        {"cbz", "archive.container-type.cbz", Books, Zip, "application/vnd.comicbook+zip"},
+        {"cbr", "archive.container-type.cbr", Books, Rar, "application/vnd.comicbook-rar"},
+        {"cb7", "archive.container-type.cb7", Books, SevenZip, "application/x-cb7"},
+        {"cbt", "archive.container-type.cbt", Books, Tar, "application/x-cbt"},
+        {"xpi", "archive.container-type.xpi", Packages, Zip, "application/x-xpinstall"},
+        {"vsix", "archive.container-type.vsix", Packages, Zip, "", true},
+        {"nupkg", "archive.container-type.nupkg", Packages, Zip, "", true},
+        {"whl", "archive.container-type.whl", Packages, Zip, "", true},
+        {"egg", "archive.container-type.egg", Packages, Zip, "", true},
+        {"oxt", "archive.container-type.oxt", Packages, Zip, "application/vnd.openofficeorg.extension"},
+        {"ipa", "archive.container-type.ipa", Packages, Zip, "", true},
+        {"appx", "archive.container-type.appx", Packages, Zip, "application/appx"},
+        {"msix", "archive.container-type.msix", Packages, Zip, "application/msix"},
+        {"crate", "archive.container-type.crate", Packages, TarGzip, "", true},
+        {"gem", "archive.container-type.gem", Packages, Tar, "", true},
+        {"kmz", "archive.container-type.kmz", Graphics, Zip, "application/vnd.google-earth.kmz"},
+        {"3mf", "archive.container-type.3mf", Graphics, Zip, "model/3mf"},
+        {"usdz", "archive.container-type.usdz", Graphics, Zip, "", true},
+        {"ora", "archive.container-type.ora", Graphics, Zip, "image/openraster"},
+        {"kra", "archive.container-type.kra", Graphics, Zip, "application/x-krita"},
+        {"mcpack", "archive.container-type.mcpack", Games, Zip, "", true},
+        {"mcworld", "archive.container-type.mcworld", Games, Zip, "", true},
+        {"mcaddon", "archive.container-type.mcaddon", Games, Zip, "", true},
+        {"mctemplate", "archive.container-type.mctemplate", Games, Zip, "", true},
+        {"mrpack", "archive.container-type.mrpack", Games, Zip, "application/x-modrinth-modpack+zip"},
+        {"pk3", "archive.container-type.pk3", Games, Zip, "", true},
+        {"pk4", "archive.container-type.pk4", Games, Zip, "", true},
+        {"love", "archive.container-type.love", Games, Zip, "", true},
+        {"sb3", "archive.container-type.sb3", Games, Zip, "", true},
     });
   } // namespace archive_container_table
   // The one list of archive containers: recognition, the setting, the Settings page and the tests read it.
@@ -146,21 +142,21 @@ namespace luciole {
   constexpr std::string_view archiveFamilyLabelKey(ArchiveFamily family) {
     switch (family) {
     case ArchiveFamily::Java:
-      return "fs.archive-container-types.family-java";
+      return "archive.container-family.java";
     case ArchiveFamily::Android:
-      return "fs.archive-container-types.family-android";
+      return "archive.container-family.android";
     case ArchiveFamily::OfficeOpenXml:
-      return "fs.archive-container-types.family-office-open-xml";
+      return "archive.container-family.office-open-xml";
     case ArchiveFamily::OpenDocument:
-      return "fs.archive-container-types.family-opendocument";
+      return "archive.container-family.opendocument";
     case ArchiveFamily::Books:
-      return "fs.archive-container-types.family-books-and-comics";
+      return "archive.container-family.books";
     case ArchiveFamily::Packages:
-      return "fs.archive-container-types.family-extensions-and-packages";
+      return "archive.container-family.packages";
     case ArchiveFamily::Graphics:
-      return "fs.archive-container-types.family-graphics-maps-and-3d";
+      return "archive.container-family.graphics";
     case ArchiveFamily::Games:
-      return "fs.archive-container-types.family-games-and-projects";
+      return "archive.container-family.games";
     }
     return {};
   }

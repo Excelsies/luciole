@@ -366,10 +366,10 @@ namespace luciole::workbench {
     const auto& found = topology.records[record];
     switch (found.kind) {
     case FlowRecordKind::More:
-      return found.collapsed ? i18n::tr("workbench.flow-topology.count-folders", "count", found.count)
-                             : i18n::tr("workbench.flow-topology.plus-count-more", "count", found.count);
+      return found.collapsed ? i18n::tr("workbench.flow.collapsed-folders", "count", found.count)
+                             : i18n::tr("workbench.flow.more", "count", found.count);
     case FlowRecordKind::Files:
-      return i18n::tr("workbench.flow-topology.files");
+      return i18n::tr("workbench.flow.files-node");
     case FlowRecordKind::Current:
     case FlowRecordKind::Folder:
       break;

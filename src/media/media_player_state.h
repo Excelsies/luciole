@@ -17,7 +17,7 @@
 namespace luciole::media {
   using luciole::media::kCannotPlayKey;
 
-  inline constexpr std::string_view kNoSoundDeviceKey = "media.media-player-state.no-sound-device";
+  inline constexpr std::string_view kNoSoundDeviceKey = "playback.error.no-sound-device";
   // A position this close to the length of the file counts as its end: about one audio buffer.
   inline constexpr double kEndTolerance = 0.02;
 } // namespace luciole::media

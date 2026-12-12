@@ -6,17 +6,17 @@ std::string luciole::documentFailureMessage(DocumentFailure failure) {
   case DocumentFailure::Unreadable:
     break;
   case DocumentFailure::TooLarge:
-    return i18n::tr("thumbnails.document-preview.this-document-is-too-large-to-preview");
+    return i18n::tr("preview.document.too-large");
   case DocumentFailure::Protected:
-    return i18n::tr("thumbnails.document-preview.this-document-is-password-protected-so-its");
+    return i18n::tr("preview.document.password-protected");
   case DocumentFailure::Empty:
-    return i18n::tr("thumbnails.document-preview.this-document-file-is-empty");
+    return i18n::tr("preview.document.empty");
   case DocumentFailure::PrivateKey:
-    return i18n::tr("thumbnails.document-preview.this-file-holds-private-key-so-it");
+    return i18n::tr("preview.private-key.file-not-shown");
   case DocumentFailure::NotLocal:
-    return i18n::tr("thumbnails.document-preview.only-local-files-are-shown-as-documents");
+    return i18n::tr("preview.document.not-local");
   case DocumentFailure::Cancelled:
-    return i18n::tr("thumbnails.document-preview.reading-was-cancelled");
+    return i18n::tr("preview.load.cancelled");
   }
-  return i18n::tr("thumbnails.document-preview.this-document-could-not-be-read");
+  return i18n::tr("preview.document.read-failed");
 }

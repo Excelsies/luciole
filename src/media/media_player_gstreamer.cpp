@@ -16,7 +16,7 @@ bool luciole::MediaPlayer::open(const std::string& path) {
       path.starts_with('/') && !path.contains('\0') ? g_filename_to_uri(path.c_str(), nullptr, nullptr) : nullptr;
   if (uri == nullptr) {
     s.state = MediaState::Error;
-    s.error = i18n::tr("media.media-player-gstreamer.only-absolute-paths-of-local-files-are");
+    s.error = i18n::tr("playback.error.not-absolute-path");
     return false;
   }
   s.pipeline = std::make_shared<media::Pipeline>();

@@ -36,11 +36,11 @@ namespace luciole {
     std::string sentenceFor(PdfFailure failure) {
       switch (failure) {
       case PdfFailure::Changed:
-        return i18n::tr("ui.pdf-pages-view.this-file-changed-select-it-again");
+        return i18n::tr("preview.pdf.page-changed");
       case PdfFailure::TimedOut:
-        return i18n::tr("ui.pdf-pages-view.this-page-took-too-long-to-draw");
+        return i18n::tr("preview.pdf.page-timed-out");
       default:
-        return i18n::tr("ui.pdf-pages-view.this-page-could-not-be-shown");
+        return i18n::tr("preview.pdf.page-failed");
       }
     }
 

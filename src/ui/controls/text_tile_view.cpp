@@ -252,7 +252,7 @@ void TextTileView::laidOut(std::uint64_t revision, std::expected<luciole::TextTi
   if (!geometry) {
     m_failed = true;
     m_tiles->clear();
-    m_words = i18n::tr("ui.text-tile-view.this-text-could-not-be-drawn");
+    m_words = i18n::tr("preview.text.draw-failed");
     m_caption = false;
     markLayoutDirty();
     return;
@@ -336,7 +336,7 @@ void TextTileView::swapWhenCovered() {
   m_scrollY = scrollYFor(m_target);
   m_shown = m_target;
   if (!m_caption && m_shown.geometry.truncated) {
-    m_words = i18n::tr("ui.text-tile-view.preview-truncated");
+    m_words = i18n::tr("preview.text.truncated");
     m_caption = true;
   }
   for (const auto index : visibleTiles) {
