@@ -4,6 +4,7 @@
 #include "browser/folder_views.h"
 #include "browser/location_presentation.h"
 #include "fs/file_query.h"
+#include "fs/shared_folder_totals.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
@@ -1121,6 +1122,11 @@ void luciole::BrowserController::pumpFolderItems() {
     m_folderItemsQueue.pop_back();
     const auto* entry = m_model.entry(id);
     if (!entry || !folderSizeEligible(*entry)) {
+      continue;
+    }
+    if (const auto shared = sharedFolderItems(*entry, m_folderItemRules)) { // fork: one count from the shared scan
+      m_folderItemsCache.insert_or_assign(id, FolderItemsCache{*shared, entry->etag()});
+      scheduleFolderSort();
       continue;
     }
     m_folderItemsJob.id = id;
