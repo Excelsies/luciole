@@ -65,7 +65,10 @@ namespace {
   // root/C/{a,b,c}, root/D/x and root/g00..g16/{a,b,c}.
   class Fixture {
   public:
-    Fixture() {
+    explicit Fixture(bool standard = true) {
+      if (!standard) {
+        return;
+      }
       for (const auto* name : {"a", "b", "c"}) {
         write(path / "C" / name);
       }
@@ -86,7 +89,7 @@ namespace {
   // A page's browser on the fixture, with the shared folder totals installed as the application does.
   class Page {
   public:
-    explicit Page(Fixture& fixture) : m_fixture(fixture) {
+    explicit Page(Fixture& fixture, luciole::SortOptions sort = {}) : browser(sort, false, true), m_fixture(fixture) {
       fixture.services.shareFolderTotals();
       browser.open(at(fixture.path));
       pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Ready; });
@@ -108,7 +111,7 @@ namespace {
       pump.until([&] { return items(name) == expected; });
     }
 
-    BrowserController browser{{}, false, true};
+    BrowserController browser;
     Pump pump;
 
   private:
@@ -287,6 +290,43 @@ namespace {
     page.pump.quiet();
     TEST_CHECK(modified(names[32]) == before && modified(names[39]) == before);
   }
+
+  // The sweep reads names and kinds from the listing: a folder of files asks for no row's facts.
+  void aSweepOverThousandsOfFilesRequestsNoFacts() {
+    Fixture fixture(false);
+    for (int i = 0; i < 5000; ++i) {
+      write(fixture.path / std::format("f{:04}", i));
+    }
+    Page page(fixture);
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    std::size_t requested = 0;
+    page.browser.model().setMetadataRequestedCallback([&](std::size_t, EntryId, std::uint8_t) { ++requested; });
+    reach.focusReturned();
+    page.pump.quiet();
+    TEST_CHECK(requested == 0);
+  }
+
+  // Past the first 256 rows nothing is read: a folder that sorts last is not swept.
+  void aSweepStopsAfterTwoHundredFiftySixRows() {
+    Fixture fixture(false);
+    for (int i = 0; i < 300; ++i) {
+      write(fixture.path / std::format("f{:03}", i));
+    }
+    write(fixture.path / "a-first" / "x");
+    write(fixture.path / "zz-last" / "x");
+    Page page(fixture, {.directoriesFirst = false});
+    LiveReach reach(page.browser);
+    reach.setLive(true, false);
+    page.expectItems("a-first", 1);
+    page.expectItems("zz-last", 1);
+    write(fixture.path / "a-first" / "outside");
+    write(fixture.path / "zz-last" / "outside");
+    reach.focusReturned();
+    page.expectItems("a-first", 2);
+    page.pump.quiet();
+    TEST_CHECK(page.items("zz-last") == 1);
+  }
   // Only the named row is read again: the folder is not scanned, so a row nothing named keeps what it showed.
   void aChangeBelowOneChildReadsOnlyThatRow() {
     Fixture fixture;
@@ -321,6 +361,8 @@ int main() {
   aSecondReturnInsideTheGapDoesNotSweepAgain();
   aReturnWhileHiddenSweepsNothing();
   aSweepReadsAtMostThirtyTwoRows();
+  aSweepOverThousandsOfFilesRequestsNoFacts();
+  aSweepStopsAfterTwoHundredFiftySixRows();
   aChangeBelowOneChildReadsOnlyThatRow();
   std::println("live-reach: all checks passed");
   return 0;

@@ -5,6 +5,8 @@
 #include "fs/location_within.h"
 
 #include <algorithm>
+#include <unordered_map>
+#include <unordered_set>
 #include <utility>
 
 namespace {
@@ -90,17 +92,8 @@ void luciole::LiveReach::focusReturned() {
     return;
   }
   m_sweptAt = now;
-  const auto& model = m_list.model();
-  std::vector<std::string> names;
-  for (const auto id : model.rows()) {
-    if (names.size() >= Reach::kMaxSwept) {
-      break;
-    }
-    if (const auto* entry = model.entry(id); entry != nullptr && entry->type == FileType::Directory) {
-      names.push_back(entry->name);
-    }
-  }
-  const auto& folder = model.snapshot().location;
+  const auto names = sweptNames();
+  const auto& folder = m_list.model().snapshot().location;
   const auto impact = [&](const Location& location, const DirectorySession&, bool) {
     const bool listed = location == folder && !names.empty();
     return LocationImpact{
@@ -108,6 +101,32 @@ void luciole::LiveReach::focusReturned() {
     };
   };
   m_list.notifyLocationsChanged(impact, true, false, true);
+}
+
+// The folders among the first Reach::kMaxScanned rows of the list, in its order, at most Reach::kMaxSwept of them. Names
+// and kinds come from the listing itself: reading a row's facts would ask for them.
+std::vector<std::string> luciole::LiveReach::sweptNames() const {
+  const auto& model = m_list.model();
+  const auto& rows = model.rows();
+  const auto scanned = std::min(rows.size(), Reach::kMaxScanned);
+  const std::unordered_set<EntryId> wanted(rows.begin(), rows.begin() + static_cast<std::ptrdiff_t>(scanned));
+  std::unordered_map<EntryId, std::string> folders;
+  const auto& entries = model.snapshot().entries;
+  const auto count = entries.size();
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto brief = entries.brief(i);
+    if (brief.type == FileType::Directory && wanted.contains(brief.id)) {
+      folders.emplace(brief.id, std::string(brief.name));
+    }
+  }
+  std::vector<std::string> names;
+  names.reserve(std::min(folders.size(), Reach::kMaxSwept));
+  for (std::size_t i = 0; i < scanned && names.size() < Reach::kMaxSwept; ++i) {
+    if (const auto found = folders.find(rows[i]); found != folders.end()) {
+      names.push_back(found->second);
+    }
+  }
+  return names;
 }
 
 // Holds the location when it can change a row below the page's folder, or a level above it; more than the bound is

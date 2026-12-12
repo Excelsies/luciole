@@ -12,6 +12,7 @@
 #include <glib.h>
 #include <optional>
 #include <span>
+#include <string>
 #include <vector>
 
 namespace luciole {
@@ -72,7 +73,7 @@ namespace luciole {
     // The page shows again: what waited is applied.
     void refreshIfStale();
     // The window of the page got focus back: other programs may have changed what the page shows, which no notice
-    // told. The folder rows the list shows, at most Reach::kMaxSwept of them, are read again, once per
+    // told. The first folder rows of the list in its order, at most Reach::kMaxSwept of them within the first Reach::kMaxScanned rows, are read again, once per
     // `sweepEvery`, and only while the page is live.
     void focusReturned();
     // Something is held, or the timer runs.
@@ -103,6 +104,7 @@ namespace luciole {
     void measureAgain(const Reach& reach);
     void requestListMeasure();
     void walked();
+    std::vector<std::string> sweptNames() const;
     void stopTimer();
 
     BrowserController& m_list;
