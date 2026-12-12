@@ -20,8 +20,8 @@ namespace luciole::test {
     InputDispatcher::noteKeyPress(0xff09);
   }
 
-  // The modality is shared by every view in the process, and the pointer is its rest state: a rig holds this last, so
-  // the next test starts there.
+  // The modality is shared by every view in the process, and the pointer is its rest state: a rig declares this as its
+  // first member, so it is destroyed after the views and the next test starts there.
   struct PointerLast {
     PointerLast() = default;
     PointerLast(const PointerLast&) = delete;

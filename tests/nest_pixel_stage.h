@@ -58,6 +58,7 @@ namespace luciole::test::nest_pixels {
 
   // An instrument view on the palette's surface, with its own input dispatcher and tweens.
   struct Stage {
+    luciole::test::PointerLast pointerLast; // declared first, so destroyed after the views
     AnimationManager animations;
     ::Node root;
     Box* background = nullptr;
@@ -66,7 +67,6 @@ namespace luciole::test::nest_pixels {
     PartInputs inputs;
     int width = kWidth;
     int height = kHeight;
-    luciole::test::PointerLast pointerLast;
 
     explicit Stage(Tree tree, int w = kWidth, int h = kHeight) : width(w), height(h) {
       const ColorPalette palette;

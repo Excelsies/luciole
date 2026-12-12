@@ -99,6 +99,7 @@ namespace luciole::test::instrument {
   }
 
   struct Rig {
+    luciole::test::PointerLast pointerLast; // declared first, so destroyed after the views
     ::test::MetricsRenderer renderer;
     AnimationManager animations;
     ::Node root;
@@ -108,7 +109,6 @@ namespace luciole::test::instrument {
     std::vector<NodeId> hovers;
     std::size_t frameRequests = 0;
     LayoutRect rect;
-    luciole::test::PointerLast pointerLast; // after the view's own members have gone
 
     explicit Rig(WorkbenchInstrument kind, float width = kWidth, float height = kHeight) {
       root.setSize(2000, 2000);

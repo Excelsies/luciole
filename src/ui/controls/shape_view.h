@@ -115,6 +115,7 @@ private:
   float m_pointerX = 0;
   float m_pointerY = 0;
   bool m_pointerInside = false;
+  bool m_focusVisible = false; // what marks() last reported through onMarksChanged
   std::optional<luciole::workbench::ShapeId> m_hovered;
   std::optional<luciole::workbench::ShapeId> m_pressed;
   std::uint32_t m_pressedButton = 0;

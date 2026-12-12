@@ -82,6 +82,7 @@ namespace {
   }
 
   struct Rig {
+    luciole::test::PointerLast pointerLast; // declared first, so destroyed after the views
     MetricsRenderer renderer;
     AnimationManager animations;
     ::Node root;
@@ -90,7 +91,6 @@ namespace {
     std::vector<PartRequest> requests;
     std::vector<NodeId> hovers;
     LayoutRect rect;
-    luciole::test::PointerLast pointerLast;
 
     explicit Rig(WorkbenchRibbon kind, float width = kWidth, float height = kHeight) {
       root.setSize(2000, 2000);

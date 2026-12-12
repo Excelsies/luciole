@@ -268,6 +268,14 @@ namespace {
     h.dispatcher.setFocus(nullptr);
     TEST_CHECK(!h.view->marks().focusVisible && marksChanged > beforeLoss);
     InputDispatcher::notePointerPress();
+    // Where nothing visible changes nothing is asked for: focus coming and going by pointer, and the modality
+    // flipping while the view has no focus.
+    const int settled = marksChanged;
+    h.dispatcher.setFocus(&h.view->inputArea());
+    h.dispatcher.setFocus(nullptr);
+    InputDispatcher::noteKeyPress(0xff09);
+    InputDispatcher::notePointerPress();
+    TEST_CHECK(marksChanged == settled);
   }
 
   void tweenReachesTargetWithoutLayout() {

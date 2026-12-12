@@ -106,12 +106,12 @@ namespace {
   }
 
   struct Rig {
+    luciole::test::PointerLast pointerLast; // declared first, so destroyed after the views
     ::Node root;
     InstrumentView* view = nullptr;
     InputDispatcher dispatcher;
     float width = 0;
     float height = 0;
-    luciole::test::PointerLast pointerLast;
 
     Rig(float w, float h) : width(w), height(h) {
       auto* surface = static_cast<Box*>(root.addChild(std::make_unique<Box>()));

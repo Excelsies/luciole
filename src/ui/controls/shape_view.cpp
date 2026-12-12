@@ -70,10 +70,15 @@ ShapeView::ShapeView(std::function<std::uint32_t()> modifiers)
       onKey(key);
     }
   });
-  // The cursor shows with focus after a key press only, so a change of either redraws it.
+  // The cursor shows with focus after a key press only, so a change of that asks for a new look; a focus or
+  // modality change that leaves it as it was does not.
   const auto marksChanged = [this] {
-    if (onMarksChanged) {
-      onMarksChanged();
+    const bool visible = marks().focusVisible;
+    if (visible != m_focusVisible) {
+      m_focusVisible = visible;
+      if (onMarksChanged) {
+        onMarksChanged();
+      }
     }
   };
   m_area->setOnFocusGain(marksChanged);

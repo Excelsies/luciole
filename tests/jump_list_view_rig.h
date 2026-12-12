@@ -4,6 +4,7 @@
 #include "metrics_renderer.h"
 #include "render/scene/input_area.h"
 #include "render/scene/input_dispatcher.h"
+#include "seat_input.h"
 #include "test_check.h"
 #include "ui/controls/label.h"
 #include "ui/controls/tooltip_presenter.h"
@@ -109,6 +110,7 @@ namespace luciole::test::jump_rig {
   }
 
   struct Rig {
+    luciole::test::PointerLast pointerLast; // declared first, so destroyed after the view
     ::test::MetricsRenderer renderer;
     Node root;
     JumpListView* view = nullptr;
