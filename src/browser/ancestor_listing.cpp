@@ -30,15 +30,18 @@ luciole::AncestorListings luciole::listAncestorLevels(const std::vector<Location
     const auto listed = readHiddenNames(folder.get());
     auto& entries = result[i];
     const auto error = enumerateChildren(folders[i], token, [&](const ChildInfo& child) {
+      // The entry's own type: a link to a folder is no folder, so its tilde makes a backup, as the walk reads it.
       struct stat value{};
-      if (child.name == kLostFound && ::fstatat(folder.get(), child.name.c_str(), &value, AT_SYMLINK_NOFOLLOW) != 0) {
+      const bool tilde = child.name.ends_with('~');
+      if ((tilde || child.name == kLostFound)
+          && ::fstatat(folder.get(), child.name.c_str(), &value, AT_SYMLINK_NOFOLLOW) != 0) {
         value = {};
       }
       entries.push_back({
           .name = child.name,
           .folder = child.type == FileType::Directory,
           .hidden = hiddenByName(child.name, listed) || lostFoundHidden(folder.get(), info, child.name, value),
-          .backup = child.name.ends_with('~') && child.type != FileType::Directory,
+          .backup = tilde && !S_ISDIR(value.st_mode),
       });
       return entries.size() < kLevelEntries;
     });

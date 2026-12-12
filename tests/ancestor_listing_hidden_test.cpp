@@ -53,9 +53,10 @@ namespace {
     say(level / ".hidden", "listed\nlisted~\nfolder~\n");
     fs::create_directories(level / "folder~");
     fs::create_directories(level / "visible~");
+    fs::create_directory_symlink("visible~", level / "dirlink~"); // a link to a folder is no folder: a backup
     const auto levels =
         luciole::listAncestorLevels({luciole::Location::fromPath(level.native())}, luciole::CancelToken{});
-    TEST_CHECK(levels.size() == 1 && levels[0].size() == 8);
+    TEST_CHECK(levels.size() == 1 && levels[0].size() == 9);
     for (const auto& rules : kRules) {
       std::uint64_t shown = 0;
       for (const auto& entry : levels[0]) {
@@ -63,12 +64,13 @@ namespace {
       }
       TEST_CHECK(shown == counted(level, rules));
     }
-    // Literal: hidden are .dot, listed, listed~, .hidden and folder~; backups are note~ and listed~.
+    // Literal: hidden are .dot, listed, listed~, .hidden and folder~; backups are note~, listed~ and dirlink~.
     TEST_CHECK(counted(level, {.hidden = false, .backups = false}) == 2); // plain and visible~
     for (const auto& entry : levels[0]) {
       if (entry.name == "listed" || entry.name == "folder~") {
         TEST_CHECK(entry.hidden);
       }
+      TEST_CHECK(entry.backup == (entry.name == "note~" || entry.name == "listed~" || entry.name == "dirlink~"));
     }
   }
 } // namespace
