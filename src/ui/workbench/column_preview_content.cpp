@@ -7,10 +7,10 @@
 #include "imaging/own_picture_type.h"
 #include "operations/archive_service.h"
 #include "thumbnails/document_preview.h"
-#include "thumbnails/font_facts.h"
 #include "thumbnails/mesh_preview.h"
 #include "thumbnails/named_media.h"
 #include "thumbnails/table_loader.h"
+#include "thumbnails/text_route.h"
 #include "ui/workbench/column_preview_notice.h"
 #include "workbench/format.h"
 
@@ -28,26 +28,6 @@ namespace luciole {
         std::array{"image/gif"sv, "image/apng"sv, "image/png"sv, "image/webp"sv, "image/avif"sv};
 
     constexpr auto kEmptyType = "application/x-zerosize"sv;
-
-    // What GIO reports when nothing names the type.
-    constexpr auto kUnknownTypes = std::array{""sv, "application/octet-stream"sv, kEmptyType};
-
-    // Playlists, which the system types as audio though they hold text.
-    constexpr auto kPlaylistTypes = std::array{
-        "audio/x-mpegurl"sv,
-        "audio/mpegurl"sv,
-        "audio/x-scpls"sv,
-        "audio/x-ms-asx"sv,
-        "application/vnd.apple.mpegurl"sv,
-    };
-
-    // Types known to hold binary data the page's own preview shows, which the bytes are not checked for text.
-    constexpr auto kBinaryTypes = std::array{
-        "application/x-executable"sv, "application/x-pie-executable"sv,
-        "application/x-sharedlib"sv,  "application/x-object"sv,
-        "application/rtf"sv,          "application/x-sqlite3"sv,
-    };
-    constexpr auto kBinaryPrefixes = std::array{"application/vnd."sv, "application/x-font"sv, "font/"sv, "inode/"sv};
 
     constexpr auto kSeparator = " · "sv;
 
@@ -82,16 +62,6 @@ namespace luciole {
 
     bool listed(std::span<const std::string_view> types, std::string_view type) {
       return std::ranges::find(types, type) != types.end();
-    }
-
-    bool knownBinary(std::string_view type) {
-      return listed(kBinaryTypes, type)
-          || isFontContentType(type)
-          || std::ranges::any_of(kBinaryPrefixes, [&](std::string_view prefix) { return type.starts_with(prefix); });
-    }
-
-    bool text(std::string_view type, const formats::FileKind& named) {
-      return named.content == formats::ContentKind::Text || isTextContentType(type);
     }
 
     // A name that says video or audio decides where the type is unknown or an application type that is not text or a
@@ -166,8 +136,8 @@ namespace luciole {
       if (listed(kAnimatedTypes, contentType)) {
         return ColumnPreviewKind::Animation;
       }
-      const auto named = formats::fileKind(*name);
-      if (listed(kPlaylistTypes, contentType)) {
+      const auto route = textRoute(*name, contentType);
+      if (route == TextRoute::Text) {
         return ColumnPreviewKind::Text;
       }
       if (media(contentType, *name)) {
@@ -179,13 +149,10 @@ namespace luciole {
       if (contentType.starts_with("image/")) {
         return ColumnPreviewKind::Picture;
       }
-      if (text(contentType, named)) {
-        return ColumnPreviewKind::Text;
-      }
-      if (listed(kUnknownTypes, contentType)) {
+      if (route == TextRoute::Unknown) {
         return ColumnPreviewKind::Binary;
       }
-      return knownBinary(contentType) ? ColumnPreviewKind::Still : ColumnPreviewKind::Sniffed;
+      return knownBinaryContentType(contentType) ? ColumnPreviewKind::Still : ColumnPreviewKind::Sniffed;
     }
 
   } // namespace
