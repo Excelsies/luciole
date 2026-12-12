@@ -13,8 +13,8 @@
 #include <utility>
 
 namespace {
+  // Upstream's column divider (miller_view.cpp): a 1 px line in every state, 2 px in from the edge of the hit area.
   constexpr float kLineWidth = 1;
-  constexpr float kActiveLineWidth = 3;
 } // namespace
 
 PaneDivider::PaneDivider(PaneDividerAxis axis) : m_axis(axis) {
@@ -181,11 +181,11 @@ void PaneDivider::abandon() {
 }
 
 void PaneDivider::applyLook() {
-  // Primary while dragging, the focus ring color for keyboard focus, Hover under the pointer.
+  // Primary while dragging, the focus ring color for keyboard focus, Hover under the pointer: the state colors of
+  // upstream's column divider, drawn as the same 1 px line.
   const bool dragging = m_draggable && m_dragging;
   const bool keyboardFocused = m_draggable && focused() && InputDispatcher::keyboardModality();
   const bool pointed = m_draggable && hovered();
-  const float thickness = dragging || keyboardFocused || pointed ? kActiveLineWidth : kLineWidth;
   m_line->setFill(
       dragging              ? colorSpecFromRole(ColorRole::Primary)
           : keyboardFocused ? focusRingColorSpec()
@@ -193,10 +193,10 @@ void PaneDivider::applyLook() {
                             : colorSpecFromRole(ColorRole::OutlineVariant)
   );
   if (m_axis == PaneDividerAxis::Column) {
-    m_line->setPosition((width() - thickness) * 0.5F, 0);
-    m_line->setFrameSize(thickness, height());
+    m_line->setPosition(std::floor((width() - kLineWidth) * 0.5F), 0);
+    m_line->setFrameSize(kLineWidth, height());
   } else {
-    m_line->setPosition(0, (height() - thickness) * 0.5F);
-    m_line->setFrameSize(width(), thickness);
+    m_line->setPosition(0, std::floor((height() - kLineWidth) * 0.5F));
+    m_line->setFrameSize(width(), kLineWidth);
   }
 }

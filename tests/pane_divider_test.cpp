@@ -217,19 +217,19 @@ namespace {
     TEST_CHECK(rig.line().width() == 1);
     rig.dispatcher.pointerEnter(200, 50, 1);
     TEST_CHECK(rig.cursor == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_COL_RESIZE);
-    TEST_CHECK(rig.line().width() == 3);
+    TEST_CHECK(rig.line().width() == 1); // upstream's column divider is a 1 px line in every state
     rig.dispatcher.pointerMotion(390, 50, 2);
     TEST_CHECK(rig.line().width() == 1);
     InputDispatcher::noteKeyPress(XKB_KEY_Tab); // the window reports the key before it moves the focus
     TEST_CHECK(rig.dispatcher.cycleTabFocus(false));
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.divider);
-    TEST_CHECK(rig.line().width() == 3);
-    TEST_CHECK(rig.line().x() + 1.5F == 3.0F); // centered in the hit area
+    TEST_CHECK(rig.line().width() == 1);
+    TEST_CHECK(rig.line().x() == 2.0F); // 2 px in from the edge of the 6 px hit area, as upstream's
     InputDispatcher::notePointerPress();
     Rig row(PaneDividerAxis::Row);
     row.dispatcher.pointerEnter(100, 200, 1);
     TEST_CHECK(row.cursor == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_ROW_RESIZE);
-    TEST_CHECK(row.line().height() == 3);
+    TEST_CHECK(row.line().height() == 1);
   }
 
   void fixedDividerIgnoresInput() {
