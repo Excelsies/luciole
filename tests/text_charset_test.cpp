@@ -37,8 +37,12 @@ namespace {
           at < names.size() ? std::to_string(at) : "none",
           std::ranges::fold_left(
               names, std::string(),
-              [](const std::string& joined, const std::string& name) {
-                return joined.empty() ? name : joined + " " + name;
+              [](std::string joined, const std::string& name) {
+                if (!joined.empty()) {
+                  joined += ' ';
+                }
+                joined += name;
+                return joined;
               }
           )
       );

@@ -1175,7 +1175,7 @@ void luciole::BrowserController::pumpFolderItems() {
       continue;
     }
     if (const auto shared = sharedFolderItems(*entry, m_folderItemRules)) { // fork: one count from the shared scan
-      m_folderItemsCache.insert_or_assign(id, FolderItemsCache{*shared, entry->etag()});
+      m_folderItemsCache.insert_or_assign(id, FolderItemsCache{shared, entry->etag()});
       scheduleFolderSort();
       continue;
     }

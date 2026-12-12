@@ -7,6 +7,7 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <charconv>
 #include <chrono>
 #include <cstdlib>
 #include <format>
@@ -127,7 +128,13 @@ int main(int argc, char** argv) {
   const auto& base = folder.path();
   if (argc > 1) {
     for (int i = 1; i < argc; ++i) {
-      parkedCalls(base, std::atoi(argv[i]));
+      int calls = 0;
+      const std::string_view count = argv[i];
+      if (std::from_chars(count.data(), count.data() + count.size(), calls).ec != std::errc{}) {
+        std::println(stderr, "not a number of calls: {}", count);
+        return 1;
+      }
+      parkedCalls(base, calls);
     }
     return 0;
   }

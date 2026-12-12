@@ -72,7 +72,7 @@ namespace {
       TEST_CHECK(pump.until([] { return !MediaPlayer::stopsPending(); }));
     });
     ::unsetenv("LUCIOLE_STARTUP_TRACE");
-    TEST_CHECK(text.find("playback delivered=") != std::string::npos);
+    TEST_CHECK(text.contains("playback delivered="));
     std::println("trace: {}", text.substr(text.find("luciole-trace")));
     // The 30 pictures of the clip; the first comes as the preroll and again as a sample, and counts once.
     TEST_CHECK(field(text, "delivered") == 30);
@@ -91,7 +91,7 @@ namespace {
       player.close();
       TEST_CHECK(pump.until([] { return !MediaPlayer::stopsPending(); }));
     });
-    TEST_CHECK(text.find("playback") == std::string::npos);
+    TEST_CHECK(!text.contains("playback"));
   }
 } // namespace
 

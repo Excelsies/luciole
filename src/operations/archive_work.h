@@ -36,7 +36,7 @@ namespace luciole::archive_work {
     std::shared_ptr<ArchiveCatalog> catalog;
     std::optional<Location> output;
     std::uint64_t expandedBytes = 0;
-    std::string contentType = {};
+    std::string contentType = {}; // NOLINT(readability-redundant-member-init): designated initializers omit it.
     std::vector<Location> exported;
     std::vector<std::size_t> reviewLinks;
   };

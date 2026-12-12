@@ -3,6 +3,8 @@
 #include "state_palette.h"
 #include "ui/controls/box.h"
 
+#include <algorithm>
+
 namespace {
   using namespace quiet_rig;
   using luciole::QuietColumnContent;
@@ -47,13 +49,10 @@ namespace {
 
   // The lead bar marks the row the next column follows: a Box in Primary beside the row's background.
   bool leadShown(const luciole::QuietRow* row) {
-    for (const auto& child : row->children()) {
+    return std::ranges::any_of(row->children(), [row](const auto& child) {
       const auto* box = dynamic_cast<const Box*>(child.get());
-      if (box != nullptr && box != &row->background() && box->visible() && box->style().fill == palette.primary) {
-        return true;
-      }
-    }
-    return false;
+      return box != nullptr && box != &row->background() && box->visible() && box->style().fill == palette.primary;
+    });
   }
 
   // The entry the next column follows has no upstream counterpart: with the pointer elsewhere it takes the highlighted

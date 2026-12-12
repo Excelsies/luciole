@@ -212,7 +212,7 @@ namespace luciole {
     // Before the date, which the line gives up first when it is cut.
     parts.push_back(facts.encoding);
     if (facts.modified) {
-      parts.push_back(formatExactTimestamp(*facts.modified, timeFormat));
+      parts.push_back(formatExactTimestamp(facts.modified, timeFormat));
     }
     if (facts.lines) {
       parts.push_back(counted(*facts.lines, "preview.facts.lines", "preview.facts.lines-plural"));

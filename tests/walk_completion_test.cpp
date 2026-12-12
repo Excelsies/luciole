@@ -14,6 +14,7 @@
 #include <cstdint>
 #include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <map>
@@ -52,7 +53,7 @@ namespace {
     if (level < shape.levels) {
       for (int i = 0; i < shape.fanout; ++i, ++entries) {
         const auto name = "d" + std::to_string(i);
-        build(folder / name, rel.empty() ? name : rel + "/" + name, level + 1, shape, oracle);
+        build(folder / name, rel.empty() ? name : std::format("{}/{}", rel, name), level + 1, shape, oracle);
       }
     }
     oracle[rel] = entries;

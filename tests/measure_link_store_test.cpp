@@ -73,7 +73,7 @@ namespace {
       unmapChunk(chunk + 1);
       unmapChunk(chunk + 1);
     });
-    TEST_CHECK(text.find("munmap") != std::string::npos);
+    TEST_CHECK(text.contains("munmap"));
     TEST_CHECK(text.find("munmap") == text.rfind("munmap")); // once
     chunk[0] = 'x';                                          // the mapping is still there
     unmapChunk(chunk);

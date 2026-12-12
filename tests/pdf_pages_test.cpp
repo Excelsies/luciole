@@ -6,15 +6,16 @@
 #include "thumbnails/pdf_pages.h"
 
 #include <array>
+#include <charconv>
 #include <cmath>
 #include <cstdint>
-#include <cstdio>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <optional>
 #include <print>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -326,14 +327,16 @@ namespace {
       std::string line;
       std::getline(stat, line);
       const auto close = line.rfind(')');
-      if (close == std::string::npos) {
+      if (close == std::string::npos || close + 4 > line.size()) {
         continue;
       }
-      char state = 0;
+      // After the name: a state letter, a space, the parent's id.
+      const std::string_view rest = std::string_view(line).substr(close + 2);
       int parent = 0;
-      if (std::sscanf(line.c_str() + close + 2, "%c %d", &state, &parent) == 2
+      if (rest[1] == ' '
+          && std::from_chars(rest.data() + 2, rest.data() + rest.size(), parent).ec == std::errc{}
           && parent == ::getpid()
-          && state != 'Z') {
+          && rest[0] != 'Z') {
         found.push_back(std::stoi(name));
       }
     }

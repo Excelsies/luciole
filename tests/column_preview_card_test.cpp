@@ -11,6 +11,7 @@
 #include "ui/palette.h"
 #include "ui/style.h"
 
+#include <algorithm>
 #include <array>
 #include <chrono>
 #include <cmath>
@@ -84,23 +85,17 @@ namespace {
   }
 
   bool verticalBar(const TableView& table) {
-    for (const auto& child : table.canvas().children()) {
+    return std::ranges::any_of(table.canvas().children(), [](const auto& child) {
       const auto* bar = dynamic_cast<const Scrollbar*>(child.get());
-      if (bar != nullptr && bar->visible() && bar->orientation() == ScrollOrientation::Vertical) {
-        return true;
-      }
-    }
-    return false;
+      return bar != nullptr && bar->visible() && bar->orientation() == ScrollOrientation::Vertical;
+    });
   }
 
   bool sidewaysBar(const TableView& table) {
-    for (const auto& child : table.canvas().children()) {
+    return std::ranges::any_of(table.canvas().children(), [](const auto& child) {
       const auto* bar = dynamic_cast<const Scrollbar*>(child.get());
-      if (bar != nullptr && bar->visible() && bar->orientation() == ScrollOrientation::Horizontal) {
-        return true;
-      }
-    }
-    return false;
+      return bar != nullptr && bar->visible() && bar->orientation() == ScrollOrientation::Horizontal;
+    });
   }
 
   // Where the last row of the grid ends, in the scene: the lowest point of the canvas that is on a cell.

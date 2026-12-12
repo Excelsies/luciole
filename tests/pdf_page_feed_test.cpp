@@ -3,6 +3,7 @@
 #include "test_check.h"
 #include "ui/workbench/pdf_page_feed.h"
 
+#include <algorithm>
 #include <chrono>
 #include <filesystem>
 #include <fstream>
@@ -65,20 +66,12 @@ namespace {
       }
     }
     bool has(std::size_t page) const {
-      for (const auto& arrived : got) {
-        if (arrived.page == page) {
-          return true;
-        }
-      }
-      return false;
+      return std::ranges::any_of(got, [page](const auto& arrived) { return arrived.page == page; });
     }
     bool has(const PdfPageFeed::Wish& wish) const {
-      for (const auto& arrived : got) {
-        if (arrived.page == wish.page && arrived.side == wish.side && arrived.tile == wish.tile) {
-          return true;
-        }
-      }
-      return false;
+      return std::ranges::any_of(got, [&wish](const auto& arrived) {
+        return arrived.page == wish.page && arrived.side == wish.side && arrived.tile == wish.tile;
+      });
     }
   };
 

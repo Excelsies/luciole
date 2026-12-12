@@ -3,6 +3,7 @@
 
 #include <archive.h>
 #include <cstdlib>
+#include <format>
 #include <print>
 #include <string>
 #include <vector>
@@ -165,8 +166,8 @@ namespace {
       for (const std::size_t zeros : {1U, 512U, 1U << 20}) {
         check(folder, subject, std::to_string(zeros) + " NULs after member", stream + std::string(zeros, '\0'), false);
       }
-      check(folder, subject, "NULs then one byte", stream + std::string(512, '\0') + "x", true);
-      check(folder, subject, "NULs then a member", stream + std::string(512, '\0') + stream, true);
+      check(folder, subject, "NULs then one byte", std::format("{}{}x", stream, std::string(512, '\0')), true);
+      check(folder, subject, "NULs then a member", std::format("{}{}{}", stream, std::string(512, '\0'), stream), true);
       check(folder, subject, "one non-NUL byte", stream + "x", true);
     }
     check(folder, tar, "another gzip around it", compressed(folder, ARCHIVE_FILTER_GZIP, good), true);

@@ -49,7 +49,7 @@ namespace luciole {
         const auto end = std::min(folders.find(':', start), folders.size());
         const auto folder = folders.substr(start, end - start);
         if (folder.starts_with('/')) {
-          const auto candidate = std::string(folder) + '/' + std::string(name);
+          auto candidate = std::string(folder) + '/' + std::string(name);
           struct stat info{};
           if (::stat(candidate.c_str(), &info) == 0
               && S_ISREG(info.st_mode)

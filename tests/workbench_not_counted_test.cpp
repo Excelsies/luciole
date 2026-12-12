@@ -86,7 +86,7 @@ namespace {
         == "Not counted: proc is on another filesystem; some folders below were not counted in full."
     );
     const std::vector<NodeId> ids{0};
-    TEST_CHECK(notCountedText(tree, ids).find("another filesystem inside") == std::string::npos);
+    TEST_CHECK(!notCountedText(tree, ids).contains("another filesystem inside"));
     TEST_CHECK(notCountedText(tree, 0, 1) == std::string(kGeneral) + " " + kInside);
     // A mount point that is not among the folders flagged below still gets the sentence.
     auto other = rootWith({"usr"});

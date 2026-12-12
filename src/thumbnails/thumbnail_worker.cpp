@@ -77,7 +77,7 @@ int luciole::runThumbnailWorker(std::span<const std::string_view> arguments) {
     // No source pixel policy: a decode whose RGBA frame cannot fit the helper memory limit fails there anyway.
     const bool vector = arguments[2] == "image/svg+xml" || arguments[2] == "image/svg+xml-compressed";
     const int size = static_cast<int>(*side);
-    const auto raster = [&]() -> std::expected<LoadedImageFile, std::string> {
+    const auto raster = [&] -> std::expected<LoadedImageFile, std::string> {
       if (zipPicture) {
         return decodeZipPicture(3, size, kProviderMemoryBytes / 4, cancel.get());
       }

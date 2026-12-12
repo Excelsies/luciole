@@ -37,7 +37,6 @@ namespace {
   using luciole::test::tiles::distance;
   using Clock = std::chrono::steady_clock;
 
-  constexpr float kSide = 12; // the pages' side margin
   constexpr int kHeight = 500;
 
   // A region of pixels, row by row, three bytes a pixel.
