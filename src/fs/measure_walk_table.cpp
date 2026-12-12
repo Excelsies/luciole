@@ -45,6 +45,8 @@ namespace luciole::measure_walk {
     into.otherFilesystems = add(into.otherFilesystems, from.otherFilesystems);
     into.goneAllocated = add(into.goneAllocated, from.goneAllocated);
     into.goneItems = add(into.goneItems, from.goneItems);
+    into.names = sumNames(into.names, from.names);
+    into.goneNames = sumNames(into.goneNames, from.goneNames);
     into.rest.count = add(into.rest.count, from.rest.count);
     addBelow(into.rest.totals, from.rest.totals);
     into.cut = into.cut || from.cut;
@@ -146,6 +148,7 @@ namespace luciole::measure_walk {
       record.totals = acc.below;
       record.totals.items = acc.items;
       record.kinds = acc.kinds;
+      record.names = acc.names;
       record.owned = owned;
       record.otherFiles = acc.rest;
       record.flags.hidden = state.parent != kNoMeasureRecord && state.name.starts_with('.');
@@ -252,6 +255,7 @@ namespace luciole::measure_walk {
       table.otherFilesystems = add(table.otherFilesystems, acc.otherFilesystems);
       acc.below.allocatedBytes = minus(acc.below.allocatedBytes, acc.goneAllocated);
       acc.items = minus(acc.items, acc.goneItems);
+      acc.names = lessNames(acc.names, acc.goneNames);
     }
     rollUp(records, accs, settled.owned);
     // The files of a record's folders owned by one name count as they were found; the linked ones count at every

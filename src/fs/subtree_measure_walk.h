@@ -5,6 +5,7 @@
 #include "fs/folded_children.h"
 #include "fs/hard_links.h"
 #include "fs/location.h"
+#include "fs/measure_entry_names.h"
 #include "fs/measure_kinds.h"
 
 #include <chrono>
@@ -117,6 +118,7 @@ namespace luciole {
     MeasureOwned owned;
     MeasureLinked linked;
     MeasureKinds kinds;
+    MeasureNames names; // of the direct entries, which `totals.items` counts
     MeasureFlags flags;
     // Largest first, then by name; at most the file cap. Null until the directory is listed, then shared by every
     // copy of the table.
@@ -158,7 +160,7 @@ namespace luciole {
     std::uint32_t childCap = 512;  // largest child records kept per record
     // Folded children kept by name and size, largest first; the rest are only in the remainder. At 112 bytes and a name
     // each, this many cost 11.2 MB and their names. The entry budget does not bound the root's own folders. While the
-    // walk runs each costs about 0.58 KB and its name: a record state (120 bytes), a gathered slot (200), a queued task
+    // walk runs each costs about 0.61 KB and its name: a record state (120 bytes), a gathered slot (224), a queued task
     // (240) and the pointers to them. After it, 512 stay as records, `foldedCap` are kept by name and the rest are only
     // counted in the remainder.
     std::uint32_t foldedCap = 100'000;

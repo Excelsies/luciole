@@ -28,12 +28,14 @@ namespace {
   using luciole::FolderTask;
   using luciole::kNoMeasureRecord;
   using luciole::MeasureFile;
+  using luciole::sumNames;
   using luciole::measure_totals::add;
   using luciole::measure_totals::blockBytes;
   using luciole::measure_walk::Acc;
   using luciole::measure_walk::accOf;
   using luciole::measure_walk::addFile;
   using luciole::measure_walk::Closed;
+  using luciole::measure_walk::nameCounters;
   using luciole::measure_walk::ProgressPace;
   using luciole::measure_walk::Records;
   using luciole::measure_walk::RecordState;
@@ -199,6 +201,8 @@ namespace {
         auto& acc = accOf(worker, listed.node);
         if (listed.path.empty()) {
           ++acc.items; // an entry of the record's own folder
+          acc.names =
+              sumNames(acc.names, nameCounters(worker, listed.node, folder->get(), listed.baseline, name, value));
         }
         if (S_ISDIR(value.st_mode)) {
           next = enter(worker, acc, listed, folder, name, value);
@@ -349,10 +353,18 @@ namespace {
         auto& parent = accOf(worker, state->parent);
         parent.goneItems += 1;
         parent.goneFolders += 1;
+        parent.goneNames = sumNames(
+            parent.goneNames,
+            nameCounters(worker, state->parent, task.parent->get(), task.baseline, task.name, task.baseline)
+        );
       } else {
         acc.goneFolders += 1;
         if (task.path.find('\0') == std::string::npos) {
           acc.goneItems += 1; // an entry of the record's own folder
+          acc.goneNames = sumNames(
+              acc.goneNames,
+              nameCounters(worker, task.node, task.parent->get(), task.baseline, task.name, task.baseline)
+          );
         }
       }
     }
