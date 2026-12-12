@@ -63,6 +63,13 @@ namespace {
 
   bool filled(luciole::RowMarks marks) { return marks.linked || marks.followed || marks.hovered; }
 
+  // The bar's track is SurfaceContainerHigh, which a theme's Hover fill can nearly equal; on the fill the pointer's
+  // row takes it is Surface, which stays apart from Hover.
+  ColorSpec shareTrack(luciole::RowMarks marks) {
+    const bool hoverFill = marks.hovered && !marks.linked && !marks.followed;
+    return colorSpecFromRole(hoverFill ? ColorRole::Surface : ColorRole::SurfaceContainerHigh);
+  }
+
   // The row's fill and text. The entry another pane points at is drawn like upstream's Miller path entry; the entry
   // the next column follows has no upstream counterpart and takes the highlighted row's roles, which differ from the
   // linked and hover looks; the pointer's row takes the hover roles.
@@ -152,16 +159,9 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   m_pin->setGlyphSize(textSize);
   const bool bar = share.has_value() && std::isfinite(*share);
   show(*m_bar, bar);
+  m_bar->setTrack(shareTrack(marks));
   m_bar->setProgress(bar ? fill(*share) : 0.0F);
   markLayoutDirty();
-}
-
-LayoutRect luciole::QuietRow::backgroundRect() const {
-  return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
-}
-
-LayoutRect luciole::JumpRowTile::backgroundRect() const {
-  return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
 }
 
 void luciole::QuietRow::setIconSize(float size) {
@@ -251,6 +251,7 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
   m_path->setColor(quiet.label);
   m_value->setText(row.label);
   m_value->setColor(quiet.label);
+  m_bar->setTrack(shareTrack(marks));
   m_bar->setProgress(fill(std::isfinite(row.share) ? row.share : 0.0));
   m_content->setOpacity(row.partial ? kMeasuringOpacity : 1.0F);
   m_background->setFill(colors.fill);

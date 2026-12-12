@@ -1,4 +1,5 @@
 #include "quiet_column_view_rig.h"
+#include "share_bar_probe.h"
 #include "state_palette.h"
 #include "ui/controls/box.h"
 
@@ -62,16 +63,48 @@ namespace {
     TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.secondaryContainer);
   }
 
+  // The share bar's track is SurfaceContainerHigh, which the derived Hover fill nearly equals: under the pointer the
+  // track is Surface, so the bar stays readable. Chosen rows keep their own look and the quiet track.
+  void testShareTrackStaysVisibleUnderHover() {
+    const StatePalette colors;
+    palette.surface = rgba(0.05F, 0.05F, 0.05F);
+    palette.surfaceContainerHigh = rgba(0.25F, 0.25F, 0.30F);
+    Listed listed;
+    Rig rig;
+    rig.shares[listed.id("other")] = 0.5;
+    QuietColumnContent content = listed.content();
+    rig.show(content);
+    const auto track = [&] { return luciole::test::shareTrackOf(*rowNamed(*rig.view, "other")); };
+    TEST_CHECK(track() == palette.surfaceContainerHigh);
+    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.hover);
+    TEST_CHECK(track() == palette.surface);
+    content.linked = listed.id("other");
+    rig.show(content);
+    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.primaryContainer);
+    TEST_CHECK(track() == palette.surfaceContainerHigh);
+    content.linked = std::nullopt;
+    content.followed = listed.id("other");
+    rig.show(content);
+    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.secondaryContainer);
+    TEST_CHECK(track() == palette.surfaceContainerHigh);
+  }
+
   // A row's background covers its whole cell: the main list has no inset around hover and selection fills.
   void testBackgroundFillsTheWholeRow() {
     Listed listed;
     Rig rig;
     rig.show(listed.content());
     const auto* row = rowNamed(*rig.view, "other");
-    TEST_NEAR(row->backgroundRect().x, 0, 1e-3);
-    TEST_NEAR(row->backgroundRect().y, 0, 1e-3);
-    TEST_NEAR(row->backgroundRect().width, row->width(), 1e-3);
-    TEST_NEAR(row->backgroundRect().height, row->height(), 1e-3);
+    TEST_NEAR(row->background().x(), 0, 1e-3);
+    TEST_NEAR(row->background().y(), 0, 1e-3);
+    TEST_NEAR(row->background().width(), row->width(), 1e-3);
+    TEST_NEAR(row->background().height(), row->height(), 1e-3);
   }
 } // namespace
 
@@ -79,6 +112,7 @@ int main() {
   testHoverUsesTheHoverRoles();
   testLinkedRowIsAPrimaryContainer();
   testFollowedRowIsASecondaryContainer();
+  testShareTrackStaysVisibleUnderHover();
   testBackgroundFillsTheWholeRow();
   std::println("quiet column view look checks passed");
 }

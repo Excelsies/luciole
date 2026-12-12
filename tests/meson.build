@@ -701,6 +701,7 @@ test_table = [
   {'name': 'palette-file', 'deps': [ui_dep]},
   {'name': 'gtk-colors', 'deps': [ui_dep]},
   {'name': 'desktop-palette', 'deps': [ui_dep]},
+  {'name': 'desktop-palette-tracks', 'deps': [ui_dep]},
   {'name': 'palette-source', 'deps': [ui_dep]},
   {'name': 'palette-watcher', 'deps': [app_palette_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
 ]

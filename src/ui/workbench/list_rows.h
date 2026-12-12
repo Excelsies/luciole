@@ -60,8 +60,7 @@ namespace luciole {
     const Label& nameLabel() const noexcept { return *m_name; }
     // The icon's size, from quietIconSize(); a column's own size until set.
     void setIconSize(float size);
-    // The background's place inside the row, as laid out last; it fills the row.
-    LayoutRect backgroundRect() const;
+    // The row's background box, which fills the row: its fill, border and place.
     const Box& background() const noexcept { return *m_background; }
     // The bar's fill; none while the bar is hidden.
     std::optional<float> share() const noexcept;
@@ -98,8 +97,7 @@ namespace luciole {
 
     // `cursor` draws the keyboard cursor's ring.
     void bind(const workbench::JumpRow& row, RowMarks marks, bool cursor);
-    // The background's place inside the row, as laid out last; it fills the row.
-    LayoutRect backgroundRect() const;
+    // The row's background box, which fills the row: its fill, border and place.
     const Box& background() const noexcept { return *m_background; }
 
     const workbench::JumpRow& row() const noexcept { return m_row; }
