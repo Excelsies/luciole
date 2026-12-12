@@ -1,6 +1,7 @@
 #include "model/directory_options.h"
 #include "render/scene/glyph_node.h"
 #include "render/text/glyph_registry.h"
+#include "state_palette.h"
 #include "test_check.h"
 #include "ui/controls/button.h"
 #include "ui/controls/glyph.h"
@@ -60,12 +61,14 @@ namespace {
     roles.primaryContainer = rgba(0.0F, 0.2F, 0.0F, 1);
     roles.onPrimaryContainer = rgba(0.0F, 0.4F, 0.0F, 1);
     roles.secondary = rgba(0.0F, 0.0F, 0.6F, 1);
-    const auto palette = workbenchPalette(roles);
+    const luciole::test::StatePalette restore; // puts the application palette back on return
+    ::palette = roles;
+    const auto palette = workbenchPalette(::palette);
     TEST_CHECK((palette.hover == workbench::Rgb{.r = 51, .g = 0, .b = 0}));
     TEST_CHECK((palette.onHover == workbench::Rgb{.r = 102, .g = 0, .b = 0}));
     TEST_CHECK((palette.primaryContainer == workbench::Rgb{.r = 0, .g = 51, .b = 0}));
     TEST_CHECK((palette.onPrimaryContainer == workbench::Rgb{.r = 0, .g = 102, .b = 0}));
-    // The focus ring is drawn in the secondary role, as the rest of the app draws it.
+    // The focus ring is the color the rest of the app draws its focus ring in.
     TEST_CHECK((palette.focusRing == workbench::Rgb{.r = 0, .g = 0, .b = 153}));
   }
 } // namespace

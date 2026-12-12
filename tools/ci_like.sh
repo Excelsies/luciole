@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Runs the unit suite the way the CI container does, without a container: a scratch build whose prefix holds no
 # installed copy, media off, the superuser (a user namespace that maps you to root and your sub-ids to the rest),
-# no GPU (Mesa's software renderer), and fonts as the image installs them: the Noto and Adwaita directories, no emoji font. Extra arguments go to
-# `meson test`, e.g. `tools/ci_like.sh font-preview`. The tool tests (pure Python, no build) run first.
+# no GPU (Mesa's software renderer), and fonts as the image installs them: the Noto and Adwaita directories, no emoji
+# font. Extra arguments go to `meson test`, e.g. `tools/ci_like.sh font-preview`. The tool tests (pure Python, no
+# build) run first.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
