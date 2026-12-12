@@ -69,11 +69,11 @@ namespace {
     return colorSpecFromRole(filled(marks) ? ColorRole::Surface : ColorRole::SurfaceContainerHigh);
   }
 
-  // The row's fill and text. The entry another pane points at is drawn like upstream's Miller path entry; the entry
-  // the next column follows has no upstream counterpart and takes the highlighted row's roles, which differ from the
-  // linked and hover looks; the pointer's row takes the hover roles.
+  // The row's fill and text. The entry another pane points at is drawn like upstream's Miller path entry; the pointer's
+  // row takes the hover roles; the entry the next column follows, with the pointer elsewhere, has no upstream
+  // counterpart and takes the highlighted row's roles, which differ from the linked and hover looks.
   ItemStateColors rowColors(luciole::RowMarks marks, ColorRole rest) {
-    if (marks.followed && !marks.linked) {
+    if (marks.followed && !marks.linked && !marks.hovered) {
       return highlightedItemColors();
     }
     return itemStateColors(marks.linked, marks.hovered, {clearColorSpec(), colorSpecFromRole(rest)});

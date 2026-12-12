@@ -45,9 +45,21 @@ namespace {
     TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == kNone);
   }
 
-  // The entry the next column follows has no upstream counterpart: it takes the highlighted row's roles, which differ
-  // from the linked and hover looks.
-  void testFollowedRowIsASecondaryContainer() {
+  // The lead bar marks the row the next column follows: a Box in Primary beside the row's background.
+  bool leadShown(const luciole::QuietRow* row) {
+    for (const auto& child : row->children()) {
+      const auto* box = dynamic_cast<const Box*>(child.get());
+      if (box != nullptr && box != &row->background() && box->visible() && box->style().fill == palette.primary) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // The entry the next column follows has no upstream counterpart: with the pointer elsewhere it takes the highlighted
+  // row's roles. Under the pointer it takes the Hover look like every other row, and keeps its lead bar; a row another
+  // pane points at beats both.
+  void testFollowedRowIsASecondaryContainerUntilThePointerIsOnIt() {
     const StatePalette colors;
     Listed listed;
     Rig rig;
@@ -57,10 +69,24 @@ namespace {
     rig.show(content);
     TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.secondaryContainer);
     TEST_CHECK(nameOf(rowNamed(*rig.view, "nested")) == palette.onSecondaryContainer);
+    TEST_CHECK(leadShown(rowNamed(*rig.view, "nested")));
     TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.primaryContainer);
+    TEST_CHECK(!leadShown(rowNamed(*rig.view, "other")));
     rig.move(centerOf(rowNamed(*rig.view, "nested")));
     rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.hover);
+    TEST_CHECK(nameOf(rowNamed(*rig.view, "nested")) == palette.onHover);
+    TEST_CHECK(leadShown(rowNamed(*rig.view, "nested")));
+    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.layout();
     TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.secondaryContainer);
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.primaryContainer);
+    content.linked = listed.id("nested"); // linked and followed and under the pointer: linked wins
+    rig.show(content);
+    rig.move(centerOf(rowNamed(*rig.view, "nested")));
+    rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "nested")) == palette.primaryContainer);
+    TEST_CHECK(leadShown(rowNamed(*rig.view, "nested")));
   }
 
   // The share bar's track is SurfaceContainerHigh on a plain row. On a row with a fill (the pointer's, linked or
@@ -93,6 +119,10 @@ namespace {
     rig.layout();
     TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.secondaryContainer);
     TEST_CHECK(track() == palette.surface);
+    rig.move(centerOf(rowNamed(*rig.view, "other")));
+    rig.layout();
+    TEST_CHECK(fillOf(rowNamed(*rig.view, "other")) == palette.hover);
+    TEST_CHECK(track() == palette.surface);
   }
 
   // A row's background covers its whole cell: the main list has no inset around hover and selection fills.
@@ -111,7 +141,7 @@ namespace {
 int main() {
   testHoverUsesTheHoverRoles();
   testLinkedRowIsAPrimaryContainer();
-  testFollowedRowIsASecondaryContainer();
+  testFollowedRowIsASecondaryContainerUntilThePointerIsOnIt();
   testShareTrackStaysVisibleUnderHover();
   testBackgroundFillsTheWholeRow();
   std::println("quiet column view look checks passed");
