@@ -70,8 +70,8 @@ namespace luciole {
     );
     // The page shows again: each shown listing applies the notices it kept while it was hidden.
     void refreshIfStale();
-    // Runs with the folder of a shown listing whose entries changed after it was first listed: a name, a size or a
-    // time. Not for the first listing, a sort or filter change, or the content types that follow a listing.
+    // Runs with the folder of a shown listing whose names changed after it was first listed: one came or went. Not
+    // for the first listing, a sort or filter change, or the facts and content types a listing loads afterwards.
     void setEntriesChangedCallback(std::function<void(const Location&)> callback) {
       m_entriesChanged = std::move(callback);
     }
@@ -101,7 +101,7 @@ namespace luciole {
     struct Listing {
       std::unique_ptr<BrowserController> browser;
       Location location;
-      std::optional<std::uint64_t> entries = std::nullopt; // what the listing's names, sizes and times hashed to
+      std::optional<std::uint64_t> entries = std::nullopt; // what the listing's names and kinds hashed to
     };
     // The listing of `folder`: a shown one, a kept one refreshed, or a new one.
     Listing take(const Location& folder);

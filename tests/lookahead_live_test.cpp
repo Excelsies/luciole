@@ -261,7 +261,7 @@ namespace {
     pump.until([&] { return !changes.folders.empty(); });
     TEST_CHECK(changes.folders.front() == columns.location(0));
     changes.folders.clear();
-    std::ofstream(fixture.path / "a" / "one.txt") << "a longer content than before";
+    fs::remove(fixture.path / "a" / "one.txt");
     pump.until([&] { return !changes.folders.empty(); });
   }
 

@@ -44,16 +44,15 @@ namespace {
     return result;
   }
 
-  // What the listed names, sizes and times add up to, so a change of any of them shows and the content types that
-  // follow a listing do not.
-  std::uint64_t entriesHash(const luciole::DirectoryModel& model) {
+  // What the listed names and kinds add up to, so a name that comes or goes shows. The facts a listing loads for its
+  // rows and the content types that follow it are not part of it, and reading them would ask for the rows' facts.
+  std::uint64_t entriesHash(const luciole::DirectoryEntries& entries) {
     std::uint64_t hash = 14695981039346656037ULL;
     const auto mix = [&hash](std::uint64_t value) { hash = (hash ^ value) * 1099511628211ULL; };
-    for (const auto id : model.rows()) {
-      const auto* entry = model.entry(id);
-      mix(std::hash<std::string>{}(entry->name));
-      mix(entry->size.value_or(0));
-      mix(entry->modifiedSeconds.value_or(0));
+    for (std::size_t i = 0; i < entries.size(); ++i) {
+      const auto brief = entries.brief(i);
+      mix(std::hash<std::string_view>{}(brief.name));
+      mix(static_cast<std::uint64_t>(brief.type));
     }
     return hash;
   }
@@ -160,10 +159,11 @@ void luciole::LookaheadColumns::listingChanged(const BrowserController& browser)
   const auto shown =
       std::ranges::find_if(m_shown, [&browser](const Listing& listing) { return listing.browser.get() == &browser; });
   const auto& model = browser.model();
-  if (shown == m_shown.end() || model.snapshot().status != DirectoryStatus::Ready) {
+  const auto& snapshot = model.snapshot();
+  if (shown == m_shown.end() || snapshot.status != DirectoryStatus::Ready) {
     return;
   }
-  const auto now = entriesHash(model);
+  const auto now = entriesHash(snapshot.entries);
   const auto before = std::exchange(shown->entries, now);
   if (before && *before != now && m_entriesChanged) {
     m_entriesChanged(shown->location);

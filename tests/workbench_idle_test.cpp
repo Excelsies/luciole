@@ -1,3 +1,5 @@
+#include "browser/live_reach.h"
+#include "browser/lookahead_columns.h"
 #include "browser/workbench_model.h"
 #include "event_loop/glib_poll_source.h"
 #include "temp_folder.h"
@@ -69,11 +71,23 @@ namespace {
     }
   }
 
-  void checkRest(const fs::path& root) {
+  void checkRest(const fs::path& root, const std::string& column) {
     SubtreeMeasureService service({});
     MeasureCache cache(service);
     WorkbenchModel model(cache, {.ancestorLevels = 2});
     Pump pump;
+    // The page's side of the Workbench: its listing, the columns ahead and the reach between them, all live.
+    luciole::BrowserController browser({}, false, true);
+    luciole::LookaheadColumns columns({}, false, true);
+    luciole::LiveReach reach(browser);
+    reach.attach({.model = &model, .cache = &cache, .columns = &columns});
+    reach.setLive(true, false);
+    browser.open(Location::fromPath(root.native()));
+    columns.follow(
+        {.target = luciole::WorkbenchEntry{
+             .location = Location::fromPath((column.empty() ? root : root / column).native()), .folder = true
+         }}
+    );
     model.setLocation(Location::fromPath(root.native()));
     TEST_CHECK(model.measuring());
     // A quiet run: nothing is measuring, no walk is queued, no timer is armed, and no dispatch happens.
@@ -87,6 +101,7 @@ namespace {
       quiet = still ? 0 : quiet + 1;
       return quiet >= kQuietIterations;
     });
+    TEST_CHECK(!reach.pending() && !reach.armed());
     const auto serial = model.serial();
     const auto tables = cache.tables();
     for (int i = 0; i < kQuietIterations; ++i) {
@@ -94,6 +109,7 @@ namespace {
       TEST_CHECK(pump.timerFree());
       TEST_CHECK(idle(service));
       TEST_CHECK(!model.measuring());
+      TEST_CHECK(!reach.armed());
     }
     TEST_CHECK(model.serial() == serial);
     TEST_CHECK(cache.tables() == tables);
@@ -104,12 +120,12 @@ int main() {
   luciole::test::TempFolder folder{"luciole-workbench-idle"};
   const auto flat = folder.path() / "flat";
   writeFiles(flat, kFlatFiles);
-  checkRest(flat);
+  checkRest(flat, "");
   const auto many = folder.path() / "many";
   for (int i = 0; i < kManyFolders; ++i) {
     writeFiles(many / std::format("d{:04}", i), kFilesInFolder);
   }
-  checkRest(many);
+  checkRest(many, "d0000");
   std::println("workbench-idle: ok");
   return 0;
 }
