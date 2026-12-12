@@ -106,6 +106,7 @@ std::vector<luciole::LiveReach::Swept> luciole::LiveReach::sweptRows() const {
 // notice named. A row whose facts are the same stays followed until its stamp differs, the row is gone or the window
 // of the check ends; a row with no facts before cannot be told.
 void luciole::LiveReach::frame() {
+  retryUnhanded();
   if (m_swept.empty()) {
     return;
   }

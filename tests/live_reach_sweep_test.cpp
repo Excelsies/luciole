@@ -309,6 +309,51 @@ namespace {
     page.pump.until([&] { return page.bytes("C") == c + static_cast<double>(kAdded); });
   }
 
+  // The Workbench mounts with a model of its own over the cache the page's last one filled: a table of the folder
+  // older than the change is what its first picture shows.
+  struct Mounted {
+    Mounted(ModelPage& page, const Tree& tree) : model(page.rig.cache, {.ancestorLevels = 0}) {
+      page.reach.setSuspended(true); // Columns view: nothing follows the change made now
+      page.reach.attach({});
+      put(tree.root / "C" / "new", kAdded);
+      page.reach.setSuspended(false);
+      page.reach.attach({.model = &model, .cache = &page.rig.cache, .columns = nullptr});
+    }
+    double bytes(const std::string& name) const {
+      const auto snapshot = model.snapshot();
+      return snapshot->tree.nodes[snapshot->node(name)].bytes;
+    }
+    WorkbenchModel model;
+  };
+
+  // The check finds the changed row before the model has a picture: the child is measured once it has one.
+  void aChangeFoundBeforeTheModelHasAPictureIsMeasuredWhenItHas() {
+    Tree tree;
+    ModelPage page(tree);
+    const double c = page.bytes("C");
+    Mounted mounted(page, tree);
+    page.reach.viewShown();
+    page.pump.quiet(60); // the listing publishes the new row, the model has no picture
+    TEST_CHECK(!mounted.model.snapshot());
+    mounted.model.setLocation(page.root);
+    page.pump.until([&] { return mounted.model.snapshot() != nullptr; });
+    page.pump.until([&] { return mounted.bytes("C") == c + static_cast<double>(kAdded); });
+    page.pump.until([&] { return !page.reach.pending(); });
+  }
+
+  // The first picture comes from the cached table, older than the change: the changed child is measured again.
+  void aChangeFoundAfterAPictureFromAnOlderTableIsMeasured() {
+    Tree tree;
+    ModelPage page(tree);
+    const double c = page.bytes("C");
+    Mounted mounted(page, tree);
+    mounted.model.setLocation(page.root);
+    page.pump.until([&] { return mounted.model.snapshot() != nullptr; });
+    TEST_CHECK(mounted.bytes("C") == c); // the older table
+    page.reach.viewShown();
+    page.pump.until([&] { return mounted.bytes("C") == c + static_cast<double>(kAdded); });
+  }
+
   // The List has no model: a row that changed meanwhile asks for the page's own walk, and an unchanged one does not.
   void theListEnteredAfterAnOutsideChangeAsksForItsWalk() {
     Tree tree;
@@ -335,6 +380,8 @@ int main() {
   aShownViewInColumnsReadsNothing();
   aShownViewWhileHiddenReadsWhenThePageShows();
   theListEnteredAfterAnOutsideChangeAsksForItsWalk();
+  aChangeFoundBeforeTheModelHasAPictureIsMeasuredWhenItHas();
+  aChangeFoundAfterAPictureFromAnOlderTableIsMeasured();
   std::println("live-reach-sweep: all checks passed");
   return 0;
 }

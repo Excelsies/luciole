@@ -17,8 +17,12 @@ void luciole::LiveReach::measureAgain(const Reach& reach) {
     requestListMeasure();
     return;
   }
+  if (!listed) {
+    return;
+  }
   const auto picture = m_parts.model->snapshot();
-  if (!listed || !picture || picture->location != *listed) {
+  if (!picture || picture->location != *listed) {
+    keepForModel(reach);
     return;
   }
   if (reach.whole) {
@@ -33,6 +37,16 @@ void luciole::LiveReach::measureAgain(const Reach& reach) {
     }
     m_parts.model->reachChild(name);
   }
+}
+
+// Once per frame: what waited for the model's picture is handed over when it has one, and waits again when not.
+void luciole::LiveReach::retryUnhanded() {
+  if (!unhanded() || !live()) {
+    return;
+  }
+  folder(); // another folder drops what waited
+  const auto held = std::exchange(m_unhanded, {});
+  measureAgain(held);
 }
 
 // The cache changed: the list's sizes are asked again once a child that was walked again has its new table. Whatever

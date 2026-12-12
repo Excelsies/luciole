@@ -64,6 +64,7 @@ void luciole::LiveReach::attach(LiveParts parts) {
   }
   m_parts = parts;
   m_awaited.clear();
+  m_unhanded = {};
   if (m_parts.cache != nullptr && m_parts.model != nullptr) {
     m_listener = m_parts.cache->addListener([this] { walked(); });
   }
@@ -86,6 +87,15 @@ const std::optional<luciole::Location>& luciole::LiveReach::folder() {
   return listed;
 }
 
+// The model has no picture of the folder yet: what a reach found waits for it, at most Reach::kMaxChildren names.
+void luciole::LiveReach::keepForModel(const Reach& reach) {
+  addChildren(m_unhanded, reach);
+  m_unhanded.whole = m_unhanded.whole || reach.whole;
+  if (m_unhanded.whole) {
+    m_unhanded.children.clear();
+  }
+}
+
 // Everything held was for another folder.
 void luciole::LiveReach::forgetHeld() {
   m_changed.clear();
@@ -97,6 +107,7 @@ void luciole::LiveReach::forgetHeld() {
   m_holdDue.reset();
   m_listDue.reset();
   m_awaited.clear();
+  m_unhanded = {};
   m_swept.clear();
   arm();
 }

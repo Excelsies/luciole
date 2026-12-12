@@ -92,7 +92,7 @@ namespace luciole {
     // unless a sweep is waiting.
     void frame();
     // Something is held, or the timer runs.
-    bool pending() const { return hasWork() || m_timer != nullptr; }
+    bool pending() const { return hasWork() || unhanded() || m_timer != nullptr; }
     // The timer source exists: only between a change that may be applied and its application.
     bool armed() const { return m_timer != nullptr; }
 
@@ -126,6 +126,7 @@ namespace luciole {
           || !m_far.empty();
     }
     bool hasWork() const { return heldWork() || m_listDue; }
+    bool unhanded() const { return m_unhanded.whole || !m_unhanded.children.empty(); }
     Clock::time_point now() const;
     // The folder the page lists; what is held for another folder is dropped first.
     const std::optional<Location>& folder();
@@ -144,6 +145,9 @@ namespace luciole {
         std::span<const Location> inside
     ) const;
     void measureAgain(const Reach& reach);
+    // The model has no picture of the folder yet, so it cannot take the children a reach found: they wait for it.
+    void keepForModel(const Reach& reach);
+    void retryUnhanded();
     void requestListMeasure();
     void walked();
     void sweep(bool force);
@@ -172,6 +176,7 @@ namespace luciole {
     std::vector<Swept> m_swept;                 // rows of the last sweep not yet compared
     std::uint64_t m_sweptGeneration = 0;        // the listing's generation when they were last compared
     std::vector<Awaited> m_awaited;             // at most Reach::kMaxChildren
+    Reach m_unhanded;                           // found changed, waiting for the model's first picture of the folder
     WalkGap m_listGap;                          // of the page's folder
     std::optional<Clock::time_point> m_listDue; // the list's walk waits for its gap until then
     GSource* m_timer = nullptr;
