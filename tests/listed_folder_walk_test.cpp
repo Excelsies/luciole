@@ -11,7 +11,8 @@
 #include <vector>
 
 // The first walk of the folder a List shows is recorded for the gap of the walks a reach asks for, as every later walk
-// is: a folder whose first walk took longer than the limit is not walked again by a change below it.
+// is: a folder whose first walk took longer than the limit is not walked again by a change below it. So is the walk
+// a table already cached for the folder came from, when the page starts listing it.
 namespace {
   namespace fs = std::filesystem;
   using namespace luciole::test::shared;
@@ -19,12 +20,18 @@ namespace {
   using luciole::Location;
 
   // A change below the folder after its first walk: how many walks the reach asked for, under a limit of `longest`.
-  int walksAskedAfterTheFirstWalk(std::chrono::milliseconds longest) {
+  // With `cached`, another page walked the folder before this one lists it.
+  int walksAskedAfterTheFirstWalk(std::chrono::milliseconds longest, bool cached = false) {
     luciole::test::TempFolder temp("luciole-listed-walk");
     put(temp.path() / "C" / "x" / "g", 100);
     const auto place = Location::fromPath(temp.path().native());
     Gate gate;
     Rig rig(gate);
+    if (cached) {
+      luciole::ListedFolderSizes earlier(rig.cache, [] {});
+      earlier.sync(&place, true);
+      pumpUntil([&] { return rig.cache.own(place).table != nullptr && !rig.cache.own(place).measuring; });
+    }
     luciole::BrowserController browser({}, false, true);
     browser.open(place);
     pumpUntil([&] { return browser.model().snapshot().status == luciole::DirectoryStatus::Ready; });
@@ -53,9 +60,17 @@ namespace {
   void aFirstWalkWithinTheLimitIsFollowedByTheWalkOfAChange() {
     TEST_CHECK(walksAskedAfterTheFirstWalk(std::chrono::seconds(10)) == 1);
   }
+
+  void aCachedTableThatTookTooLongStartsNoAutomaticWalk() { TEST_CHECK(walksAskedAfterTheFirstWalk(0ms, true) == 0); }
+
+  void aCachedTableWithinTheLimitIsFollowedByTheWalkOfAChange() {
+    TEST_CHECK(walksAskedAfterTheFirstWalk(std::chrono::seconds(10), true) == 1);
+  }
 } // namespace
 
 int main() {
+  aCachedTableThatTookTooLongStartsNoAutomaticWalk();
+  aCachedTableWithinTheLimitIsFollowedByTheWalkOfAChange();
   aFirstWalkThatTookTooLongStartsNoAutomaticWalk();
   aFirstWalkWithinTheLimitIsFollowedByTheWalkOfAChange();
   std::println("listed-folder-walk: all checks passed");

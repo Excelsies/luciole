@@ -29,7 +29,11 @@ void luciole::ListedFolderSizes::hold(const std::optional<Location>& folder) {
   }
   auto lease = folder ? m_cache.lease(*folder) : MeasureCache::Lease{};
   if (folder) {
-    m_measured = m_cache.measure(*folder, MeasurePriority::Current).measured;
+    const auto found = m_cache.measure(*folder, MeasurePriority::Current);
+    m_measured = found.measured;
+    if (m_walked && found.table != nullptr && !found.measuring) {
+      m_walked(*folder, found.table->took, false); // a table cached already tells how long its walk took
+    }
   } else {
     m_measured = {};
   }
