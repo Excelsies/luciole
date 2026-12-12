@@ -84,7 +84,9 @@ Workbench measures a folder when it opens it and again when its own entries chan
 
 A folder that changes while Workbench measures it, so that a count may have missed an entry, is measured again once. The first result shows as still being measured; the second stands as it is, so a folder that keeps changing through both walks keeps “≥” until its next measure. When an entry cannot be read and the measure cannot tell which folder held it, every folder of that measure reads “≥”, also the folders it read in full: their sizes are right, and the mark says only that the measure cannot rule out a missing entry in them.
 
-The **Items** column shows how many items each folder directly holds, counting what opening the folder would list: hidden and backup files count only while they are shown. Luciole reads only the names inside each folder, so counts are quick and fill in apart from sizes, whether or not **Calculate Folder Sizes** is on. Files, links to folders and network folders leave the cell blank.
+The **Items** column shows how many items each folder directly holds, counting what opening the folder would list: hidden and backup files count only while they are shown. A folder that the measure of the open folder already holds whole, and unchanged since, gives its count from that measure, so the folder is read once; for every other folder Luciole reads only the names inside it, so counts are quick and fill in apart from sizes, whether or not **Calculate Folder Sizes** is on. Both ways give the same number. Items never starts a measure and never waits for one, and a count already shown stays until the folder changes. Files, links to folders and network folders leave the cell blank.
+
+Workbench's own Items measure (its tooltips, the “N items” text and **Size by → Items**) counts the same names: Show hidden and Hide backups change it as they change the column, while sizes still count every name. In a Workbench list too narrow for its columns, **Items** gives way after **Type** and before **Modified**.
 
 > [!NOTE]
 > In large folders, names can appear before details. **Reading…** means a value is still loading; **Unknown** means it could not be read.
