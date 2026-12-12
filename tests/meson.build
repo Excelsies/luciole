@@ -718,6 +718,7 @@ test_table = [
   {'name': 'text-charset-encode', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-detect', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'text-charset-rank', 'deps': [imaging_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'text-tile-service-selection', 'deps': [imaging_dep], 'timeout': 120},
   {'name': 'text-tile-service', 'deps': [imaging_dep], 'timeout': 120},
   {'name': 'text-tile-view', 'deps': [ui_dep, dependency('zlib')], 'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'timeout': 120, 'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},

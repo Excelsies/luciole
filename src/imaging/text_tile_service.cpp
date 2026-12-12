@@ -20,9 +20,10 @@ namespace luciole {
     struct Work {
       std::shared_ptr<const formats::StyledDocument> document;
       std::uint64_t revision = 1;
-      std::optional<TextTileOptions> layout; // made before any tile
-      std::vector<std::size_t> tiles;        // drawn front to back
-      std::uint64_t sequence = 0;            // when it was last asked for
+      std::optional<TextTileOptions> layout;       // made before any tile
+      std::optional<TextSelectionQuery> selection; // answered after the layout, before the tiles
+      std::vector<std::size_t> tiles;              // drawn front to back
+      std::uint64_t sequence = 0;                  // when it was last asked for
     };
 
     struct TileResult {
@@ -33,7 +34,7 @@ namespace luciole {
     struct Outcome {
       std::uint64_t id = 0;
       std::uint64_t revision = 0;
-      std::variant<std::expected<TextTileGeometry, std::string>, TileResult> payload;
+      std::variant<std::expected<TextTileGeometry, std::string>, TileResult, TextSelectionAnswer> payload;
     };
 
     // One unit of work taken from the queue.
@@ -41,8 +42,9 @@ namespace luciole {
       std::uint64_t id = 0;
       std::uint64_t revision = 0;
       std::shared_ptr<const formats::StyledDocument> document;
-      std::optional<TextTileOptions> layout; // a layout to make, or else
-      std::size_t tile = 0;                  // the tile to draw
+      std::optional<TextTileOptions> layout;       // a layout to make, or else
+      std::optional<TextSelectionQuery> selection; // a query to answer, or else
+      std::size_t tile = 0;                        // the tile to draw
     };
 
     // A layout the worker made, with the revision it belongs to. Worker thread only.
@@ -84,7 +86,9 @@ namespace luciole {
     using State = detail::TextTileServiceState;
     using Queue = State::Queue;
 
-    bool hasWork(const Work& work) { return work.layout.has_value() || !work.tiles.empty(); }
+    bool hasWork(const Work& work) {
+      return work.layout.has_value() || work.selection.has_value() || !work.tiles.empty();
+    }
 
     // The most recently asked document with work; caller holds the mutex.
     std::optional<Job> takeJob(Queue& queue) {
@@ -98,9 +102,18 @@ namespace luciole {
         return std::nullopt;
       }
       auto& work = best->second;
-      Job job{.id = best->first, .revision = work.revision, .document = work.document, .layout = {}, .tile = 0};
+      Job job{
+          .id = best->first,
+          .revision = work.revision,
+          .document = work.document,
+          .layout = {},
+          .selection = {},
+          .tile = 0
+      };
       if (work.layout) {
         job.layout = std::exchange(work.layout, std::nullopt);
+      } else if (work.selection) {
+        job.selection = std::exchange(work.selection, std::nullopt);
       } else {
         job.tile = work.tiles.front();
         work.tiles.erase(work.tiles.begin());
@@ -149,6 +162,23 @@ namespace luciole {
       }
     }
 
+    TextSelectionAnswer answerSelection(const Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
+      const auto found = layouts.find(job.id);
+      if (found == layouts.end() || found->second.revision != job.revision) {
+        return {};
+      }
+      auto& layout = *found->second.layout;
+      const auto& query = *job.selection;
+      TextSelectionAnswer answer;
+      if (query.point) {
+        answer.located = layout.positionAt(query.point->first, query.point->second);
+      }
+      if (query.range) {
+        answer.boxes = layout.selectionBoxes(query.range->first, query.range->second, query.top, query.bottom);
+      }
+      return answer;
+    }
+
     std::expected<TextTile, std::string> drawTile(const Job& job, std::unordered_map<std::uint64_t, Held>& layouts) {
       const auto found = layouts.find(job.id);
       if (found == layouts.end() || found->second.revision != job.revision) {
@@ -193,6 +223,8 @@ namespace luciole {
         Outcome outcome{.id = job->id, .revision = job->revision, .payload = {}};
         if (job->layout) {
           outcome.payload = makeLayout(*job, layouts);
+        } else if (job->selection) {
+          outcome.payload = answerSelection(*job, layouts);
         } else {
           outcome.payload = TileResult{.index = job->tile, .tile = drawTile(*job, layouts)};
         }
@@ -227,6 +259,10 @@ namespace luciole {
         }
       } else if (auto* tile = std::get_if<TileResult>(&outcome.payload); tile != nullptr && events->tile) {
         events->tile(outcome.revision, tile->index, std::move(tile->tile));
+      } else if (
+          auto* answer = std::get_if<TextSelectionAnswer>(&outcome.payload); answer != nullptr && events->selected
+      ) {
+        events->selected(outcome.revision, std::move(*answer));
       }
     }
   }
@@ -264,6 +300,7 @@ namespace luciole {
           .document = document ? std::move(document) : std::make_shared<const formats::StyledDocument>(),
           .revision = 1,
           .layout = options,
+          .selection = {},
           .tiles = {},
           .sequence = ++queue.sequence,
       };
@@ -315,6 +352,7 @@ namespace luciole {
       auto& work = queue.work[m_id];
       work.revision = revision;
       work.layout = options;
+      work.selection.reset();
       work.tiles.clear();
       work.sequence = ++queue.sequence;
     }
@@ -333,6 +371,21 @@ namespace luciole {
       auto& work = queue.work[m_id];
       const auto count = std::min(indices.size(), kTextTileRequestLimit);
       work.tiles.assign(indices.begin(), indices.begin() + static_cast<std::ptrdiff_t>(count));
+      work.sequence = ++queue.sequence;
+    }
+    queue.wake.notify_one();
+  }
+
+  void TextTileDocument::select(const TextSelectionQuery& query) {
+    const auto state = m_service.lock();
+    if (!state || !state->documents.contains(m_id)) {
+      return;
+    }
+    auto& queue = *state->queue;
+    {
+      const std::scoped_lock lock(queue.mutex);
+      auto& work = queue.work[m_id];
+      work.selection = query;
       work.sequence = ++queue.sequence;
     }
     queue.wake.notify_one();
