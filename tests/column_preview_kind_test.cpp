@@ -247,7 +247,10 @@ namespace {
       TEST_CHECK(factsText({.seconds = bad}).empty());
     }
     TEST_CHECK(factsText({.pixels = {{0, 480}}}).empty());
-    TEST_CHECK(factsText({.modified = std::numeric_limits<std::uint64_t>::max()}).empty());
+    // A date past year 9999, or past 63 bits, reads as unknown.
+    TEST_CHECK(factsText({.modified = 253'402'300'800}) == "Unknown");
+    TEST_CHECK(factsText({.bytes = 1, .modified = std::numeric_limits<std::uint64_t>::max()}) == "1 byte · Unknown");
+    TEST_CHECK(factsText({.modified = std::numeric_limits<std::int64_t>::max()}) == "Unknown");
   }
 
   void archiveListing() {

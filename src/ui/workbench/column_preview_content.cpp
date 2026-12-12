@@ -18,7 +18,6 @@
 #include <array>
 #include <cmath>
 #include <format>
-#include <glib.h>
 #include <vector>
 
 namespace luciole {
@@ -119,15 +118,6 @@ namespace luciole {
     // "1 line", "2,000 lines": one complete sentence for one and another for many, the digits grouped.
     std::string counted(std::size_t count, const char* oneKey, const char* manyKey) {
       return i18n::tr(count == 1 ? oneKey : manyKey, "count", workbench::countText(static_cast<double>(count)));
-    }
-
-    // Local time as the side preview writes it, with the clock of the time format setting; empty past what GLib's
-    // calendar holds.
-    std::string dateText(std::uint64_t seconds, TimeFormat timeFormat) {
-      if (seconds > static_cast<std::uint64_t>(G_MAXINT64)) {
-        return {};
-      }
-      return formatExactTimestamp(seconds, timeFormat);
     }
 
     // m:ss below an hour, else h:mm:ss; empty for a negative, non-finite or absurd time.
@@ -234,7 +224,7 @@ namespace luciole {
     // Before the date, which the line gives up first when it is cut.
     parts.push_back(facts.encoding);
     if (facts.modified) {
-      parts.push_back(dateText(*facts.modified, timeFormat));
+      parts.push_back(formatExactTimestamp(*facts.modified, timeFormat));
     }
     if (facts.lines) {
       parts.push_back(

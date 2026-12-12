@@ -65,6 +65,22 @@ namespace {
       TEST_CHECK(!startsInArchiveBrowser(location, true, listing({"jar", "epub"})));
     }
   }
+
+  // The decision follows the name, as the list does: a path that is not there, a folder with an archive's name and a
+  // plain file of an archive-extra type (cpio needs nothing of this build) all start the browser.
+  void theNameDecides(const fs::path& folder) {
+    const auto missing = Location::fromPath((folder / "gone.zip").native());
+    TEST_CHECK(!fs::exists(folder / "gone.zip"));
+    TEST_CHECK(startsInArchiveBrowser(missing, true, {}));
+    TEST_CHECK(!startsInArchiveBrowser(missing, false, {}));
+    TEST_CHECK(!startsInArchiveBrowser(Location::fromPath((folder / "gone.txt").native()), true, {}));
+    fs::create_directories(folder / "dir.zip");
+    TEST_CHECK(startsInArchiveBrowser(Location::fromPath((folder / "dir.zip").native()), true, {}));
+    std::ofstream(folder / "backup.cpio") << "text";
+    const auto extra = Location::fromPath((folder / "backup.cpio").native());
+    TEST_CHECK(startsInArchiveBrowser(extra, true, {}));
+    TEST_CHECK(!startsInArchiveBrowser(extra, false, {}));
+  }
 } // namespace
 
 int main() {
@@ -72,6 +88,7 @@ int main() {
   aRealArchiveOpensItsBrowser(folder.path());
   anArchiveLikeFileNeedsItsTypeListed(folder.path());
   otherFilesAndFoldersDoNot(folder.path());
+  theNameDecides(folder.path());
   std::println("initial archive checks passed");
   return 0;
 }
