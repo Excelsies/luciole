@@ -245,6 +245,35 @@ namespace {
     page.pump.quiet();
     TEST_CHECK(shown() == kBound);
   }
+
+  // More changed counts than the bound: the rows on screen are the ones kept, and their recounts run first.
+  void keptRecountsAreTheRowsOnScreen() {
+    constexpr int kFolders = 100;
+    constexpr int kOnScreen = 10;
+    Page page({}, kFolders);
+    const auto names = Page::names(kFolders);
+    for (const auto& name : names) {
+      page.ask(name);
+    }
+    page.pump.until([&] { return page.allCounted(kFolders); });
+    const std::vector<std::string> onScreen(names.end() - kOnScreen, names.end());
+    std::vector<luciole::EntryId> ids;
+    for (const auto& name : onScreen) {
+      ids.push_back(page.id(name));
+    }
+    page.browser.setVisibleEntries(ids);
+    page.hold()->on("*");
+    page.change(names);
+    for (const auto& name : onScreen) {
+      TEST_CHECK(page.items(name) == 3);
+    }
+    page.hold()->release();
+    const auto recounted = [&](const std::vector<std::string>& which) {
+      return std::ranges::count_if(which, [&](const auto& name) { return page.items(name) == 4; });
+    };
+    page.pump.until([&] { return recounted(onScreen) == kOnScreen; });
+    TEST_CHECK(recounted(names) == kOnScreen); // none of the others ran before them
+  }
 } // namespace
 
 int main() {
@@ -252,6 +281,7 @@ int main() {
   aRecountDroppedByTheSortLeavingItemsIsQueuedAgain();
   aRecountDroppedByReleasingALocationIsQueuedAgain();
   keptRecountsPerPublishAreBounded();
+  keptRecountsAreTheRowsOnScreen();
   std::println("folder-items-keep: all checks passed");
   return 0;
 }

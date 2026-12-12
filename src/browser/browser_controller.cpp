@@ -1231,16 +1231,33 @@ bool luciole::BrowserController::syncFolderItems() {
   if (m_folderItemsJob.running && m_model.entry(m_folderItemsJob.id) == nullptr) {
     cancelFolderItems(); // before the kept counts queue
   }
-  std::size_t kept = 0;
+  // A changed count stays, with its old etag, until its recount lands: on-screen rows first, up to kKeptRecounts.
+  // The queue runs newest first, so the on-screen rows go in last.
+  const std::unordered_set<EntryId> shown(m_visibleEntries.begin(), m_visibleEntries.end());
+  std::vector<EntryId> kept;
+  std::vector<EntryId> onScreen;
+  for (const auto& [id, cached] : m_folderItemsCache) {
+    const auto* entry = m_model.entry(id);
+    if (entry
+        && cached.count
+        && cached.etag
+        && entry->etag()
+        && *entry->etag() != *cached.etag
+        && m_model.visible(id)) {
+      (shown.contains(id) ? onScreen : kept).push_back(id);
+    }
+  }
+  onScreen.resize(std::min(onScreen.size(), kKeptRecounts));
+  kept.resize(std::min(kept.size(), kKeptRecounts - onScreen.size()));
+  kept.insert(kept.end(), onScreen.begin(), onScreen.end());
+  for (const auto id : kept) {
+    std::erase(m_folderItemsQueue, id);
+    m_folderItemsQueue.push_back(id);
+  }
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
-    const bool changed = entry && cached.etag && entry->etag() && *entry->etag() != *cached.etag;
-    if (changed && cached.count && kept < kKeptRecounts && m_model.visible(iterator->first)) {
-      // Kept with its old etag until the recount lands.
-      std::erase(m_folderItemsQueue, iterator->first);
-      m_folderItemsQueue.push_back(iterator->first);
-      ++kept;
+    if (std::ranges::contains(kept, iterator->first)) {
       ++iterator;
     } else if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
       resort |= entry && cached.count && m_model.visible(iterator->first);
