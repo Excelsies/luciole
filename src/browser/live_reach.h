@@ -2,29 +2,45 @@
 
 #include "browser/browser_controller.h"
 #include "browser/measure_cache.h"
+#include "browser/walk_gap.h"
+#include "fs/change_reach.h"
 #include "fs/location.h"
 #include "fs/transfer_types.h"
 
 #include <chrono>
+#include <functional>
 #include <glib.h>
+#include <optional>
 #include <span>
 #include <vector>
 
 namespace luciole {
+  class LookaheadColumns;
   class WorkbenchModel;
 
   struct LiveReachOptions {
-    std::chrono::milliseconds delay{0}; // how long a notice waits for the ones that follow it
+    std::chrono::milliseconds delay{0};         // how long a notice waits for the ones that follow it
+    std::chrono::milliseconds columnDelay{300}; // the same for a change inside a column ahead
+    std::chrono::milliseconds mostWait{2000};   // the longest a held change waits, however many follow it
+    WalkGapLimits listGap = {};                 // the gap of the list's own walk when no model measures it
   };
 
-  // Carries what the application changed below the folder a page lists to the parts that show it. The page's folder
-  // monitor sees the direct children only, and the application's own change notice names a folder or its direct
-  // children, so a change two or more levels down reaches no row: a file made in a child folder changes the child's
-  // folder time, which neither tells. Each notice is turned into the direct children that hold a change (see
-  // reachBelow) and those rows are read again by the page's browser, which publishes a row only when it differs.
-  // Nothing runs at rest: the one timer source exists only between a notice and its application, and nothing is
-  // applied while the page is hidden or deferred; it waits and is applied when the page is live again. Main context
-  // only.
+  // What the Workbench of a page measures and shows, which a reach tells of a change; each is optional.
+  struct LiveParts {
+    WorkbenchModel* model = nullptr; // measures the page's folder and its children
+    MeasureCache* cache = nullptr;   // the cache the model measures into
+    LookaheadColumns* columns = nullptr;
+  };
+
+  // Carries what changed below the folder a page lists to the parts that show it. The page's folder monitor sees the
+  // direct children only, and the application's own change notice names a folder or its direct children, so a change
+  // two or more levels down reaches no row: a file made in a child folder changes the child's folder time, which
+  // neither tells. Each notice, and each change a column ahead reports inside its own folder, is turned into the
+  // direct children that hold a change (see reachBelow). Those rows are read again by the listing that shows them,
+  // which publishes a row only when it differs, and those children are measured again by the model, each under its
+  // gap (see WalkGap); more than it can name reads the folder as a whole. A listing no monitor watches gets the
+  // application's notices and, while the page is live, the page's polling. Nothing runs at rest: the one timer exists
+  // only while something is held, and nothing is applied while the page is hidden or deferred. Main context only.
   class LiveReach {
   public:
     explicit LiveReach(BrowserController& list, LiveReachOptions options = {});
@@ -34,47 +50,71 @@ namespace luciole {
     LiveReach(LiveReach&&) = delete;
     LiveReach& operator=(LiveReach&&) = delete;
 
+    // The parts the Workbench shows now, or none. They must outlive the attachment.
+    void attach(LiveParts parts);
+    // Without a model, the walk of the page's folder is asked for by this call (the F5 of the sizes of its rows),
+    // under its gap; `listWalkEnded` tells when that walk ended.
+    void setListMeasure(std::function<void()> measure) { m_listMeasure = std::move(measure); }
+    void listWalkEnded();
+
     // The page is `active` (visible, no overlay) and updates are `deferred` (a drag, a menu, an inline rename). What
-    // waited is applied once the page is active and not deferred. Cheap when nothing changed.
+    // is held is applied once the page is active and not deferred. Cheap when nothing changed.
     void setLive(bool active, bool deferred);
-    // The model of the page's measure and the cache it measures into, or none: the children that hold a change are
-    // measured again, and the list's folder sizes are asked again when such a walk ends, since they were answered
-    // from the walk that recorded the child before. Both must outlive the attachment.
-    void attach(WorkbenchModel* model, MeasureCache* cache);
     // Items an operation changed.
     void mutated(std::span<const Location> changed);
     void mutated(const std::vector<TransferResult>& results);
+    // The application's own notice, which the columns ahead are given as the page's listing is.
+    void notifyLocationsChanged(
+        const std::function<LocationImpact(const Location&, const DirectorySession&, bool recursive)>& impact,
+        bool visible, bool metadataOnly, bool includeMonitored
+    );
     // The page shows again: what waited is applied.
     void refreshIfStale();
-    // A notice is held, or its timer runs.
-    bool pending() const { return m_overflow || !m_changed.empty() || m_timer != nullptr; }
-    // The timer source exists: only between a notice that may be applied and its application.
+    // Something is held, or the timer runs.
+    bool pending() const { return hasWork() || m_timer != nullptr; }
+    // The timer source exists: only between a change that may be applied and its application.
     bool armed() const { return m_timer != nullptr; }
 
   private:
+    using Clock = std::chrono::steady_clock;
+
+    // A child whose walk is awaited, with the time its table was last taken.
+    struct Awaited {
+      Location folder;
+      Clock::time_point measured;
+    };
+
+    bool live() const { return m_active && !m_deferred; }
+    bool hasWork() const { return m_overflow || !m_changed.empty() || !m_inside.empty() || m_listWaiting; }
     void add(const Location& location);
-    void arm();
+    void columnChanged(const Location& folder);
+    // Starts the one timer for `at`, or an earlier one already running is kept.
+    void schedule(Clock::time_point at);
+    void scheduleHeld(std::chrono::milliseconds delay);
     void apply();
-    void measureAgain(std::span<const Location> changed);
+    Reach reachOn(const Location& folder, std::span<const Location> changed, std::span<const Location> inside) const;
+    void measureAgain(const Reach& reach);
+    void requestListMeasure();
     void walked();
     void stopTimer();
 
     BrowserController& m_list;
-    // A child whose walk is awaited, with the time its table was last taken.
-    struct Awaited {
-      Location folder;
-      std::chrono::steady_clock::time_point measured;
-    };
-
-    WorkbenchModel* m_model = nullptr;
-    MeasureCache* m_cache = nullptr;
-    std::uint64_t m_listener = 0;
-    std::vector<Awaited> m_awaited; // at most Reach::kMaxChildren
     LiveReachOptions m_options;
+    LiveParts m_parts;
+    std::uint64_t m_listener = 0;
+    std::function<void()> m_listMeasure;
     bool m_active = false;
     bool m_deferred = false;
     std::vector<Location> m_changed; // at most Reach::kMaxLocations
     bool m_overflow = false;         // more than that changed: the folder is read again as a whole
+    std::vector<Location> m_inside;  // shown columns whose entries changed
+    std::optional<Clock::time_point> m_heldSince;
+    std::vector<Awaited> m_awaited; // at most Reach::kMaxChildren
+    WalkGap m_listGap;
+    std::optional<Clock::time_point> m_listStarted; // when the list's walk was asked for
+    bool m_listWaiting = false;                     // that walk waits for its gap
+    Clock::time_point m_listDue;
     GSource* m_timer = nullptr;
+    Clock::time_point m_timerAt;
   };
 } // namespace luciole

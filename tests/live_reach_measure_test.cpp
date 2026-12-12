@@ -68,11 +68,11 @@ namespace {
       browser.open(at(tree.root));
       pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Ready; });
       model.setLocation(at(tree.root));
-      reach.attach(&model, &rig.cache);
+      reach.attach({.model = &model, .cache = &rig.cache, .columns = nullptr});
       reach.setLive(true, false);
       pump.until([&] { return settled(); });
     }
-    ~Page() { reach.attach(nullptr, nullptr); }
+    ~Page() { reach.attach({}); }
     Page(const Page&) = delete;
     Page& operator=(const Page&) = delete;
 

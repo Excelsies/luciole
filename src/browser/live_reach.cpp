@@ -1,39 +1,38 @@
 #include "browser/live_reach.h"
 
+#include "browser/lookahead_columns.h"
 #include "browser/workbench_model.h"
-#include "fs/change_reach.h"
 
 #include <algorithm>
 #include <utility>
 
 namespace {
-  // What a notice means for `folder`: its direct children that hold a change below them, or the folder as a whole.
-  luciole::LocationImpact impactOn(const luciole::Location& folder, std::span<const luciole::Location> changed) {
-    auto reach = luciole::reachBelow(folder, changed);
-    return {
-        .affected = reach.whole || !reach.children.empty(),
-        .fullRefresh = reach.whole,
-        .directChildren = std::move(reach.children)
-    };
-  }
-} // namespace
+  constexpr std::size_t kMostInside = 8; // columns ahead shown at once are three; more is a bug, held as a whole
+}
 
-luciole::LiveReach::LiveReach(BrowserController& list, LiveReachOptions options) : m_list(list), m_options(options) {}
+luciole::LiveReach::LiveReach(BrowserController& list, LiveReachOptions options)
+    : m_list(list), m_options(std::move(options)) {}
 
 luciole::LiveReach::~LiveReach() {
   stopTimer();
-  attach(nullptr, nullptr);
+  attach({});
 }
 
-void luciole::LiveReach::attach(WorkbenchModel* model, MeasureCache* cache) {
-  if (m_cache != nullptr) {
-    m_cache->removeListener(m_listener);
+void luciole::LiveReach::attach(LiveParts parts) {
+  if (m_parts.cache != nullptr) {
+    m_parts.cache->removeListener(m_listener);
   }
-  m_model = model;
-  m_cache = model != nullptr ? cache : nullptr;
+  if (m_parts.columns != nullptr) {
+    m_parts.columns->setEntriesChangedCallback({});
+  }
+  m_parts = parts;
   m_awaited.clear();
-  if (m_cache != nullptr) {
-    m_listener = m_cache->addListener([this] { walked(); });
+  if (m_parts.cache != nullptr && m_parts.model != nullptr) {
+    m_listener = m_parts.cache->addListener([this] { walked(); });
+  }
+  if (m_parts.columns != nullptr) {
+    m_parts.columns->setLive(m_active, m_deferred);
+    m_parts.columns->setEntriesChangedCallback([this](const Location& folder) { columnChanged(folder); });
   }
 }
 
@@ -43,14 +42,19 @@ void luciole::LiveReach::setLive(bool active, bool deferred) {
   }
   m_active = active;
   m_deferred = deferred;
-  arm();
+  if (m_parts.columns != nullptr) {
+    m_parts.columns->setLive(active, deferred);
+  }
+  if (live() && hasWork()) {
+    schedule(Clock::now());
+  }
 }
 
 void luciole::LiveReach::mutated(std::span<const Location> changed) {
   for (const auto& location : changed) {
     add(location);
   }
-  arm();
+  scheduleHeld(m_options.delay);
 }
 
 void luciole::LiveReach::mutated(const std::vector<TransferResult>& results) {
@@ -61,10 +65,24 @@ void luciole::LiveReach::mutated(const std::vector<TransferResult>& results) {
       add(*result.destination);
     }
   }
-  arm();
+  scheduleHeld(m_options.delay);
 }
 
-void luciole::LiveReach::refreshIfStale() { arm(); }
+void luciole::LiveReach::notifyLocationsChanged(
+    const std::function<LocationImpact(const Location&, const DirectorySession&, bool recursive)>& impact, bool visible,
+    bool metadataOnly, bool includeMonitored
+) {
+  if (m_parts.columns != nullptr) {
+    m_parts.columns->notifyLocationsChanged(impact, visible, metadataOnly, includeMonitored);
+  }
+}
+
+void luciole::LiveReach::refreshIfStale() {
+  if (m_parts.columns != nullptr) {
+    m_parts.columns->refreshIfStale();
+  }
+  scheduleHeld(std::chrono::milliseconds::zero());
+}
 
 // Holds the location when it can change a row below the page's folder; more than the bound is kept as one mark.
 void luciole::LiveReach::add(const Location& location) {
@@ -83,12 +101,34 @@ void luciole::LiveReach::add(const Location& location) {
   m_changed.push_back(location);
 }
 
-// Starts the one timer when something is held and the page is live; nothing else keeps a timer.
-void luciole::LiveReach::arm() {
-  if (m_timer != nullptr || !m_active || m_deferred || (!m_overflow && m_changed.empty())) {
+void luciole::LiveReach::columnChanged(const Location& folder) {
+  if (m_inside.size() >= kMostInside) {
+    m_overflow = true;
+  } else if (!std::ranges::contains(m_inside, folder)) {
+    m_inside.push_back(folder);
+  }
+  scheduleHeld(m_options.columnDelay);
+}
+
+// Holds the change for `delay`, but never longer than mostWait since the first one that is held.
+void luciole::LiveReach::scheduleHeld(std::chrono::milliseconds delay) {
+  if (!live() || !hasWork()) {
     return;
   }
-  m_timer = g_timeout_source_new(static_cast<guint>(m_options.delay.count()));
+  const auto now = Clock::now();
+  m_heldSince = m_heldSince.value_or(now);
+  schedule(std::min(now + delay, *m_heldSince + m_options.mostWait));
+}
+
+// Starts the one timer; a timer that fires sooner is kept.
+void luciole::LiveReach::schedule(Clock::time_point at) {
+  if (m_timer != nullptr && m_timerAt <= at) {
+    return;
+  }
+  stopTimer();
+  m_timerAt = at;
+  const auto wait = std::max(Clock::duration::zero(), at - Clock::now());
+  m_timer = g_timeout_source_new(static_cast<guint>(std::chrono::ceil<std::chrono::milliseconds>(wait).count()));
   g_source_set_callback(
       m_timer,
       [](gpointer data) -> gboolean {
@@ -102,55 +142,58 @@ void luciole::LiveReach::arm() {
   g_source_attach(m_timer, g_main_context_default());
 }
 
-void luciole::LiveReach::apply() {
-  const auto changed = std::exchange(m_changed, {});
-  const bool overflow = std::exchange(m_overflow, false);
-  const auto impact = [&](const Location& folder, const DirectorySession&, bool) {
-    return overflow ? LocationImpact{.affected = true, .fullRefresh = true, .directChildren = {}}
-                    : impactOn(folder, changed);
-  };
-  m_list.notifyLocationsChanged(impact, true, true, true);
-  measureAgain(changed);
-}
-
-// The model measures the folder the page lists; a child that holds a change is walked again on its own.
-void luciole::LiveReach::measureAgain(std::span<const Location> changed) {
-  const auto& folder = m_list.model().snapshot().location;
-  const auto picture = m_model != nullptr ? m_model->snapshot() : nullptr;
-  if (!folder || !picture || picture->location != *folder) {
-    return;
+// What the held changes mean for `folder`: the direct children that hold a change below them, or the folder as a
+// whole.
+luciole::Reach luciole::LiveReach::reachOn(
+    const Location& folder, std::span<const Location> changed, std::span<const Location> inside
+) const {
+  if (m_overflow) {
+    return {.children = {}, .whole = true};
   }
-  const auto reach = reachBelow(*folder, changed);
-  if (reach.whole) {
-    m_model->reachFolder();
-  }
-  for (const auto& name : reach.children) {
-    const auto child = folder->child(name);
-    if (m_cache != nullptr
-        && m_awaited.size() < Reach::kMaxChildren
-        && !std::ranges::contains(m_awaited, child, &Awaited::folder)) {
-      m_awaited.push_back({.folder = child, .measured = m_cache->own(child).measured});
+  auto reach = reachBelow(folder, changed);
+  for (const auto& column : inside) {
+    const auto found = reachBelowFolder(folder, column);
+    for (const auto& child : found.children) {
+      if (!reach.whole && !std::ranges::contains(reach.children, child)) {
+        reach.children.push_back(child);
+        reach.whole = reach.children.size() > Reach::kMaxChildren;
+      }
     }
-    m_model->reachChild(name);
   }
+  if (reach.whole) {
+    reach.children.clear();
+  }
+  return reach;
 }
 
-// The cache changed: the list's sizes are asked again once a child that was walked again has its new table. Whatever
-// the model no longer waits for is not awaited any more.
-void luciole::LiveReach::walked() {
-  if (m_awaited.empty()) {
+void luciole::LiveReach::apply() {
+  if (!live()) {
     return;
   }
-  const bool measuring = m_model != nullptr && m_model->measuring();
-  bool again = false;
-  std::erase_if(m_awaited, [&](const Awaited& awaited) {
-    const auto own = m_cache->own(awaited.folder);
-    const bool done = !own.measuring && own.measured > awaited.measured;
-    again = again || done;
-    return done || !measuring;
-  });
-  if (again) {
-    m_list.forgetFolderSizes();
+  m_heldSince.reset();
+  const auto changed = std::exchange(m_changed, {});
+  const auto inside = std::exchange(m_inside, {});
+  const bool named = m_overflow || !changed.empty() || !inside.empty();
+  if (named) {
+    const auto impact = [&](const Location& folder, const DirectorySession&, bool) {
+      auto reach = reachOn(folder, changed, inside);
+      return LocationImpact{
+          .affected = reach.whole || !reach.children.empty(),
+          .fullRefresh = reach.whole,
+          .directChildren = std::move(reach.children)
+      };
+    };
+    m_list.notifyLocationsChanged(impact, true, true, true);
+    if (m_parts.columns != nullptr) {
+      m_parts.columns->notifyLocationsChanged(impact, true, true, true);
+    }
+    if (const auto& folder = m_list.model().snapshot().location) {
+      measureAgain(reachOn(*folder, changed, inside));
+    }
+    m_overflow = false;
+  }
+  if (m_listWaiting) {
+    requestListMeasure();
   }
 }
 
