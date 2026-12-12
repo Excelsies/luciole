@@ -2,6 +2,7 @@
 
 #include "core/input/key_symbols.h"
 #include "i18n/i18n.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
 #include "ui/controls/scroll_view.h"
@@ -80,9 +81,10 @@ public:
       return;
     }
     const RowMarks marks{.linked = rows[index].id == m_owner.m_content.linked, .hovered = m_owner.m_hovered == index};
-    const bool cursor = m_owner.m_cursor == index && m_owner.m_grid->focusArea()->focused();
+    // The ring shows only after keyboard input, like every focus indicator.
+    const bool cursor =
+        m_owner.m_cursor == index && m_owner.m_grid->focusArea()->focused() && InputDispatcher::keyboardModality();
     auto& row = static_cast<JumpRowTile&>(tile);
-    row.setGutters(m_owner.m_gutters);
     row.bind(rows[index], marks, cursor);
   }
 
@@ -161,6 +163,7 @@ luciole::JumpListView::JumpListView() : m_adapter(std::make_unique<Adapter>(*thi
   });
   area->setOnFocusGain([this] { refresh(m_cursor); });
   area->setOnFocusLoss([this] { refresh(m_cursor); });
+  area->setOnKeyboardModalityChange([this] { refresh(m_cursor); });
   m_pointer = &GridPointer::attach(*m_grid);
   m_pointer->onMove = [this](std::optional<std::size_t> row, float, float) {
     anchorRowTooltip(*m_pointer, *m_grid, row);
@@ -203,6 +206,7 @@ luciole::JumpListView::~JumpListView() {
   area->setOnKeyDown({});
   area->setOnFocusGain({});
   area->setOnFocusLoss({});
+  area->setOnKeyboardModalityChange({});
   m_grid->setAdapter(nullptr);
 }
 
@@ -330,13 +334,6 @@ void luciole::JumpListView::hover(std::optional<std::size_t> index) {
 void luciole::JumpListView::refresh(std::optional<std::size_t> index) {
   if (index) {
     m_grid->notifyItemChanged(*index);
-  }
-}
-
-void luciole::JumpListView::setGutters(bool gutters) {
-  if (gutters != m_gutters) {
-    m_gutters = gutters;
-    m_grid->notifyDataChanged();
   }
 }
 

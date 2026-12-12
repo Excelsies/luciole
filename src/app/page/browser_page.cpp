@@ -3072,7 +3072,6 @@ void BrowserPage::syncBrowser() {
   m_gridAdapter.setGridIconSize(gridIconSize());
   m_listAdapter.setRowIconSize(m_listIconSize);
   m_workbench.setListIconSize(m_listIconSize);
-  m_workbench.setGutters(m_savedSettings.presentation.selectionGutters);
   for (auto* adapter : {&m_listAdapter, &m_gridAdapter}) {
     adapter->setPresentation(m_savedSettings.presentation, snapshot.metadata.filesystem.readOnly);
   }

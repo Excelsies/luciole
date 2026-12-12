@@ -140,13 +140,16 @@ namespace luciole::test::jump_rig {
       dispatcher.pointerMotion(at.x, at.y, ++serial);
       layout();
     }
+    // The seat reports every press to the dispatcher's modality before the page sees it; so does the rig.
     void click(Center at, std::uint32_t button = BTN_LEFT) {
+      InputDispatcher::notePointerPress();
       dispatcher.pointerEnter(at.x, at.y, ++serial);
       dispatcher.pointerButton(at.x, at.y, button, true, ++serial, 1000, false);
       dispatcher.pointerButton(at.x, at.y, button, false, ++serial, 1050, false);
       layout();
     }
     void key(std::uint32_t sym) {
+      InputDispatcher::noteKeyPress(sym);
       dispatcher.keyEvent(sym, 0, 0, true);
       dispatcher.keyEvent(sym, 0, 0, false);
       layout();

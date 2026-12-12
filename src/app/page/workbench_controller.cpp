@@ -268,13 +268,6 @@ void WorkbenchController::setListIconSize(int size) {
   }
 }
 
-void WorkbenchController::setGutters(bool gutters) {
-  m_gutters = gutters;
-  if (m_session) {
-    luciole::setRowGutters(m_session->view(), gutters);
-  }
-}
-
 bool WorkbenchController::overRowList(float x, float y) const {
   if (!m_session) {
     return false;

@@ -61,11 +61,16 @@ namespace {
     node.setParticipatesInLayout(shown);
   }
 
-  ColorSpec rowFill(luciole::RowMarks marks) {
-    if (marks.followed) {
-      return colorSpecFromRole(ColorRole::SurfaceContainerHighest);
+  bool filled(luciole::RowMarks marks) { return marks.linked || marks.followed || marks.hovered; }
+
+  // The row's fill and text. The entry another pane points at is drawn like upstream's Miller path entry; the entry
+  // the next column follows has no upstream counterpart and takes the highlighted row's roles, which differ from the
+  // linked and hover looks; the pointer's row takes the hover roles.
+  ItemStateColors rowColors(luciole::RowMarks marks, ColorRole rest) {
+    if (marks.followed && !marks.linked) {
+      return highlightedItemColors();
     }
-    return marks.hovered || marks.linked ? colorSpecFromRole(ColorRole::SurfaceContainerHigh) : clearColorSpec();
+    return itemStateColors(marks.linked, marks.hovered, {clearColorSpec(), colorSpecFromRole(rest)});
   }
 } // namespace
 
@@ -135,18 +140,15 @@ luciole::QuietRow::QuietRow(FileIconCache& icons, std::size_t column)
 void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::optional<double> share, float textSize) {
   m_entry = entry.id;
   m_marks = marks;
-  m_icon->bindFile(entry, colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  const auto colors = rowColors(marks, m_column == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
+  m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant));
   m_name->setText(entry.displayName());
   m_name->setFontSize(textSize);
-  const bool loud = m_column == 0 || marks.hovered || marks.followed;
-  m_name->setColor(colorSpecFromRole(
-      marks.linked ? ColorRole::Primary
-          : loud   ? ColorRole::OnSurface
-                   : ColorRole::OnSurfaceVariant
-  ));
-  m_background->setFill(rowFill(marks));
+  m_name->setColor(colors.label);
+  m_background->setFill(colors.fill);
   show(*m_lead, marks.followed);
   show(*m_pin, marks.pinned);
+  m_pin->setColor(filled(marks) ? colors.label : colorSpecFromRole(ColorRole::Primary));
   m_pin->setGlyphSize(textSize);
   const bool bar = share.has_value() && std::isfinite(*share);
   show(*m_bar, bar);
@@ -154,36 +156,12 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   markLayoutDirty();
 }
 
-namespace {
-  constexpr float kGutterInset = 2.0F;
-
-  // The background's rectangle: the whole row, or inset by the gap the list's rows keep under selection gutters.
-  LayoutRect insetRect(float width, float height, bool gutters) {
-    const float inset = gutters ? kGutterInset : 0.0F;
-    return {inset, inset, width - inset * 2, height - inset * 2};
-  }
-} // namespace
-
 LayoutRect luciole::QuietRow::backgroundRect() const {
   return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
 }
 
 LayoutRect luciole::JumpRowTile::backgroundRect() const {
   return {m_background->x(), m_background->y(), m_background->width(), m_background->height()};
-}
-
-void luciole::QuietRow::setGutters(bool gutters) {
-  if (gutters != m_gutters) {
-    m_gutters = gutters;
-    markLayoutDirty();
-  }
-}
-
-void luciole::JumpRowTile::setGutters(bool gutters) {
-  if (gutters != m_gutters) {
-    m_gutters = gutters;
-    markLayoutDirty();
-  }
 }
 
 void luciole::QuietRow::setIconSize(float size) {
@@ -214,7 +192,7 @@ void luciole::QuietRow::doLayout(Renderer& renderer) {
   const float name = std::max(1.0F, width() - used);
   m_name->setMinWidth(name);
   m_name->setMaxWidth(name);
-  m_background->arrange(renderer, insetRect(width(), height(), m_gutters));
+  m_background->arrange(renderer, {0, 0, width(), height()});
   m_lead->arrange(renderer, {0, height() / 4, kLeadWidth, height() / 2});
   m_row->arrange(renderer, {0, 0, width(), height()});
 }
@@ -266,14 +244,18 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
   m_cursor = cursor;
   const auto slash = row.path.rfind('/');
   m_name->setText(slash == std::string::npos ? row.path : row.path.substr(slash + 1));
-  m_name->setColor(colorSpecFromRole(marks.linked ? ColorRole::Primary : ColorRole::OnSurface));
+  const auto colors = rowColors(marks, ColorRole::OnSurface);
+  const auto quiet = rowColors(marks, ColorRole::OnSurfaceVariant);
+  m_name->setColor(colors.label);
   m_path->setText(row.split.prefix + row.split.leaf);
+  m_path->setColor(quiet.label);
   m_value->setText(row.label);
+  m_value->setColor(quiet.label);
   m_bar->setProgress(fill(std::isfinite(row.share) ? row.share : 0.0));
   m_content->setOpacity(row.partial ? kMeasuringOpacity : 1.0F);
-  m_background->setFill(rowFill(marks));
+  m_background->setFill(colors.fill);
   if (cursor) {
-    m_background->setBorder(colorSpecFromRole(ColorRole::Primary), Style::focusRingWidth);
+    m_background->setBorder(focusRingColorSpec(), Style::focusRingWidth);
   } else {
     m_background->clearBorder();
   }
@@ -283,7 +265,7 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
 float luciole::JumpRowTile::share() const noexcept { return m_bar->progress(); }
 
 void luciole::JumpRowTile::doLayout(Renderer& renderer) {
-  m_background->arrange(renderer, insetRect(width(), height(), m_gutters));
+  m_background->arrange(renderer, {0, 0, width(), height()});
   const float value = m_value->Node::measure(renderer, LayoutConstraints::available(width(), height())).width;
   const float text = std::max(1.0F, width() - Style::spaceSm * 4 - kJumpBarWidth - value);
   m_name->setMaxWidth(text);

@@ -58,8 +58,6 @@ namespace luciole {
 
     // The main list's icon size (0 for the default): the rows' height follows it.
     void setListIconSize(int size);
-    // Whether the rows keep the selection gutters' gap, as the main list's rows do.
-    void setGutters(bool gutters);
 
   protected:
     void doLayout(Renderer& renderer) override;
@@ -68,7 +66,6 @@ namespace luciole {
   private:
     void fitRowHeight(Renderer& renderer);
     int m_listIcon = 0;
-    bool m_gutters = false;
 
     class Adapter;
     friend class Adapter;

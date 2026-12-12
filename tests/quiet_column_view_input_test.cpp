@@ -101,24 +101,6 @@ namespace {
     TEST_CHECK(rowNamed(*rig.view, "other")->marks().linked);
   }
 
-  // Selection gutters keep a 2 pixel gap around each row's background, as the main list's rows do; without them the
-  // background fills the row.
-  void testGuttersInsetTheRowBackground() {
-    Listed listed;
-    Rig rig;
-    rig.show(listed.content());
-    const auto* row = rowNamed(*rig.view, "other");
-    TEST_NEAR(row->backgroundRect().x, 0, 1e-3);
-    TEST_NEAR(row->backgroundRect().width, row->width(), 1e-3);
-    rig.view->setGutters(true);
-    rig.show(listed.content(2));
-    row = rowNamed(*rig.view, "other");
-    TEST_NEAR(row->backgroundRect().x, 2, 1e-3);
-    TEST_NEAR(row->backgroundRect().y, 2, 1e-3);
-    TEST_NEAR(row->backgroundRect().width, row->width() - 4, 1e-3);
-    TEST_NEAR(row->backgroundRect().height, row->height() - 4, 1e-3);
-  }
-
   void testShareBar() {
     Listed listed;
     Rig rig(1);
@@ -223,7 +205,6 @@ int main() {
   testClickLeavesFocusAlone();
   testListTextSizeThatIsNotFinite();
   testMarksRebindOnlyTheirRows();
-  testGuttersInsetTheRowBackground();
   testShareBar();
   testNotices();
   testNothingToShow();
