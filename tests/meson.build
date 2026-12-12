@@ -467,6 +467,7 @@ test_table = [
   {'name': 'folder-items-shared', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'shared-folder-items-declines', 'deps': [browser_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'folder-items-wide', 'deps': [browser_dep], 'timeout': 180, 'env': gio_env},
+  {'name': 'folder-items-keep', 'deps': [browser_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'listing-walker-flags', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'ancestor-listing-hidden', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'measured-tree-items', 'deps': [browser_dep], 'env': gio_env},

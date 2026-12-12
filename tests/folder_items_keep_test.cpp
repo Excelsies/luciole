@@ -1,0 +1,257 @@
+#include "browser/browser_controller.h"
+#include "live_reach_pump.h"
+#include "temp_folder.h"
+#include "test_check.h"
+
+#include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <condition_variable>
+#include <filesystem>
+#include <format>
+#include <fstream>
+#include <functional>
+#include <memory>
+#include <mutex>
+#include <optional>
+#include <print>
+#include <string>
+#include <vector>
+
+// A row keeps its Items count while the recount of its changed folder is queued, and a recount that was dropped
+// (the sort left Items, the running count was cancelled, a location was released) is queued again by the next
+// publish: the number never stays wrong. The count a row keeps is read through folderItems() only, as a row that is
+// not asking would read it.
+namespace {
+  namespace fs = std::filesystem;
+  using namespace std::chrono_literals;
+  using luciole::BrowserController;
+  using luciole::DirectoryStatus;
+  using luciole::EntryId;
+  using luciole::Location;
+  using luciole::test::Pump;
+
+  Location at(const fs::path& path) { return Location::fromPath(path.native()); }
+
+  void write(const fs::path& path) {
+    fs::create_directories(path.parent_path());
+    std::ofstream(path) << "x";
+  }
+
+  // The check a count makes before it reads a folder (upstream's seam for network folders): a folder named `name`
+  // ("*" for any) waits here until released, so a recount stays running while the test changes the listing.
+  class Hold {
+  public:
+    bool check(const std::string& path) {
+      std::unique_lock lock(m_mutex);
+      if (m_name.empty() || (m_name != "*" && !path.ends_with("/" + m_name))) {
+        return false;
+      }
+      m_entered = true;
+      m_changed.wait_for(lock, 10s, [this] { return m_name.empty(); });
+      return false;
+    }
+    void on(const std::string& name) {
+      const std::scoped_lock lock(m_mutex);
+      m_name = name;
+      m_entered = false;
+    }
+    void release() {
+      {
+        const std::scoped_lock lock(m_mutex);
+        m_name.clear();
+      }
+      m_changed.notify_all();
+    }
+    bool entered() {
+      const std::scoped_lock lock(m_mutex);
+      return m_entered;
+    }
+    ~Hold() { release(); }
+
+  private:
+    std::mutex m_mutex;
+    std::condition_variable m_changed;
+    std::string m_name;
+    bool m_entered = false;
+  };
+
+  // root/X/{a,b,c}, root/Y/{a,b,c}, with folder times an hour old so that a new file changes them.
+  class Page {
+  public:
+    explicit Page(luciole::SortOptions sort = {}, int folders = 0)
+        : browser(sort, false, true, [hold = m_hold](const std::string& path) { return hold->check(path); }) {
+      for (const auto& name : names(folders)) {
+        for (const auto* file : {"a", "b", "c"}) {
+          write(root / name / file);
+        }
+        fs::last_write_time(root / name, fs::file_time_type::clock::now() - 1h);
+      }
+      browser.open(at(root));
+      pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Ready; });
+      if (sort.field == luciole::SortField::Items) {
+        pump.until([&] { return allCounted(folders); });
+      }
+    }
+    static std::vector<std::string> names(int folders) {
+      std::vector<std::string> found;
+      if (folders == 0) {
+        return {"X", "Y"};
+      }
+      for (int i = 0; i < folders; ++i) {
+        found.push_back(std::format("g{:02}", i));
+      }
+      return found;
+    }
+    bool allCounted(int folders) {
+      return std::ranges::all_of(names(folders), [&](const auto& name) { return items(name).has_value(); });
+    }
+    EntryId id(const std::string& name) {
+      for (const auto& entry : browser.model().snapshot().entries) {
+        if (entry.name == name) {
+          return entry.id;
+        }
+      }
+      TEST_CHECK(false);
+      return 0;
+    }
+    bool listed(const std::string& name) {
+      return std::ranges::any_of(browser.model().snapshot().entries, [&](const auto& e) { return e.name == name; });
+    }
+    // What the row shows now; nothing is asked for.
+    std::optional<std::uint64_t> items(const std::string& name) {
+      const auto* count = browser.folderItems(id(name));
+      return count ? std::optional(count->items) : std::nullopt;
+    }
+    void ask(const std::string& name) { browser.requestFolderItems(id(name)); }
+    void count(const std::vector<std::string>& which) {
+      for (const auto& name : which) {
+        ask(name);
+      }
+      pump.until([&] { return std::ranges::all_of(which, [&](const auto& name) { return items(name).has_value(); }); });
+    }
+    // A file is made in the folder and the listing reads that row again, as a sweep does.
+    void change(const std::vector<std::string>& which) {
+      std::vector<std::optional<std::string>> before;
+      for (const auto& name : which) {
+        before.push_back(browser.model().entry(id(name))->etag());
+        write(root / name / "new");
+      }
+      browser.notifyLocationsChanged(
+          [&](const Location& location, const luciole::DirectorySession&, bool) {
+            const bool here = location == at(root);
+            return luciole::LocationImpact{
+                .affected = here, .fullRefresh = false, .directChildren = here ? which : std::vector<std::string>{}
+            };
+          },
+          true, false, true
+      );
+      pump.until([&] {
+        for (std::size_t i = 0; i < which.size(); ++i) {
+          if (browser.model().entry(id(which[i]))->etag() == before[i]) {
+            return false;
+          }
+        }
+        return true;
+      });
+    }
+    // The folder gets a new entry, a publish that touches no folder row.
+    void publish() {
+      write(root / "zz-new");
+      pump.until([&] { return listed("zz-new"); });
+    }
+
+    std::shared_ptr<Hold> hold() const { return m_hold; }
+    luciole::test::TempFolder tempFolder{"luciole-folder-items-keep"};
+    fs::path root = tempFolder.path();
+    Pump pump;
+
+  private:
+    std::shared_ptr<Hold> m_hold = std::make_shared<Hold>();
+
+  public:
+    BrowserController browser;
+  };
+
+  // X is recounted (held running) and Y's recount waits behind it; `clear` drops the queue; the next publish must
+  // bring Y's new count back.
+  void
+  aDroppedRecountIsQueuedAgain(luciole::SortOptions sort, const std::function<void(Page&)>& clear, bool xSurvives) {
+    Page page(sort);
+    page.count({"X", "Y"});
+    page.hold()->on("X");
+    page.change({"X"});
+    page.pump.until([&] { return page.hold()->entered(); });
+    page.change({"Y"});
+    TEST_CHECK(page.items("Y") == 3); // the old number stays on screen while the recount waits
+    clear(page);
+    page.hold()->release();
+    page.pump.quiet();
+    page.publish();
+    page.pump.until([&] { return page.items("Y") == 4; });
+    if (xSurvives) {
+      page.ask("X");
+      page.pump.until([&] { return page.items("X") == 4; });
+    }
+  }
+
+  void aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain() {
+    aDroppedRecountIsQueuedAgain(
+        {},
+        [](Page& page) {
+          fs::remove_all(page.root / "X");
+          page.pump.until([&] { return !page.listed("X"); });
+        },
+        false
+    );
+  }
+
+  void aRecountDroppedByTheSortLeavingItemsIsQueuedAgain() {
+    aDroppedRecountIsQueuedAgain(
+        {.field = luciole::SortField::Items},
+        [](Page& page) {
+          page.browser.setDefaultSort({.field = luciole::SortField::Name});
+          page.pump.quiet();
+        },
+        true
+    );
+  }
+
+  void aRecountDroppedByReleasingALocationIsQueuedAgain() {
+    aDroppedRecountIsQueuedAgain({}, [](Page& page) { page.browser.releaseLocation(at(page.root / "X")); }, false);
+  }
+
+  // Past the bound of kept recounts per publish the rows are dropped as before: no stale number waits for a count
+  // that nothing asked for, and the folders that are not asked for again are not counted.
+  void keptRecountsPerPublishAreBounded() {
+    constexpr int kFolders = 40;
+    constexpr int kBound = 32;
+    Page page({}, kFolders);
+    const auto names = Page::names(kFolders);
+    for (const auto& name : names) {
+      page.ask(name);
+    }
+    page.pump.until([&] { return page.allCounted(kFolders); });
+    page.hold()->on("*");
+    page.change(names);
+    const auto shown = [&] {
+      return std::ranges::count_if(names, [&](const auto& name) { return page.items(name).has_value(); });
+    };
+    TEST_CHECK(shown() == kBound);
+    page.hold()->release();
+    page.pump.until([&] {
+      return std::ranges::count_if(names, [&](const auto& name) { return page.items(name) == 4; }) == kBound;
+    });
+    page.pump.quiet();
+    TEST_CHECK(shown() == kBound);
+  }
+} // namespace
+
+int main() {
+  aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain();
+  aRecountDroppedByTheSortLeavingItemsIsQueuedAgain();
+  aRecountDroppedByReleasingALocationIsQueuedAgain();
+  keptRecountsPerPublishAreBounded();
+  std::println("folder-items-keep: all checks passed");
+  return 0;
+}

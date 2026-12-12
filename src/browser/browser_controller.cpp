@@ -1222,15 +1222,17 @@ void luciole::BrowserController::folderItemsCounted(std::uint64_t serial, JobRes
 
 bool luciole::BrowserController::syncFolderItems() {
   bool resort = false;
+  constexpr std::size_t kKeptRecounts = 32; // fork: the counts kept on screen per publish; the rest drop as upstream's
+  std::size_t kept = 0;
   for (auto iterator = m_folderItemsCache.begin(); iterator != m_folderItemsCache.end();) {
     const auto* entry = m_model.entry(iterator->first);
     const auto& cached = iterator->second;
     const bool changed = entry && cached.etag && entry->etag() && *entry->etag() != *cached.etag;
-    if (changed && cached.count && m_model.visible(iterator->first)) {
-      // fork: the count stays on screen until the recount of the changed folder lands
-      iterator->second.etag = entry->etag();
+    if (changed && cached.count && kept < kKeptRecounts && m_model.visible(iterator->first)) {
+      // fork: shown until its recount lands; the old etag lets the next publish queue it again if it is dropped
       std::erase(m_folderItemsQueue, iterator->first);
       m_folderItemsQueue.push_back(iterator->first);
+      ++kept;
       ++iterator;
     } else if (!entry || (cached.etag && (!entry->etag() || *entry->etag() != *cached.etag))) {
       resort |= entry && cached.count && m_model.visible(iterator->first);
