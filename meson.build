@@ -249,6 +249,7 @@ editing_lib = static_library('luciole-editing',
   files(
     'src/editing/edit_gate.cpp',
     'src/editing/markdown_source.cpp',
+    'src/editing/source_document.cpp',
     'src/editing/source_lines.cpp',
     'src/editing/table_session.cpp',
     'src/editing/text_buffer.cpp',

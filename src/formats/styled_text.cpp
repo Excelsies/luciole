@@ -374,6 +374,23 @@ namespace luciole::formats {
     return document;
   }
 
+  std::string styledShownText(std::string_view text, const StyledTextLimits& limits) {
+    const auto read = cutText(text, std::min(limits.bytes, kMaxReadBytes));
+    auto clean = cleanText(read.starts_with(kByteOrderMark) ? read.substr(kByteOrderMark.size()) : read);
+    std::size_t pos = 0;
+    // Each pass moves pos past one line break, and there are at most limits.lines passes.
+    for (std::size_t kept = 0; kept < limits.lines && pos < clean.size(); ++kept) {
+      const auto lineBreak = clean.find_first_of("\r\n", pos);
+      if (lineBreak == std::string::npos) {
+        return clean;
+      }
+      const bool crlf = clean[lineBreak] == '\r' && lineBreak + 1 < clean.size() && clean[lineBreak + 1] == '\n';
+      pos = lineBreak + (crlf ? 2 : 1);
+    }
+    clean.resize(pos);
+    return clean;
+  }
+
   std::string joinedText(const StyledLine& line) {
     std::string out;
     for (const auto& run : line.runs) {

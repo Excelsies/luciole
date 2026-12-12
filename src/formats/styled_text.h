@@ -115,6 +115,10 @@ namespace luciole::formats {
   // with color names only in CSS and SCSS, at most kMaxColorsPerFile in the document.
   StyledDocument styledText(std::string_view text, const FileKind& kind, const StyledTextLimits& limits = {});
 
+  // The cleaned text a document shows: cut at limits.bytes and after limits.lines lines, a byte order mark dropped,
+  // invalid UTF-8 as U+FFFD and ASCII controls as Control Pictures. The text styledText styles starts with this text.
+  std::string styledShownText(std::string_view text, const StyledTextLimits& limits = {});
+
   // The line's text: its runs joined.
   std::string joinedText(const StyledLine& line);
 

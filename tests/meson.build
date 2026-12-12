@@ -677,6 +677,7 @@ test_table = [
   {'name': 'editing-text-buffer', 'cpu_budget': true, 'deps': [editing_dep]},
   {'name': 'editing-text-motion', 'deps': [editing_dep]},
   {'name': 'editing-text-history', 'deps': [editing_dep]},
+  {'name': 'editing-source-document', 'deps': [editing_dep]},
   {'name': 'editing-source-lines', 'deps': [editing_dep]},
   {'name': 'editing-source-lines-edits', 'cpu_budget': true, 'deps': [editing_dep]},
   {'name': 'editing-markdown-source', 'cpu_budget': true, 'deps': [editing_dep]},
