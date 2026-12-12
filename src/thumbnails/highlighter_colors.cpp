@@ -1,6 +1,8 @@
 #include "thumbnails/highlighter_colors.h"
 
+#include "core/log.h"
 #include "editing/source_document.h"
+#include "formats/styled_shape.h"
 #include "fs/gio_ptr.h"
 #include "thumbnails/preview_highlight.h"
 
@@ -91,18 +93,18 @@ namespace luciole {
     return edge == Edge::End && offset > tab.expanded ? tab.shown + 1 : tab.shown;
   }
 
-  std::optional<TextDocument>
-  highlighterColors(const TextDocument& document, const TextRequest& request, GCancellable* cancel) {
+  std::vector<formats::ColorSpan>
+  highlighterSpans(const TextDocument& document, std::string_view name, GCancellable* cancel) {
     const bool text = document.state == TextDocumentState::Shown || document.state == TextDocumentState::Cut;
     if (!text || !document.unknownLanguage || !document.shownText || document.shownText->empty()) {
-      return std::nullopt;
+      return {};
     }
     if (const GString bat(g_find_program_in_path("bat")); !bat) {
-      return std::nullopt;
+      return {};
     }
     const TabMap tabs(*document.shownText);
     const auto limit = std::clamp(kOutputPerInputByte * tabs.expanded().size(), kHighlightOutputLimit, kMaxOutputLimit);
-    const auto spans = highlightPreview(tabs.expanded(), std::string(request.name), cancel, limit);
+    const auto spans = highlightPreview(tabs.expanded(), std::string(name), cancel, limit);
     std::vector<formats::ColorSpan> colors;
     colors.reserve(spans.size());
     for (const auto& span : spans) {
@@ -115,19 +117,42 @@ namespace luciole {
         );
       }
     }
+    return colors;
+  }
+
+  std::optional<TextDocument>
+  highlighterColors(const TextDocument& document, const TextRequest& request, GCancellable* cancel) {
+    const auto colors = highlighterSpans(document, request.name, cancel);
     if (colors.empty()) {
+      return std::nullopt;
+    }
+    return coloredDocument(document, request, colors);
+  }
+
+  std::optional<TextDocument> coloredDocument(
+      const TextDocument& document, const TextRequest& request, std::span<const formats::ColorSpan> colors
+  ) {
+    if (!document.shownText || !document.document) {
       return std::nullopt;
     }
     auto colored = document;
     const auto& shown = *document.shownText;
+    // The shown text is cleaned and cut already: styling it must not cut it again, or it would differ from the text
+    // on screen (control characters grew after the cut).
+    auto limits = request.limits;
+    limits.bytes = shown.size();
     auto styled = request.presentation == TextPresentation::Source
-        ? editing::sourceDocument(shown, document.kind, request.limits, colors)
-        : formats::styledText(shown, document.kind, request.limits, colors);
+        ? editing::sourceDocument(shown, document.kind, limits, colors)
+        : formats::styledText(shown, document.kind, limits, colors);
     // The shown text was already cut, so the caps are those of the first styling.
     styled.bytesCapped = document.document->bytesCapped;
     styled.linesCapped = document.document->linesCapped;
     styled.widthCapped = document.document->widthCapped;
     styled.parserCapped = document.document->parserCapped;
+    if (!formats::sameLines(styled, *document.document)) {
+      logDebug("[preview] the highlighter's text is not the shown text; colors dropped");
+      return std::nullopt;
+    }
     colored.document = std::make_shared<const formats::StyledDocument>(std::move(styled));
     return colored;
   }

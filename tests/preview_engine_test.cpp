@@ -80,7 +80,7 @@ namespace {
     TEST_CHECK(key.message == "This file holds a private key, so it is not shown.");
     const auto& nul = pane.show("nul.txt", "text\0binary\x01\x02\xFF end"s, "text/plain");
     TEST_CHECK(nul.status == luciole::PreviewStatus::Unavailable && nul.text.empty());
-    TEST_CHECK(nul.message == "This file is not text in any encoding the preview reads.");
+    TEST_CHECK(nul.message == "Not UTF-8 text");
     const auto& blob = pane.show("blob", "text\0binary\x01\x02\xFF end"s, "application/octet-stream");
     TEST_CHECK(blob.status == luciole::PreviewStatus::Unavailable && blob.text.empty() && blob.message.empty());
   }

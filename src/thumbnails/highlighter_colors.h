@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <gio/gio.h>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -42,6 +43,17 @@ namespace luciole {
     std::string m_expanded;
     std::vector<Tab> m_tabs;
   };
+
+  // Worker-only. The colors the external highlighter gives the document's shownText, as byte offsets into it. None
+  // when the document is not a Shown or Cut text of unknown language, the highlighter is not on PATH, fails, times
+  // out or is cancelled.
+  std::vector<formats::ColorSpan>
+  highlighterSpans(const TextDocument& document, std::string_view name, GCancellable* cancel);
+
+  // The document styled again with `colors`, byte offsets into its shownText, in the presentation and limits of
+  // `request`: what highlighterColors makes of the external highlighter's spans.
+  std::optional<TextDocument>
+  coloredDocument(const TextDocument& document, const TextRequest& request, std::span<const formats::ColorSpan> colors);
 
   // Worker-only. The document colored by the external highlighter, in the presentation and limits of `request`. None
   // when the document is not a Shown or Cut text of unknown language, the highlighter is not on PATH, fails, times

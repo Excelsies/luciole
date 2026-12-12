@@ -1,5 +1,6 @@
 #include "ui/workbench/column_preview_text_load.h"
 
+#include "core/log.h"
 #include "fs/background_job.h"
 #include "fs/cancel_token.h"
 #include "fs/gio_interop.h"
@@ -80,7 +81,9 @@ namespace luciole {
             },
             [this, alive = lifetime(), generation = m_generation](JobResult<std::optional<TextDocument>> reply) {
               if (!alive.expired() && generation == m_generation && reply && *reply) {
-                m_tiles->recolor(**reply);
+                if (!m_tiles->recolor(**reply)) {
+                  logDebug("[preview] colors for another text than the one shown; the text stays plain");
+                }
               }
             }
         );

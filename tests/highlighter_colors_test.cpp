@@ -2,10 +2,14 @@
 #include "test_check.h"
 #include "thumbnails/highlighter_colors.h"
 
+#include <array>
 #include <cstdlib>
+#include <optional>
 #include <print>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 // The external highlighter's colors on a text of unknown language, with a real bat when it is installed.
 namespace {
@@ -118,10 +122,88 @@ namespace {
     TEST_CHECK(setenv("PATH", path.c_str(), 1) == 0);
     TEST_CHECK(!none.has_value());
   }
+
+  // Lines of words, `bytes` long, with the byte at `at` (when there is one) replaced by an ESC.
+  std::string wordsOf(std::size_t bytes, std::optional<std::size_t> at = std::nullopt) {
+    std::string out;
+    while (out.size() < bytes) {
+      out += std::string(299, 'w') + "\n";
+    }
+    out.resize(bytes);
+    if (at) {
+      out[*at] = '\x1B';
+    }
+    return out;
+  }
+
+  std::vector<std::string> linesOfDocument(const TextDocument& document) {
+    std::vector<std::string> lines;
+    for (const auto& block : document.document->blocks) {
+      for (const auto& line : block.lines) {
+        lines.push_back(formats::joinedText(line));
+      }
+    }
+    return lines;
+  }
+
+  // The last three bytes of the text a document was styled from, as a keyword color.
+  formats::ColorSpan tailColor(const TextDocument& document) {
+    const auto end = document.shownText->size();
+    return {.begin = end - 3, .end = end, .role = StyleRole::Keyword};
+  }
+
+  void sameLinesAndTailColor(const TextDocument& plain, const std::optional<TextDocument>& colored) {
+    TEST_CHECK(colored.has_value());
+    if (!colored) {
+      return;
+    }
+    TEST_CHECK(linesOfDocument(*colored) == linesOfDocument(plain));
+    const auto& last = colored->document->blocks.back().lines.back();
+    TEST_CHECK(!last.runs.empty() && last.runs.back().role == StyleRole::Keyword);
+  }
+
+  // A text of exactly the byte limit holding one control character grows by two bytes when the character becomes its
+  // 3-byte picture; the colored document still has every line of the shown one.
+  void aTextAtTheByteLimitWithAControlCharacterKeepsItsLines() {
+    const TextRequest request{.name = "a.ex", .contentType = "text/plain"};
+    const auto plain = made(wordsOf(request.limits.bytes, 100), request);
+    TEST_CHECK(plain.unknownLanguage && plain.state == TextDocumentState::Shown);
+    TEST_CHECK(plain.shownText->size() == request.limits.bytes + 2);
+    const std::array colors{tailColor(plain)};
+    sameLinesAndTailColor(plain, coloredDocument(plain, request, colors));
+  }
+
+  void aTextPastTheByteLimitKeepsItsLines() {
+    const TextRequest request{.name = "a.ex", .contentType = "text/plain", .limits = {.bytes = 1000}};
+    const auto plain = made(wordsOf(5000, 200), request);
+    TEST_CHECK(plain.state == TextDocumentState::Cut);
+    const std::array colors{tailColor(plain)};
+    sameLinesAndTailColor(plain, coloredDocument(plain, request, colors));
+  }
+
+  void aLeadingByteOrderMarkDoesNotShiftTheCut() {
+    const TextRequest request{.name = "a.ex", .contentType = "text/plain", .limits = {.bytes = 1000}};
+    const auto plain = made("\xEF\xBB\xBF" + wordsOf(5000), request);
+    TEST_CHECK(plain.state == TextDocumentState::Cut);
+    const std::array colors{tailColor(plain)};
+    sameLinesAndTailColor(plain, coloredDocument(plain, request, colors));
+  }
+
+  void aShownTextThatIsNotTheDocumentsGivesNone() {
+    const TextRequest request{.name = "a.ex", .contentType = "text/plain"};
+    auto plain = made("alpha beta\ngamma delta\n", request);
+    plain.shownText = std::make_shared<const std::string>("alpha beta\n");
+    const std::array colors{formats::ColorSpan{.begin = 0, .end = 5, .role = StyleRole::Keyword}};
+    TEST_CHECK(!coloredDocument(plain, request, colors).has_value());
+  }
 } // namespace
 
 int main() {
   tabsAreExpandedAndMappedBack();
+  aTextAtTheByteLimitWithAControlCharacterKeepsItsLines();
+  aTextPastTheByteLimitKeepsItsLines();
+  aLeadingByteOrderMarkDoesNotShiftTheCut();
+  aShownTextThatIsNotTheDocumentsGivesNone();
   missingHighlighterGivesNone();
   if (batIsInstalled()) {
     unknownLanguageGetsColors();

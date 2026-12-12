@@ -2146,7 +2146,6 @@
       "first-size-of-total": "Showing the first {size} of {total}",
       "hex": "Not text: showing it as hex",
       "hex-first-size": "Not text: showing the first {size} as hex",
-      "not-text": "This file is not text in any encoding the preview reads.",
       "read-failed": "This file could not be read: {reason}",
       "truncated": "Preview truncated"
     },

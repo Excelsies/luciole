@@ -8,7 +8,6 @@
 
 #include <memory>
 #include <optional>
-#include <stdexcept>
 #include <utility>
 
 namespace luciole {
@@ -17,6 +16,7 @@ namespace luciole {
     struct Flat {
       std::string text;
       std::vector<PreviewHighlightSpan> spans;
+      bool cut = false; // lines were left out because the text reached the label's byte limit
     };
 
     void appendRun(Flat& flat, const formats::StyledRun& run) {
@@ -46,6 +46,11 @@ namespace luciole {
       }
       const auto& lines = document.document->blocks.front().lines;
       for (std::size_t index = 0; index < lines.size(); ++index) {
+        // The limit counts the label's bytes, tabs as four spaces, as the engine's own cut cannot.
+        if (flat.text.size() >= kPreviewTextLimits.bytes) {
+          flat.cut = true;
+          break;
+        }
         for (const auto& run : lines[index].runs) {
           appendRun(flat, run);
         }
@@ -79,7 +84,7 @@ namespace luciole {
       const auto& document = *shared;
       auto flat = flatten(document);
       const bool empty = document.facts.bytes == 0 || isEmptyText(document.facts);
-      const bool cut = document.state == TextDocumentState::Cut || document.document->widthCapped;
+      const bool cut = document.state == TextDocumentState::Cut || document.document->widthCapped || flat.cut;
       return {
           .text = std::move(flat.text),
           .message = cut ? i18n::tr("preview.status.truncated") : (empty ? i18n::tr("preview.status.empty") : ""),
@@ -92,20 +97,30 @@ namespace luciole {
   } // namespace
 
   PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType) {
-    const auto document = std::make_shared<const TextDocument>(textDocument(
-        UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
-        {.name = name,
-         .contentType = contentType,
-         .presentation = TextPresentation::Source,
-         .limits = kPreviewTextLimits}
-    ));
+    return previewTextOf(
+        std::make_shared<const TextDocument>(textDocument(
+            UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
+            {.name = name,
+             .contentType = contentType,
+             .presentation = TextPresentation::Source,
+             .limits = kPreviewTextLimits}
+        )),
+        name, contentType
+    );
+  }
+
+  PreviewText previewTextOf(
+      const std::shared_ptr<const TextDocument>& document, std::string_view name, std::string_view contentType
+  ) {
     switch (document->state) {
     case TextDocumentState::Shown:
     case TextDocumentState::Cut:
       return shownText(document);
     case TextDocumentState::NotText:
-      // A file typed as text that no encoding reads says so; one the system could not type shows its icon.
-      return refused(textRoute(name, contentType) == TextRoute::Text ? i18n::tr("preview.text.not-text") : "");
+    case TextDocumentState::NotInEncoding:
+      // A file typed as text that no encoding reads says so, in the words upstream's pane has for it; one the system
+      // could not type shows its icon.
+      return refused(textRoute(name, contentType) == TextRoute::Text ? i18n::tr("preview.status.not-utf8") : "");
     case TextDocumentState::PrivateKey:
       return refused(i18n::tr("preview.private-key.file-not-shown"));
     case TextDocumentState::Container:
@@ -120,10 +135,18 @@ namespace luciole {
       return refused(i18n::tr("preview.text.changed"));
     case TextDocumentState::Cancelled:
       return {};
-    case TextDocumentState::NotInEncoding:
-      break;
     }
-    throw std::logic_error("the pane names no encoding, so a text cannot be outside one");
+    return {}; // unreachable: every state is handled above
+  }
+
+  std::shared_ptr<const std::vector<PreviewHighlightSpan>>
+  previewHighlights(const TextDocument& document, std::span<const formats::ColorSpan> colors) {
+    if (colors.empty()) {
+      return nullptr;
+    }
+    const auto colored =
+        coloredDocument(document, {.presentation = TextPresentation::Source, .limits = kPreviewTextLimits}, colors);
+    return colored ? spansOf(flatten(*colored).spans) : nullptr;
   }
 
   namespace {
@@ -156,11 +179,9 @@ namespace luciole {
     g_task_set_task_data(task.get(), job, [](gpointer p) { delete static_cast<HighlightJob*>(p); });
     g_task_run_in_thread(task.get(), [](GTask* task, gpointer, gpointer data, GCancellable* cancel) {
       const auto& work = *static_cast<HighlightJob*>(data);
-      const TextRequest request{
-          .name = work.name, .presentation = TextPresentation::Source, .limits = kPreviewTextLimits
-      };
-      auto colored = highlighterColors(*work.document, request, cancel);
-      auto spans = std::make_unique<HighlightSpans>(colored ? spansOf(flatten(*colored).spans) : nullptr);
+      auto spans = std::make_unique<HighlightSpans>(
+          previewHighlights(*work.document, highlighterSpans(*work.document, work.name, cancel))
+      );
       g_task_return_pointer(task, spans.release(), [](gpointer p) { delete static_cast<HighlightSpans*>(p); });
     });
   }

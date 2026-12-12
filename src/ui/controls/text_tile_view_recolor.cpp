@@ -1,21 +1,13 @@
+#include "formats/styled_shape.h"
 #include "formats/styled_text.h"
 #include "ui/controls/text_tile_view.h"
 
 #include <algorithm>
 #include <memory>
-#include <stdexcept>
 #include <utility>
 
 namespace {
   namespace formats = luciole::formats;
-
-  bool sameText(const formats::StyledLine& a, const formats::StyledLine& b) {
-    return formats::joinedText(a) == formats::joinedText(b);
-  }
-
-  bool sameBlock(const formats::StyledBlock& a, const formats::StyledBlock& b) {
-    return a.kind == b.kind && a.lines.size() == b.lines.size() && std::ranges::equal(a.lines, b.lines, sameText);
-  }
 
   bool sameShape(const luciole::TextDocument& shown, const luciole::TextDocument& other) {
     const auto text = [](const luciole::TextDocument& document) {
@@ -25,17 +17,18 @@ namespace {
     return text(shown)
         && text(other)
         && shown.state == other.state
-        && std::ranges::equal(shown.document->blocks, other.document->blocks, sameBlock);
+        && formats::sameLines(*shown.document, *other.document);
   }
 } // namespace
 
-void TextTileView::recolor(const luciole::TextDocument& document) {
+bool TextTileView::recolor(const luciole::TextDocument& document) {
   if (!sameShape(m_source, document)) {
-    throw std::invalid_argument("recolor needs the text it is shown, in the same blocks and lines");
+    return false;
   }
   m_recolored = document.document;
   openRecoloredWhenCovered();
   needFrame();
+  return true;
 }
 
 void TextTileView::openRecoloredWhenCovered() {

@@ -78,8 +78,8 @@ namespace {
     const auto bom = previewText("\xEF\xBB\xBF", false, "a.txt", "text/plain");
     TEST_CHECK(bom.shown && bom.message == i18n::tr("preview.status.empty"));
     const auto notText = previewText("text\0binary\x01\x02\xFF end"s, false, "a.txt", "text/plain");
-    TEST_CHECK(!notText.shown && !notText.error && notText.message == i18n::tr("preview.text.not-text"));
-    TEST_CHECK(notText.message == "This file is not text in any encoding the preview reads.");
+    // Upstream's own sentence, as its pane showed it for a text-typed file it could not read.
+    TEST_CHECK(!notText.shown && !notText.error && notText.message == "Not UTF-8 text");
     const auto unknown = previewText("text\0binary\x01\x02\xFF end"s, false, "blob", "application/octet-stream");
     TEST_CHECK(!unknown.shown && unknown.message.empty());
     const auto key =
@@ -87,6 +87,28 @@ namespace {
     TEST_CHECK(!key.shown && key.message == i18n::tr("preview.private-key.file-not-shown"));
     const auto container = previewText("\x30\x82\x01\x02\x03", false, "k.p12", "application/x-pkcs12");
     TEST_CHECK(!container.shown && container.message == i18n::tr("preview.private-key.container-not-shown"));
+  }
+
+  // A document no encoding reads, such as one the engine reports for a chosen encoding, is a refusal, not a throw.
+  void aDocumentOutsideItsEncodingIsRefused() {
+    auto outside = std::make_shared<TextDocument>();
+    outside->state = TextDocumentState::NotInEncoding;
+    const auto typed = previewTextOf(outside, "a.txt", "text/plain");
+    TEST_CHECK(!typed.shown && !typed.error && typed.message == "Not UTF-8 text");
+    const auto untyped = previewTextOf(outside, "blob", "application/octet-stream");
+    TEST_CHECK(!untyped.shown && !untyped.error && untyped.message.empty());
+  }
+
+  // The label's limit counts a tab as four spaces, as upstream's pane did.
+  void tabsCountAsFourSpacesAgainstTheByteLimit() {
+    std::string bytes;
+    while (bytes.size() < 30000) {
+      bytes += std::string(40, '\t') + "x\n"; // 42 bytes, 161 in the label
+    }
+    const auto made = previewText(bytes, false, "a.txt", "text/plain");
+    TEST_CHECK(made.shown && made.message == i18n::tr("preview.status.truncated"));
+    TEST_CHECK(made.text.size() >= 8192 && made.text.size() < 8192 + 161);
+    TEST_CHECK(made.text.ends_with("x\n"));
   }
 
   void slotTable() {
@@ -136,15 +158,38 @@ namespace {
     }
     TEST_CHECK(threw);
   }
+
+  // The pane's excerpt of a file of unknown language that has control characters and runs past 8 KiB keeps the colors
+  // of its tail: the colored text is the shown one.
+  void aCutTextWithControlCharactersKeepsTheColorsOfItsTail() {
+    std::string bytes;
+    for (int line = 0; bytes.size() < 20000; ++line) {
+      bytes += "word \x1B word " + std::string(80, 'x') + " " + std::to_string(line) + "\n";
+    }
+    const auto made = previewText(bytes, false, "a.ex", "text/plain");
+    TEST_CHECK(made.shown && made.recolor != nullptr);
+    TEST_CHECK(made.recolor->shownText->starts_with(made.text)); // no tabs: the label is a prefix of the shown text
+    const auto word = made.text.rfind("word", made.text.size() - 2);
+    const std::array colors{formats::ColorSpan{.begin = word, .end = word + 4, .role = StyleRole::Keyword}};
+    const auto spans = previewHighlights(*made.recolor, colors);
+    TEST_CHECK(spans != nullptr && spans->size() == 1);
+    if (spans != nullptr && !spans->empty()) {
+      TEST_CHECK(made.text.substr(spans->front().begin, 4) == "word");
+      TEST_CHECK(spans->front().begin == word); // the last line's word, not an earlier one
+    }
+  }
 } // namespace
 
 int main() {
+  tabsCountAsFourSpacesAgainstTheByteLimit();
+  aCutTextWithControlCharactersKeepsTheColorsOfItsTail();
   legacyEncodingIsText();
   tabsAreFourSpacesAndSpansFollow();
   finalNewlineIsKept();
   wideLinesEndInAnEllipsis();
   excerptKeepsTheWidgetLimits();
   emptyAndSentences();
+  aDocumentOutsideItsEncodingIsRefused();
   slotTable();
   std::println("preview-text: all checks passed");
   return 0;

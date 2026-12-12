@@ -62,9 +62,9 @@ public:
   // Shows the document of a loader's result, or the words of its state.
   void show(const luciole::TextDocument& document);
   // Gives the shown text its colors once they are known: `document` holds the same text in the same blocks and
-  // lines (std::invalid_argument for anything else, a hex dump or a refusal included). The scroll position stays, and
-  // the tiles on screen stay until the recolored ones cover the viewport.
-  void recolor(const luciole::TextDocument& document);
+  // lines. Anything else, a hex dump or a refusal included, is not taken: false, and the view is unchanged. The scroll
+  // position stays, and the tiles on screen stay until the recolored ones cover the viewport.
+  [[nodiscard]] bool recolor(const luciole::TextDocument& document);
   // Logical pixels of the prose; code is a little smaller. Clamped to [kMinTextSize, kMaxTextSize]. The line at the
   // top stays there once the new layout shows.
   void setTextSize(float size);

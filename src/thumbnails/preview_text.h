@@ -7,6 +7,7 @@
 #include <functional>
 #include <gio/gio.h>
 #include <memory>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -29,6 +30,17 @@ namespace luciole {
   // Worker-only. The pane's excerpt of the bytes it read: the engine's Source document flattened to text and colors.
   // `truncated` says the file holds more than the bytes. The content type is the system's, empty when it named none.
   PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType);
+
+  // The same for a document the engine already made from them, whatever state it is in. `name` and `contentType` are
+  // the file's, for the sentence of a file typed as text that no encoding reads.
+  PreviewText previewTextOf(
+      const std::shared_ptr<const TextDocument>& document, std::string_view name, std::string_view contentType
+  );
+
+  // The label's color spans for `colors`, byte offsets into the document's shownText, over the same text as the
+  // document's PreviewText; none for no colors, or when the colored text is not the shown one.
+  std::shared_ptr<const std::vector<PreviewHighlightSpan>>
+  previewHighlights(const TextDocument& document, std::span<const formats::ColorSpan> colors);
 
   // Runs the external highlighter on a worker for the document of a PreviewText and flattens its colors to spans over
   // the same text. `done` runs on the calling thread's main context, also when `cancel` was cancelled or the

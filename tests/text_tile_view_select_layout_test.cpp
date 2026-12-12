@@ -117,7 +117,7 @@ namespace {
     auto colored = plain;
     colored.document =
         std::make_shared<const formats::StyledDocument>(formats::styledText(*plain.shownText, plain.kind, {}, colors));
-    rig.rig.view->recolor(colored);
+    TEST_CHECK(rig.rig.view->recolor(colored));
     rig.rig.settle();
     rig.clipboard.text.reset();
     rig.copy();

@@ -1,7 +1,8 @@
 #include "text_tile_view_rig.h"
+#include "thumbnails/highlighter_colors.h"
 
+#include <array>
 #include <print>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -53,7 +54,7 @@ namespace {
     const auto geometry = rig.view->geometry();
     TEST_CHECK(scrolled > 1000);
 
-    rig.view->recolor(keywordsIn(plain, kLines));
+    TEST_CHECK(rig.view->recolor(keywordsIn(plain, kLines)));
     const auto after = rig.settle();
     TEST_CHECK(keywordInk(after) > 0);
     TEST_NEAR(rig.view->scrollY(), scrolled, 0.0F);
@@ -65,10 +66,31 @@ namespace {
     const auto plain = unknownText(100);
     rig.view->show(plain);
     rig.settle();
-    rig.view->recolor(keywordsIn(plain, 100));
+    TEST_CHECK(rig.view->recolor(keywordsIn(plain, 100)));
     // Not a blank frame: the tiles on screen are held until the recolored ones are in.
     const auto frame = rig.frame();
     TEST_CHECK(inkIn(frame, 0, rig.width, 0, rig.height - 1) > 0);
+    rig.settle();
+  }
+
+  // A text of exactly the byte limit with one control character, whose colors come from the same function the external
+  // highlighter's do: the view takes them.
+  void aTextAtTheByteLimitWithAnEscapeTakesItsColors(::test::SceneCapture& capture) {
+    Rig rig(capture);
+    std::string bytes;
+    while (bytes.size() < formats::kStyledTextBytes) {
+      bytes += std::string(299, 'w') + "\n";
+    }
+    bytes.resize(formats::kStyledTextBytes);
+    bytes[100] = '\x1B';
+    const auto plain = textOf(bytes, "notes");
+    TEST_CHECK(plain.unknownLanguage && plain.shownText != nullptr);
+    rig.view->show(plain);
+    rig.settle();
+    const auto end = plain.shownText->size();
+    const std::array colors{formats::ColorSpan{.begin = end - 3, .end = end, .role = formats::StyleRole::Keyword}};
+    const auto colored = coloredDocument(plain, {.name = "notes"}, colors);
+    TEST_CHECK(colored.has_value() && rig.view->recolor(*colored));
     rig.settle();
   }
 
@@ -77,15 +99,7 @@ namespace {
     const auto plain = unknownText(50);
     rig.view->show(plain);
     rig.settle();
-    const auto expectRefusal = [&](const TextDocument& other) {
-      bool threw = false;
-      try {
-        rig.view->recolor(other);
-      } catch (const std::invalid_argument&) {
-        threw = true;
-      }
-      TEST_CHECK(threw);
-    };
+    const auto expectRefusal = [&](const TextDocument& other) { TEST_CHECK(!rig.view->recolor(other)); };
     expectRefusal(keywordsIn(unknownText(60), 60)); // more lines
     auto notText = plain;
     notText.state = TextDocumentState::NotText;
@@ -103,7 +117,7 @@ namespace {
     rig.view->show(plain);
     rig.settle();
     rig.view->setShown(false);
-    rig.view->recolor(keywordsIn(plain, 80));
+    TEST_CHECK(rig.view->recolor(keywordsIn(plain, 80)));
     rig.view->setShown(true);
     TEST_CHECK(keywordInk(rig.settle()) > 0);
   }
@@ -119,6 +133,7 @@ int main() {
   setPalette(testPalette());
   colorsArriveWithoutMovingTheText(*capture);
   theOldTilesStayUntilTheNewOnesCover(*capture);
+  aTextAtTheByteLimitWithAnEscapeTakesItsColors(*capture);
   anotherShapeIsRefused(*capture);
   recoloringAHiddenViewShowsTheColorsWhenShownAgain(*capture);
   std::println("text-tile-view-recolor: all checks passed");
