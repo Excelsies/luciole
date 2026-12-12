@@ -183,9 +183,27 @@ namespace {
     const auto& cut = pane.show("many.txt", many, "text/plain");
     TEST_CHECK(cut.status == luciole::PreviewStatus::Ready && cut.message == i18n::tr("preview.status.truncated"));
   }
+
+  // A gray picture in the PAM format, which the application reads itself; its pixels are letters, so the file reads
+  // as text as well.
+  const std::string kPam = "P7\nWIDTH 3\nHEIGHT 2\nDEPTH 1\nMAXVAL 255\nTUPLTYPE GRAYSCALE\nENDHDR\nabcdef";
+
+  // A picture the system could not type, by a name only the application's own readers know, goes to the thumbnail
+  // path and not to the text reader, whose text would show its header.
+  void anUntypedPictureIsNotShownAsText() {
+    Pane pane;
+    for (const std::string_view type : {"application/octet-stream", ""}) {
+      const auto& view = pane.show("scan.pam", kPam, type);
+      TEST_CHECK(view.text.empty() && view.message.empty());
+    }
+    // The same bytes typed as text, or named as text, are text.
+    TEST_CHECK(pane.show("scan.pam", kPam, "text/plain").text == kPam);
+    TEST_CHECK(pane.show("scan.txt", kPam, "application/octet-stream").text == kPam);
+  }
 } // namespace
 
 int main() {
+  anUntypedPictureIsNotShownAsText();
   legacyAndWideEncodingsShowAsText();
   refusalsSayWhy();
   keyPastTheOldWindowIsRefused();
