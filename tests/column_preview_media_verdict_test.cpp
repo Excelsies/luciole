@@ -1,6 +1,7 @@
 #include "column_preview_fixture.h"
 #include "column_preview_rig.h"
 #include "fs/gio_ptr.h"
+#include "media/media_probe.h"
 #include "scene_capture.h"
 #include "system_data_dirs.h"
 #include "temp_folder.h"
@@ -14,6 +15,7 @@
 #include "ui/workbench/status_badge.h"
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -24,6 +26,7 @@
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -160,11 +163,22 @@ namespace {
          "aac", (scratch / "whole.mkv").string()}
     );
     auto bytes = contentsOf(scratch / "whole.mkv");
-    // Cut inside the first cluster, after the headers and before any complete frame.
+    // Keep the headers, drop every cluster, and let the file go on as zeros to a length no read finishes: the demuxer
+    // has its tracks but never meets a first cluster, so no read of the details can end, whatever GStreamer exposes
+    // for a stream that has no frame.
     const auto cluster = bytes.find(std::string("\x1F\x43\xB6\x75", 4));
-    TEST_CHECK(cluster != std::string::npos && bytes.size() > cluster + 40);
-    bytes.resize(cluster + 40);
+    TEST_CHECK(cluster != std::string::npos);
+    bytes.resize(cluster);
     addFile(rig, "cut.mkv", bytes);
+    // Longer than the probe can read in both of its tries (kTimeLimit, then kRetryLimit) at an assumed 2 GiB/s, the
+    // fastest a demuxer scans zeros, times four for a faster machine.
+    constexpr std::uintmax_t kMostBytesPerSecond = std::uintmax_t{2} << 30;
+    constexpr auto kProbeSeconds =
+        std::chrono::duration_cast<std::chrono::seconds>(luciole::MediaProbe::kTimeLimit + luciole::MediaProbe::kRetryLimit);
+    constexpr std::uintmax_t kOutlastingSize = kMostBytesPerSecond * kProbeSeconds.count() * 4;
+    std::error_code error;
+    fs::resize_file(rig.files.folder() / "cut.mkv", kOutlastingSize, error);
+    TEST_CHECK(!error);
     rig.show("cut.mkv");
     until(
         rig,
