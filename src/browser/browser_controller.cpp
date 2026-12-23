@@ -1180,6 +1180,7 @@ void luciole::BrowserController::pumpFolderItems() {
       continue;
     }
     m_folderItemsJob.id = id;
+    m_folderItemsJob.etag = entry->etag();
     m_folderItemsJob.running = true;
     m_folderItemsJob.token = CancelToken{};
     runJob<FolderItemCount>(
@@ -1206,11 +1207,12 @@ void luciole::BrowserController::folderItemsCounted(std::uint64_t serial, JobRes
     return;
   }
   const auto id = std::exchange(m_folderItemsJob.id, 0);
+  const auto etag = std::exchange(m_folderItemsJob.etag, std::nullopt);
   m_folderItemsJob.running = false;
   const auto* entry = m_model.entry(id);
   if (entry && (result || result.error().kind != FileErrorKind::Cancelled)) {
     m_folderItemsCache.insert_or_assign(
-        id, FolderItemsCache{result ? std::optional(*result) : std::nullopt, entry->etag()}
+        id, FolderItemsCache{result ? std::optional(*result) : std::nullopt, etag}
     );
     if (result) {
       scheduleFolderSort();
@@ -1324,6 +1326,7 @@ void luciole::BrowserController::pumpFolderSizes() {
       }
       const std::array<DirectoryEntry, 1> root{*entry};
       slot.id = id;
+      slot.etag = entry->etag();
       slot.running = true;
       (void)slot.service.start(root);
     }
@@ -1342,8 +1345,8 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
   slot.running = false;
   const bool cacheable = totals.phase == FolderTotalsPhase::Complete || totals.phase == FolderTotalsPhase::Unsupported;
   if (cacheable && slot.id != 0) {
-    if (const auto* entry = m_model.entry(slot.id)) {
-      m_folderSizeCache.insert_or_assign(slot.id, FolderSizeCache{totals, entry->etag()});
+    if (m_model.entry(slot.id) != nullptr) {
+      m_folderSizeCache.insert_or_assign(slot.id, FolderSizeCache{totals, slot.etag});
       if (totals.phase == FolderTotalsPhase::Complete) {
         scheduleFolderSort();
       }

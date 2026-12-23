@@ -1,4 +1,5 @@
 #include "browser/browser_controller.h"
+#include "held_check.h"
 #include "live_reach_pump.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -6,13 +7,11 @@
 #include <algorithm>
 #include <atomic>
 #include <chrono>
-#include <condition_variable>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <memory>
-#include <mutex>
 #include <optional>
 #include <print>
 #include <string>
@@ -29,6 +28,7 @@ namespace {
   using luciole::DirectoryStatus;
   using luciole::EntryId;
   using luciole::Location;
+  using luciole::test::HeldCheck;
   using luciole::test::Pump;
 
   Location at(const fs::path& path) { return Location::fromPath(path.native()); }
@@ -37,44 +37,6 @@ namespace {
     fs::create_directories(path.parent_path());
     std::ofstream(path) << "x";
   }
-
-  // The check a count makes before it reads a folder (upstream's seam for network folders): a folder named `name`
-  // ("*" for any) waits here until released, so a recount stays running while the test changes the listing.
-  class Hold {
-  public:
-    bool check(const std::string& path) {
-      std::unique_lock lock(m_mutex);
-      if (m_name.empty() || (m_name != "*" && !path.ends_with("/" + m_name))) {
-        return false;
-      }
-      m_entered = true;
-      m_changed.wait_for(lock, 10s, [this] { return m_name.empty(); });
-      return false;
-    }
-    void on(const std::string& name) {
-      const std::scoped_lock lock(m_mutex);
-      m_name = name;
-      m_entered = false;
-    }
-    void release() {
-      {
-        const std::scoped_lock lock(m_mutex);
-        m_name.clear();
-      }
-      m_changed.notify_all();
-    }
-    bool entered() {
-      const std::scoped_lock lock(m_mutex);
-      return m_entered;
-    }
-    ~Hold() { release(); }
-
-  private:
-    std::mutex m_mutex;
-    std::condition_variable m_changed;
-    std::string m_name;
-    bool m_entered = false;
-  };
 
   // root/X/{a,b,c}, root/Y/{a,b,c}, with folder times an hour old so that a new file changes them.
   class Page {
@@ -131,11 +93,11 @@ namespace {
       pump.until([&] { return std::ranges::all_of(which, [&](const auto& name) { return items(name).has_value(); }); });
     }
     // A file is made in the folder and the listing reads that row again, as a sweep does.
-    void change(const std::vector<std::string>& which) {
+    void change(const std::vector<std::string>& which, const std::string& file = "new") {
       std::vector<std::optional<std::string>> before;
       for (const auto& name : which) {
         before.push_back(browser.model().entry(id(name))->etag());
-        write(root / name / "new");
+        write(root / name / file);
       }
       browser.notifyLocationsChanged(
           [&](const Location& location, const luciole::DirectorySession&, bool) {
@@ -156,13 +118,13 @@ namespace {
       });
     }
 
-    std::shared_ptr<Hold> hold() const { return m_hold; }
+    std::shared_ptr<HeldCheck> hold() const { return m_hold; }
     luciole::test::TempFolder tempFolder{"luciole-folder-items-keep"};
     fs::path root = tempFolder.path();
     Pump pump;
 
   private:
-    std::shared_ptr<Hold> m_hold = std::make_shared<Hold>();
+    std::shared_ptr<HeldCheck> m_hold = std::make_shared<HeldCheck>();
 
   public:
     BrowserController browser;
@@ -191,6 +153,25 @@ namespace {
       page.ask("X");
       page.pump.until([&] { return page.items("X") == 4; });
     }
+  }
+
+  // A folder that changes while its first count runs: the count that lands was started under the older listing, so
+  // it is not current for the new one, the row keeps its number, and the next ask counts again.
+  void aFolderChangedDuringItsCountIsCountedAgain() {
+    Page page;
+    page.hold()->on("X");
+    page.ask("X");
+    page.pump.until([&] { return page.hold()->entered(); });
+    page.change({"X"}, "new"); // the listing moves on while the count is held
+    page.hold()->letPass();
+    page.pump.until([&] { return page.items("X").has_value(); });
+    page.pump.until([&] {
+      page.ask("X");
+      TEST_CHECK(page.items("X").has_value()); // the cell is never blank
+      return page.hold()->entries() == 2;
+    });
+    page.hold()->release();
+    page.pump.until([&] { return page.items("X") == 4; });
   }
 
   void aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain() {
@@ -297,6 +278,7 @@ namespace {
 } // namespace
 
 int main() {
+  aFolderChangedDuringItsCountIsCountedAgain();
   aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain();
   aRecountDroppedByTheSortLeavingItemsIsQueuedAgain();
   aRecountDroppedByReleasingALocationIsQueuedAgain();

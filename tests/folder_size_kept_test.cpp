@@ -1,4 +1,5 @@
 #include "browser/browser_controller.h"
+#include "held_check.h"
 #include "live_reach_pump.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -8,6 +9,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <print>
 #include <string>
 
@@ -58,7 +60,10 @@ namespace {
     }
     luciole::test::TempFolder tempFolder{"luciole-folder-size-kept"};
     fs::path root = tempFolder.path();
-    luciole::BrowserController browser{{}, false};
+    std::shared_ptr<luciole::test::HeldCheck> hold = std::make_shared<luciole::test::HeldCheck>();
+    luciole::BrowserController browser{
+        {}, false, true, [hold = hold](const std::string& path) { return hold->check(path); }
+    };
     luciole::test::Pump pump;
     luciole::EntryId id = 0;
     luciole::EntryId other = 0;
@@ -95,6 +100,23 @@ namespace {
     page.pump.until([&] { return page.position(page.id) < page.position(page.other); });
   }
 
+  // A walk that was started under the older listing lands as not current: the cell keeps a number (the walk of a
+  // folder that changed under it counts nothing, as it always did), and the next ask walks again.
+  void aFolderChangedDuringItsWalkIsMeasuredAgain() {
+    Page page;
+    page.hold->on("X");
+    page.browser.forgetFolderSizes();
+    page.pump.until([&] { return page.hold->entered() && page.bytes() == 100; });
+    changeX(page);
+    page.hold->letPass();
+    page.pump.until([&] {
+      page.bytes(); // asks, as a bound row does; a number is on the cell at every turn (bytes() checks it)
+      return page.hold->entries() == 2;
+    });
+    page.hold->release();
+    page.pump.until([&] { return page.bytes() == 500; });
+  }
+
   void aForgottenTotalIsShownWhileItIsMeasuredAgain() {
     Page page;
     page.browser.forgetFolderSizes();
@@ -109,6 +131,7 @@ namespace {
 
 int main() {
   aChangedFolderShowsItsOldTotalUntilTheNewOneLands();
+  aFolderChangedDuringItsWalkIsMeasuredAgain();
   aForgottenTotalIsShownWhileItIsMeasuredAgain();
   std::println("folder-size-kept: all checks passed");
   return 0;

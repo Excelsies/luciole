@@ -211,6 +211,7 @@ namespace luciole {
     struct FolderSizeSlot {
       FolderTotalsService service;
       EntryId id = 0;
+      std::optional<std::string> etag; // the listing the walk started under
       bool running = false;
     };
     struct FolderSizeCache {
@@ -275,6 +276,7 @@ namespace luciole {
     // One count at a time: a names-only read is quick, so the queue drains fast without a second worker.
     struct {
       EntryId id = 0;
+      std::optional<std::string> etag; // the listing the count started under
       CancelToken token;
       std::uint64_t serial = 0;
       bool running = false;
