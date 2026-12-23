@@ -1,12 +1,17 @@
 #include "desktop_palette_fixtures.h"
 #include "text_tile_view_select_rig.h"
 
+#include "formats/styled_text.h"
+#include "imaging/text_tile_renderer.h"
+#include "ui/controls/text_tile_view_style.h"
+
 #include <algorithm>
 #include <array>
 #include <chrono>
 #include <cstdint>
 #include <format>
 #include <map>
+#include <memory>
 #include <print>
 #include <string>
 #include <string_view>
@@ -103,24 +108,30 @@ namespace {
     }
   }
 
-  // Cells that fall short of the floor today: the whole built-in light palette (its selection is a dark fill) and four
-  // roles of "minimal light". They are printed marked and left out of the assertion until the look is decided.
-  bool knownShort(std::string_view palette, std::string_view role) {
-    if (palette == "built-in light") {
-      return true;
-    }
-    return palette == "minimal light"
-        && (role == "keyword" || role == "key" || role == "diffHeader" || role == "heading");
+  // The pixel of a document laid out in tiles, in document pixels.
+  Pixel pixelOf(const std::vector<TextTile>& tiles, int x, int y) {
+    const auto& tile = tiles[static_cast<std::size_t>(y / kTextTileHeight)];
+    const auto index = ((static_cast<std::size_t>(y - tile.top) * static_cast<std::size_t>(tile.width)) +
+                        static_cast<std::size_t>(x)) * 4;
+    return {tile.rgba[index], tile.rgba[index + 1], tile.rgba[index + 2], 255};
   }
 
-  // Every text color of the theme against the selection color, on the built-in palettes and each derived one.
-  // Arithmetic on the theme's colors; plain text must keep 4.5, every other role 3.0.
+  // Every text color of the theme, as painted while selected: one code line per role in heavy glyphs, all selected, the
+  // darkest or lightest pixel of each line against the selection fill. Plain text must keep 4.5, every other role 3.0.
   void everyRoleKeepsItsContrastOnTheSelection() {
     constexpr std::array<std::string_view, formats::kStyleRoleCount> names = {
         "plain",   "keyword",  "string",    "number",     "literal", "comment", "punctuation",
         "key",     "tag",      "attribute", "addition",   "removal", "hunk",    "diffHeader",
         "heading", "emphasis", "strong",    "inlineCode", "link",    "quote"
     };
+    auto document = std::make_shared<formats::StyledDocument>();
+    auto& block = document->blocks.emplace_back();
+    block.kind = formats::BlockKind::Code;
+    for (std::size_t role = 0; role < names.size(); ++role) {
+      auto& run = block.lines.emplace_back().runs.emplace_back();
+      run.text = "MMMMMM";
+      run.role = static_cast<formats::StyleRole>(role);
+    }
     std::vector<std::pair<std::string, Palette>> palettes;
     palettes.emplace_back("built-in dark", defaultPalette(ColorScheme::Dark));
     palettes.emplace_back("built-in light", defaultPalette(ColorScheme::Light));
@@ -129,17 +140,43 @@ namespace {
     }
     for (const auto& [name, palette] : palettes) {
       setPalette(palette);
-      const auto theme = text_tile_view::paletteTheme();
-      std::string row;
-      for (std::size_t role = 0; role < names.size(); ++role) {
-        const double r = fixtures::ratio(theme.roles[role], theme.selection);
-        const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? 4.5 : 3.0;
-        row += std::format(" {}={:.2f}{}", names[role], r, r < floor ? "(BELOW)" : "");
-        if (!knownShort(name, names[role])) {
-          TEST_CHECK(r >= floor);
-        }
+      TextTileOptions options;
+      options.theme = text_tile_view::paletteTheme();
+      options.fonts.codeSize = 30.0;
+      options.selection = TextSelectionRange{at(0, 0), at(names.size() - 1, 6)};
+      TextTileLayout layout(document, options);
+      std::vector<TextTile> tiles;
+      for (std::size_t i = 0; i < layout.tileCount(); ++i) {
+        auto tile = layout.renderTile(i);
+        TEST_CHECK(tile.has_value());
+        tiles.push_back(std::move(*tile));
       }
-      std::println("{}: against the selection:{}", name, row);
+      const auto boxes = layout.selectionBoxes(at(0, 0), at(names.size() - 1, 6), 0, layout.height());
+      TEST_CHECK(boxes.size() == names.size());
+      const Color fill = options.theme.selection;
+      double lowest = 100.0;
+      std::string_view lowestRole;
+      std::string row;
+      for (std::size_t role = 0; role < names.size() && role < boxes.size(); ++role) {
+        const auto& box = boxes[role];
+        double r = 1.0;
+        for (int y = static_cast<int>(box.y); y < static_cast<int>(box.y + box.height); ++y) {
+          for (int x = static_cast<int>(box.x); x < static_cast<int>(box.x + box.width); ++x) {
+            r = std::max(r, fixtures::ratio(colorOfPixel(pixelOf(tiles, x, y)), fill));
+          }
+        }
+        const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? 4.5 : 3.0;
+        row += std::format(" {}={:.2f}", names[role], r);
+        if (r < lowest) {
+          lowest = r;
+          lowestRole = names[role];
+        }
+        if (r < floor) {
+          std::println("{}: {} paints {:.2f} against the selection, floor {:.1f}", name, names[role], r, floor);
+        }
+        TEST_CHECK(r >= floor);
+      }
+      std::println("{}: lowest painted role {} {:.2f}; all:{}", name, lowestRole, lowest, row);
     }
   }
 

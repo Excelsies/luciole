@@ -11,7 +11,8 @@
 // How a text tile view presents a document: colors, wrapping and words.
 namespace luciole::text_tile_view {
   // Style roles in the palette's colors over SurfaceContainerLow, made opaque, and the selection in
-  // PrimaryContainer, the color upstream's selectable text draws behind its text.
+  // PrimaryContainer, the color upstream's selectable text draws behind its text; selected text that reads poorly on it
+  // takes OnPrimaryContainer.
   TextTileTheme paletteTheme();
 
   // Prose, tables, rules and framed code follow the view's width; plain code sets its own.

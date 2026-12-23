@@ -29,6 +29,9 @@ namespace luciole {
     Color checkerLight{};   // under translucent swatches
     Color checkerDark{};
     Color selection{}; // behind the selected text, opaque
+    // The color of a selected text role that falls below WCAG contrast against the selection (3.0, and 4.5 for plain
+    // text); every other role keeps its own color. None keeps every role's color.
+    std::optional<Color> selectedText = std::nullopt;
   };
 
   struct TextTileFonts {

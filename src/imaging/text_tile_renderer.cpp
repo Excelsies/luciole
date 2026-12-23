@@ -21,6 +21,49 @@ namespace luciole {
     using text_tiles::pixels;
 
     constexpr double kMinWidth = 32.0;
+    constexpr double kPlainContrast = 4.5; // WCAG AA for body text
+    constexpr double kRoleContrast = 3.0;  // and for the rest
+
+    double linear(float value) {
+      const double v = std::clamp(static_cast<double>(value), 0.0, 1.0);
+      return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
+    }
+
+    double luminance(const Color& c) { return (0.2126 * linear(c.r)) + (0.7152 * linear(c.g)) + (0.0722 * linear(c.b)); }
+
+    double contrast(const Color& a, const Color& b) {
+      const double la = luminance(a);
+      const double lb = luminance(b);
+      return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
+    }
+
+    // The theme the selected text is drawn with: a role under its contrast floor on the selection takes selectedText.
+    TextTileTheme selectedThemeOf(TextTileTheme theme) {
+      if (!theme.selectedText) {
+        return theme;
+      }
+      for (std::size_t role = 0; role < theme.roles.size(); ++role) {
+        const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? kPlainContrast : kRoleContrast;
+        if (contrast(theme.roles[role], theme.selection) < floor) {
+          theme.roles[role] = *theme.selectedText;
+        }
+      }
+      return theme;
+    }
+
+    struct RegionFree {
+      void operator()(cairo_region_t* region) const { cairo_region_destroy(region); }
+    };
+
+    using RegionPtr = std::unique_ptr<cairo_region_t, RegionFree>;
+
+    void addRectangles(cairo_t* cr, const cairo_region_t* region) {
+      for (int i = 0; i < cairo_region_num_rectangles(region); ++i) {
+        cairo_rectangle_int_t r{};
+        cairo_region_get_rectangle(region, i, &r);
+        cairo_rectangle(cr, r.x, r.y, r.width, r.height);
+      }
+    }
   } // namespace
 
   void TextTileLayout::State::drawMarker(cairo_t* cr, const Piece& piece) const {
@@ -31,7 +74,9 @@ namespace luciole {
     pango_cairo_show_layout(cr, layout.get());
   }
 
-  void TextTileLayout::State::drawPiece(cairo_t* cr, const Piece& piece, TextTile& tile) const {
+  void TextTileLayout::State::drawPiece(
+      cairo_t* cr, const Piece& piece, TextTile& tile, const cairo_region_t* selected
+  ) const {
     const auto& block = blockOf(piece);
     const auto line = lineOf(piece);
     const bool code = block.kind == BlockKind::Code;
@@ -41,8 +86,30 @@ namespace luciole {
       cairo_rectangle(cr, code ? piece.textX : piece.x, piece.y, visible, piece.height);
       cairo_clip(cr);
     }
-    cairo_move_to(cr, piece.textX, piece.textY);
-    pango_cairo_show_layout(cr, line.layout.get());
+    const cairo_rectangle_int_t bounds{.x = piece.x, .y = piece.y, .width = piece.width, .height = piece.height};
+    if (selected != nullptr && cairo_region_contains_rectangle(selected, &bounds) != CAIRO_REGION_OVERLAP_OUT) {
+      // The text outside the selection in its own colors, the text inside in the selected ones, on the same pixels the
+      // selection fill covers, so no glyph edge is drawn twice.
+      const RegionPtr outside(cairo_region_create_rectangle(&bounds));
+      cairo_region_subtract(outside.get(), selected);
+      cairo_save(cr);
+      addRectangles(cr, outside.get());
+      cairo_clip(cr);
+      cairo_move_to(cr, piece.textX, piece.textY);
+      pango_cairo_show_layout(cr, line.layout.get());
+      cairo_restore(cr);
+      const RegionPtr inside(cairo_region_copy(selected));
+      cairo_region_intersect_rectangle(inside.get(), &bounds);
+      cairo_save(cr);
+      addRectangles(cr, inside.get());
+      cairo_clip(cr);
+      cairo_move_to(cr, piece.textX, piece.textY);
+      pango_cairo_show_layout(cr, selectedLineOf(piece).layout.get());
+      cairo_restore(cr);
+    } else {
+      cairo_move_to(cr, piece.textX, piece.textY);
+      pango_cairo_show_layout(cr, line.layout.get());
+    }
     cairo_restore(cr);
     if (piece.clipped) {
       const auto& color = theme.roles[static_cast<std::size_t>(formats::StyleRole::Comment)];
@@ -71,6 +138,7 @@ namespace luciole {
     auto& state = *m_state;
     state.document = document ? std::move(document) : std::make_shared<const formats::StyledDocument>();
     state.theme = options.theme;
+    state.selectedTheme = selectedThemeOf(options.theme);
     state.codeFamily = options.fonts.code;
     state.scale = clampOr(options.scale, text_tiles::kMinScale, text_tiles::kMaxScale, 1.0);
     const double width = clampOr(options.width, kMinWidth, kMaxTextTileWidth, TextTileOptions{}.width);
@@ -138,21 +206,24 @@ namespace luciole {
         }
       }
     }
+    RegionPtr selected;
     if (state.selection) {
+      selected.reset(cairo_region_create());
       // Whole device pixels, so the edges stay flat.
       for (const auto& box : selectionBoxes(state.selection->first, state.selection->second, tile.top, bottom)) {
         const int left = static_cast<int>(std::floor(box.x));
         const int top = static_cast<int>(std::floor(box.y));
-        text_tiles::fillRect(
-            cr, state.theme.selection, left, top, static_cast<int>(std::ceil(box.x + box.width)) - left,
-            static_cast<int>(std::ceil(box.y + box.height)) - top
-        );
+        const int width = static_cast<int>(std::ceil(box.x + box.width)) - left;
+        const int height = static_cast<int>(std::ceil(box.y + box.height)) - top;
+        text_tiles::fillRect(cr, state.theme.selection, left, top, width, height);
+        const cairo_rectangle_int_t rectangle{.x = left, .y = top, .width = width, .height = height};
+        cairo_region_union_rectangle(selected.get(), &rectangle);
       }
     }
     const auto first =
         std::ranges::partition_point(state.pieces, [&](const Piece& p) { return p.bottom() <= tile.top; });
     for (auto it = first; it != state.pieces.end() && it->y < bottom; ++it) {
-      state.drawPiece(cr, *it, tile);
+      state.drawPiece(cr, *it, tile, selected.get());
     }
     cairo_destroy(cr);
     text_tiles::copyPixels(surface, tile.width, tile.height, tile.rgba);

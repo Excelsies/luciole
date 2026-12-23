@@ -66,6 +66,7 @@ namespace luciole {
 
     std::shared_ptr<const formats::StyledDocument> document;
     TextTileTheme theme;
+    TextTileTheme selectedTheme; // `theme` with the roles that read poorly on the selection in its selected color
     std::string codeFamily;
     double scale = 1.0;
     int requested = 0; // device pixels prose wraps within, padding included
@@ -132,6 +133,13 @@ namespace luciole {
 
     LineLayout lineOf(const Piece& piece) const { return lineOf(blockOf(piece), piece.line, piece.wrap); }
 
+    LineLayout selectedLineOf(const Piece& piece) const {
+      const auto& block = blockOf(piece);
+      return text_tiles::lineLayout(
+          context.get(), block.lines[piece.line], faceOf(block, piece.line, piece.wrap), selectedTheme, codeFamily
+      );
+    }
+
     // Logical size of a line in device pixels.
     static std::pair<int, int> extents(const LineLayout& line) {
       const auto logical = text_tiles::logicalBox(line.layout.get());
@@ -151,7 +159,9 @@ namespace luciole {
     void placeProse(std::uint32_t index, int& y);
     void placeTable(std::uint32_t index, int& y);
     void placeRule(const StyledBlock& block, int& y);
-    void drawPiece(cairo_t* cr, const Piece& piece, TextTile& tile) const;
+    // `selected` holds the selection's boxes in the tile, in document pixels; its text is drawn in the theme's selected
+    // colors.
+    void drawPiece(cairo_t* cr, const Piece& piece, TextTile& tile, const cairo_region_t* selected) const;
     void drawMarker(cairo_t* cr, const Piece& piece) const;
   };
 } // namespace luciole
