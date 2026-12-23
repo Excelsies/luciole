@@ -3,6 +3,7 @@
 #include "test_check.h"
 #include "thumbnails/highlighter_colors.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <optional>
@@ -49,12 +50,7 @@ namespace {
   }
 
   bool hasRun(const formats::StyledLine& line, std::string_view text, StyleRole role) {
-    for (const auto& run : line.runs) {
-      if (run.text == text && run.role == role) {
-        return true;
-      }
-    }
-    return false;
+    return std::ranges::any_of(line.runs, [&](const auto& run) { return run.text == text && run.role == role; });
   }
 
   void unknownLanguageGetsColors() {

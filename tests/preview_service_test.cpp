@@ -156,7 +156,7 @@ namespace {
       // The sentence fills the text area; the badge keeps its short label.
       if (preview.snapshot().text != kRefusal || preview.snapshot().message != "Private key") { // names the case
         std::println(
-            "{}: status {}, text \"{}\", message \"{}\"", name, static_cast<int>(preview.snapshot().status),
+            R"({}: status {}, text "{}", message "{}")", name, static_cast<int>(preview.snapshot().status),
             preview.snapshot().text, preview.snapshot().message
         );
       }

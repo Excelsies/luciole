@@ -134,7 +134,7 @@ namespace {
     const auto text = seat.clipboard.text.value_or("");
     TEST_CHECK(text.starts_with("{\n"));
     TEST_CHECK(text.contains("\"name\": \"luciole\""));
-    TEST_CHECK(text.ends_with("}"));
+    TEST_CHECK(text.ends_with('}'));
   }
 
   // Another file shows another view, which starts with nothing selected.

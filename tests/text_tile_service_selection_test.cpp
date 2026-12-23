@@ -62,7 +62,7 @@ namespace {
         .selected =
             [&into](std::uint64_t revision, TextSelectionAnswer answer) {
               into.answerRevisions.push_back(revision);
-              into.answers.push_back(std::move(answer));
+              into.answers.push_back(answer);
               into.order.push_back('S');
             },
     };

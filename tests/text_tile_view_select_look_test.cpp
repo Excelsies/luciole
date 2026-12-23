@@ -1,8 +1,7 @@
 #include "desktop_palette_fixtures.h"
-#include "text_tile_view_select_rig.h"
-
 #include "formats/styled_text.h"
 #include "imaging/text_tile_renderer.h"
+#include "text_tile_view_select_rig.h"
 #include "ui/controls/text_tile_view_style.h"
 
 #include <algorithm>
@@ -111,8 +110,9 @@ namespace {
   // The pixel of a document laid out in tiles, in document pixels.
   Pixel pixelOf(const std::vector<TextTile>& tiles, int x, int y) {
     const auto& tile = tiles[static_cast<std::size_t>(y / kTextTileHeight)];
-    const auto index = ((static_cast<std::size_t>(y - tile.top) * static_cast<std::size_t>(tile.width)) +
-                        static_cast<std::size_t>(x)) * 4;
+    const auto index =
+        ((static_cast<std::size_t>(y - tile.top) * static_cast<std::size_t>(tile.width)) + static_cast<std::size_t>(x))
+        * 4;
     return {tile.rgba[index], tile.rgba[index + 1], tile.rgba[index + 2], 255};
   }
 
@@ -187,8 +187,9 @@ namespace {
           // A kept role whose own color differs from selectedText proves it was not painted in selectedText.
           TEST_CHECK(options.theme.selectedText.has_value());
           const Color selected = options.theme.selectedText.value_or(own);
-          const bool distinct = !(std::abs(selected.r - own.r) < 0.02F && std::abs(selected.g - own.g) < 0.02F
-                                  && std::abs(selected.b - own.b) < 0.02F);
+          const bool distinct = std::abs(selected.r - own.r) >= 0.02F
+              || std::abs(selected.g - own.g) >= 0.02F
+              || std::abs(selected.b - own.b) >= 0.02F;
           keptApart += distinct ? 1 : 0;
         }
         row += std::format(" {}={:.2f}", names[role], r);
@@ -203,7 +204,7 @@ namespace {
       }
       std::println("{}: lowest painted role {} {:.2f}; all:{}", name, lowestRole, lowest, row);
     }
-    TEST_CHECK(keptApart > 0); // some kept role has a color of its own, told apart from selectedText
+    TEST_CHECK(keptApart > 0);    // some kept role has a color of its own, told apart from selectedText
     TEST_CHECK(keptAnywhere > 0); // the palettes do have roles that pass, so the check above is not empty
   }
 
@@ -249,7 +250,8 @@ namespace {
     for (const auto& fixture : fixtures::fixtures()) {
       palettes.emplace_back(fixture.name, fixture.palette);
     }
-    // Failures are counted and named per palette, and asserted once after the loop, so a run lists every palette that fails.
+    // Failures are counted and named per palette, and asserted once after the loop, so a run lists every palette that
+    // fails.
     std::size_t wrong = 0;
     for (const auto& [name, palette] : palettes) {
       setPalette(palette);
@@ -284,7 +286,8 @@ namespace {
         TEST_CHECK(distance(fill, pill) > 3); // the two grounds can be told apart
         const int top = static_cast<int>(from->y);
         const int bottom = static_cast<int>(from->y + from->height);
-        const auto inside = groundOf(tiles, static_cast<int>(from->x), static_cast<int>(last->x + last->width), top, bottom);
+        const auto inside =
+            groundOf(tiles, static_cast<int>(from->x), static_cast<int>(last->x + last->width), top, bottom);
         std::println(
             "{} (selected 7..{}): selected inline code glyph core {:.2f} against what is behind it", name, end,
             inside.reach
@@ -296,7 +299,8 @@ namespace {
           const int cut = static_cast<int>(last->x + last->width);
           const auto beyond = groundOf(tiles, cut + 2, static_cast<int>(tail->x + tail->width), top, bottom);
           expect(distance(beyond.pixel, pill) <= 3, "the ground right of the cut is not the code pill", end);
-          // Across the cut, above and below the glyphs, every pixel is the fill or the pill, never a gap of another color.
+          // Across the cut, above and below the glyphs, every pixel is the fill or the pill, never a gap of another
+          // color.
           for (const int y : {top + 1, bottom - 2}) {
             for (int x = cut - 3; x < cut + 3; ++x) {
               const auto p = pixelOf(tiles, x, y);
@@ -311,8 +315,8 @@ namespace {
   }
 
   // The mark of a line clipped at the tile's edge, drawn inside a selection, is painted like the text it belongs to: on
-  // a palette whose comment color is the selection's own, it still shows. The text ends at the clip, so ink to the right
-  // of where the upper half of the line's rows end is the mark's.
+  // a palette whose comment color is the selection's own, it still shows. The text ends at the clip, so ink to the
+  // right of where the upper half of the line's rows end is the mark's.
   void aClippedLineMarkShowsOnTheSelection() {
     setPalette(defaultPalette(ColorScheme::Dark));
     auto document = std::make_shared<formats::StyledDocument>();

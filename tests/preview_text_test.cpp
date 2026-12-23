@@ -154,7 +154,7 @@ namespace {
     bool noColors = false;
     startPreviewHighlighter(
         document, "a.ex", nullptr,
-        [&](auto spans) {
+        [&](const auto& spans) {
           answered = true;
           noColors = spans == nullptr;
         },

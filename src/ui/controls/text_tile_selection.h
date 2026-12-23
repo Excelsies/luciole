@@ -16,9 +16,9 @@ namespace luciole {
     enum class Move : std::uint8_t { Left, Right, Up, Down, LineStart, LineEnd };
 
     // A press: the selection is empty at the position, and the caret is there for the keys.
-    void press(const TextPosition& at);
+    void press(const TextPosition& position);
     // A drag: the caret moves, the anchor stays.
-    void drag(const TextPosition& at);
+    void drag(const TextPosition& position);
     // The caret moves, the anchor stays (the anchor starts at the document's top if nothing was pressed). Left and
     // Right go by a column and over the line breaks; Up and Down by a line of the document, keeping the column they
     // started at as far as the line reaches; on the first line Up goes to its start and on the last Down to its end.

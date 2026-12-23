@@ -219,7 +219,7 @@ struct luciole::PreviewService::State : std::enable_shared_from_this<State> {
                                              : PreviewStatus::Unavailable;
             if (text->recolor) { // the external highlighter colors unknown languages once the selection has rested
               state->highlightDelay.arm([self = state.get(), serial = work.serial, name = work.entry.name,
-                                         recolor = std::move(text->recolor)]() mutable {
+                                         recolor = std::move(text->recolor)] mutable {
                 ++self->coloring;
                 luciole::startPreviewHighlighter(
                     std::move(recolor), name, self->cancel.get(),
