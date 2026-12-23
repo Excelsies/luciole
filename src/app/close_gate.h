@@ -62,4 +62,11 @@ namespace luciole {
     bool m_acting = false;
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
   };
+
+  // The page of a close of a tab, a pane, a window or the application. `leave` asks the page with `dismissCancels`
+  // set: closing its question without choosing No (Escape, the close button) keeps its changes, which ends the close
+  // with the page still open.
+  CloseGate::Page closingPage(
+      std::function<bool()> unsaved, std::function<bool(std::function<void()> resume, bool dismissCancels)> leave
+  );
 } // namespace luciole

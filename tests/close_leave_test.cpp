@@ -1,12 +1,20 @@
+#include "app/close_gate.h"
 #include "app/leaving_pages.h"
 #include "browser/tab_workspace.h"
+#include "preview_edit_rig.h"
 #include "test_check.h"
 
 #include <algorithm>
+#include <memory>
 #include <print>
+#include <string>
+#include <unistd.h>
 #include <vector>
 
+// Closing a tab, a pane or a window asks about unsaved edits first: real editors over a real folder, and the gate that
+// asks them. Escape or the close button chooses nothing, so the close is given up and the edits stay.
 namespace {
+  using namespace luciole::test::edit;
   using luciole::TabId;
   using Pages = std::vector<TabId>;
 
@@ -75,11 +83,131 @@ namespace {
     TEST_CHECK(asked == Pages({s}) && !workspace.owner(s) && workspace.owner(a) == window);
     TEST_CHECK(workspace.closed().empty() && workspace.windows().at(window).tabCount() == 1);
   }
+
+  struct Folder {
+    Files files;
+    Folder() {
+      files.write("a.txt", "alpha\n");
+      files.write("b.txt", "beta\n");
+    }
+  };
+
+  luciole::CloseGate::Page pageOf(Rig& rig) {
+    return luciole::closingPage(
+        [&rig] { return rig.editor->unsaved(); },
+        [&rig](std::function<void()> resume, bool dismissCancels) {
+          return rig.editor->leave(std::move(resume), dismissCancels);
+        }
+    );
+  }
+
+  struct Close {
+    luciole::CloseGate gate;
+    int closed = 0;
+    std::vector<luciole::CloseGate::Abandon> abandoned;
+
+    void ask(std::vector<luciole::CloseGate::Page> pages) {
+      gate.request(
+          std::move(pages), [this] { ++closed; },
+          [this](luciole::CloseGate::Abandon reason) { abandoned.push_back(reason); }
+      );
+    }
+  };
+
+  // A tab with an edit: dismissing keeps the tab and the edit, the close does not run, and the next close asks again.
+  void aDismissedQuestionKeepsTheTabAndItsEdit(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    Close close;
+    close.ask({pageOf(rig)});
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    rig.frames([&] { return !close.abandoned.empty(); });
+    TEST_CHECK(close.closed == 0 && close.abandoned.size() == 1);
+    TEST_CHECK(close.abandoned.front() == luciole::CloseGate::Abandon::Kept);
+    TEST_CHECK(rig.editor->gate().editing() && rig.editor->unsaved() && !rig.question);
+    TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
+    close.ask({pageOf(rig)});
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.asks == 2 && close.closed == 0);
+    rig.chooseNo();
+    TEST_CHECK(close.closed == 1 && !rig.editor->unsaved());
+  }
+
+  // A pane with two edited tabs: the first is answered Save, the second dismissed. The pane stays; the first tab keeps
+  // its answer and the second its edit.
+  void aDismissalOnTheSecondTabAbandonsThePaneClose(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig first(folder.files, capture, folder.files.folder);
+    Rig second(folder.files, capture, folder.files.folder);
+    first.edit("a.txt");
+    first.type("1");
+    second.edit("b.txt");
+    second.type("2");
+    Close close;
+    close.ask({pageOf(first), pageOf(second)});
+    first.frames([&] { return first.question.has_value(); });
+    first.answerSave();
+    second.frames([&] { return second.question.has_value(); });
+    second.dismiss();
+    second.frames([&] { return !close.abandoned.empty(); });
+    TEST_CHECK(close.closed == 0 && close.abandoned.size() == 1);
+    TEST_CHECK(!first.editor->unsaved() && folder.files.read("a.txt") == "1alpha\n");
+    TEST_CHECK(second.editor->gate().editing() && second.editor->unsaved() && folder.files.read("b.txt") == "beta\n");
+  }
+
+  // Closing the window with an edited page: dismissing keeps the window, and a second dismissal does the same.
+  void aDismissedQuestionKeepsTheWindow(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    Close close;
+    for (int round = 1; round <= 2; ++round) {
+      close.ask({pageOf(rig)});
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.dismiss();
+      rig.frames([&] { return static_cast<int>(close.abandoned.size()) == round; });
+      TEST_CHECK(close.closed == 0 && rig.editor->unsaved());
+    }
+  }
+
+  // The page's own question stays No on a dismissal: a close that joins it does not keep the edit.
+  void aCloseJoiningThePagesOwnQuestionStillMeansNo(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    Close close;
+    close.ask({pageOf(rig)});
+    rig.dismiss();
+    rig.frames([&] { return close.closed == 1; });
+    TEST_CHECK(!rig.editor->unsaved() && close.abandoned.empty());
+  }
 } // namespace
 
 int main() {
   paneTabs();
   sharedTabs();
   matchesModel();
-  std::println("close leave checks passed");
+  if (::geteuid() == 0) {
+    return 77;
+  }
+  std::string reason;
+  const auto capture = ::test::SceneCapture::create(reason);
+  if (!capture) {
+    std::println("skipped: {}", reason);
+    return ::test::kSkipExitCode;
+  }
+  setPalette(luciole::test::tiles::testPalette());
+  aDismissedQuestionKeepsTheTabAndItsEdit(*capture);
+  aDismissalOnTheSecondTabAbandonsThePaneClose(*capture);
+  aDismissedQuestionKeepsTheWindow(*capture);
+  aCloseJoiningThePagesOwnQuestionStillMeansNo(*capture);
+  std::println("close-leave: all checks passed");
+  return 0;
 }

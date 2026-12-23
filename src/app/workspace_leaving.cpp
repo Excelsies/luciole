@@ -24,10 +24,12 @@ void WorkspaceApplication::leaveThen(std::vector<luciole::TabId> pages, std::fun
   std::vector<luciole::CloseGate::Page> asked;
   asked.reserve(pages.size());
   for (const auto page : pages) {
-    asked.push_back(
-        {.unsaved = [this, page] { return unsaved(page); },
-         .ask = [this, page](std::function<void()> resume) { return askPage(page, std::move(resume), false); }}
-    );
+    asked.push_back(luciole::closingPage(
+        [this, page] { return unsaved(page); },
+        [this, page](std::function<void()> resume, bool dismissCancels) {
+          return askPage(page, std::move(resume), dismissCancels);
+        }
+    ));
   }
   m_leaving.request(std::move(asked), std::move(action));
 }

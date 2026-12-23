@@ -257,7 +257,7 @@ namespace {
   }
 
   // A dismissal cancels only when every request waiting on the question is a removal's. With the page's own question
-  // or a window or tab leave on it, in either order, it means No for all of them and the removal goes on.
+  // or a request that does not cancel on it, in either order, it means No for all of them and the removal goes on.
   void aDismissalCancelsOnlyWhenEveryWaitingRequestDoes(::test::SceneCapture& capture) {
     {
       const Drive drive;
@@ -279,7 +279,7 @@ namespace {
       rig.type("1");
       int closed = 0;
       Eject eject(drive);
-      const auto window = [&] { return rig.editor->leave([&closed] { ++closed; }, false); };
+      const auto window = [&] { return rig.editor->leave([&closed] { ++closed; }, false); }; // not cancelling
       if (windowFirst) {
         TEST_CHECK(!window());
         eject.ask({editorOf(rig)});

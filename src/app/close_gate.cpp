@@ -106,3 +106,11 @@ void luciole::CloseGate::abandon(Abandon reason) {
     abandoned(reason);
   }
 }
+
+luciole::CloseGate::Page luciole::closingPage(
+    std::function<bool()> unsaved, std::function<bool(std::function<void()> resume, bool dismissCancels)> leave
+) {
+  return {.unsaved = std::move(unsaved), .ask = [leave = std::move(leave)](std::function<void()> resume) {
+            return leave(std::move(resume), true);
+          }};
+}
