@@ -32,7 +32,10 @@ $(for dir in ${fonts//:/ }; do echo "  <dir>$dir</dir>"; done)
 </fontconfig>
 CONF
 
-exec unshare --map-root-user --map-auto env HOME="$state/home" FONTCONFIG_FILE="$state/fonts.conf" \
+# A private mount view hides removable disks: the places sidebar lists them, a CI container has none.
+exec unshare --map-root-user --map-auto --mount \
+  sh -c 'if [ -d /run/media ]; then mount -t tmpfs -o mode=755 none /run/media || exit 1; fi; exec "$@"' sh \
+  env HOME="$state/home" FONTCONFIG_FILE="$state/fonts.conf" \
   __EGL_VENDOR_LIBRARY_FILENAMES=/usr/share/glvnd/egl_vendor.d/50_mesa.json LIBGL_ALWAYS_SOFTWARE=1 \
   GALLIUM_DRIVER=llvmpipe \
   meson test -C "$build" --no-rebuild --print-errorlogs "$@"
