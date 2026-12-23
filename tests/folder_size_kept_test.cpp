@@ -161,12 +161,17 @@ namespace {
     page.pump.until([&] { return page.hold->entered() && page.browser.folderSize(page.other) != nullptr; });
     changeUnnoticed(page, "g");
     page.hold->letPass();
-    for (int turn = 0; turn < 40; ++turn) {
+    // Nothing walks again before the shortest wait of a cut walk, in time, and the cell stays without a number; once
+    // the wait is over the folder is walked again.
+    const auto cutAt = std::chrono::steady_clock::now();
+    page.pump.until([&] {
       page.browser.requestFolderSize(page.id);
+      const auto waited = std::chrono::steady_clock::now() - cutAt;
       TEST_CHECK(page.browser.folderSize(page.id) == nullptr);
-      page.pump.once();
-    }
-    TEST_CHECK(page.hold->entries() == 1);
+      TEST_CHECK(waited < 1800ms ? page.hold->entries() == 1 : waited < 8s);
+      return page.hold->entries() == 2;
+    });
+    TEST_CHECK(std::chrono::steady_clock::now() - cutAt >= 1800ms);
     TEST_CHECK(page.position(page.other) < page.position(page.id));
     page.hold->release();
   }
