@@ -76,7 +76,7 @@ While a file is edited, the editor and a table's cell field keep the keys that e
 
 With `workbench_incant_editor` on (Settings → Views → Workbench → Incant Editor), Enable Editing on a text file opens the Incant editor. Tables keep the editor described above, and so does every text file when the `incant-engine` program is not found or does not start. The bar, Save, Stop Editing and the question about unsaved changes work as described above. What differs:
 
-- It takes UTF-8 text up to 32 MiB. Text in another encoding, and a file that is not text, stays read-only. A byte order mark and mixed line endings are saved as they were.
+- It takes UTF-8 text up to 32 MiB. Text in another encoding opens in the editor described above, which saves it back in that encoding. A byte order mark and mixed line endings are saved as they were.
 - It shows line numbers and marks the caret's line. The caret stops blinking about ten seconds after the last key.
 - An opening bracket or quote brings its partner, typing the closing one steps over it, and Enter keeps the indentation.
 - Alt+click adds a caret, and what you type goes in at every caret. Escape goes back to one caret, and then to the list.

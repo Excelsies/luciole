@@ -129,7 +129,6 @@
       "edit-refused": "Nothing changed: {reason}.",
       "failed-on-file": "The text engine failed on this file. Save writes your text to a new file beside this one.",
       "no-content": "The text engine did not give the text back, so the file was not saved.",
-      "not-utf8": "Only UTF-8 text is edited here. This file is shown read-only.",
       "replace-sentence": "The file changed on disk since it was opened. Replacing it loses that change.",
       "save-again-to-replace": "The file changed on disk since it was opened. Save again to replace it.",
       "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",

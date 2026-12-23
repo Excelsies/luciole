@@ -145,7 +145,7 @@ namespace luciole::incant {
 
   void EditedText::fetch(bool forFile, ContentHandler handler) {
     m_document.send(
-        !forFile && m_closed ? request::rescue() : request::save(),
+        forFile ? request::save() : request::rescue(),
         [this, forFile, handler = std::move(handler)](Reply reply) mutable {
           if (auto* content = std::get_if<Content>(&reply)) {
             if (forFile) {

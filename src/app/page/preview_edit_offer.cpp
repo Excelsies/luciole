@@ -38,7 +38,7 @@ namespace luciole {
       if (table) {
         startEditableTableRead(entry.location(), table == TableSource::Tsv, token, std::move(done));
       } else if (engine != EngineRead::None) {
-        startEngineFileRead(entry.location(), token, std::move(charset), engine == EngineRead::Probe, std::move(done));
+        startEngineFileRead(entry.location(), token, engine == EngineRead::Probe, std::move(done));
       } else {
         startEditableTextRead(entry.location(), token, std::move(charset), std::move(done));
       }

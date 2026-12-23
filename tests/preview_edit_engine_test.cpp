@@ -1,11 +1,14 @@
 #include "app/page/edit_recovery.h"
 #include "app/page/preview_edit_engine.h"
+#include "app/page/preview_edit_text.h"
+#include "editing/text_buffer.h"
 #include "incant/engine_path.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
 
 #include <csignal>
 #include <cstring>
+#include <fstream>
 #include <iostream>
 
 // Editing a text file in the column preview through the text engine: saving, a file that changed on disk, files it does
@@ -176,23 +179,60 @@ namespace {
     TEST_CHECK(files.read("large.txt") == text + "end" && !rig.editor->unsaved());
   }
 
+  // Text in another encoding is edited in the built-in editor, in the encoding shown, and saved back in it.
+  void editsOtherEncodings(::test::SceneCapture& capture) {
+    const Files files;
+    const std::string latin = "na\xEFve \x80\r\nwei\xDF\r\n";
+    files.write("latin.txt", latin);
+    std::string lines;
+    while (lines.size() <= kEngineProbeBytes) {
+      lines += "a line of plain text\n";
+    }
+    files.write("late.txt", lines + "\xE9\n"); // which the start of the file does not show
+    while (lines.size() <= editing::kEditByteLimit) {
+      lines += "a line of plain text\n";
+    }
+    files.write("large.txt", latin + lines);
+    EngineRig rig(files, capture);
+    const auto show = [&](std::string_view name) {
+      rig.visit(name);
+      rig.slot().encodingRow().onChosen("WINDOWS-1252");
+      rig.frames([&] {
+        return rig.slot().encodingRow().encoding().chosen == "WINDOWS-1252"
+            && (rig.offered() || !rig.bar().reason.empty());
+      });
+    };
+    for (const std::string name : {"latin.txt", "late.txt"}) {
+      const auto original = files.read(name);
+      show(name);
+      TEST_CHECK(rig.bar().enableAvailable);
+      rig.click(rig.slot().enableEditingButton());
+      rig.frames([&] { return rig.codeEditor() != nullptr && rig.editor->textFocused(); });
+      TEST_CHECK(view(rig) == nullptr);
+      rig.type("X");
+      rig.saveKeys();
+      TEST_CHECK(files.read(name) == "X" + original && !rig.editor->unsaved());
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return rig.offered(); });
+    }
+    show("large.txt");
+    TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == i18n::tr(kTooLargeToEditKey));
+  }
+
   void refusesOtherFiles() {
     const Files files;
-    const auto read = [&](const char* name, std::string_view bytes, std::string_view charset = {}) {
-      return readEngineFile(Location::fromPath(files.write(name, bytes).native()), CancelToken{}, charset);
+    const auto read = [&](const char* name, std::string_view bytes) {
+      return readEngineFile(Location::fromPath(files.write(name, bytes).native()), CancelToken{});
     };
-    const auto refused = i18n::tr("editing.engine.not-utf8");
     TEST_CHECK(read("ok.txt", "caf\xC3\xA9\n")->bytes == "caf\xC3\xA9\n" && read("empty.txt", "").has_value());
+    const auto refused = i18n::tr("editing.unavailable.not-utf8");
     TEST_CHECK(read("latin.txt", "caf\xE9\n").error() == refused);
     TEST_CHECK(read("zero.txt", std::string_view("a\0b", 3)).error() == refused);
-    TEST_CHECK(
-        read("shown.txt", "plain\n", "WINDOWS-1252").error() == refused && read("u.txt", "plain\n", "UTF-8").has_value()
-    );
-    TEST_CHECK(
-        read("key.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n").error()
-        == i18n::tr("editing.unavailable.private-key")
-    );
-    TEST_CHECK(read("large.txt", std::string(kEngineByteLimit + 1, 'a')).error() == i18n::tr(kTooLargeForEngineKey));
+    const auto key =
+        read("key.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n").error();
+    TEST_CHECK(key == i18n::tr("editing.unavailable.private-key"));
+    const auto large = read("large.txt", std::string(kEngineByteLimit + 1, 'a')).error();
+    TEST_CHECK(large == i18n::tr(kTooLargeForEngineKey));
     TEST_CHECK(read("fits.txt", std::string(kEngineByteLimit, 'a')).has_value());
     // The probe reads the start only, which may end inside a character.
     const auto probe = [&](std::string_view bytes) {
@@ -437,6 +477,7 @@ int main(int argc, char** argv) {
   runsNoEngineWithoutAText(*capture);
   savesExactBytes(*capture);
   drawsInThePane(*capture);
+  editsOtherEncodings(*capture);
   asksBeforeReplacing(*capture);
   asksWhileLeaving(*capture);
   keepsTheTextWhenAWriteFails(*capture);

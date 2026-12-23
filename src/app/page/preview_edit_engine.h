@@ -31,20 +31,17 @@ namespace luciole {
   };
 
   // Blocking; run on a worker. Refuses, without reading, a file a save may not replace. Then reads the whole file, at
-  // most kEngineByteLimit bytes, and takes it when it is UTF-8 without a NUL byte, is shown as that (`charset`, the
-  // converter's name of the encoding the preview shows, is empty or UTF-8) and holds no private key material. A byte
-  // order mark and any mix of line endings stay as they are. Otherwise one plain sentence says why not.
-  std::expected<EngineFile, std::string>
-  readEngineFile(const Location& location, const CancelToken& token, std::string_view charset = {});
+  // most kEngineByteLimit bytes, and takes it when it is UTF-8 without a NUL byte and holds no private key material. A
+  // byte order mark and any mix of line endings stay as they are. Otherwise one plain sentence says why not.
+  std::expected<EngineFile, std::string> readEngineFile(const Location& location, const CancelToken& token);
 
   // The same refusals from the file's first kEngineProbeBytes only, for an answer before anyone asks to edit.
   inline constexpr std::size_t kEngineProbeBytes = std::size_t{64} * 1024;
-  std::expected<EngineFile, std::string>
-  probeEngineFile(const Location& location, const CancelToken& token, std::string_view charset = {});
+  std::expected<EngineFile, std::string> probeEngineFile(const Location& location, const CancelToken& token);
 
   // Either of the two on a worker; done runs on the calling thread's main context, also after cancellation.
   void startEngineFileRead(
-      Location location, const CancelToken& token, std::string charset, bool probe,
+      Location location, const CancelToken& token, bool probe,
       std::move_only_function<void(std::expected<EngineFile, std::string>)> done
   );
 

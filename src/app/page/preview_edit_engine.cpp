@@ -5,7 +5,6 @@
 #include "fs/background_job.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
-#include "imaging/text_encoding.h"
 #include "model/private_key.h"
 #include "ui/controls/engine_editor_view.h"
 
@@ -28,14 +27,10 @@ namespace luciole {
 
   namespace {
     // A file longer than the limit is refused, or judged by its start when this is a probe.
-    std::expected<EngineFile, std::string>
-    readStart(const Location& location, const CancelToken& token, std::string_view charset, bool probe) {
+    std::expected<EngineFile, std::string> readStart(const Location& location, const CancelToken& token, bool probe) {
       // The checks that need no read come first, so a file they refuse is not read.
       if (auto refused = editRefusal(location)) {
         return std::unexpected(std::move(*refused));
-      }
-      if (!charset.empty() && textEncodingOfCharset(charset) != TextEncoding::Utf8) {
-        return std::unexpected(i18n::tr("editing.engine.not-utf8"));
       }
       auto read = readUserFile(location, probe ? kEngineProbeBytes : kEngineByteLimit, token);
       if (!read) {
@@ -54,32 +49,27 @@ namespace luciole {
       // A probe may end inside a character, which has at most four bytes.
       const bool cut = read->truncated && bytes.data() + bytes.size() - end < 4;
       if (bytes.contains('\0') || (!valid && !cut)) {
-        return std::unexpected(i18n::tr("editing.engine.not-utf8"));
+        return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
       }
       return EngineFile{.bytes = std::move(read->bytes), .identity = read->identity};
     }
   } // namespace
 
-  std::expected<EngineFile, std::string>
-  readEngineFile(const Location& location, const CancelToken& token, std::string_view charset) {
-    return readStart(location, token, charset, false);
+  std::expected<EngineFile, std::string> readEngineFile(const Location& location, const CancelToken& token) {
+    return readStart(location, token, false);
   }
 
-  std::expected<EngineFile, std::string>
-  probeEngineFile(const Location& location, const CancelToken& token, std::string_view charset) {
-    return readStart(location, token, charset, true);
+  std::expected<EngineFile, std::string> probeEngineFile(const Location& location, const CancelToken& token) {
+    return readStart(location, token, true);
   }
 
   void startEngineFileRead(
-      Location location, const CancelToken& token, std::string charset, bool probe,
+      Location location, const CancelToken& token, bool probe,
       std::move_only_function<void(std::expected<EngineFile, std::string>)> done
   ) {
     using Reply = std::expected<EngineFile, std::string>;
     runJob<Reply>(
-        token,
-        [location = std::move(location), token, charset = std::move(charset), probe] {
-          return readStart(location, token, charset, probe);
-        },
+        token, [location = std::move(location), token, probe] { return readStart(location, token, probe); },
         [done = std::move(done)](JobResult<Reply> reply) mutable {
           done(reply ? std::move(*reply) : std::unexpected(readRefusal(reply.error())));
         }

@@ -4,6 +4,7 @@
 #include "core/log.h"
 #include "editing/text_buffer.h"
 #include "i18n/i18n.h"
+#include "imaging/text_encoding.h"
 #include "incant/engine_path.h"
 #include "thumbnails/table_loader.h"
 
@@ -15,6 +16,7 @@
 namespace luciole {
   namespace {
     constexpr Logger kLog("text-engine");
+    static_assert(kEngineByteLimit >= editing::kEditByteLimit); // no file is too large for the engine only
   } // namespace
 
   void PreviewEditController::setUsesEngine(bool uses) {
@@ -28,7 +30,9 @@ namespace luciole {
   }
 
   std::optional<std::filesystem::path> PreviewEditController::engineFor(const DirectoryEntry& entry) {
-    if (!m_usesEngine || m_engineGivenUp || tableSource(entry.name, entry.contentType.value_or(""))) {
+    // The engine takes UTF-8 only.
+    const bool utf8 = m_shownEncoding.empty() || textEncodingOfCharset(m_shownEncoding) == TextEncoding::Utf8;
+    if (!m_usesEngine || m_engineGivenUp || !utf8 || tableSource(entry.name, entry.contentType.value_or(""))) {
       return std::nullopt;
     }
     auto program = incant::findEngine(incant::EnginePlaces::fromProcess());
