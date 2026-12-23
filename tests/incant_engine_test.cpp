@@ -117,6 +117,25 @@ namespace {
     TEST_CHECK(g_getenv("GLIBC_TUNABLES") == nullptr); // set for the engine only
   }
 
+  // Answers find their requests by number, in whatever order they come.
+  void takesAnswersInAnyOrder() {
+    const std::string failed = frame(std::string_view("\1\0\0\0\0\4\0\0\0late", 13));
+    const Fake fake(
+        frame(std::string_view("\2\0\0\0\5", 5)) + failed, "dd bs=1 count=1 >/dev/null 2>&1; cat reply; cat >/dev/null"
+    );
+    auto engine = incant::Engine::start(fake.program).value();
+    incant::Document document(engine);
+    std::string order;
+    document.send(incant::request::follow(0), [&](const incant::Reply& reply) {
+      order += std::get<incant::Failure>(reply).message;
+    });
+    document.send(incant::request::save(), [&](const incant::Reply& reply) {
+      order += std::holds_alternative<incant::Done>(reply) ? "done " : "";
+    });
+    until([&] { return order.contains("late"); });
+    TEST_CHECK(order == "done late" && !engine->stopped());
+  }
+
   // Every way an engine can fail: the request is answered with a failure, the document is told once, and a request
   // sent afterwards fails as well.
   void stopsWithAReason(std::string_view reply, std::string_view script, std::string_view reason, int patience = 15) {
@@ -286,6 +305,7 @@ namespace {
 
 int main() {
   readsFramesInPieces();
+  takesAnswersInAnyOrder();
   failures();
   neverWaitsForAFullPipe();
   findsTheProgram();
