@@ -2,6 +2,8 @@
 
 #include "app/page/workbench_preview.h"
 #include "render/scene/input_dispatcher.h"
+#include "ui/controls/select.h"
+#include "ui/controls/text_tile_view.h"
 #include "ui/workbench/column_preview_view.h"
 
 #include <utility>
@@ -20,12 +22,22 @@ namespace luciole {
   } // namespace
 
   PreviewFocus::PreviewFocus(
-      const InputDispatcher& dispatcher, const ColumnPreviewView& view, const WorkbenchPreview& preview,
+      InputDispatcher& dispatcher, const ColumnPreviewView& view, const WorkbenchPreview& preview,
       std::function<void()> focusList
   )
       : m_dispatcher(dispatcher), m_view(view), m_preview(preview), m_focusList(std::move(focusList)) {}
 
   void PreviewFocus::update() {
+    const auto& row = m_view.encodingRow();
+    const bool open = row.candidateSelect().open() || row.otherSelect().open();
+    if (m_dropdownOpen && !open) {
+      // The dropdown closed, chosen from or dismissed: a keyboard that was on it goes back to the text.
+      if (auto* text = dynamic_cast<TextTileView*>(m_view.content());
+          text != nullptr && inside(m_dispatcher.focusedArea(), &row)) {
+        m_dispatcher.setFocus(&text->inputArea());
+      }
+    }
+    m_dropdownOpen = open;
     const auto loads = m_preview.loadsStarted();
     if (const auto* focused = m_dispatcher.focusedArea(); focused != nullptr) {
       m_heldLoad = inside(focused, m_view.content()) ? std::optional(loads) : std::nullopt;
