@@ -66,10 +66,10 @@ namespace luciole::test::engine {
 
     void makeView() {
       view = std::make_unique<EngineEditorView>(*text, clipboard);
-      view->onSaveRequested = [this] { ++saves; };
-      view->onEscape = [this] { ++escapes; };
-      view->onFrameNeeded = [this] { ++framesAsked; };
-      view->modifiers = [this] { return held; };
+      view->hooks.saveRequested = [this] { ++saves; };
+      view->hooks.escape = [this] { ++escapes; };
+      view->hooks.frameNeeded = [this] { ++framesAsked; };
+      view->hooks.modifiers = [this] { return held; };
       dispatcher.setSceneRoot(view.get());
     }
 

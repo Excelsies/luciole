@@ -41,9 +41,8 @@ void EngineEditorView::wirePointer() {
     setComposing({}, 0);
     m_granularity = Granularity::None;
     m_dragTo.reset();
-    whenSettled([this, x = pointer.localX, y = pointer.localY, held = modifiers ? modifiers() : 0U, clicks = m_clicks] {
-      press(x, y, held, clicks);
-    });
+    whenSettled([this, x = pointer.localX, y = pointer.localY, held = hooks.modifiers ? hooks.modifiers() : 0U,
+                 clicks = m_clicks] { press(x, y, held, clicks); });
   });
   m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
     if (m_area->pressed() && visible()) {
@@ -160,7 +159,7 @@ bool EngineEditorView::wheel(const InputArea::PointerData& pointer) {
   }
   closePlaces();
   const double delta = pointer.scrollDelta(Style::scrollWheelStep) * m_scale;
-  const bool shift = modifiers && (modifiers() & KeyMod::Shift) != 0;
+  const bool shift = hooks.modifiers && (hooks.modifiers() & KeyMod::Shift) != 0;
   const bool sideways =
       pointer.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL || (shift && pointer.axis == WL_POINTER_AXIS_VERTICAL_SCROLL);
   if (sideways) {

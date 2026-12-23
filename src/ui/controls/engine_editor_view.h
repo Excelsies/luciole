@@ -6,11 +6,11 @@
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
-#include "ui/controls/glyph_atlas.h"
+#include "ui/controls/editor_hooks.h"
+#include "ui/controls/row_painter.h"
 #include "ui/signal.h"
 #include "ui/text_input_client.h"
 
-#include <array>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -82,7 +82,7 @@ public:
   // The rows in view are drawn as the engine has them, and nothing is on its way.
   bool settled() const;
   bool blinking() const noexcept { return m_blinkTimer.active(); }
-  std::size_t textureBytes() const noexcept { return m_atlas ? m_atlas->bytes() : 0; }
+  std::size_t textureBytes() const { return m_painter.textureBytes(); }
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
   // The list of places to choose from, while it is open.
@@ -90,11 +90,7 @@ public:
 
   InputArea& inputArea() const noexcept { return *m_area; }
 
-  std::function<void()> onSaveRequested;
-  std::function<void()> onEscape;
-  std::function<void()> onFrameNeeded;
-  // The keyboard modifiers held now (KeyMod bits); none when unset.
-  std::function<std::uint32_t()> modifiers;
+  EditorHooks hooks;
 
   TextInputState textInputState() const override;
   void textInputApplyEdit(const TextInputEdit& edit) override;
@@ -110,20 +106,6 @@ private:
   using Cause = luciole::incant::EditedText::Cause;
   enum class Reveal : std::uint8_t { None, Near, Center };
   enum class Granularity : std::uint8_t { None, Character, Word, Line };
-
-  struct FontKey {
-    double scale = 0;
-    float textSize = 0;
-    bool operator==(const FontKey&) const = default;
-  };
-
-  // A row as it is drawn: the engine's, or with the composing text put in at the caret.
-  struct ShownRow {
-    const std::string* text = nullptr;
-    const luciole::editing::RowCells* cells = nullptr;
-    const std::vector<luciole::incant::Token>* tokens = nullptr;
-    bool cut = false;
-  };
 
   struct LineRange {
     std::uint32_t first = 0;
@@ -143,8 +125,8 @@ private:
   void follow();
   int margin() const;
   int gutter() const;
-  int cellWidth() const noexcept { return m_cellWidth; }
-  int cellHeight() const noexcept { return m_cellHeight; }
+  int cellWidth() const noexcept { return m_painter.cellWidth(); }
+  int cellHeight() const noexcept { return m_painter.cellHeight(); }
   std::uint32_t digits() const;
   // Device pixels the content scrolls each way, in a viewport whose bars lie over the content's edges.
   std::pair<double, double> overflow() const;
@@ -168,12 +150,10 @@ private:
   void buildText(LineRange lines);
   void buildGutter(LineRange lines);
   void addSelections(LineRange lines);
-  void addRow(const ShownRow& row, double y);
+  void addComposingLine(double y);
   void addCarets();
-  // Draws text of one-cell characters such as a line number.
-  void addPlain(GlyphBatchNode& batch, std::string_view text, double x, double y, const Color& color);
-  const luciole::GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
-  ShownRow shownRow(std::size_t index) const;
+  // A row as it is drawn: the engine's, or with the composing text put in at the caret.
+  luciole::RowPainter::Row shownRow(std::size_t index) const;
   void compose();
   double lineTop(std::uint32_t line) const;
 
@@ -222,10 +202,7 @@ private:
   std::vector<luciole::incant::Place> m_choices;
 
   TextureManager* m_textures = nullptr;
-  std::shared_ptr<luciole::GlyphAtlas> m_atlas; // none while hidden
-  FontKey m_font;
-  int m_cellWidth = 0; // device pixels; 0 before the first font
-  int m_cellHeight = 0;
+  luciole::RowPainter m_painter; // holds glyphs only while the view is shown
   float m_textSize = kDefaultTextSize;
   double m_scale = 1;
   float m_viewportWidth = 0;
@@ -248,14 +225,8 @@ private:
   std::vector<luciole::editing::RowCells> m_cells;
   std::uint32_t m_widest = 0; // cells of the widest row seen
 
-  bool m_dirty = true;    // the meshes are not what is to be shown
-  bool m_missing = false; // characters are still to be drawn
-  std::uint64_t m_meshGeneration = 0;
-  std::chrono::steady_clock::time_point m_drawUntil;
+  bool m_dirty = true; // the meshes are not what is to be shown
   Signal<>::ScopedConnection m_paletteConn;
-  std::array<Color, 14> m_colors{};
-  Color m_plainColor;
-  Color m_quietColor;
   Color m_selectionColor;
   Color m_lineColor;
   Color m_caretColor;

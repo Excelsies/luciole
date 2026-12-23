@@ -64,9 +64,7 @@ EngineEditorView::~EngineEditorView() {
   m_alive.reset();
   m_text.onRows = nullptr;
   // The input method service resets the composition as it lets go, which must not reach the owner.
-  onSaveRequested = nullptr;
-  onEscape = nullptr;
-  onFrameNeeded = nullptr;
+  hooks = {};
   m_composing.clear();
   m_blinkTimer.stop();
   m_patience.stop();
@@ -76,7 +74,7 @@ EngineEditorView::~EngineEditorView() {
 }
 
 void EngineEditorView::releaseGraphics() {
-  m_atlas.reset();
+  m_painter.release();
   for (auto* batch : {m_textBatch, m_caretBatch, m_gutterBatch}) {
     batch->clear();
   }
@@ -115,8 +113,8 @@ void EngineEditorView::setShown(bool shown) {
 void EngineEditorView::update() { refresh(); }
 
 void EngineEditorView::needFrame() {
-  if (onFrameNeeded && visible()) {
-    onFrameNeeded();
+  if (hooks.frameNeeded && visible()) {
+    hooks.frameNeeded();
   }
 }
 
@@ -214,24 +212,16 @@ void EngineEditorView::scrollToDevice(double left, double top) {
 }
 
 void EngineEditorView::ensureFont() {
-  const FontKey wanted{.scale = m_scale, .textSize = m_textSize};
-  if (m_font == wanted && m_atlas) {
+  const double before = cellHeight();
+  const double line = before > 0 ? (m_top - margin()) / before : 0;
+  if (!m_painter.setFont(*m_textures, m_textSize * kCodeScale, m_scale)) {
     return;
   }
-  const double before = m_cellHeight;
-  const double line = before > 0 ? (m_top - (kMargin * m_font.scale)) / before : 0;
-  const bool again = m_font == wanted; // shown again with the same font: nothing moves
-  m_atlas = luciole::GlyphAtlas::shared(*m_textures, m_textSize * kCodeScale, m_scale);
-  m_font = wanted;
   m_dirty = true;
-  if (again) {
-    return;
+  if (before > 0 && before != cellHeight()) {
+    m_top = std::max(0.0, std::round((line * cellHeight()) + margin())); // the line at the top stays there
+    m_shownTop = m_top;
   }
-  m_cellWidth = m_atlas->raster().cellWidth();
-  m_cellHeight = m_atlas->raster().cellHeight();
-  // The line at the top stays there.
-  m_top = before > 0 ? std::max(0.0, std::round((line * m_cellHeight) + margin())) : m_top;
-  m_shownTop = m_top;
 }
 
 void EngineEditorView::measureRows() {
@@ -345,7 +335,7 @@ void EngineEditorView::refresh() {
   m_shownTop = std::min(m_shownTop, most.second);
   askForRows();
   follow();
-  if (m_dirty || m_missing || m_meshGeneration != m_atlas->generation()) {
+  if (m_dirty || m_painter.missing() || !m_painter.whole()) {
     buildMeshes();
     markLayoutDirty(); // the bars, the caret and the list follow the text
   }
@@ -354,7 +344,7 @@ void EngineEditorView::refresh() {
 bool EngineEditorView::settled() const {
   return !visible()
       || (!m_dirty
-          && !m_missing
+          && !m_painter.missing()
           && m_text.settled()
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
@@ -508,9 +498,7 @@ void EngineEditorView::layoutBars(Renderer& renderer) {
 }
 
 void EngineEditorView::doInvalidateGpuResources(Renderer& /*renderer*/) {
-  if (m_atlas) {
-    m_atlas->forget();
-  }
+  m_painter.forget();
   m_dirty = true;
   markLayoutDirty();
   needFrame();

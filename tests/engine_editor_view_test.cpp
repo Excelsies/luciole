@@ -1,5 +1,9 @@
 #include "cpu_budget.h"
+#include "desktop_palette_fixtures.h"
 #include "engine_editor_rig.h"
+#include "ui/color_mix.h"
+#include "ui/controls/glyph_batch_node.h"
+#include "ui/palette_file.h"
 
 #include <format>
 #include <fstream>
@@ -225,6 +229,145 @@ namespace {
     TEST_CHECK(rig.settle().at(0, 0) == bytesOf(palette.surfaceContainerLow) && rig.view->quads() > 100);
   }
 
+  // Every kind of token reads on the background and on the current line: in the application's own palettes, in those
+  // it derives from desktop themes, and in each of them with accents that are lost on its background.
+  void readsInEveryPalette() {
+    const Palette before = palette;
+    std::vector<std::pair<std::string, Palette>> all{
+        {"built in, dark", luciole::defaultPalette(luciole::ColorScheme::Dark)},
+        {"built in, light", luciole::defaultPalette(luciole::ColorScheme::Light)},
+    };
+    for (const auto& theme : desktop_palette_fixtures::fixtures()) {
+      all.emplace_back(theme.name, theme.palette);
+    }
+    for (const auto& [name, colors] : all) {
+      const std::array behind{colors.surfaceContainerLow, colors.surfaceContainer};
+      const auto least = [&](const Color& color) {
+        return std::min(luciole::contrastRatio(color, behind[0]), luciole::contrastRatio(color, behind[1]));
+      };
+      Palette faint = colors;
+      faint.primary = faint.secondary = faint.tertiary = faint.onSurfaceVariant = faint.surfaceContainer;
+      for (const auto& used : {colors, faint}) {
+        setPalette(used);
+        luciole::RowPainter painter;
+        painter.readPalette(behind);
+        std::string shown;
+        for (int kind = 0; kind < 14; ++kind) {
+          const auto ratio = least(painter.color(static_cast<incant::TokenKind>(kind)));
+          shown += std::format(" {:.1f}", ratio);
+          TEST_CHECK(ratio >= 4.5F);
+        }
+        std::println("contrast by kind, {}:{}", name, shown);
+        TEST_CHECK(least(painter.quietColor()) >= 4.5F);
+      }
+    }
+    setPalette(before);
+  }
+
+  // Another palette recolors an open editor with the next frame, and nothing is asked of the engine.
+  void followsThePalette(::test::SceneCapture& capture) {
+    const Palette before = palette;
+    Rig rig(capture, "fn a() {}\n", "a.rs");
+    (void)rig.settle();
+    std::size_t answers = 0;
+    auto heard = std::exchange(rig.text->onRows, [&](auto) { ++answers; });
+    for (const auto scheme : {luciole::ColorScheme::Light, luciole::ColorScheme::Dark}) {
+      const auto asked = rig.framesAsked;
+      setPalette(luciole::defaultPalette(scheme));
+      TEST_CHECK(rig.framesAsked > asked);
+      const auto pixels = rig.frame();
+      const auto at = *rig.view->cellRect(0, 0);
+      const LayoutRect word{.x = at.x, .y = at.y, .width = 2 * at.width, .height = at.height};
+      luciole::RowPainter painter;
+      painter.readPalette(std::array{palette.surfaceContainerLow, palette.surfaceContainer});
+      TEST_CHECK(pixelsOf(pixels, word, 1, bytesOf(painter.color(incant::TokenKind::Keyword)), 60) > 6);
+      TEST_CHECK(distance(pixels.at(390, 290), bytesOf(palette.surfaceContainerLow)) < 6);
+    }
+    TEST_CHECK(answers == 0);
+    rig.text->onRows = std::move(heard);
+    setPalette(before);
+  }
+
+  // Lines of two texts side by side, as a comparison of them shows.
+  class TwoTexts final : public Node {
+  public:
+    TwoTexts() { m_batch = static_cast<GlyphBatchNode*>(addChild(std::make_unique<GlyphBatchNode>())); }
+    luciole::RowPainter painter;
+    std::vector<std::string> lines; // below the two
+    std::chrono::microseconds budget = EngineEditorView::kDrawBudget;
+    std::size_t quads() const { return m_batch->quads(); }
+
+  protected:
+    void doLayout(Renderer& renderer) override {
+      m_batch->setSize(width(), height());
+      painter.readPalette(std::array{colorForRole(ColorRole::SurfaceContainerLow)});
+      (void)painter.setFont(renderer.textureManager(), 12, 1);
+      (void)painter.draw(budget, [this] {
+        painter.begin(*m_batch);
+        painter.addRow(*m_batch, {.text = m_old, .cells = m_oldCells, .tokens = {}}, 0, 0, 400);
+        painter.addRow(*m_batch, {.text = m_new, .cells = m_newCells, .tokens = {}, .cut = true}, 200, 30, 400);
+        for (std::size_t i = 0; i < lines.size(); ++i) {
+          const luciole::editing::RowCells cells(lines[i]);
+          painter.addRow(*m_batch, {.text = lines[i], .cells = cells, .tokens = {}}, 0, 60 + (20.0 * i), width());
+        }
+        m_batch->end();
+      });
+    }
+
+  private:
+    std::string m_old = "old line";
+    std::string m_new = "new";
+    luciole::editing::RowCells m_oldCells{m_old};
+    luciole::editing::RowCells m_newCells{m_new};
+    GlyphBatchNode* m_batch = nullptr;
+  };
+
+  // Rows need no view and no engine.
+  void paintsRowsOfTwoTexts(::test::SceneCapture& capture) {
+    TwoTexts both;
+    TEST_CHECK(!both.painter.ready());
+    TEST_CHECK(!both.painter.draw(EngineEditorView::kDrawBudget, [] { TEST_CHECK(false); })); // no font yet
+    ::test::GlPixels pixels;
+    Rig::until([&] {
+      both.markLayoutDirty();
+      pixels = capture.capture(both, 400, 100, 1);
+      return both.quads() == 7 + 3 + 1 && !both.painter.missing(); // a blank has no ink; the cut row has its mark
+    });
+    TEST_CHECK(both.painter.whole());
+    const auto ink = [&](float x, float y) {
+      const LayoutRect at{.x = x, .y = y, .width = 100, .height = 25};
+      return pixelsOf(pixels, at, 1, bytesOf(palette.onSurface), 60);
+    };
+    TEST_CHECK(ink(0, 0) > 4 && ink(200, 30) > 4 && ink(200, 0) == 0 && ink(0, 30) == 0);
+    both.painter.release();
+    TEST_CHECK(!both.painter.ready() && !both.painter.whole() && both.painter.textureBytes() == 0);
+    TEST_CHECK(both.painter.cellWidth() > 0);
+  }
+
+  // Many characters in one draw make the texture grow, for some counts once more when they are put in again. What is on
+  // the screen is right all the same.
+  void growsWithinOneDraw(::test::SceneCapture& capture, std::uint32_t count) {
+    TwoTexts many;
+    many.budget = std::chrono::seconds(100);
+    for (std::uint32_t c = 0x4E00; c < 0x4E00 + count; ++c) {
+      std::string out(6, '\0');
+      out.resize(static_cast<std::size_t>(g_unichar_to_utf8(c, out.data())));
+      many.lines.resize(((c - 0x4E00) / 50) + 1);
+      many.lines.back() += out;
+    }
+    const auto once = capture.capture(many, 1000, 700, 1);
+    TEST_CHECK(many.painter.textureBytes() > 256U * 256U * 4U && many.painter.whole());
+    many.markLayoutDirty();
+    const auto again = capture.capture(many, 1000, 700, 1);
+    std::size_t different = 0;
+    for (int y = 0; y < once.height; ++y) {
+      for (int x = 0; x < once.width; ++x) {
+        different += once.at(x, y) == again.at(x, y) ? 0 : 1;
+      }
+    }
+    TEST_CHECK(different == 0);
+  }
+
   // More characters than one texture of the smallest size holds: it grows and everything is still drawn.
   void outgrowsTheTexture(::test::SceneCapture& capture) {
     std::string text;
@@ -328,6 +471,12 @@ int main() {
   scrolls(*capture);
   drawsOnlyWhatIsInView(*capture);
   restsAndLetsGo(*capture);
+  readsInEveryPalette();
+  followsThePalette(*capture);
+  paintsRowsOfTwoTexts(*capture);
+  for (const std::uint32_t count : {500U, 700U, 800U, 900U, 1000U, 1100U}) {
+    growsWithinOneDraw(*capture, count);
+  }
   outgrowsTheTexture(*capture);
   isQuick(*capture);
   return 0;

@@ -3,76 +3,34 @@
 #include "ui/palette.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <format>
 
 namespace {
   namespace editing = luciole::editing;
   namespace incant = luciole::incant;
-  using incant::TokenKind;
 
   constexpr double kCaretWidth = 1.25;
-  constexpr std::string_view kMore = "…"; // after a line that was cut
 } // namespace
 
 void EngineEditorView::readPalette() {
-  m_plainColor = colorForRole(ColorRole::OnSurface);
-  m_quietColor = colorForRole(ColorRole::OnSurfaceVariant);
   m_selectionColor = colorForRole(ColorRole::PrimaryContainer);
   m_lineColor = colorForRole(ColorRole::SurfaceContainer);
   m_caretColor = colorForRole(ColorRole::Primary);
-  const auto primary = colorForRole(ColorRole::Primary);
-  const auto secondary = colorForRole(ColorRole::Secondary);
-  const auto tertiary = colorForRole(ColorRole::Tertiary);
-  // The palette has three hues. A kind close to another one takes its hue, nearer to the color of plain text.
-  const auto softer = [&](const Color& color) { return lerpColor(color, m_plainColor, 0.45F); };
-  const auto set = [&](TokenKind kind, const Color& color) { m_colors.at(static_cast<std::size_t>(kind)) = color; };
-  set(TokenKind::Comment, m_quietColor);
-  set(TokenKind::String, tertiary);
-  set(TokenKind::Escape, secondary);
-  set(TokenKind::Number, secondary);
-  set(TokenKind::Keyword, primary);
-  set(TokenKind::Type, softer(secondary));
-  set(TokenKind::Function, softer(primary));
-  set(TokenKind::Constant, secondary);
-  set(TokenKind::Name, m_plainColor);
-  set(TokenKind::Property, softer(tertiary));
-  set(TokenKind::Annotation, softer(primary));
-  set(TokenKind::Directive, primary);
-  set(TokenKind::Operator, m_quietColor);
-  set(TokenKind::Punctuation, m_quietColor);
-}
-
-const luciole::GlyphSlot* EngineEditorView::glyph(std::string_view character, std::uint32_t cells) {
-  if (const auto* slot = m_atlas->find(character, cells)) {
-    return slot;
-  }
-  if (std::chrono::steady_clock::now() >= m_drawUntil) {
-    m_missing = true;
-    return nullptr;
-  }
-  return m_atlas->add(character, cells);
+  m_painter.readPalette(std::array{colorForRole(ColorRole::SurfaceContainerLow), m_lineColor});
 }
 
 void EngineEditorView::buildMeshes() {
-  m_drawUntil = std::chrono::steady_clock::now() + kDrawBudget;
   const auto lines = linesAt(m_shownTop);
-  if (!m_atlas->ready()) {
-    return; // tried again with the next frame that is asked for
-  }
-  // A texture that starts over voids what was put in the meshes before it. It does so again within one pass only when
-  // it cannot hold the characters in view; those left out then stay out.
-  for (int pass = 0; pass < 2; ++pass) {
-    m_missing = false;
-    m_meshGeneration = m_atlas->generation();
+  const bool drawn = m_painter.draw(kDrawBudget, [&] {
     buildText(lines);
     buildGutter(lines);
     addCarets();
-    if (m_meshGeneration == m_atlas->generation()) {
-      break;
-    }
+  });
+  if (!drawn) {
+    return; // tried again with the next frame that is asked for
   }
-  m_meshGeneration = m_atlas->generation();
   m_dirty = false;
   // A caret that is not in view does not blink.
   if (m_caretBatch->quads() == 0) {
@@ -80,17 +38,17 @@ void EngineEditorView::buildMeshes() {
   } else if (m_area->focused() && !m_blinkTimer.active() && m_blinks < kMostBlinks) {
     restartBlink();
   }
-  if (m_missing) {
+  if (m_painter.missing()) {
     needFrame();
   }
 }
 
-EngineEditorView::ShownRow EngineEditorView::shownRow(std::size_t index) const {
+luciole::RowPainter::Row EngineEditorView::shownRow(std::size_t index) const {
   const auto& row = rows().rows[index];
   if (m_composedRow == index) {
-    return {.text = &m_composedText, .cells = &m_composedCells, .tokens = &m_composedTokens, .cut = row.cut};
+    return {.text = m_composedText, .cells = m_composedCells, .tokens = m_composedTokens, .cut = row.cut};
   }
-  return {.text = &row.text, .cells = &m_cells[index], .tokens = &row.tokens, .cut = row.cut};
+  return {.text = row.text, .cells = m_cells[index], .tokens = row.tokens, .cut = row.cut};
 }
 
 void EngineEditorView::compose() {
@@ -121,7 +79,7 @@ void EngineEditorView::compose() {
 }
 
 void EngineEditorView::buildText(LineRange lines) {
-  m_textBatch->begin(m_atlas->texture().id, m_atlas->white(), m_scale);
+  m_painter.begin(*m_textBatch);
   const double width = m_viewportWidth * m_scale;
   const auto caret = rows().caretLine;
   const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
@@ -131,7 +89,10 @@ void EngineEditorView::buildText(LineRange lines) {
   addSelections(lines);
   for (auto line = lines.first; line < lines.last; ++line) {
     if (const auto index = rowOf(line)) {
-      addRow(shownRow(*index), lineTop(line));
+      m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, lineTop(line), width);
+      if (m_composedRow == index) {
+        addComposingLine(lineTop(line));
+      }
     }
   }
   m_textBatch->end();
@@ -154,62 +115,29 @@ void EngineEditorView::addSelections(LineRange lines) {
         continue;
       }
       const auto from = std::max(selection.start(), row.position) - row.position;
-      const double x = origin + (static_cast<double>(shown.cells->columnAt(from)) * cellWidth());
+      const double x = origin + (static_cast<double>(shown.cells.columnAt(from)) * cellWidth());
       // A selection that goes on past the line's end takes the rest of the line.
       const double to = selection.end() > end
           ? right
-          : origin + (static_cast<double>(shown.cells->columnAt(selection.end() - row.position)) * cellWidth());
+          : origin + (static_cast<double>(shown.cells.columnAt(selection.end() - row.position)) * cellWidth());
       m_textBatch->addRect(x, lineTop(line), to - x, cellHeight(), m_selectionColor);
     }
   }
 }
 
-void EngineEditorView::addRow(const ShownRow& row, double y) {
+void EngineEditorView::addComposingLine(double y) {
   const double origin = margin() - m_shownLeft;
-  const double width = cellWidth();
-  const auto columnOf = [&](double x) {
-    return static_cast<std::uint32_t>(std::clamp(x / width, 0.0, static_cast<double>(row.cells->columns())));
-  };
-  // One cell more on each side: a character may reach out of its cell.
-  const auto first = columnOf(std::floor(-origin) - width);
-  const auto last = columnOf(-origin + (m_viewportWidth * m_scale) + (2 * width));
-  const std::string_view text = *row.text;
-  auto token = row.tokens->begin();
-  for (const auto& cell : row.cells->between(first, last)) {
-    const auto character = text.substr(cell.byte, cell.end - cell.byte);
-    if (character == " " || character == "\t") {
-      continue;
-    }
-    while (token != row.tokens->end() && token->end <= cell.byte) {
-      ++token;
-    }
-    const bool covered = token != row.tokens->end() && token->start <= cell.byte;
-    const auto standIn = editing::standInFor(character);
-    const auto* slot = glyph(standIn.empty() ? character : std::string_view(standIn), cell.cells);
-    if (slot != nullptr) {
-      const auto& color = !standIn.empty() ? m_quietColor
-          : covered                        ? m_colors.at(static_cast<std::size_t>(token->kind))
-                                           : m_plainColor;
-      m_textBatch->addGlyph(*slot, origin + (cell.column * width), y, color);
-    }
-  }
-  if (row.cut) {
-    if (const auto* slot = glyph(kMore, 1)) {
-      m_textBatch->addGlyph(*slot, origin + (row.cells->columns() * width), y, m_quietColor);
-    }
-  }
-  if (m_composedRow && row.text == &m_composedText) {
-    const auto start = row.cells->columnAt(rows().caretColumn);
-    const auto end = row.cells->columnAt(rows().caretColumn + m_composing.size());
-    const double thick = std::max(1.0, std::round(m_scale));
-    m_textBatch->addRect(
-        origin + (start * width), y + cellHeight() - thick, (end - start) * width, thick, m_plainColor
-    );
-  }
+  const auto start = m_composedCells.columnAt(rows().caretColumn);
+  const auto end = m_composedCells.columnAt(rows().caretColumn + m_composing.size());
+  const double thick = std::max(1.0, std::round(m_scale));
+  m_textBatch->addRect(
+      origin + (start * cellWidth()), y + cellHeight() - thick, (end - start) * cellWidth(), thick,
+      m_painter.plainColor()
+  );
 }
 
 void EngineEditorView::addCarets() {
-  m_caretBatch->begin(m_atlas->texture().id, m_atlas->white(), m_scale);
+  m_painter.begin(*m_caretBatch);
   const auto& known = rows();
   const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(kCaretWidth * m_scale));
@@ -228,7 +156,7 @@ void EngineEditorView::addCarets() {
     if (m_composedRow == index && byte >= known.caretColumn) {
       byte += static_cast<std::uint32_t>(byte == known.caretColumn ? m_composingCursor : m_composing.size());
     }
-    const auto column = shownRow(index).cells->columnAt(byte);
+    const auto column = shownRow(index).cells.columnAt(byte);
     const double x = origin + (static_cast<double>(column) * cellWidth());
     const double y = lineTop(known.firstLine + static_cast<std::uint32_t>(index));
     const bool inView = x + thick > 0
@@ -242,20 +170,13 @@ void EngineEditorView::addCarets() {
   m_caretBatch->end();
 }
 
-void EngineEditorView::addPlain(GlyphBatchNode& batch, std::string_view text, double x, double y, const Color& color) {
-  for (std::size_t i = 0; i < text.size(); ++i) {
-    if (const auto* slot = glyph(text.substr(i, 1), 1)) {
-      batch.addGlyph(*slot, x + (static_cast<double>(i) * cellWidth()), y, color);
-    }
-  }
-}
-
 void EngineEditorView::buildGutter(LineRange lines) {
-  m_gutterBatch->begin(m_atlas->texture().id, m_atlas->white(), m_scale);
+  m_painter.begin(*m_gutterBatch);
   for (auto line = lines.first; line < lines.last; ++line) {
     const auto number = std::format("{}", line + 1);
     const double x = static_cast<double>(1 + digits() - number.size()) * cellWidth();
-    addPlain(*m_gutterBatch, number, x, lineTop(line), line == rows().caretLine ? m_plainColor : m_quietColor);
+    const auto& color = line == rows().caretLine ? m_painter.plainColor() : m_painter.quietColor();
+    m_painter.addPlain(*m_gutterBatch, number, x, lineTop(line), color);
   }
   m_gutterBatch->end();
 }

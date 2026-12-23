@@ -54,8 +54,8 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   }
   setComposing({}, 0);
   if (ctrl && !shift && letter(key.sym, 's')) {
-    if (onSaveRequested) {
-      onSaveRequested();
+    if (hooks.saveRequested) {
+      hooks.saveRequested();
     }
     return true;
   }
@@ -80,8 +80,8 @@ bool EngineEditorView::escape() {
     act(request::select({{.anchor = at, .head = at}}), false);
     return true;
   }
-  if (onEscape) {
-    onEscape();
+  if (hooks.escape) {
+    hooks.escape();
   }
   return true;
 }

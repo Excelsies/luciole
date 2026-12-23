@@ -153,6 +153,11 @@ namespace {
     rig.key('v', kCtrl);
     rig.dispatcher.setFocus(nullptr);
     rig.clipboard.answer();
+    rig.focus();
+    rig.key('v', kCtrl);
+    rig.dispatcher.setFocus(nullptr); // left and come back
+    rig.focus();
+    rig.clipboard.answer();
     TEST_CHECK(rig.content() == " twoab\nc!\n");
   }
 
@@ -258,6 +263,12 @@ namespace {
     Rig::until([&] { return rig.view->places() != nullptr; });
     rig.key(XKB_KEY_Escape);
     TEST_CHECK(rig.view->places() == nullptr && rig.escapes == 0 && rig.selections() == Selections{caret(last + 23)});
+    // Where a name leads no longer counts once the text has changed.
+    rig.key(XKB_KEY_F12);
+    rig.key(XKB_KEY_BackSpace);
+    rig.settle();
+    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == Selections{caret(last + 22)});
+    rig.key('z', kCtrl);
     // A place without a name does nothing.
     rig.select({caret(13)});
     rig.key(XKB_KEY_F12);
