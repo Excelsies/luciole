@@ -7,6 +7,8 @@
 
 namespace {
   constexpr std::size_t kKeptRecounts = 32; // changed Items counts a publish keeps on screen while they recount
+  constexpr auto kMinCutWait = std::chrono::seconds(2);
+  constexpr auto kMaxCutWait = std::chrono::seconds(60);
 } // namespace
 
 // A total kept for a folder that changed, or was forgotten, is shown but not current: the row asks again. A total
@@ -49,13 +51,20 @@ void luciole::BrowserController::storeFolderSize(
   m_folderSizeCache.insert_or_assign(id, next);
 }
 
-// A count that failed leaves the old number on the cell, current for this listing so it is not asked back to back.
+// A count that failed leaves the old number on the cell, under the old listing so the row asks again, but not before
+// a wait that doubles with every failure in a row, from 2 s to 60 s, so a count that keeps failing is not repeated
+// back to back.
 void luciole::BrowserController::storeFolderItems(
     EntryId id, std::optional<FolderItemCount> count, const std::optional<std::string>& etag
 ) {
   const auto kept = m_folderItemsCache.find(id);
   if (!count && kept != m_folderItemsCache.end() && kept->second.count) {
-    count = kept->second.count;
+    auto next = kept->second;
+    next.failures = static_cast<std::uint8_t>(std::min(next.failures + 1, 6));
+    next.until = std::chrono::steady_clock::now()
+        + std::min<std::chrono::steady_clock::duration>(kMinCutWait * (1 << (next.failures - 1)), kMaxCutWait);
+    m_folderItemsCache.insert_or_assign(id, next);
+    return;
   }
   m_folderItemsCache.insert_or_assign(id, FolderItemsCache{count, etag});
 }
@@ -68,17 +77,27 @@ void luciole::BrowserController::markFolderSizesStale() {
   }
 }
 
+// A kept count whose recount failed is not asked again until its wait is over.
+bool luciole::BrowserController::folderItemsWaiting(EntryId id) const {
+  const auto counted = m_folderItemsCache.find(id);
+  return counted != m_folderItemsCache.end() && counted->second.failures > 0
+      && std::chrono::steady_clock::now() < counted->second.until;
+}
+
 // A count kept for a folder that changed since is not current: the row asks for the recount again.
 bool luciole::BrowserController::folderItemsCurrent(EntryId id) const {
   const auto counted = m_folderItemsCache.find(id);
   const auto* entry = m_model.entry(id);
+  if (folderItemsWaiting(id)) {
+    return true;
+  }
   return counted != m_folderItemsCache.end()
       && (!counted->second.etag || (entry != nullptr && entry->etag() == counted->second.etag));
 }
 
 // A changed count stays, with its old etag, until its recount lands: on-screen rows first, up to kKeptRecounts. The
 // queue runs newest first, so the kept rows off screen go in first, then the rows on screen that were queued earlier,
-// then the kept rows on screen.
+// then the kept rows on screen. A count whose recount failed stays but is queued only after its wait.
 std::unordered_set<luciole::EntryId> luciole::BrowserController::keepChangedFolderItems() {
   const std::unordered_set<EntryId> shown(m_visibleEntries.begin(), m_visibleEntries.end());
   std::vector<EntryId> offScreen;
@@ -102,6 +121,8 @@ std::unordered_set<luciole::EntryId> luciole::BrowserController::keepChangedFold
     return kept;
   }
   std::erase_if(m_folderItemsQueue, [&](EntryId id) { return kept.contains(id); });
+  std::erase_if(offScreen, [&](EntryId id) { return folderItemsWaiting(id); });
+  std::erase_if(onScreen, [&](EntryId id) { return folderItemsWaiting(id); });
   m_folderItemsQueue.reserve(m_folderItemsQueue.size() + kept.size());
   m_folderItemsQueue.insert(m_folderItemsQueue.end(), offScreen.begin(), offScreen.end());
   (void)std::ranges::stable_partition(m_folderItemsQueue, [&](EntryId id) {

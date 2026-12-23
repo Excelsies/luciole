@@ -1174,7 +1174,7 @@ void luciole::BrowserController::pumpFolderItems() {
     const auto id = m_folderItemsQueue.back();
     m_folderItemsQueue.pop_back();
     const auto* entry = m_model.entry(id);
-    if (!entry || !folderSizeEligible(*entry)) {
+    if (!entry || !folderSizeEligible(*entry) || folderItemsWaiting(id)) {
       continue;
     }
     if (const auto shared = sharedFolderItems(*entry, m_folderItemRules)) { // fork: one count from the shared scan

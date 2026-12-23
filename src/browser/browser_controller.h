@@ -243,6 +243,8 @@ namespace luciole {
     struct FolderItemsCache {
       std::optional<FolderItemCount> count;
       std::optional<std::string> etag;
+      std::uint8_t failures = 0; // recounts in a row that failed while this count was kept (fork)
+      std::chrono::steady_clock::time_point until{}; // a kept count is not asked again before then (fork)
     };
     FolderItemRules folderItemRules() const;
     void pumpFolderItems();
@@ -252,6 +254,7 @@ namespace luciole {
     // fork: counts and totals that stay on the cell while the folder is measured again (browser_controller_items.cpp)
     std::unordered_set<EntryId> keepChangedFolderItems();
     bool folderItemsCurrent(EntryId id) const;
+    bool folderItemsWaiting(EntryId id) const;
     bool folderSizeCurrent(EntryId id) const;
     void markFolderSizesStale();
     void storeFolderItems(EntryId id, std::optional<FolderItemCount> count, const std::optional<std::string>& etag);

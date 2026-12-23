@@ -174,6 +174,32 @@ namespace {
     page.pump.until([&] { return page.items("X") == 4; });
   }
 
+  // A recount that fails (the folder became unreadable) leaves the old number on the cell, not blank; the row asks
+  // again by itself later, and a count that keeps failing is not repeated back to back.
+  void aRecountThatFailsKeepsTheOldNumberAndIsAskedAgainLater() {
+    Page page;
+    page.count({"X", "Y"});
+    page.hold()->on("X");
+    page.change({"X"});
+    page.pump.until([&] { return page.hold()->entered(); });
+    fs::permissions(page.root / "X", fs::perms::none);
+    page.hold()->letPass();
+    const auto failedAt = std::chrono::steady_clock::now();
+    page.pump.until([&] {
+      page.ask("X");
+      TEST_CHECK(page.items("X") == 3); // the old number stays, never blank
+      return std::chrono::steady_clock::now() - failedAt >= 1500ms;
+    });
+    TEST_CHECK(page.hold()->entries() == 1); // the failed count was not repeated back to back
+    fs::permissions(page.root / "X", fs::perms::owner_all);
+    page.hold()->release();
+    page.pump.until([&] {
+      page.ask("X");
+      TEST_CHECK(page.items("X").has_value());
+      return page.items("X") == 4;
+    });
+  }
+
   void aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain() {
     aDroppedRecountIsQueuedAgain(
         {},
@@ -279,6 +305,7 @@ namespace {
 
 int main() {
   aFolderChangedDuringItsCountIsCountedAgain();
+  aRecountThatFailsKeepsTheOldNumberAndIsAskedAgainLater();
   aRecountDroppedByTheRunningCountsFolderLeavingIsQueuedAgain();
   aRecountDroppedByTheSortLeavingItemsIsQueuedAgain();
   aRecountDroppedByReleasingALocationIsQueuedAgain();
