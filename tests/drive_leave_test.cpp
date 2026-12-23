@@ -256,9 +256,9 @@ namespace {
     TEST_CHECK(drive.files.read("a.txt") == "1alpha\n");
   }
 
-  // A dismissal cancels only when every request waiting on the question is a removal's. With the page's own question
-  // or a request that does not cancel on it, in either order, it means No for all of them and the removal goes on.
-  void aDismissalCancelsOnlyWhenEveryWaitingRequestDoes(::test::SceneCapture& capture) {
+  // A dismissal cancels whenever a cancelling request waits on the question, whatever else waits with it, in either
+  // order: the removal is given up, the page's own leave too, and the edit stays.
+  void aDismissalCancelsWhenAnyWaitingRequestDoes(::test::SceneCapture& capture) {
     {
       const Drive drive;
       Rig rig(drive.files, capture, drive.files.folder);
@@ -269,8 +269,9 @@ namespace {
       Eject eject(drive);
       eject.ask({editorOf(rig)});
       rig.dismiss();
-      rig.frames([&] { return eject.leaves == 1; });
-      TEST_CHECK(!rig.editor->unsaved() && eject.abandoned == 0 && drive.files.read("a.txt") == "alpha\n");
+      rig.frames([&] { return eject.abandoned == 1; });
+      TEST_CHECK(rig.editor->unsaved() && rig.editor->gate().editing() && eject.leaves == 0);
+      TEST_CHECK(drive.files.read("a.txt") == "alpha\n");
     }
     for (const bool windowFirst : {true, false}) {
       const Drive drive;
@@ -289,8 +290,9 @@ namespace {
       }
       rig.frames([&] { return rig.question.has_value(); });
       rig.dismiss();
-      rig.frames([&] { return closed == 1 && eject.leaves == 1; });
-      TEST_CHECK(!rig.editor->unsaved() && eject.abandoned == 0 && drive.files.read("a.txt") == "alpha\n");
+      rig.frames([&] { return closed == 1 && eject.abandoned == 1; });
+      TEST_CHECK(rig.editor->unsaved() && rig.editor->gate().editing() && eject.leaves == 0);
+      TEST_CHECK(drive.files.read("a.txt") == "alpha\n");
     }
   }
 
@@ -404,7 +406,7 @@ int main() {
   aRemovalWhileAnotherQuestionWaitsIsTurnedAway(*capture);
   aPageThatVanishesDuringItsQuestionCountsAsAnswered(*capture);
   aRemovalsModeDoesNotOutliveItsQuestion(*capture);
-  aDismissalCancelsOnlyWhenEveryWaitingRequestDoes(*capture);
+  aDismissalCancelsWhenAnyWaitingRequestDoes(*capture);
   aDismissalDuringTheSaveChangesNothing(*capture);
   thePageQuestionsButtonsMeanWhatTheyDo(*capture);
   aRunningSaveHoldsTheDrive(*capture);

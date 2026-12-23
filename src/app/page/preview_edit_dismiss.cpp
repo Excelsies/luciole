@@ -8,14 +8,13 @@ namespace luciole {
   void PreviewEditController::noteRequest(bool dismissCancels) {
     if (!m_gate.asking() && m_gate.pending() == 0) {
       m_cancelLeaves = false;
-      m_otherRequests = false;
     }
-    (dismissCancels ? m_cancelLeaves : m_otherRequests) = true;
+    m_cancelLeaves = m_cancelLeaves || dismissCancels;
   }
 
   bool PreviewEditController::dismissCancelsLeave() {
     const bool chosen = std::exchange(m_noChosen, false);
-    if (chosen || !m_cancelLeaves || m_otherRequests) {
+    if (chosen || !m_cancelLeaves) {
       return false;
     }
     if (m_gate.cancel().refusal == editing::Refusal::SaveRunning) {
@@ -24,7 +23,7 @@ namespace luciole {
     }
     m_leaving = false;
     m_cancelLeaves = false;
-    // The changes are still unsaved, so each waiting request gives up.
+    // The changes are still unsaved, so each waiting request gives up, the page's own leave and Stop Editing too.
     for (auto& resume : std::exchange(m_resumes, {})) {
       DeferredCall::callLater(std::move(resume));
     }

@@ -174,8 +174,9 @@ namespace {
     }
   }
 
-  // The page's own question stays No on a dismissal: a close that joins it does not keep the edit.
-  void aCloseJoiningThePagesOwnQuestionStillMeansNo(::test::SceneCapture& capture) {
+  // A close that joins the page's own question cancels on a dismissal: the close is given up, the page's own leave
+  // too, and the edit stays.
+  void aCloseJoiningThePagesOwnQuestionCancels(::test::SceneCapture& capture) {
     const Folder folder;
     Rig rig(folder.files, capture, folder.files.folder);
     rig.edit("a.txt");
@@ -185,8 +186,9 @@ namespace {
     Close close;
     close.ask({pageOf(rig)});
     rig.dismiss();
-    rig.frames([&] { return close.closed == 1; });
-    TEST_CHECK(!rig.editor->unsaved() && close.abandoned.empty());
+    rig.frames([&] { return !close.abandoned.empty(); });
+    TEST_CHECK(close.closed == 0 && rig.editor->gate().editing() && rig.editor->unsaved());
+    TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
   }
 } // namespace
 
@@ -207,7 +209,7 @@ int main() {
   aDismissedQuestionKeepsTheTabAndItsEdit(*capture);
   aDismissalOnTheSecondTabAbandonsThePaneClose(*capture);
   aDismissedQuestionKeepsTheWindow(*capture);
-  aCloseJoiningThePagesOwnQuestionStillMeansNo(*capture);
+  aCloseJoiningThePagesOwnQuestionCancels(*capture);
   std::println("close-leave: all checks passed");
   return 0;
 }
