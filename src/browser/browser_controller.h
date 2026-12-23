@@ -214,6 +214,7 @@ namespace luciole {
       EntryId id = 0;
       std::optional<std::string> etag; // the listing the walk started under
       bool running = false;
+      std::chrono::steady_clock::time_point started{}; // when the walk began (fork)
     };
     struct FolderSizeCache {
       FolderTotalsSnapshot totals;
@@ -226,7 +227,10 @@ namespace luciole {
     void pumpFolderSizes();
     void folderSizeSlotChanged(std::size_t index);
     // Stores a finished walk; a walk cut short by a change leaves the old total on the cell (fork).
-    void storeFolderSize(EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag);
+    void storeFolderSize(
+        EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag,
+        std::chrono::steady_clock::duration walk
+    );
     // Drops the totals of folders that left (a changed folder's total stays, stale); true when a sorted total is lost.
     bool syncFolderSizes();
     void cancelFolderSizes();

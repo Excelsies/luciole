@@ -28,11 +28,12 @@ bool luciole::BrowserController::folderSizeCurrent(EntryId id) const {
 
 // A walk that found the folder changing under it counted part of it. Where a total is kept, that total stays on the
 // cell and the row asks again once. When the walk under the same listing is cut again (a change deep below, which
-// never moves the listing), the folder counts as measured for a wait that doubles with every cut, from 2 s to 60 s,
-// so a folder that keeps changing is never walked back to back. A first cut with no total stores the snapshot, which
-// the cell and the sort read as no number yet.
+// never moves the listing), the folder counts as measured for a wait that doubles with every cut, so a folder that
+// keeps changing is never walked back to back. The wait starts at 8 times the walk, kept within 2 s to 60 s. A first
+// cut with no total stores the snapshot, which the cell and the sort read as no number yet.
 void luciole::BrowserController::storeFolderSize(
-    EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag
+    EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag,
+    std::chrono::steady_clock::duration walk
 ) {
   const auto kept = m_folderSizeCache.find(id);
   if (totals.phase != FolderTotalsPhase::Complete || totals.changed == 0) {
@@ -46,8 +47,10 @@ void luciole::BrowserController::storeFolderSize(
   next.cuts = static_cast<std::uint8_t>(std::min(sameListing ? kept->second.cuts + 1 : 1, 7));
   next.etag = etag;
   next.stale = number && next.cuts == 1;
+  const auto gap = std::clamp<std::chrono::steady_clock::duration>(8 * walk, kMinCutWait, kMaxCutWait);
   const auto steps = std::max(next.cuts, std::uint8_t{2}) - 2;
-  next.until = std::chrono::steady_clock::now() + std::min(std::chrono::seconds(2 << steps), std::chrono::seconds(60));
+  next.until = std::chrono::steady_clock::now()
+      + std::min<std::chrono::steady_clock::duration>(gap * (1 << steps), kMaxCutWait);
   m_folderSizeCache.insert_or_assign(id, next);
 }
 

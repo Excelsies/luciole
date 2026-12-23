@@ -136,16 +136,19 @@ namespace {
     changeUnnoticed(page, "g");
     page.hold->letPass(); // the first cut asks once more, and the cell keeps the old total
     page.pump.until([&] { return page.bytes() == 100 && page.hold->entries() == 2; });
+    // The second walk takes about 0.6 s, so the wait after its cut is about 8 times that, not the 2 s minimum.
+    const auto walkStart = std::chrono::steady_clock::now();
+    page.pump.until([&] { return std::chrono::steady_clock::now() - walkStart >= 600ms; });
     changeUnnoticed(page, "h");
     page.hold->letPass(); // the second cut counts the old total as measured for a while
     const auto cutAt = std::chrono::steady_clock::now();
     page.pump.until([&] {
       TEST_CHECK(page.bytes() == 100);
       const bool walking = page.hold->entries() == 3;
-      TEST_CHECK(walking || std::chrono::steady_clock::now() - cutAt < 8s);
+      TEST_CHECK(walking || std::chrono::steady_clock::now() - cutAt < 12s);
       return walking;
     });
-    TEST_CHECK(std::chrono::steady_clock::now() - cutAt >= 1500ms);
+    TEST_CHECK(std::chrono::steady_clock::now() - cutAt >= 4s);
     page.hold->release();
   }
 

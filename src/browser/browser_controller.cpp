@@ -1329,6 +1329,7 @@ void luciole::BrowserController::pumpFolderSizes() {
       slot.id = id;
       slot.etag = entry->etag();
       slot.running = true;
+      slot.started = std::chrono::steady_clock::now();
       (void)slot.service.start(root);
     }
   }
@@ -1347,7 +1348,7 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
   const bool cacheable = totals.phase == FolderTotalsPhase::Complete || totals.phase == FolderTotalsPhase::Unsupported;
   if (cacheable && slot.id != 0) {
     if (m_model.entry(slot.id) != nullptr) {
-      storeFolderSize(slot.id, totals, slot.etag);
+      storeFolderSize(slot.id, totals, slot.etag, std::chrono::steady_clock::now() - slot.started);
       if (totals.phase == FolderTotalsPhase::Complete) {
         scheduleFolderSort();
       }
