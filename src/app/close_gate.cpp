@@ -107,10 +107,22 @@ void luciole::CloseGate::abandon(Abandon reason) {
   }
 }
 
-luciole::CloseGate::Page luciole::closingPage(
-    std::function<bool()> unsaved, std::function<bool(std::function<void()> resume, bool dismissCancels)> leave
+void luciole::closePagesThen(
+    CloseGate& gate, std::vector<std::uint64_t> pages, std::function<bool(std::uint64_t)> unsaved,
+    std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)> ask,
+    std::function<void()> action
 ) {
-  return {.unsaved = std::move(unsaved), .ask = [leave = std::move(leave)](std::function<void()> resume) {
-            return leave(std::move(resume), true);
-          }};
+  if (std::ranges::none_of(pages, unsaved)) {
+    action();
+    return;
+  }
+  std::vector<CloseGate::Page> asked;
+  asked.reserve(pages.size());
+  for (const auto page : pages) {
+    asked.push_back(
+        {.unsaved = [unsaved, page] { return unsaved(page); },
+         .ask = [ask, page](std::function<void()> resume) { return ask(page, std::move(resume), true); }}
+    );
+  }
+  gate.request(std::move(asked), std::move(action));
 }

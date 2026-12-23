@@ -5,6 +5,8 @@
 #include "test_check.h"
 
 #include <algorithm>
+#include <cstdint>
+#include <functional>
 #include <memory>
 #include <print>
 #include <string>
@@ -84,6 +86,7 @@ namespace {
     TEST_CHECK(workspace.closed().empty() && workspace.windows().at(window).tabCount() == 1);
   }
 
+
   struct Folder {
     Files files;
     Folder() {
@@ -92,24 +95,30 @@ namespace {
     }
   };
 
-  luciole::CloseGate::Page pageOf(Rig& rig) {
-    return luciole::closingPage(
-        [&rig] { return rig.editor->unsaved(); },
-        [&rig](std::function<void()> resume, bool dismissCancels) {
-          return rig.editor->leave(std::move(resume), dismissCancels);
-        }
-    );
-  }
-
+  // What the application does for a close: the pages are the editors of the tab, pane or window, asked through
+  // closePagesThen as WorkspaceApplication::leaveThen asks them.
   struct Close {
     luciole::CloseGate gate;
     int closed = 0;
-    std::vector<luciole::CloseGate::Abandon> abandoned;
+    int resumed = 0; // pages that were answered, whatever the answer
 
-    void ask(std::vector<luciole::CloseGate::Page> pages) {
-      gate.request(
-          std::move(pages), [this] { ++closed; },
-          [this](luciole::CloseGate::Abandon reason) { abandoned.push_back(reason); }
+    void ask(std::vector<Rig*> rigs) {
+      std::vector<std::uint64_t> ids;
+      for (std::uint64_t id = 0; id < rigs.size(); ++id) {
+        ids.push_back(id);
+      }
+      luciole::closePagesThen(
+          gate, ids, [rigs](auto id) { return rigs[id]->editor->unsaved(); },
+          [this, rigs](auto id, std::function<void()> resume, bool dismissCancels) {
+            return rigs[id]->editor->leave(
+                [this, resume = std::move(resume)] {
+                  ++resumed;
+                  resume();
+                },
+                dismissCancels
+            );
+          },
+          [this] { ++closed; }
       );
     }
   };
@@ -121,18 +130,18 @@ namespace {
     rig.edit("a.txt");
     rig.type("1");
     Close close;
-    close.ask({pageOf(rig)});
+    close.ask({&rig});
     rig.frames([&] { return rig.question.has_value(); });
     rig.dismiss();
-    rig.frames([&] { return !close.abandoned.empty(); });
-    TEST_CHECK(close.closed == 0 && close.abandoned.size() == 1);
-    TEST_CHECK(close.abandoned.front() == luciole::CloseGate::Abandon::Kept);
+    rig.frames([&] { return close.resumed == 1; });
+    TEST_CHECK(close.closed == 0);
     TEST_CHECK(rig.editor->gate().editing() && rig.editor->unsaved() && !rig.question);
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
-    close.ask({pageOf(rig)});
+    close.ask({&rig});
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(rig.asks == 2 && close.closed == 0);
     rig.chooseNo();
+    rig.frames([&] { return close.closed == 1; });
     TEST_CHECK(close.closed == 1 && !rig.editor->unsaved());
   }
 
@@ -147,13 +156,13 @@ namespace {
     second.edit("b.txt");
     second.type("2");
     Close close;
-    close.ask({pageOf(first), pageOf(second)});
+    close.ask({&first, &second});
     first.frames([&] { return first.question.has_value(); });
     first.answerSave();
     second.frames([&] { return second.question.has_value(); });
     second.dismiss();
-    second.frames([&] { return !close.abandoned.empty(); });
-    TEST_CHECK(close.closed == 0 && close.abandoned.size() == 1);
+    second.frames([&] { return close.resumed == 2; });
+    TEST_CHECK(close.closed == 0);
     TEST_CHECK(!first.editor->unsaved() && folder.files.read("a.txt") == "1alpha\n");
     TEST_CHECK(second.editor->gate().editing() && second.editor->unsaved() && folder.files.read("b.txt") == "beta\n");
   }
@@ -166,10 +175,10 @@ namespace {
     rig.type("1");
     Close close;
     for (int round = 1; round <= 2; ++round) {
-      close.ask({pageOf(rig)});
+      close.ask({&rig});
       rig.frames([&] { return rig.question.has_value(); });
       rig.dismiss();
-      rig.frames([&] { return static_cast<int>(close.abandoned.size()) == round; });
+      rig.frames([&] { return close.resumed == round; });
       TEST_CHECK(close.closed == 0 && rig.editor->unsaved());
     }
   }
@@ -184,11 +193,67 @@ namespace {
     rig.select("b.txt");
     rig.frames([&] { return rig.question.has_value(); });
     Close close;
-    close.ask({pageOf(rig)});
+    close.ask({&rig});
     rig.dismiss();
-    rig.frames([&] { return !close.abandoned.empty(); });
+    rig.frames([&] { return close.resumed == 1; });
     TEST_CHECK(close.closed == 0 && rig.editor->gate().editing() && rig.editor->unsaved());
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
+  }
+
+  // The window's close button: the window asks first and closes on the action, which the gate lets through without
+  // asking again; a dismissal keeps the window and the edit, and the next press asks again.
+  void aWindowCloseAsksOnceAndADismissalKeepsTheWindow(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    Close close;
+    const auto press = [&] { // WindowSurface::close with the guard WorkspaceApplication::mayClose installs
+      if (close.gate.allowsClose(false, rig.editor->unsaved())) {
+        return true;
+      }
+      close.ask({&rig});
+      return false;
+    };
+    TEST_CHECK(!press());
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    rig.frames([&] { return close.resumed == 1; });
+    TEST_CHECK(close.closed == 0 && rig.editor->unsaved() && rig.editor->gate().editing());
+    TEST_CHECK(!press());
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.asks == 2);
+    rig.chooseNo();
+    rig.frames([&] { return close.closed == 1; });
+    TEST_CHECK(!rig.editor->unsaved() && press());
+  }
+
+  // Quit asks every window's pages: a dismissal on the second window's page keeps the application running.
+  void aDismissedQuestionCancelsTheQuit(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig first(folder.files, capture, folder.files.folder);
+    Rig second(folder.files, capture, folder.files.folder);
+    first.edit("a.txt");
+    first.type("1");
+    second.edit("b.txt");
+    second.type("2");
+    Close close; // closed counts g_stopRequested = 1
+    close.ask({&first, &second});
+    first.frames([&] { return first.question.has_value(); });
+    first.chooseNo();
+    second.frames([&] { return second.question.has_value(); });
+    second.dismiss();
+    second.frames([&] { return close.resumed == 2; });
+    TEST_CHECK(close.closed == 0 && second.editor->unsaved());
+  }
+
+  // Nothing unsaved: the action runs at once.
+  void aCloseWithoutEditsRunsAtOnce(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    Close close;
+    close.ask({&rig});
+    TEST_CHECK(close.closed == 1 && close.resumed == 0);
   }
 } // namespace
 
@@ -210,6 +275,9 @@ int main() {
   aDismissalOnTheSecondTabAbandonsThePaneClose(*capture);
   aDismissedQuestionKeepsTheWindow(*capture);
   aCloseJoiningThePagesOwnQuestionCancels(*capture);
+  aWindowCloseAsksOnceAndADismissalKeepsTheWindow(*capture);
+  aDismissedQuestionCancelsTheQuit(*capture);
+  aCloseWithoutEditsRunsAtOnce(*capture);
   std::println("close-leave: all checks passed");
   return 0;
 }

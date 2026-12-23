@@ -16,22 +16,13 @@ bool WorkspaceApplication::unsaved(luciole::TabId page) const {
 }
 
 void WorkspaceApplication::leaveThen(std::vector<luciole::TabId> pages, std::function<void()> action) {
-  // Nothing to ask: the action runs now, also while another request waits.
-  if (std::ranges::none_of(pages, [this](auto page) { return unsaved(page); })) {
-    action();
-    return;
-  }
-  std::vector<luciole::CloseGate::Page> asked;
-  asked.reserve(pages.size());
-  for (const auto page : pages) {
-    asked.push_back(luciole::closingPage(
-        [this, page] { return unsaved(page); },
-        [this, page](std::function<void()> resume, bool dismissCancels) {
-          return askPage(page, std::move(resume), dismissCancels);
-        }
-    ));
-  }
-  m_leaving.request(std::move(asked), std::move(action));
+  luciole::closePagesThen(
+      m_leaving, std::move(pages), [this](auto page) { return unsaved(page); },
+      [this](auto page, std::function<void()> resume, bool dismissCancels) {
+        return askPage(page, std::move(resume), dismissCancels);
+      },
+      std::move(action)
+  );
 }
 
 bool WorkspaceApplication::askPage(luciole::TabId page, std::function<void()> resume, bool dismissCancels) {
@@ -134,9 +125,9 @@ void WorkspaceApplication::reveal(luciole::TabId page) {
 
 bool WorkspaceApplication::mayClose(luciole::WindowId window) {
   // A close the gate's action starts was agreed to by every page of the window.
-  if (g_stopRequested || m_leaving.acting() || std::ranges::none_of(windowPages(window), [this](auto page) {
+  if (m_leaving.allowsClose(g_stopRequested != 0, std::ranges::any_of(windowPages(window), [this](auto page) {
         return unsaved(page);
-      })) {
+      }))) {
     return true;
   }
   // close() is running: the questions open on the next main loop iteration.

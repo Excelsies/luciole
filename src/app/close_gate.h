@@ -40,6 +40,10 @@ namespace luciole {
     // Whether the action of an answered request is running: a close it starts was agreed to and asks nothing again.
     bool acting() const { return m_acting; }
 
+    // Whether a window may close now without asking: a stop was requested (a signal cannot be asked), the action of
+    // an answered request is closing it, or none of its pages has unsaved changes.
+    bool allowsClose(bool stopRequested, bool anyUnsaved) const { return stopRequested || m_acting || !anyUnsaved; }
+
   private:
     void advance();
     void resume(std::uint64_t ask);
@@ -63,10 +67,13 @@ namespace luciole {
     std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
   };
 
-  // The page of a close of a tab, a pane, a window or the application. `leave` asks the page with `dismissCancels`
-  // set: closing its question without choosing No (Escape, the close button) keeps its changes, which ends the close
-  // with the page still open.
-  CloseGate::Page closingPage(
-      std::function<bool()> unsaved, std::function<bool(std::function<void()> resume, bool dismissCancels)> leave
+  // A close of the pages `pages` (any of a tab, a pane, a window or the application): asks each one with unsaved
+  // changes through `ask(page, resume, dismissCancels)`, then runs `action`. Closing a question without choosing No
+  // (Escape, the close button) keeps the page's changes, which ends the close with the page still open. With nothing
+  // unsaved, `action` runs now, also while another request waits.
+  void closePagesThen(
+      CloseGate& gate, std::vector<std::uint64_t> pages, std::function<bool(std::uint64_t)> unsaved,
+      std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)> ask,
+      std::function<void()> action
   );
 } // namespace luciole
