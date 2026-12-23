@@ -123,6 +123,51 @@ namespace {
     page.pump.until([&] { return shown() == 500; });
   }
 
+  // The folder changes under the walk without its listing noticing: the root's etag never moves, as for a change deep
+  // below. The walk finds the folder different from its listing and is cut short.
+  void changeUnnoticed(Page& page, const char* name) { write(page.root / "X" / name, 400); }
+
+  // A second walk cut short under the same listing does not pin the old total for good, and nothing walks back to back.
+  void aFolderThatKeepsChangingIsMeasuredAgainAfterAWait() {
+    Page page;
+    page.hold->on("X");
+    page.browser.forgetFolderSizes();
+    page.pump.until([&] { return page.hold->entered() && page.bytes() == 100; });
+    changeUnnoticed(page, "g");
+    page.hold->letPass(); // the first cut asks once more, and the cell keeps the old total
+    page.pump.until([&] { return page.bytes() == 100 && page.hold->entries() == 2; });
+    changeUnnoticed(page, "h");
+    page.hold->letPass(); // the second cut counts the old total as measured for a while
+    const auto cutAt = std::chrono::steady_clock::now();
+    page.pump.until([&] {
+      TEST_CHECK(page.bytes() == 100);
+      const bool walking = page.hold->entries() == 3;
+      TEST_CHECK(walking || std::chrono::steady_clock::now() - cutAt < 8s);
+      return walking;
+    });
+    TEST_CHECK(std::chrono::steady_clock::now() - cutAt >= 1500ms);
+    page.hold->release();
+  }
+
+  // A first walk cut short has no total to keep: the cell reads as a folder still being measured, never 0 B, and the
+  // folder sorts as unmeasured. Nothing asks again at once.
+  void aFirstWalkCutShortShowsNoNumber() {
+    Page page;
+    page.hold->on("X");
+    page.browser.setFolderSizeLimit(page.browser.folderSizeLimit() + 1); // forgets every total
+    page.pump.until([&] { return page.hold->entered() && page.browser.folderSize(page.other) != nullptr; });
+    changeUnnoticed(page, "g");
+    page.hold->letPass();
+    for (int turn = 0; turn < 40; ++turn) {
+      page.browser.requestFolderSize(page.id);
+      TEST_CHECK(page.browser.folderSize(page.id) == nullptr);
+      page.pump.once();
+    }
+    TEST_CHECK(page.hold->entries() == 1);
+    TEST_CHECK(page.position(page.other) < page.position(page.id));
+    page.hold->release();
+  }
+
   void aForgottenTotalIsShownWhileItIsMeasuredAgain() {
     Page page;
     page.browser.forgetFolderSizes();
@@ -138,6 +183,8 @@ namespace {
 int main() {
   aChangedFolderShowsItsOldTotalUntilTheNewOneLands();
   aFolderChangedDuringItsWalkIsMeasuredAgain();
+  aFolderThatKeepsChangingIsMeasuredAgainAfterAWait();
+  aFirstWalkCutShortShowsNoNumber();
   aForgottenTotalIsShownWhileItIsMeasuredAgain();
   std::println("folder-size-kept: all checks passed");
   return 0;
