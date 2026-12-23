@@ -1,0 +1,448 @@
+#include "app/page/edit_recovery.h"
+#include "app/page/preview_edit_engine.h"
+#include "incant/engine_path.h"
+#include "preview_edit_rig.h"
+#include "ui/controls/engine_editor_view.h"
+
+#include <csignal>
+#include <cstring>
+#include <iostream>
+
+// Editing a text file in the column preview through the text engine: saving, a file that changed on disk, files it does
+// not take, an engine that is missing or ends, and the built-in editor in its place.
+namespace {
+  using namespace luciole;
+  using namespace luciole::test::edit;
+
+  EngineEditorView* view(const Rig& rig) { return dynamic_cast<EngineEditorView*>(rig.slot().content()); }
+
+  std::filesystem::path program() { return incant::findEngine(incant::EnginePlaces::fromProcess()).value(); }
+
+  struct EngineRig : Rig {
+    EngineRig(const Files& files, ::test::SceneCapture& capture) : Rig(files, capture, files.folder) {
+      editor->setUsesEngine(true);
+    }
+
+    void edit(std::string_view name) {
+      visit(name);
+      TEST_CHECK(bar().enableAvailable);
+      click(slot().enableEditingButton());
+      settle();
+      TEST_CHECK(bar().editing && !bar().unsaved && editor->textFocused());
+    }
+    void settle() {
+      frames([this] { return view(*this) != nullptr && view(*this)->settled(); });
+    }
+  };
+
+  void savesExactBytes(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("mixed.rs", "\xEF\xBB\xBFone\r\ntwo\nthree");
+    EngineRig rig(files, capture);
+    rig.edit("mixed.rs");
+    rig.type("X");
+    rig.settle();
+    TEST_CHECK(
+        rig.bar().unsaved && rig.bar().saveAvailable && files.read("mixed.rs") == "\xEF\xBB\xBFone\r\ntwo\nthree"
+    );
+    rig.saveKeys();
+    TEST_CHECK(files.read("mixed.rs") == "\xEF\xBB\xBFXone\r\ntwo\nthree");
+    rig.settle();
+    TEST_CHECK(!rig.bar().unsaved && !rig.editor->unsaved());
+    rig.type("Y");
+    rig.saveKeys(); // the identity of our own save was kept
+    TEST_CHECK(files.read("mixed.rs") == "\xEF\xBB\xBFXYone\r\ntwo\nthree" && rig.asks == 0);
+    // Undone to what is saved, the text is not modified.
+    rig.type("Z");
+    TEST_CHECK(rig.editor->unsaved());
+    (void)rig.key('z', KeyMod::Ctrl);
+    rig.settle();
+    TEST_CHECK(!rig.editor->unsaved() && !rig.bar().unsaved);
+    rig.click(rig.slot().stopEditingButton());
+    rig.frames([&] { return rig.offered(); });
+    TEST_CHECK(view(rig) == nullptr);
+  }
+
+  // The pane as a whole, with the editor drawn in it.
+  void drawsInThePane(::test::SceneCapture& capture) {
+    const Files files;
+    files.write(
+        "tally.rs",
+        "use std::collections::HashMap;\n\n/// How often each word occurs.\npub struct Tally {\n    words: "
+        "HashMap<String, "
+        "usize>,\n    total: usize,\n}\n\nimpl Tally {\n    pub fn add(&mut self, text: &str) {\n        for word in "
+        "text.split_whitespace() {\n            // Upper case and lower case count as one word.\n            "
+        "*self.words.entry(word.to_lowercase()).or_insert(0) += 1;\n            self.total += 1;\n        }\n    }\n\n"
+        "    pub fn share(&self, word: &str) -> f64 {\n        let count = "
+        "self.words.get(word).copied().unwrap_or(0);\n"
+        "        count as f64 / self.total.max(1) as f64\n    }\n}\n\nfn main() {\n    let mut tally = Tally { words: "
+        "HashMap::new(), total: 0 };\n    tally.add(\"the cat and the \\\"hat\\\"\");\n    println!(\"{:.2}\", "
+        "tally.share(\"the\"));\n}\n"
+    );
+    EngineRig rig(files, capture);
+    rig.edit("tally.rs");
+    rig.type("// ");
+    rig.settle();
+    rig.idle();
+    keepForViewing(rig.pixels, "preview-edit-engine.png");
+    float x = 0;
+    float y = 0;
+    Node::absolutePosition(view(rig), x, y);
+    const auto at = view(rig)->cellRect(1, 0);
+    TEST_CHECK(at.has_value());
+    const auto background = luciole::test::tiles::bytesOf(palette.surfaceContainerLow);
+    TEST_CHECK(rig.pixels.at(static_cast<int>(x + at->x) + 2, static_cast<int>(y + at->y) + 2) == background);
+  }
+
+  void asksBeforeReplacing(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    files.write("a.txt", "theirs, longer\n");
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.question->replaces && !rig.question->sentence.empty());
+    // Keep Editing writes nothing and loses nothing.
+    rig.chooseNo();
+    TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.editor->unsaved() && view(rig) != nullptr);
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.editor->unsaved() && !rig.question);
+    // The answer was for that one save.
+    files.write("a.txt", "theirs again\n");
+    rig.type("2");
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "theirs again\n" && rig.editor->unsaved());
+  }
+
+  // The question about leaving says that the file changed, and its Save then replaces it. Closed instead, it allows
+  // nothing: the next save asks.
+  void asksWhileLeaving(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    files.write("a.txt", "theirs, longer\n");
+    const auto leave = [&] {
+      TEST_CHECK(!rig.editor->leave([] {}, true));
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(!rig.question->replaces);
+      rig.answerSave();
+      TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.question && !rig.question->sentence.empty());
+    };
+    leave();
+    rig.dismiss();
+    TEST_CHECK(rig.editor->unsaved() && !rig.question);
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.question->replaces);
+    rig.chooseNo();
+    leave();
+    rig.answerSave();
+    TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
+  }
+
+  void keepsTheTextWhenAWriteFails(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "text\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    TEST_CHECK(::chmod(files.folder.c_str(), 0500) == 0);
+    rig.saveKeys();
+    TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+    TEST_CHECK(files.read("a.txt") == "text\n" && rig.editor->unsaved() && !rig.bar().notice.empty());
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "1text\n" && !rig.editor->unsaved());
+  }
+
+  // A file over the built-in editor's limit is offered and edited.
+  void editsLargerFiles(::test::SceneCapture& capture) {
+    const Files files;
+    std::string text;
+    while (text.size() < std::size_t{3} << 20U) {
+      text += "a line of plain text\n";
+    }
+    files.write("large.txt", text);
+    EngineRig rig(files, capture);
+    rig.edit("large.txt");
+    (void)rig.key(XKB_KEY_End, KeyMod::Ctrl);
+    rig.type("end");
+    rig.saveKeys();
+    TEST_CHECK(files.read("large.txt") == text + "end" && !rig.editor->unsaved());
+  }
+
+  void refusesOtherFiles() {
+    const Files files;
+    const auto read = [&](const char* name, std::string_view bytes, std::string_view charset = {}) {
+      return readEngineFile(Location::fromPath(files.write(name, bytes).native()), CancelToken{}, charset);
+    };
+    const auto refused = i18n::tr("editing.engine.not-utf8");
+    TEST_CHECK(read("ok.txt", "caf\xC3\xA9\n")->bytes == "caf\xC3\xA9\n" && read("empty.txt", "").has_value());
+    TEST_CHECK(read("latin.txt", "caf\xE9\n").error() == refused);
+    TEST_CHECK(read("zero.txt", std::string_view("a\0b", 3)).error() == refused);
+    TEST_CHECK(
+        read("shown.txt", "plain\n", "WINDOWS-1252").error() == refused && read("u.txt", "plain\n", "UTF-8").has_value()
+    );
+    TEST_CHECK(
+        read("key.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n").error()
+        == i18n::tr("editing.unavailable.private-key")
+    );
+    TEST_CHECK(read("large.txt", std::string(kEngineByteLimit + 1, 'a')).error() == i18n::tr(kTooLargeForEngineKey));
+    TEST_CHECK(read("fits.txt", std::string(kEngineByteLimit, 'a')).has_value());
+    // The probe reads the start only, which may end inside a character.
+    const auto probe = [&](std::string_view bytes) {
+      return probeEngineFile(Location::fromPath(files.write("probe.txt", bytes).native()), CancelToken{});
+    };
+    const std::string start(kEngineProbeBytes - 1, 'a');
+    TEST_CHECK(probe(start + "\xC3\xA9 and more")->bytes.size() == kEngineProbeBytes);
+    TEST_CHECK(!probe("\xE9" + start + "more") && !probe(std::string("\0", 1) + start + "more") && !probe("caf\xC3"));
+    TEST_CHECK(!probe(start.substr(1) + std::string("\0", 1) + "a and more")); // a NUL just before the cut
+  }
+
+  void keepsRecoveryCopies() {
+    const Files files;
+    const auto directory = files.home / "luciole";
+    auto copy = RecoveryCopy::write(directory, "some text");
+    TEST_CHECK(copy.has_value() && (*copy)->read() == "some text");
+    TEST_CHECK(std::filesystem::is_empty(directory)); // it has no name
+    TEST_CHECK(!RecoveryCopy::write(files.write("file", ""), "x").has_value());
+  }
+
+  // Runs the main loop until `done`.
+  void until(const std::function<bool()>& done) {
+    const auto start = Clock::now();
+    while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(done());
+  }
+
+  // One copy for each interval with changes in it and none without; a dead engine's copy is what a save writes.
+  void savesTheCopyOfADeadEngine() {
+    const Files files;
+    luciole::test::editor::MemoryClipboard clipboard;
+    auto engine = incant::Engine::shared(program()).value();
+    EngineEditSession session(engine, std::chrono::milliseconds(150));
+    bool opened = false;
+    session.open("a.txt", "text\n", [&](auto result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    std::vector<std::string> said;
+    PreviewEditEvents events;
+    events.refused = [&](std::string sentence) { said.push_back(std::move(sentence)); };
+    auto shown = session.makeView(clipboard, std::move(events));
+    auto* const editor = static_cast<EngineEditorView*>(shown.get());
+    const auto type = [&](char c) {
+      const auto code = static_cast<std::uint32_t>(c);
+      TEST_CHECK(editor->key({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true}));
+    };
+    const auto wait = [&](int time) {
+      const auto end = Clock::now() + std::chrono::milliseconds(time);
+      until([&] { return Clock::now() >= end; });
+    };
+    wait(200);
+    TEST_CHECK(session.copiedBytes() == 0);
+    type('a');
+    type('b');
+    until([&] { return session.copiedBytes() > 0; });
+    TEST_CHECK(session.copiedBytes() == 7);
+    wait(400);
+    TEST_CHECK(session.copiedBytes() == 7); // nothing changed since
+    type('c');
+    until([&] { return session.text().settled(); });
+    TEST_CHECK(::kill(engine->pid(), SIGKILL) == 0);
+    until([&] { return session.text().closed(); });
+    TEST_CHECK(said.size() == 1 && session.modified());
+    std::expected<std::string, std::string> bytes = std::unexpected("none");
+    session.requestFileBytes([&](auto given) { bytes = std::move(given); });
+    until([&] { return bytes.has_value(); });
+    TEST_CHECK(*bytes == (session.copiedBytes() > 7 ? "abctext\n" : "abtext\n") && session.savesCopy());
+    session.saved(session.revision());
+    TEST_CHECK(!session.modified());
+    session.dropView();
+  }
+
+  void putNumber(std::string& out, std::uint32_t value) {
+    for (unsigned shift = 0; shift < 32; shift += 8) {
+      out += static_cast<char>((value >> shift) & 0xFFU);
+    }
+  }
+
+  // This program as an engine that takes one edit, fails on the next and then only gives the text for a copy.
+  int failingEngine() {
+    int edits = 0;
+    for (std::string head(4, '\0'); std::cin.read(head.data(), 4);) {
+      const auto number = [](const std::string& bytes, std::size_t at) {
+        std::uint32_t value = 0;
+        std::memcpy(&value, bytes.data() + at, 4);
+        return value;
+      };
+      std::string frame(number(head, 0), '\0');
+      std::cin.read(frame.data(), std::ssize(frame));
+      const auto operation = static_cast<int>(frame[4]);
+      edits += operation == 27 ? 1 : 0;
+      std::string reply = frame.substr(0, 4);
+      if (operation == 21) {
+        reply += '\4';
+        putNumber(reply, 0);
+        putNumber(reply, 5);
+        reply += "kept\n";
+      } else if (edits > 1) {
+        reply += '\0';
+        putNumber(reply, 6);
+        reply += "failed";
+      } else if (operation == 1) {
+        reply += '\1';
+        putNumber(reply, 0);
+        reply += '\0';
+      } else {
+        reply += '\2';
+        putNumber(reply, number(frame, 5));
+        putNumber(reply, 1); // lines
+        reply += static_cast<char>(edits);
+        for (const std::uint32_t value : {1U, 0U, 0U, 0U, 0U, 0U, 1U, 0U, 4U}) { // a caret, its place, one row
+          putNumber(reply, value);
+        }
+        reply += "text\1";
+        putNumber(reply, 0);
+      }
+      std::string size;
+      putNumber(size, static_cast<std::uint32_t>(reply.size()));
+      std::cout << size << reply << std::flush;
+    }
+    return 0;
+  }
+
+  // The text of a failed engine goes to a new file, and the edited one stays as it is.
+  void rescuesBesideTheFile(::test::SceneCapture& capture) {
+    const std::string real = program();
+    const Files files;
+    const auto script = files.temp.path() / "engine";
+    std::ofstream(script)
+        << "#!/bin/sh\nexec '"
+        << std::filesystem::read_symlink("/proc/self/exe").native()
+        << "' --failing-engine\n";
+    TEST_CHECK(::chmod(script.c_str(), 0700) == 0);
+    g_setenv("INCANT_ENGINE", script.c_str(), TRUE);
+    files.write("a.txt", "text");
+    files.write("a (rescued).txt", "someone's");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    rig.type("2");
+    rig.frames([&] { return view(rig) != nullptr && !rig.bar().notice.empty() && rig.editor->unsaved(); });
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+    rig.type("3"); // taken and dropped
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "text" && files.read("a (rescued).txt") == "someone's");
+    TEST_CHECK(files.read("a (rescued 2).txt") == "kept\n" && !rig.editor->unsaved());
+    TEST_CHECK(rig.bar().notice.contains("a (rescued 2).txt"));
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+  }
+
+  // An engine that ends before the first recovery copy: a save says so and writes nothing.
+  void saysWhatIsLost(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "text\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.stopped-without-copy"); });
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.text-lost") && rig.editor->unsaved());
+    TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
+  }
+
+  // Without an engine, and with one that does not work, the built-in editor opens.
+  void fallsBack(::test::SceneCapture& capture) {
+    const std::string real = program();
+    for (const std::string& broken : {std::string("/nowhere/incant-engine"), std::string("/bin/false")}) {
+      g_setenv("INCANT_ENGINE", broken.c_str(), TRUE);
+      const Files files;
+      files.write("a.txt", "text\n");
+      EngineRig rig(files, capture);
+      rig.visit("a.txt");
+      rig.click(rig.slot().enableEditingButton());
+      rig.frames([&] { return rig.codeEditor() != nullptr && rig.codeEditor()->settled(); });
+      rig.type("X");
+      rig.saveKeys();
+      TEST_CHECK(files.read("a.txt") == "Xtext\n");
+    }
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+    // The setting is off unless it is turned on.
+    const Files files;
+    files.write("a.txt", "text\n");
+    Rig rig(files, capture, files.folder);
+    rig.edit("a.txt");
+    TEST_CHECK(rig.codeEditor() != nullptr);
+  }
+
+  // The engine runs while a text is edited and at no other time.
+  void runsNoEngineWithoutAText(::test::SceneCapture& capture) {
+    const auto running = [] {
+      std::size_t count = 0;
+      for (const auto& entry : std::filesystem::directory_iterator("/proc/self/task")) {
+        std::ifstream children(entry.path() / "children");
+        for (std::string pid; children >> pid;) {
+          std::string name;
+          std::ifstream("/proc/" + pid + "/comm") >> name;
+          count += name.starts_with("incant-engine") ? 1 : 0;
+        }
+      }
+      return count;
+    };
+    const Files files;
+    files.write("a.txt", "text\n");
+    until([&] { return running() == 0; });
+    EngineRig rig(files, capture);
+    rig.visit("a.txt");
+    TEST_CHECK(running() == 0);
+    rig.edit("a.txt");
+    TEST_CHECK(running() == 1);
+    rig.click(rig.slot().stopEditingButton());
+    until([&] { return running() == 0; });
+  }
+} // namespace
+
+int main(int argc, char** argv) {
+  if (argc > 1 && std::string_view(argv[1]) == "--failing-engine") {
+    return failingEngine();
+  }
+  if (const auto found = incant::findEngine(incant::EnginePlaces::fromProcess()); !found) {
+    std::println("skipped, as there is no text engine: {}", found.error());
+    return 77;
+  }
+  std::string reason;
+  const auto capture = ::test::SceneCapture::create(reason);
+  if (!capture) {
+    std::println("skipped: {}", reason);
+    return 77;
+  }
+  setPalette(luciole::test::tiles::testPalette());
+  refusesOtherFiles();
+  keepsRecoveryCopies();
+  savesTheCopyOfADeadEngine();
+  if (::geteuid() == 0) {
+    std::println("the preview's part is skipped: file permissions do not hold for root");
+    return 0;
+  }
+  runsNoEngineWithoutAText(*capture);
+  savesExactBytes(*capture);
+  drawsInThePane(*capture);
+  asksBeforeReplacing(*capture);
+  asksWhileLeaving(*capture);
+  keepsTheTextWhenAWriteFails(*capture);
+  editsLargerFiles(*capture);
+  rescuesBesideTheFile(*capture);
+  saysWhatIsLost(*capture);
+  fallsBack(*capture);
+  return 0;
+}

@@ -12,6 +12,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -27,6 +28,8 @@ namespace luciole {
 namespace luciole {
   struct EditableTable;
   struct EditableText;
+  class EngineEditSession;
+  struct EngineFile;
   class TableEditSession;
 
   // Editing a file in a Workbench column preview, by the rules of editing::EditGate: the edit bar, the read for
@@ -48,6 +51,8 @@ namespace luciole {
       std::function<void()> closed;
       // No was chosen; called before `closed`, which tells a choice from closing the question without one.
       std::function<void()> no;
+      // The question is whether to replace a file that changed on disk; `sentence` says so, `save` replaces it.
+      bool replaces = false;
     };
 
     // All are required.
@@ -105,6 +110,9 @@ namespace luciole {
       std::string charset;
     };
     std::optional<SavedEncoding> takeSavedEncoding();
+    // Whether text files are edited through the text engine. Without an engine, or once it failed to take a file, they
+    // open in the built-in editor and the log says why.
+    void setUsesEngine(bool uses);
     // The file the slot shows as text or as a table now, or none; a new file is checked for editing off the main
     // context. CSV and TSV files are edited as tables, XLSX and ODS files are not edited.
     void offer(const DirectoryEntry* entry);
@@ -173,6 +181,12 @@ namespace luciole {
     void refocus();
     void opened(std::expected<EditableText, std::string> text);
     void opened(std::expected<EditableTable, std::string> table);
+    // preview_edit_engine_offer.cpp: the text engine for this file, or none when the built-in editor takes it; why the
+    // file is too large for the editor it gets, or nothing; and going on without the engine.
+    void opened(std::expected<EngineFile, std::string> file);
+    std::optional<std::filesystem::path> engineFor(const DirectoryEntry& entry);
+    std::string tooLarge(const DirectoryEntry& entry);
+    void giveUpEngine(const std::string& reason);
     // The read that enables editing ended; true when it refused, which the bar then says, or the gate did.
     bool refusedOpening(const std::string* reason);
     void begin(std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice);
@@ -181,8 +195,16 @@ namespace luciole {
     void save();
     // Writes the session's bytes; a text that cannot be written as the file is ends the save with its sentence.
     void startSave();
+    void saveBytes(std::expected<std::string, std::string> bytes);
     void stop();
     void saved(UserFileSaveResult result);
+    // preview_edit_replace.cpp
+    void changedUnderSave();
+    void askToReplace();
+    void replaceChanged();
+    void write(std::string bytes);
+    void writeCopy(std::string bytes);
+    void writeOver(std::string bytes);
     void questionClosed();
     // The question was closed: true when that was no choice and the pending leaves give up (see leave()).
     bool dismissCancelsLeave();
@@ -208,6 +230,10 @@ namespace luciole {
     std::optional<SavedEncoding> m_savedEncoding;
     CancelToken m_probe;
     std::optional<CancelToken> m_opening; // the read that enables editing
+    bool m_usesEngine = false;
+    bool m_engineGivenUp = false;
+    std::string m_engineMissing;                        // why there is no engine, as last logged
+    std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
     // The file being edited.
     std::unique_ptr<PreviewEditSession> m_session;
     TableEditSession* m_table = nullptr; // m_session while it edits a table
@@ -229,6 +255,8 @@ namespace luciole {
     FileShape m_savingShape;
     CancelToken m_saveToken;
     std::uint64_t m_saveRevision = 0;
+    bool m_replaces = false; // the next save may replace a file that changed on disk
+    QuestionState m_replaceQuestion = QuestionState::None;
     // The question.
     QuestionState m_question = QuestionState::None;
     std::string m_questionSentence;

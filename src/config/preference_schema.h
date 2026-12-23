@@ -355,6 +355,9 @@ namespace luciole::preference_schema {
       ),
       describe(P::WorkbenchMediaLoop, "workbench_media_loop", [](S& s) -> auto& { return s.workbench.mediaLoop; }),
       describe(
+          P::WorkbenchIncantEditor, "workbench_incant_editor", [](S& s) -> auto& { return s.workbench.incantEditor; }
+      ),
+      describe(
           P::WorkbenchPreviewPlace, "workbench_preview_place", [](S& s) -> auto& { return s.workbench.previewPlace; },
           {kWorkbenchPreviewPlaces}
       ),

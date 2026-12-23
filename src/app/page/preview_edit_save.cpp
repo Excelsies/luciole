@@ -15,23 +15,32 @@ namespace luciole {
 
   void PreviewEditController::startSave() {
     m_saveRevision = m_session->revision();
-    auto bytes = m_session->fileBytes();
+    m_session->requestFileBytes([this, alive = std::weak_ptr<int>(m_alive)](auto bytes) {
+      if (!alive.expired()) {
+        saveBytes(std::move(bytes));
+      }
+    });
+  }
+
+  void PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes) {
+    const bool replaces = std::exchange(m_replaces, false);
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
       apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
       return;
     }
+    if (m_session->savesCopy()) {
+      writeCopy(std::move(*bytes));
+      return;
+    }
     m_listed.value().saveStarted();
     m_saveToken = CancelToken{};
     m_savingShape = m_session->shape(*bytes);
-    startUserFileSave(
-        *m_file, std::move(*bytes), m_identity, m_saveToken,
-        [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
-          if (!alive.expired()) {
-            saved(std::move(saveResult));
-          }
-        }
-    );
+    if (replaces) {
+      writeOver(std::move(*bytes));
+    } else {
+      write(std::move(*bytes));
+    }
   }
 
   void PreviewEditController::saved(UserFileSaveResult result) {
@@ -41,6 +50,10 @@ namespace luciole {
     if (result.status != UserFileSaveStatus::Saved && result.status != UserFileSaveStatus::SavedNotFlushed) {
       if (m_listed) {
         m_listed->saveRefused();
+      }
+      if (result.status == UserFileSaveStatus::ChangedOnDisk && m_session->mayReplaceChanged()) {
+        changedUnderSave();
+        return;
       }
       apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
       return;

@@ -1,0 +1,117 @@
+#pragma once
+
+#include "app/page/edit_recovery.h"
+#include "app/page/preview_edit_session.h"
+#include "core/timer_manager.h"
+#include "fs/cancel_token.h"
+#include "fs/location.h"
+#include "fs/user_file_save.h"
+#include "incant/edited_text.h"
+
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <string>
+#include <string_view>
+
+class EngineEditorView;
+
+namespace luciole {
+  // The largest file edited through the text engine.
+  inline constexpr std::size_t kEngineByteLimit = std::size_t{32} * 1024 * 1024;
+  inline constexpr std::string_view kTooLargeForEngineKey = "editing.engine.too-large";
+
+  // A file read whole for the text engine, and the revision read.
+  struct EngineFile {
+    std::string bytes;
+    UserFileIdentity identity;
+  };
+
+  // Blocking; run on a worker. Refuses, without reading, a file a save may not replace. Then reads the whole file, at
+  // most kEngineByteLimit bytes, and takes it when it is UTF-8 without a NUL byte, is shown as that (`charset`, the
+  // converter's name of the encoding the preview shows, is empty or UTF-8) and holds no private key material. A byte
+  // order mark and any mix of line endings stay as they are. Otherwise one plain sentence says why not.
+  std::expected<EngineFile, std::string>
+  readEngineFile(const Location& location, const CancelToken& token, std::string_view charset = {});
+
+  // The same refusals from the file's first kEngineProbeBytes only, for an answer before anyone asks to edit.
+  inline constexpr std::size_t kEngineProbeBytes = std::size_t{64} * 1024;
+  std::expected<EngineFile, std::string>
+  probeEngineFile(const Location& location, const CancelToken& token, std::string_view charset = {});
+
+  // Either of the two on a worker; done runs on the calling thread's main context, also after cancellation.
+  void startEngineFileRead(
+      Location location, const CancelToken& token, std::string charset, bool probe,
+      std::move_only_function<void(std::expected<EngineFile, std::string>)> done
+  );
+
+  // A text file edited through the text engine, which holds the text.
+  //
+  // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory, at most
+  // once in kCopyInterval and only when the text changed since the copy before. When the engine stops, that copy is
+  // what is left; when it fails on this text only, it still gives the text. Either way the editor takes no more changes
+  // and says so, and a save writes a copy beside the file, never the file.
+  class EngineEditSession final : public PreviewEditSession {
+  public:
+    using Opened = std::move_only_function<void(std::expected<void, std::string> result)>;
+
+    static constexpr auto kCopyInterval = std::chrono::seconds(60);
+
+    explicit EngineEditSession(
+        std::shared_ptr<incant::Engine> engine, std::chrono::milliseconds copyInterval = kCopyInterval
+    );
+    ~EngineEditSession() override;
+    EngineEditSession(const EngineEditSession&) = delete;
+    EngineEditSession& operator=(const EngineEditSession&) = delete;
+    EngineEditSession(EngineEditSession&&) = delete;
+    EngineEditSession& operator=(EngineEditSession&&) = delete;
+
+    // Hands the file to the engine, which colors it by its name. `done` hears from the main loop, unless the session
+    // is gone by then, and gets the reason, for the log, when the engine did not take the file.
+    void open(std::string_view name, std::string bytes, Opened done);
+
+    std::unique_ptr<Node> makeView(TextClipboard& clipboard, PreviewEditEvents events) override;
+    void dropView() override;
+    InputArea* focusArea() const override;
+    bool key(const InputArea::KeyData& key) override;
+    void setShown(bool shown) override;
+    void update(float textSize) override;
+    bool modified() const override { return m_text.modified(); }
+    std::uint64_t revision() const override { return m_text.revision(); }
+    // The text is not here: requestFileBytes() asks for it.
+    std::expected<std::string, std::string> fileBytes() const override;
+    void requestFileBytes(FileBytes done) override;
+    void saved(std::uint64_t revision) override;
+    FileShape shape(std::string_view bytes) const override;
+    bool savesCopy() const override { return m_text.closed(); }
+    bool mayReplaceChanged() const override { return true; }
+
+    const incant::EditedText& text() const noexcept { return m_text; }
+    // Bytes written to recovery copies.
+    std::uint64_t copiedBytes() const noexcept { return m_copiedBytes; }
+
+  private:
+    std::string closedSentence() const;
+    void sayClosed();
+    void planCopy();
+    void takeCopy();
+
+    incant::EditedText m_text;
+    PreviewEditEvents m_events;
+    EngineEditorView* m_view = nullptr;
+    float m_textSize = 0;
+    bool m_shown = true;
+
+    std::chrono::milliseconds m_copyInterval;
+    Timer m_copyTimer;
+    bool m_copying = false;
+    std::shared_ptr<const RecoveryCopy> m_copy;
+    std::uint64_t m_copiedRevision = 0;
+    std::uint64_t m_copiedBytes = 0;
+    std::string m_copyTime;                                  // of the text in m_copy, as a clock shows it
+    std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
+  };
+} // namespace luciole

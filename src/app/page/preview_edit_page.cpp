@@ -55,6 +55,9 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
             // No was pressed first.
             auto parts =
                 luciole::pageSaveQuestion(question.name, question.save, question.no, [&page] { page.dismissPopup(); });
+            if (question.replaces) {
+              luciole::asksToReplace(parts, question.name);
+            }
             luciole::showQuestionSentence(parts, question.sentence);
             page.showDialog(std::move(parts.root), DialogWidth::Small);
             if (page.popupSurface() == nullptr) {

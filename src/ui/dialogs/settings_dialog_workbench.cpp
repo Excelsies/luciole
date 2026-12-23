@@ -80,6 +80,7 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       P::WorkbenchAudioVisualizer, i18n::tr("settings.audio-visualizer-switch.label"),
       i18n::tr("settings.audio-visualizer-switch.hint")
   );
+  addBool(P::WorkbenchIncantEditor, i18n::tr("settings.incant-editor.label"), i18n::tr("settings.incant-editor.hint"));
   Choices<luciole::AudioVisualKind> visuals;
   for (const auto kind : luciole::kAudioVisualKinds) {
     visuals.emplace_back(i18n::tr(luciole::audioVisualLabelKey(kind)), kind);

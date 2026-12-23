@@ -5,11 +5,13 @@
 #include "editing/text_buffer.h"
 #include "formats/text_facts.h"
 #include "fs/cancel_token.h"
+#include "fs/file_error.h"
 #include "fs/location.h"
 #include "fs/user_file_save.h"
 
 #include <expected>
 #include <functional>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -28,6 +30,14 @@ namespace luciole {
     std::string charset;        // the converter's name of the encoding the file is in; empty for UTF-8
     bool byteOrderMark = false; // the file starts with the mark of its UTF-16 or UTF-32 form
   };
+
+  // Why a save could not replace the file, as the edit bar says it before editing starts; none for a file that is gone
+  // or cannot be inspected, which the read then names.
+  std::optional<std::string> editRefusal(const Location& location);
+  // A read for editing that failed, as one sentence.
+  std::string readRefusal(const FileError& error);
+  // The lines of a text file. LF, CRLF and CR each end one; a last line without one counts too.
+  FileShape textShape(std::string_view bytes);
 
   // Blocking; run on a worker. Refuses, without reading, a file a save may not replace (userFileSaveRefusal). Then
   // reads the whole file, at most editing::kEditByteLimit bytes, and takes it for editing when all of it was read, it
@@ -72,8 +82,7 @@ namespace luciole {
     std::expected<std::string, std::string> fileBytes() const override;
     std::string_view charset() const override { return m_charset; }
     void saved(std::uint64_t revision) override;
-    // LF, CRLF and CR each end a line; a last line without one counts too.
-    FileShape shape(std::string_view bytes) const override;
+    FileShape shape(std::string_view bytes) const override { return textShape(bytes); }
 
   private:
     editing::TextBuffer m_buffer;

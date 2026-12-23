@@ -1,11 +1,12 @@
 #include "app/page/preview_edit_controller.h"
+#include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_table.h"
 #include "app/page/preview_edit_text.h"
-#include "editing/text_buffer.h"
 #include "fs/directory_entries.h"
 #include "i18n/i18n.h"
 #include "thumbnails/table_loader.h"
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <utility>
@@ -23,14 +24,21 @@ namespace luciole {
           && a.location() == b.location();
     }
 
-    // Reads a file for editing on a worker: a CSV or TSV file as a table, any other as text. `done` takes either
-    // answer on the main context, also after cancellation.
+    // What is read of a text file for the text engine; none when the built-in editor takes the file.
+    enum class EngineRead : std::uint8_t { None, Probe, Whole };
+
+    // Reads a file for editing on a worker: a CSV or TSV file as a table, any other as text for the editor it opens
+    // in. `done` takes any of the answers on the main context, also after cancellation.
     // The text is read as `charset`, the encoding the preview shows it in; a table is always UTF-8.
     template <typename Done>
-    void startEditableRead(const DirectoryEntry& entry, const CancelToken& token, std::string charset, Done done) {
+    void startEditableRead(
+        const DirectoryEntry& entry, const CancelToken& token, std::string charset, EngineRead engine, Done done
+    ) {
       const auto table = tableSource(entry.name, entry.contentType.value_or(""));
       if (table) {
         startEditableTableRead(entry.location(), table == TableSource::Tsv, token, std::move(done));
+      } else if (engine != EngineRead::None) {
+        startEngineFileRead(entry.location(), token, std::move(charset), engine == EngineRead::Probe, std::move(done));
       } else {
         startEditableTextRead(entry.location(), token, std::move(charset), std::move(done));
       }
@@ -45,6 +53,7 @@ namespace luciole {
     if (m_opening) {
       m_opening->cancel();
       m_opening.reset();
+      m_engineOpening.reset();
     }
     m_offer.reset();
     if (entry != nullptr && !m_session) {
@@ -56,9 +65,9 @@ namespace luciole {
       } else if (table == TableSource::Xlsx || table == TableSource::Ods) {
         m_offer->checked = true;
         m_offer->reason = i18n::tr(kSpreadsheetReadOnlyKey);
-      } else if (entry->size && *entry->size > editing::kEditByteLimit) {
+      } else if (auto refusal = tooLarge(*entry); !refusal.empty()) {
         m_offer->checked = true;
-        m_offer->reason = i18n::tr(kTooLargeToEditKey);
+        m_offer->reason = std::move(refusal);
       } else {
         m_offer->probes = true;
         startProbe();
@@ -67,11 +76,12 @@ namespace luciole {
     refresh();
   }
 
-  // The same read and checks as enabling, so the button says why before it is pressed.
+  // The same checks as enabling, so the button says why before it is pressed. A file for the text engine, which may be
+  // large, is judged by its start.
   void PreviewEditController::startProbe() {
     m_probe = CancelToken{};
     startEditableRead(
-        m_offer->entry, m_probe, m_shownEncoding,
+        m_offer->entry, m_probe, m_shownEncoding, engineFor(m_offer->entry) ? EngineRead::Probe : EngineRead::None,
         [this, alive = std::weak_ptr<int>(m_alive), token = m_probe](auto read) {
           if (alive.expired() || token.cancelled() || !m_offer) {
             return;
@@ -91,6 +101,7 @@ namespace luciole {
       if (m_opening) {
         m_opening->cancel();
         m_opening.reset();
+        m_engineOpening.reset();
       }
       m_offer->checked = false;
       m_offer->reason.clear();
@@ -105,7 +116,7 @@ namespace luciole {
     }
     m_opening = CancelToken{};
     startEditableRead(
-        m_offer->entry, *m_opening, m_shownEncoding,
+        m_offer->entry, *m_opening, m_shownEncoding, engineFor(m_offer->entry) ? EngineRead::Whole : EngineRead::None,
         [this, alive = std::weak_ptr<int>(m_alive), token = *m_opening](auto read) {
           if (!alive.expired() && !token.cancelled()) {
             opened(std::move(read));

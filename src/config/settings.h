@@ -44,7 +44,8 @@ namespace luciole {
     int previewSize = kDefaultPreviewSize; // one of kPreviewSizes, for every preview
     bool audioVisualizer = true;           // a sound file shows a visual while it plays
     AudioVisualKind audioVisual = AudioVisualKind::CosmicPeanut;
-    bool mediaLoop = false; // a video or sound file plays again from the start when it ends
+    bool mediaLoop = false;    // a video or sound file plays again from the start when it ends
+    bool incantEditor = false; // text files are edited through the text engine
     WorkbenchPreviewPlace previewPlace =
         WorkbenchPreviewPlace::JumpAheadWhenNarrow; // where a preview goes with no room
     bool operator==(const WorkbenchSettings&) const = default;
@@ -269,6 +270,7 @@ namespace luciole {
     WorkbenchAudioVisualizer,
     WorkbenchAudioVisual,
     WorkbenchMediaLoop,
+    WorkbenchIncantEditor,
     WorkbenchPreviewPlace,
     OpenAsArchive,
     Keybinds,
@@ -420,6 +422,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> WorkbenchAudioVisualizer{Id::WorkbenchAudioVisualizer};
     static constexpr PreferenceKey<luciole::AudioVisualKind> WorkbenchAudioVisual{Id::WorkbenchAudioVisual};
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
+    static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};
     static constexpr PreferenceKey<luciole::ArchiveContainerSet> OpenAsArchive{Id::OpenAsArchive};
     static constexpr PreferenceKey<luciole::KeybindConfig> Keybinds{Id::Keybinds};

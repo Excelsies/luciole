@@ -1,0 +1,227 @@
+#include "app/page/preview_edit_engine.h"
+#include "cpu_budget.h"
+#include "engine_editor_rig.h"
+#include "fs/background_job.h"
+#include "temp_folder.h"
+
+#include <format>
+#include <fstream>
+#include <malloc.h>
+#include <sys/resource.h>
+
+// What open editors cost: memory before, with and after them, processor time while nothing happens, and bytes written
+// while someone types. With LUCIOLE_MEASURE set it idles for ten seconds and types for a minute, otherwise for less.
+using namespace luciole::test::engine;
+using namespace luciole;
+
+namespace {
+  using Clock = std::chrono::steady_clock;
+
+  // One number of a file in /proc, or 0.
+  std::size_t numberIn(const std::string& file, std::string_view name) {
+    std::ifstream in(file);
+    for (std::string line; std::getline(in, line);) {
+      if (line.starts_with(name)) {
+        return std::stoul(line.substr(line.find_first_of("0123456789")));
+      }
+    }
+    return 0;
+  }
+
+  // Kilobytes that only this process holds.
+  std::size_t memory(const std::string& process = "self") {
+    const auto file = "/proc/" + process + "/smaps_rollup";
+    return numberIn(file, "Private_Dirty") + numberIn(file, "Private_Clean");
+  }
+
+  double seconds(const rusage& used) {
+    const auto of = [](const timeval& time) {
+      return static_cast<double>(time.tv_sec) + (static_cast<double>(time.tv_usec) / 1e6);
+    };
+    return of(used.ru_utime) + of(used.ru_stime);
+  }
+
+  double processorTime() {
+    rusage used{};
+    (void)::getrusage(RUSAGE_SELF, &used);
+    return seconds(used);
+  }
+
+  // Processor seconds of another process.
+  double processorTime(int pid) {
+    std::ifstream in(std::format("/proc/{}/stat", pid));
+    std::string text((std::istreambuf_iterator<char>(in)), {});
+    text.erase(0, text.rfind(')') + 2);
+    std::size_t at = 0;
+    double ticks = 0;
+    for (int field = 3; field <= 15; ++field) {
+      const auto end = text.find(' ', at);
+      ticks += field >= 14 ? std::stod(text.substr(at, end - at)) : 0;
+      at = end + 1;
+    }
+    return ticks / static_cast<double>(::sysconf(_SC_CLK_TCK));
+  }
+
+  std::string source(std::size_t size) {
+    std::string text;
+    for (int i = 0; text.size() < size; ++i) {
+      text += std::format("    let value_{} = compute(\"{}\", {}); // a remark about it\n", i, i, i * 7);
+    }
+    return text;
+  }
+
+  // One editor as the preview holds it, drawn offscreen.
+  struct Editor {
+    ::test::SceneCapture& capture;
+    MemoryClipboard clipboard;
+    std::shared_ptr<incant::Engine> engine;
+    EngineEditSession session;
+    std::unique_ptr<Node> node;
+    EngineEditorView* view = nullptr;
+
+    Editor(::test::SceneCapture& rig, std::string text)
+        : capture(rig), engine(incant::Engine::shared(program().value()).value()), session(engine) {
+      bool opened = false;
+      session.open("a.rs", std::move(text), [&](auto result) { opened = result.has_value(); });
+      Rig::until([&] { return opened; });
+      node = session.makeView(clipboard, {});
+      view = static_cast<EngineEditorView*>(node.get());
+      draw();
+    }
+
+    void draw() {
+      Rig::until([&] {
+        view->update();
+        (void)capture.capture(*view, 1000, 800, 1);
+        return view->settled() && std::ranges::all_of(session.text().rows().rows, &incant::Row::colored);
+      });
+    }
+
+    void type(char c) {
+      const auto code = static_cast<std::uint32_t>(c);
+      TEST_CHECK(view->key({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true}));
+    }
+  };
+
+  void settleMemory() {
+    Rig::pump();
+    waitForBackgroundJobs();
+    Rig::pump();
+    (void)::malloc_trim(0); // what is measured is what is held, not what malloc keeps for later
+  }
+
+  void costsLittle(::test::SceneCapture& capture) {
+    const bool full = std::getenv("LUCIOLE_MEASURE") != nullptr;
+    constexpr std::size_t kSize = 1'000'000;
+    const auto show = [](std::string_view what, std::size_t ours, std::size_t engine, std::size_t texture) {
+      std::println(
+          "{:<28} {:6} kB here, {:6} kB in the engine, {:4} kB of textures", what, ours, engine, texture / 1024
+      );
+    };
+    {
+      const Editor first(capture, "fn main() {}\n"); // the fonts and the drawing programs are loaded once
+    }
+    settleMemory();
+    const auto before = memory();
+    show("before", before, 0, 0);
+    {
+      const Editor large(capture, source(kSize)); // the first large text leaves something behind, the others do not
+    }
+    settleMemory();
+    const auto closedOnce = memory();
+    show("one opened and closed", closedOnce, 0, 0);
+
+    std::vector<std::unique_ptr<Editor>> open;
+    std::size_t one = 0;
+    int pid = 0;
+    for (int i = 0; i < 5; ++i) {
+      open.push_back(std::make_unique<Editor>(capture, source(kSize)));
+      settleMemory();
+      if (i == 0) {
+        one = memory();
+        pid = open.front()->engine->pid();
+        show("one 1 MB file", one, memory(std::to_string(pid)), open.front()->view->textureBytes());
+      }
+    }
+    const auto five = memory();
+    show("five 1 MB files", five, memory(std::to_string(pid)), open.front()->view->textureBytes()); // one for all
+
+    // Idle, with the keyboard in none and then in one of them.
+    const auto idle = [&](const char* what) {
+      const auto span = std::chrono::milliseconds(full ? 10000 : 1500);
+      const double start = processorTime();
+      const double engine = processorTime(pid);
+      const auto end = Clock::now() + span;
+      std::size_t turns = 0;
+      while (Clock::now() < end) {
+        // As the app does: asleep until a timer or a source is due.
+        const auto left = std::chrono::duration_cast<std::chrono::milliseconds>(end - Clock::now()).count();
+        const int timer = TimerManager::instance().pollTimeoutMs();
+        const auto wait = timer < 0 ? left : std::min<std::int64_t>(left, timer);
+        std::this_thread::sleep_for(std::chrono::milliseconds(std::max<std::int64_t>(1, wait)));
+        Rig::pump();
+        ++turns;
+      }
+      const double used = processorTime() - start;
+      std::println(
+          "{:<28} {:.1f} ms here, {:.1f} ms in the engine, {} wakes in {} ms", what, used * 1000,
+          (processorTime(pid) - engine) * 1000, turns, span.count()
+      );
+      return turns;
+    };
+    TEST_CHECK(idle("idle") <= 3);
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(open.front()->node.get());
+    dispatcher.setFocus(&open.front()->view->inputArea());
+    open.front()->draw();
+    (void)idle("idle with a caret");
+
+    // Typing at five keys a second.
+    const auto disk = [&] {
+      return numberIn("/proc/self/io", "write_bytes") + numberIn(std::format("/proc/{}/io", pid), "write_bytes");
+    };
+    const auto wrote = disk();
+    const auto until = Clock::now() + std::chrono::milliseconds(full ? 61000 : 1000);
+    std::size_t keys = 0;
+    while (Clock::now() < until) {
+      open.front()->type(static_cast<char>('a' + (keys++ % 26)));
+      open.front()->draw();
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+    }
+    settleMemory();
+    std::println(
+        "typing {} keys: {} kB to recovery copies, {} kB written to disks in all", keys,
+        open.front()->session.copiedBytes() / 1024, (disk() - wrote) / 1024
+    );
+    TEST_CHECK(open.front()->session.copiedBytes() <= 2 * (kSize + 1000));
+
+    dispatcher.setSceneRoot(nullptr);
+    open.clear();
+    Rig::until([&] { return ::kill(pid, 0) != 0; }); // the engine ends with its last text
+    settleMemory();
+    const auto after = memory();
+    show("all closed", after, 0, 0);
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() == -1);
+    if (::test::budgetEnforced()) {
+      // Not the text: five megabytes are open. The heap grows and shrinks in steps of about one.
+      TEST_CHECK(one < before + 4500 && five < one + 5000 && after < closedOnce + 2500);
+    }
+  }
+} // namespace
+
+int main() {
+  if (!program()) {
+    return 77;
+  }
+  const luciole::test::TempFolder state("luciole-engine-cost");
+  g_setenv("XDG_STATE_HOME", state.path().c_str(), TRUE);
+  std::string reason;
+  const auto capture = ::test::SceneCapture::create(reason);
+  if (!capture) {
+    std::println("skipped: {}", reason);
+    return 77;
+  }
+  setPalette(luciole::test::tiles::testPalette());
+  costsLittle(*capture);
+  return 0;
+}

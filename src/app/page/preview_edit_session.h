@@ -63,6 +63,15 @@ namespace luciole {
     // The file's new bytes, written as the file was read; or one plain sentence saying why the text cannot be written
     // so, with nothing changed.
     virtual std::expected<std::string, std::string> fileBytes() const = 0;
+    // The same for a model that is not in this process: `done` gets the bytes of revision() as it is now, at once or
+    // later from the main loop, and not at all once the session is gone.
+    using FileBytes = std::move_only_function<void(std::expected<std::string, std::string> bytes)>;
+    virtual void requestFileBytes(FileBytes done) { done(fileBytes()); }
+    // The model failed, and its bytes are a copy that may miss an edit: a save writes them to a new file beside this
+    // one, which stays as it is.
+    virtual bool savesCopy() const { return false; }
+    // Whether the user may let a save replace a file that changed since it was read.
+    virtual bool mayReplaceChanged() const { return false; }
     // The converter's name of the encoding the bytes are written in; empty for UTF-8.
     virtual std::string_view charset() const { return {}; }
     // The bytes of `revision` were written to the file.

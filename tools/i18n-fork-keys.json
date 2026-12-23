@@ -122,6 +122,22 @@
       "stop": "Stop Editing",
       "unsaved": "Unsaved changes"
     },
+    "engine": {
+      "changed-while-edited": "This file changed on disk while it was edited. Saving asks before it replaces it.",
+      "copy-failed": "No copy could be written: {reason}.",
+      "copy-saved": "Your text is in {name}, beside this file.",
+      "edit-refused": "Nothing changed: {reason}.",
+      "failed-on-file": "The text engine failed on this file. Save writes your text to a new file beside this one.",
+      "no-content": "The text engine did not give the text back, so the file was not saved.",
+      "not-utf8": "Only UTF-8 text is edited here. This file is shown read-only.",
+      "replace-sentence": "The file changed on disk since it was opened. Replacing it loses that change.",
+      "save-again-to-replace": "The file changed on disk since it was opened. Save again to replace it.",
+      "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",
+      "stopped-with-copy": "The text engine stopped. Save writes your text as it was at {time} to a new file beside this one.",
+      "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
+      "text-lost": "The text engine stopped, so the changes cannot be saved.",
+      "too-large": "This file is larger than 32 MiB, the most that can be edited."
+    },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
@@ -135,6 +151,11 @@
       "not-local": "Only local files are read.",
       "not-regular": "Only regular files are read.",
       "replaced": "The file was replaced while opening."
+    },
+    "replace-question": {
+      "keep-editing": "Keep Editing",
+      "replace": "Replace",
+      "title": "Replace {name}?"
     },
     "save": {
       "attributes-not-kept": "The file's extended attributes could not be kept, so it was not saved.",
@@ -697,6 +718,10 @@
     "audio-visualizer-switch": {
       "hint": "A sound file in the preview shows a visual while it plays",
       "label": "Audio Visualizer"
+    },
+    "incant-editor": {
+      "hint": "Text files are edited through the incant-engine program, where it is installed",
+      "label": "Incant Editor"
     },
     "record-visits": {
       "hint": "How often and how recently folders are entered and files opened",

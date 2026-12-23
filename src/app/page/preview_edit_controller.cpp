@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_controller.h"
 
+#include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_keys.h"
 #include "app/page/preview_edit_text.h"
 #include "app/page/workbench_session.h"
@@ -16,6 +17,7 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kChangedOnDiskKey = "editing.save.changed-while-edited";
+    constexpr std::string_view kChangedAskedOnSaveKey = "editing.engine.changed-while-edited";
   } // namespace
 
   PreviewEditController::PreviewEditController(Hooks hooks) : m_hooks(std::move(hooks)) {
@@ -174,12 +176,15 @@ namespace luciole {
   }
 
   void PreviewEditController::keepQuestion() {
-    if (m_question == QuestionState::Shown) {
-      m_question = QuestionState::Wanted;
+    for (auto* question : {&m_question, &m_replaceQuestion}) {
+      if (*question == QuestionState::Shown) {
+        *question = QuestionState::Wanted;
+      }
     }
   }
 
   void PreviewEditController::onFrame() {
+    askToReplace();
     if (m_question != QuestionState::Wanted || !m_gate.asking() || !m_hooks.mayAsk()) {
       return;
     }
@@ -269,6 +274,7 @@ namespace luciole {
       return;
     }
     m_question = QuestionState::None;
+    m_replaces = false; // only the question that said the file changed may let a save replace it
     if (dismissCancelsLeave()) {
       return;
     }
@@ -294,7 +300,7 @@ namespace luciole {
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
     } else if (result.notice == editing::Notice::ChangedOnDisk) {
-      m_notice = i18n::tr(kChangedOnDiskKey);
+      m_notice = i18n::tr(m_session->mayReplaceChanged() ? kChangedAskedOnSaveKey : kChangedOnDiskKey);
     }
     if (result.startSave) {
       startSave();
@@ -338,6 +344,8 @@ namespace luciole {
     dropView();
     m_table = nullptr;
     m_session.reset();
+    m_replaces = false;
+    m_replaceQuestion = QuestionState::None;
     m_savedShape.reset();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);

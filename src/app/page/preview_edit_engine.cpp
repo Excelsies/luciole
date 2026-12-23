@@ -1,0 +1,281 @@
+#include "app/page/preview_edit_engine.h"
+
+#include "app/page/preview_edit_text.h"
+#include "core/log.h"
+#include "fs/background_job.h"
+#include "fs/xdg_dirs.h"
+#include "i18n/i18n.h"
+#include "imaging/text_encoding.h"
+#include "model/private_key.h"
+#include "ui/controls/engine_editor_view.h"
+
+#include <ctime>
+#include <format>
+#include <glib.h>
+#include <utility>
+
+namespace luciole {
+  namespace {
+    constexpr Logger kLog("text-engine");
+
+    std::string clockTime() {
+      const std::time_t now = std::time(nullptr);
+      std::tm local{};
+      ::localtime_r(&now, &local);
+      return std::format("{:02}:{:02}", local.tm_hour, local.tm_min);
+    }
+  } // namespace
+
+  namespace {
+    // A file longer than the limit is refused, or judged by its start when this is a probe.
+    std::expected<EngineFile, std::string>
+    readStart(const Location& location, const CancelToken& token, std::string_view charset, bool probe) {
+      // The checks that need no read come first, so a file they refuse is not read.
+      if (auto refused = editRefusal(location)) {
+        return std::unexpected(std::move(*refused));
+      }
+      if (!charset.empty() && textEncodingOfCharset(charset) != TextEncoding::Utf8) {
+        return std::unexpected(i18n::tr("editing.engine.not-utf8"));
+      }
+      auto read = readUserFile(location, probe ? kEngineProbeBytes : kEngineByteLimit, token);
+      if (!read) {
+        return std::unexpected(readRefusal(read.error()));
+      }
+      if (read->truncated && !probe) {
+        return std::unexpected(i18n::tr(kTooLargeForEngineKey));
+      }
+      const auto& bytes = read->bytes;
+      if (containsPrivateKey(bytes)) {
+        return std::unexpected(i18n::tr("editing.unavailable.private-key"));
+      }
+      // UTF-16 and UTF-32 text has NUL bytes; so has a file that is not text.
+      const char* end = nullptr;
+      const bool valid = g_utf8_validate_len(bytes.data(), bytes.size(), &end) != FALSE;
+      // A probe may end inside a character, which has at most four bytes.
+      const bool cut = read->truncated && bytes.data() + bytes.size() - end < 4;
+      if (bytes.contains('\0') || (!valid && !cut)) {
+        return std::unexpected(i18n::tr("editing.engine.not-utf8"));
+      }
+      return EngineFile{.bytes = std::move(read->bytes), .identity = read->identity};
+    }
+  } // namespace
+
+  std::expected<EngineFile, std::string>
+  readEngineFile(const Location& location, const CancelToken& token, std::string_view charset) {
+    return readStart(location, token, charset, false);
+  }
+
+  std::expected<EngineFile, std::string>
+  probeEngineFile(const Location& location, const CancelToken& token, std::string_view charset) {
+    return readStart(location, token, charset, true);
+  }
+
+  void startEngineFileRead(
+      Location location, const CancelToken& token, std::string charset, bool probe,
+      std::move_only_function<void(std::expected<EngineFile, std::string>)> done
+  ) {
+    using Reply = std::expected<EngineFile, std::string>;
+    runJob<Reply>(
+        token,
+        [location = std::move(location), token, charset = std::move(charset), probe] {
+          return readStart(location, token, charset, probe);
+        },
+        [done = std::move(done)](JobResult<Reply> reply) mutable {
+          done(reply ? std::move(*reply) : std::unexpected(readRefusal(reply.error())));
+        }
+    );
+  }
+
+  EngineEditSession::EngineEditSession(std::shared_ptr<incant::Engine> engine, std::chrono::milliseconds copyInterval)
+      : m_text(std::move(engine)), m_copyInterval(copyInterval) {
+    m_text.onModified = [this] {
+      planCopy();
+      if (m_events.edited) {
+        m_events.edited();
+      }
+    };
+    m_text.onRefused = [this](const std::string& reason) {
+      if (m_events.refused) {
+        m_events.refused(i18n::tr("editing.engine.edit-refused", "reason", reason));
+      }
+    };
+    m_text.onClosed = [this] {
+      m_copyTimer.stop();
+      sayClosed();
+    };
+  }
+
+  EngineEditSession::~EngineEditSession() = default;
+
+  std::string EngineEditSession::closedSentence() const {
+    if (!m_text.stopped()) {
+      return i18n::tr("editing.engine.failed-on-file");
+    }
+    if (!m_text.modified()) {
+      return i18n::tr("editing.engine.stopped");
+    }
+    return m_copy ? i18n::tr("editing.engine.stopped-with-copy", "time", m_copyTime)
+                  : i18n::tr("editing.engine.stopped-without-copy");
+  }
+
+  void EngineEditSession::sayClosed() {
+    if (m_events.refused) {
+      m_events.refused(closedSentence());
+    }
+  }
+
+  void EngineEditSession::planCopy() {
+    const bool due = m_text.modified() && m_text.revision() != m_copiedRevision && !m_text.closed();
+    if (due && !m_copying && !m_copyTimer.active()) {
+      m_copyTimer.start(m_copyInterval, [this] { takeCopy(); });
+    }
+  }
+
+  void EngineEditSession::takeCopy() {
+    if (!m_text.modified() || m_text.closed()) {
+      return;
+    }
+    m_copying = true;
+    const auto revision = m_text.revision();
+    m_text.copy([this, revision](auto content) {
+      if (!content) {
+        m_copying = false;
+        return;
+      }
+      using Reply = std::expected<std::shared_ptr<const RecoveryCopy>, std::string>;
+      const std::weak_ptr<int> alive = m_alive;
+      const auto size = content->size();
+      auto time = clockTime();
+      runJob<Reply>(
+          CancelToken{}, [bytes = std::move(*content)] { return RecoveryCopy::write(stateHome() / "luciole", bytes); },
+          [this, alive, revision, size, time = std::move(time)](JobResult<Reply> reply) mutable {
+            if (alive.expired()) {
+              return;
+            }
+            m_copying = false;
+            // Also after a failure: the next copy is due after another change, not at once.
+            m_copiedRevision = revision;
+            if (!reply || !*reply) {
+              kLog.warn("no recovery copy of an edited text: {}", reply ? reply->error() : reply.error().message);
+            } else {
+              m_copiedBytes += size;
+              m_copy = std::move(**reply);
+              m_copyTime = std::move(time);
+              if (!m_text.modified()) {
+                m_copy.reset(); // saved meanwhile
+              }
+            }
+            if (m_text.closed()) {
+              sayClosed();
+            }
+            planCopy();
+          }
+      );
+    });
+  }
+
+  void EngineEditSession::saved(std::uint64_t revision) {
+    m_text.saved(revision);
+    if (!m_text.modified()) {
+      m_copyTimer.stop();
+      m_copy.reset();
+    }
+  }
+
+  void EngineEditSession::open(std::string_view name, std::string bytes, Opened done) {
+    m_text.open(name, std::move(bytes), [done = std::move(done)](std::optional<std::string> refusal) mutable {
+      done(
+          refusal ? std::expected<void, std::string>(std::unexpected(std::move(*refusal)))
+                  : std::expected<void, std::string>()
+      );
+    });
+  }
+
+  std::unique_ptr<Node> EngineEditSession::makeView(TextClipboard& clipboard, PreviewEditEvents events) {
+    m_events = std::move(events);
+    auto view = std::make_unique<EngineEditorView>(m_text, clipboard);
+    view->hooks = {
+        .saveRequested = m_events.saveRequested,
+        .escape = m_events.escape,
+        .frameNeeded = m_events.frameNeeded,
+        .modifiers = m_events.modifiers,
+    };
+    if (m_textSize > 0) {
+      view->setTextSize(m_textSize);
+    }
+    m_view = view.get();
+    m_shown = true;
+    if (m_text.closed()) {
+      sayClosed();
+    }
+    return view;
+  }
+
+  // The events stay: an answer that comes without a view may still change modified().
+  void EngineEditSession::dropView() { m_view = nullptr; }
+
+  InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->inputArea() : nullptr; }
+
+  bool EngineEditSession::key(const InputArea::KeyData& key) { return m_view != nullptr && m_view->key(key); }
+
+  void EngineEditSession::setShown(bool shown) {
+    if (m_view != nullptr && shown != m_shown) {
+      m_shown = shown;
+      m_view->setShown(shown);
+    }
+  }
+
+  void EngineEditSession::update(float textSize) {
+    if (m_view == nullptr) {
+      return;
+    }
+    if (textSize != m_textSize) {
+      m_textSize = textSize;
+      m_view->setTextSize(textSize);
+    }
+    if (m_shown) {
+      m_view->update();
+    }
+  }
+
+  std::expected<std::string, std::string> EngineEditSession::fileBytes() const {
+    return std::unexpected(i18n::tr("editing.engine.no-content"));
+  }
+
+  void EngineEditSession::requestFileBytes(FileBytes done) {
+    using Reply = std::expected<std::string, std::string>;
+    if (m_text.stopped() && m_copy) {
+      const std::weak_ptr<int> alive = m_alive;
+      runJob<Reply>(
+          CancelToken{}, [copy = m_copy] { return copy->read(); },
+          [alive, done = std::move(done)](JobResult<Reply> reply) mutable {
+            if (!alive.expired()) {
+              done(reply ? std::move(*reply) : std::unexpected(reply.error().message));
+            }
+          }
+      );
+      return;
+    }
+    auto take = [done = std::move(done)](auto content) mutable {
+      using ContentError = incant::EditedText::ContentError;
+      if (content) {
+        done(std::move(*content));
+      } else {
+        done(
+            std::unexpected(
+                i18n::tr(
+                    content.error() == ContentError::Lost ? "editing.engine.text-lost" : "editing.engine.no-content"
+                )
+            )
+        );
+      }
+    };
+    if (m_text.closed()) {
+      m_text.copy(std::move(take));
+    } else {
+      m_text.content(std::move(take));
+    }
+  }
+
+  FileShape EngineEditSession::shape(std::string_view bytes) const { return textShape(bytes); }
+} // namespace luciole
