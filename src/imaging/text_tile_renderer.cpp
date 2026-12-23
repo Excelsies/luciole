@@ -37,8 +37,10 @@ namespace luciole {
       return (std::max(la, lb) + 0.05) / (std::min(la, lb) + 0.05);
     }
 
-    // The theme the selected text is drawn with: a role under its contrast floor on the selection takes selectedText.
+    // The theme the selected text is drawn with: the selection fill replaces the code pill behind inline code, as it
+    // replaces a code block's ground, and a role under its contrast floor on the fill takes selectedText.
     TextTileTheme selectedThemeOf(TextTileTheme theme) {
+      theme.codeBackground = theme.selection;
       if (!theme.selectedText) {
         return theme;
       }

@@ -207,6 +207,66 @@ namespace {
     TEST_CHECK(keptAnywhere > 0); // the palettes do have roles that pass, so the check above is not empty
   }
 
+  // Inline code in prose, selected: the glyphs are measured against the pixels actually behind them, which is the
+  // selection fill as for plain text, not the light pill the unselected code sits on.
+  void selectedInlineCodeReadsOnEveryPalette() {
+    auto document = std::make_shared<formats::StyledDocument>();
+    auto& block = document->blocks.emplace_back();
+    block.kind = formats::BlockKind::Prose;
+    auto& runs = block.lines.emplace_back().runs;
+    runs.emplace_back().text = "MMMMMM ";
+    runs.emplace_back().text = "MMMMMM";
+    runs.back().role = formats::StyleRole::InlineCode;
+    std::vector<std::pair<std::string, Palette>> palettes;
+    palettes.emplace_back("built-in dark", defaultPalette(ColorScheme::Dark));
+    palettes.emplace_back("built-in light", defaultPalette(ColorScheme::Light));
+    for (const auto& fixture : fixtures::fixtures()) {
+      palettes.emplace_back(fixture.name, fixture.palette);
+    }
+    for (const auto& [name, palette] : palettes) {
+      setPalette(palette);
+      TextTileOptions options;
+      options.theme = text_tile_view::paletteTheme();
+      options.fonts.proseSize = 30.0;
+      options.fonts.codeSize = 30.0;
+      options.selection = TextSelectionRange{at(0, 0), at(0, 13)};
+      TextTileLayout layout(document, options);
+      std::vector<TextTile> tiles;
+      for (std::size_t i = 0; i < layout.tileCount(); ++i) {
+        auto tile = layout.renderTile(i);
+        TEST_CHECK(tile.has_value());
+        tiles.push_back(std::move(*tile));
+      }
+      const auto from = layout.characterBox(at(0, 7));
+      const auto to = layout.characterBox(at(0, 12));
+      TEST_CHECK(from.has_value() && to.has_value());
+      if (!from || !to) {
+        continue;
+      }
+      std::map<std::uint32_t, std::size_t> seen;
+      const int top = static_cast<int>(from->y);
+      const int bottom = static_cast<int>(from->y + from->height);
+      const int left = static_cast<int>(from->x);
+      const int right = static_cast<int>(to->x + to->width);
+      for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+          const auto p = pixelOf(tiles, x, y);
+          ++seen[(static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) | p[2]];
+        }
+      }
+      const auto behind = std::ranges::max_element(seen, {}, [](const auto& entry) { return entry.second; });
+      const Color ground = rgbHex(behind->first);
+      double reach = 1.0;
+      for (int y = top; y < bottom; ++y) {
+        for (int x = left; x < right; ++x) {
+          reach = std::max(reach, fixtures::ratio(colorOfPixel(pixelOf(tiles, x, y)), ground));
+        }
+      }
+      std::println("{}: selected inline code glyph core {:.2f} against what is behind it", name, reach);
+      TEST_CHECK(reach >= 3.0);
+    }
+  }
+
   // The mark of a line clipped at the tile's edge, drawn inside a selection, is painted like the text it belongs to: on
   // a palette whose comment color is the selection's own, it still shows. The text ends at the clip, so ink to the right
   // of where the upper half of the line's rows end is the mark's.
@@ -297,6 +357,7 @@ int main() {
     return ::test::kSkipExitCode;
   }
   everyRoleKeepsItsContrastOnTheSelection();
+  selectedInlineCodeReadsOnEveryPalette();
   aClippedLineMarkShowsOnTheSelection();
   selectedTextKeepsItsContrast(*capture);
   aDragShowsInTheTiles(*capture);
