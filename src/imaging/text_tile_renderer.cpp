@@ -64,14 +64,45 @@ namespace luciole {
         cairo_rectangle(cr, r.x, r.y, r.width, r.height);
       }
     }
+
+    // Draws `draw` within `area`: with `inside` false where the selection is not, true where it is, so a stretch of text
+    // or a mark is painted in the colors of the pixels it lies on. Without a selection it is drawn once, not inside.
+    template <class Draw>
+    void paintBySelection(cairo_t* cr, const cairo_region_t* selected, const cairo_rectangle_int_t& area, Draw draw) {
+      if (selected == nullptr) {
+        draw(false);
+        return;
+      }
+      const RegionPtr outside(cairo_region_create_rectangle(&area));
+      cairo_region_subtract(outside.get(), selected);
+      const RegionPtr inside(cairo_region_copy(selected));
+      cairo_region_intersect_rectangle(inside.get(), &area);
+      for (const auto& [region, isInside] : {std::pair{outside.get(), false}, std::pair{inside.get(), true}}) {
+        cairo_save(cr);
+        addRectangles(cr, region);
+        cairo_clip(cr);
+        draw(isInside);
+        cairo_restore(cr);
+      }
+    }
   } // namespace
 
-  void TextTileLayout::State::drawMarker(cairo_t* cr, const Piece& piece) const {
+  void TextTileLayout::State::drawMarker(cairo_t* cr, const Piece& piece, const cairo_region_t* selected) const {
     const auto layout = text_tiles::plainLayout(context.get(), proseFont.get(), blockOf(piece).marker);
-    const auto& color = theme.roles[static_cast<std::size_t>(formats::StyleRole::Punctuation)];
-    cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
-    cairo_move_to(cr, piece.textX - em(0.4) - text_tiles::logicalBox(layout.get()).width, piece.textY);
-    pango_cairo_show_layout(cr, layout.get());
+    const auto box = text_tiles::logicalBox(layout.get());
+    const auto x = piece.textX - em(0.4) - box.width;
+    const cairo_rectangle_int_t area{
+        .x = static_cast<int>(std::floor(x)),
+        .y = piece.y,
+        .width = static_cast<int>(std::ceil(box.width)) + 1,
+        .height = piece.height
+    };
+    paintBySelection(cr, selected, area, [&](bool inside) {
+      const auto& color = (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Punctuation)];
+      cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
+      cairo_move_to(cr, x, piece.textY);
+      pango_cairo_show_layout(cr, layout.get());
+    });
   }
 
   void TextTileLayout::State::drawPiece(
@@ -112,10 +143,19 @@ namespace luciole {
     }
     cairo_restore(cr);
     if (piece.clipped) {
-      const auto& color = theme.roles[static_cast<std::size_t>(formats::StyleRole::Comment)];
-      cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
-      cairo_move_to(cr, piece.textX + visible, piece.textY);
-      pango_cairo_show_layout(cr, text_tiles::plainLayout(context.get(), codeFont.get(), kMark).get());
+      const auto mark = text_tiles::plainLayout(context.get(), codeFont.get(), kMark);
+      const cairo_rectangle_int_t area{
+          .x = static_cast<int>(std::floor(piece.textX + visible)),
+          .y = piece.y,
+          .width = markWidth + 1,
+          .height = piece.height
+      };
+      paintBySelection(cr, selected, area, [&](bool inside) {
+        const auto& color = (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Comment)];
+        cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
+        cairo_move_to(cr, piece.textX + visible, piece.textY);
+        pango_cairo_show_layout(cr, mark.get());
+      });
     }
     const auto& swatches = block.lines[piece.line].swatches;
     for (std::size_t k = 0; k < line.swatchBytes.size() && k < swatches.size(); ++k) {
@@ -127,7 +167,7 @@ namespace luciole {
       tile.swatches.push_back({.x = square.x, .y = square.y, .size = square.size, .color = swatches[k].color});
     }
     if (piece.line == 0 && !block.marker.empty()) {
-      drawMarker(cr, piece);
+      drawMarker(cr, piece, selected);
     }
   }
 

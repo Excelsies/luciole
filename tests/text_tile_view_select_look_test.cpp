@@ -196,6 +196,55 @@ namespace {
       }
       std::println("{}: lowest painted role {} {:.2f}; all:{}", name, lowestRole, lowest, row);
     }
+    TEST_CHECK(kept > 0); // the palettes do have roles that pass, so the check above is not empty
+  }
+
+  // The mark of a line clipped at the tile's edge, drawn inside a selection, is painted like the text it belongs to: on
+  // a palette whose comment color is the selection's own, it still shows. The text ends at the clip, so ink to the right
+  // of where the upper half of the line's rows end is the mark's.
+  void aClippedLineMarkShowsOnTheSelection() {
+    setPalette(defaultPalette(ColorScheme::Dark));
+    auto document = std::make_shared<formats::StyledDocument>();
+    auto& block = document->blocks.emplace_back();
+    block.kind = formats::BlockKind::Code;
+    auto& run = block.lines.emplace_back().runs.emplace_back();
+    run.text = std::string(600, 'M');
+    run.role = formats::StyleRole::Plain;
+    TextTileOptions options;
+    options.theme = text_tile_view::paletteTheme();
+    options.theme.roles[static_cast<std::size_t>(formats::StyleRole::Comment)] = options.theme.selection;
+    options.width = kMaxTextTileWidth;
+    options.fonts.codeSize = 20.0;
+    options.selection = TextSelectionRange{at(0, 0), at(0, 600)};
+    const Color fill = options.theme.selection;
+    TextTileLayout layout(document, options);
+    auto tile = layout.renderTile(0);
+    TEST_CHECK(tile.has_value());
+    const auto inked = [&](int x, int y) {
+      const auto index =
+          ((static_cast<std::size_t>(y) * static_cast<std::size_t>(tile->width)) + static_cast<std::size_t>(x)) * 4;
+      const Pixel pixel{tile->rgba[index], tile->rgba[index + 1], tile->rgba[index + 2], 255};
+      return fixtures::ratio(colorOfPixel(pixel), fill) > 1.5;
+    };
+    const auto boxes = layout.selectionBoxes(at(0, 0), at(0, 600), 0, layout.height());
+    TEST_CHECK(boxes.size() == 1);
+    const int top = static_cast<int>(boxes[0].y);
+    const int bottom = static_cast<int>(boxes[0].y + boxes[0].height) - 1;
+    const int right = std::min(tile->width, static_cast<int>(boxes[0].x + boxes[0].width));
+    TEST_CHECK(bottom > top);
+    const int middle = (top + bottom) / 2;
+    int upperEdge = -1;
+    int lowerEdge = -1;
+    for (int y = top; y <= bottom; ++y) {
+      for (int x = right - 1; x >= 0; --x) {
+        if (inked(x, y)) {
+          (y <= middle ? upperEdge : lowerEdge) = std::max(y <= middle ? upperEdge : lowerEdge, x);
+          break;
+        }
+      }
+    }
+    std::println("clipped mark: text ends at {}, ink reaches {}", upperEdge, lowerEdge);
+    TEST_CHECK(lowerEdge > upperEdge + 2);
   }
 
   // Frames from a pointer motion until the tiles drawn for the selection are on screen, for steps of a drag over a
@@ -240,6 +289,7 @@ int main() {
     return ::test::kSkipExitCode;
   }
   everyRoleKeepsItsContrastOnTheSelection();
+  aClippedLineMarkShowsOnTheSelection();
   selectedTextKeepsItsContrast(*capture);
   aDragShowsInTheTiles(*capture);
   std::println("text-tile-view-select-look: all checks passed");

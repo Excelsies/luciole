@@ -162,6 +162,6 @@ namespace luciole {
     // `selected` holds the selection's boxes in the tile, in document pixels; its text is drawn in the theme's selected
     // colors.
     void drawPiece(cairo_t* cr, const Piece& piece, TextTile& tile, const cairo_region_t* selected) const;
-    void drawMarker(cairo_t* cr, const Piece& piece) const;
+    void drawMarker(cairo_t* cr, const Piece& piece, const cairo_region_t* selected) const;
   };
 } // namespace luciole
