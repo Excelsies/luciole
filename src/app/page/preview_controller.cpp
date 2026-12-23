@@ -11,6 +11,7 @@
 #include "platform/desktop_integration.h"
 #include "render/render_context.h"
 #include "thumbnails/preview_service.h"
+#include "thumbnails/quick_preview_text.h"
 #include "thumbnails/text_route.h"
 #include "thumbnails/thumbnail_service.h"
 #include "ui/browser/action_shortcuts.h"
@@ -136,14 +137,11 @@ bool PreviewController::quickPreviewExpanded() const {
   return m_quickPreview
       && m_expandQuickPreview
       && view.entry
-      && (!view.text.empty()
-          || (view.status == luciole::PreviewStatus::Loading
-              && view.entry->contentType
-              && luciole::readsAsText(view.entry->name, *view.entry->contentType)));
+      && (luciole::quickPreviewShowsText(view) || luciole::quickPreviewLoadsText(view));
 }
 
 void PreviewController::toggleQuickPreviewExpanded() {
-  if (m_quickPreview && m_page.popupSurface() && !m_preview.snapshot().text.empty()) {
+  if (m_quickPreview && m_page.popupSurface() && luciole::quickPreviewShowsText(m_preview.snapshot())) {
     m_expandQuickPreview = !m_expandQuickPreview;
     m_page.popupSurface()->requestLayout();
   }

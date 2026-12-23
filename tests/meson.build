@@ -81,6 +81,7 @@ test_table = [
   {'name': 'preview-text', 'deps': [thumbnails_dep], 'env': gio_env},
   {'name': 'preview-slot-colors', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'text-route', 'deps': [thumbnails_dep], 'env': gio_env},
+  {'name': 'quick-preview-text', 'deps': [thumbnails_dep], 'env': gio_env},
   {'name': 'preview-syntax', 'deps': [thumbnails_dep, ui_dep], 'env': gio_env},
   {'name': 'preview-refusal-view', 'deps': [thumbnails_dep, ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'),
