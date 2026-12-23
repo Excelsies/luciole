@@ -138,6 +138,7 @@ namespace {
     for (const auto& fixture : fixtures::fixtures()) {
       palettes.emplace_back(fixture.name, fixture.palette);
     }
+    std::size_t kept = 0;
     for (const auto& [name, palette] : palettes) {
       setPalette(palette);
       TextTileOptions options;
@@ -160,12 +161,29 @@ namespace {
       for (std::size_t role = 0; role < names.size() && role < boxes.size(); ++role) {
         const auto& box = boxes[role];
         double r = 1.0;
+        Color painted = fill;
         for (int y = static_cast<int>(box.y); y < static_cast<int>(box.y + box.height); ++y) {
           for (int x = static_cast<int>(box.x); x < static_cast<int>(box.x + box.width); ++x) {
-            r = std::max(r, fixtures::ratio(colorOfPixel(pixelOf(tiles, x, y)), fill));
+            const auto color = colorOfPixel(pixelOf(tiles, x, y));
+            const double ratio = fixtures::ratio(color, fill);
+            if (ratio > r) {
+              r = ratio;
+              painted = color;
+            }
           }
         }
         const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? 4.5 : 3.0;
+        // A role that already clears its floor keeps its own color while selected: only the roles under it switch.
+        const Color own = options.theme.roles[role];
+        if (fixtures::ratio(own, fill) >= floor) {
+          ++kept;
+          const auto near = [](float a, float b) { return std::abs(a - b) < 0.02F; };
+          const bool same = near(painted.r, own.r) && near(painted.g, own.g) && near(painted.b, own.b);
+          if (!same) {
+            std::println("{}: {} passes its floor but is painted in another color", name, names[role]);
+          }
+          TEST_CHECK(same);
+        }
         row += std::format(" {}={:.2f}", names[role], r);
         if (r < lowest) {
           lowest = r;
