@@ -218,10 +218,13 @@ namespace luciole {
       FolderTotalsSnapshot totals;
       std::optional<std::string> etag;
       bool stale = false; // kept for the cell while the folder is measured again
+      bool interrupted = false; // the walk that followed this total was cut short by a change
     };
     bool folderSizeEligible(const DirectoryEntry& entry) const;
     void pumpFolderSizes();
     void folderSizeSlotChanged(std::size_t index);
+    // Stores a finished walk; a walk cut short by a change leaves the old total on the cell (fork).
+    void storeFolderSize(EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag);
     // Drops the totals of folders that left (a changed folder's total stays, stale); true when a sorted total is lost.
     bool syncFolderSizes();
     void cancelFolderSizes();

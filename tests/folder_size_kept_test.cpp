@@ -109,12 +109,18 @@ namespace {
     page.pump.until([&] { return page.hold->entered() && page.bytes() == 100; });
     changeX(page);
     page.hold->letPass();
+    // Every turn from the change on, the cell shows the old total or the new one, never the interrupted walk's 0.
+    const auto shown = [&] {
+      const auto bytes = page.bytes(); // asks, as a bound row does
+      TEST_CHECK(bytes == 100 || bytes == 500);
+      return bytes;
+    };
     page.pump.until([&] {
-      page.bytes(); // asks, as a bound row does; a number is on the cell at every turn (bytes() checks it)
+      shown();
       return page.hold->entries() == 2;
     });
     page.hold->release();
-    page.pump.until([&] { return page.bytes() == 500; });
+    page.pump.until([&] { return shown() == 500; });
   }
 
   void aForgottenTotalIsShownWhileItIsMeasuredAgain() {

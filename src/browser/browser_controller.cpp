@@ -1346,7 +1346,7 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
   const bool cacheable = totals.phase == FolderTotalsPhase::Complete || totals.phase == FolderTotalsPhase::Unsupported;
   if (cacheable && slot.id != 0) {
     if (m_model.entry(slot.id) != nullptr) {
-      m_folderSizeCache.insert_or_assign(slot.id, FolderSizeCache{totals, slot.etag});
+      storeFolderSize(slot.id, totals, slot.etag);
       if (totals.phase == FolderTotalsPhase::Complete) {
         scheduleFolderSort();
       }
