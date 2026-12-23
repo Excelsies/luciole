@@ -207,8 +207,34 @@ namespace {
     TEST_CHECK(keptAnywhere > 0); // the palettes do have roles that pass, so the check above is not empty
   }
 
-  // Inline code in prose, selected: the glyphs are measured against the pixels actually behind them, which is the
-  // selection fill as for plain text, not the light pill the unselected code sits on.
+  // The most frequent color of a rectangle of document pixels, and the highest contrast any pixel of it has against it.
+  struct Ground {
+    Pixel pixel;
+    double reach;
+  };
+
+  Ground groundOf(const std::vector<TextTile>& tiles, int left, int right, int top, int bottom) {
+    std::map<std::uint32_t, std::size_t> seen;
+    for (int y = top; y < bottom; ++y) {
+      for (int x = left; x < right; ++x) {
+        const auto p = pixelOf(tiles, x, y);
+        ++seen[(static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) | p[2]];
+      }
+    }
+    const auto behind = std::ranges::max_element(seen, {}, [](const auto& entry) { return entry.second; });
+    const Color ground = rgbHex(behind->first);
+    double reach = 1.0;
+    for (int y = top; y < bottom; ++y) {
+      for (int x = left; x < right; ++x) {
+        reach = std::max(reach, fixtures::ratio(colorOfPixel(pixelOf(tiles, x, y)), ground));
+      }
+    }
+    return {bytesOf(ground), reach};
+  }
+
+  // Inline code in prose, selected: the glyphs are measured against the pixels actually behind them, which are the
+  // selection fill as for plain text, not the light pill the unselected code sits on. A run selected in part has the
+  // fill inside the selection and its own pill beyond the cut, with no other color between them.
   void selectedInlineCodeReadsOnEveryPalette() {
     auto document = std::make_shared<formats::StyledDocument>();
     auto& block = document->blocks.emplace_back();
@@ -223,48 +249,65 @@ namespace {
     for (const auto& fixture : fixtures::fixtures()) {
       palettes.emplace_back(fixture.name, fixture.palette);
     }
+    // Failures are counted and named per palette, and asserted once after the loop, so a run lists every palette that fails.
+    std::size_t wrong = 0;
     for (const auto& [name, palette] : palettes) {
       setPalette(palette);
-      TextTileOptions options;
-      options.theme = text_tile_view::paletteTheme();
-      options.fonts.proseSize = 30.0;
-      options.fonts.codeSize = 30.0;
-      options.selection = TextSelectionRange{at(0, 0), at(0, 13)};
-      TextTileLayout layout(document, options);
-      std::vector<TextTile> tiles;
-      for (std::size_t i = 0; i < layout.tileCount(); ++i) {
-        auto tile = layout.renderTile(i);
-        TEST_CHECK(tile.has_value());
-        tiles.push_back(std::move(*tile));
-      }
-      const auto from = layout.characterBox(at(0, 7));
-      const auto to = layout.characterBox(at(0, 12));
-      TEST_CHECK(from.has_value() && to.has_value());
-      if (!from || !to) {
-        continue;
-      }
-      std::map<std::uint32_t, std::size_t> seen;
-      const int top = static_cast<int>(from->y);
-      const int bottom = static_cast<int>(from->y + from->height);
-      const int left = static_cast<int>(from->x);
-      const int right = static_cast<int>(to->x + to->width);
-      for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-          const auto p = pixelOf(tiles, x, y);
-          ++seen[(static_cast<std::uint32_t>(p[0]) << 16U) | (static_cast<std::uint32_t>(p[1]) << 8U) | p[2]];
+      const auto expect = [&](bool held, std::string_view what, std::size_t end) {
+        if (!held) {
+          std::println("{} (selected 7..{}): {}", name, end, what);
+          ++wrong;
+        }
+      };
+      for (const std::size_t end : {std::size_t{13}, std::size_t{10}}) {
+        TextTileOptions options;
+        options.theme = text_tile_view::paletteTheme();
+        options.fonts.proseSize = 30.0;
+        options.fonts.codeSize = 30.0;
+        options.selection = TextSelectionRange{at(0, 7), at(0, end)};
+        TextTileLayout layout(document, options);
+        std::vector<TextTile> tiles;
+        for (std::size_t i = 0; i < layout.tileCount(); ++i) {
+          auto tile = layout.renderTile(i);
+          TEST_CHECK(tile.has_value());
+          tiles.push_back(std::move(*tile));
+        }
+        const auto from = layout.characterBox(at(0, 7));
+        const auto last = layout.characterBox(at(0, end - 1));
+        const auto tail = layout.characterBox(at(0, 12));
+        TEST_CHECK(from.has_value() && last.has_value() && tail.has_value());
+        if (!from || !last || !tail) {
+          continue;
+        }
+        const Pixel fill = bytesOf(options.theme.selection);
+        const Pixel pill = bytesOf(options.theme.codeBackground);
+        TEST_CHECK(distance(fill, pill) > 3); // the two grounds can be told apart
+        const int top = static_cast<int>(from->y);
+        const int bottom = static_cast<int>(from->y + from->height);
+        const auto inside = groundOf(tiles, static_cast<int>(from->x), static_cast<int>(last->x + last->width), top, bottom);
+        std::println(
+            "{} (selected 7..{}): selected inline code glyph core {:.2f} against what is behind it", name, end,
+            inside.reach
+        );
+        expect(distance(inside.pixel, fill) <= 3, "the ground behind the selection is not the selection fill", end);
+        expect(inside.reach >= 3.0, "glyphs under 3.0 against the selection", end);
+        if (end < 13) {
+          // Right of the cut, the unselected rest of the run keeps its pill.
+          const int cut = static_cast<int>(last->x + last->width);
+          const auto beyond = groundOf(tiles, cut + 2, static_cast<int>(tail->x + tail->width), top, bottom);
+          expect(distance(beyond.pixel, pill) <= 3, "the ground right of the cut is not the code pill", end);
+          // Across the cut, above and below the glyphs, every pixel is the fill or the pill, never a gap of another color.
+          for (const int y : {top + 1, bottom - 2}) {
+            for (int x = cut - 3; x < cut + 3; ++x) {
+              const auto p = pixelOf(tiles, x, y);
+              const bool known = distance(p, fill) <= 3 || distance(p, pill) <= 3;
+              expect(known, std::format("pixel ({}, {}) at the cut is neither the fill nor the pill", x, y), end);
+            }
+          }
         }
       }
-      const auto behind = std::ranges::max_element(seen, {}, [](const auto& entry) { return entry.second; });
-      const Color ground = rgbHex(behind->first);
-      double reach = 1.0;
-      for (int y = top; y < bottom; ++y) {
-        for (int x = left; x < right; ++x) {
-          reach = std::max(reach, fixtures::ratio(colorOfPixel(pixelOf(tiles, x, y)), ground));
-        }
-      }
-      std::println("{}: selected inline code glyph core {:.2f} against what is behind it", name, reach);
-      TEST_CHECK(reach >= 3.0);
     }
+    TEST_CHECK(wrong == 0);
   }
 
   // The mark of a line clipped at the tile's edge, drawn inside a selection, is painted like the text it belongs to: on
