@@ -138,7 +138,8 @@ namespace {
     for (const auto& fixture : fixtures::fixtures()) {
       palettes.emplace_back(fixture.name, fixture.palette);
     }
-    std::size_t kept = 0;
+    std::size_t keptAnywhere = 0;
+    std::size_t keptApart = 0;
     for (const auto& [name, palette] : palettes) {
       setPalette(palette);
       TextTileOptions options;
@@ -176,13 +177,19 @@ namespace {
         // A role that already clears its floor keeps its own color while selected: only the roles under it switch.
         const Color own = options.theme.roles[role];
         if (fixtures::ratio(own, fill) >= floor) {
-          ++kept;
+          ++keptAnywhere;
           const auto near = [](float a, float b) { return std::abs(a - b) < 0.02F; };
           const bool same = near(painted.r, own.r) && near(painted.g, own.g) && near(painted.b, own.b);
           if (!same) {
             std::println("{}: {} passes its floor but is painted in another color", name, names[role]);
           }
           TEST_CHECK(same);
+          // A kept role whose own color differs from selectedText proves it was not painted in selectedText.
+          TEST_CHECK(options.theme.selectedText.has_value());
+          const Color selected = options.theme.selectedText.value_or(own);
+          const bool distinct = !(std::abs(selected.r - own.r) < 0.02F && std::abs(selected.g - own.g) < 0.02F
+                                  && std::abs(selected.b - own.b) < 0.02F);
+          keptApart += distinct ? 1 : 0;
         }
         row += std::format(" {}={:.2f}", names[role], r);
         if (r < lowest) {
@@ -196,7 +203,8 @@ namespace {
       }
       std::println("{}: lowest painted role {} {:.2f}; all:{}", name, lowestRole, lowest, row);
     }
-    TEST_CHECK(kept > 0); // the palettes do have roles that pass, so the check above is not empty
+    TEST_CHECK(keptApart > 0); // some kept role has a color of its own, told apart from selectedText
+    TEST_CHECK(keptAnywhere > 0); // the palettes do have roles that pass, so the check above is not empty
   }
 
   // The mark of a line clipped at the tile's edge, drawn inside a selection, is painted like the text it belongs to: on

@@ -384,7 +384,9 @@ namespace {
     } else {
       host.closeSelectDropdown(); // Escape in the popup
     }
-    frames(150);
+    for (int step = 0; step < 300 && seat.dispatcher.focusedArea() != &tilesOf(rig).inputArea(); ++step) {
+      frames(1);
+    }
     TEST_CHECK(seat.dispatcher.focusedArea() == &tilesOf(rig).inputArea());
     seat.clipboard.text.reset();
     seat.keyToFocus(XKB_KEY_a, KeyMod::Ctrl);
