@@ -76,6 +76,8 @@ namespace luciole {
   // When `model` has no cursor and lists `file`, the cursor goes to the file and it joins the selection, as after a
   // save that replaced the file and took the cursor away with its old entry. True when the cursor moved.
   bool restoreCursor(DirectoryModel& model, const Location& file);
+  // Selects only `file`, which `model` must list; false when it does not.
+  bool selectFile(DirectoryModel& model, const Location& file);
 
   // The entry of `model` that `list` shows at scene point `x`, `y`, named as the feed names it; none beside its rows.
   std::optional<WorkbenchEntry> listEntryAt(const DirectoryModel& model, const VirtualGridView& list, float x, float y);

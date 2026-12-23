@@ -63,6 +63,9 @@ namespace luciole {
       // The listing listed `file` anew after a save replaced it: the list's cursor, gone with the old entry, goes back
       // to it.
       std::function<void(const Location& file)> reveal;
+      // The list's selection goes back to `file`, the edited one, after a dismissed close kept it; false when the
+      // listing does not hold it.
+      std::function<bool(const Location& file)> select;
       // A save wrote `file`: a listing that cannot watch its files, as Recent, lists it anew.
       std::function<void(const Location& file)> saved;
       // Whether the question can be shown now, showing it (true when it is shown), a failed save's sentence in the
@@ -213,6 +216,9 @@ namespace luciole {
     std::unique_ptr<PreviewEditSession> m_session;
     TableEditSession* m_table = nullptr; // m_session while it edits a table
     std::optional<Location> m_file;
+    // The file the list aims at while the selection could not go back to m_file: its leave waits for another aim.
+    std::optional<std::optional<Location>> m_heldAim;
+    bool m_holding = false;
     std::string m_name;
     UserFileIdentity m_identity;
     Node* m_editorNode = nullptr; // the session's view while the slot holds it

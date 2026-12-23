@@ -173,6 +173,7 @@ namespace luciole::test::edit {
                   ++reveals;
                 }
               },
+          .select = [this](const Location& file) { return selectFile(listModel(), file); },
           .saved =
               [this](const Location& file) {
                 if (listsRecentFile(listModel(), file)) {

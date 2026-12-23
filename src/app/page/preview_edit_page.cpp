@@ -41,6 +41,14 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
               page.requestSync();
             }
           },
+      .select =
+          [&page](const luciole::Location& file) {
+            if (!luciole::selectFile(page.browser().model(), file)) {
+              return false;
+            }
+            page.requestSync();
+            return true;
+          },
       .saved =
           [&page](const luciole::Location& file) {
             if (luciole::listsRecentFile(page.browser().model(), file)) {

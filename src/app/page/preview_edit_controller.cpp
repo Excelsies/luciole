@@ -26,6 +26,7 @@ namespace luciole {
         || !m_hooks.focus
         || !m_hooks.focusList
         || !m_hooks.reveal
+        || !m_hooks.select
         || !m_hooks.saved
         || !m_hooks.mayAsk
         || !m_hooks.ask
@@ -113,6 +114,16 @@ namespace luciole {
       return false;
     }
     setShown(shown);
+    if (m_holding) {
+      if (!m_heldAim) {
+        m_heldAim = aimed;
+      }
+      if (aimed == *m_heldAim) {
+        return false;
+      }
+      m_holding = false;
+      m_heldAim.reset();
+    }
     requestLeave();
     return !m_session;
   }

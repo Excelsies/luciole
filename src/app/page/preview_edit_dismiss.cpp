@@ -27,6 +27,10 @@ namespace luciole {
     for (auto& resume : std::exchange(m_resumes, {})) {
       DeferredCall::callLater(std::move(resume));
     }
+    // The list and the editor must name the same file again, or the next frame asks about leaving it once more.
+    if (m_file && !m_hooks.select(*m_file)) {
+      m_holding = true;
+    }
     refresh();
     return true;
   }

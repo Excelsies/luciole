@@ -168,6 +168,11 @@ namespace luciole {
     return model.selection().selected.contains(*id) ? model.setFocus(id) : model.select(*id, SelectionMode::Toggle);
   }
 
+  bool selectFile(DirectoryModel& model, const Location& file) {
+    const auto id = rowOf(model, file);
+    return id && model.select(*id);
+  }
+
   std::optional<WorkbenchEntry>
   listEntryAt(const DirectoryModel& model, const VirtualGridView& list, float x, float y) {
     const auto index = list.itemAtScene(x, y);

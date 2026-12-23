@@ -198,6 +198,17 @@ namespace {
     rig.frames([&] { return close.resumed == 1; });
     TEST_CHECK(close.closed == 0 && rig.editor->gate().editing() && rig.editor->unsaved());
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
+    // The list and the editor agree again, so nothing reopens the question: a second Escape has nothing to discard.
+    const int asked = rig.asks;
+    for (int frame = 0; frame < 30; ++frame) {
+      rig.frame();
+    }
+    TEST_CHECK(rig.asks == asked && !rig.question);
+    TEST_CHECK(rig.editor->gate().editing() && rig.editor->unsaved());
+    TEST_CHECK(rig.editor->file() && rig.editor->file()->basename() == "a.txt");
+    const auto& selection = rig.browser.model().selection();
+    TEST_CHECK(selection.selected.size() == 1);
+    TEST_CHECK(selection.focused && rig.browser.model().entry(*selection.focused)->name == "a.txt");
   }
 
   // The window's close button: the window asks first and closes on the action, which the gate lets through without
