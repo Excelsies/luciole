@@ -360,15 +360,21 @@ namespace {
 
   // Frames from a pointer motion until the tiles drawn for the selection are on screen, for steps of a drag over a
   // 2,000 line document. The numbers are printed, not asserted: they depend on the machine and the build.
+  constexpr std::size_t kFirstLine = 3;
+  constexpr std::size_t kLastLine = 15;
+
   void aDragShowsInTheTiles(::test::SceneCapture& capture) {
     setPalette(testPalette());
     SelectRig rig(capture);
     rig.show(textOf(cssLines(2000), "style.css"));
+    // The pointer stays inside the view: past its bottom edge a drag autoscrolls on a timer, and how far the selection
+    // then reaches depends on how long the frames took.
+    TEST_CHECK(rig.point(at(kLastLine, 5)).second < static_cast<float>(rig.rig.height));
     rig.press(rig.point(at(1, 3)));
     rig.rig.settle();
     std::vector<double> millis;
     std::vector<std::size_t> frames;
-    for (std::size_t line = 3; line < 23; ++line) {
+    for (std::size_t line = kFirstLine; line <= kLastLine; ++line) {
       const auto to = rig.point(at(line, 5));
       const auto begin = Clock::now();
       rig.moveTo(to);
@@ -381,9 +387,10 @@ namespace {
       millis.push_back(std::chrono::duration<double, std::milli>(Clock::now() - begin).count());
       frames.push_back(count);
     }
-    rig.release(rig.point(at(22, 5)));
+    rig.release(rig.point(at(kLastLine, 5)));
     rig.rig.settle();
-    rig.expectDrawn(at(1, 3), at(22, 5));
+    TEST_CHECK(rig.rig.view->scrollY() == 0.0F);
+    rig.expectDrawn(at(1, 3), at(kLastLine, 5));
     std::ranges::sort(millis);
     std::println(
         "a drag step to its tiles on screen, 2000 lines, {} steps: median {:.1f} ms, worst {:.1f} ms, up to {} frames",
