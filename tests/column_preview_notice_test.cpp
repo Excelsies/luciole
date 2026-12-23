@@ -380,7 +380,8 @@ namespace {
         rig, "odd.wav",
         std::string(
             "RIFF\x34\x00\x00\x00WAVEfmt \x10\x00\x00\x00\xFF\x7F\x01\x00\x40\x1F\x00\x00\x80\x3E\x00\x00"
-            "\x02\x00\x10\x00data\x10\x00\x00\x00",
+            "\x02\x00\x10\x00"
+            "data\x10\x00\x00\x00",
             44
         ) + std::string(16, '\0')
     );

@@ -6,7 +6,8 @@
 
 luciole::LaunchRules
 luciole::launchRules(const BrowserSettings& settings, std::function<void(const Location&)> reveal) {
-  LaunchRules rules{.checkContents = settings.launchCheckContents};
+  LaunchRules rules;
+  rules.checkContents = settings.launchCheckContents;
   if (settings.launchShowInFolder) {
     rules.decide = [browse = settings.browseArchives,
                     openAsArchive = settings.openAsArchive](const Location& file, std::string_view contentType) {

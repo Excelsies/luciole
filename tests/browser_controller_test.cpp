@@ -444,7 +444,7 @@ namespace {
 
     // Without the content check a name that is no archive's opens at once, with no wait.
     BrowserController byName({}, false);
-    byName.openLaunchLocation(archive, browse, {.checkContents = false});
+    byName.openLaunchLocation(archive, browse, {.checkContents = false, .decide = {}, .reveal = {}});
     TEST_CHECK(byName.model().snapshot().location == archive);
     // A file is no folder: opened as given, its listing reports an error.
     pump.until([&] { return byName.model().snapshot().status != DirectoryStatus::Loading; });
@@ -461,7 +461,7 @@ namespace {
     bool refused = false;
     try {
       BrowserController unpaired({}, false);
-      unpaired.openLaunchLocation(plain, browse, {.decide = decide});
+      unpaired.openLaunchLocation(plain, browse, {.decide = decide, .reveal = {}});
     } catch (const std::invalid_argument&) {
       refused = true;
     }

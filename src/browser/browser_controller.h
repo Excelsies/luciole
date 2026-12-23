@@ -36,8 +36,8 @@ namespace luciole {
     // Off, only a name that looks like an archive waits for a check; any other target opens at once.
     bool checkContents = true;
     // Decides for a regular file from its content type; empty: an archive browses, anything else opens as given.
-    std::function<LaunchAction(const Location&, std::string_view contentType)> decide{};
-    std::function<void(const Location&)> reveal{}; // set whenever `decide` is; runs for LaunchAction::Reveal, once the folder is open
+    std::function<LaunchAction(const Location&, std::string_view contentType)> decide;
+    std::function<void(const Location&)> reveal; // set whenever `decide` is; runs for LaunchAction::Reveal, once the folder is open
   };
 
   class BrowserController {

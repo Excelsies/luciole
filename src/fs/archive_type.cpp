@@ -162,7 +162,7 @@ luciole::LaunchFile luciole::queryLaunchFile(const Location& location, const Can
   }
   const auto type = g_file_info_get_file_type(info.get());
   if (type == G_FILE_TYPE_SPECIAL) {
-    return {.special = true};
+    return {.special = true, .contentType = {}};
   }
   if (type != G_FILE_TYPE_REGULAR) {
     return {};

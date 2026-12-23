@@ -14,7 +14,7 @@ namespace {
   std::size_t gAllocated = 0;
 }
 
-void* operator new(std::size_t size) {
+[[gnu::noinline]] void* operator new(std::size_t size) {
   gAllocated += size;
   if (void* block = std::malloc(size == 0 ? 1 : size)) {
     return block;
@@ -22,16 +22,16 @@ void* operator new(std::size_t size) {
   throw std::bad_alloc();
 }
 
-void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
+[[gnu::noinline]] void* operator new(std::size_t size, const std::nothrow_t& /*tag*/) noexcept {
   gAllocated += size;
   return std::malloc(size == 0 ? 1 : size);
 }
 
-void operator delete(void* block) noexcept { std::free(block); }
+[[gnu::noinline]] void operator delete(void* block) noexcept { std::free(block); }
 
-void operator delete(void* block, const std::nothrow_t& /*tag*/) noexcept { std::free(block); }
+[[gnu::noinline]] void operator delete(void* block, const std::nothrow_t& /*tag*/) noexcept { std::free(block); }
 
-void operator delete(void* block, std::size_t /*size*/) noexcept { std::free(block); }
+[[gnu::noinline]] void operator delete(void* block, std::size_t /*size*/) noexcept { std::free(block); }
 
 namespace {
   using namespace luciole::workbench;

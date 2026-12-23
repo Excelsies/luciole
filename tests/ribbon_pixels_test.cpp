@@ -127,10 +127,11 @@ namespace {
 
     // Lays the pane out until the part shows `tree`, then captures it.
     GlPixels show(SceneCapture& capture, const Tree& tree, float height, float scale, float width = kWidth) {
+      const auto colors = workbenchPalette(palette);
       const PartInputs inputs{
           .snapshot = {.tree = std::make_shared<const Tree>(tree), .serial = 1},
           .settings = {},
-          .palette = workbenchPalette(palette),
+          .palette = colors,
       };
       root.children().front()->setSize(width, height);
       for (int round = 0; round < 3; ++round) {

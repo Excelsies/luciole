@@ -25,7 +25,7 @@ namespace luciole {
   struct LaunchFile {
     bool regular = false;
     bool special = false;
-    std::string contentType{}; // empty when unknown
+    std::string contentType; // empty when unknown
   };
   LaunchFile queryLaunchFile(const Location& location, const CancelToken& token);
   // The decompressed name of a single compressed file such as dump.sql.gz; never a compressed TAR.
