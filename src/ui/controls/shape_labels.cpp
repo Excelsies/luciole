@@ -1,5 +1,6 @@
 #include "ui/controls/shape_labels.h"
 
+#include "model/content_type_glyph.h"
 #include "render/core/renderer.h"
 #include "render/scene/text_node.h"
 #include "ui/controls/glyph.h"
@@ -120,11 +121,11 @@ std::string_view categoryGlyph(FileCategory category) {
   case FileCategory::Video:
     return "movie";
   case FileCategory::Audio:
-    return "music";
+    return luciole::genericIconGlyph("audio-x-generic");
   case FileCategory::Document:
     return "file-text";
   case FileCategory::Code:
-    return "code";
+    return luciole::genericIconGlyph("text-x-script");
   case FileCategory::Archive:
     return "file-zip";
   case FileCategory::Data:
@@ -134,7 +135,8 @@ std::string_view categoryGlyph(FileCategory category) {
   case FileCategory::Other:
     break;
   }
-  return "file";
+  // The glyph upstream gives a type it cannot place.
+  return luciole::contentTypeGlyph({}, {});
 }
 
 ShapeLabels::ShapeLabels(Node& layer) : m_layer(layer) { m_slots.reserve(kCap); }

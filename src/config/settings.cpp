@@ -186,6 +186,8 @@ namespace {
     });
   }
 
+  // Replaces or removes only recognized preference keys; unknown values, arrays and tables written by another
+  // application version survive.
   std::string formatPatch(const Patch& patch, toml::table document, const luciole::BrowserSettings& inherited) {
     toml::table browser;
     if (const auto* existing = document["browser"].as_table()) {
@@ -248,6 +250,9 @@ template double& luciole::preferenceValue(BrowserSettings&, PreferenceKey<double
 template luciole::ActivationMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ActivationMode>);
 template luciole::TypingMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TypingMode>);
 template luciole::DropAction& luciole::preferenceValue(BrowserSettings&, PreferenceKey<DropAction>);
+template luciole::ArchiveFormat& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ArchiveFormat>);
+template luciole::ArchiveCompressionLevel&
+luciole::preferenceValue(BrowserSettings&, PreferenceKey<ArchiveCompressionLevel>);
 template luciole::SortField& luciole::preferenceValue(BrowserSettings&, PreferenceKey<SortField>);
 template luciole::Grouping& luciole::preferenceValue(BrowserSettings&, PreferenceKey<Grouping>);
 template luciole::ViewMode& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ViewMode>);
@@ -277,6 +282,9 @@ template const luciole::TypingMode& luciole::preferenceValue(const BrowserSettin
 template const luciole::DropAction& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<DropAction>);
 template const luciole::ChooserStartFolder&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ChooserStartFolder>);
+template const luciole::ArchiveFormat& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ArchiveFormat>);
+template const luciole::ArchiveCompressionLevel&
+luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ArchiveCompressionLevel>);
 template const luciole::SortField& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<SortField>);
 template const luciole::Grouping& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<Grouping>);
 template const luciole::ViewMode& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ViewMode>);
@@ -482,6 +490,7 @@ luciole::AtomicWriteState luciole::ConfigService::saveOverrides(std::span<const 
           }
         }
         applyPatch(candidate, *patch);
+        // A no-op save leaves the file's exact bytes untouched.
         if (*patch == previous) {
           return std::nullopt;
         }

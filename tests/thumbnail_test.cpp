@@ -15,6 +15,7 @@
 #include "thumbnails/thumbnail_service.h"
 #include "thumbnails/thumbnail_store.h"
 #include "thumbnails/thumbnail_worker.h"
+#include "timestamp_fixture.h"
 
 #include <algorithm>
 #include <chrono>
@@ -399,9 +400,17 @@ namespace {
     put32(ico, 14, static_cast<std::uint32_t>(pngData.size()));
     put32(ico, 18, 22);
     ico.insert(ico.end(), pngData.begin(), pngData.end());
-    decoded = luciole::decodeRasterImage(ico, 128, 1000000, cancel.get());
-    TEST_CHECK(decoded && decoded->rgba == picture().rgba);
-    // Verify both PNG-backed and 32-bit DIB icon transparency.
+    // Some ICO loaders only support DIB images. Check PNG support independently of Luciole.
+    {
+      const GioPtr<GInputStream> stream(g_memory_input_stream_new_from_data(ico.data(), ico.size(), nullptr));
+      const GioPtr<GdkPixbuf> pngIcon(gdk_pixbuf_new_from_stream(stream.get(), nullptr, nullptr));
+      decoded = luciole::decodeRasterImage(ico, 128, 1000000, cancel.get());
+      TEST_CHECK(decoded.has_value() == static_cast<bool>(pngIcon));
+      if (decoded) {
+        TEST_CHECK(decoded->rgba == picture().rgba);
+      }
+    }
+    // Always verify 32-bit DIB icon transparency.
     ico.resize(22);
     ico[6] = 2;
     ico[7] = 1;
@@ -623,11 +632,18 @@ namespace {
     );
     const auto one = store.root() / "normal" / luciole::ThumbnailStore::filename(first);
     const auto budget = fs::file_size(one) + 32;
+    // Pruning includes other applications' thumbnails across all size classes.
+    for (const auto& entry : fs::recursive_directory_iterator(store.root())) {
+      if (entry.is_regular_file() && entry.path().extension() == ".png") {
+        test::backdate(entry.path());
+      }
+    }
     store.write(make(second, "source-two"), 128, budget, cancel.get());
     const auto two = store.root() / "normal" / luciole::ThumbnailStore::filename(second);
     TEST_CHECK(!fs::exists(one) && fs::exists(two) && fs::file_size(two) <= budget);
     // Same budget again: the size estimate must still trigger a rescan and prune when the write would exceed it.
     const auto third = luciole::Location::fromPath("/tmp/cache-three.png").uri();
+    test::backdate(two);
     store.write(make(third, "source-three"), 128, budget, cancel.get());
     const auto three = store.root() / "normal" / luciole::ThumbnailStore::filename(third);
     TEST_CHECK(!fs::exists(two) && fs::exists(three));
@@ -1346,9 +1362,9 @@ namespace {
     ++snapshot.generation;
     service.synchronizeSources(snapshot);
     TEST_CHECK(service.touch(asset, true) && service.request(entry, 128) == asset && asset->pixels);
-    const auto oldMtime = fs::last_write_time(path);
+    const auto before = test::fileStamp(path);
     write(path, alternate);
-    fs::last_write_time(path, oldMtime);
+    test::restoreTimesAfterEdit(path, before);
     auto updated = source(path, pump);
     TEST_CHECK(
         updated.size == entry.size
@@ -1401,11 +1417,11 @@ namespace {
     asset = thumbnails.request(entry, 48);
     TEST_CHECK(asset && asset->ready && asset->pixels);
     TEST_CHECK(thumbnails.prepared(entry) == asset && thumbnails.queuedJobs() == 0);
-    const auto stampBefore = fs::last_write_time(path);
+    const auto stampBefore = test::fileStamp(path);
     auto replacement = picture();
     std::ranges::fill(replacement.rgba, 255);
     write(path, png(replacement));
-    fs::last_write_time(path, stampBefore);
+    test::restoreTimesAfterEdit(path, stampBefore);
     entry = source(path, pump);
     asset = thumbnails.request(entry, 48);
     pump.until([&] { return asset->ready; });
@@ -1453,8 +1469,7 @@ namespace {
     visible.reset();
     overscan.clear();
     thumbnails.endFrame();
-    pump.drain();
-    TEST_CHECK(thumbnails.queuedJobs() == 0 && thumbnails.activeJobs() == 0);
+    pump.until([&] { return thumbnails.queuedJobs() == 0 && thumbnails.activeJobs() == 0; });
     const auto uncached = fixture.root / "uncached.png";
     write(uncached, png(picture()));
     entry = source(uncached, pump);

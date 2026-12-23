@@ -13,6 +13,9 @@
 #include <fstream>
 #include <print>
 #include <stdexcept>
+#include <string>
+#include <string_view>
+#include <vector>
 
 namespace {
   using namespace std::chrono_literals;
@@ -20,6 +23,7 @@ namespace {
   using luciole::BrowserController;
   using luciole::DirectoryStatus;
   using luciole::EntryId;
+  using luciole::LaunchAction;
   using luciole::Location;
 
   struct Fixture {
@@ -389,6 +393,89 @@ namespace {
     pump.ready(browser);
     pump.drainFor(30ms);
     TEST_CHECK(revealed.empty() && browser.model().snapshot().location == child);
+  }
+  void testArchiveLaunch() {
+    Fixture fixture;
+    Pump pump;
+    const auto root = Location::fromPath(fixture.path.native());
+    const auto archive = root.child("package.xdc");
+    // The local ZIP header identifies the type without a .zip suffix. ArchiveService validates the contents.
+    std::ofstream(fixture.path / "package.xdc", std::ios::binary) << "PK\003\004";
+    fs::create_directory(fixture.path / "folder.zip");
+    BrowserController browser({}, false);
+    std::vector<Location> browsed;
+    const auto browse = [&](const Location& file) { browsed.push_back(file); };
+    browser.openLaunchLocation(archive, browse);
+    pump.until([&] { return browser.model().snapshot().location.has_value(); });
+    pump.ready(browser);
+    TEST_CHECK(browser.model().snapshot().location == root && !browser.canBack());
+    TEST_CHECK(browsed == std::vector{archive});
+
+    const auto folder = root.child("folder.zip");
+    browser.openLaunchLocation(folder, browse);
+    pump.until([&] { return browser.model().snapshot().location == folder; });
+    pump.ready(browser);
+    TEST_CHECK(browsed == std::vector{archive});
+
+    // Hold the launch reply until after navigation, even when the MIME lookup has already finished.
+    auto* context = g_main_context_new();
+    g_main_context_push_thread_default(context);
+    browser.openLaunchLocation(archive, browse);
+    g_main_context_pop_thread_default(context);
+    pump.until([&] { return g_main_context_pending(context); });
+    browser.open(root.child("child"));
+    TEST_CHECK(g_main_context_iteration(context, false));
+    g_main_context_unref(context);
+    pump.ready(browser);
+    TEST_CHECK(browser.model().snapshot().location == root.child("child") && browsed == std::vector{archive});
+  }
+  void testLaunchRules() {
+    Fixture fixture;
+    Pump pump;
+    const auto root = Location::fromPath(fixture.path.native());
+    const auto archive = root.child("package.xdc");
+    const auto plain = root.child("notes.txt");
+    std::ofstream(fixture.path / "package.xdc", std::ios::binary) << "PK\003\004";
+    std::ofstream(fixture.path / "notes.txt") << "text";
+    std::vector<Location> browsed;
+    std::vector<Location> revealed;
+    const auto browse = [&](const Location& file) { browsed.push_back(file); };
+    const auto reveal = [&](const Location& file) { revealed.push_back(file); };
+
+    // Without the content check a name that is no archive's opens at once, with no wait.
+    BrowserController byName({}, false);
+    byName.openLaunchLocation(archive, browse, {.checkContents = false});
+    TEST_CHECK(byName.model().snapshot().location == archive);
+    // A file is no folder: opened as given, its listing reports an error.
+    pump.until([&] { return byName.model().snapshot().status != DirectoryStatus::Loading; });
+    TEST_CHECK(byName.model().snapshot().status == DirectoryStatus::Error);
+    TEST_CHECK(browsed.empty());
+
+    // The decision sees the content type of a regular file and chooses what happens to it.
+    std::vector<std::string> seen;
+    const auto decide = [&](const Location& file, std::string_view type) {
+      seen.emplace_back(type);
+      return file == plain ? LaunchAction::Reveal : LaunchAction::OpenAsGiven;
+    };
+    // A decision without its reveal step is refused up front, not when the file is found.
+    bool refused = false;
+    try {
+      BrowserController unpaired({}, false);
+      unpaired.openLaunchLocation(plain, browse, {.decide = decide});
+    } catch (const std::invalid_argument&) {
+      refused = true;
+    }
+    TEST_CHECK(refused);
+    BrowserController decided({}, false);
+    decided.openLaunchLocation(plain, browse, {.decide = decide, .reveal = reveal});
+    pump.until([&] { return !revealed.empty(); });
+    pump.ready(decided);
+    TEST_CHECK(decided.model().snapshot().location == root && revealed == std::vector{plain} && browsed.empty());
+    TEST_CHECK(seen == std::vector<std::string>{"text/plain"});
+
+    decided.openLaunchLocation(archive, browse, {.decide = decide, .reveal = reveal});
+    pump.until([&] { return decided.model().snapshot().location == archive; });
+    TEST_CHECK(browsed.empty() && revealed.size() == 1);
   }
   void testRecursiveSearch() {
     Fixture fixture;
@@ -1299,6 +1386,8 @@ int main() {
     testNavigation();
     testFailureAndLiveUpdates();
     testTypedFilePaths();
+    testArchiveLaunch();
+    testLaunchRules();
     testRecursiveSearch();
     testBackupPolicyAndSearch();
     testSearchLifetimeAndPartialFailure();

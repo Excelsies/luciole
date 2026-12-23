@@ -4,6 +4,7 @@
 #include "app/page/preview_edit_keys.h"
 #include "app/page/workbench_session.h"
 #include "app/startup_trace.h"
+#include "app/workspace_layout.h"
 #include "browser/action_registry.h"
 #include "browser/browser_controller.h"
 #include "browser/location_presentation.h"
@@ -21,8 +22,6 @@
 #include "core/timer_manager.h"
 #include "core/ui_phase.h"
 #include "cursor-shape-v1-client-protocol.h"
-#include "fs/archive_container.h"
-#include "fs/archive_type.h"
 #include "fs/background_job.h"
 #include "fs/drive_monitor.h"
 #include "fs/gio_ptr.h"
@@ -354,20 +353,11 @@ void BrowserPage::fontChanged() {
   }
 }
 
-bool BrowserPage::initialize(const std::optional<std::string>& initialLocation) {
-  if (!initialLocation) {
-    browser().home();
-  } else {
-    // An archive handed over by another app opens its folder and browses it; the name check keeps folders sync.
-    (void)luciole::openStartPath(
-        browser(), *initialLocation,
-        {.browseArchives = settings().browseArchives,
-         .openAsArchive = settings().openAsArchive,
-         .browse = [this](const luciole::Location& archive) { m_archiveController.browse(archive); },
-         .reveal = [this](const luciole::Location& file) { revealOnReload({file}); }}
-    );
-  }
-  return true;
+void BrowserPage::openLaunchLocation(const luciole::Location& location) {
+  browser().openLaunchLocation(
+      location, [this](const luciole::Location& archive) { m_archiveController.browse(archive); },
+      luciole::launchRules(settings(), [this](const luciole::Location& file) { revealOnReload({file}); })
+  );
 }
 
 void BrowserPage::revealItems(std::vector<luciole::Location> items, bool properties) {
@@ -809,6 +799,9 @@ void BrowserPage::focusChanged(InputArea* focused) {
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
+bool BrowserPage::locationSuggestionsContain(float x, float y) const {
+  return !overlay() && m_locationBar.completionsContain(x, y);
+}
 bool BrowserPage::inlineRenameTab(bool reverse) { return m_renameController.tabKey(reverse); }
 void BrowserPage::commitInlineRename() { m_renameController.commitOrCancelInline(); }
 bool BrowserPage::sidebarKey(const KeyboardEvent& event) { return m_sidebar.key(event); }
@@ -924,7 +917,9 @@ bool BrowserPage::dimsWindow() const {
 bool BrowserPage::overlay() const { return m_archiveController.open() || m_diskUsageController.open(); }
 
 void BrowserPage::overlayNavigate(bool back) {
-  if (m_diskUsageController.open()) {
+  if (m_archiveController.open()) {
+    m_archiveController.navigateHistory(back);
+  } else if (m_diskUsageController.open()) {
     m_diskUsageController.navigateHistory(back);
   }
 }
@@ -982,7 +977,13 @@ void BrowserPage::rebind(luciole::WindowSurface& surface, InputDispatcher& dispa
   m_dispatcher = &dispatcher;
 }
 
-void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner) {
+LayoutRect BrowserPage::paneTabBounds() const {
+  float x = 0, y = 0;
+  Node::absolutePosition(m_paneTitle, x, y);
+  return {x, y + (m_paneTitle->height() - kTabStripHeight) * 0.5F, m_paneTitle->width(), kTabStripHeight};
+}
+
+void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner, bool showTabs) {
   m_pageBounds = bounds;
   if (!m_visible) {
     m_visible = true;
@@ -997,7 +998,7 @@ void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner) {
   const bool split = m_hasOther && m_hasOther();
   m_paneHeader->setVisible(split);
   m_paneHeader->setParticipatesInLayout(split);
-  m_paneTitle->setText(title());
+  m_paneTitle->setText(showTabs ? std::string{} : title());
   m_paneTitle->setColor(colorSpecFromRole(active ? ColorRole::Primary : ColorRole::OnSurfaceVariant));
   prepareFrame(true, true);
   stampFocusKeys(*m_root);
@@ -1231,6 +1232,10 @@ void BrowserPage::pointer(const PointerEvent& event) {
       return;
     }
   }
+  if (page && locationSuggestionsContain(x, y) && !m_dragDrop.dragging()) {
+    pointerOverlay(*input, event, x, y);
+    return;
+  }
   if (page && sidebarOverlays(x, y) && !m_dragDrop.dragging()) {
     if (event.type == PointerEvent::Type::Button && event.pressed && event.button == BTN_MIDDLE && m_workspaceRequest) {
       (void)openInNewTab(x, y);
@@ -1307,19 +1312,6 @@ void BrowserPage::pointer(const PointerEvent& event) {
   }
   if (page && m_locationBar.press(event, x, y)) {
     return;
-  }
-  if (page
-      && event.type == PointerEvent::Type::Button
-      && event.pressed
-      && event.button == BTN_LEFT
-      && !m_surface->serverDecorated()
-      && !m_surface->maximized()
-      && !m_surface->fullscreen()) {
-    const auto edges = resizeEdges(x, y);
-    if (edges != XDG_TOPLEVEL_RESIZE_EDGE_NONE) {
-      m_surface->beginResize(event.serial, edges);
-      return;
-    }
   }
   dispatchPointer(*input, event, x, y);
   if (input == &m_submenus.dispatcher() && event.type != PointerEvent::Type::Leave) {
@@ -1568,6 +1560,10 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
     m_menuController.key(event);
     return;
   }
+  // A new tab is active before its first frame builds the scene these handlers use.
+  if (m_root == nullptr) {
+    return;
+  }
   if (editorFocused() && m_editing->key(event)) {
     return;
   }
@@ -1797,7 +1793,8 @@ luciole::ActionContext BrowserPage::actionContext() const {
       .context = browser().contextSerial(),
       .query = browser().searchQuery(),
       .canBack = m_miller.enabled() ? m_miller.canBack() : m_browser.canBack(),
-      .canForward = m_miller.enabled() ? m_miller.canForward() : m_browser.canForward(),
+      .canForward =
+          (m_miller.enabled() ? m_miller.canForward() : m_browser.canForward()) || m_archiveController.canReenter(),
       .canUp = browser().canUp(),
       .operationsBusy =
           m_jobs.busy() || m_transferController.pastePending() || m_transferController.extractionPending(),
@@ -2135,6 +2132,21 @@ void BrowserPage::runAction(
       }},
       {Action::DiskUsage,
        [](BrowserPage& page, const Call& call) { page.m_diskUsageController.open(*call.request.folder); }},
+      {Action::NewTab, [](BrowserPage& page, const Call&) {
+        page.requestWorkspace(WorkspaceCommand::NewTab, std::nullopt, std::nullopt);
+      }},
+      {Action::NewWindow, [](BrowserPage& page, const Call&) {
+        page.requestWorkspace(WorkspaceCommand::NewWindow, std::nullopt, std::nullopt);
+      }},
+      {Action::SplitView, [](BrowserPage& page, const Call&) {
+        page.requestWorkspace(WorkspaceCommand::Split, std::nullopt, std::nullopt);
+      }},
+      {Action::CloseWindow, [](BrowserPage& page, const Call&) {
+        page.requestWorkspace(WorkspaceCommand::CloseWindow, std::nullopt, std::nullopt);
+      }},
+      {Action::ClosePane, [](BrowserPage& page, const Call&) {
+        page.requestWorkspace(WorkspaceCommand::ClosePane, std::nullopt, std::nullopt);
+      }},
       {Action::KeyboardShortcuts, [](BrowserPage& page, const Call&) { page.m_shortcutsController.open(); }},
   });
   static_assert(luciole::actionTableInOrder(kHandlers));
@@ -2357,6 +2369,10 @@ void BrowserPage::scrollToOnReload(luciole::Location file) {
 }
 
 void BrowserPage::navigateHistory(bool back) {
+  if (!back && m_archiveController.canReenter()) {
+    m_archiveController.reenter();
+    return;
+  }
   if (!m_miller.enabled()) {
     (void)(back ? m_browser.back() : m_browser.forward());
     return;
@@ -2692,6 +2708,9 @@ void BrowserPage::applySettings(const luciole::BrowserSettings& settings, bool f
     if (before.toolbarOrder != settings.toolbarOrder) {
       arrangeToolbar();
     }
+    if (before.showSearchField && !settings.showSearchField) {
+      m_locationBar.hideUnusedSearch();
+    }
     showToolbarButtons();
   }
   m_browserDirty = true;
@@ -2708,6 +2727,7 @@ void BrowserPage::showToolbarButtons() {
     node->setVisible(show);
     node->setParticipatesInLayout(show);
   }
+  m_locationBar.syncSearchVisibility();
 }
 
 void BrowserPage::syncClockRefresh() {
@@ -3208,22 +3228,6 @@ void BrowserPage::revealPendingTargets() {
   }
 }
 
-std::uint32_t BrowserPage::resizeEdges(float x, float y) const {
-  const bool left = x<6, right = x> static_cast<float>(m_surface->width()) - 6;
-  const bool top = y<6, bottom = y> static_cast<float>(m_surface->height()) - 6;
-  if (top) {
-    return left ? XDG_TOPLEVEL_RESIZE_EDGE_TOP_LEFT
-        : right ? XDG_TOPLEVEL_RESIZE_EDGE_TOP_RIGHT
-                : XDG_TOPLEVEL_RESIZE_EDGE_TOP;
-  }
-  if (bottom) {
-    return left ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_LEFT
-        : right ? XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM_RIGHT
-                : XDG_TOPLEVEL_RESIZE_EDGE_BOTTOM;
-  }
-  return left ? XDG_TOPLEVEL_RESIZE_EDGE_LEFT : right ? XDG_TOPLEVEL_RESIZE_EDGE_RIGHT : XDG_TOPLEVEL_RESIZE_EDGE_NONE;
-}
-
 void BrowserPage::prepareFrame(bool, bool layout) {
   if (!m_renderer.makeCurrent(m_surface->renderTarget())) {
     return;
@@ -3413,6 +3417,9 @@ void BrowserPage::layoutFrame(Renderer& renderer) {
     m_body->arrange(renderer, m_pageBounds);
     m_detailsHeader.layoutHeader(renderer);
   }
+  if (!m_miller.enabled()) {
+    (m_viewMode == luciole::ViewMode::Grid ? m_gridAdapter : m_listAdapter).finishLayout();
+  }
   syncVisibleEntries();
   m_statusBar.arrange(renderer, statusArea());
   m_workbench.setTabRoom(m_statusBar.tabHeight());
@@ -3588,11 +3595,13 @@ std::unique_ptr<Flex> BrowserPage::buildToolbar() {
       }
     });
   }
+  // Hidden until the window takes it, so a pane that was never active (a restored split) shows no stray copy.
   auto toolbar = ui::row(
       {.out = &m_toolbar,
        .align = FlexAlign::Center,
        .paddingV = (kNavigationToolbarHeight - Style::controlHeight) * 0.5F,
-       .paddingH = kWorkspaceInset},
+       .paddingH = kWorkspaceInset,
+       .visible = false},
       std::move(clicks)
   );
   // In ToolbarItem order; arrangeToolbar() places them in the saved order.

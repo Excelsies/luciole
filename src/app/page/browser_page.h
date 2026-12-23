@@ -123,7 +123,8 @@ public:
   // The system font changed: rebuild the file views and lay out the window and its popup again.
   void fontChanged();
 
-  bool initialize(const std::optional<std::string>& initialLocation);
+  void openLaunchLocation(const luciole::Location& location);
+
   // Select `items` once the current folder finishes loading; optionally open their Properties.
   void revealItems(std::vector<luciole::Location> items, bool properties);
 
@@ -176,6 +177,7 @@ public:
   void windowFocusChanged(bool entered);
   void windowVisibilityChanged(bool visible);
   bool completeLocationOnTab(std::uint32_t modifiers);
+  bool locationSuggestionsContain(float x, float y) const;
   bool inlineRenameTab(bool reverse);
   void commitInlineRename();
   bool sidebarKey(const KeyboardEvent& event);
@@ -210,7 +212,8 @@ public:
   // Moves the page to another window: its surface and that window's input dispatcher.
   void rebind(luciole::WindowSurface& surface, InputDispatcher& dispatcher);
   // `roundCorner`: this pane starts the content plane beside the sidebar and rounds its top-left corner.
-  void prepare(LayoutRect bounds, bool active, bool roundCorner);
+  void prepare(LayoutRect bounds, bool active, bool roundCorner, bool showTabs = false);
+  LayoutRect paneTabBounds() const;
   void deactivate();
   void hide();
   void mount(Node& host);
@@ -369,7 +372,6 @@ private:
   void pointerOverlay(InputDispatcher& input, const PointerEvent& event, float x, float y);
   bool millerPointer(const PointerEvent& event, float x, float y);
   void dispatchPointer(InputDispatcher& input, const PointerEvent& event, float x, float y);
-  std::uint32_t resizeEdges(float x, float y) const;
   bool escapeGesture(const KeyboardEvent& event);
   // Dispatches the first of `actions` whose table shortcut matches the key.
   bool dispatchShortcut(const KeyboardEvent& event, std::initializer_list<Action> actions);
@@ -531,7 +533,7 @@ private:
                               m_dragDrop};
   DragDropController m_dragDrop{*this,   m_connection, m_pins,    m_transferController, m_thumbnails,
                                 m_icons, m_miller,     m_sidebar, m_locationBar};
-  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection, m_dragDrop};
+  ArchiveController m_archiveController{*this, m_launcher, m_icons, m_connection, m_dragDrop, m_preferences};
   FileKeyboardController m_fileKeys{*this, m_textInput, m_miller, m_menuController, m_locationBar, m_statusBar};
   Segmented* m_viewSwitch = nullptr;
   StatusBarController m_statusBar{*this, m_animations, m_pins, m_settingsController, m_fileKeys};

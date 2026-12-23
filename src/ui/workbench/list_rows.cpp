@@ -147,7 +147,7 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   m_entry = entry.id;
   m_marks = marks;
   const auto colors = rowColors(marks, m_column == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
-  m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant));
+  m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant), false);
   m_name->setText(entry.displayName());
   m_name->setFontSize(textSize);
   m_name->setColor(colors.label);

@@ -1,23 +1,18 @@
 #include "app/page/initial_archive.h"
 
 #include "fs/archive_container.h"
-#include "fs/archive_type.h"
 
-bool luciole::startsInArchiveBrowser(
-    const Location& location, bool browseArchives, const ArchiveContainerSet& openAsArchive
-) {
-  return browseArchives && (isSupportedArchive(location, "") || opensAsArchive(location, "", openAsArchive));
-}
+#include <utility>
 
-bool luciole::openStartPath(BrowserController& browser, const std::string& text, StartFileActions actions) {
-  if (!isBrowsableArchive(Location::fromUri(text), "")) {
-    return browser.openText(text);
+luciole::LaunchRules
+luciole::launchRules(const BrowserSettings& settings, std::function<void(const Location&)> reveal) {
+  LaunchRules rules{.checkContents = settings.launchCheckContents};
+  if (settings.launchShowInFolder) {
+    rules.decide = [browse = settings.browseArchives,
+                    openAsArchive = settings.openAsArchive](const Location& file, std::string_view contentType) {
+      return browse && opensAsArchive(file, contentType, openAsArchive) ? LaunchAction::Browse : LaunchAction::Reveal;
+    };
+    rules.reveal = std::move(reveal);
   }
-  return browser.openTypedText(text, [actions = std::move(actions)](const Location& file) {
-    if (startsInArchiveBrowser(file, actions.browseArchives, actions.openAsArchive)) {
-      actions.browse(file);
-    } else {
-      actions.reveal(file);
-    }
-  });
+  return rules;
 }

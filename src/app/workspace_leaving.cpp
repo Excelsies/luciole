@@ -69,49 +69,62 @@ void WorkspaceApplication::askBeforeDriveLeave(
 void WorkspaceApplication::executeAsked(
     luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command, std::optional<luciole::Location> location
 ) {
-  // Asking shows each page as the active pane of the selected tab; the command acts on the panes as they were, and
-  // the tab selected before comes back.
-  const auto active = m_model.layout(tab).transform([](const auto& layout) { return layout.active; });
-  const auto selected = m_model.windows().at(window).selected;
+  // Asking selects each page's tab in its pane; the command acts on the panes as they were, so the selected tab of
+  // both panes and the active tab come back before it runs.
+  const auto before = m_model.windows().at(window);
   auto pages = leavingPages(window, tab, command);
   const bool asks = std::ranges::any_of(pages, [this](auto page) { return unsaved(page); });
-  leaveThen(std::move(pages), [this, window, tab, command, location = std::move(location), active, selected, asks] {
+  auto asked = pages;
+  leaveThen(std::move(pages), [this, window, tab, command, location = std::move(location), before, asks, asked] {
     if (m_model.owner(tab) != window) {
       return;
     }
-    if (active) {
-      (void)m_model.focus(window, *active);
+    // A tab that joined the set while the question was open was not asked: the command is dropped, not run.
+    const auto now = leavingPages(window, tab, command);
+    if (!std::ranges::all_of(now, [&asked](auto page) { return std::ranges::contains(asked, page); })) {
+      return;
+    }
+    if (asks) {
+      for (const auto& pane : before.panes) {
+        if (pane.selected && m_model.owner(pane.selected) == window) {
+          select(window, pane.selected);
+        }
+      }
+      // The old active tab may be gone; then the focus goes to the selected tab of its pane, else of the other
+      // pane, the order the model itself uses after a close.
+      if (!m_model.focus(window, before.active)) {
+        for (const auto index : {before.activeIndex(), 1 - before.activeIndex()}) {
+          const auto selected = index < before.panes.size() ? before.panes[index].selected : luciole::TabId{0};
+          if (selected && m_model.owner(selected) == window && m_model.focus(window, selected)) {
+            break;
+          }
+        }
+      }
     }
     execute(window, tab, command, location);
-    if (asks && m_model.owner(selected) == window) {
-      select(window, selected);
-    }
   });
 }
 
 std::vector<luciole::TabId>
 WorkspaceApplication::leavingPages(luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command) const {
-  const auto layout = m_model.layout(tab);
-  if (!layout) {
+  const auto& record = m_model.windows().at(window);
+  const auto index = record.paneFor(tab);
+  if (!index) {
     return {};
   }
   switch (command) {
   case WorkspaceCommand::Close:
-    return m_model.pages(tab);
-  case WorkspaceCommand::ClosePane: {
-    // The pane execute() closes: a logical tab stands for its active pane.
-    const auto logical = m_model.tabFor(tab);
-    const auto page = logical && *logical == tab ? layout->active : tab;
-    const auto& record = m_model.windows().at(window);
-    if (record.secondary && (page == record.primary || page == *record.secondary)) {
-      return {page};
+    return {tab};
+  case WorkspaceCommand::ClosePane:
+    // closePane acts only on the selected tab of a pane of a split window, and closes every tab of that pane.
+    if (record.split() && record.panes[*index].selected == tab) {
+      return record.panes[*index].tabs;
     }
     return {};
-  }
   case WorkspaceCommand::Split:
-    // Leaving split view keeps the active pane.
-    if (layout->secondary) {
-      return {layout->active == layout->primary ? *layout->secondary : layout->primary};
+    // Leaving split view keeps the pane of `tab` and closes every tab of the other.
+    if (record.split()) {
+      return record.panes[1 - *index].tabs;
     }
     return {};
   default:
@@ -125,26 +138,22 @@ std::vector<luciole::TabId> WorkspaceApplication::windowPages(luciole::WindowId 
   if (found == m_model.windows().end()) {
     return {};
   }
-  auto tabs = found->second.tabs;
-  std::ranges::stable_partition(tabs, [selected = found->second.selected](auto tab) { return tab == selected; });
   std::vector<luciole::TabId> pages;
-  for (const auto tab : tabs) {
-    const auto panes = m_model.pages(tab);
-    pages.insert(pages.end(), panes.begin(), panes.end());
+  for (const auto& pane : found->second.panes) {
+    pages.insert(pages.end(), pane.tabs.begin(), pane.tabs.end());
   }
+  std::ranges::stable_partition(pages, [active = found->second.active](auto page) { return page == active; });
   return pages;
 }
 
 void WorkspaceApplication::reveal(luciole::TabId page) {
   const auto window = m_model.owner(page);
-  const auto tab = m_model.tabFor(page);
-  if (!window || !tab || !m_hosts.contains(*window)) {
+  if (!window || !m_hosts.contains(*window)) {
     return;
   }
   auto& host = *m_hosts.at(*window);
   const bool elsewhere = *window != m_focused;
-  select(*window, *tab);
-  (void)m_model.focus(*window, page);
+  select(*window, page);
   host.surface.requestLayout();
   prepare(host);
   if (elsewhere) {

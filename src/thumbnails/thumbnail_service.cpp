@@ -85,6 +85,14 @@ namespace {
     std::optional<luciole::ThumbnailCacheWrite> write;
     bool decodeNeeded = false;
   };
+  bool hasTransparency(const LoadedImageFile& pixels) {
+    for (std::size_t alpha = 3; alpha < pixels.rgba.size(); alpha += 4) {
+      if (pixels.rgba[alpha] != 255) {
+        return true;
+      }
+    }
+    return false;
+  }
   bool hasBuiltinProvider(std::string_view mime) {
     return mime.starts_with("image/")
         || mime.starts_with("video/")
@@ -182,6 +190,8 @@ namespace {
     const auto sourceStamp = stamp(before);
     const auto relative = std::filesystem::path(*native).lexically_relative(store.root());
     const bool insideCache = !relative.empty() && *relative.begin() != "..";
+    // A video preview is a clean picture: it skips the decorated shared cache and must never overwrite the browsing
+    // thumbnail stored there.
     const bool videoPreview = mime.starts_with("video/") && purpose == luciole::ThumbnailPurpose::Preview;
     // Theme-colored font sheets never enter or come from the shared cache; a helper's picture of a font does.
     const bool uncached = videoPreview || (isFontContentType(mime) && purpose == ThumbnailPurpose::Preview);
@@ -193,6 +203,7 @@ namespace {
         // A helper's picture answers a browsing request, or one no decoder reads; never a preview a decoder reads.
         const bool helperMade = cached->text.contains(kHelperKey);
         const bool helperForPreview = helperMade && builtin && purpose == ThumbnailPurpose::Preview;
+        // Only Luciole's own video entries from an older sampling version regenerate; other writers' images stay.
         const bool oldVideo = mime.starts_with("video/")
             && cached->text.contains("Software")        // check-i18n:ignore-line
             && cached->text.at("Software") == "Luciole" // check-i18n:ignore-line
@@ -680,6 +691,10 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
             request.source, request.side, request.options, request.owner->networkFilesystem, cancel, request.generate,
             request.purpose, request.variant, request.installedOnly, *request.thumbnailers
         );
+        auto& image = result->loaded.image;
+        if (request.purpose == ThumbnailPurpose::Thumbnail && image.pixels) {
+          image.hasTransparency = hasTransparency(*image.pixels);
+        }
       } catch (const std::exception& error) {
         result->error = error.what();
       }

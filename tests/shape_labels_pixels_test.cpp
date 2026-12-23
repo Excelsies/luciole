@@ -301,7 +301,10 @@ namespace {
       TEST_CHECK(GlyphRegistry::contains(name));
     }
     TEST_CHECK(categoryGlyph(FileCategory::Folder) == "folder");
-    TEST_CHECK(categoryGlyph(static_cast<FileCategory>(200)) == "file");
+    TEST_CHECK(categoryGlyph(FileCategory::Audio) == "file-music");
+    TEST_CHECK(categoryGlyph(FileCategory::Code) == "file-code");
+    TEST_CHECK(categoryGlyph(FileCategory::Other) == "file-unknown");
+    TEST_CHECK(categoryGlyph(static_cast<FileCategory>(200)) == "file-unknown");
   }
 } // namespace
 

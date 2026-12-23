@@ -3,6 +3,8 @@
 #include "browser/directory_tree.h"
 #include "browser/folder_views.h"
 #include "browser/location_presentation.h"
+#include "fs/archive_container.h"
+#include "fs/archive_type.h"
 #include "fs/file_query.h"
 #include "fs/shared_folder_totals.h"
 #include "i18n/i18n.h"
@@ -153,7 +155,7 @@ luciole::BrowserController::~BrowserController() {
   m_lifetime.reset();
   m_mount.reset();
   m_duplicateToken.cancel();
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   cancelSearchTimeout();
   cancelFolderSort();
   m_activation->resolved = {};
@@ -180,7 +182,7 @@ void luciole::BrowserController::advanceContext() {
   cancelSearchTimeout();
   cancelFolderSort();
   m_contextSerial = ++nextContext;
-  m_typedTextToken.cancel();
+  m_locationToken.cancel();
   m_activation->token.cancel();
   m_activation->token = CancelToken{};
 }
@@ -366,6 +368,55 @@ bool luciole::BrowserController::openText(const std::string& text) {
   return true;
 }
 
+void luciole::BrowserController::openLaunchLocation(
+    const Location& location, std::function<void(const Location&)> browse, const LaunchRules& rules
+) {
+  // A decision without the step that carries it out would leave a launch target unopened.
+  if (static_cast<bool>(rules.decide) != static_cast<bool>(rules.reveal)) {
+    throw std::invalid_argument("LaunchRules: decide and reveal are set together");
+  }
+  if (!location.isNative() || (!rules.checkContents && !isBrowsableArchive(location, ""))) {
+    open(location);
+    return;
+  }
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
+  runJob<LaunchFile>(
+      token,
+      [location, token, byName = !rules.checkContents] {
+        auto file = queryLaunchFile(location, token);
+        if (byName) {
+          file.contentType.clear();
+        }
+        return file;
+      },
+      [this, lifetime = std::weak_ptr(m_lifetime), token, location, browse = std::move(browse),
+       rules](JobResult<LaunchFile> result) {
+        if (lifetime.expired() || token.cancelled()) {
+          return;
+        }
+        const auto file = result.value_or(LaunchFile{});
+        const auto parent = file.regular || (file.special && rules.decide) ? location.parent() : std::nullopt;
+        auto action = !parent                                ? LaunchAction::OpenAsGiven
+            : rules.decide                                   ? rules.decide(location, file.contentType)
+            : isSupportedArchive(location, file.contentType) ? LaunchAction::Browse
+                                                             : LaunchAction::OpenAsGiven;
+        // Only a regular file is an archive; a pipe named like one is shown in its folder.
+        if (action == LaunchAction::Browse && !file.regular) {
+          action = LaunchAction::Reveal;
+        }
+        if (action == LaunchAction::OpenAsGiven) {
+          open(location);
+          return;
+        }
+        open(*parent);
+        if (!lifetime.expired()) {
+          (action == LaunchAction::Browse ? browse : rules.reveal)(location);
+        }
+      }
+  );
+}
+
 bool luciole::BrowserController::openTypedText(
     const std::string& text, std::function<void(const Location&)> revealFile
 ) {
@@ -373,9 +424,8 @@ bool luciole::BrowserController::openTypedText(
   if (!location) {
     return false;
   }
-  m_typedTextToken.cancel();
-  m_typedTextToken = CancelToken{};
-  const auto token = m_typedTextToken;
+  std::exchange(m_locationToken, CancelToken{}).cancel();
+  const auto token = m_locationToken;
   const std::weak_ptr<int> lifetime = m_lifetime;
   // Anything but a file, including a missing path, opens as before so the folder load reports it.
   queryFileType(

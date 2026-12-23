@@ -13,6 +13,13 @@ namespace luciole {
   std::string fileTypeDescription(FileType type, bool symlink, InternedText contentType);
   // MIME inheritance includes application-based text formats; image/media renderers take precedence.
   bool contentTypeIsText(const std::string& contentType);
+  // Filename-only GIO content type guess, without reading contents.
+  // Both fields are empty when GIO cannot guess; genericIconName may be empty on its own.
+  struct ContentTypeGuess {
+    std::string mime;
+    std::string genericIconName;
+  };
+  ContentTypeGuess guessContentType(const std::string& name);
 
   // Provider-reported access facts, not promises that an operation will succeed.
   // nullopt is unknown; false is a reported negative, not a missing attribute.

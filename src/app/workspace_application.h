@@ -19,6 +19,7 @@
 #include "ui/controls/pane_divider_focus.h"
 #include "ui/palette.h"
 
+#include <array>
 #include <csignal>
 #include <cstdint>
 #include <functional>
@@ -31,9 +32,19 @@ extern volatile std::sig_atomic_t g_stopRequested;
 
 class WorkspaceApplication {
   static constexpr std::size_t pageLimit = 64;
+  struct TabBar {
+    ScrollView* scroll = nullptr;
+    Button* newTabButton = nullptr;
+    std::vector<std::pair<luciole::TabId, Button*>> buttons;
+    std::map<luciole::TabId, std::pair<Button*, ColorRole>> closeButtons;
+    luciole::TabId selected = 0;
+    float revealedWidth = 0;
+    std::vector<std::pair<luciole::TabId, std::string>> labels;
+  };
   struct Host {
     luciole::WindowId id;
     luciole::WindowSurface surface;
+    std::string pendingActivationToken;
     std::unique_ptr<Node> root;
     // The root paints the one window background behind every area, so no seam or corner shows through.
     Flex* background = nullptr;
@@ -41,10 +52,8 @@ class WorkspaceApplication {
     std::unique_ptr<Node> toolbar;
     Node* toolbarNode = nullptr;
     Flex* strip = nullptr;
-    ScrollView* tabScroll = nullptr;
-    Button* newTabButton = nullptr;
-    // The leading spacer mirrors the trailing buttons, so the tabs center on the window.
-    Box* stripLead = nullptr;
+    std::array<TabBar, 2> bars;
+    bool refreshStrip = true;
     Flex* stripActions = nullptr;
     Button* splitButton = nullptr;
     InputArea* divider = nullptr;
@@ -59,11 +68,6 @@ class WorkspaceApplication {
     // Page that took the last pointer event outside the tab strip, 0 for the strip; a held button stays with it.
     luciole::TabId pointerPage = 0;
     TooltipPresenter* tooltip = nullptr;
-    std::vector<std::pair<luciole::TabId, Button*>> buttons;
-    std::map<luciole::TabId, std::pair<Button*, ColorRole>> closeButtons;
-    luciole::TabId revealedTab = 0;
-    std::uint32_t revealedTabWidth = 0;
-    std::vector<std::pair<luciole::TabId, std::string>> labels;
     // The title last sent to the compositor; browser windows start as "Luciole".
     std::string title = "Luciole";
     std::vector<luciole::TabId> mounted;
@@ -82,12 +86,13 @@ class WorkspaceApplication {
     int tabHoverDirection = 0;
     // A left press on empty tab strip, until it becomes a window move.
     WindowMoveGesture stripMove;
+    // The xdg_toplevel resize edges under the pointer while it rests on the window's resize border, 0 elsewhere.
+    std::uint32_t resizeEdges = 0;
     bool tabDrag = false, resizing = false, closed = false;
     bool visibleOnOutput = true;
     bool decorated = false;
     bool stripVisible = true;
-    bool tabsHidden = false;
-    bool centerTabs = false;
+    bool paneTabs = false;
     float pointerX = 0, pointerY = 0;
     float resizeStart = 0.5F;
     std::optional<int> previewDragWidth;
@@ -108,8 +113,7 @@ public:
   SharedTextureCache& imageTextures();
 
   ~WorkspaceApplication();
-  void start(std::optional<luciole::Location> initial);
-  // Another launch of Luciole: one new window with a tab per location, focused with the launch's token.
+  // An initial or forwarded launch opens a tab per location and requests focus with the launch's token.
   void open(const luciole::InstanceRequest& request);
   // FileManager1 request: one new window, one tab per folder; items are selected in their parent.
   void show(const luciole::FileManagerRequest& request);
@@ -133,19 +137,22 @@ private:
   luciole::WindowId newWindow(std::unique_ptr<FileChooserSession> chooser = nullptr);
   // Whether a new page's first folder is a visit. Reopened is a restored tab or a copy of a folder already shown.
   enum class PageOpening : std::uint8_t { Entered, Reopened };
+  // A detached tab already owns its page and can skip the capacity check in newWindow().
+  luciole::WindowId createNativeWindow(std::unique_ptr<FileChooserSession> chooser = nullptr);
   // The window external opens reuse in single-window mode: the focused one, else the first live browser window.
   luciole::WindowId browsingWindow() const;
+  enum class PageSource { Folder, Launch, Duplicate };
   luciole::TabId newTab(
-      luciole::WindowId window, std::optional<luciole::Location> location, luciole::TabId duplicate = 0,
-      bool activate = true, PageOpening opening = PageOpening::Entered
+      luciole::WindowId window, std::optional<luciole::Location> location, PageSource source = PageSource::Folder,
+      luciole::TabId origin = 0, bool activate = true, PageOpening opening = PageOpening::Entered
   );
   luciole::TabId newPane(
-      luciole::WindowId window, std::optional<luciole::Location> location, luciole::TabId duplicate = 0,
+      luciole::WindowId window, std::optional<luciole::Location> location, PageSource source = PageSource::Folder,
       PageOpening opening = PageOpening::Entered
   );
   luciole::TabId createPage(
-      luciole::WindowId window, luciole::TabId id, std::optional<luciole::Location> location, luciole::TabId duplicate,
-      luciole::TabId previous, PageOpening opening
+      luciole::WindowId window, luciole::TabId id, std::optional<luciole::Location> location, luciole::TabId previous,
+      PageSource source, PageOpening opening
   );
   void select(luciole::WindowId window, luciole::TabId tab);
   void defer(
@@ -161,16 +168,23 @@ private:
   bool restoreLastWindow(luciole::WindowId window);
   bool restoreWindow(luciole::WindowId window, const luciole::SavedWindow& saved);
   void saveWindows(std::vector<luciole::SavedWindow> windows);
+  // Tracks the pointer on the resize border of a window Luciole decorates; a left press there resizes the window.
+  // True when it consumed the event.
+  bool resizeBorderPointer(Host& host, BrowserPage& active, const PointerEvent& event);
   // A pending move from an empty tab strip press; true when it consumed the event.
   bool stripMovePointer(Host& host, const PointerEvent& event);
   // Motion and release of a press held on a tab: reorders it, or detaches it into a new window. True when handled.
   bool tabDragPointer(Host& host, const PointerEvent& event, float x, float y);
-  // The position `tab`, dropped at `x`, takes among the window's other tabs.
-  static std::size_t tabDropIndex(const Host& host, luciole::TabId tab, float x);
+  static TabBar* barAt(Host& host, float x, float y);
+  static TabBar* dragBar(Host& host);
+  std::optional<std::pair<luciole::Location, LayoutRect>>
+  tabDestination(Host& host, float x, float y, luciole::TabId source = 0) const;
+  // The position a dropped tab takes among the target pane's tabs.
+  static std::size_t tabDropIndex(const TabBar& bar, luciole::TabId tab, float x);
   // True when a tab of `host` dropped at `y` opens in a new window rather than moving within the strip.
   bool tabDetaches(const Host& host, float y) const;
   // How far the tab bar scrolls per step while a dragged tab or hovered pointer is held near its ends; 0 elsewhere.
-  float tabEdgeScrollSpeed(const Host& host) const;
+  float tabEdgeScrollSpeed(Host& host) const;
   // Starts or stops scrolling the tab bar for the dragged tab's or the resting pointer's position.
   void updateTabEdgeScroll(Host& host);
   // Starts the dwell timer for edge-hover scrolling.
@@ -186,6 +200,8 @@ private:
   void tabMenu(Host& host, luciole::TabId tab, float x, float y, std::uint32_t serial);
   static Button::ButtonPalette closeTabPalette(ColorRole foreground);
   void rebuildStrip(Host& host, const luciole::TabWindow& window);
+  void rebuildBar(Host& host, TabBar& bar, const luciole::TabPane& pane);
+  void layoutBars(Host& host, Renderer& renderer, const luciole::TabWindow& window) const;
   // With browser.show_folder_in_title, names the window after its active pane's tab label; otherwise "Luciole".
   // FileChooser windows keep the title their request asked for.
   void syncWindowTitle(Host& host);
@@ -194,19 +210,19 @@ private:
   void focusChanged(Host& host, InputArea* focused);
   static bool windowVisible(const Host& host);
   void syncHostVisibility(Host& host);
-  void prepare(Host& host);
+  void prepare(Host& host, bool layout = true);
   // A live page whose editor holds unsaved changes.
   bool unsaved(luciole::TabId page) const;
   // Asks each of `pages` that holds unsaved changes, one after the other, before `action`; with none it runs now.
   void leaveThen(std::vector<luciole::TabId> pages, std::function<void()> action);
-  // Runs `command` once the pages it takes away have answered, then selects again the tab a question moved from.
+  // Runs `command` once the pages it takes away have answered, with the selected tabs a question moved restored.
   void executeAsked(
       luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command, std::optional<luciole::Location> location
   );
-  // The pages `command` on `tab` takes away: the panes of a closed tab, a closed pane, the pane split view drops.
+  // The pages `command` on `tab` takes away: the tab, every tab of a closed pane, every tab of the pane split drops.
   std::vector<luciole::TabId>
   leavingPages(luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command) const;
-  // Every page of `window`, the selected tab's first.
+  // Every page of `window`, the active tab's first.
   std::vector<luciole::TabId> windowPages(luciole::WindowId window) const;
   // The hub's gate before a drive is removed: asks every page whose editor holds unsaved changes to a file of the drive
   // at `root`, then runs `action`; `abandoned` runs instead, with the reason, when it does not.
@@ -216,7 +232,7 @@ private:
   // Asks the editor of `page`, which goes on at once when the page is gone. Closing the question without choosing No
   // gives up when `dismissCancels`.
   bool askPage(luciole::TabId page, std::function<void()> resume, bool dismissCancels);
-  // Selects the tab of `page` and makes it the active pane at once, so a question it opens is seen.
+  // Selects `page` and makes it the active tab at once, so a question it opens is seen.
   void reveal(luciole::TabId page);
   // Close guard of a window: one with unsaved pages stays open, asks them and closes once they agreed. A
   // termination signal does not ask.

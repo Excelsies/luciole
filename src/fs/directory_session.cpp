@@ -1357,6 +1357,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
             } else if (error != nullptr) {
               request->scan->accessError = fileError(*error);
             }
+            // GVfs serializes administrator authorization, so the filesystem request waits for access facts.
             if (request->scan->folder->isAdmin()) {
               if (info) {
                 state->queryFilesystem();
@@ -1582,7 +1583,7 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     }
     snapshot.entries = std::move(entries);
     identities.index(snapshot.entries);
-    snapshot.status = fresh.loading && snapshot.entries.empty() ? DirectoryStatus::Loading : DirectoryStatus::Ready;
+    snapshot.status = fresh.loading ? DirectoryStatus::Loading : DirectoryStatus::Ready;
     snapshot.monitorError = fresh.warning;
     snapshot.incrementalResults = true;
     notify();
@@ -1609,6 +1610,11 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
   }
 
   void begin(bool silent = false, bool invalidateCatalogueFacts = false, bool fromMonitor = false) {
+    if (snapshot.location == Location::network()) {
+      openNetwork();
+      return;
+    }
+    snapshot.incrementalResults = false;
     stopProbe();
     stopScan(silent);
     scanStarted = std::chrono::steady_clock::now();
@@ -3676,10 +3682,6 @@ void luciole::DirectorySession::open(const Location& location) {
   state->snapshot.entries = {};
   state->entriesAccessInvalidated = false;
   state->snapshot.monitorError.reset();
-  if (location == Location::network()) {
-    state->openNetwork();
-    return;
-  }
   state->begin();
 }
 

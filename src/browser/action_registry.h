@@ -109,6 +109,11 @@ namespace luciole {
     OpenCurrentAdmin,
     LeaveAdmin,
     DiskUsage,
+    NewTab,
+    NewWindow,
+    SplitView,
+    CloseWindow,
+    ClosePane,
     KeyboardShortcuts
   };
   // KeyboardShortcuts stays the last enumerator.

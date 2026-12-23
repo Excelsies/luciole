@@ -7,6 +7,7 @@
 #include "fs/recursive_search.h"
 #include "temp_folder.h"
 #include "test_check.h"
+#include "timestamp_fixture.h"
 
 #include <algorithm>
 #include <array>
@@ -1328,6 +1329,8 @@ namespace {
     // Unfocused/hidden sessions must never poll or trigger rescans.
     const auto idleGeneration = session.snapshot().generation;
     fixture.write("added-while-unfocused.txt", "hello");
+    // Give the addition a distinct directory stamp even within one filesystem clock tick.
+    test::backdate(fixture.path);
     const auto waitEnd = std::chrono::steady_clock::now() + 140ms;
     pump.until([&waitEnd] { return std::chrono::steady_clock::now() >= waitEnd; });
     TEST_CHECK(session.snapshot().generation == idleGeneration);

@@ -235,7 +235,7 @@ namespace {
     addFile(rig, "claims.stl", claims + std::string(100, '\0'));
     addFile(rig, "broken.xlsx", "PK\x03\x04 not a workbook at all");
     addFile(rig, "broken.zip", "PK\x03\x04" + std::string(300, '\x7F'));
-    const auto failure = [&](std::string_view name) {
+    const auto failure = [&](std::string_view name, std::string_view badge = "Read error") {
       rig.show(name);
       const auto deadline = Clock::now() + std::chrono::seconds(10);
       ::test::GlPixels pixels;
@@ -252,12 +252,13 @@ namespace {
       TEST_CHECK(rig.view->content() == nullptr); // the sentence stands in place of the content
       // The header's badge names it in the words of the side preview's badge.
       TEST_CHECK(rig.view->statusBadge().pill->visible());
-      TEST_CHECK(rig.view->statusBadge().label->text() == "Read error");
+      TEST_CHECK(rig.view->statusBadge().label->text() == badge);
       return text;
     };
     TEST_CHECK(failure("claims.stl") == "This file is damaged or is not an STL model.");
     TEST_CHECK(failure("broken.xlsx") == "This spreadsheet could not be read.");
-    TEST_CHECK(failure("broken.zip").starts_with("This archive"));
+    // A zip the reader finds damaged says so in the sentence and in the badge.
+    TEST_CHECK(failure("broken.zip", "Damaged").starts_with("This archive"));
   }
 
   // The badge beside the kind: "Empty" for an empty file, "Truncated" for text cut at its line limit, "Not UTF-8

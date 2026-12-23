@@ -24,6 +24,20 @@ namespace luciole::preference_schema {
   inline constexpr auto kDropActions = std::to_array<Named<luciole::DropAction>>(
       {{luciole::DropAction::Menu, "menu"}, {luciole::DropAction::Copy, "copy"}, {luciole::DropAction::Move, "move"}}
   );
+  inline constexpr auto kArchiveFormats = std::to_array<Named<luciole::ArchiveFormat>>(
+      {{luciole::ArchiveFormat::Zip, "zip"},
+       {luciole::ArchiveFormat::Tar, "tar"},
+       {luciole::ArchiveFormat::TarGzip, "tar_gzip"},
+       {luciole::ArchiveFormat::TarBzip2, "tar_bzip2"},
+       {luciole::ArchiveFormat::TarZstd, "tar_zstd"},
+       {luciole::ArchiveFormat::TarXz, "tar_xz"},
+       {luciole::ArchiveFormat::SevenZip, "seven_zip"}}
+  );
+  inline constexpr auto kArchiveCompressionLevels = std::to_array<Named<luciole::ArchiveCompressionLevel>>(
+      {{luciole::ArchiveCompressionLevel::Fast, "fast"},
+       {luciole::ArchiveCompressionLevel::Balanced, "balanced"},
+       {luciole::ArchiveCompressionLevel::Maximum, "maximum"}}
+  );
   inline constexpr auto kSortFields = std::to_array<Named<luciole::SortField>>(
       {{luciole::SortField::Name, "name"},
        {luciole::SortField::Size, "size"},

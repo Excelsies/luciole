@@ -260,6 +260,13 @@ void SettingsDialog::addGeneralPage() {
       P::SingleClickLocationEdit, i18n::tr("settings.click-to-edit.label"), i18n::tr("settings.click-to-edit.hint")
   );
   addBool(P::BrowseArchives, i18n::tr("settings.browse-archives.label"), i18n::tr("settings.browse-archives.hint"));
+  addBool(
+      P::LaunchCheckContents, i18n::tr("settings.launch-check-contents.label"),
+      i18n::tr("settings.launch-check-contents.hint")
+  );
+  addBool(
+      P::LaunchShowInFolder, i18n::tr("settings.launch-show-folder.label"), i18n::tr("settings.launch-show-folder.hint")
+  );
   card(i18n::tr("settings.card.tabs-windows"));
   addBool(P::SwitchToNewTab, i18n::tr("settings.switch-new-tab.label"), i18n::tr("settings.switch-new-tab.hint"));
   addBool(P::RestoreLastWindow, i18n::tr("settings.restore-tabs.label"), i18n::tr("settings.restore-tabs.hint"));
@@ -355,6 +362,10 @@ void SettingsDialog::addViewsPage(std::function<void()> clearVisits) {
   addBool(P::ShowEmblems, i18n::tr("settings.emblems.label"), i18n::tr("settings.emblems.hint"));
   addBool(
       P::SelectionGutters, i18n::tr("settings.selection-gutters.label"), i18n::tr("settings.selection-gutters.hint")
+  );
+  addBool(
+      P::ThumbnailCheckerboard, i18n::tr("settings.thumbnail-checkerboard.label"),
+      i18n::tr("settings.thumbnail-checkerboard.hint")
   );
   card(i18n::tr("settings.card.dates-times"));
   addChoice(
@@ -645,6 +656,7 @@ void SettingsDialog::addToolbar() {
   card(i18n::tr("settings.card.toolbar"));
   addBool(P::ShowSidebarButton, i18n::tr("settings.sidebar-button.label"), i18n::tr("settings.sidebar-button.hint"));
   addBool(P::ShowParentButton, i18n::tr("settings.parent-button.label"), i18n::tr("settings.parent-button.hint"));
+  addBool(P::ShowSearchField, i18n::tr("settings.search-field.label"), i18n::tr("settings.search-field.hint"));
   addBool(
       P::ShowNewFolderButton, i18n::tr("settings.new-folder-button.label"), i18n::tr("settings.new-folder-button.hint")
   );

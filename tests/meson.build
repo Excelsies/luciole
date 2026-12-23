@@ -26,15 +26,23 @@ dialog_server = custom_target('modal-dialog-server-header',
 miller_tmp = meson.current_build_dir() / 'miller-columns-tmp'
 run_command('mkdir', '-p', miller_tmp, check: true)
 
+rename_flags_unsupported = shared_module('rename-flags-unsupported',
+  'rename_flags_unsupported.cpp',
+  dependencies: dependency('dl'),
+)
+reject_rename_flags = 'LD_PRELOAD=' + rename_flags_unsupported.full_path()
+
 test_table = [
   {'name': 'admin-access', 'deps': [operations_dep, browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'admin-browse', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'path-completion', 'deps': [browser_dep], 'env': gio_env},
   {'name': 'adaptive-sidebar', 'deps': [model_dep]},
+  {'name': 'content-type-glyph', 'deps': [model_dep]},
   {'name': 'system-mounts', 'deps': [operations_dep, platform_dep, event_loop_dep], 'env': gio_env},
   {'name': 'ws-discovery', 'deps': [fs_dep], 'env': gio_env, 'wrapper': files('ws_discovery_test.py')},
   {'name': 'input-lifetime', 'deps': [noctalia_ui_dep]},
   {'name': 'window-move-gesture', 'deps': [model_dep]},
+  {'name': 'window-resize-border', 'deps': [model_dep]},
   {'name': 'tab-workspace', 'deps': [browser_dep]},
   {'name': 'close-gate', 'deps': [app_close_dep]},
   {'name': 'job-routing', 'deps': [browser_dep]},
@@ -525,6 +533,8 @@ test_table = [
   {'name': 'user-file-save-check', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'user-file-save-permissions', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'posix-rename', 'deps': [fs_dep]},
+  {'name': 'rename-refusal', 'deps': [operations_dep, event_loop_dep], 'env': gio_env + [reject_rename_flags],
+    'depends': rename_flags_unsupported},
   {'name': 'xdg-dirs', 'deps': [fs_dep]},
   {'name': 'shared-helpers', 'deps': [operations_dep], 'env': gio_env},
   {'name': 'state-store', 'deps': [config_dep], 'env': gio_env},
@@ -790,14 +800,6 @@ endif
 
 library_assets_env = 'LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')
 
-# Suites that publish through renameat2 flags run again as if on NFS or a FUSE filesystem that rejects them.
-rename_flags_unsupported = shared_module('rename-flags-unsupported',
-  'rename_flags_unsupported.c',
-  dependencies: dependency('dl'),
-)
-without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename-service', 'batch-rename-service',
-  'provider-move-history', 'provider-transfer', 'transfer-service']
-
 foreach entry : test_table
   name = entry['name']
   test_env = entry.get('env', [])
@@ -828,14 +830,15 @@ foreach entry : test_table
       is_parallel: entry.get('parallel', true))
   else
     test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true),
-      suite: entry.get('suite', []))
+      suite: entry.get('suite', []), depends: entry.get('depends', []))
   endif
-  if name in without_rename_flags
-    test(name + '-without-rename-flags', exe,
-      timeout: entry.get('timeout', 30),
-      env: test_env + ['LD_PRELOAD=' + rename_flags_unsupported.full_path()],
-      depends: rename_flags_unsupported,
-    )
+  if name == 'posix-rename'
+    foreach suffix, error : {'without-rename-flags': 'EINVAL', 'without-renameat2': 'ENOSYS'}
+      test(name + '-' + suffix, exe,
+        env: test_env + [reject_rename_flags, 'LUCIOLE_TEST_RENAME_ERROR=' + error],
+        depends: rename_flags_unsupported,
+      )
+    endforeach
   endif
 endforeach
 

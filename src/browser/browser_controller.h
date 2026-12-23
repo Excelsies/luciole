@@ -11,7 +11,10 @@
 #include "fs/transfer_types.h"
 
 #include <array>
+#include <cstdint>
+#include <functional>
 #include <glib.h>
+#include <string_view>
 
 namespace luciole {
   class DirectoryTree;
@@ -26,6 +29,15 @@ namespace luciole {
     float withinRow = 0;
     std::optional<EntryId> first = std::nullopt;
     bool grouped = false;
+  };
+  // What a launch target that is a regular file (or, with `decide` set, a special file) does once its type is known.
+  enum class LaunchAction : std::uint8_t { OpenAsGiven, Browse, Reveal };
+  struct LaunchRules {
+    // Off, only a name that looks like an archive waits for a check; any other target opens at once.
+    bool checkContents = true;
+    // Decides for a regular file from its content type; empty: an archive browses, anything else opens as given.
+    std::function<LaunchAction(const Location&, std::string_view contentType)> decide{};
+    std::function<void(const Location&)> reveal{}; // set whenever `decide` is; runs for LaunchAction::Reveal, once the folder is open
   };
 
   class BrowserController {
@@ -54,6 +66,10 @@ namespace luciole {
     // Keeps the current folder while a device unlocks. Navigation cancels the pending request.
     void openDrive(DriveMonitor& drives, const std::string& key, std::function<void(std::string)> done);
     bool openText(const std::string& text);
+    // A native launch argument may be an archive. Open its parent before handing it to the archive browser.
+    void openLaunchLocation(
+        const Location& location, std::function<void(const Location&)> browse, const LaunchRules& rules = {}
+    );
     // Like openText, but a path to a file opens its folder and then passes the file to `revealFile`. The type check
     // runs in the background; a newer typed location or any navigation before it finishes drops it.
     bool openTypedText(const std::string& text, std::function<void(const Location&)> revealFile);
@@ -232,7 +248,7 @@ namespace luciole {
     bool m_updatingMetadata = false;
     bool m_restoreBulkMetadata = false;
     CancelToken m_duplicateToken;
-    CancelToken m_typedTextToken;
+    CancelToken m_locationToken;
     bool m_duplicateFactsPending = false;
     struct PendingMetadata {
       std::uint64_t context;

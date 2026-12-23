@@ -28,6 +28,8 @@ activation_mode = "double_click"
 typing_mode = "search"
 drop_action = "menu"
 browse_archives = true
+launch_check_contents = true
+launch_show_in_folder = true
 switch_to_new_tab = true
 confirm_permanent_deletion = true
 confirm_drive_removal = true
@@ -75,16 +77,18 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `show_modified_caption` | `false` | Modified-time caption in Grid view |
 | `show_emblems` | `true` | File emblems |
 | `selection_gutters` | `true` | Keep visible gaps between adjacent selected tiles; disable for one connected selection block |
+| `thumbnail_checkerboard` | `true` | Checkerboard behind transparent areas of image and SVG thumbnails |
 | `show_hidden` | `false` | Hidden entries |
 | `show_backups` | `true` | Non-directory backup names ending in `~` |
-| `always_show_tab_bar` | `true` | Keep the tab bar visible with a single tab |
-| `center_tabs` | `false` | Group tabs in the middle of the tab bar instead of at its leading edge |
+| `always_show_tab_bar` | `true` | Keep the tab bar visible in panes with a single tab |
+| `center_tabs` | `false` | Group tabs in the middle of each tab bar |
 | `always_show_status_bar` | `false` | Keep the status bar visible when idle, showing item count and free space |
 | `compact_menus` | `true` | Use shorter context menu rows with caption-size text; disabling adds padding and uses body-size text |
 | `context_menu_icons` | `true` | Show action icons at the start of context menu rows; disabling removes the icon column only |
 | `show_close_buttons` | `true` | Show close buttons on tabs, dialogs, panes, the preview and archives. Window controls, `Escape` and Close/Cancel still work when hidden |
 | `show_sidebar_button` | `true` | Show the sidebar button in the toolbar; the main menu and its shortcut still toggle the sidebar |
 | `show_parent_button` | `true` | Show the parent folder button in the toolbar; `Alt+Up` and the breadcrumbs still go up |
+| `show_search_field` | `true` | Keep the search/filter field visible in the toolbar; when hidden, `Ctrl+F`, Search Files and direct typing still reveal it while active |
 | `show_new_folder_button` | `true` | Show the New Folder button in the toolbar; file pickers always show it, and `Ctrl+Shift+N` and the folder background menu still create folders |
 | `show_sort_button` | `true` | Show the sort button in the toolbar; the main menu and the folder background menu still sort |
 | `show_view_switch` | `true` | Show the Grid/List/Columns/Workbench switch in the toolbar; the main menu and `Ctrl+1` to `Ctrl+4` still switch views |
@@ -102,12 +106,16 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `always_show_full_path` | `false` | Show the current folder's absolute path or location URI in an editable field. Applies live |
 | `single_click_location_edit` | `false` | When breadcrumbs are shown, edit the path with a single click on the current breadcrumb or unused space |
 | `browse_archives` | `true` | Open browses supported archives in Luciole; `false` opens them in the default application, archive-like files included, whatever `open_as_archive` lists. **Browse Archive** stays in the context menu |
+| `archive_format` | `"zip"` | `"zip"`, `"tar"`, `"tar_gzip"`, `"tar_bzip2"`, `"tar_zstd"`, `"tar_xz"` or `"seven_zip"`; the Compress dialog's starting format |
+| `archive_compression_level` | `"balanced"` | `"fast"`, `"balanced"` or `"maximum"`; the Compress dialog's starting preset |
+| `launch_check_contents` | `true` | A file handed to Luciole at start, such as from another application or the command line, is typed by its contents, so a ZIP named `package.xdc` opens in the archive browser. `false` goes by the file name alone and opens a folder without any wait |
+| `launch_show_in_folder` | `true` | A file handed to Luciole at start opens its folder with the file selected. Archives open in the archive browser only as `browse_archives` and `open_as_archive` allow. `false` browses every archive found and opens any other file as given. With `launch_check_contents = false`, a file whose name is not an archive's opens as given in either case |
 | `confirm_permanent_deletion` | `true` | Ask before permanently deleting, including `Shift+Delete` and selections in Trash; Empty Trash and unavailable-Trash selections always ask |
 | `confirm_drive_removal` | `true` | Ask before Safely Remove, Eject or Unmount from the sidebar or its context menu |
 | `show_permanent_deletion` | `false` | Also show Delete Permanently where Move to Trash is available; unavailable-Trash selections always offer Delete Permanently |
 | `open_as_archive` | the types the system reports as plain archives: `ear`, `aar`, `apks`, `xapk`, `vsix`, `nupkg`, `whl`, `egg`, `ipa`, `crate`, `gem`, `usdz`, `mcpack`, `mcworld`, `mcaddon`, `mctemplate`, `pk3`, `pk4`, `love`, `sb3` | Archive-like file types that open in the archive browser instead of their default application: an array of type names, each a file suffix without the dot, such as `["jar", "apk", "epub"]`. A list replaces the default entirely, so `[]` opens none of them in the archive browser. It has no effect while `browse_archives` is `false`. An unknown name, or one in another letter case, invalidates the setting. Browse Archive, Extract Here and Extract To are in the context menu of these files whatever the list says. The names are listed under [archive-like files](archives.md#open-archive-like-files); Settings → Archive-Like Files has a switch for each |
 | `switch_to_new_tab` | `true` | Switch to a folder opened in a new tab; disable to keep browsing the current tab |
-| `restore_last_window` | `false` | Reopen the tabs of the last closed window, once, in a new window or at startup without a location |
+| `restore_last_window` | `false` | Reopen the last closed window's panes and tabs once, in a new window or at startup without a location |
 | `single_window` | `false` | Keep one window: launches with a path and FileManager1 show-items requests open tabs in it, launches without a path raise it, New Window opens a tab, and tab-moving entries leave the menus |
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
 | `record_visits` | `true` | Count how often and how recently folders are entered and files are opened, for the Workbench visits measure. Off, nothing is recorded or written and every visit count reads as zero; counts already saved stay on disk. File picker windows never record |
@@ -210,7 +218,7 @@ Workbench writes these keys itself: a size when you let go of its divider, a col
 
 `"local"` skips network shares and FUSE mounts without a local disk, such as rclone, sshfs and gocryptfs. To get thumbnails on mounted shares such as `/mnt/media`, choose **Settings → Thumbnails → Show Thumbnails → All Locations**. Locations without a filesystem path stay cache-only; Luciole never downloads whole remote files for thumbnails.
 
-The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
+The size limit applies to image and PDF sources only. There is no pixel limit: the decoder's memory, CPU time and output limits decide, which admits phone photos up to about 200 megapixels. A video with an embedded cover image, such as one downloaded with `yt-dlp --embed-thumbnail`, shows that cover instead of a frame from the video. With `ffmpegthumbnailer` installed, new video thumbnails get its filmstrip edges; without it they stay plain. Transparent areas in file thumbnails show a checkerboard unless `thumbnail_checkerboard` is off. Settings can inspect and clear the cache, and existing shared thumbnails are reused.
 
 ## Language
 

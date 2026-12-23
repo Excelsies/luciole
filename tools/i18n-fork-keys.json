@@ -694,6 +694,14 @@
       "hint": "A sound file in the preview shows a visual while it plays",
       "label": "Audio Visualizer"
     },
+    "launch-check-contents": {
+      "hint": "Finds archives by their contents, such as a ZIP named package.xdc. Off goes by the file name alone, so the folder shows without waiting",
+      "label": "Check Contents of Files Opened With Luciole"
+    },
+    "launch-show-folder": {
+      "hint": "A file handed to Luciole shows its folder with the file selected; archives open in the archive browser only as Browse Archives and Open as Archive allow. Off browses every archive found and opens other files as given",
+      "label": "Show Folder of Files Opened With Luciole"
+    },
     "record-visits": {
       "hint": "How often and how recently folders are entered and files opened",
       "label": "Record Visits"

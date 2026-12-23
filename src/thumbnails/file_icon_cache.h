@@ -21,6 +21,7 @@ namespace luciole {
     std::string revision;
     // Why a ready image has no pixels, when a decoder said; otherwise Unreadable.
     ImageFailure failure = ImageFailure::Unreadable;
+    bool hasTransparency = false; // Computed for browser thumbnails only.
   };
 
   // Main-context cache. Workers resolve/decode; cells only present prepared pixels.

@@ -82,6 +82,7 @@
       "add-separator": "Add Separator Below",
       "change-icon": "Change Icon…",
       "close-pane": "Close Pane",
+      "close-window": "Close Window",
       "copy-location": "Copy Location",
       "copy-other-pane": "Copy to Other Pane",
       "empty-trash": "Empty Trash…",
@@ -112,6 +113,7 @@
       "reset-column-visibility": "Reset Column Visibility",
       "reset-column-width": "Reset Column Width",
       "reset-column-widths": "Reset All Column Widths",
+      "search-field": "Search Field",
       "separator-missing": "This separator is no longer available.",
       "show-all-columns": "Show All Columns",
       "sibling-folders": "Sibling Folders",
@@ -271,10 +273,9 @@
   },
   "app": {
     "limit": {
-      "pages": "The browser-page limit has been reached.",
+      "pages": "Browser page limit reached.",
       "tabs": "Close a tab before opening another.",
-      "tabs-window": "Close a tab before opening another window.",
-      "windows": "The eight-window limit has been reached."
+      "tabs-window": "Close a tab before opening another window."
     },
     "setup": {
       "select-placeholder": "Select…"
@@ -322,6 +323,10 @@
       "fast": "Fast",
       "label": "Compression",
       "maximum": "Maximum"
+    },
+    "conflict": {
+      "extract-hint": "Keep Both extracts to a separate, numbered folder. Existing files stay where they are.",
+      "extract-title": "Extraction Path Already Exists"
     },
     "container-family": {
       "android": "Android",
@@ -434,6 +439,7 @@
     "error": {
       "backend-failed": "Archive backend failed.",
       "cancelled": "Archive operation cancelled.",
+      "damaged": "The archive is damaged or incomplete.",
       "expanded-size-limit": "Archive exceeds the expanded-size limit.",
       "extract-start-failed": "Could not start extraction.",
       "item-open-failed": "Could not open archive item",
@@ -487,7 +493,8 @@
     },
     "icon": {
       "folder": "Folder",
-      "link": "Link"
+      "link": "Link",
+      "review-link": "Link (review)"
     },
     "input": {
       "folder-replaced": "The archive folder moved or was replaced.",
@@ -506,6 +513,12 @@
       "cyclic": "Archive has a cyclic link chain.",
       "escapes-folder": "Archive link escapes the extraction folder.",
       "escapes-via-link": "Archive link escapes through another link.",
+      "next": "Next Link",
+      "position": "Link {index} of {total}",
+      "restore": "Restore Links",
+      "review-hint": "These links may point outside the extracted folder or form a loop. Restore them only if you trust the archive. Skipping them still extracts the other files.",
+      "review-title": "Review Symbolic Links",
+      "skip": "Skip Links",
       "too-deep": "Archive link is too deep."
     },
     "lzip": {
@@ -594,6 +607,7 @@
       "command-required": "Encrypted 7z and RAR archives need the 7-Zip command (7zz or 7z) installed.",
       "encrypted-links-unsupported": "Encrypted 7z link metadata is not supported yet.",
       "extract-limit": "The 7-Zip command could not extract this archive within its limits.",
+      "header-invalid": "The 7z header is damaged or incomplete.",
       "header-unlock-failed": "Could not unlock the 7z header.",
       "listing-invalid": "The 7-Zip command returned an invalid listing.",
       "members-unlock-failed": "Could not unlock the selected 7z members.",
@@ -2135,8 +2149,6 @@
       "truncated": "Preview truncated"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metadata unavailable",
       "source-changed": "This item changed",
       "status": "Status",
@@ -2754,6 +2766,14 @@
       "invalid-utf8": "Labels must be valid UTF-8 text.",
       "too-long": "Labels can contain at most 256 UTF-8 bytes."
     },
+    "launch-check-contents": {
+      "hint": "Finds archives by their contents, such as a ZIP named package.xdc. Off goes by the file name alone, so the folder shows without waiting",
+      "label": "Check Contents of Files Opened With Luciole"
+    },
+    "launch-show-folder": {
+      "hint": "A file handed to Luciole shows its folder with the file selected; archives open in the archive browser only as Browse Archives and Open as Archive allow. Off browses every archive found and opens other files as given",
+      "label": "Show Folder of Files Opened With Luciole"
+    },
     "long-filenames": {
       "end": "Shorten at the End",
       "hint": "Grid view wraps names over two lines first",
@@ -2835,6 +2855,10 @@
       "no-results": "No settings match your search.",
       "placeholder": "Search settings",
       "title": "Settings - Search"
+    },
+    "search-field": {
+      "hint": "Still appears when searching or filtering",
+      "label": "Search Field"
     },
     "section": {
       "appearance": "Appearance",
@@ -2940,6 +2964,10 @@
     "terminal-command": {
       "hint": "For example: foot or kitty. Leave empty to use $TERMINAL, then automatic discovery.",
       "label": "Terminal Command"
+    },
+    "thumbnail-checkerboard": {
+      "hint": "Show a checkerboard behind transparent areas of thumbnails",
+      "label": "Transparency Checkerboard"
     },
     "thumbnail-size-limit": {
       "hint": "Larger files get no thumbnail; video and audio are not limited",
@@ -3205,6 +3233,7 @@
       "home": "Home",
       "music": "Music",
       "pictures": "Pictures",
+      "projects": "Projects",
       "public": "Public",
       "templates": "Templates",
       "trash": "Trash",
@@ -3392,6 +3421,7 @@
       "clone-failed": "Could not clone source",
       "close-failed": "Could not close copied file",
       "copy-failed": "Could not copy source",
+      "crosses-mount": "Cannot remove items across a mount boundary.",
       "inspect-failed": "Could not inspect item",
       "inspect-parent-failed": "Could not inspect parent folder",
       "link-metadata-failed": "Could not preserve link metadata",
@@ -3403,6 +3433,7 @@
       "read-folder-failed": "Could not read folder",
       "readlink-failed": "Could not read symbolic link",
       "remove-source-failed": "Could not remove copied source",
+      "size-mismatch": "The copied file size does not match the source.",
       "source-changed": "The source changed during the transfer.",
       "source-folder-changed": "The source folder changed.",
       "special-file": "Special files cannot be transferred.",
@@ -3728,9 +3759,13 @@
       "place-failed": "Could not place item in destination",
       "prepare-failed": "Could not prepare destination",
       "previous-retained": "The previous destination changed and was retained in {name}",
+      "rclone-copy-only": "Only regular files and folders can be copied to an rclone mount. Use Copy and verify the upload before removing originals.",
+      "rclone-partial": "{error} Check {path} for incomplete files.",
+      "rclone-replace": "This rclone mount cannot safely replace existing items. Choose Keep Both or Skip.",
       "remove-merged-failed": "Could not remove empty merged source folder",
       "remove-staging-failed": "Could not remove staging before merging: {name}",
       "replace-removes-source": "Replacement would remove the transfer source.",
+      "replace-unsupported": "This filesystem cannot safely replace existing items. Choose Keep Both or Skip.",
       "source-changed": "The source folder changed.",
       "source-replaced": "The source folder moved or was replaced.",
       "special-file": "Special files cannot be transferred.",

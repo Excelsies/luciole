@@ -17,7 +17,7 @@ done
 python -m unittest discover -s "$root/tools/tests" -p 'test_*.py'
 mkdir -p "$state/home" "$state/font-cache"
 if [[ ! -f $build/build.ninja ]]; then
-  meson setup "$build" --buildtype=debug --prefix /nonexistent/luciole -Dmedia=disabled -Dtests=enabled
+  meson setup "$build" --buildtype=debug --prefix /nonexistent/luciole -Dmedia=disabled -Dtests=enabled -Dwerror=true
 fi
 ninja -C "$build"
 
