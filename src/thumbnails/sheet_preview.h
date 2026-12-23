@@ -31,7 +31,7 @@ namespace luciole {
   // length. Empty Text cells are left out. A failure is "NSE1" and a u32 length and the catalog key of its sentence:
   // the helper never loads the catalog, and the caller says the sentence.
   std::string encodeSheetGrid(const formats::TableGrid& grid);
-  std::string encodeSheetError(std::string_view message);
+  std::string encodeSheetError(std::string_view key);
   // Reads an answer, checking every count, length, index and order against the grid limits before it is used. A
   // failure that says the workbook is too large or the sheet does not exist gives that sentence; any other failure,
   // and anything malformed, oversized or with bytes left over, says the spreadsheet could not be read.

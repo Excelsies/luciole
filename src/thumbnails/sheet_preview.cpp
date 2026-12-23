@@ -337,9 +337,9 @@ std::string luciole::encodeSheetGrid(const formats::TableGrid& grid) {
   return out + cells;
 }
 
-std::string luciole::encodeSheetError(std::string_view message) {
+std::string luciole::encodeSheetError(std::string_view key) {
   std::string out(kErrorMagic);
-  putText(out, message.substr(0, kMaxMessageBytes));
+  putText(out, key.substr(0, kMaxMessageBytes));
   return out;
 }
 

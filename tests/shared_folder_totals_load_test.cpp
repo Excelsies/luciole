@@ -13,6 +13,8 @@
 #include <format>
 #include <memory>
 #include <print>
+#include <string_view>
+#include <system_error>
 #include <vector>
 
 namespace {
