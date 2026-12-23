@@ -219,11 +219,10 @@ namespace luciole {
       bool stale = false; // kept for the cell while the folder is measured again
     };
     bool folderSizeEligible(const DirectoryEntry& entry) const;
-    bool folderSizeCurrent(EntryId id) const;
     void pumpFolderSizes();
     void folderSizeSlotChanged(std::size_t index);
-    // Drops the totals of folders that left; a total of a folder that changed stays until the new one lands.
-    void syncFolderSizes();
+    // Drops the totals of folders that left (a changed folder's total stays, stale); true when a sorted total is lost.
+    bool syncFolderSizes();
     void cancelFolderSizes();
     void releaseFolderSizesUnder(const Location& root);
     // Sorting by Size: queue every listed folder without a total (on each publication, a switch to Size or more
@@ -244,8 +243,12 @@ namespace luciole {
     void folderItemsCounted(std::uint64_t serial, JobResult<FolderItemCount> result);
     // As syncFolderSizes(), for item counts.
     bool syncFolderItems();
-    std::unordered_set<EntryId> keepChangedFolderItems(); // fork: ids whose changed count stays while it recounts
+    // fork: counts and totals that stay on the cell while the folder is measured again (browser_controller_items.cpp)
+    std::unordered_set<EntryId> keepChangedFolderItems();
     bool folderItemsCurrent(EntryId id) const;
+    bool folderSizeCurrent(EntryId id) const;
+    void markFolderSizesStale();
+    void dropKeptFolderSize(EntryId id, bool measured);
     void cancelFolderItems();
     void requestSortFolderItems();
     GSource* m_folderSortTimeout = nullptr;

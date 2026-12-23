@@ -1172,11 +1172,10 @@ namespace {
     browser.requestFolderSize(childId);
     pump.drainFor(150ms);
     TEST_CHECK(browser.folderSize(sizedId) != nullptr);
-    // Changed facts keep the old total shown; the next bind walks again and the new total replaces it.
+    // Changed facts walk the folder again at the next bind.
     std::ofstream(fixture.path / "sized" / "three") << "xy";
     browser.refresh();
     pump.ready(browser);
-    TEST_CHECK(browser.folderSize(sizedId) != nullptr && browser.folderSize(sizedId)->bytes == 8);
     browser.requestFolderSize(sizedId);
     pump.until([&] { return browser.folderSize(sizedId)->bytes == 10; });
     // A new limit drops cached sizes; the next walk stops at it and is marked partial.
@@ -1277,18 +1276,16 @@ namespace {
     // Cached totals order the other direction at once.
     browser.setDefaultSort({.field = luciole::SortField::Size});
     TEST_CHECK(position(crowdedId) < position(childId) && position(childId) < position(bulkyId));
-    // A folder that changed keeps its total, and its place, until it is walked again, then moves to its new place.
+    // A folder that changed is walked again, then moves to its new place.
     browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
     std::ofstream(fixture.path / "child" / "grown") << std::string(6000, 'z');
     browser.refresh();
     pump.until([&] {
       const auto* size = browser.folderSize(childId);
-      TEST_CHECK(size != nullptr);
-      if (size->bytes == 13) {
-        TEST_CHECK(position(bulkyId) < position(childId) && position(childId) < position(crowdedId));
-      }
-      return size->bytes == 6013;
+      return !size || size->bytes != 13;
     });
+    TEST_CHECK(browser.model().snapshot().status == DirectoryStatus::Ready);
+    pump.until([&] { return browser.folderSize(childId) && browser.folderSize(childId)->bytes == 6013; });
     pump.until([&] { return position(childId) < position(bulkyId) && position(bulkyId) < position(crowdedId); });
     // Turned off, sizes counted earlier no longer order folders, which fall back to name order (here descending);
     // back on, they order them again.

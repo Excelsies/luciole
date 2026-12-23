@@ -18,6 +18,20 @@ bool luciole::BrowserController::folderSizeCurrent(EntryId id) const {
   return !found->second.etag || (entry != nullptr && entry->etag() == found->second.etag);
 }
 
+// A walk that gave no total drops the kept one: it would stay wrong.
+void luciole::BrowserController::dropKeptFolderSize(EntryId id, bool measured) {
+  if (!measured && id != 0) {
+    m_folderSizeCache.erase(id);
+  }
+}
+
+// Every kept total stays on the cell, stale, until its new total lands.
+void luciole::BrowserController::markFolderSizesStale() {
+  for (auto& [id, cached] : m_folderSizeCache) {
+    cached.stale = true;
+  }
+}
+
 // A count kept for a folder that changed since is not current: the row asks for the recount again.
 bool luciole::BrowserController::folderItemsCurrent(EntryId id) const {
   const auto counted = m_folderItemsCache.find(id);

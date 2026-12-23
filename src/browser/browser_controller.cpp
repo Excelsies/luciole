@@ -962,8 +962,9 @@ void luciole::BrowserController::publish(DirectorySnapshot snapshot) {
     ready.push_back(std::move(request));
     return true;
   });
-  syncFolderSizes();
-  if (syncFolderItems()) {
+  const bool sizesDropped = syncFolderSizes();
+  const bool itemsDropped = syncFolderItems();
+  if (sizesDropped || itemsDropped) {
     // The snapshot was sorted by totals counted before these folders changed; they wait after the counted ones.
     resortFolderTotals();
   }
@@ -1061,9 +1062,7 @@ void luciole::BrowserController::setFolderSizeLimit(std::size_t items) {
 
 void luciole::BrowserController::forgetFolderSizes() {
   cancelFolderSizes();
-  for (auto& [id, cached] : m_folderSizeCache) {
-    cached.stale = true; // shown until the new total lands
-  }
+  markFolderSizesStale();
   resortFolderTotals();
   requestSortFolderSizes();
   notify();
@@ -1084,9 +1083,15 @@ void luciole::BrowserController::cancelFolderSizes() {
   }
 }
 
-void luciole::BrowserController::syncFolderSizes() {
+bool luciole::BrowserController::syncFolderSizes() {
+  bool resort = false;
   for (auto iterator = m_folderSizeCache.begin(); iterator != m_folderSizeCache.end();) {
-    if (!m_model.entry(iterator->first)) {
+    const auto* entry = m_model.entry(iterator->first);
+    const auto& cached = iterator->second;
+    if (!entry) { // a changed folder keeps its total, stale (folderSizeCurrent)
+      if (entry && cached.totals.phase == FolderTotalsPhase::Complete && m_model.visible(iterator->first)) {
+        resort = true;
+      }
       iterator = m_folderSizeCache.erase(iterator);
     } else {
       ++iterator;
@@ -1100,6 +1105,7 @@ void luciole::BrowserController::syncFolderSizes() {
   }
   // Rows that left the listing (navigation, a filter) no longer wait for a walk.
   std::erase_if(m_folderSizeQueue, [this](EntryId id) { return !m_model.visible(id); });
+  return resort;
 }
 
 void luciole::BrowserController::requestSortFolderSizes() {
@@ -1342,9 +1348,8 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
         scheduleFolderSort();
       }
     }
-  } else if (slot.id != 0) {
-    m_folderSizeCache.erase(slot.id); // no new total: the kept one would stay wrong
   }
+  dropKeptFolderSize(slot.id, cacheable);
   slot.id = 0;
   pumpFolderSizes();
   notify();

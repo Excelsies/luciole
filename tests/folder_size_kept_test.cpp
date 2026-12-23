@@ -3,7 +3,9 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <algorithm>
 #include <chrono>
+#include <cstddef>
 #include <filesystem>
 #include <fstream>
 #include <print>
@@ -23,18 +25,29 @@ namespace {
       fs::create_directory(root / "X");
       write(root / "X" / "f", 100);
       fs::last_write_time(root / "X", fs::file_time_type::clock::now() - 1h);
+      fs::create_directory(root / "Y");
+      write(root / "Y" / "f", 300);
+      fs::last_write_time(root / "Y", fs::file_time_type::clock::now() - 1h);
       browser.setFolderSizeEnabled(true);
       browser.open(Location::fromPath(root.native()));
       pump.until([&] { return browser.model().snapshot().status == luciole::DirectoryStatus::Ready; });
       for (const auto& entry : browser.model().snapshot().entries) {
         if (entry.name == "X") {
           id = entry.id;
+        } else if (entry.name == "Y") {
+          other = entry.id;
         }
       }
-      TEST_CHECK(id != 0);
-      browser.requestFolderSize(id);
-      pump.until([&] { return browser.folderSize(id) != nullptr; });
+      TEST_CHECK(id != 0 && other != 0);
+      // Sorting by Size walks every listed folder; the larger one comes first.
+      browser.setDefaultSort({.field = luciole::SortField::Size, .descending = true});
+      pump.until([&] { return browser.folderSize(id) != nullptr && browser.folderSize(other) != nullptr; });
+      pump.until([&] { return position(other) < position(id); });
       TEST_CHECK(bytes() == 100);
+    }
+    std::ptrdiff_t position(luciole::EntryId entry) {
+      const auto& rows = browser.model().rows();
+      return std::ranges::find(rows, entry) - rows.begin();
     }
     // What the cell shows now; a row that binds asks first.
     std::uint64_t bytes() {
@@ -48,6 +61,7 @@ namespace {
     luciole::BrowserController browser{{}, false};
     luciole::test::Pump pump;
     luciole::EntryId id = 0;
+    luciole::EntryId other = 0;
   };
 
   // The listing reads the row of X again, as a sweep does.
@@ -71,12 +85,14 @@ namespace {
   void aChangedFolderShowsItsOldTotalUntilTheNewOneLands() {
     Page page;
     changeX(page);
-    // Every turn from the change on, the cell reads a number: the old one, then the new one.
+    // Every turn from the change on, the cell reads a number, and the row keeps its place until the new one lands.
     page.pump.until([&] {
       const auto bytes = page.bytes();
       TEST_CHECK(bytes == 100 || bytes == 500);
+      TEST_CHECK(bytes == 500 || page.position(page.other) < page.position(page.id));
       return bytes == 500;
     });
+    page.pump.until([&] { return page.position(page.id) < page.position(page.other); });
   }
 
   void aForgottenTotalIsShownWhileItIsMeasuredAgain() {
