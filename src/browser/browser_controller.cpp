@@ -1070,7 +1070,10 @@ void luciole::BrowserController::forgetFolderSizes() {
 
 const luciole::FolderTotalsSnapshot* luciole::BrowserController::folderSize(EntryId id) const {
   const auto found = m_folderSizeCache.find(id);
-  return found == m_folderSizeCache.end() ? nullptr : &found->second.totals;
+  // A walk cut short that left no number to keep reads as a folder still being measured (fork).
+  const bool noNumber = found != m_folderSizeCache.end() && found->second.totals.changed > 0
+      && found->second.totals.phase == FolderTotalsPhase::Complete;
+  return found == m_folderSizeCache.end() || noNumber ? nullptr : &found->second.totals;
 }
 
 void luciole::BrowserController::cancelFolderSizes() {
