@@ -162,6 +162,8 @@ namespace luciole {
           return timedOutPictureNotice();
         case ImageFailure::NoPicture:
           return noPicturePictureNotice();
+        case ImageFailure::Refused:
+          return refusedPictureNotice();
         case ImageFailure::Unreadable:
           break;
         }

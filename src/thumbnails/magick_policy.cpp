@@ -1,8 +1,11 @@
 #include "thumbnails/magick_picture.h"
 
 namespace luciole {
-  // Everything denied, then the readers in use (JNG holds a PNG and a JPEG) and the one writer. Delegates, filters and
-  // the forms that read a list of names or run a command are denied; the limits are the sandbox's own. The list
+  // Everything denied, then the readers in use (JNG holds a PNG and a JPEG) and the one writer. The writer is PAM,
+  // which ImageMagick also checks under the name of its module, PNM. On 7.1.2-38 that rule makes PAM and PNM writable;
+  // PPM, PGM, PBM and PFM stay refused. The helper's output is a fixed `pam:-`, so nothing can choose PNM; older
+  // releases may check only the module name and so allow the others too. Delegates, filters
+  // and the forms that read a list of names or run a command are denied; the limits are the sandbox's own. The list
   // length is the most layers a Photoshop file may hold: ImageMagick counts them against it before it reads the first
   // scene only, which is all that is asked for.
   std::string_view magickPolicy() {
@@ -25,7 +28,7 @@ namespace luciole {
   <policy domain="path" rights="none" pattern="|*"/>
   <policy domain="coder" rights="none" pattern="*"/>
   <policy domain="coder" rights="read" pattern="{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}"/>
-  <policy domain="coder" rights="write" pattern="{PAM}"/>
+  <policy domain="coder" rights="write" pattern="{PAM,PNM}"/>
 </policymap>
 )";
   }

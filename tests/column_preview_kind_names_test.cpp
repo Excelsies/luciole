@@ -257,6 +257,10 @@ namespace {
     TEST_CHECK(luciole::unreadablePictureNotice().badge == "Read error");
     TEST_CHECK(luciole::largePictureNotice().sentence == "This picture is too large to preview.");
     TEST_CHECK(luciole::largePictureNotice().badge == "Too large");
+    TEST_CHECK(
+        luciole::refusedPictureNotice().sentence == "This picture's format is not allowed by the reader's safety rules."
+    );
+    TEST_CHECK(luciole::refusedPictureNotice().badge == "Refused");
   }
 
   // With ImageMagick and a sandbox that runs it, the same files are pictures and say nothing.

@@ -300,6 +300,10 @@ namespace luciole {
     return {i18n::tr("preview.picture.no-picture"), i18n::tr("preview.badge.no-picture")};
   }
 
+  PreviewNotice refusedPictureNotice() {
+    return {i18n::tr("preview.picture.refused"), i18n::tr("preview.badge.refused")};
+  }
+
   PreviewNotice largePictureNotice() {
     return {i18n::tr("preview.picture.too-large"), i18n::tr("preview.badge.too-large")};
   }

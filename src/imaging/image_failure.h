@@ -11,6 +11,7 @@ namespace luciole {
     Unsupported, // no loader reads the picture's format
     TooLarge,    // more pixels or bytes than a preview decodes
     TimedOut,    // the helper was stopped for taking too long: no verdict on the file
+    Refused,     // the reader's safety rules do not allow the picture's format
     NoPicture,   // a valid file that holds no picture its first part shows (a FITS file of tables)
   };
 

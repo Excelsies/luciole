@@ -112,6 +112,9 @@ namespace luciole {
       if (has("time limit")) {
         return imageFailureMessage(ImageFailure::TimedOut, "ImageMagick took too long");
       }
+      if (has("not authorized by the security policy")) {
+        return imageFailureMessage(ImageFailure::Refused, "the safety rules of the reader do not allow this format");
+      }
       return "ImageMagick did not read the picture";
     }
   } // namespace

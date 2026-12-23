@@ -55,7 +55,7 @@ namespace {
     // Everything is denied, then the readers in use and the one writer allowed.
     TEST_CHECK(listing.output.contains("rights: None"));
     TEST_CHECK(listing.output.contains("pattern: {PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}"));
-    TEST_CHECK(listing.output.contains("pattern: {PAM}"));
+    TEST_CHECK(listing.output.contains("pattern: {PAM,PNM}"));
     TEST_CHECK(!listing.output.contains("PostScript") && !listing.output.contains("{EPS"));
   }
 
@@ -304,6 +304,24 @@ namespace {
     TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
   }
 
+  // A step the policy refuses is said as a refusal, not as a damaged file: the stub asks the installed program, in the
+  // real sandbox, to write PPM, which the private policy does not allow.
+  void aRefusedStepIsNotADamagedFile(const TemporaryFolder& folder) {
+    const auto original = std::string(std::getenv("PATH"));
+    const auto input = folder.path() / "refused.psd";
+    writeBytes(input, flatPsd());
+    const auto bin = magickWithListing(
+        folder, "policy-refuses", "  exec /usr/bin/magick \"$@\"",
+        "for a in \"$@\"; do shift; case \"$a\" in pam:-) set -- \"$@\" ppm:- ;; *) set -- \"$@\" \"$a\" ;; esac; "
+        "done\n"
+        "exec /usr/bin/magick \"$@\""
+    );
+    TEST_CHECK(setenv("PATH", bin.c_str(), 1) == 0);
+    const auto image = render(input, "image/vnd.adobe.photoshop");
+    TEST_CHECK(!image && luciole::imageFailureOf(image.error()) == ImageFailure::Refused);
+    TEST_CHECK(setenv("PATH", original.c_str(), 1) == 0);
+  }
+
   // Output past the cap ends the process with a signal and an empty error stream: the picture is too large, not
   // damaged.
   void outputPastTheCapIsTooLarge(const TemporaryFolder& folder) {
@@ -375,6 +393,7 @@ int main(int argc, char** argv) {
   theTreeEndsAtTheWallClockLimit(folder);
   theTreeEndsWithTheHelper(folder);
   aPolicyThatIsNotThePrivateOneFailsClosed(folder);
+  aRefusedStepIsNotADamagedFile(folder);
   outputPastTheCapIsTooLarge(folder);
   missingProgramsAndASandboxThatCannotRun(folder);
   std::println("magick-confine: all checks passed");

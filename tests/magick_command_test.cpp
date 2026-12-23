@@ -90,13 +90,13 @@ namespace {
     };
     const auto denyAll = position("domain=\"coder\" rights=\"none\" pattern=\"*\"");
     const auto readers = position("rights=\"read\" pattern=\"{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}\"");
-    const auto writer = position("rights=\"write\" pattern=\"{PAM}\"");
+    const auto writer = position("rights=\"write\" pattern=\"{PAM,PNM}\"");
     TEST_CHECK(denyAll < readers && readers < writer);
     // The allow list is the end of the policy, and nothing else gives a right.
     TEST_CHECK(static_cast<std::size_t>(writer) == rules.size() - 1);
     for (const auto& rule : rules) {
       TEST_CHECK(!rule.contains("rights=\"read\"") || rule.contains("{PSD,JNG,MIFF,PCD,PICT,TIFF,PNG,JPEG}"));
-      TEST_CHECK(!rule.contains("rights=\"write\"") || rule.contains("{PAM}"));
+      TEST_CHECK(!rule.contains("rights=\"write\"") || rule.contains("{PAM,PNM}"));
       TEST_CHECK(!rule.contains("rights=\"read|write\"") && !rule.contains("rights=\"all\""));
     }
     for (const char* denied :

@@ -1922,6 +1922,7 @@
       "no-picture": "No picture",
       "password-needed": "Password needed",
       "private-key": "Private key",
+      "refused": "Refused",
       "timed-out": "Timed out",
       "too-large": "Too large",
       "too-slow": "Too slow",
@@ -2101,6 +2102,7 @@
     "picture": {
       "damaged": "This picture is damaged or uses a variant this build does not decode.",
       "no-picture": "This file holds no picture in its first part, and its other parts are not read.",
+      "refused": "This picture's format is not allowed by the reader's safety rules.",
       "timed-out": "This picture took too long to read.",
       "too-large": "This picture is too large to preview.",
       "unsupported": "This picture format is not supported."

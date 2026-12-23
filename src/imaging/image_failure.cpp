@@ -4,9 +4,12 @@
 
 namespace luciole {
   namespace {
-    constexpr std::array<std::string_view, 4> kLeadIns{"unsupported: ", "too large: ", "timed out: ", "no picture: "};
+    constexpr std::array<std::string_view, 5> kLeadIns{
+        "unsupported: ", "too large: ", "timed out: ", "no picture: ", "refused: "
+    };
     constexpr std::array kKinds{
-        ImageFailure::Unsupported, ImageFailure::TooLarge, ImageFailure::TimedOut, ImageFailure::NoPicture
+        ImageFailure::Unsupported, ImageFailure::TooLarge, ImageFailure::TimedOut, ImageFailure::NoPicture,
+        ImageFailure::Refused
     };
     static_assert(kKinds.size() == kLeadIns.size(), "each failure kind has one lead-in");
   } // namespace
