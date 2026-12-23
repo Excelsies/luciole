@@ -2,6 +2,7 @@
 
 #include "i18n/i18n.h"
 #include "render/scene/input_area.h"
+#include "render/scene/input_dispatcher.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/code_editor_view.h"
@@ -411,6 +412,7 @@ namespace luciole {
           m_textFocused = focused;
           applyKeeping();
         };
+        tiles->onInputKindChanged = [this] { applyKeeping(); };
       }
       m_held = m_body->addChild(
           readsAsPage(*content) ? std::unique_ptr<Node>(pageAround(std::move(content))) : std::move(content)
@@ -468,7 +470,8 @@ namespace luciole {
   }
 
   void ColumnPreviewView::applyKeeping() {
-    const bool keeps = m_keepsKeyboard || m_textFocused;
+    // The text keeps the keyboard from a click; a key (Tab) reaches the controls from it.
+    const bool keeps = m_keepsKeyboard || (m_textFocused && !InputDispatcher::keyboardModality());
     if (keeps == m_keeping) {
       return;
     }
@@ -478,6 +481,7 @@ namespace luciole {
     for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
       button->inputArea()->setFocusable(!keeps);
     }
+    m_encodingRow->setFocusable(!keeps);
   }
 
   void ColumnPreviewView::dropContent() {

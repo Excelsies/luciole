@@ -41,6 +41,9 @@ namespace luciole {
     void setTextSize(float size);
     // The row is kept out of layout whatever it was given, for as long as `hidden`.
     void setHidden(bool hidden);
+    // Whether a dropdown takes the keyboard when it is clicked or reached with Tab; off, a click opens it and leaves
+    // the keyboard where it was.
+    void setFocusable(bool focusable);
 
     const ColumnPreviewEncoding& encoding() const noexcept { return m_encoding; }
     bool otherShown() const noexcept { return m_other; }

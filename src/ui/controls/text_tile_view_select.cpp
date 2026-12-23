@@ -80,7 +80,12 @@ void TextTileView::wireSelection() {
       onFocusChanged(false);
     }
   });
-  m_area->setOnKeyboardModalityChange([this] { updateRing(); });
+  m_area->setOnKeyboardModalityChange([this] {
+    updateRing();
+    if (onInputKindChanged) {
+      onInputKindChanged();
+    }
+  });
 }
 
 bool TextTileView::selectable() const {

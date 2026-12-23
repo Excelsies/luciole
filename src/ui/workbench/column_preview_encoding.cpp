@@ -2,6 +2,7 @@
 
 #include "i18n/i18n.h"
 #include "imaging/text_charset.h"
+#include "render/scene/input_area.h"
 #include "ui/builders.h"
 #include "ui/controls/label.h"
 #include "ui/controls/select.h"
@@ -96,6 +97,16 @@ namespace luciole {
     m_encoding = encoding;
     m_other = notSuggested();
     apply();
+  }
+
+  void ColumnPreviewEncodingRow::setFocusable(bool focusable) {
+    for (auto* select : {m_candidates, m_all}) {
+      for (const auto& child : select->children()) {
+        if (auto* area = dynamic_cast<InputArea*>(child.get())) {
+          area->setFocusable(focusable);
+        }
+      }
+    }
   }
 
   bool ColumnPreviewEncodingRow::notSuggested() const {

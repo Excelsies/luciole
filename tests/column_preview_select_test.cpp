@@ -3,12 +3,14 @@
 #include "column_preview_fixture.h"
 #include "column_preview_rig.h"
 #include "core/input/key_modifiers.h"
+#include "core/input/keybind_matcher.h"
 #include "scene_capture.h"
 #include "seat_input.h"
 #include "test_check.h"
 #include "text_tile_view_rig.h"
 #include "ui/controls/button.h"
 #include "ui/controls/input.h"
+#include "ui/controls/select.h"
 #include "ui/controls/text_tile_view.h"
 
 #include <chrono>
@@ -248,6 +250,101 @@ namespace {
     TEST_CHECK(rig.view->largerButton().inputArea()->focusable());
   }
 
+  // The selects of the encoding row, not only the buttons, leave the keyboard with the selected text: a click on the
+  // dropdown that is shown, which opens it and, clicked again, closes it, and the choice of an encoding after it. The
+  // rig has no popup surface, so the click is the whole of the open and close here.
+  void anEncodingDropdownLeavesTheKeyboardWithTheText(
+      ::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files
+  ) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    Seat seat(rig);
+    auto standIn = std::make_unique<InputArea>();
+    standIn->setFocusable(true);
+    auto* list = static_cast<InputArea*>(rig.view->addChild(std::move(standIn)));
+    luciole::PreviewFocus focus(seat.dispatcher, *rig.view, *rig.preview, [&] { seat.dispatcher.setFocus(list); });
+    const auto frames = [&](int count) {
+      for (int i = 0; i < count; ++i) {
+        (void)rig.frame(kWidth, kHeight, 1.0F);
+        focus.update();
+        std::this_thread::sleep_for(std::chrono::milliseconds(2));
+      }
+    };
+    seat.dispatcher.setFocus(list);
+    seat.drag(10, 12, 200, 80);
+    auto* text = &tilesOf(rig);
+    auto& area = text->inputArea();
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+    const auto selection = seat.clipboard.text.value_or("");
+    TEST_CHECK(selection.size() > 30);
+    auto& select = rig.view->encodingRow().otherShown() ? rig.view->encodingRow().otherSelect()
+                                                         : rig.view->encodingRow().candidateSelect();
+    TEST_CHECK(select.visible() && select.width() > 0);
+    for (int click = 0; click < 2; ++click) { // open, then close
+      seat.clipboard.text.reset();
+      seat.click(select);
+      TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+      seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+      TEST_CHECK(seat.clipboard.text == selection); // the selected text, not the file
+    }
+    TEST_CHECK(selected(rig) > 200);
+    // A choice reads the same file as another encoding: the text is the same view, selected no more, with the keyboard.
+    rig.view->encodingRow().onChosen("KOI8-R");
+    frames(150);
+    TEST_CHECK(&tilesOf(rig) == text);
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    TEST_CHECK(selected(rig) == 0);
+    seat.clipboard.text.reset();
+    seat.keyToFocus(XKB_KEY_a, KeyMod::Ctrl);
+    seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+    TEST_CHECK(seat.clipboard.text.value_or("").size() > 30); // the keys are the text's: its own select all and copy
+    // The dropdown takes the keyboard again once the text has lost it.
+    seat.dispatcher.setFocus(nullptr);
+    auto& shown = rig.view->encodingRow().otherShown() ? rig.view->encodingRow().otherSelect()
+                                                       : rig.view->encodingRow().candidateSelect();
+    TEST_CHECK(shown.visible() && shown.width() > 0); // the choice may have put the other list in its place
+    seat.click(shown);
+    TEST_CHECK(seat.dispatcher.focusedArea() == nullptr); // a click on a control leaves no keyboard behind
+  }
+
+  // From the focused text, Shift+Tab reaches a control of the card and Tab leads back to the text, though a click on a
+  // control leaves the text its keyboard.
+  void tabReachesTheCardFromTheText(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    rig.view->setEditBar({.shown = true, .enableAvailable = true});
+    Seat seat(rig);
+    seat.drag(10, 12, 200, 80);
+    auto& area = tilesOf(rig).inputArea();
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    TEST_CHECK(!rig.view->largerButton().inputArea()->focusable()); // after a click, the controls leave the keys alone
+    seat.keyToFocus(XKB_KEY_ISO_Left_Tab, KeyMod::Shift);
+    const auto* reached = seat.dispatcher.focusedArea();
+    TEST_CHECK(reached != nullptr && reached != &area);
+    // The area is one of the card's: a button or the encoding dropdown, not the text.
+    bool ofTheCard = false;
+    for (Button* button :
+         {&rig.view->largerButton(), &rig.view->smallerButton(), &rig.view->sizeButton(), &rig.view->openButton(),
+          &rig.view->enableEditingButton()}) {
+      ofTheCard = ofTheCard || reached == button->inputArea();
+    }
+    for (const Node* node = reached; node != nullptr && !ofTheCard; node = node->parent()) {
+      ofTheCard = node == &rig.view->encodingRow();
+    }
+    TEST_CHECK(ofTheCard);
+    // Tab walks forward to the text, in no more steps than the scene has controls.
+    for (int step = 0; step < 16 && seat.dispatcher.focusedArea() != &area; ++step) {
+      seat.keyToFocus(XKB_KEY_Tab, 0);
+    }
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    // A click is the pointer again: the controls leave the keys with the text.
+    seat.click(rig.view->largerButton());
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+  }
+
   // The list and a text field of the page, to see where the keyboard goes when the preview's content goes away.
   struct Page {
     Rig& rig;
@@ -292,6 +389,11 @@ namespace {
     page.frames(&focus, 150);
     TEST_CHECK(seat.dispatcher.focusedArea() == page.field);
     TEST_CHECK(page.returned == 0);
+    // The content was replaced by the other file's: its own select all and copy give that file's text.
+    luciole::test::focusByKeyboard(seat.dispatcher, tilesOf(rig).inputArea());
+    seat.keyToFocus(XKB_KEY_a, KeyMod::Ctrl);
+    seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+    TEST_CHECK(seat.clipboard.text.value_or("").starts_with("{\n"));
   }
 
   // At rest, with the keyboard in the list, in the preview's text or nowhere, nothing is asked of the list.
@@ -327,8 +429,12 @@ namespace {
     focus.reset();
     rig.show("data.json");
     page.frames(nullptr, 150);
+    // The text view with the keyboard was removed, and nobody gave the keyboard to anything else.
     TEST_CHECK(seat.dispatcher.focusedArea() == nullptr);
-    TEST_CHECK(page.returned == 0);
+    luciole::test::focusByKeyboard(seat.dispatcher, tilesOf(rig).inputArea());
+    seat.keyToFocus(XKB_KEY_a, KeyMod::Ctrl);
+    seat.keyToFocus(XKB_KEY_c, KeyMod::Ctrl);
+    TEST_CHECK(seat.clipboard.text.value_or("").starts_with("{\n")); // the content shown is the other file's
   }
 } // namespace
 
@@ -340,6 +446,13 @@ int main() {
     return ::test::kSkipExitCode;
   }
   setPalette(tiles::testPalette());
+  // The keys the application binds at startup.
+  KeybindMatcher::setMatcher(KeybindAction::TabNext, [](std::uint32_t key, std::uint32_t modifiers) {
+    return key == XKB_KEY_Tab && modifiers == 0;
+  });
+  KeybindMatcher::setMatcher(KeybindAction::TabPrevious, [](std::uint32_t key, std::uint32_t modifiers) {
+    return key == XKB_KEY_ISO_Left_Tab && modifiers == KeyMod::Shift;
+  });
   static const luciole::test::preview::PreviewFiles files;
   aDragCopiesAStretchOfTheFile(*capture, files);
   controlAThenCopyGivesTheWholeText(*capture, files);
@@ -347,6 +460,8 @@ int main() {
   aShiftClickExtendsThroughTheCard(*capture, files);
   theKeyboardGoesBackToTheListWithTheFile(*capture, files);
   aClickOnAControlKeepsTheKeyboardWithTheText(*capture, files);
+  anEncodingDropdownLeavesTheKeyboardWithTheText(*capture, files);
+  tabReachesTheCardFromTheText(*capture, files);
   anotherAreaKeepsTheKeyboardWhenTheContentGoes(*capture, files);
   nothingIsAskedAtRest(*capture, files);
   nothingHappensWhileTheWorkbenchIsNotMounted(*capture, files);

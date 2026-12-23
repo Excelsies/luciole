@@ -113,6 +113,8 @@ public:
   std::function<void()> onFrameNeeded;
   // The keyboard came to the text (true) or left it.
   std::function<void(bool focused)> onFocusChanged;
+  // The last input was a key (the keyboard modality) or a pointer press, as InputDispatcher::keyboardModality() says.
+  std::function<void()> onInputKindChanged;
 
 protected:
   void doLayout(Renderer& renderer) override;
