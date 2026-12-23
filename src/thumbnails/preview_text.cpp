@@ -97,12 +97,14 @@ namespace luciole {
     }
   } // namespace
 
-  PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType) {
+  PreviewText previewText(
+      std::string bytes, bool truncated, std::string_view name, std::string_view contentType, TextDocumentMaker make
+  ) {
     return unlessItThrows(
         "text",
         [&] {
           return previewTextOf(
-              std::make_shared<const TextDocument>(textDocument(
+              std::make_shared<const TextDocument>(make(
                   UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
                   {.name = name,
                    .contentType = contentType,
@@ -161,6 +163,7 @@ namespace luciole {
       std::shared_ptr<const TextDocument> document;
       std::string name;
       std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done;
+      ColorSpansOf colorsOf;
     };
 
     using HighlightSpans = std::shared_ptr<const std::vector<PreviewHighlightSpan>>;
@@ -168,9 +171,12 @@ namespace luciole {
 
   void startPreviewHighlighter(
       std::shared_ptr<const TextDocument> document, std::string name, GCancellable* cancel,
-      std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done
+      std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done,
+      ColorSpansOf colorsOf
   ) {
-    auto* job = new HighlightJob{.document = std::move(document), .name = std::move(name), .done = std::move(done)};
+    auto* job = new HighlightJob{
+        .document = std::move(document), .name = std::move(name), .done = std::move(done), .colorsOf = colorsOf
+    };
     const GioPtr<GTask> task(g_task_new(
         nullptr, cancel,
         [](GObject*, GAsyncResult* result, gpointer) {
@@ -188,7 +194,7 @@ namespace luciole {
       const auto& work = *static_cast<HighlightJob*>(data);
       auto spans = std::make_unique<HighlightSpans>(unlessItThrows(
           "colors",
-          [&] { return previewHighlights(*work.document, highlighterSpans(*work.document, work.name, cancel)); },
+          [&] { return previewHighlights(*work.document, work.colorsOf(*work.document, work.name, cancel)); },
           [] { return HighlightSpans{}; }
       ));
       g_task_return_pointer(task, spans.release(), [](gpointer p) { delete static_cast<HighlightSpans*>(p); });

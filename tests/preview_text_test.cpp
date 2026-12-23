@@ -5,12 +5,17 @@
 #include "thumbnails/preview_text.h"
 
 #include <array>
+#include <chrono>
+#include <expected>
+#include <gio/gio.h>
 #include <memory>
 #include <optional>
 #include <print>
 #include <stdexcept>
 #include <string>
 #include <string_view>
+#include <thread>
+#include <vector>
 
 // The pane's text and colors made by the text engine, and the table between style roles and the pane's color slots.
 namespace {
@@ -122,43 +127,45 @@ namespace {
     );
   }
 
-  // An engine error in a worker's answer is logged and answered with the failure, never thrown: Markdown takes no
-  // colors from the external highlighter, which the engine reports as a logic error.
+  // The engine reports a broken invariant by throwing. These stand in for it where the pane's workers call it.
+  TextDocument throwingEngine(std::expected<UserFileContent, FileError>, const TextRequest&) {
+    throw std::logic_error("a broken engine invariant");
+  }
+
+  std::vector<formats::ColorSpan> throwingColors(const TextDocument&, std::string_view, GCancellable*) {
+    throw std::logic_error("a broken engine invariant");
+  }
+
+  // An engine error in a worker's answer is answered with the failure, never thrown: through previewText for the
+  // pane's text, and through the highlight worker, where an uncaught exception would end the process.
   void anEngineErrorGivesTheFailureInsteadOfThrowing() {
-    // A document of a language the highlighter colors, then claimed to be Markdown, which takes no such colors.
+    const auto made = previewText("a line\n", false, "a.txt", "text/plain", throwingEngine);
+    TEST_CHECK(made.error && !made.shown);
+    TEST_CHECK(made.text == i18n::tr("preview.load.failed"));
+    TEST_CHECK(made.message == i18n::tr("preview.status.read-error"));
+    TEST_CHECK(made.highlights == nullptr && made.recolor == nullptr);
     const TextRequest request{
-        .name = "a.ex", .contentType = "text/plain", .presentation = TextPresentation::Rendered, .limits = {}
+        .name = "a.ex", .contentType = "text/plain", .presentation = TextPresentation::Source, .limits = {}
     };
-    auto markdown =
-        textDocument(UserFileContent{.bytes = "defmodule A do\nend\n", .truncated = false, .identity = {}}, request);
-    TEST_CHECK(markdown.shownText != nullptr);
-    markdown.kind = formats::fileKind("a.md");
-    const std::array<formats::ColorSpan, 1> colors{{{.begin = 0, .end = 1, .role = StyleRole::Keyword}}};
-    bool threw = false;
-    try {
-      (void)coloredDocument(markdown, request, colors);
-    } catch (const std::logic_error&) {
-      threw = true;
+    const auto document = std::make_shared<const TextDocument>(
+        textDocument(UserFileContent{.bytes = "defmodule A do\nend\n", .truncated = false, .identity = {}}, request)
+    );
+    bool answered = false;
+    bool noColors = false;
+    startPreviewHighlighter(
+        document, "a.ex", nullptr,
+        [&](auto spans) {
+          answered = true;
+          noColors = spans == nullptr;
+        },
+        throwingColors
+    );
+    for (int round = 0; round < 5000 && !answered; ++round) {
+      while (g_main_context_iteration(nullptr, FALSE) != FALSE) {
+      }
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
-    TEST_CHECK(threw); // the engine does throw for this input
-    int failures = 0;
-    const auto answer = unlessItThrows(
-        "test colors", [&] { return coloredDocument(markdown, request, colors).has_value(); },
-        [&] {
-          ++failures;
-          return false;
-        }
-    );
-    TEST_CHECK(!answer && failures == 1);
-    // What does not throw is passed through, and the failure is not made.
-    const auto fine = unlessItThrows(
-        "test number", [] { return 7; },
-        [&] {
-          ++failures;
-          return 0;
-        }
-    );
-    TEST_CHECK(fine == 7 && failures == 1);
+    TEST_CHECK(answered && noColors);
   }
 
   // The label's limit counts a tab as four spaces, as upstream's pane did.

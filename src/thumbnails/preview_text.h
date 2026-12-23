@@ -3,9 +3,11 @@
 #include "core/log.h"
 #include "formats/styled_text.h"
 #include "imaging/text_document_loader.h"
+#include "thumbnails/highlighter_colors.h"
 #include "thumbnails/preview_highlight.h"
 
 #include <exception>
+#include <expected>
 #include <functional>
 #include <gio/gio.h>
 #include <memory>
@@ -19,13 +21,13 @@ namespace luciole {
   // The pane's widget limits: the label lays out every line, so the excerpt stays small.
   inline constexpr formats::StyledTextLimits kPreviewTextLimits{.bytes = 8192, .lines = 200, .columns = 240};
 
-  // What a worker answers with: `work`'s result, or, when it throws, `failed`'s after one debug line. The engine
+  // What a worker answers with: `work`'s result, or, when it throws, `failed`'s after one warning line. The engine
   // reports a broken invariant by throwing, and a worker's answer must never.
   template <class Work, class Failed> auto unlessItThrows(std::string_view what, Work&& work, Failed&& failed) {
     try {
       return std::forward<Work>(work)();
     } catch (const std::exception& error) {
-      logDebug("[preview] {} failed: {}", what, error.what());
+      logWarn("[preview] {} failed: {}", what, error.what());
       return std::forward<Failed>(failed)();
     }
   }
@@ -43,9 +45,17 @@ namespace luciole {
     std::shared_ptr<const TextDocument> recolor;
   };
 
+  // The engine calls a worker answers with. Callers use the defaults; a test gives ones that throw, as the engine does
+  // for a broken invariant, to see the worker answer with the failure.
+  using TextDocumentMaker = TextDocument (*)(std::expected<UserFileContent, FileError>, const TextRequest&);
+  using ColorSpansOf = std::vector<formats::ColorSpan> (*)(const TextDocument&, std::string_view, GCancellable*);
+
   // Worker-only. The pane's excerpt of the bytes it read: the engine's Source document flattened to text and colors.
   // `truncated` says the file holds more than the bytes. The content type is the system's, empty when it named none.
-  PreviewText previewText(std::string bytes, bool truncated, std::string_view name, std::string_view contentType);
+  PreviewText previewText(
+      std::string bytes, bool truncated, std::string_view name, std::string_view contentType,
+      TextDocumentMaker make = textDocument
+  );
 
   // The same for a document the engine already made from them, whatever state it is in. `name` and `contentType` are
   // the file's, for the sentence of a file typed as text that no encoding reads.
@@ -63,6 +73,7 @@ namespace luciole {
   // highlighter gave no colors, with none.
   void startPreviewHighlighter(
       std::shared_ptr<const TextDocument> document, std::string name, GCancellable* cancel,
-      std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done
+      std::move_only_function<void(std::shared_ptr<const std::vector<PreviewHighlightSpan>>)> done,
+      ColorSpansOf colorsOf = highlighterSpans
   );
 } // namespace luciole
