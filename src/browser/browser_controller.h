@@ -11,6 +11,7 @@
 #include "fs/transfer_types.h"
 
 #include <array>
+#include <chrono>
 #include <cstdint>
 #include <functional>
 #include <glib.h>
@@ -218,7 +219,8 @@ namespace luciole {
       FolderTotalsSnapshot totals;
       std::optional<std::string> etag;
       bool stale = false; // kept for the cell while the folder is measured again
-      bool interrupted = false; // the walk that followed this total was cut short by a change
+      std::uint8_t cuts = 0; // walks in a row cut short by a change under this listing
+      std::chrono::steady_clock::time_point until{}; // a cut total counts as current until then (fork)
     };
     bool folderSizeEligible(const DirectoryEntry& entry) const;
     void pumpFolderSizes();

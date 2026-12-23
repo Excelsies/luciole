@@ -2,20 +2,51 @@
 #include "browser/browser_controller.h"
 
 #include <algorithm>
+#include <chrono>
 #include <unordered_set>
 
 namespace {
   constexpr std::size_t kKeptRecounts = 32; // changed Items counts a publish keeps on screen while they recount
 } // namespace
 
-// A total kept for a folder that changed, or was forgotten, is shown but not current: the row asks again.
+// A total kept for a folder that changed, or was forgotten, is shown but not current: the row asks again. A total
+// cut short by a change is current only for a wait that grows with every cut in a row; the check is the next ask.
 bool luciole::BrowserController::folderSizeCurrent(EntryId id) const {
   const auto found = m_folderSizeCache.find(id);
   if (found == m_folderSizeCache.end() || found->second.stale) {
     return false;
   }
+  const auto& cached = found->second;
+  if (cached.cuts > 0 && std::chrono::steady_clock::now() >= cached.until) {
+    return false;
+  }
   const auto* entry = m_model.entry(id);
-  return !found->second.etag || (entry != nullptr && entry->etag() == found->second.etag);
+  return !cached.etag || (entry != nullptr && entry->etag() == cached.etag);
+}
+
+// A walk that found the folder changing under it counted part of it. Where a total is kept, that total stays on the
+// cell and the row asks again once. When the walk under the same listing is cut again (a change deep below, which
+// never moves the listing), the folder counts as measured for a wait that doubles with every cut, from 2 s to 60 s,
+// so a folder that keeps changing is never walked back to back. A first cut with no total stores the snapshot, which
+// the cell and the sort read as no number yet.
+void luciole::BrowserController::storeFolderSize(
+    EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag
+) {
+  const auto kept = m_folderSizeCache.find(id);
+  if (totals.phase != FolderTotalsPhase::Complete || totals.changed == 0) {
+    m_folderSizeCache.insert_or_assign(id, FolderSizeCache{totals, etag});
+    return;
+  }
+  const bool number = kept != m_folderSizeCache.end() && kept->second.totals.changed == 0
+      && kept->second.totals.phase == FolderTotalsPhase::Complete;
+  FolderSizeCache next = number ? kept->second : FolderSizeCache{totals, etag};
+  const bool sameListing = kept != m_folderSizeCache.end() && kept->second.etag == etag;
+  next.cuts = static_cast<std::uint8_t>(std::min(sameListing ? kept->second.cuts + 1 : 1, 7));
+  next.etag = etag;
+  next.stale = number && next.cuts == 1;
+  const auto steps = std::max(next.cuts, std::uint8_t{2}) - 2;
+  next.until = std::chrono::steady_clock::now() + std::min(std::chrono::seconds(2 << steps), std::chrono::seconds(60));
+  m_folderSizeCache.insert_or_assign(id, next);
 }
 
 // A count that failed leaves the old number on the cell, current for this listing so it is not asked back to back.
@@ -29,32 +60,11 @@ void luciole::BrowserController::storeFolderItems(
   m_folderItemsCache.insert_or_assign(id, FolderItemsCache{count, etag});
 }
 
-// A walk that found the folder changing under it counted part of it: where a total is kept, that total stays on the
-// cell, stale so the row asks again. A second interrupted walk in a row stores the old total under the walk's
-// listing instead, so a folder that keeps changing is measured again only when its listing changes, never back to
-// back.
-void luciole::BrowserController::storeFolderSize(
-    EntryId id, const FolderTotalsSnapshot& totals, const std::optional<std::string>& etag
-) {
-  const auto kept = m_folderSizeCache.find(id);
-  const bool cutShort = totals.phase == FolderTotalsPhase::Complete && totals.changed > 0;
-  if (!cutShort || kept == m_folderSizeCache.end() || kept->second.totals.phase != FolderTotalsPhase::Complete) {
-    m_folderSizeCache.insert_or_assign(id, FolderSizeCache{totals, etag});
-    return;
-  }
-  auto& old = kept->second;
-  old.stale = !old.interrupted;
-  old.interrupted = true;
-  if (!old.stale) {
-    old.etag = etag;
-  }
-}
-
 // Every kept total stays on the cell, stale, until its new total lands.
 void luciole::BrowserController::markFolderSizesStale() {
   for (auto& [id, cached] : m_folderSizeCache) {
     cached.stale = true;
-    cached.interrupted = false;
+    cached.cuts = 0;
   }
 }
 
