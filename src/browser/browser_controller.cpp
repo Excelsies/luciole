@@ -1214,9 +1214,7 @@ void luciole::BrowserController::folderItemsCounted(std::uint64_t serial, JobRes
   m_folderItemsJob.running = false;
   const auto* entry = m_model.entry(id);
   if (entry && (result || result.error().kind != FileErrorKind::Cancelled)) {
-    m_folderItemsCache.insert_or_assign(
-        id, FolderItemsCache{result ? std::optional(*result) : std::nullopt, etag}
-    );
+    storeFolderItems(id, result ? std::optional(*result) : std::nullopt, etag);
     if (result) {
       scheduleFolderSort();
     }
@@ -1355,7 +1353,6 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
       }
     }
   }
-  dropKeptFolderSize(slot.id, cacheable);
   slot.id = 0;
   pumpFolderSizes();
   notify();

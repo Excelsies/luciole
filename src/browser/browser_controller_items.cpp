@@ -18,11 +18,15 @@ bool luciole::BrowserController::folderSizeCurrent(EntryId id) const {
   return !found->second.etag || (entry != nullptr && entry->etag() == found->second.etag);
 }
 
-// A walk that gave no total drops the kept one: it would stay wrong.
-void luciole::BrowserController::dropKeptFolderSize(EntryId id, bool measured) {
-  if (!measured && id != 0) {
-    m_folderSizeCache.erase(id);
+// A count that failed leaves the old number on the cell, current for this listing so it is not asked back to back.
+void luciole::BrowserController::storeFolderItems(
+    EntryId id, std::optional<FolderItemCount> count, const std::optional<std::string>& etag
+) {
+  const auto kept = m_folderItemsCache.find(id);
+  if (!count && kept != m_folderItemsCache.end() && kept->second.count) {
+    count = kept->second.count;
   }
+  m_folderItemsCache.insert_or_assign(id, FolderItemsCache{count, etag});
 }
 
 // A walk that found the folder changing under it counted part of it: where a total is kept, that total stays on the

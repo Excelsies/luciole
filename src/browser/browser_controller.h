@@ -252,7 +252,7 @@ namespace luciole {
     bool folderItemsCurrent(EntryId id) const;
     bool folderSizeCurrent(EntryId id) const;
     void markFolderSizesStale();
-    void dropKeptFolderSize(EntryId id, bool measured);
+    void storeFolderItems(EntryId id, std::optional<FolderItemCount> count, const std::optional<std::string>& etag);
     void cancelFolderItems();
     void requestSortFolderItems();
     GSource* m_folderSortTimeout = nullptr;
