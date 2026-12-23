@@ -1,0 +1,517 @@
+#include "ui/controls/engine_editor_view.h"
+
+#include "render/core/renderer.h"
+#include "render/core/texture_manager.h"
+#include "ui/controls/box.h"
+#include "ui/controls/glyph_batch_node.h"
+#include "ui/controls/place_list.h"
+#include "ui/controls/scrollbar.h"
+#include "ui/palette.h"
+#include "ui/style.h"
+#include "wayland/text_input_service.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+
+namespace {
+  namespace editing = luciole::editing;
+  namespace incant = luciole::incant;
+
+  constexpr double kCodeScale = 0.95; // code is a little smaller than prose, as in the preview
+  constexpr double kMargin = 8;       // logical pixels around the text
+  constexpr double kCaretWidth = 1.25;
+  constexpr std::uint32_t kLeastDigits = 3;
+  constexpr std::uint32_t kMostRows = 2000; // the engine gives no more at once
+  constexpr auto kBlinkInterval = std::chrono::milliseconds(530);
+  constexpr auto kBlinkResume = std::chrono::milliseconds(650);
+  constexpr double kBarExtent = 1e6; // the bars count in floats, so a longer content is told to them made smaller
+} // namespace
+
+EngineEditorView::EngineEditorView(incant::EditedText& text, TextClipboard& clipboard)
+    : m_text(text), m_clipboard(clipboard) {
+  setClipChildren(true);
+  m_background = static_cast<Box*>(addChild(std::make_unique<Box>()));
+  m_background->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
+  m_layer = addChild(std::make_unique<Node>());
+  m_layer->setClipChildren(true);
+  m_layer->setHitTestVisible(false);
+  m_textBatch = static_cast<GlyphBatchNode*>(m_layer->addChild(std::make_unique<GlyphBatchNode>()));
+  m_caretBatch = static_cast<GlyphBatchNode*>(m_layer->addChild(std::make_unique<GlyphBatchNode>()));
+  m_caretBatch->setVisible(false);
+  m_gutterBatch = static_cast<GlyphBatchNode*>(addChild(std::make_unique<GlyphBatchNode>()));
+  m_gutterBatch->setHitTestVisible(false);
+  m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
+  wirePointer();
+  m_verticalBar = static_cast<Scrollbar*>(addChild(std::make_unique<Scrollbar>()));
+  m_verticalBar->setOnScrollChanged([this](float offset) {
+    const double content = overflow().second + (m_viewportHeight * m_scale);
+    scrollToDevice(m_left, offset * std::max(1.0, content / m_scale / kBarExtent) * m_scale);
+  });
+  m_horizontalBar = static_cast<Scrollbar*>(addChild(std::make_unique<Scrollbar>()));
+  m_horizontalBar->setOrientation(ScrollOrientation::Horizontal);
+  m_horizontalBar->setOnScrollChanged([this](float offset) { scrollToDevice(offset * m_scale, m_top); });
+  m_text.onRows = [this](Cause cause) { heard(cause); };
+  readPalette();
+  m_paletteConn = paletteChanged().connect([this] {
+    readPalette();
+    m_dirty = true;
+    needFrame();
+  });
+}
+
+EngineEditorView::~EngineEditorView() {
+  m_alive.reset();
+  m_text.onRows = nullptr;
+  // The input method service resets the composition as it lets go, which must not reach the owner.
+  onSaveRequested = nullptr;
+  onEscape = nullptr;
+  onFrameNeeded = nullptr;
+  m_composing.clear();
+  m_blinkTimer.stop();
+  m_patience.stop();
+  if (m_textInput != nullptr) {
+    m_textInput->clearFocusedClient(this);
+  }
+}
+
+void EngineEditorView::releaseGraphics() {
+  m_atlas.reset();
+  for (auto* batch : {m_textBatch, m_caretBatch, m_gutterBatch}) {
+    batch->clear();
+  }
+}
+
+void EngineEditorView::setTextSize(float size) {
+  const float clamped = std::isnan(size) ? kDefaultTextSize : std::clamp(size, kMinTextSize, kMaxTextSize);
+  if (clamped != m_textSize) {
+    m_textSize = clamped;
+    m_dirty = true;
+    markLayoutDirty();
+    needFrame();
+  }
+}
+
+void EngineEditorView::setShown(bool shown) {
+  if (shown == visible()) {
+    return;
+  }
+  setVisible(shown);
+  m_dirty = true;
+  if (!shown) {
+    stopBlink();
+    m_patience.stop();
+    setComposing({}, 0);
+    closePlaces();
+    releaseGraphics();
+    return;
+  }
+  if (m_area->focused()) {
+    restartBlink();
+  }
+  needFrame();
+}
+
+void EngineEditorView::update() { refresh(); }
+
+void EngineEditorView::needFrame() {
+  if (onFrameNeeded && visible()) {
+    onFrameNeeded();
+  }
+}
+
+void EngineEditorView::act(incant::Request request, bool edits) {
+  m_inputMethodAnswers += m_inputMethodEdit ? 1 : 0;
+  if (edits) {
+    m_text.edit(std::move(request));
+  } else {
+    m_text.move(std::move(request));
+  }
+}
+
+void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
+  m_text.whenSettled([alive = std::weak_ptr<int>(m_alive), action = std::move(action)] mutable {
+    if (!alive.expired()) {
+      action();
+    }
+  });
+}
+
+void EngineEditorView::heard(Cause cause) {
+  m_dirty = true;
+  if (cause != Cause::Look) {
+    m_reveal = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
+    restartBlink();
+    notifyInputMethod();
+  }
+  needFrame();
+}
+
+int EngineEditorView::margin() const { return static_cast<int>(std::lround(kMargin * m_scale)); }
+
+std::uint32_t EngineEditorView::digits() const {
+  std::uint32_t count = 1;
+  // At most ten passes: a line count has no more digits.
+  for (auto left = rows().lineCount; left >= 10; left /= 10) {
+    ++count;
+  }
+  return std::max(count, kLeastDigits);
+}
+
+int EngineEditorView::gutter() const { return static_cast<int>(digits() + 2) * cellWidth(); }
+
+std::pair<double, double> EngineEditorView::overflow() const {
+  if (cellHeight() == 0) {
+    return {0, 0};
+  }
+  const double bar = Style::scrollbarWidth * m_scale;
+  const double wide = (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
+  const double high = (2.0 * margin()) + (static_cast<double>(rows().lineCount) * cellHeight());
+  const double pastX = wide - ((m_viewportWidth * m_scale) - gutter());
+  const double pastY = high - (m_viewportHeight * m_scale);
+  bool across = pastX > 0;
+  const bool down = pastY + (across ? bar : 0) > 0;
+  across = pastX + (down ? bar : 0) > 0;
+  return {across ? pastX + (down ? bar : 0) : 0, down ? pastY + (across ? bar : 0) : 0};
+}
+
+EngineEditorView::LineRange EngineEditorView::linesAt(double top) const {
+  const double height = std::max(1, cellHeight());
+  const auto count = static_cast<double>(rows().lineCount);
+  const double first = std::floor((top - margin()) / height);
+  const double last = std::ceil((top - margin() + (m_viewportHeight * m_scale)) / height);
+  return {
+      .first = static_cast<std::uint32_t>(std::clamp(first, 0.0, count - 1)),
+      .last = static_cast<std::uint32_t>(std::clamp(last, 1.0, count)),
+  };
+}
+
+std::optional<std::size_t> EngineEditorView::rowOf(std::uint32_t line) const {
+  const auto& known = rows();
+  if (line < known.firstLine || line - known.firstLine >= known.rows.size()) {
+    return std::nullopt;
+  }
+  return line - known.firstLine;
+}
+
+bool EngineEditorView::known(LineRange lines) const { return rowOf(lines.first) && rowOf(lines.last - 1); }
+
+void EngineEditorView::scrollTo(double x, double y) { scrollToDevice(x * m_scale, y * m_scale); }
+
+void EngineEditorView::scrollToDevice(double left, double top) {
+  const auto most = overflow();
+  m_reveal = Reveal::None;
+  left = std::isnan(left) ? 0 : std::clamp(std::round(left), 0.0, most.first);
+  top = std::isnan(top) ? 0 : std::clamp(std::round(top), 0.0, most.second);
+  if (left == m_left && top == m_top) {
+    return;
+  }
+  m_left = left;
+  m_top = top;
+  m_dirty = true;
+  markLayoutDirty();
+  needFrame();
+}
+
+void EngineEditorView::ensureFont() {
+  const FontKey wanted{.scale = m_scale, .textSize = m_textSize};
+  if (m_font == wanted && m_atlas) {
+    return;
+  }
+  const double before = m_cellHeight;
+  const double line = before > 0 ? (m_top - (kMargin * m_font.scale)) / before : 0;
+  const bool again = m_font == wanted; // shown again with the same font: nothing moves
+  m_atlas = luciole::GlyphAtlas::shared(*m_textures, m_textSize * kCodeScale, m_scale);
+  m_font = wanted;
+  m_dirty = true;
+  if (again) {
+    return;
+  }
+  m_cellWidth = m_atlas->raster().cellWidth();
+  m_cellHeight = m_atlas->raster().cellHeight();
+  // The line at the top stays there.
+  m_top = before > 0 ? std::max(0.0, std::round((line * m_cellHeight) + margin())) : m_top;
+  m_shownTop = m_top;
+}
+
+void EngineEditorView::measureRows() {
+  if (m_measured == m_text.heard()) {
+    return;
+  }
+  m_measured = m_text.heard();
+  const auto& known = rows();
+  const auto oldFirst = std::exchange(m_cellsFirst, known.firstLine);
+  auto oldTexts = std::exchange(m_cellTexts, {});
+  auto oldCells = std::exchange(m_cells, {});
+  m_cellTexts.resize(known.rows.size());
+  m_cells.reserve(known.rows.size());
+  for (std::size_t i = 0; i < known.rows.size(); ++i) {
+    const auto& text = known.rows[i].text;
+    // A row that stays at its line keeps its cells.
+    const auto old = static_cast<std::int64_t>(i) + known.firstLine - oldFirst;
+    const bool same = old >= 0
+        && static_cast<std::size_t>(old) < oldCells.size()
+        && !oldTexts[static_cast<std::size_t>(old)].empty()
+        && oldTexts[static_cast<std::size_t>(old)] == text;
+    if (same) {
+      m_cells.push_back(std::move(oldCells[static_cast<std::size_t>(old)]));
+      m_cellTexts[i] = std::move(oldTexts[static_cast<std::size_t>(old)]);
+    } else {
+      m_cells.emplace_back(text);
+      if (!m_cells.back().plain()) {
+        m_cellTexts[i] = text;
+      }
+    }
+    m_widest = std::max(m_widest, m_cells.back().columns() + (known.rows[i].cut ? 1 : 0));
+  }
+}
+
+void EngineEditorView::reveal() {
+  if (m_reveal == Reveal::None) {
+    return;
+  }
+  const auto& known = rows();
+  const double height = m_viewportHeight * m_scale;
+  const double bar = Style::scrollbarWidth * m_scale;
+  const double line = static_cast<double>(known.caretLine) * cellHeight();
+  const double room = height - (overflow().first > 0 ? bar : 0);
+  const double past = line + cellHeight() + (2.0 * margin()) - room;
+  if (m_reveal == Reveal::Center && (line < m_top || past > m_top)) {
+    m_top = line + margin() - ((height - cellHeight()) / 2);
+  } else {
+    m_top = std::min(std::max(m_top, past), line);
+  }
+  const auto row = rowOf(known.caretLine);
+  if (row) {
+    const auto& cells = m_composedRow == row ? m_composedCells : m_cells[*row];
+    const auto column = cells.columnAt(known.caretColumn + m_composingCursor);
+    const double x = static_cast<double>(column) * cellWidth();
+    const double width = (m_viewportWidth * m_scale) - gutter() - (overflow().second > 0 ? bar : 0);
+    m_left = std::min(std::max(m_left, x + (2.0 * margin()) + cellWidth() - width), x);
+    m_reveal = Reveal::None;
+  }
+}
+
+void EngineEditorView::askForRows() {
+  const auto lines = linesAt(m_top);
+  const auto end = rows().lineCount;
+  // Lines are asked for again once only a few of those beside the ones in view are left.
+  constexpr auto kSpare = kLinesBeside / 4;
+  const bool before = m_asked.first == 0 || lines.first >= m_asked.first + kSpare;
+  const bool after = m_asked.last >= std::min(end, lines.last + kSpare);
+  if (m_asked.last > 0 && before && after) {
+    return;
+  }
+  m_asked.first = lines.first - std::min(lines.first, kLinesBeside);
+  m_asked.last = std::min(lines.last + kLinesBeside, m_asked.first + kMostRows);
+  m_text.look(m_asked.first, m_asked.last - m_asked.first);
+}
+
+void EngineEditorView::follow() {
+  if (m_shownLeft == m_left && m_shownTop == m_top) {
+    m_patience.stop();
+    m_waitedEnough = false;
+    return;
+  }
+  const bool wait = !known(linesAt(m_top)) && known(linesAt(m_shownTop)) && !m_waitedEnough && !m_text.closed();
+  if (wait) {
+    if (!m_patience.active()) {
+      m_patience.start(kPatience, [this] {
+        m_waitedEnough = true;
+        needFrame();
+      });
+    }
+    return;
+  }
+  m_patience.stop();
+  m_waitedEnough = false;
+  m_shownLeft = m_left;
+  m_shownTop = m_top;
+  m_dirty = true;
+  markLayoutDirty();
+}
+
+void EngineEditorView::refresh() {
+  if (!visible() || m_textures == nullptr || m_viewportWidth <= 0 || m_viewportHeight <= 0) {
+    return;
+  }
+  ensureFont();
+  measureRows();
+  compose();
+  reveal();
+  const auto most = overflow();
+  m_left = std::clamp(m_left, 0.0, most.first);
+  m_top = std::clamp(m_top, 0.0, most.second);
+  m_shownTop = std::min(m_shownTop, most.second);
+  askForRows();
+  follow();
+  if (m_dirty || m_missing || m_meshGeneration != m_atlas->generation()) {
+    buildMeshes();
+    markLayoutDirty(); // the bars, the caret and the list follow the text
+  }
+}
+
+bool EngineEditorView::settled() const {
+  return !visible()
+      || (!m_dirty
+          && !m_missing
+          && m_text.settled()
+          && m_measured == m_text.heard()
+          && m_reveal == Reveal::None
+          && m_shownTop == m_top
+          && m_shownLeft == m_left
+          && known(linesAt(m_top)));
+}
+
+std::size_t EngineEditorView::quads() const {
+  return m_textBatch->quads() + m_caretBatch->quads() + m_gutterBatch->quads();
+}
+
+double EngineEditorView::lineTop(std::uint32_t line) const {
+  return margin() - m_shownTop + (static_cast<double>(line) * cellHeight());
+}
+
+std::optional<LayoutRect> EngineEditorView::cellRect(std::uint32_t line, std::uint32_t byte) const {
+  const auto row = rowOf(line);
+  if (!row || *row >= m_cells.size() || cellHeight() == 0) {
+    return std::nullopt;
+  }
+  const double x =
+      gutter() + margin() - m_shownLeft + (static_cast<double>(m_cells[*row].columnAt(byte)) * cellWidth());
+  return LayoutRect{
+      .x = static_cast<float>(x / m_scale),
+      .y = static_cast<float>(lineTop(line) / m_scale),
+      .width = static_cast<float>(cellWidth() / m_scale),
+      .height = static_cast<float>(cellHeight() / m_scale),
+  };
+}
+
+std::optional<LayoutRect> EngineEditorView::caretRect() const {
+  auto out = cellRect(rows().caretLine, rows().caretColumn);
+  if (out) {
+    if (m_composedRow && !m_composing.empty()) {
+      const auto columns = m_composedCells.columnAt(rows().caretColumn + m_composingCursor)
+          - m_composedCells.columnAt(rows().caretColumn);
+      out->x += static_cast<float>(static_cast<double>(columns) * cellWidth() / m_scale);
+    }
+    out->width = static_cast<float>(std::max(1.0, std::round(kCaretWidth * m_scale)) / m_scale);
+  }
+  return out;
+}
+
+void EngineEditorView::restartBlink() {
+  m_caretOn = true;
+  m_blinks = 0;
+  const bool blinks = m_area->focused() && visible();
+  m_caretBatch->setVisible(blinks);
+  if (!blinks) {
+    m_blinkTimer.stop();
+    return;
+  }
+  m_blinkTimer.start(kBlinkResume, [this] {
+    m_blinkTimer.startRepeating(kBlinkInterval, [this] {
+      m_blinks += m_caretOn ? 1 : 0;
+      m_caretOn = !m_caretOn;
+      m_caretBatch->setVisible(m_caretOn && m_area->focused());
+      if (m_caretOn && m_blinks >= kMostBlinks) {
+        m_blinkTimer.stop();
+      }
+    });
+  });
+}
+
+void EngineEditorView::stopBlink() {
+  m_blinkTimer.stop();
+  m_caretOn = false;
+  m_caretBatch->setVisible(false);
+}
+
+void EngineEditorView::doLayout(Renderer& renderer) {
+  if (!visible()) {
+    return;
+  }
+  m_textures = &renderer.textureManager();
+  const float scale = renderer.renderScale();
+  const double pixelScale = std::isfinite(scale) && scale > 0 ? scale : 1.0;
+  const float w = width();
+  const float h = height();
+  if (w != m_viewportWidth || h != m_viewportHeight || pixelScale != m_scale) {
+    // A caret that was in view stays in view when the room for the text changes.
+    const auto caret = m_viewportWidth > 0 ? caretRect() : std::nullopt;
+    if (caret && caret->y >= 0 && caret->y + caret->height <= m_viewportHeight) {
+      m_reveal = Reveal::Near;
+    }
+    m_viewportWidth = w;
+    m_viewportHeight = h;
+    m_scale = pixelScale;
+    m_dirty = true;
+    refresh();
+    needFrame();
+  }
+  const auto gutterWidth = static_cast<float>(gutter() / m_scale);
+  m_background->setFrameSize(w, h);
+  m_layer->setPosition(gutterWidth, 0);
+  m_layer->setFrameSize(std::max(0.0F, w - gutterWidth), h);
+  for (auto* batch : {m_textBatch, m_caretBatch}) {
+    batch->setFrameSize(m_layer->width(), h);
+  }
+  m_gutterBatch->setFrameSize(gutterWidth, h);
+  m_area->setFrameSize(w, h);
+  layoutBars(renderer);
+  if (m_places != nullptr) {
+    placeList();
+    m_places->layout(renderer);
+  }
+}
+
+void EngineEditorView::placeList() {
+  constexpr float kEdge = 4;
+  const auto size = m_places->sizeWithin(m_viewportWidth - (2 * kEdge), m_viewportHeight - (2 * kEdge));
+  const auto caret = caretRect().value_or(LayoutRect{});
+  const float x = std::clamp(caret.x, kEdge, std::max(kEdge, m_viewportWidth - size.width - kEdge));
+  float y = caret.y + caret.height + kEdge;
+  if (y + size.height > m_viewportHeight - kEdge && caret.y - size.height - kEdge >= kEdge) {
+    y = caret.y - size.height - kEdge; // over the caret's line when there is no room under it
+  }
+  m_places->setPosition(x, std::clamp(y, kEdge, std::max(kEdge, m_viewportHeight - size.height - kEdge)));
+  m_places->setFrameSize(size.width, size.height);
+}
+
+void EngineEditorView::layoutBars(Renderer& renderer) {
+  const float thickness = Style::scrollbarWidth;
+  const auto past = overflow();
+  const bool vertical = past.second > 0;
+  const bool horizontal = past.first > 0;
+  const auto left = static_cast<float>(gutter() / m_scale);
+  m_verticalBar->setVisible(vertical);
+  m_horizontalBar->setVisible(horizontal);
+  if (vertical) {
+    const double content = (past.second / m_scale) + m_viewportHeight;
+    const double shrink = std::max(1.0, content / kBarExtent);
+    m_verticalBar->update(
+        static_cast<float>(m_viewportHeight / shrink), static_cast<float>(content / shrink),
+        static_cast<float>(m_top / m_scale / shrink)
+    );
+    m_verticalBar->arrange(
+        renderer, {m_viewportWidth - thickness, 0, thickness, m_viewportHeight - (horizontal ? thickness : 0.0F)}
+    );
+  }
+  if (horizontal) {
+    const float room = m_viewportWidth - left;
+    m_horizontalBar->update(
+        room, static_cast<float>(past.first / m_scale) + room, static_cast<float>(m_left / m_scale)
+    );
+    m_horizontalBar->arrange(
+        renderer, {left, m_viewportHeight - thickness, room - (vertical ? thickness : 0.0F), thickness}
+    );
+  }
+}
+
+void EngineEditorView::doInvalidateGpuResources(Renderer& /*renderer*/) {
+  if (m_atlas) {
+    m_atlas->forget();
+  }
+  m_dirty = true;
+  markLayoutDirty();
+  needFrame();
+}

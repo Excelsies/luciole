@@ -1,0 +1,287 @@
+#pragma once
+
+#include "core/timer_manager.h"
+#include "editing/row_cells.h"
+#include "incant/edited_text.h"
+#include "render/core/color.h"
+#include "render/scene/input_area.h"
+#include "render/scene/node.h"
+#include "ui/controls/glyph_atlas.h"
+#include "ui/signal.h"
+#include "ui/text_input_client.h"
+
+#include <array>
+#include <chrono>
+#include <cstddef>
+#include <cstdint>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <vector>
+
+class Box;
+class GlyphBatchNode;
+class Scrollbar;
+class TextClipboard;
+class TextureManager;
+
+namespace luciole {
+  class PlaceList;
+}
+
+// Edits a text held by the text engine: its rows in cells of one width with line numbers beside them, in the colors
+// the engine gives, with any number of selections. Nothing wraps; long lines scroll sideways.
+//
+// Keys and presses become requests; what is drawn is always what the engine answered last. The view asks for the
+// lines in view and kLinesBeside more on each side, and a scroll to lines it does not have waits for them for at most
+// kPatience. Characters come from one texture that all these views share, and a frame is a few draw calls. A frame
+// draws at most kDrawBudget of characters it has not drawn before, and the rest in the frames after it. A hidden view
+// holds no texture and no mesh and runs no timer; an idle one runs only the caret's blink, while it has the
+// keyboard and the caret is in view, for about ten seconds after the last key.
+//
+// The owner calls update() once per frame before layout; onFrameNeeded asks for that frame.
+class EngineEditorView final : public Node, public TextInputClient {
+public:
+  static constexpr std::chrono::microseconds kDrawBudget{2000};
+  static constexpr std::chrono::milliseconds kPatience{50};
+  static constexpr std::uint32_t kLinesBeside = 16;
+  static constexpr std::uint32_t kMostBlinks = 10; // without a key; then the caret stays
+  static constexpr float kDefaultTextSize = 12.0F;
+  static constexpr float kMinTextSize = 6.0F;
+  static constexpr float kMaxTextSize = 48.0F;
+
+  // Both belong to the caller and outlive the view; the text is open. The view takes the text's onRows.
+  EngineEditorView(luciole::incant::EditedText& text, TextClipboard& clipboard);
+  ~EngineEditorView() override;
+  EngineEditorView(const EngineEditorView&) = delete;
+  EngineEditorView& operator=(const EngineEditorView&) = delete;
+
+  // Handles a pressed key the editor knows; true when it was consumed. Other keys, releases and chords with Alt or
+  // Super are left to the caller, and so is every key while the view is hidden.
+  bool key(const InputArea::KeyData& key);
+
+  // Logical pixels of prose; code is a little smaller. Clamped to [kMinTextSize, kMaxTextSize].
+  void setTextSize(float size);
+  void setShown(bool shown);
+  void update();
+  // Logical pixels, clamped to the content.
+  void scrollTo(double x, double y);
+
+  double scrollX() const { return m_left / m_scale; }
+  double scrollY() const { return m_top / m_scale; }
+  double maxScrollX() const { return overflow().first / m_scale; }
+  double maxScrollY() const { return overflow().second / m_scale; }
+  // The caret that moved last, in logical pixels from the view's top left; none while its line is not known.
+  std::optional<LayoutRect> caretRect() const;
+  // The place of a byte of a known row, in the same measure; for a line that is not known, none.
+  std::optional<LayoutRect> cellRect(std::uint32_t line, std::uint32_t byte) const;
+  const std::string& composing() const noexcept { return m_composing; }
+  // The rows in view are drawn as the engine has them, and nothing is on its way.
+  bool settled() const;
+  bool blinking() const noexcept { return m_blinkTimer.active(); }
+  std::size_t textureBytes() const noexcept { return m_atlas ? m_atlas->bytes() : 0; }
+  // Rectangles and characters in the meshes.
+  std::size_t quads() const;
+  // The list of places to choose from, while it is open.
+  const luciole::PlaceList* places() const noexcept { return m_places; }
+
+  InputArea& inputArea() const noexcept { return *m_area; }
+
+  std::function<void()> onSaveRequested;
+  std::function<void()> onEscape;
+  std::function<void()> onFrameNeeded;
+  // The keyboard modifiers held now (KeyMod bits); none when unset.
+  std::function<std::uint32_t()> modifiers;
+
+  TextInputState textInputState() const override;
+  void textInputApplyEdit(const TextInputEdit& edit) override;
+  void textInputResetPreedit() override;
+  void textInputActivated(TextInputService& service) override;
+  void textInputDeactivated(TextInputService& service) override;
+
+protected:
+  void doLayout(Renderer& renderer) override;
+  void doInvalidateGpuResources(Renderer& renderer) override;
+
+private:
+  using Cause = luciole::incant::EditedText::Cause;
+  enum class Reveal : std::uint8_t { None, Near, Center };
+  enum class Granularity : std::uint8_t { None, Character, Word, Line };
+
+  struct FontKey {
+    double scale = 0;
+    float textSize = 0;
+    bool operator==(const FontKey&) const = default;
+  };
+
+  // A row as it is drawn: the engine's, or with the composing text put in at the caret.
+  struct ShownRow {
+    const std::string* text = nullptr;
+    const luciole::editing::RowCells* cells = nullptr;
+    const std::vector<luciole::incant::Token>* tokens = nullptr;
+    bool cut = false;
+  };
+
+  struct LineRange {
+    std::uint32_t first = 0;
+    std::uint32_t last = 0; // exclusive
+  };
+
+  // engine_editor_view.cpp
+  const luciole::incant::Rows& rows() const { return m_text.rows(); }
+  void heard(Cause cause);
+  // Brings everything that is drawn up to date, as far as it is known.
+  void refresh();
+  void ensureFont();
+  void releaseGraphics();
+  void measureRows();
+  void reveal();
+  void askForRows();
+  void follow();
+  int margin() const;
+  int gutter() const;
+  int cellWidth() const noexcept { return m_cellWidth; }
+  int cellHeight() const noexcept { return m_cellHeight; }
+  std::uint32_t digits() const;
+  // Device pixels the content scrolls each way, in a viewport whose bars lie over the content's edges.
+  std::pair<double, double> overflow() const;
+  LineRange linesAt(double top) const;
+  bool known(LineRange lines) const;
+  // The index of a line in rows().rows, or none.
+  std::optional<std::size_t> rowOf(std::uint32_t line) const;
+  void scrollToDevice(double left, double top);
+  void restartBlink();
+  void stopBlink();
+  void needFrame();
+  void layoutBars(Renderer& renderer);
+  void placeList();
+  void act(luciole::incant::Request request, bool edits);
+  // Runs `action` once the positions are the engine's, if the view is still there.
+  void whenSettled(std::move_only_function<void()> action);
+
+  // engine_editor_draw.cpp
+  void readPalette();
+  void buildMeshes();
+  void buildText(LineRange lines);
+  void buildGutter(LineRange lines);
+  void addSelections(LineRange lines);
+  void addRow(const ShownRow& row, double y);
+  void addCarets();
+  // Draws text of one-cell characters such as a line number.
+  void addPlain(GlyphBatchNode& batch, std::string_view text, double x, double y, const Color& color);
+  const luciole::GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
+  ShownRow shownRow(std::size_t index) const;
+  void compose();
+  double lineTop(std::uint32_t line) const;
+
+  // engine_editor_keys.cpp
+  bool editKey(const InputArea::KeyData& key, bool ctrl, bool shift);
+  bool moveKey(std::uint32_t sym, bool ctrl, bool shift);
+  bool escape();
+  void copy(bool cut);
+  void paste();
+
+  // engine_editor_pointer.cpp
+  void wirePointer();
+  // The line at a height and the column at a width, both in logical pixels.
+  std::uint32_t lineAt(float y) const;
+  double columnAt(float x) const;
+  // The position nearest to a point, or of the character under it; none while its line is not known.
+  std::optional<std::uint32_t> positionAt(float x, float y, bool under) const;
+  void press(float x, float y, std::uint32_t held, int clicks);
+  void drag(float x, float y);
+  bool wheel(const InputArea::PointerData& pointer);
+  std::optional<std::uint32_t> caretPosition() const;
+
+  // engine_editor_places.cpp
+  void followName(std::uint32_t position);
+  void choose(luciole::incant::Places places);
+  void jump(const luciole::incant::Place& place);
+  void closePlaces();
+
+  // engine_editor_input_method.cpp
+  void setComposing(std::string text, std::size_t cursor);
+  void applyInputMethod(const TextInputEdit& edit);
+  void notifyInputMethod();
+
+  luciole::incant::EditedText& m_text;
+  TextClipboard& m_clipboard;
+
+  Box* m_background = nullptr;
+  Node* m_layer = nullptr;
+  GlyphBatchNode* m_textBatch = nullptr;
+  GlyphBatchNode* m_caretBatch = nullptr;
+  GlyphBatchNode* m_gutterBatch = nullptr;
+  InputArea* m_area = nullptr;
+  Scrollbar* m_verticalBar = nullptr;
+  Scrollbar* m_horizontalBar = nullptr;
+  luciole::PlaceList* m_places = nullptr;
+  std::vector<luciole::incant::Place> m_choices;
+
+  TextureManager* m_textures = nullptr;
+  std::shared_ptr<luciole::GlyphAtlas> m_atlas; // none while hidden
+  FontKey m_font;
+  int m_cellWidth = 0; // device pixels; 0 before the first font
+  int m_cellHeight = 0;
+  float m_textSize = kDefaultTextSize;
+  double m_scale = 1;
+  float m_viewportWidth = 0;
+  float m_viewportHeight = 0;
+
+  // Where the view is to stand and where it stands, in device pixels.
+  double m_left = 0;
+  double m_top = 0;
+  double m_shownLeft = 0;
+  double m_shownTop = 0;
+  Timer m_patience; // runs while a scroll waits for its lines
+  bool m_waitedEnough = false;
+  LineRange m_asked;
+  Reveal m_reveal = Reveal::None;
+  std::optional<Reveal> m_nextReveal; // for the next answer to a motion; Near when unset
+
+  std::uint64_t m_measured = 0; // the answer m_cells belongs to
+  std::uint32_t m_cellsFirst = 0;
+  std::vector<std::string> m_cellTexts; // what m_cells was measured from
+  std::vector<luciole::editing::RowCells> m_cells;
+  std::uint32_t m_widest = 0; // cells of the widest row seen
+
+  bool m_dirty = true;    // the meshes are not what is to be shown
+  bool m_missing = false; // characters are still to be drawn
+  std::uint64_t m_meshGeneration = 0;
+  std::chrono::steady_clock::time_point m_drawUntil;
+  Signal<>::ScopedConnection m_paletteConn;
+  std::array<Color, 14> m_colors{};
+  Color m_plainColor;
+  Color m_quietColor;
+  Color m_selectionColor;
+  Color m_lineColor;
+  Color m_caretColor;
+
+  std::string m_composing;
+  std::size_t m_composingCursor = 0; // bytes into m_composing
+  std::string m_composedText;        // the caret's row with m_composing in it
+  luciole::editing::RowCells m_composedCells;
+  std::vector<luciole::incant::Token> m_composedTokens;
+  std::optional<std::size_t> m_composedRow;
+  TextInputService* m_textInput = nullptr;
+  bool m_inputMethodEdit = false; // an input method's edit is being sent
+  int m_inputMethodAnswers = 0;   // of an input method's edits, still to come
+  std::uint64_t m_focusLosses = 0;
+
+  Timer m_blinkTimer;
+  std::uint32_t m_blinks = 0; // since the last key
+  bool m_caretOn = false;
+
+  Granularity m_granularity = Granularity::None;
+  std::optional<luciole::incant::Selection> m_pivot; // what the press selected, which a drag extends
+  std::optional<std::pair<float, float>> m_dragTo;   // a drag that waits for the engine
+  std::chrono::steady_clock::time_point m_lastPress;
+  float m_lastPressX = 0;
+  float m_lastPressY = 0;
+  int m_clicks = 0;
+
+  std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers that arrive later check it is still there
+};

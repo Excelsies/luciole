@@ -1,0 +1,68 @@
+#pragma once
+
+#include "render/scene/input_area.h"
+#include "render/scene/node.h"
+
+#include <cstddef>
+#include <functional>
+#include <string>
+#include <vector>
+
+class Box;
+class Label;
+
+namespace luciole {
+  // A small list of places in texts to choose one from, for its owner to put over the content the question is about.
+  // It knows nothing of where the places lead. Its owner hands it the keys while it is open and closes it when told.
+  // However many places there are, only the rows in view are nodes.
+  class PlaceList final : public Node {
+  public:
+    struct Item {
+      std::string where; // such as a line number
+      std::string text;  // what is there
+    };
+    static constexpr std::size_t kMostRows = 10;
+    static constexpr float kWidth = 420;
+
+    PlaceList(const std::string& title, std::vector<Item> items);
+
+    // The size it wants, within the room there is.
+    LayoutSize sizeWithin(float width, float height) const;
+    // Every key is the list's while it is open; those it does not know do nothing.
+    void key(const InputArea::KeyData& key);
+
+    std::size_t selected() const noexcept { return m_selected; }
+    std::size_t count() const noexcept { return m_items.size(); }
+    // The first item in view.
+    std::size_t first() const noexcept { return m_first; }
+
+    // Both are the last thing the list does in a call, so the owner may drop it from inside them.
+    std::function<void(std::size_t index)> onChosen;
+    std::function<void()> onDismissed;
+
+  protected:
+    void doLayout(Renderer& renderer) override;
+
+  private:
+    struct Row {
+      Box* back = nullptr;
+      Label* where = nullptr;
+      Label* text = nullptr;
+    };
+
+    std::size_t rowsShown() const noexcept;
+    void select(std::size_t index);
+    // The item at a height in the list, or count().
+    std::size_t itemAt(float y) const;
+    void fill();
+
+    std::vector<Item> m_items;
+    std::size_t m_selected = 0;
+    std::size_t m_first = 0;
+    std::size_t m_fits = kMostRows;
+    Box* m_background = nullptr;
+    Label* m_title = nullptr;
+    std::vector<Row> m_rows;
+    InputArea* m_area = nullptr;
+  };
+} // namespace luciole

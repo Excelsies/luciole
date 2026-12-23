@@ -126,6 +126,10 @@
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
     },
+    "places": {
+      "declarations": "{count} declarations of {name}",
+      "uses": "{count} uses of {name}"
+    },
     "read": {
       "changed": "The file changed while it was read.",
       "not-local": "Only local files are read.",

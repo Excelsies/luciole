@@ -1,0 +1,341 @@
+#include "engine_editor_rig.h"
+
+using namespace luciole::test::engine;
+namespace incant = luciole::incant;
+
+namespace {
+  using Selections = std::vector<Selection>;
+  constexpr auto kCtrl = KeyMod::Ctrl;
+  constexpr auto kShift = KeyMod::Shift;
+
+  void typesAndUndoes(::test::SceneCapture& capture) {
+    Rig rig(capture, "one\ntwo\n");
+    rig.focus();
+    rig.type("ab");
+    rig.key(XKB_KEY_Return);
+    rig.key(XKB_KEY_eacute, 0, 0xE9);
+    TEST_CHECK(rig.content() == "ab\n\xC3\xA9one\ntwo\n" && rig.text->modified());
+    rig.key(XKB_KEY_BackSpace);
+    rig.key(XKB_KEY_Delete);
+    TEST_CHECK(rig.content() == "ab\nne\ntwo\n");
+    for (int i = 0; i < 6; ++i) {
+      rig.key('z', kCtrl);
+    }
+    TEST_CHECK(rig.content() == "one\ntwo\n");
+    rig.settle();
+    TEST_CHECK(!rig.text->modified());
+    for (int i = 0; i < 3; ++i) {
+      rig.key('y', kCtrl);
+      rig.key('Z', kCtrl | kShift);
+    }
+    TEST_CHECK(rig.content() == "ab\nne\ntwo\n");
+    rig.key(XKB_KEY_End, kCtrl);
+    rig.type("last word");
+    rig.key(XKB_KEY_BackSpace, kCtrl);
+    TEST_CHECK(rig.content() == "ab\nne\ntwo\nlast ");
+    TEST_CHECK(rig.refusals.empty());
+  }
+
+  // A keystroke is typed, with its pair and its indentation; what is pasted goes in as it is.
+  void closesPairs(::test::SceneCapture& capture) {
+    Rig rig(capture, "\n", "a.rs");
+    rig.focus();
+    rig.type("fn a()");
+    TEST_CHECK(rig.content() == "fn a()\n");
+    rig.type(" {");
+    rig.key(XKB_KEY_Return);
+    rig.type("x");
+    TEST_CHECK(rig.content() == "fn a() {\n    x\n}\n");
+    rig.key('a', kCtrl);
+    rig.clipboard.text = "([{";
+    rig.key('v', kCtrl);
+    TEST_CHECK(rig.content() == "([{");
+    TextInputEdit commit;
+    commit.commitText = "(";
+    commit.hasCommitText = true;
+    rig.view->textInputApplyEdit(commit); // an input method that passes keys on
+    TEST_CHECK(rig.content() == "([{()");
+  }
+
+  void movesAndSelects(::test::SceneCapture& capture) {
+    Rig rig(capture, "first line\nsecond\n\nfourth\n");
+    rig.focus();
+    rig.key(XKB_KEY_Right);
+    rig.key(XKB_KEY_Right, kCtrl);
+    TEST_CHECK(rig.selections() == Selections{caret(5)} || rig.selections() == Selections{caret(6)});
+    rig.key(XKB_KEY_End);
+    TEST_CHECK(rig.selections() == Selections{caret(10)});
+    rig.key(XKB_KEY_Down);
+    TEST_CHECK(rig.selections() == Selections{caret(17)}); // the shorter line's end
+    rig.key(XKB_KEY_Down);
+    rig.key(XKB_KEY_Up);
+    TEST_CHECK(rig.selections() == Selections{caret(17)});
+    rig.key(XKB_KEY_Home, kShift);
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 17, .head = 11}}));
+    rig.key(XKB_KEY_Left);
+    TEST_CHECK(rig.selections() == Selections{caret(11)});
+    rig.key('a', kCtrl);
+    TEST_CHECK(rig.selections().front().start() == 0 && rig.selections().front().end() == 26);
+    rig.key(XKB_KEY_Home, kCtrl);
+    TEST_CHECK(rig.selections() == Selections{caret(0)});
+  }
+
+  void picksWithThePointer(::test::SceneCapture& capture) {
+    Rig rig(capture, "let some_name = 1;\nsecond row\nthird row\n", "a.rs");
+    rig.clickAt(0, 6);
+    TEST_CHECK(rig.selections() == Selections{caret(6)} && rig.view->inputArea().focused());
+    rig.clickAt(0, 6); // a second click at the same place
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 4, .head = 13}}));
+    rig.clickAt(0, 6);
+    TEST_CHECK(rig.selections().front().start() == 0 && rig.selections().front().end() == 19);
+    // Alt adds a caret, and what is typed goes in at both.
+    rig.clickAt(1, 0);
+    rig.held = KeyMod::Alt;
+    rig.clickAt(2, 0);
+    rig.held = 0;
+    TEST_CHECK((rig.selections() == Selections{caret(19), caret(30)}));
+    rig.type("+");
+    TEST_CHECK(rig.content() == "let some_name = 1;\n+second row\n+third row\n");
+    // Escape leaves one caret first, and then is the page's.
+    rig.key(XKB_KEY_Escape);
+    TEST_CHECK(rig.selections().size() == 1 && rig.selections().front().empty() && rig.escapes == 0);
+    rig.key(XKB_KEY_Escape);
+    TEST_CHECK(rig.escapes == 1);
+  }
+
+  void drags(::test::SceneCapture& capture) {
+    Rig rig(capture, "alpha beta gamma\nsecond\n");
+    const auto from = rig.placeOf(0, 8);
+    const auto to = rig.placeOf(1, 3);
+    const auto back = rig.placeOf(0, 2);
+    rig.press(from.first, from.second);
+    rig.dispatcher.pointerMotion(to.first, to.second, ++rig.serial);
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 8, .head = 20}}));
+    rig.dispatcher.pointerMotion(back.first, back.second, ++rig.serial);
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 8, .head = 2}}));
+    rig.release(back.first, back.second);
+    rig.dispatcher.pointerMotion(to.first, to.second, ++rig.serial);
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 8, .head = 2}})); // not after the button is up
+    // A drag from a double click takes whole words.
+    rig.key(XKB_KEY_Home, kCtrl);
+    std::this_thread::sleep_for(std::chrono::milliseconds(420));
+    rig.click(from.first, from.second);
+    rig.settle();
+    rig.press(from.first, from.second);
+    rig.settle();
+    rig.dispatcher.pointerMotion(back.first, back.second, ++rig.serial);
+    TEST_CHECK((rig.selections() == Selections{{.anchor = 10, .head = 0}}));
+    rig.release(back.first, back.second);
+  }
+
+  void usesTheClipboard(::test::SceneCapture& capture) {
+    Rig rig(capture, "one two\n");
+    rig.focus();
+    rig.settle();
+    rig.key('c', kCtrl);
+    rig.key('x', kCtrl);
+    TEST_CHECK(rig.content() == "one two\n" && !rig.clipboard.text); // nothing is selected
+    rig.select({{.anchor = 0, .head = 3}});
+    rig.key('c', kCtrl);
+    Rig::until([&] { return rig.clipboard.text.has_value(); });
+    TEST_CHECK(rig.clipboard.text == "one");
+    rig.key('x', kCtrl);
+    TEST_CHECK(rig.content() == " two\n");
+    rig.key(XKB_KEY_End);
+    rig.clipboard.text = std::string("a\0b\nc", 5);
+    rig.key('v', kCtrl);
+    TEST_CHECK(rig.content() == " twoab\nc\n");
+    // An answer after the text changed, or without the keyboard, is dropped.
+    rig.clipboard.hold = true;
+    rig.key('v', kCtrl);
+    rig.type("!");
+    rig.clipboard.answer();
+    rig.key('v', kCtrl);
+    rig.dispatcher.setFocus(nullptr);
+    rig.clipboard.answer();
+    TEST_CHECK(rig.content() == " twoab\nc!\n");
+  }
+
+  void changesLines(::test::SceneCapture& capture) {
+    Rig rig(capture, "fn a() {\nx();\n}\n", "a.rs");
+    rig.focus();
+    rig.key(XKB_KEY_Down);
+    rig.key(XKB_KEY_slash, kCtrl, '/');
+    TEST_CHECK(rig.content() == "fn a() {\n// x();\n}\n");
+    rig.key(XKB_KEY_slash, kCtrl, '/');
+    rig.select({{.anchor = 9, .head = 13}});
+    rig.key(XKB_KEY_Tab, 0, '\t');
+    const auto indented = rig.content();
+    TEST_CHECK(indented.starts_with("fn a() {\n ") && indented.ends_with(" x();\n}\n"));
+    rig.key(XKB_KEY_ISO_Left_Tab, kShift);
+    TEST_CHECK(rig.content() == "fn a() {\nx();\n}\n");
+    TEST_CHECK(rig.offer('s', kCtrl) && rig.saves == 1);
+    // Shortcuts it does not know, and any with Alt or Super, are left to the page.
+    TEST_CHECK(!rig.offer('q', kCtrl) && !rig.offer(XKB_KEY_Left, KeyMod::Alt) && !rig.offer('a', KeyMod::Super, 'a'));
+    TEST_CHECK(!rig.offer(XKB_KEY_F5));
+    // What the engine refuses is said and changes nothing.
+    Rig plain(capture, "text\n");
+    plain.focus();
+    plain.key(XKB_KEY_slash, kCtrl, '/');
+    plain.settle();
+    TEST_CHECK(plain.refusals.size() == 1 && plain.content() == "text\n" && !plain.text->closed());
+  }
+
+  void takesInputMethods(::test::SceneCapture& capture) {
+    Rig rig(capture, "ab\n");
+    rig.focus();
+    rig.key(XKB_KEY_Right);
+    auto before = rig.settle();
+    TextInputEdit composing;
+    composing.preeditText = "\xE3\x81\x8B\xE3\x81\xAA";
+    composing.preeditCursorBegin = -1;
+    composing.hasPreedit = true;
+    rig.view->textInputApplyEdit(composing);
+    const auto shown = rig.settle();
+    TEST_CHECK(rig.content() == "ab\n" && shown.rgba != before.rgba); // shown, and not in the text
+    TextInputEdit commit;
+    commit.commitText = "\xE4\xBB\xAE";
+    commit.hasCommitText = true;
+    rig.view->textInputApplyEdit(commit);
+    TEST_CHECK(
+        rig.content()
+        == "a\xE4\xBB\xAE"
+           "b\n"
+    );
+    const auto state = rig.view->textInputState();
+    TEST_CHECK(
+        state.surroundingText
+            == "a\xE4\xBB\xAE"
+               "b"
+        && state.cursor == 4
+        && state.anchor == 4
+    );
+    TextInputEdit replace;
+    replace.hasDelete = true;
+    replace.deleteBeforeLength = 3;
+    replace.hasCommitText = true;
+    replace.commitText = "x";
+    rig.view->textInputApplyEdit(replace);
+    TEST_CHECK(rig.content() == "axb\n");
+  }
+
+  // One declaration is gone to at once; two open the list, which takes the keys until it closes.
+  void followsNames(::test::SceneCapture& capture) {
+    std::string text = "fn alone() {}\nfn twice() {}\n#[cfg(test)]\nfn twice() {}\n";
+    text += std::string(100, '\n') + "fn main() { alone(); twice(); }\n";
+    Rig rig(capture, text, "a.rs");
+    rig.focus();
+    const auto line = static_cast<std::uint32_t>(std::ranges::count(text, '\n')) - 1;
+    const auto last = static_cast<std::uint32_t>(text.find("fn main"));
+    const auto toEnd = [&] {
+      rig.key(XKB_KEY_End, kCtrl);
+      rig.settle();
+    };
+    toEnd();
+    rig.held = kCtrl;
+    rig.clickAt(line, 13);
+    rig.held = 0;
+    Rig::until([&] { return rig.selections() == Selections{caret(3)}; });
+    TEST_CHECK(rig.view->places() == nullptr && rig.view->scrollY() == 0);
+
+    rig.select({caret(last + 23)});
+    rig.key(XKB_KEY_F12);
+    rig.settle();
+    Rig::until([&] { return rig.view->places() != nullptr; });
+    keep(rig.settle(), "engine-editor-places", 1);
+    TEST_CHECK(rig.view->places()->count() == 2 && rig.view->places()->selected() == 0);
+    rig.key(XKB_KEY_Down);
+    rig.type("z"); // typed at the list, not into the text
+    TEST_CHECK(rig.view->places()->selected() == 1);
+    rig.key(XKB_KEY_Return);
+    rig.settle();
+    TEST_CHECK(rig.view->places() == nullptr && rig.content() == text);
+    const auto second = static_cast<std::uint32_t>(text.find("]\nfn twice")) + 5;
+    TEST_CHECK(rig.selections() == Selections{caret(second)});
+
+    rig.select({caret(last + 23)});
+    rig.key(XKB_KEY_F12);
+    Rig::until([&] { return rig.view->places() != nullptr; });
+    rig.key(XKB_KEY_Escape);
+    TEST_CHECK(rig.view->places() == nullptr && rig.escapes == 0 && rig.selections() == Selections{caret(last + 23)});
+    // A place without a name does nothing.
+    rig.select({caret(13)});
+    rig.key(XKB_KEY_F12);
+    rig.settle();
+    TEST_CHECK(rig.view->places() == nullptr && rig.refusals.empty());
+  }
+
+  void listScrolls(::test::SceneCapture& capture) {
+    std::vector<luciole::PlaceList::Item> items;
+    items.reserve(40);
+    for (int i = 0; i < 40; ++i) {
+      items.push_back({.where = std::to_string(i + 1), .text = "a place"});
+    }
+    luciole::PlaceList list("40 places", std::move(items));
+    std::optional<std::size_t> chosen;
+    list.onChosen = [&](std::size_t index) { chosen = index; };
+    const auto size = list.sizeWithin(600, 600);
+    list.setFrameSize(size.width, size.height);
+    (void)capture.capture(list, 600, 400, 1);
+    const auto key = [&](std::uint32_t sym) { list.key({.sym = sym, .utf32 = 0, .modifiers = 0, .pressed = true}); };
+    for (int i = 0; i < 12; ++i) {
+      key(XKB_KEY_Down);
+    }
+    TEST_CHECK(list.selected() == 12 && list.first() == 3);
+    key(XKB_KEY_End);
+    TEST_CHECK(list.selected() == 39 && list.first() == 30);
+    key(XKB_KEY_Home);
+    TEST_CHECK(list.selected() == 0 && list.first() == 0);
+    key(XKB_KEY_Down);
+    key(XKB_KEY_Return);
+    TEST_CHECK(chosen == 1);
+  }
+
+  // The engine ends under the view: no more changes are taken, and nothing waits or runs.
+  void outlivesTheEngine(::test::SceneCapture& capture) {
+    Rig rig(capture, "one\ntwo\n");
+    rig.focus();
+    rig.settle();
+    bool closed = false;
+    rig.text->onClosed = [&] { closed = true; };
+    const auto engine = incant::Engine::shared(program().value()).value();
+    TEST_CHECK(::kill(engine->pid(), SIGKILL) == 0);
+    rig.type("x");
+    Rig::until([&] { return closed; });
+    TEST_CHECK(rig.text->stopped() && rig.text->modified());
+    rig.type("yz");
+    rig.key(XKB_KEY_Down);
+    (void)rig.frame();
+    TEST_CHECK(rig.text->rows().rows[0].text == "one" && rig.view->cellRect(1, 0).has_value());
+    // The next editor starts another engine.
+    Rig next(capture, "again\n");
+    next.focus();
+    next.type("x");
+    TEST_CHECK(next.content() == "xagain\n");
+  }
+} // namespace
+
+int main() {
+  if (!program()) {
+    return 77;
+  }
+  std::string reason;
+  const auto capture = ::test::SceneCapture::create(reason);
+  if (!capture) {
+    std::println("skipped: {}", reason);
+    return 77;
+  }
+  setPalette(luciole::test::tiles::testPalette());
+  typesAndUndoes(*capture);
+  closesPairs(*capture);
+  movesAndSelects(*capture);
+  picksWithThePointer(*capture);
+  drags(*capture);
+  usesTheClipboard(*capture);
+  changesLines(*capture);
+  takesInputMethods(*capture);
+  followsNames(*capture);
+  listScrolls(*capture);
+  outlivesTheEngine(*capture);
+  return 0;
+}
