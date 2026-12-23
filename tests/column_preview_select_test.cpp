@@ -10,6 +10,7 @@
 #include "text_tile_view_rig.h"
 #include "ui/controls/button.h"
 #include "ui/controls/input.h"
+#include "ui/controls/label.h"
 #include "ui/controls/select.h"
 #include "ui/controls/select_popup_context.h"
 #include "ui/controls/text_tile_view.h"
@@ -430,6 +431,52 @@ namespace {
     TEST_CHECK(seat.dispatcher.focusedArea() == &area);
   }
 
+  // Shift+Tab from the text goes round the card once: every stop is a control the eye can find and a key can work, a
+  // button of the card that is shown and enabled, or the encoding dropdown, and nothing else takes a stop.
+  void everyTabStopOfTheCardIsAControl(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+    Rig rig(capture, files);
+    rig.show("style.css");
+    (void)rig.settle(kWidth, kHeight, 1.0F);
+    rig.view->setEditBar({.shown = true, .enableAvailable = true});
+    Seat seat(rig);
+    seat.drag(10, 12, 200, 80);
+    auto& area = tilesOf(rig).inputArea();
+    TEST_CHECK(seat.dispatcher.focusedArea() == &area);
+    std::size_t stops = 0;
+    bool full = false;
+    for (int step = 0; step < 16 && !full; ++step) {
+      seat.keyToFocus(XKB_KEY_ISO_Left_Tab, KeyMod::Shift);
+      const auto* reached = seat.dispatcher.focusedArea();
+      if (reached == &area) {
+        full = true;
+        break;
+      }
+      ++stops;
+      const Button* button = nullptr;
+      for (Button* candidate :
+           {&rig.view->largerButton(), &rig.view->smallerButton(), &rig.view->sizeButton(), &rig.view->openButton(),
+            &rig.view->enableEditingButton()}) {
+        if (reached == candidate->inputArea()) {
+          button = candidate;
+        }
+      }
+      bool inEncoding = false;
+      for (const Node* node = reached; node != nullptr && !inEncoding; node = node->parent()) {
+        inEncoding = node == &rig.view->encodingRow();
+      }
+      std::println("tab stop {}: {}", stops, button != nullptr ? "a button" : inEncoding ? "the encoding row" : "OTHER");
+      // The dropdown's selected-text label sits inside its row but is only text: it is not a stop.
+      TEST_CHECK(dynamic_cast<const Label*>(reached) == nullptr);
+      TEST_CHECK(button != nullptr || inEncoding);
+      if (button != nullptr) {
+        TEST_CHECK(button->enabled());
+        TEST_CHECK(button->visible());
+      }
+    }
+    TEST_CHECK(full);
+    TEST_CHECK(stops >= 3);
+  }
+
   // The list and a text field of the page, to see where the keyboard goes when the preview's content goes away.
   struct Page {
     Rig& rig;
@@ -552,6 +599,7 @@ int main() {
   theKeyboardReturnsToTheTextWhenTheDropdownCloses(*capture, files, true);
   theKeyboardReturnsToTheTextWhenTheDropdownCloses(*capture, files, false);
   tabReachesTheCardFromTheText(*capture, files);
+  everyTabStopOfTheCardIsAControl(*capture, files);
   anotherAreaKeepsTheKeyboardWhenTheContentGoes(*capture, files);
   nothingIsAskedAtRest(*capture, files);
   nothingHappensWhileTheWorkbenchIsNotMounted(*capture, files);

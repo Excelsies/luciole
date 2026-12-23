@@ -102,7 +102,9 @@ namespace luciole {
   void ColumnPreviewEncodingRow::setFocusable(bool focusable) {
     for (auto* select : {m_candidates, m_all}) {
       for (const auto& child : select->children()) {
-        if (auto* area = dynamic_cast<InputArea*>(child.get())) {
+        // The trigger is the dropdown's one control; its selected-text label is an input area too, and only text.
+        auto* area = dynamic_cast<InputArea*>(child.get());
+        if (area != nullptr && dynamic_cast<Label*>(area) == nullptr) {
           area->setFocusable(focusable);
         }
       }
