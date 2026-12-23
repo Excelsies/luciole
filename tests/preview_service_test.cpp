@@ -153,15 +153,16 @@ namespace {
       preview.show(entry(path, mime), 512);
       wait([&] { return !preview.busy(); });
       constexpr std::string_view kRefusal = "This file holds a private key, so it is not shown.";
-      if (preview.snapshot().message != kRefusal) { // what a failing run needs to name the case
+      // The sentence fills the text area; the badge keeps its short label.
+      if (preview.snapshot().text != kRefusal || preview.snapshot().message != "Private key") { // names the case
         std::println(
-            "{}: status {}, message \"{}\"", name, static_cast<int>(preview.snapshot().status),
-            preview.snapshot().message
+            "{}: status {}, text \"{}\", message \"{}\"", name, static_cast<int>(preview.snapshot().status),
+            preview.snapshot().text, preview.snapshot().message
         );
       }
       TEST_CHECK(preview.snapshot().status == luciole::PreviewStatus::Unavailable);
-      TEST_CHECK(preview.snapshot().text.empty());
-      TEST_CHECK(preview.snapshot().message == kRefusal);
+      TEST_CHECK(preview.snapshot().text == kRefusal);
+      TEST_CHECK(preview.snapshot().message == "Private key");
     }
     for (const auto& [name, mime, text] :
          {std::tuple<std::string, std::string, std::string>{"cert.pem", "application/x-pem-file", certificate},
@@ -211,8 +212,9 @@ namespace {
       preview.show(entry(path, type), 512);
       wait([&] { return !preview.busy(); });
       TEST_CHECK(preview.snapshot().status == luciole::PreviewStatus::Unavailable);
-      TEST_CHECK(preview.snapshot().text.empty());
-      TEST_CHECK(preview.snapshot().message == "This is a binary certificate or key container, so it is not shown.");
+      // The sentence fills the text area; the badge keeps its short label.
+      TEST_CHECK(preview.snapshot().text == "This is a binary certificate or key container, so it is not shown.");
+      TEST_CHECK(preview.snapshot().message == "Not text");
     }
     preview.clear();
   }
