@@ -521,6 +521,8 @@ test_table = [
   {'name': 'selection-details', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'settings', 'deps': [config_dep, browser_dep, workbench_dep], 'env': ['G_DEBUG=fatal-warnings']},
   {'name': 'atomic-file', 'deps': [fs_dep]},
+  {'name': 'incant-protocol', 'deps': [incant_dep]},
+  {'name': 'incant-engine', 'deps': [incant_dep], 'env': gio_env, 'timeout': 120},
   {'name': 'user-file-save', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'user-file-save-check', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'user-file-save-permissions', 'deps': [fs_dep], 'env': gio_env},

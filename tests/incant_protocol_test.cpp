@@ -1,0 +1,152 @@
+#include "incant/protocol.h"
+#include "test_check.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <print>
+#include <string>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+namespace incant = luciole::incant;
+
+namespace {
+  // Builds a frame's bytes by hand, apart from the code under test.
+  struct Bytes {
+    std::string out;
+    Bytes& u8(unsigned value) {
+      out += static_cast<char>(value);
+      return *this;
+    }
+    Bytes& u32(std::uint32_t value) {
+      return u8(value & 255U).u8(value >> 8U & 255U).u8(value >> 16U & 255U).u8(value >> 24U);
+    }
+    Bytes& text(std::string_view value) {
+      u32(static_cast<std::uint32_t>(value.size()));
+      out += value;
+      return *this;
+    }
+  };
+
+  Bytes rowsHead(std::uint32_t lineCount, std::uint32_t caretLine, std::uint32_t firstLine, std::uint32_t rows) {
+    Bytes bytes;
+    bytes.u32(7).u8(2).u32(3).u32(lineCount).u8(1);
+    bytes.u32(2).u32(1).u32(4).u32(9).u32(6); // two selections, the second backward
+    return bytes.u32(caretLine).u32(2).u32(firstLine).u32(rows);
+  }
+
+  std::string twoRows() {
+    auto bytes = rowsHead(12, 5, 4, 2);
+    bytes.u32(40).text("let x").u8(1).u32(2).u32(0).u32(3).u8(4).u32(4).u32(5).u8(8);
+    bytes.u32(46).text("\xC3\xA9").u8(2).u32(0);
+    return std::move(bytes.out);
+  }
+
+  void readsEveryReply() {
+    const auto rows = incant::readReply(twoRows());
+    TEST_CHECK(rows.has_value() && rows->request == 7);
+    const auto& view = std::get<incant::Rows>(rows->reply);
+    TEST_CHECK(view.document == 3 && view.lineCount == 12 && view.modified);
+    TEST_CHECK(view.selections.size() == 2 && view.selections[0] == (incant::Selection{.anchor = 1, .head = 4}));
+    TEST_CHECK(view.selections[1].start() == 6 && view.selections[1].end() == 9);
+    TEST_CHECK(view.caretLine == 5 && view.caretColumn == 2 && view.firstLine == 4 && view.rows.size() == 2);
+    TEST_CHECK(
+        view.rows[0].position == 40 && view.rows[0].text == "let x" && view.rows[0].colored && !view.rows[0].cut
+    );
+    TEST_CHECK((view.rows[0].tokens[0] == incant::Token{.start = 0, .end = 3, .kind = incant::TokenKind::Keyword}));
+    TEST_CHECK(view.rows[1].text == "\xC3\xA9" && !view.rows[1].colored && view.rows[1].cut);
+
+    const auto failure = incant::readReply(Bytes{}.u32(1).u8(0).text("no").out);
+    TEST_CHECK(failure && std::get<incant::Failure>(failure->reply).message == "no");
+    const auto opened = incant::readReply(Bytes{}.u32(1).u8(1).text("Rust").u8(1).out);
+    TEST_CHECK(opened && std::get<incant::Opened>(opened->reply).language == "Rust");
+    TEST_CHECK(std::get<incant::Opened>(opened->reply).crlf);
+    const auto places = incant::readReply(
+        Bytes{}.u32(1).u8(3).u8(1).text("n").u32(1).u32(4).u32(5).u32(2).u32(1).u8(255).text("n = 1").out
+    );
+    TEST_CHECK(places.has_value());
+    const auto& found = std::get<incant::Places>(places->reply);
+    TEST_CHECK(found.of == incant::PlacesOf::Uses && found.name == "n" && found.places.size() == 1);
+    TEST_CHECK(
+        found.places[0].line == 2 && found.places[0].kind == incant::PlaceKind::Use && found.places[0].text == "n = 1"
+    );
+    // A content is bytes, not text: a file may start with a byte order mark or end within a character.
+    const auto content = incant::readReply(Bytes{}.u32(1).u8(4).u32(6).text("a\xFF").out);
+    TEST_CHECK(content && std::get<incant::Content>(content->reply).save == 6);
+    TEST_CHECK(std::get<incant::Content>(content->reply).bytes == "a\xFF");
+    TEST_CHECK(std::holds_alternative<incant::Done>(incant::readReply(Bytes{}.u32(1).u8(5).out)->reply));
+    const auto copied = incant::readReply(Bytes{}.u32(1).u8(6).u8(1).text("a\n").out);
+    TEST_CHECK(copied && std::get<incant::Copied>(copied->reply).wholeLines);
+  }
+
+  void refuses(std::string bytes, std::string_view what) {
+    const auto reply = incant::readReply(std::move(bytes));
+    if (reply) {
+      std::println("accepted: {}", what);
+    }
+    TEST_CHECK(!reply && !reply.error().empty());
+  }
+
+  void refusesWhatIsNotThere() {
+    const auto whole = twoRows();
+    for (std::size_t length = 0; length < whole.size(); ++length) {
+      refuses(whole.substr(0, length), "a frame that ends early");
+    }
+    refuses(whole + "x", "bytes after the end");
+    refuses(Bytes{}.u32(1).u8(9).out, "an unknown kind");
+    refuses(Bytes{}.u32(1).u8(0).text("\xFF").out, "text that is not UTF-8");
+    refuses(Bytes{}.u32(1).u8(3).u8(4).text("").u32(0).out, "places of an unknown kind");
+    refuses(Bytes{}.u32(1).u8(3).u8(1).text("").u32(0xFFFFFFFF).out, "a count of places nothing backs");
+    refuses(
+        Bytes{}.u32(1).u8(3).u8(1).text("").u32(1).u32(5).u32(4).u32(0).u32(0).u8(1).text("").out, "a reversed place"
+    );
+    refuses(rowsHead(12, 5, 4, 0xFFFFFFFF).out, "a count of rows nothing backs");
+    refuses(rowsHead(5, 5, 4, 0).out, "a caret below the last line");
+    refuses(rowsHead(5, 0, 6, 0).out, "a first line below the last");
+    refuses(Bytes{}.u32(1).u8(2).u32(3).u32(1).u8(0).u32(0).u32(0).u32(0).u32(0).u32(0).out, "no selection");
+    refuses(rowsHead(5, 0, 5, 1).u32(0).text("").u8(0).u32(0).out, "a row below the last line");
+    refuses(
+        rowsHead(12, 0, 0, 2).u32(5).text("").u8(1).u32(0).u32(5).text("").u8(1).u32(0).out, "two rows at one position"
+    );
+    const auto token = [](std::uint32_t start, std::uint32_t end, std::uint32_t after) {
+      return rowsHead(12, 0, 0, 1)
+          .u32(0)
+          .text("abcd")
+          .u8(1)
+          .u32(2)
+          .u32(start)
+          .u32(end)
+          .u8(1)
+          .u32(after)
+          .u32(4)
+          .u8(1)
+          .out;
+    };
+    TEST_CHECK(incant::readReply(token(0, 2, 2)).has_value());
+    refuses(rowsHead(12, 0, 0, 1).u32(0).text("abcd").u8(1).u32(1).u32(0).u32(5).u8(1).out, "a token past its row");
+    refuses(token(2, 1, 3), "a reversed token");
+    refuses(token(0, 3, 2), "tokens that overlap");
+  }
+
+  void writesRequests() {
+    auto open = incant::request::open("a.rs", "fn");
+    TEST_CHECK(open.content == "fn");
+    TEST_CHECK(incant::frameHead(open, 258, 5) == Bytes{}.u32(23).u32(258).u8(1).u32(5).text("a.rs").u32(2).out);
+    const auto move = incant::request::move(incant::Direction::Forward, incant::MoveUnit::LineEdge, 3, true);
+    TEST_CHECK(incant::frameHead(move, 1, 1) == Bytes{}.u32(16).u32(1).u8(15).u32(1).u8(1).u8(2).u32(3).u8(1).out);
+    const auto pick = incant::request::pick(9, incant::PickUnit::Document, false);
+    TEST_CHECK(incant::frameHead(pick, 1, 1) == Bytes{}.u32(15).u32(1).u8(16).u32(1).u32(9).u8(4).u8(0).out);
+    const auto erase = incant::request::erase(incant::Direction::Backward, incant::EraseUnit::Word);
+    TEST_CHECK(incant::frameHead(erase, 1, 1) == Bytes{}.u32(11).u32(1).u8(7).u32(1).u8(0).u8(1).out);
+    const auto select = incant::request::select({{.anchor = 1, .head = 2}});
+    TEST_CHECK(incant::frameHead(select, 1, 1) == Bytes{}.u32(21).u32(1).u8(4).u32(1).u32(1).u32(1).u32(2).out);
+  }
+} // namespace
+
+int main() {
+  readsEveryReply();
+  refusesWhatIsNotThere();
+  writesRequests();
+  return 0;
+}

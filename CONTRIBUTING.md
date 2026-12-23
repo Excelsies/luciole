@@ -83,6 +83,7 @@ Each directory under `src/` builds as one static library in `meson.build` (`ui/b
 - `editing`: the editor's text, table and save-question models; `formats`, `lib/i18n` and the standard library only.
 - `fs`: GIO file access, locations, atomic writes, transfer result types; `lib/i18n` for user-visible text; no other module.
 - `event_loop`: poll sources for the main loop; `lib/core`.
+- `incant`: the client of the `incant-engine` program; GLib, `lib/core`.
 - `config`: settings and state; `model`, `fs`, `lib/i18n`.
 - `browser`: directory models and controllers without view code; `model`, `fs`, `config`, `workbench`, `lib/core`, `lib/i18n`. Never `lib/render`, `lib/ui`, `lib/wayland`, or `src/ui`.
 - `operations`: file jobs; `fs`, `model`, `lib/i18n`.

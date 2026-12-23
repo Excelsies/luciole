@@ -1,0 +1,111 @@
+#pragma once
+
+#include "incant/engine.h"
+
+#include <cstdint>
+#include <expected>
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+namespace luciole::incant {
+  // One text being edited in the engine, as this side knows it: the rows and the selections heard last, whether an
+  // answer is still owed, and whether the text differs from the file. Edits are sent at once and never waited for. The
+  // text itself is only in the engine: one that stops takes the unsaved changes with it. Main thread only.
+  class EditedText {
+  public:
+    // What an update of the rows follows from.
+    enum class Cause : std::uint8_t {
+      Look,   // other lines were asked for, or colors became known
+      Motion, // the selections were moved
+      Edit,   // the text was changed, or undone
+    };
+    enum class ContentError : std::uint8_t {
+      Lost,    // the engine stopped
+      Refused, // the engine still runs and gave no content
+    };
+    using ContentHandler = std::move_only_function<void(std::expected<std::string, ContentError>)>;
+
+    explicit EditedText(std::shared_ptr<Engine> engine);
+    EditedText(const EditedText&) = delete;
+    EditedText& operator=(const EditedText&) = delete;
+    EditedText(EditedText&&) = delete;
+    EditedText& operator=(EditedText&&) = delete;
+    ~EditedText() = default;
+
+    // Gives the engine the file's bytes and asks for its first rows. `done` gets the reason when the engine did not
+    // take them. The other calls are for an opened text.
+    void open(
+        std::string_view fileName, std::string content,
+        std::move_only_function<void(std::optional<std::string> refusal)> done
+    );
+
+    // The rows, the selections and the caret heard last.
+    const Rows& rows() const noexcept { return m_rows; }
+    // Changes with every answer that brought rows.
+    std::uint64_t heard() const noexcept { return m_heard; }
+    // No edit and no motion is unanswered, so positions in rows() are the engine's.
+    bool settled() const noexcept { return m_owed == 0; }
+    // The text differs from the file, or an unanswered edit may make it so.
+    bool modified() const noexcept { return m_owedEdits > 0 || m_rows.modified; }
+    // Grows with every edit sent.
+    std::uint64_t revision() const noexcept { return m_revision; }
+    // The engine takes no more edits of this text: it stopped, or it failed on this text and only gives a copy.
+    bool closed() const noexcept { return m_closed; }
+    // The engine is gone, and the text with it.
+    bool stopped() const noexcept { return m_document.stopped(); }
+
+    // Asks for these lines; every later answer holds them.
+    void look(std::uint32_t firstLine, std::uint32_t lineCount);
+    void move(Request request);
+    void edit(Request request);
+    // A request that changes nothing, such as follow or copy.
+    void ask(Request request, Engine::Handler handler);
+    // Runs `action` once settled() holds: now, or from the answer that settles it. A closed text drops it.
+    void whenSettled(std::move_only_function<void()> action);
+
+    // The file's new bytes: the text after every edit sent so far. Refused once the text is closed.
+    void content(ContentHandler handler);
+    // The same for a copy that is not the file: saved() does not count it. A text the engine failed on still gives it,
+    // perhaps without part of its last edit.
+    void copy(ContentHandler handler);
+    // The bytes of the last content(), asked for at `revision`, are in the file.
+    void saved(std::uint64_t revision);
+
+    std::function<void(Cause cause)> onRows;
+    // modified() may have changed.
+    std::function<void()> onModified;
+    // The engine refused an edit or a motion, in its words; nothing changed.
+    std::function<void(const std::string& reason)> onRefused;
+    // closed() became true; called once.
+    std::function<void()> onClosed;
+
+  private:
+    void send(Request request, Cause cause);
+    void fetch(bool forFile, ContentHandler handler);
+    void take(Rows rows, Cause cause);
+    void settle();
+    // Finds out whether a refusal is the text's end: a failed text refuses even to be looked at.
+    void examine();
+    void close();
+
+    Document m_document;
+    Rows m_rows;
+    std::uint64_t m_heard = 0;
+    std::uint32_t m_first = 0;
+    std::uint32_t m_count = 0;
+    std::uint32_t m_owed = 0;
+    std::uint32_t m_owedEdits = 0;
+    std::uint64_t m_revision = 0;
+    bool m_opened = false;
+    bool m_closed = false;
+    bool m_examining = false;
+    std::vector<std::move_only_function<void()>> m_afterwards;
+
+    std::optional<std::uint32_t> m_save;                     // number of the last content()
+    std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
+  };
+} // namespace luciole::incant

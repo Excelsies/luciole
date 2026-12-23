@@ -271,6 +271,21 @@ event_loop_dep = declare_dependency(link_with: event_loop_lib, include_directori
   dependencies: [gio, noctalia_ui_dep],
 )
 
+# The client of incant-engine, the separate program behind the Incant text editor. An engine installed with Luciole
+# goes into its libexec folder.
+incant_lib = static_library('luciole-incant',
+  files(
+    'src/incant/edited_text.cpp',
+    'src/incant/engine.cpp',
+    'src/incant/engine_path.cpp',
+    'src/incant/protocol.cpp',
+  ),
+  include_directories: src_inc,
+  cpp_args: ['-DLUCIOLE_LIBEXEC_DIR="' + get_option('prefix') / get_option('libexecdir') / 'luciole' + '"'],
+  dependencies: [gio, noctalia_ui_dep],
+)
+incant_dep = declare_dependency(link_with: incant_lib, include_directories: src_inc, dependencies: [gio, noctalia_ui_dep])
+
 libarchive = dependency('libarchive')
 liblzma = dependency('liblzma', version: '>=5.4.0')
 zlib = dependency('zlib')

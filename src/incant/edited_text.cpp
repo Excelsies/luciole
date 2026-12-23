@@ -1,0 +1,188 @@
+#include "incant/edited_text.h"
+
+#include <utility>
+#include <variant>
+
+namespace luciole::incant {
+  EditedText::EditedText(std::shared_ptr<Engine> engine) : m_document(std::move(engine)) {
+    m_rows.selections.emplace_back();
+    m_document.onRows = [this](Rows rows) {
+      // Edits on the way make these positions old, and their own answers bring the colors as well.
+      if (settled()) {
+        take(std::move(rows), Cause::Look);
+      }
+    };
+    m_document.onStopped = [this] { close(); };
+  }
+
+  void EditedText::open(
+      std::string_view fileName, std::string content,
+      std::move_only_function<void(std::optional<std::string> refusal)> done
+  ) {
+    m_document.send(request::open(fileName, std::move(content)), [this, done = std::move(done)](Reply reply) mutable {
+      const auto* failure = std::get_if<Failure>(&reply);
+      m_opened = std::holds_alternative<Opened>(reply);
+      done(
+          m_opened ? std::nullopt
+                   : std::optional(failure != nullptr ? failure->message : std::string("an answer of another kind"))
+      );
+    });
+  }
+
+  void EditedText::look(std::uint32_t firstLine, std::uint32_t lineCount) {
+    if (m_closed) {
+      return;
+    }
+    m_first = firstLine;
+    m_count = lineCount;
+    m_document.send(request::view(firstLine, lineCount), [this](Reply reply) {
+      if (auto* rows = std::get_if<Rows>(&reply)) {
+        take(std::move(*rows), Cause::Look);
+      }
+    });
+  }
+
+  void EditedText::move(Request request) { send(std::move(request), Cause::Motion); }
+
+  void EditedText::edit(Request request) {
+    if (m_closed) {
+      return;
+    }
+    ++m_revision;
+    ++m_owedEdits;
+    const std::weak_ptr<int> alive = m_alive;
+    send(std::move(request), Cause::Edit);
+    if (onModified && !alive.expired()) {
+      onModified();
+    }
+  }
+
+  void EditedText::send(Request request, Cause cause) {
+    if (m_closed) {
+      return;
+    }
+    ++m_owed;
+    m_document.send(std::move(request), [this, cause](Reply reply) {
+      --m_owed;
+      if (cause == Cause::Edit) {
+        --m_owedEdits;
+      }
+      const std::weak_ptr<int> alive = m_alive;
+      if (auto* rows = std::get_if<Rows>(&reply)) {
+        take(std::move(*rows), cause);
+      } else if (m_document.stopped()) {
+        m_rows.modified = m_rows.modified || cause == Cause::Edit; // the edit is lost, which is a difference as well
+      } else if (const auto* failure = std::get_if<Failure>(&reply)) {
+        examine();
+        if (onRefused) {
+          onRefused(failure->message);
+        }
+      }
+      if (cause == Cause::Edit && !alive.expired() && onModified) {
+        onModified();
+      }
+      if (!alive.expired()) {
+        settle();
+      }
+    });
+  }
+
+  void EditedText::take(Rows rows, Cause cause) {
+    m_rows = std::move(rows);
+    ++m_heard;
+    if (onRows) {
+      onRows(cause);
+    }
+  }
+
+  void EditedText::examine() {
+    if (m_examining || m_closed) {
+      return;
+    }
+    m_examining = true;
+    m_document.send(request::view(m_first, m_count), [this](const Reply& reply) {
+      m_examining = false;
+      if (std::holds_alternative<Failure>(reply)) {
+        close();
+      }
+    });
+  }
+
+  void EditedText::ask(Request request, Engine::Handler handler) {
+    m_document.send(std::move(request), std::move(handler));
+  }
+
+  void EditedText::whenSettled(std::move_only_function<void()> action) {
+    if (settled()) {
+      action();
+      return;
+    }
+    m_afterwards.push_back(std::move(action));
+  }
+
+  void EditedText::settle() {
+    if (!settled() || m_afterwards.empty()) {
+      return;
+    }
+    const std::weak_ptr<int> alive = m_alive;
+    auto actions = std::exchange(m_afterwards, {});
+    // An action that sends an edit makes the ones after it wait again.
+    for (auto at = actions.begin(); at != actions.end(); ++at) {
+      if (!settled()) {
+        m_afterwards.insert(m_afterwards.begin(), std::make_move_iterator(at), std::make_move_iterator(actions.end()));
+        return;
+      }
+      (*at)();
+      if (alive.expired()) {
+        return;
+      }
+    }
+  }
+
+  void EditedText::content(ContentHandler handler) { fetch(true, std::move(handler)); }
+
+  void EditedText::copy(ContentHandler handler) { fetch(false, std::move(handler)); }
+
+  void EditedText::fetch(bool forFile, ContentHandler handler) {
+    m_document.send(
+        !forFile && m_closed ? request::rescue() : request::save(),
+        [this, forFile, handler = std::move(handler)](Reply reply) mutable {
+          if (auto* content = std::get_if<Content>(&reply)) {
+            if (forFile) {
+              m_save = content->save;
+            }
+            handler(std::move(content->bytes));
+          } else {
+            handler(std::unexpected(m_document.stopped() ? ContentError::Lost : ContentError::Refused));
+          }
+        }
+    );
+  }
+
+  void EditedText::saved(std::uint64_t revision) {
+    m_rows.modified = m_revision != revision;
+    if (!m_closed && m_save) {
+      m_document.send(request::saved(*m_save), nullptr);
+      // An undo may have led back to the saved text, which only the engine knows.
+      m_document.send(request::view(m_first, m_count), [this](Reply reply) {
+        const std::weak_ptr<int> alive = m_alive;
+        if (auto* rows = std::get_if<Rows>(&reply)) {
+          take(std::move(*rows), Cause::Look);
+        }
+        if (!alive.expired() && onModified) {
+          onModified();
+        }
+      });
+    }
+  }
+
+  void EditedText::close() {
+    if (std::exchange(m_closed, true)) {
+      return;
+    }
+    m_afterwards.clear();
+    if (m_opened && onClosed) {
+      onClosed();
+    }
+  }
+} // namespace luciole::incant
