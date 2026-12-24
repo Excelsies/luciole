@@ -112,7 +112,9 @@ namespace {
     rig.focus();
     auto pixels = rig.settle();
     const auto lineColor = bytesOf(palette.surfaceContainer);
-    const auto selected = bytesOf(palette.primaryContainer);
+    luciole::RowPainter painter;
+    painter.readPalette(std::array{palette.surfaceContainerLow, palette.surfaceContainer});
+    const auto selected = bytesOf(painter.selectionColor());
     const auto caretColor = bytesOf(palette.primary);
     const auto row = [&](std::uint32_t line) {
       auto at = cell(rig, line, 0);
@@ -259,6 +261,15 @@ namespace {
         }
         std::println("contrast by kind, {}:{}", name, shown);
         TEST_CHECK(least(painter.quietColor()) >= 4.5F);
+        // Selected text as well, and what is selected is told apart from what is not.
+        float selected = luciole::contrastRatio(painter.plainColor(), painter.selectionColor());
+        for (int kind = 0; kind < 14; ++kind) {
+          const auto& color = painter.color(static_cast<incant::TokenKind>(kind));
+          selected = std::min(selected, luciole::contrastRatio(color, painter.selectionColor()));
+        }
+        const auto apart = luciole::oklabDistance(painter.selectionColor(), colors.surfaceContainerLow);
+        std::println("selected, {}: {:.2f}, apart {:.3f}", name, selected, apart);
+        TEST_CHECK(selected >= 4.5F && (apart >= 0.045F || painter.selectionColor() == colors.primaryContainer));
       }
     }
     setPalette(before);

@@ -15,7 +15,6 @@ namespace {
 } // namespace
 
 void EngineEditorView::readPalette() {
-  m_selectionColor = colorForRole(ColorRole::PrimaryContainer);
   m_lineColor = colorForRole(ColorRole::SurfaceContainer);
   m_caretColor = colorForRole(ColorRole::Primary);
   m_painter.readPalette(std::array{colorForRole(ColorRole::SurfaceContainerLow), m_lineColor});
@@ -122,7 +121,7 @@ void EngineEditorView::addSelections(LineRange lines) {
       const double to = selection.end() > end
           ? right
           : origin + (static_cast<double>(shown.cells.columnAt(selection.end() - row.position)) * cellWidth());
-      m_textBatch->addRect(x, lineTop(line), to - x, cellHeight(), m_selectionColor);
+      m_textBatch->addRect(x, lineTop(line), to - x, cellHeight(), m_painter.selectionColor());
     }
   }
 }

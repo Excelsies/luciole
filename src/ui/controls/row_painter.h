@@ -50,6 +50,8 @@ namespace luciole {
     const Color& color(incant::TokenKind kind) const { return m_colors.at(static_cast<std::size_t>(kind)); }
     const Color& plainColor() const noexcept { return m_plain; }
     const Color& quietColor() const noexcept { return m_quiet; }
+    // Under selected text: the palette's color for it, weaker where text could not be read on it.
+    const Color& selectionColor() const noexcept { return m_selection; }
 
     // Runs `build`, which fills every batch of the view from begin() to end(). A texture that grows voids what was put
     // in before, so `build` then runs again. False when there is no texture to draw from.
@@ -82,6 +84,7 @@ namespace luciole {
   private:
     static constexpr int kMostGrowths = 3; // of the texture, from the smallest to the largest
 
+    void readColors(std::span<const Color> behind);
     bool start(std::chrono::microseconds budget);
     void mark();
     const GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
@@ -97,5 +100,6 @@ namespace luciole {
     std::array<Color, 14> m_colors{}; // by TokenKind
     Color m_plain;
     Color m_quiet;
+    Color m_selection;
   };
 } // namespace luciole

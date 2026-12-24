@@ -292,7 +292,6 @@ private:
 
   bool m_dirty = true; // the meshes are not what is to be shown
   Signal<>::ScopedConnection m_paletteConn;
-  Color m_selectionColor;
   Color m_lineColor;
   Color m_caretColor;
 

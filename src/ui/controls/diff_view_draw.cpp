@@ -71,7 +71,6 @@ void DiffView::readPalette() {
   m_colors.addedWord = tinted(surface, added, text, kWord);
   m_colors.blank = colorForRole(ColorRole::SurfaceContainer);
   m_colors.fold = colorForRole(ColorRole::SurfaceContainerHigh);
-  m_colors.selection = colorForRole(ColorRole::PrimaryContainer);
   m_colors.inView = colorForRole(ColorRole::Primary);
   m_colors.removedSign = luciole::readableColor(removed, text, std::array{m_colors.removedLine});
   m_colors.addedSign = luciole::readableColor(added, text, std::array{m_colors.addedLine});
@@ -80,6 +79,7 @@ void DiffView::readPalette() {
           surface, m_colors.removedLine, m_colors.removedWord, m_colors.addedLine, m_colors.addedWord, m_colors.fold
       }
   );
+  m_colors.selection = m_painter.selectionColor();
 }
 
 void DiffView::buildMeshes() {

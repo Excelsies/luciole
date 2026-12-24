@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
+#include <vector>
 
 namespace luciole {
   namespace {
@@ -37,6 +38,28 @@ namespace luciole {
   std::size_t RowPainter::textureBytes() const { return m_atlas ? m_atlas->bytes() : 0; }
 
   void RowPainter::readPalette(std::span<const Color> behind) {
+    readColors(behind);
+    // Selected text is read as well: the selection is as strong as the colors allow, and where it would hardly be seen
+    // then, the colors give way.
+    constexpr int kSteps = 16;
+    constexpr float kSeen = 0.045F;
+    const auto surface = colorForRole(ColorRole::SurfaceContainerLow);
+    const auto container = colorForRole(ColorRole::PrimaryContainer);
+    m_selection = container;
+    for (int step = kSteps - 1; step > 0; --step) {
+      const auto weaker = mixOklab(surface, container, static_cast<float>(step) / kSteps);
+      if (std::ranges::all_of(m_colors, [&](const Color& color) { return contrastRatio(color, m_selection) >= 4.5F; })
+          || oklabDistance(weaker, surface) < kSeen) {
+        break;
+      }
+      m_selection = weaker;
+    }
+    std::vector<Color> all(behind.begin(), behind.end());
+    all.push_back(m_selection);
+    readColors(all);
+  }
+
+  void RowPainter::readColors(std::span<const Color> behind) {
     using incant::TokenKind;
     m_plain = colorForRole(ColorRole::OnSurface);
     const auto from = [&](const Color& color) { return readableColor(color, m_plain, behind); };
