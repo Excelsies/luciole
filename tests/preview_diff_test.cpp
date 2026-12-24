@@ -139,6 +139,21 @@ namespace {
     TEST_CHECK(!rig.view()->sideBySide() && rig.chosen.size() == 1);
   }
 
+  // Long enough for a read that was started to end.
+  void waits() {
+    for (int i = 0; i < 60; ++i) {
+      luciole::test::edit::Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+
+  DirectoryEntry listedAs(Rig& rig, std::string_view name) {
+    const auto& model = rig.browser.model();
+    const auto id = std::ranges::find_if(model.rows(), [&](auto row) { return model.entry(row)->name == name; });
+    TEST_CHECK(id != model.rows().end());
+    return *model.entry(*id);
+  }
+
   void followsTheFile(::test::SceneCapture& capture) {
     const Files files;
     const Repository repository(files.folder / "repo");
@@ -176,12 +191,19 @@ namespace {
     // Out of sight nothing is read; in sight again it catches up.
     rig.preview->hide();
     repository.write("a.txt", "x\ny\nz\n");
-    for (int i = 0; i < 60; ++i) {
-      luciole::test::edit::Rig::pump();
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
+    waits();
     TEST_CHECK(rig.view() != nullptr && rig.view()->newerLines() == 402 && rig.view()->textureBytes() == 0);
     rig.frames([&] { return rig.view() != nullptr && rig.view()->newerLines() == 3; });
+    // The same for a listing that changes while the columns still aim at the file.
+    const Location location = Location::fromPath((repository.folder / "a.txt").string());
+    auto listed = listedAs(rig, "a.txt");
+    listed.modifiedSeconds = listed.modifiedSeconds.value() + 1;
+    repository.write("a.txt", "x\ny\n");
+    TEST_CHECK(!rig.diff->follow(location, &listed, false));
+    waits();
+    TEST_CHECK(rig.view()->newerLines() == 3);
+    TEST_CHECK(!rig.diff->follow(location, &listed, true));
+    rig.until([&] { return rig.view()->newerLines() == 2; });
     // What is no text any more is not compared, and the preview says why.
     repository.write("a.txt", std::string("bin\0ary", 7));
     rig.frames([&] { return !rig.diff->isOpen(); });
@@ -214,12 +236,17 @@ namespace {
     const std::string mark = "\xEF\xBB\xBF";
     repository.write("binary.txt", std::string("a\0b", 3));
     repository.write("latin.txt", "one\n");
+    repository.write(
+        "key.txt", "-----BEGIN OPENSSH PRIVATE KEY-----\nb3BlbnNzaC1rZXk=\n-----END OPENSSH PRIVATE KEY-----\n"
+    );
     repository.write("mark.txt", "one\n");
     repository.write("breaks.txt", "one\ntwo\n");
     repository.write("old name.txt", numbered(0, 20));
     repository.commit();
     repository.write("binary.txt", "text now\n");
     repository.write("latin.txt", "caf\xE9 au lait\n");
+    repository.write("key.txt", "the key is gone\n");
+    std::filesystem::create_symlink("mark.txt", repository.folder / "link.txt");
     repository.write("mark.txt", mark + "one\n");
     repository.write("breaks.txt", "one\r\ntwo\r\n");
     repository.git({"mv", "old name.txt", "name.txt"});
@@ -235,6 +262,23 @@ namespace {
     };
     refuses("binary.txt", "diff-view.refused.committed-not-text");
     refuses("latin.txt", "diff-view.refused.not-text");
+    refuses("key.txt", "diff-view.refused.committed-private-key");
+    // A link shows the text of its target, which is not what the commit has for the link.
+    rig.visit("link.txt");
+    rig.frames([&] { return rig.tiles() != nullptr; });
+    for (int i = 0; i < 40; ++i) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    TEST_CHECK(!rig.state().offered);
+    // The same for one listed with the type of its target.
+    DirectoryEntry linked = listedAs(rig, "mark.txt");
+    rig.diff->offer(&linked);
+    rig.until([&] { return rig.state().offered; });
+    linked.symlink = true;
+    rig.diff->offer(&linked);
+    waits();
+    TEST_CHECK(!rig.state().offered);
     TEST_CHECK(engines() == 0);
     rig.openChanges("mark.txt");
     TEST_CHECK(rig.state().changes == 0 && rig.state().note == i18n::tr("diff-view.note.start-mark-added"));

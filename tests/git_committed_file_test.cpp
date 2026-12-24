@@ -334,6 +334,9 @@ namespace {
     auto start = std::chrono::steady_clock::now();
     const auto slow = git::run(repo.folder, {"version"}, {.output = 1000, .time = 200ms}, {});
     TEST_CHECK(!slow && slow.error().problem == git::RunProblem::TooLong);
+    // What is known to be too large is not asked for.
+    const auto unasked = git::readCommitted(status, 299'999, CancelToken());
+    TEST_CHECK(!unasked && unasked.error().problem == git::ReadProblem::TooLarge);
     const CancelToken token;
     std::jthread cancel([&] {
       std::this_thread::sleep_for(100ms);

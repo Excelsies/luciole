@@ -44,9 +44,8 @@ namespace luciole {
       if (containsPrivateKey(text)) {
         return keys.privateKey;
       }
-      // UTF-16 and UTF-32 text has NUL bytes; so has a file that is not text.
-      const bool plain = !text.contains('\0') && g_utf8_validate_len(text.data(), text.size(), nullptr) != FALSE;
-      return plain ? std::string_view() : keys.notText;
+      // Text with a NUL byte is refused too, as UTF-16 and most files that are not text have them.
+      return g_utf8_validate_len(text.data(), text.size(), nullptr) != FALSE ? std::string_view() : keys.notText;
     }
 
     std::expected<std::string, ComparisonRefusal> readNewer(const Location& location, const CancelToken& token) {

@@ -116,7 +116,8 @@ namespace {
     TEST_CHECK(rig.view->rowLayout().rowOf(DiffSide::Newer, 100) == 101U);
   }
 
-  // Only the lines in view and a few beside them are held, whatever the size of the texts.
+  // Only the lines in view and a few beside them are held, with the changed words of their changes, whatever the size
+  // of the texts.
   void holdsWhatIsInView(::test::SceneCapture& capture) {
     std::string before;
     std::string after;
@@ -129,12 +130,16 @@ namespace {
     TEST_CHECK(rig.view->summary()->changes == 2000);
     const auto inView = static_cast<std::size_t>(400 / rig.view->rowRect(0).height);
     std::size_t most = 0;
+    const auto changesAtFirst = rig.view->changesHeld();
+    std::size_t mostChanges = 0;
     for (const double part : {0.0, 0.3, 0.5, 0.9, 1.0}) {
       rig.view->scrollTo(0, part * rig.view->maxScrollY());
       (void)rig.settle();
       most = std::max(most, rig.view->linesHeld());
+      mostChanges = std::max(mostChanges, rig.view->changesHeld());
     }
     TEST_CHECK(most > inView && most < 3 * (inView + 40));
+    TEST_CHECK(changesAtFirst > 0 && mostChanges <= 2 * changesAtFirst);
   }
 
   void ignoresBlanksAndNamesLineBreaks(::test::SceneCapture& capture) {
@@ -148,6 +153,12 @@ namespace {
     rig.view->setIgnoreBlanks(false);
     Pump::until([&] { return rig.comparisons == 3; });
     TEST_CHECK(rig.view->summary()->changes == 1);
+
+    // A choice made while the texts are compared: the answer to the first question is not taken for one to the second.
+    Rig early(capture, "a\nb  c\nd\n", "a\nb c\nd\n");
+    early.view->setIgnoreBlanks(true);
+    (void)early.settle();
+    TEST_CHECK(early.comparisons == 1 && early.view->summary()->changes == 0);
 
     // The words after a line take room that a text without them does not.
     const auto notes = [&](std::string before, std::string after, const char* name) {

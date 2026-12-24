@@ -113,6 +113,7 @@ public:
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
   std::size_t linesHeld() const { return m_texts.linesHeld(); }
+  std::size_t changesHeld() const { return m_texts.changesHeld(); }
 
   InputArea& inputArea() const noexcept { return *m_area; }
 

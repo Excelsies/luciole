@@ -84,6 +84,7 @@ namespace luciole {
     // None while they have not come, or when a text has no line in the change.
     const incant::Words* words(std::uint32_t change) const;
     std::size_t linesHeld() const;
+    std::size_t changesHeld() const noexcept { return m_words.size(); } // with their changed words
 
     // The text of the pieces one after the other, each on a line of its own. `done` is not called when the texts change
     // or fail first.
