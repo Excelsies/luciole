@@ -309,10 +309,10 @@ namespace luciole::test::edit {
       }
     }
 
-    // Frames until `done`, for at most ten seconds.
+    // At most 1000 frames until `done`. A slow machine takes longer for each but needs hardly more of them: the longest
+    // waits take between fifty and two hundred.
     void frames(const std::function<bool()>& done, std::source_location caller = std::source_location::current()) {
-      const auto start = Clock::now();
-      while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
+      for (int i = 0; i < 1000 && !done(); ++i) {
         frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }

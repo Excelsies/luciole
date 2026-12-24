@@ -18,7 +18,7 @@ namespace luciole::incant {
 
   // One running incant-engine, shared by every document that holds it. It is driven by the default GLib main context
   // and never blocks it: both directions are non-blocking, a full pipe leaves the rest queued until there is room, and
-  // each turn of the loop moves at most about a megabyte each way. While no answer is owed nothing runs.
+  // each turn of the loop moves at most `turnLimit` bytes each way. While no answer is owed nothing runs.
   //
   // The engine stops for good when the process ends, sends a frame that is malformed or too long, or answers nothing
   // for `patience` while it owes an answer; that one is killed. Then every request still waiting is answered with a
@@ -28,10 +28,13 @@ namespace luciole::incant {
   public:
     using Handler = std::move_only_function<void(Reply)>;
     static constexpr std::chrono::seconds kPatience{15};
+    static constexpr std::size_t kTurnLimit = std::size_t{1024} * 1024;
 
     // Starts the program. The error says why it could not be started.
-    static std::expected<std::shared_ptr<Engine>, std::string>
-    start(const std::filesystem::path& program, std::chrono::seconds patience = kPatience);
+    static std::expected<std::shared_ptr<Engine>, std::string> start(
+        const std::filesystem::path& program, std::chrono::seconds patience = kPatience,
+        std::size_t turnLimit = kTurnLimit
+    );
 
     // The engine other documents already use when it runs the same program and has not stopped, else a new one.
     static std::expected<std::shared_ptr<Engine>, std::string> shared(const std::filesystem::path& program);
@@ -86,6 +89,7 @@ namespace luciole::incant {
     unsigned m_writer = 0;
     unsigned m_clock = 0;
     std::chrono::seconds m_patience = kPatience;
+    std::size_t m_turnLimit = kTurnLimit;
     std::int64_t m_silence = 0; // clock ticks without progress while an answer is owed
     std::filesystem::path m_program;
 

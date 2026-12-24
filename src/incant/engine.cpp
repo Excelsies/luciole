@@ -27,7 +27,6 @@ namespace luciole::incant {
     constexpr const char* kMallocSettings =
         "glibc.malloc.mmap_threshold=131072:glibc.malloc.trim_threshold=131072:glibc.malloc.arena_max=1";
     constexpr std::size_t kReadStep = std::size_t{64} * 1024;
-    constexpr std::size_t kTurnLimit = std::size_t{1024} * 1024;
     constexpr guint kEndGraceMs = 2000;
 
     struct Fd {
@@ -101,7 +100,7 @@ namespace luciole::incant {
   } // namespace
 
   std::expected<std::shared_ptr<Engine>, std::string>
-  Engine::start(const std::filesystem::path& program, std::chrono::seconds patience) {
+  Engine::start(const std::filesystem::path& program, std::chrono::seconds patience, std::size_t turnLimit) {
     // A socket pair rather than a pipe: writing to an engine that ended is then an error instead of a signal that
     // would end this process.
     std::array<int, 2> input{-1, -1};
@@ -142,6 +141,7 @@ namespace luciole::incant {
     std::shared_ptr<Engine> engine(new Engine);
     engine->m_program = program;
     engine->m_patience = patience;
+    engine->m_turnLimit = turnLimit;
     engine->m_pid = pid;
     engine->m_input = ourInput.release();
     engine->m_output = ourOutput.release();
@@ -251,9 +251,10 @@ namespace luciole::incant {
 
   void Engine::write() {
     std::size_t moved = 0;
-    while (!m_outgoing.empty() && moved < kTurnLimit) {
+    while (!m_outgoing.empty() && moved < m_turnLimit) {
       const auto& first = m_outgoing.front();
-      const auto count = ::send(m_input, first.data() + m_sent, first.size() - m_sent, MSG_NOSIGNAL);
+      const auto step = std::min(first.size() - m_sent, m_turnLimit - moved);
+      const auto count = ::send(m_input, first.data() + m_sent, step, MSG_NOSIGNAL);
       if (count < 0 && errno == EINTR) {
         continue;
       }
@@ -300,12 +301,13 @@ namespace luciole::incant {
 
   bool Engine::read() {
     std::size_t moved = 0;
-    while (moved < kTurnLimit) {
+    while (moved < m_turnLimit) {
       const auto old = m_incoming.size();
+      const auto step = std::min(kReadStep, m_turnLimit - moved);
       ssize_t count = 0;
-      m_incoming.resize_and_overwrite(old + kReadStep, [&](char* bytes, std::size_t) {
+      m_incoming.resize_and_overwrite(old + step, [&](char* bytes, std::size_t) {
         do {
-          count = ::read(m_output, bytes + old, kReadStep);
+          count = ::read(m_output, bytes + old, step);
         } while (count < 0 && errno == EINTR);
         return old + static_cast<std::size_t>(std::max<ssize_t>(count, 0));
       });

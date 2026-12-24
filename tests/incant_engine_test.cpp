@@ -1,3 +1,4 @@
+#include "cpu_budget.h"
 #include "incant/engine.h"
 #include "incant/engine_path.h"
 #include "temp_folder.h"
@@ -10,6 +11,7 @@
 #include <csignal>
 #include <cstdint>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <functional>
@@ -33,20 +35,36 @@ using Clock = std::chrono::steady_clock;
 using std::chrono::milliseconds;
 
 namespace {
-  // Turns the main loop until `done`, for at most twenty seconds, and gives the longest single turn.
-  milliseconds until(const std::function<bool()>& done, std::source_location caller = std::source_location::current()) {
+  // The processor time of this thread, in milliseconds.
+  double processorTime() {
+    timespec now{};
+    TEST_CHECK(::clock_gettime(CLOCK_THREAD_CPUTIME_ID, &now) == 0);
+    return (static_cast<double>(now.tv_sec) * 1e3) + (static_cast<double>(now.tv_nsec) / 1e6);
+  }
+
+  // The longest single turn of the main loop: by the clock, and the most processor time one took.
+  struct Longest {
+    milliseconds clock{};
+    double processor = 0;
+  };
+
+  // Turns the main loop until `done`, for at most twenty seconds.
+  Longest until(const std::function<bool()>& done, std::source_location caller = std::source_location::current()) {
     const auto start = Clock::now();
     Clock::duration longest{};
+    double processor = 0;
     while (!done() && Clock::now() - start < std::chrono::seconds(20)) {
       const auto turn = Clock::now();
+      const double before = processorTime();
       const bool worked = g_main_context_iteration(nullptr, FALSE) != FALSE;
+      processor = std::max(processor, processorTime() - before);
       longest = std::max(longest, Clock::now() - turn);
       if (!worked) {
         std::this_thread::sleep_for(milliseconds(1));
       }
     }
     luciole::test::check(done(), "the wait finished", caller);
-    return std::chrono::duration_cast<milliseconds>(longest);
+    return {.clock = std::chrono::duration_cast<milliseconds>(longest), .processor = processor};
   }
 
   bool running(int pid) { return ::kill(pid, 0) == 0 || errno != ESRCH; }
@@ -153,7 +171,7 @@ namespace {
     const int pid = engine->pid();
     const auto document = listen(engine, heard);
     const auto longest = until([&] { return heard.stops == 1; });
-    TEST_CHECK(longest < milliseconds(200));
+    TEST_CHECK(longest.clock < milliseconds(200));
     if (!engine->reason().contains(reason)) {
       std::println("expected '{}', got '{}'", reason, engine->reason());
     }
@@ -180,7 +198,7 @@ namespace {
     TEST_CHECK(!missing && missing.error().contains("/nonexistent/incant-engine"));
   }
 
-  // An engine that reads nothing: a send of far more than a pipe holds returns at once and the rest waits.
+  // An engine that reads nothing: a send of far more than a pipe holds returns and the rest waits, without work.
   // It has to be killed once nobody holds it.
   void neverWaitsForAFullPipe() {
     const Fake fake("", "exec sleep 60");
@@ -189,16 +207,53 @@ namespace {
     {
       incant::Document document(engine);
       auto request = incant::request::open("big", std::string(std::size_t{64} << 20U, 'x'));
-      const auto start = Clock::now();
       document.send(std::move(request), nullptr);
-      TEST_CHECK(Clock::now() - start < milliseconds(50));
-      TEST_CHECK(engine->queued() > std::size_t{60} << 20U);
-      const auto turns = Clock::now();
+      const auto left = engine->queued();
+      TEST_CHECK(left > std::size_t{60} << 20U);
       for (int i = 0; i < 100; ++i) {
-        g_main_context_iteration(nullptr, FALSE);
+        TEST_CHECK(g_main_context_iteration(nullptr, FALSE) == FALSE);
       }
-      TEST_CHECK(Clock::now() - turns < milliseconds(100));
+      TEST_CHECK(engine->queued() == left);
     }
+    engine.reset();
+    until([&] { return !running(pid); });
+  }
+
+  // However much waits, a turn of the loop moves no more than the limit in either direction.
+  void movesLittleInOneTurn() {
+    constexpr int kFrames = 40;
+    constexpr int kFramesInOneTurn = 4;
+    const std::size_t limit = kFramesInOneTurn * kRows.size();
+    std::string reply = kDone;
+    for (int i = 0; i < kFrames; ++i) {
+      reply += kRows;
+    }
+    const Fake fake(reply, "cat reply; touch written; cat >/dev/null"); // the pipe holds all of the reply
+    Heard heard;
+    auto engine = incant::Engine::start(fake.program, incant::Engine::kPatience, limit).value();
+    const int pid = engine->pid();
+    auto document = listen(engine, heard);
+    document->send(incant::request::open("big", std::string(kFrames * limit, 'x')), nullptr);
+    TEST_CHECK(engine->queued() >= (kFrames - 1) * limit);
+    for (int i = 0; i < 20'000 && !fs::exists(fake.folder.path() / "written"); ++i) {
+      std::this_thread::sleep_for(milliseconds(1)); // without a turn of the loop
+    }
+    TEST_CHECK(fs::exists(fake.folder.path() / "written"));
+    int mostFrames = 0;
+    std::size_t mostSent = 0;
+    for (int i = 0; i < 20'000 && (heard.rows < kFrames || engine->queued() > 0); ++i) {
+      const int rows = heard.rows;
+      const auto queued = engine->queued();
+      if (g_main_context_iteration(nullptr, FALSE) == FALSE) {
+        std::this_thread::sleep_for(milliseconds(1));
+      }
+      mostFrames = std::max(mostFrames, heard.rows - rows);
+      mostSent = std::max(mostSent, queued - engine->queued());
+    }
+    TEST_CHECK(heard.rows == kFrames && engine->queued() == 0);
+    TEST_CHECK(mostFrames == kFramesInOneTurn);
+    TEST_CHECK(mostSent == limit);
+    document.reset();
     engine.reset();
     until([&] { return !running(pid); });
   }
@@ -282,16 +337,18 @@ namespace {
     incant::Document large(engine);
     std::optional<incant::Reply> back;
     const auto start = Clock::now();
+    const double before = processorTime();
     large.send(rq::open("big.txt", text), nullptr);
     large.send(rq::save(), [&](incant::Reply reply) { back = std::move(reply); });
-    const auto sent = std::chrono::duration_cast<milliseconds>(Clock::now() - start);
+    const double sent = processorTime() - before;
     const auto longest = until([&] { return back.has_value(); });
     std::println(
-        "{} MB there and back: {} ms, longest turn {} ms, send {} ms", text.size() >> 20U,
-        std::chrono::duration_cast<milliseconds>(Clock::now() - start).count(), longest.count(), sent.count()
+        "{} MB there and back: {} ms, longest turn {} ms", text.size() >> 20U,
+        std::chrono::duration_cast<milliseconds>(Clock::now() - start).count(), longest.clock.count()
     );
     TEST_CHECK(std::get<incant::Content>(*back).bytes == text);
-    TEST_CHECK(longest < milliseconds(100) && sent < milliseconds(100));
+    TEST_CHECK(test::withinGuard(longest.processor, 100, "processor time of the longest turn, ms"));
+    TEST_CHECK(test::withinGuard(sent, 100, "processor time of both sends, ms"));
 
     // Both directions full at once: the engine takes no request while an answer waits, and answers are read while
     // requests wait.
@@ -348,6 +405,7 @@ int main() {
   failures();
   endsWithAKilledProcess();
   neverWaitsForAFullPipe();
+  movesLittleInOneTurn();
   findsTheProgram();
   const auto program = incant::findEngine(incant::EnginePlaces::fromProcess());
   if (!program) {

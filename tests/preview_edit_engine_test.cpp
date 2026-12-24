@@ -198,8 +198,7 @@ namespace {
   }
 
   void until(const std::function<bool()>& done) {
-    const auto start = Clock::now();
-    while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
+    for (int round = 0; round < 10'000 && !done(); ++round) {
       Rig::pump();
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -821,13 +820,28 @@ namespace {
     // One the built-in editor does not take either.
     const Files files;
     useFailingEngine(files, kSave, 100, incant::FailureReason::Refused);
-    files.write("refused.txt", std::string(editing::kEditByteLimit + 1, 'a'));
+    std::string lines;
+    while (lines.size() <= editing::kEditByteLimit) {
+      lines += "a line of plain text\n";
+    }
+    files.write("refused.txt", lines);
     EngineRig rig(files, capture);
     rig.visit("refused.txt");
     rig.click(rig.slot().enableEditingButton());
     rig.frames([&] { return !rig.bar().reason.empty(); });
     TEST_CHECK(rig.bar().reason == i18n::tr("editing.engine.passed-over-large", "reason", "failed"));
     TEST_CHECK(!rig.editor->file());
+  }
+
+  // One line of a megabyte is shown, and opens in the text engine.
+  void opensOneHugeLine(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("line.txt", std::string(editing::kEditByteLimit + 1, 'a'));
+    EngineRig rig(files, capture);
+    rig.visit("line.txt");
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return rig.codeEditor() != nullptr || view(rig) != nullptr || !rig.bar().reason.empty(); });
+    TEST_CHECK(view(rig) != nullptr);
   }
 
   // A file that was deleted meanwhile is written anew once that was agreed to.
@@ -989,6 +1003,7 @@ int main(int argc, char** argv) {
   rescuesElsewhere(*capture);
   opensAnyName(*capture);
   passesOneFileOver(*capture);
+  opensOneHugeLine(*capture);
   writesADeletedFileAnew(*capture, false);
   writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
