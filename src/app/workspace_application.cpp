@@ -614,8 +614,13 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
         && !focused->second->closed
         && !focused->second->chooser
         && luciole::keybindMatches(luciole::KeybindCommand::Quit, event.sym, event.modifiers)) {
-      g_stopRequested = 1;
-      focused->second->surface.requestUpdate();
+      // Asks about unsaved edits first; the stop flag is set once every question is answered.
+      const std::weak_ptr<int> lifetime = m_lifetime;
+      DeferredCall::callLater([this, lifetime] {
+        if (!lifetime.expired()) {
+          quit();
+        }
+      });
       return;
     }
   }
