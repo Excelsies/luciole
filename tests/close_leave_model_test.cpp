@@ -89,12 +89,78 @@ namespace {
       }
     }
   }
+
+  // The question selects the pages it asks about; the command is judged on the set as it stands after the answer, with
+  // the selection back. `asked` is what the question covered.
+  bool goesAhead(
+      luciole::TabWorkspace& workspace, luciole::WindowId window, TabId page, WorkspaceCommand command,
+      const luciole::TabWindow& before, const Pages& asked
+  ) {
+    return luciole::proceedAfterAsking(workspace, window, page, command, before, true, asked);
+  }
+
+  void answeredPaneTabs() {
+    luciole::TabWorkspace workspace;
+    const auto window = workspace.addWindow();
+    const auto a = workspace.addTab(window);
+    const auto b = workspace.addTab(window);
+    workspace.addPane(window);
+    TEST_CHECK(workspace.select(window, a));
+    const auto before = workspace.windows().at(window);
+    const auto asked = luciole::leavingPages(workspace, window, a, WorkspaceCommand::ClosePane);
+    TEST_CHECK(asked == Pages({a, b}));
+    // Asking about b selects it, so read before the restore the set is empty.
+    TEST_CHECK(workspace.select(window, b));
+    TEST_CHECK(goesAhead(workspace, window, a, WorkspaceCommand::ClosePane, before, asked));
+    TEST_CHECK(workspace.windows().at(window).panes[0].selected == a);
+    // A tab opened in the leaving pane meanwhile was not asked: dropped.
+    const auto e = workspace.addTab(window, false, a);
+    TEST_CHECK(workspace.select(window, b));
+    TEST_CHECK(!goesAhead(workspace, window, a, WorkspaceCommand::ClosePane, before, asked));
+    // The set shrinks when a page closes meanwhile: it still goes ahead.
+    TEST_CHECK(workspace.close(e));
+    TEST_CHECK(workspace.close(b));
+    TEST_CHECK(goesAhead(workspace, window, a, WorkspaceCommand::ClosePane, before, asked));
+  }
+
+  void answeredSharedTabs() {
+    luciole::TabWorkspace workspace;
+    workspace.setTabsPerPane(false);
+    const auto window = workspace.addWindow();
+    workspace.addTab(window);
+    const auto b = workspace.addTab(window);
+    const auto s = workspace.addPane(window);
+    // Leave split from b with s active drops b only; the question focuses b.
+    auto before = workspace.windows().at(window);
+    auto asked = luciole::leavingPages(workspace, window, b, WorkspaceCommand::Split);
+    TEST_CHECK(asked == Pages({b}));
+    TEST_CHECK(workspace.focus(window, b));
+    TEST_CHECK(luciole::leavingPages(workspace, window, b, WorkspaceCommand::Split) == Pages({s}));
+    TEST_CHECK(goesAhead(workspace, window, b, WorkspaceCommand::Split, before, asked));
+    // A pair that forms around the tab being closed brings a page that was not asked: dropped.
+    luciole::TabWorkspace other;
+    other.setTabsPerPane(false);
+    const auto w2 = other.addWindow();
+    const auto only = other.addTab(w2);
+    before = other.windows().at(w2);
+    asked = luciole::leavingPages(other, w2, only, WorkspaceCommand::Close);
+    TEST_CHECK(asked == Pages({only}));
+    const auto paired = other.addPane(w2);
+    TEST_CHECK(!goesAhead(other, w2, only, WorkspaceCommand::Close, before, asked));
+    // The set shrinks when the pair's page closes meanwhile: it still goes ahead.
+    asked = luciole::leavingPages(other, w2, only, WorkspaceCommand::Close);
+    TEST_CHECK(asked == Pages({only, paired}));
+    TEST_CHECK(other.closePane(w2, paired));
+    TEST_CHECK(goesAhead(other, w2, only, WorkspaceCommand::Close, before, asked));
+  }
 } // namespace
 
 int main() {
   paneTabs();
   sharedTabs();
   matchesModel();
+  answeredPaneTabs();
+  answeredSharedTabs();
   std::println("close-leave-model: all checks passed");
   return 0;
 }

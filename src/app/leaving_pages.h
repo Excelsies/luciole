@@ -10,6 +10,13 @@ namespace luciole {
   // Pane tabs: closing a pane or leaving split removes every tab on that side. Shared tabs: it removes one page and no
   // tab.
   std::vector<TabId> leavingPages(const TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command);
+  // After the question: puts the selection and the active tab back to `before` when `restore` is set (asking moved
+  // them), then reads the leaving set again. True when every page now leaving was asked, so the command may run; a tab
+  // that joined the set meanwhile was not asked and the command is dropped. A page closed meanwhile only shrinks it.
+  bool proceedAfterAsking(
+      TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command, const TabWindow& before,
+      bool restore, const std::vector<TabId>& asked
+  );
   // Every page of the window, the active one first.
   std::vector<TabId> windowPages(const TabWorkspace& workspace, WindowId window);
 } // namespace luciole

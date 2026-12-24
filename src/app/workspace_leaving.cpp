@@ -73,27 +73,13 @@ void WorkspaceApplication::executeAsked(
     if (m_model.owner(tab) != window) {
       return;
     }
+    // A tab that joined the set while the question was open was not asked: the command is dropped, not run.
+    const bool goes = luciole::proceedAfterAsking(m_model, window, tab, command, before, asks, asked);
     if (asks) {
-      for (const auto& pane : before.panes) {
-        if (pane.selected && m_model.owner(pane.selected) == window) {
-          select(window, pane.selected);
-        }
-      }
-      // The old active tab may be gone; then the focus goes to the selected tab of its pane, else of the other
-      // pane, the order the model itself uses after a close.
-      if (!m_model.focus(window, before.active)) {
-        for (const auto index : {before.activeIndex(), 1 - before.activeIndex()}) {
-          const auto selected = index < before.panes.size() ? before.panes[index].selected : luciole::TabId{0};
-          if (selected && m_model.owner(selected) == window && m_model.focus(window, selected)) {
-            break;
-          }
-        }
-      }
+      m_hosts.at(window)->surface.requestLayout();
+      m_focused = window;
     }
-    // A tab that joined the set while the question was open was not asked: the command is dropped, not run. The set
-    // is read after the selection is back, as asking moved it.
-    const auto now = leavingPages(window, tab, command);
-    if (!std::ranges::all_of(now, [&asked](auto page) { return std::ranges::contains(asked, page); })) {
+    if (!goes) {
       return;
     }
     execute(window, tab, command, location);
