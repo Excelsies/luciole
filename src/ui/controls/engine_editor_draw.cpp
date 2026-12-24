@@ -87,6 +87,7 @@ void EngineEditorView::buildText(LineRange lines) {
     m_textBatch->addRect(0, lineTop(caret), width, cellHeight(), m_lineColor);
   }
   addSelections(lines);
+  addMatches(lines);
   for (auto line = lines.first; line < lines.last; ++line) {
     if (const auto index = rowOf(line)) {
       m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, lineTop(line), width);

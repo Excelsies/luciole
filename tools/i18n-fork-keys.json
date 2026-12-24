@@ -125,6 +125,8 @@
     "command": {
       "back": "Go Back",
       "declaration": "Go to Declaration",
+      "find": "Find",
+      "replace": "Find and Replace",
       "uses": "Find All Uses"
     },
     "engine": {
@@ -141,6 +143,21 @@
       "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
       "text-lost": "The text engine stopped, so the changes cannot be saved.",
       "too-large": "This file is larger than 32 MiB, the most that can be edited."
+    },
+    "find": {
+      "count": "Found: {count}",
+      "match-case": "Match case",
+      "next": "Next match (F3)",
+      "none": "No matches",
+      "pattern": "Regular expression",
+      "position": "{index} of {count}",
+      "previous": "Previous match (Shift+F3)",
+      "query": "Find",
+      "replace": "Replace",
+      "replace-all": "All",
+      "replace-one": "Replace",
+      "replacement": "Replace with",
+      "whole-words": "Whole words"
     },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",

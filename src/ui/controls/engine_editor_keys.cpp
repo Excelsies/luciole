@@ -54,6 +54,10 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   }
   const bool ctrl = (key.modifiers & KeyMod::Ctrl) != 0;
   const bool shift = (key.modifiers & KeyMod::Shift) != 0;
+  const bool saves = ctrl && !shift && letter(key.sym, 's');
+  if (!saves && findKey(key, ctrl, shift)) {
+    return true;
+  }
   if (key.preedit) {
     if (ctrl || !typed(key.utf32)) {
       return false;
@@ -85,6 +89,10 @@ bool EngineEditorView::escape() {
     // The one that moved last stays, as a plain caret.
     const auto at = caretPosition().value_or(rows().selections.front().head);
     act(request::select({{.anchor = at, .head = at}}), false);
+    return true;
+  }
+  if (m_find) {
+    closeFind();
     return true;
   }
   if (hooks.escape) {

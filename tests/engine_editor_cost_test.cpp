@@ -1,8 +1,10 @@
 #include "app/page/preview_edit_engine.h"
+#include "app/page/project_uses.h"
 #include "cpu_budget.h"
 #include "engine_editor_rig.h"
 #include "fs/background_job.h"
 #include "temp_folder.h"
+#include "ui/controls/find_bar.h"
 
 #include <format>
 #include <fstream>
@@ -207,6 +209,101 @@ namespace {
       TEST_CHECK(one < before + 4500 && five < one + 5000 && after < closedOnce + 2500);
     }
   }
+
+  // Finding in a text of a megabyte: how long the matches take to be shown, and what the open bar holds.
+  void findsCheaply(::test::SceneCapture& capture) {
+    Editor editor(capture, source(1'000'000));
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(editor.node.get());
+    editor.view->hooks.focusWanted = [&](InputArea& area) { dispatcher.setFocus(&area); };
+    dispatcher.setFocus(&editor.view->inputArea());
+    const auto find = [&] {
+      TEST_CHECK(editor.view->key({.sym = 'f', .utf32 = 0, .modifiers = KeyMod::Ctrl, .pressed = true}));
+      const auto start = Clock::now();
+      for (const char c : std::string_view("value")) {
+        editor.type(c);
+      }
+      Rig::until([&] { return editor.view->findBar()->outcome().starts_with("1 of 10000"); });
+      editor.draw();
+      return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    };
+    const auto close = [&] {
+      TEST_CHECK(editor.view->key({.sym = XKB_KEY_Escape, .utf32 = 0, .modifiers = 0, .pressed = true}));
+      editor.draw();
+      settleMemory();
+    };
+    (void)find(); // the letters and icons of the bar are loaded once
+    close();
+    const auto before = memory();
+    const auto time = find();
+    settleMemory();
+    const auto open = memory();
+    dispatcher.setFocus(nullptr);
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() == -1); // without the keyboard the bar runs nothing
+    dispatcher.setFocus(&editor.view->findBar()->queryArea());
+    close();
+    std::println(
+        "find 10000 matches in 1 MB    {:.1f} ms for five letters, {} kB more with the bar open, {} kB once closed",
+        time, static_cast<long>(open) - static_cast<long>(before),
+        static_cast<long>(memory()) - static_cast<long>(before)
+    );
+    if (::test::budgetEnforced()) {
+      TEST_CHECK(open < before + 2500 && time < 1000);
+    }
+    dispatcher.setSceneRoot(nullptr);
+  }
+
+  // A search of a project: LUCIOLE_MEASURE_FILE names a file in one and LUCIOLE_MEASURE_NAME the name, otherwise there
+  // are 1,000 files, one in ten of which holds it.
+  void searchesCheaply() {
+    const luciole::test::TempFolder folder("luciole-search-cost");
+    const char* const given = std::getenv("LUCIOLE_MEASURE_FILE");
+    const char* const name = std::getenv("LUCIOLE_MEASURE_NAME");
+    std::filesystem::path edited = folder.path() / "edited.rs";
+    if (given != nullptr) {
+      edited = given;
+    } else {
+      const auto with = source(8000) + "fn wanted() {}\n";
+      const auto without = source(8000);
+      for (int i = 0; i < 1000; ++i) {
+        std::ofstream(folder.path() / std::format("{}.rs", i)) << (i % 10 == 0 ? with : without);
+      }
+    }
+    settleMemory();
+    const auto before = memory();
+    std::size_t files = 0;
+    std::size_t places = 0;
+    std::size_t engine = 0;
+    std::size_t most = 0;
+    std::optional<ProjectUses::End> end;
+    const auto start = Clock::now();
+    std::optional<double> first;
+    ProjectUses search(
+        program().value(), name != nullptr ? name : "wanted", edited,
+        [&](const auto& found) {
+          first = first.value_or(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+          ++files;
+          places += found.places.size();
+          engine = std::max(engine, numberIn(std::format("/proc/{}/status", search.pid()), "VmHWM"));
+          most = std::max(most, memory());
+        },
+        [&](const auto& ended) { end = ended; }
+    );
+    Rig::until([&] { return end.has_value(); });
+    const auto time = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    settleMemory();
+    std::println(
+        "search {} files: {} uses in {}, the first after {:.0f} ms, all after {:.0f} ms; {} kB more here at most, {} "
+        "kB "
+        "after; {} kB in the engine at most",
+        end->files, places, files, first.value_or(0), time, static_cast<long>(most) - static_cast<long>(before),
+        static_cast<long>(memory()) - static_cast<long>(before), engine
+    );
+    TEST_CHECK(end->failure.empty() && (given != nullptr || (files == 100 && places == 100)));
+    if (::test::budgetEnforced() && given == nullptr) {
+      TEST_CHECK(most < before + 6000 && engine < 12000);
+    }
+  }
 } // namespace
 
 int main() {
@@ -223,5 +320,7 @@ int main() {
   }
   setPalette(luciole::test::tiles::testPalette());
   costsLittle(*capture);
+  findsCheaply(*capture);
+  searchesCheaply();
   return 0;
 }

@@ -178,6 +178,10 @@ namespace luciole::incant {
       return {.operation = operation, .fields = std::move(fields), .content = {}};
     }
 
+    char bits(FindOptions options) {
+      return static_cast<char>((options.matchCase ? 1 : 0) | (options.wholeWords ? 2 : 0) | (options.pattern ? 4 : 0));
+    }
+
     Request numbered(std::uint8_t operation, std::uint32_t value) {
       std::string fields;
       put(fields, value);
@@ -283,6 +287,22 @@ namespace luciole::incant {
     Request redo() { return made(9); }
     Request follow(std::uint32_t position) { return numbered(10, position); }
     Request uses(std::uint32_t position) { return numbered(11, position); }
+    Request find(std::string_view text, FindOptions options) {
+      std::string fields;
+      putText(fields, text);
+      fields += bits(options);
+      return made(18, std::move(fields));
+    }
+
+    Request replace(std::string_view text, FindOptions options, std::string_view replacement, bool selected) {
+      std::string fields;
+      putText(fields, text);
+      fields += bits(options);
+      putText(fields, replacement);
+      fields += byte(selected);
+      return made(28, std::move(fields));
+    }
+
     Request scan(std::string_view name, std::string_view fileName, std::string content) {
       std::string fields;
       putText(fields, name);

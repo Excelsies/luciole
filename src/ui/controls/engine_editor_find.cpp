@@ -1,0 +1,297 @@
+#include "core/deferred_call.h"
+#include "core/input/key_modifiers.h"
+#include "core/input/key_symbols.h"
+#include "i18n/i18n.h"
+#include "ui/controls/engine_editor_view.h"
+#include "ui/controls/find_bar.h"
+#include "ui/controls/glyph_batch_node.h"
+
+#include <algorithm>
+#include <cmath>
+#include <format>
+#include <utility>
+#include <variant>
+
+// Find and replace: the bar under the text, the matches, and going from one to the next. Nothing of it exists before
+// the bar is opened or after it is closed.
+namespace {
+  namespace incant = luciole::incant;
+  namespace request = luciole::incant::request;
+  using i18n::tr;
+
+  constexpr std::size_t kMostMatches = 10'000; // the engine stops there
+  constexpr std::size_t kMostQueryBytes = 200; // of a selection taken as what to look for
+  // Typing in the text goes on for this long before the matches are looked for again.
+  constexpr auto kRest = std::chrono::milliseconds(150);
+} // namespace
+
+void EngineEditorView::openFind(bool replace) {
+  if (!hooks.focusWanted) {
+    return; // the field could not be typed into
+  }
+  if (!m_find) {
+    m_find = std::make_unique<Find>();
+    auto made = std::make_unique<luciole::FindBar>();
+    made->onQuery = [this] {
+      m_find->step.reset();
+      m_find->towardOrigin = true;
+      askMatches();
+    };
+    made->onStep = [this](bool forward) { stepMatch(forward); };
+    made->onReplace = [this](bool everywhere) { replaceMatch(everywhere); };
+    made->onClose = [this] { closeFind(); };
+    made->onFocus = [this](InputArea& area) { hooks.focusWanted(area); };
+    m_find->bar = static_cast<luciole::FindBar*>(addChild(std::move(made)));
+    markLayoutDirty();
+    needFrame();
+  }
+  if (replace) {
+    m_find->bar->showReplacement();
+  }
+  auto query = m_find->bar->query();
+  if (m_find->bar->focused() != nullptr || matchSelected()) {
+    m_find->bar->setQuery(query); // it goes on, with its pattern rather than the match selected for it
+    hooks.focusWanted(m_find->bar->queryArea());
+    return;
+  }
+  // A selection within one line is what to look for, else what was looked for last.
+  const auto& selections = rows().selections;
+  if (selections.size() == 1) {
+    const auto& selection = selections.front();
+    m_find->origin = selection.start();
+    const auto row = rowOf(rows().caretLine);
+    if (m_text.settled() && row && !selection.empty() && selection.end() - selection.start() <= kMostQueryBytes) {
+      const auto& line = rows().rows[*row];
+      if (selection.start() >= line.position && selection.end() <= line.position + line.text.size()) {
+        query = line.text.substr(selection.start() - line.position, selection.end() - selection.start());
+      }
+    }
+  }
+  m_find->bar->setQuery(query);
+  m_find->step.reset();
+  hooks.focusWanted(m_find->bar->queryArea());
+  askMatches();
+}
+
+void EngineEditorView::closeFind() {
+  if (!m_find) {
+    return;
+  }
+  // The bar may be what is calling, so it goes once it has returned.
+  auto bar = removeChild(m_find->bar);
+  m_find.reset();
+  DeferredCall::callLater([bar = std::shared_ptr<Node>(std::move(bar))] {});
+  m_dirty = true;
+  markLayoutDirty();
+  if (hooks.focusWanted) {
+    hooks.focusWanted(*m_area);
+  }
+  needFrame();
+}
+
+InputArea& EngineEditorView::keyArea() const {
+  auto* const field = m_find ? m_find->bar->focused() : nullptr;
+  return field != nullptr ? *field : *m_area;
+}
+
+float EngineEditorView::findHeight(Renderer& renderer) {
+  if (!m_find) {
+    return 0;
+  }
+  LayoutConstraints constraints;
+  constraints.setExactWidth(width());
+  return std::min(std::ceil(m_find->bar->measure(renderer, constraints).height), height());
+}
+
+void EngineEditorView::askMatches() {
+  m_find->rest.stop();
+  m_find->known = false;
+  m_find->matches.clear();
+  if (!visible()) {
+    return; // asked once it is shown
+  }
+  m_find->revision = m_text.revision();
+  const auto number = ++m_find->asked;
+  m_dirty = true;
+  needFrame();
+  if (m_find->bar->query().empty()) {
+    m_find->bar->say({}, false);
+    return;
+  }
+  m_text.ask(
+      request::find(m_find->bar->query(), m_find->bar->options()),
+      [this, alive = std::weak_ptr<int>(m_alive), number](incant::Reply reply) {
+        if (!alive.expired() && m_find && m_find->asked == number) {
+          foundMatches(std::move(reply));
+        }
+      }
+  );
+}
+
+void EngineEditorView::foundMatches(incant::Reply reply) {
+  const auto step = std::exchange(m_find->step, std::nullopt);
+  const bool towardOrigin = std::exchange(m_find->towardOrigin, false);
+  if (const auto* failure = std::get_if<incant::Failure>(&reply)) {
+    m_find->bar->say(failure->message, true);
+    needFrame();
+    return;
+  }
+  const auto* places = std::get_if<incant::Places>(&reply);
+  if (places == nullptr || m_find->revision != m_text.revision()) {
+    return; // the text went on; it is asked again when that rests
+  }
+  m_find->matches.reserve(places->places.size());
+  for (const auto& place : places->places) {
+    m_find->matches.push_back({.start = place.start, .end = place.end});
+  }
+  m_find->known = true;
+  m_dirty = true;
+  if (step) {
+    stepMatch(*step);
+  } else if (towardOrigin && !m_find->matches.empty()) {
+    const auto next = std::ranges::lower_bound(m_find->matches, m_find->origin, {}, &Find::Match::start);
+    showMatch(static_cast<std::size_t>(next - m_find->matches.begin()) % m_find->matches.size());
+  }
+  countMatches();
+  needFrame();
+}
+
+void EngineEditorView::showMatch(std::size_t index) {
+  const auto& match = m_find->matches[index];
+  m_nextReveal = Reveal::Center;
+  act(request::select({{.anchor = match.start, .head = match.end}}), false);
+}
+
+std::optional<std::size_t> EngineEditorView::matchSelected() const {
+  if (!m_find || !m_find->known || rows().selections.size() != 1) {
+    return std::nullopt;
+  }
+  const auto& selection = rows().selections.front();
+  const auto at = std::ranges::lower_bound(m_find->matches, selection.start(), {}, &Find::Match::start);
+  const bool same = at != m_find->matches.end() && at->start == selection.start() && at->end == selection.end();
+  return same ? std::optional(static_cast<std::size_t>(at - m_find->matches.begin())) : std::nullopt;
+}
+
+void EngineEditorView::countMatches() {
+  if (!m_find || !m_find->known) {
+    return;
+  }
+  const auto count = m_find->matches.size();
+  const auto all = count >= kMostMatches ? std::format("{}+", count) : std::to_string(count);
+  if (count == 0) {
+    m_find->bar->say(tr("editing.find.none"), false);
+  } else if (const auto selected = matchSelected()) {
+    m_find->bar->say(tr("editing.find.position", "index", *selected + 1, "count", all), false);
+  } else {
+    m_find->bar->say(tr("editing.find.count", "count", all), false);
+  }
+}
+
+void EngineEditorView::stepMatch(bool forward) {
+  if (!m_find->known) {
+    m_find->step = forward;
+    return;
+  }
+  // The selection may still be on its way from the step before.
+  whenSettled([this, forward] {
+    if (!m_find || !m_find->known || m_find->matches.empty() || rows().selections.empty()) {
+      return;
+    }
+    const auto count = m_find->matches.size();
+    const auto& selection = rows().selections.back();
+    std::size_t next = 0;
+    if (const auto selected = matchSelected()) {
+      next = forward ? *selected + 1 : *selected + count - 1;
+    } else {
+      // The first that starts at the caret or after it, or the one before that.
+      const auto from = forward ? selection.end() : selection.start();
+      const auto at = std::ranges::lower_bound(m_find->matches, from, {}, &Find::Match::start);
+      next = static_cast<std::size_t>(at - m_find->matches.begin()) + (forward ? 0 : count - 1);
+    }
+    showMatch(next % count);
+  });
+}
+
+void EngineEditorView::replaceMatch(bool everywhere) {
+  if (!everywhere && (!m_find->known || !matchSelected() || !m_text.settled())) {
+    stepMatch(true); // shows what would be replaced first
+    return;
+  }
+  if (m_find->bar->query().empty() || (m_find->known && m_find->matches.empty())) {
+    return;
+  }
+  const auto& bar = *m_find->bar;
+  act(request::replace(bar.query(), bar.options(), bar.replacement(), !everywhere), true);
+  if (!everywhere) {
+    m_find->step = true;
+  }
+  askMatches();
+}
+
+bool EngineEditorView::findKey(const InputArea::KeyData& key, bool ctrl, bool shift) {
+  const auto is = [&](char lower) {
+    return key.sym == static_cast<std::uint32_t>(lower) || key.sym == static_cast<std::uint32_t>(lower - 'a' + 'A');
+  };
+  if (ctrl && !shift && (is('f') || is('h'))) {
+    openFind(is('h'));
+  } else if (!ctrl && key.sym == XKB_KEY_F3) {
+    if (m_find) {
+      stepMatch(!shift);
+    } else {
+      openFind(false);
+    }
+  } else if (m_find && m_find->bar->focused() != nullptr) {
+    m_find->bar->key(key);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+void EngineEditorView::findHeard(Cause cause) {
+  if (!m_find) {
+    return;
+  }
+  if (m_find->revision != m_text.revision()) {
+    // Where the matches are now is not known: they are not shown until it is.
+    m_find->known = false;
+    m_find->matches.clear();
+    m_find->rest.start(kRest, [this] { askMatches(); });
+  } else if (cause != Cause::Look) {
+    countMatches();
+  }
+}
+
+void EngineEditorView::addMatches(LineRange lines) {
+  if (!m_find || m_find->matches.empty()) {
+    return;
+  }
+  const double origin = margin() - m_shownLeft;
+  const double thick = std::max(1.0, std::round(m_scale));
+  for (auto line = lines.first; line < lines.last; ++line) {
+    const auto index = rowOf(line);
+    if (!index) {
+      continue;
+    }
+    const auto& row = rows().rows[*index];
+    const auto& cells = shownRow(*index).cells;
+    const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
+    // Matches do not overlap, so their ends are in order as well.
+    auto match = std::ranges::lower_bound(m_find->matches, row.position, {}, &Find::Match::end);
+    for (; match != m_find->matches.end() && match->start <= end; ++match) {
+      const auto from = std::max(match->start, row.position) - row.position;
+      const auto to = std::min(match->end, end) - row.position;
+      const double x = origin + (static_cast<double>(cells.columnAt(from)) * cellWidth());
+      const double w = std::max(thick, static_cast<double>(cells.columnAt(to) - cells.columnAt(from)) * cellWidth());
+      const double y = lineTop(line);
+      if (x > m_viewportWidth * m_scale) {
+        break;
+      }
+      // A frame: the characters keep the background their colors are readable on.
+      m_textBatch->addRect(x, y, w, thick, m_caretColor);
+      m_textBatch->addRect(x, y + cellHeight() - thick, w, thick, m_caretColor);
+      m_textBatch->addRect(x, y, thick, cellHeight(), m_caretColor);
+      m_textBatch->addRect(x + w - thick, y, thick, cellHeight(), m_caretColor);
+    }
+  }
+}

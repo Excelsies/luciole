@@ -1,5 +1,6 @@
 #pragma once
 
+#include "render/scene/input_area.h"
 #include "render/scene/node.h"
 
 #include <cstdint>
@@ -32,6 +33,8 @@ struct EditorHooks {
   std::function<void()> frameNeeded;
   // The keyboard modifiers held now (KeyMod bits), for the pointer; none when unset.
   std::function<std::uint32_t()> modifiers;
+  // An area inside the view wants the keyboard. Without it there is no find bar, whose fields need it.
+  std::function<void(InputArea& area)> focusWanted;
   // The secondary button at a place of the view: the commands there, in groups. No menu opens when unset.
   std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted;
   // Find All Uses, with those in this text. When unset the view lists them itself.

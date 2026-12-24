@@ -25,7 +25,8 @@ namespace luciole {
     std::function<void()> escape;
     std::function<void(const std::string& sentence)> refused; // an edit the model refused; nothing changed
     std::function<void()> frameNeeded;
-    std::function<std::uint32_t()> modifiers; // KeyMod bits held now
+    std::function<std::uint32_t()> modifiers;                   // KeyMod bits held now
+    std::function<void(InputArea& area)> focusWanted = nullptr; // an area inside the view wants the keyboard
     // The view's own commands, for a menu at a place in the scene.
     std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted = nullptr;
     std::function<void(incant::Places uses)> usesWanted = nullptr; // of a name everywhere, with those in this text
@@ -85,7 +86,7 @@ namespace luciole {
     virtual bool mayReplaceChanged() const { return false; }
     // Whether the text can become what the file holds now because it has no changes of its own, and making it so.
     virtual bool mayReload() const { return false; }
-    virtual void reload(std::string bytes) { (void)bytes; }
+    virtual void reload(std::string /*bytes*/) {}
     // The converter's name of the encoding the bytes are written in; empty for UTF-8.
     virtual std::string_view charset() const { return {}; }
     // The bytes of `revision` were written to the file.

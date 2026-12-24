@@ -136,6 +136,12 @@ namespace luciole::incant {
     std::string content; // the bytes of the last field, kept apart so that a large text is not copied
   };
 
+  struct FindOptions {
+    bool matchCase = false;
+    bool wholeWords = false;
+    bool pattern = false; // the text is a regular expression
+  };
+
   namespace request {
     Request open(std::string_view fileName, std::string content);
     Request close();
@@ -148,6 +154,9 @@ namespace luciole::incant {
     Request redo();
     Request follow(std::uint32_t position);
     Request uses(std::uint32_t position);
+    Request find(std::string_view text, FindOptions options);
+    // Puts `replacement` in the place of every match, or of those selected, in one undo step.
+    Request replace(std::string_view text, FindOptions options, std::string_view replacement, bool selected);
     // The uses of a name in a file that is not open, which is the content.
     Request scan(std::string_view name, std::string_view fileName, std::string content);
     Request save();

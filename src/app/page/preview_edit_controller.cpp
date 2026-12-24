@@ -389,6 +389,7 @@ namespace luciole {
                 },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .modifiers = [this] { return m_hooks.modifiers(); },
+            .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
             .menuWanted = [this](auto groups, LayoutRect at) { m_hooks.menu(std::move(groups), at); },
             .usesWanted = [this](incant::Places uses) { findUses(std::move(uses)); },
             .jumping =

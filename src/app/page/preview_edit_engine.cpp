@@ -189,6 +189,7 @@ namespace luciole {
         .escape = m_events.escape,
         .frameNeeded = m_events.frameNeeded,
         .modifiers = m_events.modifiers,
+        .focusWanted = m_events.focusWanted,
         .menuWanted =
             [this](std::vector<std::vector<EditorCommand>> groups, LayoutRect at) {
               float x = 0;
@@ -217,7 +218,7 @@ namespace luciole {
   // The events stay: an answer that comes without a view may still change modified().
   void EngineEditSession::dropView() { m_view = nullptr; }
 
-  InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->inputArea() : nullptr; }
+  InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->keyArea() : nullptr; }
 
   bool EngineEditSession::key(const InputArea::KeyData& key) { return m_view != nullptr && m_view->key(key); }
 

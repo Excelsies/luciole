@@ -123,6 +123,12 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands() {
       command(tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
       command(tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
   });
+  if (hooks.focusWanted) {
+    out.push_back({
+        command(tr("editing.command.find"), "Ctrl+F", true, &EngineEditorView::find),
+        command(tr("editing.command.replace"), "Ctrl+H", true, &EngineEditorView::findAndReplace),
+    });
+  }
   out.push_back({
       command(tr("editing.command.declaration"), "F12", true, &EngineEditorView::followCaret),
       command(tr("editing.command.uses"), "Shift+F12", true, &EngineEditorView::findUses),

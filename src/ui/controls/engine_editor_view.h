@@ -29,8 +29,9 @@ class TextClipboard;
 class TextureManager;
 
 namespace luciole {
+  class FindBar;
   class PlaceList;
-}
+} // namespace luciole
 
 // Edits a text held by the text engine: its rows in cells of one width with line numbers beside them, in the colors
 // the engine gives, with any number of selections. Nothing wraps; long lines scroll sideways.
@@ -94,6 +95,10 @@ public:
   const luciole::PlaceList* places() const noexcept { return m_places; }
 
   InputArea& inputArea() const noexcept { return *m_area; }
+  // The area the keyboard belongs to: a field of the find bar while it has it, else the text.
+  InputArea& keyArea() const;
+  // The bar to find and replace with, while it is open.
+  luciole::FindBar* findBar() const noexcept { return m_find ? m_find->bar : nullptr; }
 
   EditorHooks hooks;
 
@@ -202,6 +207,40 @@ private:
   bool seekLink();
   void addLink();
 
+  // engine_editor_find.cpp
+  struct Find {
+    struct Match {
+      std::uint32_t start = 0;
+      std::uint32_t end = 0;
+    };
+    luciole::FindBar* bar = nullptr;
+    std::vector<Match> matches; // by their place
+    std::uint64_t revision = 0; // of the text they are in
+    bool known = false;         // the matches are those of the query
+    std::uint64_t asked = 0;    // the question that counts; answers to others do not
+    std::optional<bool> step;   // go on, forward or back, once the matches are known
+    std::uint32_t origin = 0;   // where the caret was when the query was begun
+    bool towardOrigin = false;  // show the first match from there once they are known
+    Timer rest;
+  };
+  void openFind(bool replace);
+  void find() { openFind(false); }
+  void findAndReplace() { openFind(true); }
+  void closeFind();
+  // Logical pixels the bar takes under the text.
+  float findHeight(Renderer& renderer);
+  void askMatches();
+  void foundMatches(luciole::incant::Reply reply);
+  void showMatch(std::size_t index);
+  std::optional<std::size_t> matchSelected() const;
+  void countMatches();
+  void stepMatch(bool forward);
+  void replaceMatch(bool everywhere);
+  // The text or the selection changed.
+  void findHeard(Cause cause);
+  void addMatches(LineRange lines);
+  bool findKey(const InputArea::KeyData& key, bool ctrl, bool shift);
+
   // engine_editor_input_method.cpp
   void setComposing(std::string text, std::size_t cursor);
   void applyInputMethod(const TextInputEdit& edit);
@@ -220,6 +259,7 @@ private:
   Scrollbar* m_horizontalBar = nullptr;
   luciole::PlaceList* m_places = nullptr;
   std::vector<luciole::incant::Place> m_choices;
+  std::unique_ptr<Find> m_find; // while the bar is open
 
   TextureManager* m_textures = nullptr;
   luciole::RowPainter m_painter; // holds glyphs only while the view is shown

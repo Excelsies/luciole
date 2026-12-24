@@ -3,6 +3,7 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
+#include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/place_list.h"
 #include "ui/controls/scrollbar.h"
@@ -108,6 +109,9 @@ void EngineEditorView::setShown(bool shown) {
   if (m_area->focused()) {
     restartBlink();
   }
+  if (m_find && !m_find->known) {
+    askMatches();
+  }
   needFrame();
 }
 
@@ -138,6 +142,7 @@ void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
 
 void EngineEditorView::heard(Cause cause) {
   m_dirty = true;
+  findHeard(cause);
   if (cause != Cause::Look) {
     m_reveal = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
     restartBlink();
@@ -428,7 +433,11 @@ void EngineEditorView::doLayout(Renderer& renderer) {
   const float scale = renderer.renderScale();
   const double pixelScale = std::isfinite(scale) && scale > 0 ? scale : 1.0;
   const float w = width();
-  const float h = height();
+  const float find = findHeight(renderer);
+  const float h = height() - find;
+  if (m_find) {
+    m_find->bar->arrange(renderer, {0, h, w, find});
+  }
   if (w != m_viewportWidth || h != m_viewportHeight || pixelScale != m_scale) {
     // A caret that was in view stays in view when the room for the text changes.
     const auto caret = m_viewportWidth > 0 ? caretRect() : std::nullopt;

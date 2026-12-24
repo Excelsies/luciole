@@ -5,6 +5,7 @@
 #include "incant/engine_path.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
+#include "ui/controls/find_bar.h"
 
 #include <csignal>
 #include <cstring>
@@ -258,6 +259,27 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "1text\n" && !rig.editor->unsaved());
   }
 
+  // The find bar's fields take the keys as the text does: the page's shortcuts stand down, and Ctrl+S still saves.
+  void findsInThePane(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one two\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    TEST_CHECK(rig.key('f', KeyMod::Ctrl));
+    rig.type("two");
+    rig.frames([&] { return rig.settled() && view(rig)->findBar()->outcome() == "1 of 1"; });
+    TEST_CHECK(rig.editor->textFocused() && !rig.editor->unsaved() && view(rig)->findBar()->focused() != nullptr);
+    keepForViewing(rig.pixels, "engine-find-in-pane.png");
+    TEST_CHECK(rig.key('h', KeyMod::Ctrl) && rig.key(XKB_KEY_Tab));
+    rig.type("2");
+    TEST_CHECK(rig.key(XKB_KEY_Return));
+    rig.frames([&] { return rig.settled() && rig.editor->unsaved(); });
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "one 2\n");
+    TEST_CHECK(rig.key(XKB_KEY_Escape));
+    TEST_CHECK(view(rig)->findBar() == nullptr && rig.editor->textFocused() && rig.editor->file());
+  }
+
   // A file over the built-in editor's limit is offered and edited.
   void editsLargerFiles(::test::SceneCapture& capture) {
     const Files files;
@@ -338,9 +360,9 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 2 && rig.menu[0].size() == 4 && rig.menu[1].size() == 3);
+    TEST_CHECK(rig.menu.size() == 3 && rig.menu[0].size() == 4 && rig.menu[2].size() == 3);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
-    TEST_CHECK(!rig.menu[1][2].enabled);                            // and nothing is behind
+    TEST_CHECK(!rig.menu[2][2].enabled);                            // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
 
     // Within the file: to the declaration and back.
@@ -351,8 +373,8 @@ namespace {
     TEST_CHECK(rig.key(XKB_KEY_F12));
     rig.frames([&] { return rig.settled() && caretOf(rig) == 3; });
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu[1][2].enabled);
-    rig.menu[1][2].run();
+    TEST_CHECK(rig.menu[2][2].enabled);
+    rig.menu[2][2].run();
     rig.frames([&] { return rig.settled() && caretOf(rig) == call; });
     TEST_CHECK(rig.key(XKB_KEY_minus, kBack));
     rig.settle();
@@ -662,6 +684,7 @@ int main(int argc, char** argv) {
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);
   keepsTheTextWhenAWriteFails(*capture);
+  findsInThePane(*capture);
   editsLargerFiles(*capture);
   rescuesBesideTheFile(*capture);
   saysWhatIsLost(*capture);
