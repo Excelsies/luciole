@@ -247,6 +247,65 @@ namespace {
     TEST_CHECK(rig.asks == asked + 1 && rig.question.has_value());
   }
 
+  // The hold ends with the edit it was for: after a dismissal the user saves and stops editing, and the next edit,
+  // left for the file the old hold remembered, asks at once.
+  void aHoldEndsWhenTheEditingEnds(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write(".a.txt", "hidden\n");
+    folder.files.write("c.txt", "gamma\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.browser.model().setFilter(luciole::FilterOptions{.showHidden = true, .text = {}, .showBackups = true});
+    rig.edit(".a.txt");
+    rig.type("1");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    Close close;
+    close.ask({&rig});
+    rig.browser.model().setFilter(luciole::FilterOptions{});
+    rig.dismiss();
+    rig.frames([&] { return close.resumed == 1; });
+    for (int frame = 0; frame < 10; ++frame) {
+      rig.frame();
+    }
+    rig.saveKeys();
+    rig.click(rig.slot().stopEditingButton());
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    rig.edit("c.txt");
+    rig.type("2");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.question.has_value() && rig.editor->unsaved());
+  }
+
+  // The hold ends when the list aims at the edited file again: leaving it for the file aimed at before asks.
+  void aHoldEndsWhenTheAimReturnsToTheEditedFile(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write(".a.txt", "hidden\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.browser.model().setFilter(luciole::FilterOptions{.showHidden = true, .text = {}, .showBackups = true});
+    rig.edit(".a.txt");
+    rig.type("1");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    Close close;
+    close.ask({&rig});
+    rig.browser.model().setFilter(luciole::FilterOptions{});
+    rig.dismiss();
+    rig.frames([&] { return close.resumed == 1; });
+    for (int frame = 0; frame < 10; ++frame) {
+      rig.frame();
+    }
+    rig.browser.model().setFilter(luciole::FilterOptions{.showHidden = true, .text = {}, .showBackups = true});
+    rig.select(".a.txt");
+    for (int frame = 0; frame < 10; ++frame) {
+      rig.frame();
+    }
+    TEST_CHECK(!rig.question && rig.editor->gate().editing());
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.question.has_value() && rig.editor->unsaved());
+  }
+
   // The window's close button: the window asks first and closes on the action, which the gate lets through without
   // asking again; a dismissal keeps the window and the edit, and the next press asks again.
   void aWindowCloseAsksOnceAndADismissalKeepsTheWindow(::test::SceneCapture& capture) {
@@ -323,6 +382,8 @@ int main() {
   aDismissedQuestionKeepsTheWindow(*capture);
   aCloseJoiningThePagesOwnQuestionCancels(*capture);
   aDismissalHoldsTheLeaveWhileTheListingLacksTheEditedFile(*capture);
+  aHoldEndsWhenTheEditingEnds(*capture);
+  aHoldEndsWhenTheAimReturnsToTheEditedFile(*capture);
   aWindowCloseAsksOnceAndADismissalKeepsTheWindow(*capture);
   aDismissedQuestionCancelsTheQuit(*capture);
   aCloseWithoutEditsRunsAtOnce(*capture);

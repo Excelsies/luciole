@@ -219,6 +219,10 @@ namespace luciole {
     // The file the list aims at while the selection could not go back to m_file: its leave waits for another aim.
     std::optional<std::optional<Location>> m_heldAim;
     bool m_holding = false;
+    void endHold() {
+      m_holding = false;
+      m_heldAim.reset();
+    }
     std::string m_name;
     UserFileIdentity m_identity;
     Node* m_editorNode = nullptr; // the session's view while the slot holds it

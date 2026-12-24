@@ -105,6 +105,7 @@ namespace luciole {
       return true;
     }
     if (aimed == m_file && (shown || !covered)) {
+      endHold(); // the list names the edited file again: the hold has nothing left to wait for
       if (shown) {
         showView();
       } else if (textFocused()) {
@@ -121,8 +122,7 @@ namespace luciole {
       if (aimed == *m_heldAim) {
         return false;
       }
-      m_holding = false;
-      m_heldAim.reset();
+      endHold();
     }
     requestLeave();
     return !m_session;
@@ -349,6 +349,7 @@ namespace luciole {
     dropView();
     m_table = nullptr;
     m_session.reset();
+    endHold(); // a hold belongs to the edit it was set for
     m_savedShape.reset();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);
