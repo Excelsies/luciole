@@ -207,7 +207,7 @@ namespace luciole::incant {
       );
       return;
     }
-    if (9 + request.fields.size() + request.content.size() > kFrameLimit) {
+    if (9 + request.fields.size() + request.content.size() > kRequestLimit) {
       request = {}; // an operation that does not exist: the engine refuses it and nothing changes
     }
     auto head = frameHead(request, number, document);
@@ -324,7 +324,7 @@ namespace luciole::incant {
     // Each pass takes one frame of at least the four bytes of its length.
     while (!m_stopped && m_incoming.size() - at >= 4) {
       const std::size_t length = lengthAt(m_incoming, at);
-      if (length > kFrameLimit) {
+      if (length > kReplyLimit) {
         wrong = std::format("a frame of {} bytes", length);
         break;
       }

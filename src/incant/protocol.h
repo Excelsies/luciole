@@ -12,8 +12,10 @@
 // that many bytes; numbers are 32-bit little-endian. Positions are byte offsets in a document's text after any byte
 // order mark, and lines count from 0.
 namespace luciole::incant {
-  // The longest frame either side accepts.
-  inline constexpr std::size_t kFrameLimit = std::size_t{512} * 1024 * 1024;
+  // The engine ends when it is sent a longer frame, and every text with it.
+  inline constexpr std::size_t kRequestLimit = std::size_t{257} * 1024 * 1024;
+  // A longer answer is damaged. The engine keeps texts below half of it.
+  inline constexpr std::size_t kReplyLimit = std::size_t{512} * 1024 * 1024;
 
   struct Selection {
     std::uint32_t anchor = 0;

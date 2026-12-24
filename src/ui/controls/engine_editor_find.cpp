@@ -35,6 +35,7 @@ void EngineEditorView::openFind(bool replace) {
     made->onQuery = [this] {
       m_find->step.reset();
       m_find->towardOrigin = true;
+      m_find->wished = m_text.revision();
       askMatches();
     };
     made->onStep = [this](bool forward) { stepMatch(forward); };
@@ -107,21 +108,31 @@ void EngineEditorView::askMatches() {
   m_find->rest.stop();
   m_find->known = false;
   m_find->matches.clear();
+  m_find->again = m_find->waiting; // the answer on its way is not for this question
   if (!visible()) {
     return; // asked once it is shown
   }
   m_find->revision = m_text.revision();
-  const auto number = ++m_find->asked;
   m_dirty = true;
   needFrame();
   if (m_find->bar->query().empty()) {
     m_find->bar->say({}, false);
     return;
   }
+  if (m_find->waiting) {
+    return; // one at a time: a slow pattern holds up every text of the engine
+  }
+  m_find->waiting = true;
   m_text.ask(
       request::find(m_find->bar->query(), m_find->bar->options()),
-      [this, alive = std::weak_ptr<int>(m_alive), number](incant::Reply reply) {
-        if (!alive.expired() && m_find && m_find->asked == number) {
+      [this, bar = std::weak_ptr<int>(m_find->alive)](incant::Reply reply) {
+        if (bar.expired()) {
+          return; // closed, and perhaps opened anew
+        }
+        m_find->waiting = false;
+        if (std::exchange(m_find->again, false)) {
+          askMatches();
+        } else {
           foundMatches(std::move(reply));
         }
       }
@@ -129,8 +140,10 @@ void EngineEditorView::askMatches() {
 }
 
 void EngineEditorView::foundMatches(incant::Reply reply) {
-  const auto step = std::exchange(m_find->step, std::nullopt);
-  const bool towardOrigin = std::exchange(m_find->towardOrigin, false);
+  // Once the text was typed in again, the caret stays there.
+  const bool counts = m_find->wished == m_text.revision();
+  const auto step = counts ? std::exchange(m_find->step, std::nullopt) : std::nullopt;
+  const bool towardOrigin = std::exchange(m_find->towardOrigin, false) && counts;
   if (const auto* failure = std::get_if<incant::Failure>(&reply)) {
     if (failure->reason == incant::FailureReason::Refused) {
       m_find->bar->say(failure->message, true);
@@ -189,14 +202,25 @@ void EngineEditorView::countMatches() {
   }
 }
 
+void EngineEditorView::wishStep(bool forward) {
+  m_find->step = forward;
+  m_find->wished = m_text.revision();
+}
+
 void EngineEditorView::stepMatch(bool forward) {
   if (!m_find->known) {
-    m_find->step = forward;
+    wishStep(forward);
     return;
   }
   // The selection may still be on its way from the step before.
-  whenSettled([this, forward] {
-    if (!m_find || !m_find->known || m_find->matches.empty() || rows().selections.empty()) {
+  whenSettled([this, forward, revision = m_text.revision()] {
+    if (!m_find || revision != m_text.revision()) {
+      return;
+    }
+    if (!m_find->known) {
+      wishStep(forward); // the last edit was answered only now
+    }
+    if (!m_find->known || m_find->matches.empty() || rows().selections.empty()) {
       return;
     }
     const auto count = m_find->matches.size();
@@ -225,7 +249,7 @@ void EngineEditorView::replaceMatch(bool everywhere) {
   const auto& bar = *m_find->bar;
   act(request::replace(bar.query(), bar.options(), bar.replacement(), !everywhere), true);
   if (!everywhere) {
-    m_find->step = true;
+    wishStep(true);
   }
   askMatches();
 }

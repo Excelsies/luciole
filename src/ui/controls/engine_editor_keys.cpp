@@ -40,6 +40,10 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   if (!key.pressed || KeySymbol::isModifier(key.sym)) {
     return false;
   }
+  if (m_escaping && !m_text.settled()) {
+    whenSettled([this, key] { (void)this->key(key); });
+    return true;
+  }
   if (m_places != nullptr) {
     m_places->key(key);
     return true;
@@ -85,6 +89,15 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
 }
 
 bool EngineEditorView::escape() {
+  // How many carets there are, and where, is known once every motion is answered.
+  m_escaping = !m_text.settled();
+  if (m_escaping) {
+    whenSettled([this] {
+      m_escaping = false;
+      (void)escape();
+    });
+    return true;
+  }
   if (rows().selections.size() > 1) {
     // The one that moved last stays, as a plain caret.
     const auto at = caretPosition().value_or(rows().selections.front().head);

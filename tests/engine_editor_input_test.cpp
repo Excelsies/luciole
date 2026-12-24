@@ -101,6 +101,30 @@ namespace {
     TEST_CHECK(rig.selections().size() == 1 && rig.selections().front().empty() && rig.escapes == 0);
     rig.key(XKB_KEY_Escape);
     TEST_CHECK(rig.escapes == 1);
+    // Pressed before a motion was answered, it keeps the caret where that led, and what is typed next goes there only.
+    Rig quick(capture, "abc\ndef\n");
+    quick.focus();
+    quick.select({caret(0), caret(4)});
+    const auto kept = quick.view->caretPosition().value() + 1;
+    quick.key(XKB_KEY_Right);
+    quick.key(XKB_KEY_Escape);
+    quick.type("+");
+    quick.settle();
+    TEST_CHECK(quick.content() == std::string("abc\ndef\n").insert(kept, "+") && quick.escapes == 0);
+    // Cut right after a motion takes what the motion selects, and nothing where it leaves none.
+    Rig cut(capture, "one two\n");
+    cut.focus();
+    cut.key(XKB_KEY_End, kShift);
+    cut.key('x', kCtrl);
+    cut.settle();
+    TEST_CHECK(cut.content() == "\n" && cut.clipboard.text == "one two");
+    cut.key('z', kCtrl);
+    cut.settle();
+    cut.clipboard.text.reset();
+    cut.key(XKB_KEY_Left);
+    cut.key('x', kCtrl);
+    cut.settle();
+    TEST_CHECK(cut.content() == "one two\n" && !cut.clipboard.text);
   }
 
   void drags(::test::SceneCapture& capture) {
@@ -263,6 +287,17 @@ namespace {
     Rig::until([&] { return rig.view->places() != nullptr; });
     rig.key(XKB_KEY_Escape);
     TEST_CHECK(rig.view->places() == nullptr && rig.escapes == 0 && rig.selections() == Selections{caret(last + 23)});
+    // Neither do the places of a list once the file was taken over again under it.
+    rig.key(XKB_KEY_F12);
+    Rig::until([&] { return rig.view->places() != nullptr; });
+    rig.text->reload("// new\n" + rig.content());
+    const auto moved = rig.selections();
+    rig.key(XKB_KEY_Down);
+    rig.key(XKB_KEY_Return);
+    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == moved);
+    rig.key('z', kCtrl);
+    rig.settle();
+    rig.select({caret(last + 23)});
     // Where a name leads no longer counts once the text has changed.
     rig.key(XKB_KEY_F12);
     rig.key(XKB_KEY_BackSpace);

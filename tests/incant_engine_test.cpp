@@ -263,6 +263,10 @@ namespace {
     const auto refused = ask<incant::Failure>(*second, incant::Request{});
     TEST_CHECK(!refused.message.empty() && refused.reason == incant::FailureReason::Refused && !engine->stopped());
 
+    // A request over what a frame may hold is refused, where the engine itself would end, and every text with it.
+    (void)ask<incant::Failure>(*second, rq::insert(std::string(std::size_t{258} << 20U, 'x')));
+    TEST_CHECK(!engine->stopped() && ask<incant::Rows>(*second, rq::view(0, 10)).rows[0].text == "other");
+
     // A large text goes both ways without one long turn of the loop.
     std::string text;
     while (text.size() < std::size_t{24} << 20U) {

@@ -214,13 +214,16 @@ private:
       std::uint32_t end = 0;
     };
     luciole::FindBar* bar = nullptr;
-    std::vector<Match> matches; // by their place
-    std::uint64_t revision = 0; // of the text they are in
-    bool known = false;         // the matches are those of the query
-    std::uint64_t asked = 0;    // the question that counts; answers to others do not
-    std::optional<bool> step;   // go on, forward or back, once the matches are known
-    std::uint32_t origin = 0;   // where the caret was when the query was begun
-    bool towardOrigin = false;  // show the first match from there once they are known
+    std::vector<Match> matches;                            // by their place
+    std::uint64_t revision = 0;                            // of the text they are in
+    bool known = false;                                    // the matches are those of the query
+    bool waiting = false;                                  // for the one answer on its way
+    bool again = false;                                    // ask anew once it is here
+    std::optional<bool> step;                              // go on, forward or back, once the matches are known
+    std::uint32_t origin = 0;                              // where the caret was when the query was begun
+    bool towardOrigin = false;                             // show the first match from there once they are known
+    std::uint64_t wished = 0;                              // the text's revision when one of these two was asked for
+    std::shared_ptr<int> alive = std::make_shared<int>(0); // an answer checks it is still there
     Timer rest;
   };
   void openFind(bool replace);
@@ -235,6 +238,7 @@ private:
   std::optional<std::size_t> matchSelected() const;
   void countMatches();
   void stepMatch(bool forward);
+  void wishStep(bool forward);
   void replaceMatch(bool everywhere);
   // The text or the selection changed.
   void findHeard(Cause cause);
@@ -260,6 +264,7 @@ private:
   luciole::PlaceList* m_places = nullptr;
   std::vector<luciole::incant::Place> m_choices;
   std::unique_ptr<Find> m_find; // while the bar is open
+  bool m_escaping = false;      // Escape waits for the motions before it, and the keys after it wait as well
 
   TextureManager* m_textures = nullptr;
   luciole::RowPainter m_painter; // holds glyphs only while the view is shown

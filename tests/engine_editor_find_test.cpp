@@ -234,8 +234,35 @@ namespace {
     fast.says("1 of 1");
     fast.write("wo");
     fast.press('h', kCtrl);
-    fast.says("1 of 1");
-    TEST_CHECK(fast.bar().query() == "two" && fast.selections() == Selections{range(4, 7)});
+    Rig::until([&] { return fast.selections() == Selections{range(4, 7)}; });
+    TEST_CHECK(fast.bar().query() == "two");
+    // A step asked for before an edit was answered is taken once the new matches are known.
+    FindRig later(capture, "aa b aa\n");
+    later.press('f', kCtrl);
+    later.write("aa");
+    later.says("1 of 2");
+    later.focus();
+    later.select({caret(4)});
+    later.says("Found: 2");
+    later.write("x");
+    later.press(XKB_KEY_F3);
+    later.says("2 of 2");
+    TEST_CHECK(later.selections() == Selections{range(6, 8)});
+    later.focus();
+    later.write("y");
+    later.press(XKB_KEY_F3);
+    later.write("z"); // typed on: the caret stays with it
+    later.says("Found: 1");
+    TEST_CHECK(later.content() == "aa bx yz\n");
+    // Closed and opened again with a question on its way: its answer is not for the new query.
+    FindRig again(capture, "ab\n");
+    again.press('f', kCtrl);
+    again.write("a");
+    again.press(XKB_KEY_Escape);
+    again.press('f', kCtrl);
+    again.write("b");
+    again.says("1 of 1");
+    TEST_CHECK(again.selections() == Selections{range(1, 2)});
     // Closed with a question on its way.
     many.write("x");
     many.press(XKB_KEY_Escape);
@@ -243,6 +270,28 @@ namespace {
     TEST_CHECK(many.view->findBar() == nullptr && many.dispatcher.focusedArea() == &many.view->inputArea());
     many.write("y");
     (void)many.settle();
+  }
+
+  // A slow pattern holds up every text of the engine, so what is typed meanwhile is asked for once, not letter by
+  // letter.
+  void asksOneAtATime(::test::SceneCapture& capture) {
+    FindRig rig(capture, std::string(1'000'000, 'a') + "\n");
+    rig.press('f', kCtrl);
+    const auto& row = *rig.bar().children()[2];
+    rig.clickNode(*row.children()[2]);
+    rig.write("(.*)(.*)(.*)(.*)");
+    rig.says("1 of 2");
+    const auto now = [] { return std::chrono::steady_clock::now(); };
+    const auto start = now();
+    rig.write("x");
+    rig.says("No matches");
+    const auto one = now() - start;
+    rig.write("xxxxxxxxxxxxxxxxxxxxxxxx");
+    const auto typed = now();
+    rig.focus();
+    rig.write("b"); // which the engine takes after the questions before it
+    (void)rig.settle();
+    TEST_CHECK(now() - typed < 6 * one);
   }
 
   // Hidden, the view looks for nothing; shown again, it has the matches of the text as it is.
@@ -287,6 +336,7 @@ int main() {
   matchesAsAsked(*capture);
   replaces(*capture);
   followsTheText(*capture);
+  asksOneAtATime(*capture);
   restsWhileHidden(*capture);
   staysOutWithoutKeyboard(*capture);
   return 0;

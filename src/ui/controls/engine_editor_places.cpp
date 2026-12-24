@@ -51,10 +51,12 @@ void EngineEditorView::choose(incant::Places places) {
       : i18n::tr("editing.places.uses", "count", count, "name", places.name);
   m_choices = std::move(places.places);
   auto list = std::make_unique<luciole::PlaceList>(std::move(title), std::move(items));
-  list->onChosen = [this](std::size_t index) {
+  list->onChosen = [this, revision = m_text.revision()](std::size_t index) {
     const auto place = m_choices.at(index).start;
     closePlaces();
-    jump(place);
+    if (revision == m_text.revision()) { // the file may have been taken over again meanwhile
+      jump(place);
+    }
   };
   list->onDismissed = [this] { closePlaces(); };
   m_places = static_cast<luciole::PlaceList*>(addChild(std::move(list)));
