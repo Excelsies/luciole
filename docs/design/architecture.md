@@ -375,10 +375,12 @@ What an application takes part in is [DiffHooks](../../src/ui/controls/diff_hook
 [PreviewDiffController](../../src/app/page/preview_diff_controller.h) joins the two in the Workbench preview, as `PreviewEditController` does for the editor:
 
 - `setOn()` follows `workbench_show_changes`. Off, `offer()` takes no file, so no job starts, and an open view closes, which lets the documents and with them the engine go.
-- `offer()` hears of each text the preview shows, after its load. One job looks for the engine's program and examines the file. It starts no engine and reads the file only for the hash.
-- The button starts a job that reads both texts. Then two documents open, the preview lets its load go (`release`), and the view takes its place.
+- `offer()` hears of each text the preview shows, after its load. One job looks for the engine's program and examines the file. It starts no engine and reads the file only for the hash. When the listing has other facts about the same file, the button stays as it is until git has answered again.
+- The button starts a job that reads both texts, which goes on while the preview loads the text of the same file anew, and ends when the preview aims elsewhere, is out of sight or edits. Then two documents open, the preview lets its load go (`release`), and the view takes its place.
 - `follow()` keeps the slot while the columns aim at the same file. Other facts in the listing start the read again: with the same committed version the view gets the new text, with another one a new view opens. While the slot is out of sight the read waits.
 - Another target, Escape, Show File, a detach, a text that cannot be compared any more or a failure of the engine closes the view. Both documents go with it, and the engine ends unless an editor holds a text in it.
+
+The engine tells at most 20,000 changes apart and lets the last one cover the rest, which the line under the bar says.
 
 The view holds nothing unsaved, so closing it never asks. The page offers it every key while it has the keyboard, and F7 also without it, unless a text field has the keyboard.
 

@@ -155,6 +155,8 @@ namespace luciole::incant {
     ChangeKind kind = ChangeKind::Text;
     bool operator==(const Change&) const = default;
   };
+  // An answer holds no more of them than this. When there are more, the last one covers all the rest.
+  inline constexpr std::size_t kMostChanges = 20'000;
   // They ascend, with as many unchanged lines between two of them in both documents, and at least one.
   struct Changes {
     std::vector<Change> changes;

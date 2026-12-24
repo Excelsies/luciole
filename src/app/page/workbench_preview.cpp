@@ -205,7 +205,13 @@ namespace luciole {
 
   void WorkbenchPreview::setEditor(PreviewEditController& editor) {
     m_editor = &editor;
-    editor.attach(m_view, {.release = [this] { drop(); }, .closed = [this] { forget(); }});
+    const auto release = [this] {
+      if (m_changes != nullptr) {
+        m_changes->letGo(); // a view of changes on its way would take the slot
+      }
+      drop();
+    };
+    editor.attach(m_view, {.release = release, .closed = [this] { forget(); }});
   }
 
   void WorkbenchPreview::setChanges(PreviewDiffController& changes) {

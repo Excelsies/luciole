@@ -1,4 +1,6 @@
+#include "fs/gio_ptr.h"
 #include "preview_diff_rig.h"
+#include "temp_folder.h"
 
 #include <csignal>
 
@@ -289,6 +291,192 @@ namespace {
     TEST_CHECK(rig.state().added == 1 && rig.state().removed == 0);
   }
 
+  // A git that takes its time while `holds` is true.
+  struct SlowGit {
+    luciole::test::TempFolder folder{"luciole-slow-git"};
+    std::string path = g_getenv("PATH");
+    SlowGit() {
+      const luciole::GString real(g_find_program_in_path("git"));
+      const auto slow = folder.path() / "slow";
+      writeFile(
+          folder.path() / "git",
+          std::format("#!/bin/sh\n[ -e '{}' ] && sleep 0.3\nexec '{}' \"$@\"\n", slow.native(), real.get())
+      );
+      std::filesystem::permissions(folder.path() / "git", std::filesystem::perms::owner_all);
+      g_setenv("PATH", (folder.path().native() + ":" + path).c_str(), TRUE);
+    }
+    ~SlowGit() { g_setenv("PATH", path.c_str(), TRUE); }
+    SlowGit(const SlowGit&) = delete;
+    SlowGit& operator=(const SlowGit&) = delete;
+    void hold(bool holds) const {
+      if (holds) {
+        writeFile(folder.path() / "slow", "");
+      } else {
+        std::filesystem::remove(folder.path() / "slow");
+      }
+    }
+  };
+
+  // The listing can say more about the file while git is asked for it: what was pressed goes on.
+  void keepsAPress(::test::SceneCapture& capture) {
+    const Files files;
+    const Repository repository(files.folder / "repo");
+    repository.write("a.txt", "one\n");
+    repository.commit();
+    repository.write("a.txt", "two\n");
+    repository.write("z.bin", std::string("\0\1\0", 3));
+    const SlowGit git;
+    Rig rig(files, capture, repository.folder);
+    rig.look("a.txt");
+    auto listed = listedAs(rig, "a.txt");
+    git.hold(true);
+    rig.click(rig.slot().showChangesButton());
+    for (int i = 1; i <= 3; ++i) {
+      listed.modifiedSeconds = listed.modifiedSeconds.value() + 1;
+      rig.diff->offer(&listed);
+      TEST_CHECK(rig.state().offered && rig.state().available); // and the button stays
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+    rig.until([&] { return rig.diff->isOpen(); });
+    git.hold(false);
+    rig.settle();
+    TEST_CHECK(rig.state().changes == 1 && rig.state().note.empty());
+    // The same when the file is written, for which the preview loads the text anew and offers none meanwhile.
+    rig.click(rig.row().closeButton());
+    rig.frames([&] { return rig.offered() && rig.state().available; });
+    const auto press = [&] {
+      git.hold(true);
+      rig.click(rig.slot().showChangesButton());
+      std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    };
+    press();
+    repository.write("a.txt", "two\nand three\n");
+    bool gone = false;
+    rig.frames([&] {
+      gone = gone || (!rig.diff->isOpen() && !rig.state().offered);
+      return rig.diff->isOpen();
+    });
+    TEST_CHECK(gone);
+    git.hold(false);
+    rig.frames([&] { return rig.view() != nullptr && rig.view()->settled() && rig.view()->newerLines() == 2; });
+    // Out of sight, for another file, or once the text is edited, it does not come.
+    const auto stays = [&] {
+      bool opens = false;
+      for (int i = 0; i < 100; ++i) {
+        Rig::pump();
+        opens = opens || rig.diff->isOpen();
+        rig.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+      }
+      return !opens;
+    };
+    rig.click(rig.row().closeButton());
+    rig.frames([&] { return rig.offered() && rig.state().available && rig.bar().enableAvailable; });
+    press();
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return rig.editor->textFocused(); });
+    TEST_CHECK(stays() && rig.bar().editing);
+    git.hold(false);
+    rig.click(rig.slot().stopEditingButton());
+    rig.frames([&] { return rig.offered() && rig.state().available; });
+    press();
+    rig.diff->setOn(false);
+    TEST_CHECK(stays());
+    git.hold(false);
+    rig.diff->setOn(true);
+    rig.frames([&] { return rig.state().available; });
+    press();
+    TEST_CHECK(rig.diff->follow(Location::fromPath((repository.folder / "a.txt").native()), nullptr, false));
+    TEST_CHECK(stays());
+    git.hold(false);
+    rig.frames([&] { return rig.state().available; });
+    press();
+    rig.select("z.bin"); // which has no text to offer
+    TEST_CHECK(stays());
+  }
+
+  // Answers for a file that is not looked at any more say nothing about the one that is.
+  void dropsLateAnswers(::test::SceneCapture& capture) {
+    const Files files;
+    const Repository repository(files.folder / "repo");
+    repository.write("a.txt", "one\n");
+    repository.write("b.txt", "one\n");
+    repository.commit();
+    repository.write("a.txt", "two\n");
+    repository.write("b.txt", "three\n");
+    const SlowGit git;
+    Rig rig(files, capture, repository.folder);
+    rig.look("a.txt");
+    const auto a = listedAs(rig, "a.txt");
+    const auto b = listedAs(rig, "b.txt");
+    const auto standsFor = [&](const DirectoryEntry& entry) {
+      git.hold(false);
+      rig.diff->offer(&entry);
+      rig.until([&] { return rig.state().offered; });
+      TEST_CHECK(rig.state().available);
+      waits();
+      TEST_CHECK(rig.state().offered && rig.state().available && rig.state().note.empty() && !rig.diff->isOpen());
+    };
+    for (int i = 0; i < 6; ++i) {
+      // What is offered.
+      rig.diff->offer(&b);
+      git.hold(true);
+      rig.diff->offer(&a);
+      std::this_thread::sleep_for(std::chrono::milliseconds(5 + (10 * (i % 3)))); // git has started
+      standsFor(b);
+    }
+    // What was pressed.
+    rig.look("a.txt");
+    git.hold(true);
+    rig.click(rig.slot().showChangesButton());
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    standsFor(b);
+  }
+
+  // The engine needs the name for the language only, so any name will do.
+  void showsAnyName(::test::SceneCapture& capture) {
+    const luciole::test::edit::NamesOfAnyBytes names;
+    const Files files;
+    const Repository repository(files.folder / "repo");
+    const std::string name = "caf\xE9.py";
+    repository.write(name, "one = 1\n");
+    repository.commit();
+    repository.write(name, "one = 2\n");
+    Rig rig(files, capture, repository.folder);
+    rig.select(name);
+    rig.frame();
+    rig.skew += WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.state().offered; });
+    rig.click(rig.slot().showChangesButton());
+    rig.settle();
+    TEST_CHECK(rig.state().changes == 1 && rig.state().note.empty());
+  }
+
+  // Beyond the most changes the engine tells apart, the rest is one, and that is said.
+  void saysWhenThereAreMore(::test::SceneCapture& capture) {
+    const Files files;
+    const Repository repository(files.folder / "repo");
+    const auto text = [](std::size_t changes, std::string_view word) {
+      std::string out;
+      for (std::size_t i = 0; i < changes; ++i) {
+        out += std::format("{} {}\nline {}\n", word, i, i);
+      }
+      return out;
+    };
+    repository.write("few.txt", text(30, "one"));
+    repository.write("many.txt", text(incant::kMostChanges + 50, "one"));
+    repository.commit();
+    repository.write("few.txt", text(30, "two"));
+    repository.write("many.txt", text(incant::kMostChanges + 50, "two"));
+    Rig rig(files, capture, repository.folder);
+    rig.openChanges("few.txt");
+    TEST_CHECK(rig.state().changes == 30 && rig.state().note.empty());
+    rig.openChanges("many.txt");
+    TEST_CHECK(rig.state().changes == incant::kMostChanges);
+    TEST_CHECK(rig.state().note == i18n::tr("diff-view.note.most-changes", "count", incant::kMostChanges));
+  }
+
   // An engine that is not there offers nothing; one that does not work, or ends, says so and leaves the text.
   void managesWithoutTheEngine(::test::SceneCapture& capture) {
     const std::string real = engineProgram();
@@ -368,6 +556,10 @@ int main() {
   followsTheFile(*capture);
   closesWithTheFile(*capture);
   saysWhyNot(*capture);
+  keepsAPress(*capture);
+  dropsLateAnswers(*capture);
+  showsAnyName(*capture);
+  saysWhenThereAreMore(*capture);
   managesWithoutTheEngine(*capture);
   leavesRoomForTheEditor(*capture, false);
   leavesRoomForTheEditor(*capture, true);

@@ -107,11 +107,14 @@ namespace luciole {
     };
 
     void press();
-    void read(const Location& file, KnownVersion known);
+    void read(const DirectoryEntry& entry, const std::filesystem::path& program, KnownVersion known);
     void answered(std::expected<ComparedFile, ComparisonRefusal> file);
     void take(const DirectoryEntry& entry, const std::filesystem::path& program, ComparedFile file);
     void show();
-    void refused(std::string sentence);
+    // `entry` is what was read, unless the listing knows more by now.
+    void refused(std::string sentence, DirectoryEntry entry);
+    // A press has started to compare this file, and its view is not there yet.
+    bool starts(const Location& file) const;
     void stopReading();
     ColumnPreviewChanges state() const;
     std::string note() const;
@@ -124,7 +127,13 @@ namespace luciole {
     CancelToken m_asking; // the question to git
     // Why the file with these facts cannot be compared, found after it was offered; kept until another file is.
     std::optional<std::pair<DirectoryEntry, std::string>> m_refusal;
-    std::optional<CancelToken> m_reading;
+    // The read of both texts, for a press or because the file that is open changed.
+    struct Reading {
+      DirectoryEntry entry; // the facts it was asked for with
+      std::filesystem::path program;
+      CancelToken token;
+    };
+    std::optional<Reading> m_reading;
     std::unique_ptr<Comparison> m_opening; // while the engine takes the texts
     std::unique_ptr<Comparison> m_open;
     bool m_changedOnDisk = false; // since it was read

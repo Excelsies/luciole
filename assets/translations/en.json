@@ -836,6 +836,7 @@
       "hidden-plural": "{count} unchanged lines"
     },
     "note": {
+      "most-changes": "Only the first {count} changes are told apart; the last of them covers the rest.",
       "new-file": "A new file: the last commit does not have it.",
       "no-changes": "No changes since the last commit.",
       "no-last-break": "no line break at the end",

@@ -100,6 +100,7 @@ namespace luciole {
     m_on = on;
     if (!on) {
       offer(nullptr);
+      stopReading();
       close();
       m_refusal.reset();
     }
@@ -113,15 +114,20 @@ namespace luciole {
       return;
     }
     m_asking.cancel();
-    if (!m_open) {
+    // Other facts about the same file, as when a program writes it, leave the button as it is until git has answered
+    // again. What a press of it started goes on meanwhile, also while the preview loads the text anew and offers none:
+    // follow() ends it when the preview aims at another file.
+    const bool same = entry != nullptr && m_offer && m_offer->entry.location() == entry->location();
+    if (!m_open && entry != nullptr && !starts(entry->location())) {
       stopReading();
     }
+    auto known = same ? std::move(m_offer->found) : std::nullopt;
     m_offer.reset();
     if (entry != nullptr) {
       if (m_refusal && m_refusal->first.location() != entry->location()) {
         m_refusal.reset(); // looked at again later, the file gets another try
       }
-      m_offer = Offer{.entry = *entry, .found = std::nullopt};
+      m_offer = Offer{.entry = *entry, .found = std::move(known)};
       m_asking = CancelToken();
       startComparisonOffer(
           entry->location(), m_asking,
@@ -138,19 +144,24 @@ namespace luciole {
     refresh();
   }
 
+  bool PreviewDiffController::starts(const Location& file) const {
+    return (m_reading && m_reading->entry.location() == file) || (m_opening && m_opening->entry.location() == file);
+  }
+
   void PreviewDiffController::press() {
     if (m_offer && !m_open && !m_reading && !m_opening && state().available) {
-      read(m_offer->entry.location(), std::nullopt);
+      read(m_offer->entry, m_offer->found->program, std::nullopt);
     }
   }
 
-  void PreviewDiffController::read(const Location& file, KnownVersion known) {
+  void
+  PreviewDiffController::read(const DirectoryEntry& entry, const std::filesystem::path& program, KnownVersion known) {
     stopReading();
-    m_reading.emplace();
+    m_reading = Reading{.entry = entry, .program = program, .token = {}};
     startComparedFileRead(
-        file, std::move(known), *m_reading,
+        entry.location(), std::move(known), m_reading->token,
         [this, alive = std::weak_ptr<int>(m_alive),
-         token = *m_reading](std::expected<ComparedFile, ComparisonRefusal> found) {
+         token = m_reading->token](std::expected<ComparedFile, ComparisonRefusal> found) {
           if (!alive.expired() && !token.cancelled()) {
             answered(std::move(found));
           }
@@ -159,17 +170,15 @@ namespace luciole {
   }
 
   void PreviewDiffController::answered(std::expected<ComparedFile, ComparisonRefusal> file) {
-    m_reading.reset();
+    const auto reading = std::exchange(m_reading, std::nullopt).value();
     if (!file) {
       if (!m_open || !file.error().passing) {
-        refused(std::move(file.error().sentence));
+        refused(std::move(file.error().sentence), reading.entry);
       }
       return;
     }
-    if (!m_open) {
-      take(m_offer->entry, m_offer->found->program, std::move(*file)); // without its offer the read was cancelled
-    } else if (file->older) {
-      take(m_open->entry, m_open->program, std::move(*file)); // there is another commit
+    if (!m_open || file->older) { // a press, or there is another commit
+      take(reading.entry, reading.program, std::move(*file));
     } else {
       m_open->status = std::move(file->status);
       m_open->view->replaceNewer(std::move(file->newer));
@@ -183,7 +192,7 @@ namespace luciole {
     auto engine = incant::Engine::shared(program);
     if (!engine) {
       kLog.warn("the text engine did not start: {}", engine.error());
-      refused(i18n::tr("diff-view.refused.engine"));
+      refused(i18n::tr("diff-view.refused.engine"), entry);
       return;
     }
     m_opening = std::make_unique<Comparison>(Comparison{
@@ -202,7 +211,7 @@ namespace luciole {
             "the text engine did not take {}: {}", m_opening->entry.name,
             failure != nullptr ? failure->message : "an answer of another kind"
         );
-        refused(i18n::tr("diff-view.refused.engine"));
+        refused(i18n::tr("diff-view.refused.engine"), m_opening->entry);
       } else if (++m_opening->taken == 2) {
         show();
       }
@@ -256,10 +265,8 @@ namespace luciole {
     m_hooks.frameNeeded();
   }
 
-  void PreviewDiffController::refused(std::string sentence) {
-    if (m_open || m_offer) {
-      m_refusal.emplace(m_open ? m_open->entry : m_offer->entry, std::move(sentence));
-    }
+  void PreviewDiffController::refused(std::string sentence, DirectoryEntry entry) {
+    m_refusal.emplace(!m_open && m_offer ? m_offer->entry : std::move(entry), std::move(sentence));
     m_opening.reset();
     close();
     refresh();
@@ -268,7 +275,7 @@ namespace luciole {
 
   void PreviewDiffController::stopReading() {
     if (m_reading) {
-      m_reading->cancel();
+      m_reading->token.cancel();
       m_reading.reset();
     }
     m_opening.reset();
@@ -304,6 +311,9 @@ namespace luciole {
 
   bool PreviewDiffController::follow(const std::optional<Location>& aimed, const DirectoryEntry* entry, bool shown) {
     if (!m_open) {
+      if (!shown || !aimed || !starts(*aimed)) {
+        stopReading();
+      }
       return true;
     }
     if (aimed != m_open->entry.location()) {
@@ -320,7 +330,7 @@ namespace luciole {
     }
     if (m_changedOnDisk && m_shown) {
       m_changedOnDisk = false;
-      read(m_open->entry.location(), m_open->status.object);
+      read(m_open->entry, m_open->program, m_open->status.object);
     }
     return false;
   }
@@ -340,7 +350,7 @@ namespace luciole {
       if (m_endReason.empty()) {
         close();
       } else {
-        refused(std::exchange(m_endReason, {}));
+        refused(std::exchange(m_endReason, {}), m_open->entry);
       }
     }
     if (!m_open || !m_shown) {
@@ -390,6 +400,9 @@ namespace luciole {
         append(out, i18n::tr("diff-view.note.start-mark-removed"));
       } else if (summary->changes == 0) {
         append(out, i18n::tr(m_ignoreBlanks ? "diff-view.note.only-blanks" : "diff-view.note.no-changes"));
+      }
+      if (summary->changes >= incant::kMostChanges) {
+        append(out, i18n::tr("diff-view.note.most-changes", "count", incant::kMostChanges));
       }
       if (summary->onlyLineBreaks) {
         append(out, i18n::tr("diff-view.note.only-line-breaks"));

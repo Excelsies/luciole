@@ -101,7 +101,7 @@ With Show Changes off (Settings → Views → Workbench, `workbench_show_changes
 - Unchanged lines away from a change are folded into one row that says how many there are. A click on its arrows shows 20 more lines from above or from below, and a click elsewhere on it shows all of them.
 - **Ignore Blanks** leaves out changes in spaces and tabs only.
 - Drag, double-click or triple-click to select, Ctrl+A for all, and Ctrl+C to copy. The copy has the text without line numbers and signs. Side by side, a selection stays on its side.
-- A line under the bar says when the file is new, when it was renamed, and when only line breaks or the byte order mark at the start changed.
+- A line under the bar says when the file is new, when it was renamed, and when only line breaks or the byte order mark at the start changed. At most 20,000 changes are told apart; the last one then covers the rest, and the line says that too.
 
 While changes are shown, the lines with the file's kind and facts give their room to them.
 
