@@ -54,6 +54,8 @@ namespace luciole::incant {
     bool modified() const noexcept { return m_owedEdits > 0 || m_rows.modified; }
     // Grows with every edit sent.
     std::uint64_t revision() const noexcept { return m_revision; }
+    // Grows with every answer to an edit after which a line may have another number.
+    std::uint64_t lineMoves() const noexcept { return m_lineMoves; }
     // The engine takes no more edits of this text: it stopped, or it failed on this text and only gives a copy.
     bool closed() const noexcept { return m_closed; }
     // The engine is gone, and the text with it.
@@ -67,6 +69,8 @@ namespace luciole::incant {
     void edit(Request request);
     // A request that changes nothing, such as follow or copy.
     void ask(Request request, Engine::Handler handler);
+    // Puts these marks in the place of all of the layer's; rows() has those that touch it with the answer.
+    void mark(std::uint32_t layer, const std::vector<Mark>& marks);
     // Runs `action` once settled() holds: now, or from the answer that settles it. A closed text drops it.
     void whenSettled(std::move_only_function<void()> action);
 
@@ -84,6 +88,8 @@ namespace luciole::incant {
     std::function<void(Cause cause)> onRows;
     // modified() may have changed.
     std::function<void()> onModified;
+    // The file was told to hold the text of some revision.
+    std::function<void()> onSaved;
     // The engine refused an edit or a motion, in its words; nothing changed.
     std::function<void(const std::string& reason)> onRefused;
     // closed() became true; called once.
@@ -106,6 +112,7 @@ namespace luciole::incant {
     std::uint32_t m_owed = 0;
     std::uint32_t m_owedEdits = 0;
     std::uint64_t m_revision = 0;
+    std::uint64_t m_lineMoves = 0;
     bool m_opened = false;
     bool m_closed = false;
     std::vector<std::move_only_function<void()>> m_afterwards;

@@ -12,6 +12,7 @@
 #include <filesystem>
 #include <print>
 #include <source_location>
+#include <utility>
 
 // An engine editor as the root of a scene drawn offscreen, over a text in the real engine.
 namespace luciole::test::engine {
@@ -191,5 +192,21 @@ namespace luciole::test::engine {
       }
     }
     return count;
+  }
+
+  // The answer to the edit on its way leaves the picture as `before` while it is not known where the lines are.
+  inline void keepsPicture(Rig& rig, const ::test::GlPixels& before) {
+    // Right with the edit's answer, before anything asked because of it can be answered.
+    bool heard = false;
+    rig.text->onModified = [&] {
+      if (std::exchange(heard, rig.text->settled()) || !rig.text->settled()) {
+        return;
+      }
+      TEST_CHECK(!rig.view->settled());
+      rig.view->update();
+      TEST_CHECK(rig.capture.capture(*rig.view, rig.width, rig.height, rig.scale).rgba == before.rgba);
+    };
+    Rig::until([&] { return heard; });
+    rig.text->onModified = nullptr;
   }
 } // namespace luciole::test::engine

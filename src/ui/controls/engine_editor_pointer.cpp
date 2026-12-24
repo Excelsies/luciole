@@ -76,8 +76,7 @@ void EngineEditorView::wirePointer() {
 }
 
 std::uint32_t EngineEditorView::lineAt(float y) const {
-  const double at = ((y * m_scale) + m_shownTop - margin()) / std::max(1, cellHeight());
-  return static_cast<std::uint32_t>(std::clamp(std::floor(at), 0.0, static_cast<double>(rows().lineCount - 1)));
+  return std::min(lineUnder((y * m_scale) + m_shownTop - margin()), rows().lineCount - 1);
 }
 
 double EngineEditorView::columnAt(float x) const {

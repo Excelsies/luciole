@@ -94,10 +94,13 @@ namespace {
   }
 } // namespace
 
-std::unique_ptr<luciole::PreviewEditController>
-pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
+std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
+    PageContext& page, std::function<std::uint32_t()> modifiers,
+    std::function<void(const luciole::Location& file, LayoutRect at)> scripts
+) {
   // The parts of the question while it is open; the dialog owns them.
   auto shown = std::make_shared<luciole::SaveQuestion>();
+  auto menuAt = std::make_shared<LayoutRect>(); // where the last menu of the editor opened
   return std::make_unique<luciole::PreviewEditController>(luciole::PreviewEditController::Hooks{
       .frameNeeded = [&page] { page.surface().requestUpdate(); },
       .modifiers = std::move(modifiers),
@@ -164,9 +167,14 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
               page.dismissPopup();
             }
           },
-      .menu = [&page](const auto& groups, LayoutRect at) { showCommands(page, groups, at); },
+      .menu =
+          [&page, menuAt](const auto& groups, LayoutRect at) {
+            *menuAt = at;
+            showCommands(page, groups, at);
+          },
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
+      .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
   });
 }
 

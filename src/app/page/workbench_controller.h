@@ -49,8 +49,8 @@ class PreviewController;
 // file a column previews.
 class WorkbenchController {
 public:
-  // What only the page can do: hand a file to its program, show the archive browser, read the keyboard modifiers, and
-  // tell whether one of its text fields has focus. All are required.
+  // What only the page can do: hand a file to its program, show the archive browser, read the keyboard modifiers, tell
+  // whether one of its text fields has focus, and offer the user's scripts for a file at a place. All are required.
   struct Hooks {
     std::function<void(const luciole::Location&)> launch;
     // Tells the shared recent list of a regular file just launched, with its type.
@@ -58,6 +58,7 @@ public:
     std::function<bool(const luciole::ArchiveFacts&)> browseArchive;
     std::function<std::uint32_t()> modifiers;
     std::function<bool()> editing;
+    std::function<void(const luciole::Location& file, LayoutRect at)> scripts;
   };
 
   WorkbenchController(
@@ -152,7 +153,7 @@ public:
   // still opens, and Save still writes, after another view mode took the view away.
   luciole::PreviewEditController& editor() {
     if (!m_editor) {
-      m_editor = pagePreviewEditor(m_page, m_hooks.modifiers);
+      m_editor = pagePreviewEditor(m_page, m_hooks.modifiers, m_hooks.scripts);
     }
     return *m_editor;
   }

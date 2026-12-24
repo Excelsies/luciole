@@ -100,7 +100,7 @@ namespace {
     }
 
     void type(char c) {
-      const auto code = static_cast<std::uint32_t>(c);
+      const auto code = c == '\n' ? std::uint32_t{XKB_KEY_Return} : static_cast<std::uint32_t>(c);
       TEST_CHECK(view->key({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true}));
     }
   };
@@ -253,6 +253,68 @@ namespace {
     dispatcher.setSceneRoot(nullptr);
   }
 
+  // The middle one of the times from a key to the frame that shows it.
+  double keyTime(Editor& editor, int keys, char c) {
+    std::vector<double> times;
+    for (int i = 0; i < keys; ++i) {
+      const auto start = Clock::now();
+      editor.type(c);
+      editor.draw();
+      times.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+    }
+    std::ranges::nth_element(times, times.begin() + (keys / 2));
+    return times[static_cast<std::size_t>(keys / 2)];
+  }
+
+  // What an application adds: a mark on every line of a megabyte and an element under every hundredth.
+  void extendsCheaply(::test::SceneCapture& capture) {
+    Editor editor(capture, source(1'000'000));
+    const auto pid = std::to_string(editor.engine->pid());
+    const auto lines = editor.view->lineCount() - 1;
+    (void)keyTime(editor, 21, 'x');
+    settleMemory();
+    const auto before = memory();
+    const auto engine = memory(pid);
+    const auto plain = keyTime(editor, 41, 'x');
+    const auto extension = editor.view->extend({});
+    std::vector<EditorLineMark> marks;
+    marks.reserve(lines);
+    for (std::uint32_t line = 0; line < lines; ++line) {
+      marks.push_back({.first = line, .count = 1, .kind = EditorMarkKind::Changed});
+    }
+    const auto start = Clock::now();
+    TEST_CHECK(editor.view->setLineMarks(extension, editor.session.text().revision(), std::move(marks)));
+    Rig::until([&] { return !editor.session.text().rows().marks.empty(); });
+    const auto placed = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    editor.draw();
+    const auto marked = keyTime(editor, 41, 'x');
+    for (std::uint32_t line = 50; line < lines; line += 100) {
+      TEST_CHECK(
+          editor.view->addElement(extension, {.line = line, .height = 20, .node = std::make_unique<Node>()}) != 0
+      );
+    }
+    editor.draw();
+    const auto typed = keyTime(editor, 41, 'x');
+    const auto split = keyTime(editor, 41, '\n'); // moves every element
+    settleMemory();
+    const auto with = memory();
+    const auto engineWith = memory(pid);
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    editor.view->retract(extension);
+    std::println(
+        "{} marks, {} elements: placed in {:.1f} ms, {} kB more here, {} kB more in the engine", lines, lines / 100,
+        placed, static_cast<long>(with) - static_cast<long>(before),
+        static_cast<long>(engineWith) - static_cast<long>(engine)
+    );
+    std::println(
+        "a key to its frame: {:.2f} ms without them, {:.2f} with the marks, {:.2f} with both, {:.2f} for a line break",
+        plain, marked, typed, split
+    );
+    if (::test::budgetEnforced()) {
+      TEST_CHECK(with < before + 6000 && marked < plain + 5 && split < plain + 20);
+    }
+  }
+
   // A search of a project: LUCIOLE_MEASURE_FILE names a file in one and LUCIOLE_MEASURE_NAME the name, otherwise there
   // are 1,000 files, one in ten of which holds it.
   void searchesCheaply() {
@@ -321,6 +383,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   costsLittle(*capture);
   findsCheaply(*capture);
+  extendsCheaply(*capture);
   searchesCheaply();
   return 0;
 }

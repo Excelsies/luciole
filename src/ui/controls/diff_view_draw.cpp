@@ -1,4 +1,5 @@
 #include "i18n/i18n.h"
+#include "ui/change_colors.h"
 #include "ui/color_mix.h"
 #include "ui/controls/diff_view.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -41,19 +42,6 @@ namespace {
     return surface;
   }
 
-  // The palette names a color for what is wrong, which removed lines take, and none for its opposite. Added lines take
-  // the accent that is told apart from it best, the third one while that is far enough.
-  ColorRole addedRole() {
-    constexpr float kApart = 0.18F;
-    const auto apart = [removed = colorForRole(ColorRole::Error)](ColorRole role) {
-      return luciole::oklabDistance(colorForRole(role), removed);
-    };
-    if (apart(ColorRole::Tertiary) >= kApart) {
-      return ColorRole::Tertiary;
-    }
-    return std::ranges::max(std::array{ColorRole::Tertiary, ColorRole::Secondary, ColorRole::Primary}, {}, apart);
-  }
-
   // Quiet text of any characters: RowPainter draws comments in a quiet color.
   std::vector<incant::Token> quiet(std::string_view text) {
     return {{.start = 0, .end = static_cast<std::uint32_t>(text.size()), .kind = incant::TokenKind::Comment}};
@@ -64,7 +52,7 @@ void DiffView::readPalette() {
   const auto surface = colorForRole(ColorRole::SurfaceContainerLow);
   const auto text = colorForRole(ColorRole::OnSurface);
   const auto removed = colorForRole(ColorRole::Error);
-  const auto added = colorForRole(addedRole());
+  const auto added = colorForRole(luciole::addedRole());
   m_colors.removedLine = tinted(surface, removed, text, kLine);
   m_colors.removedWord = tinted(surface, removed, text, kWord);
   m_colors.addedLine = tinted(surface, added, text, kLine);

@@ -3,6 +3,7 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
+#include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/place_list.h"
@@ -53,6 +54,7 @@ EngineEditorView::EngineEditorView(incant::EditedText& text, TextClipboard& clip
   m_horizontalBar->setOrientation(ScrollOrientation::Horizontal);
   m_horizontalBar->setOnScrollChanged([this](float offset) { scrollToDevice(offset * m_scale, m_top); });
   m_text.onRows = [this](Cause cause) { heard(cause); };
+  m_text.onSaved = [this] { tellSaved(); };
   readPalette();
   m_paletteConn = paletteChanged().connect([this] {
     readPalette();
@@ -62,8 +64,10 @@ EngineEditorView::EngineEditorView(incant::EditedText& text, TextClipboard& clip
 }
 
 EngineEditorView::~EngineEditorView() {
+  tellClosed();
   m_alive.reset();
   m_text.onRows = nullptr;
+  m_text.onSaved = nullptr;
   // The input method service resets the composition as it lets go, which must not reach the owner.
   hooks = {};
   m_composing.clear();
@@ -153,6 +157,7 @@ void EngineEditorView::heard(Cause cause) {
     notifyInputMethod();
   }
   needFrame();
+  tellHeard(cause);
 }
 
 int EngineEditorView::margin() const { return static_cast<int>(std::lround(kMargin * m_scale)); }
@@ -174,7 +179,7 @@ std::pair<double, double> EngineEditorView::overflow() const {
   }
   const double bar = Style::scrollbarWidth * m_scale;
   const double wide = (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
-  const double high = (2.0 * margin()) + (static_cast<double>(rows().lineCount) * cellHeight());
+  const double high = (2.0 * margin()) + textTop(rows().lineCount);
   const double pastX = wide - ((m_viewportWidth * m_scale) - gutter());
   const double pastY = high - (m_viewportHeight * m_scale);
   bool across = pastX > 0;
@@ -184,14 +189,23 @@ std::pair<double, double> EngineEditorView::overflow() const {
 }
 
 EngineEditorView::LineRange EngineEditorView::linesAt(double top) const {
-  const double height = std::max(1, cellHeight());
-  const auto count = static_cast<double>(rows().lineCount);
-  const double first = std::floor((top - margin()) / height);
-  const double last = std::ceil((top - margin() + (m_viewportHeight * m_scale)) / height);
+  constexpr double kInside = 0.01; // the line that starts right under the view is not in it
+  const auto count = rows().lineCount;
+  const double end = top - margin() + (m_viewportHeight * m_scale) - kInside;
   return {
-      .first = static_cast<std::uint32_t>(std::clamp(first, 0.0, count - 1)),
-      .last = static_cast<std::uint32_t>(std::clamp(last, 1.0, count)),
+      .first = std::min(lineUnder(top - margin()), count - 1),
+      .last = std::min(lineUnder(end), count - 1) + 1,
   };
+}
+
+double EngineEditorView::textTop(std::uint32_t line) const {
+  return m_extras ? m_extras->rows.top(line, cellHeight()) : static_cast<double>(line) * cellHeight();
+}
+
+std::uint32_t EngineEditorView::lineUnder(double y) const {
+  const double height = std::max(1, cellHeight());
+  return m_extras ? m_extras->rows.lineAt(y, height)
+                  : static_cast<std::uint32_t>(std::clamp(std::floor(y / height), 0.0, 4294967295.0));
 }
 
 std::optional<std::size_t> EngineEditorView::rowOf(std::uint32_t line) const {
@@ -223,13 +237,15 @@ void EngineEditorView::scrollToDevice(double left, double top) {
 
 void EngineEditorView::ensureFont() {
   const double before = cellHeight();
-  const double line = before > 0 ? (m_top - margin()) / before : 0;
+  const auto line = lineUnder(m_top - margin());
+  const double into = before > 0 ? (m_top - margin() - textTop(line)) / before : 0;
   if (!m_painter.setFont(*m_textures, m_textSize * kCodeScale, m_scale)) {
     return;
   }
   m_dirty = true;
   if (before > 0 && before != cellHeight()) {
-    m_top = std::max(0.0, std::round((line * cellHeight()) + margin())); // the line at the top stays there
+    m_top =
+        std::max(0.0, std::round(textTop(line) + (into * cellHeight()) + margin())); // the line at the top stays there
     m_shownTop = m_top;
   }
 }
@@ -273,7 +289,7 @@ void EngineEditorView::reveal() {
   const auto& known = rows();
   const double height = m_viewportHeight * m_scale;
   const double bar = Style::scrollbarWidth * m_scale;
-  const double line = static_cast<double>(known.caretLine) * cellHeight();
+  const double line = textTop(known.caretLine);
   const double room = height - (overflow().first > 0 ? bar : 0);
   const double past = line + cellHeight() + (2.0 * margin()) - room;
   if (m_reveal == Reveal::Center && (line < m_top || past > m_top)) {
@@ -336,6 +352,9 @@ void EngineEditorView::refresh() {
     return;
   }
   ensureFont();
+  if (awaitsElements()) {
+    return;
+  }
   measureRows();
   compose();
   reveal();
@@ -351,6 +370,7 @@ void EngineEditorView::refresh() {
   if (m_dirty || m_painter.missing() || !m_painter.whole()) {
     buildMeshes();
     markLayoutDirty(); // the bars, the caret and the list follow the text
+    seekMark();
   }
 }
 
@@ -359,6 +379,7 @@ bool EngineEditorView::settled() const {
       || (!m_dirty
           && !m_painter.missing()
           && m_text.settled()
+          && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
           && m_shownTop == m_top
@@ -370,9 +391,7 @@ std::size_t EngineEditorView::quads() const {
   return m_textBatch->quads() + m_caretBatch->quads() + m_gutterBatch->quads();
 }
 
-double EngineEditorView::lineTop(std::uint32_t line) const {
-  return margin() - m_shownTop + (static_cast<double>(line) * cellHeight());
-}
+double EngineEditorView::lineTop(std::uint32_t line) const { return margin() - m_shownTop + textTop(line); }
 
 std::optional<LayoutRect> EngineEditorView::cellRect(std::uint32_t line, std::uint32_t byte) const {
   const auto row = rowOf(line);
@@ -464,6 +483,7 @@ void EngineEditorView::doLayout(Renderer& renderer) {
   }
   m_gutterBatch->setFrameSize(gutterWidth, h);
   m_area->setFrameSize(w, h);
+  layoutElements(renderer);
   layoutBars(renderer);
   if (m_places != nullptr) {
     placeList();

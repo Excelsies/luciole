@@ -12,7 +12,7 @@ Hidden files, non-executable files, `.desktop` launchers and nested script folde
 
 ## Write a script
 
-A script receives the selected native paths as separate arguments. Its working directory is the folder shown in the pane it was started from. From the background menu it receives no paths.
+A script receives the selected native paths as separate arguments. From the menu of the [Incant editor](workbench.md#the-incant-editor) it receives the edited file, and the editor shows what the script then writes to it. Its working directory is the folder shown in the pane it was started from. From the background menu it receives no paths.
 
 For example, forward the selection to an editor:
 

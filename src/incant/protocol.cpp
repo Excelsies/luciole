@@ -123,6 +123,22 @@ namespace luciole::incant {
       return row;
     }
 
+    std::vector<Mark> readMarks(Fields& fields) {
+      std::vector<Mark> out(fields.count(17));
+      for (auto& mark : out) {
+        mark.layer = fields.number();
+        mark.start = fields.number();
+        mark.end = fields.number();
+        mark.id = fields.number();
+        mark.changed = fields.byte() != 0;
+        if (mark.end < mark.start) {
+          fields.fail("a mark that ends before it starts");
+          break;
+        }
+      }
+      return out;
+    }
+
     Rows readRows(Fields& fields) {
       Rows out;
       out.document = fields.number();
@@ -153,6 +169,10 @@ namespace luciole::incant {
           fields.fail("rows out of order");
         }
         out.rows.push_back(std::move(row));
+      }
+      // A document without marks has no list of them.
+      if (!fields.failed() && fields.left() > 0) {
+        out.marks = readMarks(fields);
       }
       return out;
     }
@@ -203,7 +223,6 @@ namespace luciole::incant {
     }
 
     Lines readLines(Fields& fields) {
-      constexpr std::size_t kMarkSize = 17;
       Lines out;
       out.lineCount = fields.number();
       out.parts.resize(fields.count(12));
@@ -221,10 +240,7 @@ namespace luciole::incant {
           }
           part.rows.push_back(std::move(row));
         }
-        // The marks on these lines are not used.
-        for (std::size_t left = fields.count(kMarkSize) * kMarkSize; left > 0; --left) {
-          (void)fields.byte();
-        }
+        (void)readMarks(fields); // those on these lines are not used
       }
       return out;
     }
@@ -340,6 +356,9 @@ namespace luciole::incant {
     }
     case 10:
       out.reply = readHello(fields);
+      break;
+    case 11:
+      out.reply = Marks{.marks = readMarks(fields)};
       break;
     case 12:
       out.reply = readLines(fields);
@@ -474,6 +493,20 @@ namespace luciole::incant {
       }
       return out;
     }
+
+    Request mark(std::uint32_t layer, const std::vector<Mark>& marks) {
+      auto out = numbered(31, layer);
+      out.fields.reserve(8 + (marks.size() * 12));
+      put(out.fields, marks.size());
+      for (const auto& mark : marks) {
+        put(out.fields, mark.start);
+        put(out.fields, mark.end);
+        put(out.fields, mark.id);
+      }
+      return out;
+    }
+
+    Request marks(std::uint32_t layer) { return numbered(32, layer); }
 
     Request compare(std::uint32_t older, bool ignoreBlanks) {
       auto out = numbered(34, older);

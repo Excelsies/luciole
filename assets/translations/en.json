@@ -917,6 +917,11 @@
       "stop": "Stop Editing",
       "unsaved": "Unsaved changes"
     },
+    "changes": {
+      "added": "Added since the last commit",
+      "changed": "Changed since the last commit",
+      "removed": "Lines are missing here since the last commit"
+    },
     "command": {
       "back": "Go Back",
       "declaration": "Go to Declaration",
@@ -2973,7 +2978,7 @@
       "label": "Show Backup Files (*~)"
     },
     "show-changes": {
-      "hint": "For a file in a git repository; the engine runs only while changes are shown, with about 2 to 4 MB of memory for a normal file",
+      "hint": "For a file in a git repository, and beside its line numbers in the Incant editor; the engine runs only while changes are shown or a file is edited, with about 2 to 4 MB of memory for a normal file",
       "label": "Show Changes"
     },
     "show-delete": {

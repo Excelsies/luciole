@@ -402,6 +402,7 @@ namespace luciole {
                 [this](std::uint32_t position) { left(TextPlace{.file = *m_file, .position = position}, false); },
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
+            .actions = [this](std::uint32_t) { return moreCommands(); },
         }
     );
     m_editorNode = view.get();

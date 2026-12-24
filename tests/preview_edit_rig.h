@@ -148,6 +148,7 @@ namespace luciole::test::edit {
     std::vector<std::vector<EditorCommand>> menu;    // the commands of the menu asked for last
     std::optional<PreviewEditController::Uses> uses; // a search asked for
     std::vector<Location> opens;                     // files the editor asked the list to show
+    std::vector<Location> scripts;                   // files the user's scripts were asked for
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -217,6 +218,7 @@ namespace luciole::test::edit {
           .menu = [this](auto groups, LayoutRect) { menu = std::move(groups); },
           .uses = [this](auto asked) { uses = std::move(asked); },
           .open = [this](const Location& file) { opens.push_back(file); },
+          .scripts = [this](const Location& file) { scripts.push_back(file); },
       });
       mount();
     }

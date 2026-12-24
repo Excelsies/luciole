@@ -91,6 +91,9 @@ namespace luciole {
       std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menu;
       std::function<void(Uses uses)> uses;
       std::function<void(const Location& file)> open;
+      // Optional: the user's scripts, to run one on the edited file, which has no unsaved changes then. Without it the
+      // editor's menu does not offer them.
+      std::function<void(const Location& file)> scripts = nullptr;
     };
 
     // What the column preview does for the editor.
@@ -128,6 +131,8 @@ namespace luciole {
     // Whether text files are edited through the text engine. Without an engine, or once it failed to take a file, they
     // open in the built-in editor and the log says why.
     void setUsesEngine(bool uses);
+    // Whether that editor marks what changed since the last commit beside the line numbers.
+    void setMarksChanges(bool marks);
     // The file the slot shows as text or as a table now, or none; a new file is checked for editing off the main
     // context. CSV and TSV files are edited as tables, XLSX and ODS files are not edited.
     void offer(const DirectoryEntry* entry);
@@ -227,6 +232,8 @@ namespace luciole {
     // The same for this file only.
     void passOver(const std::string& reason);
     void enableBuiltIn();
+    // Of the application, for the editor's menu.
+    std::vector<EditorCommand> moreCommands();
     // The read that enables editing ended; true when it refused, which the bar then says, or the gate did.
     bool refusedOpening(const std::string* reason);
     void begin(std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice);
@@ -281,6 +288,7 @@ namespace luciole {
       std::string notice;
     };
     std::optional<PassedOver> m_passedOver;
+    bool m_marksChanges = false;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
     // The file being edited.

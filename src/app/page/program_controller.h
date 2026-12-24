@@ -3,10 +3,13 @@
 #include "browser/action_registry.h"
 #include "fs/cancel_token.h"
 #include "platform/program_launcher.h"
+#include "render/scene/node.h"
+#include "ui/controls/context_menu.h"
 
 #include <cstddef>
 #include <functional>
 #include <memory>
+#include <vector>
 
 class PageContext;
 class SubmenuController;
@@ -19,6 +22,8 @@ public:
   void open(const luciole::ActionRequest& request, std::function<void()> openDocument);
   void run(const luciole::ActionRequest& request, bool terminal);
   void scripts(const luciole::ActionRequest& request);
+  // The scripts in a menu of their own at a place of the scene, to run one on this file, which the page lists.
+  void scriptsFor(const luciole::Location& file, LayoutRect at);
   void closeScripts();
   void cancel();
   bool busy() const { return m_pending != 0; }
@@ -26,7 +31,9 @@ public:
 private:
   void confirm(const luciole::ActionRequest& request, luciole::PreparedProgram program);
   void launch(const luciole::ActionRequest& request, luciole::PreparedProgram program, bool terminal, bool script);
-  void showScripts(const luciole::ActionRequest& request, luciole::ScriptListing listing, bool loading);
+  using Menu = std::function<void(std::vector<ContextMenuControlEntry> entries, std::function<void(int id)> action)>;
+  void
+  showScripts(const luciole::ActionRequest& request, luciole::ScriptListing listing, bool loading, const Menu& menu);
   void openScriptsFolder(const luciole::ActionRequest& request);
   bool current(const luciole::ActionRequest& request) const;
   // The file a target names: a Recent item's own file, so it runs as from that file's folder.

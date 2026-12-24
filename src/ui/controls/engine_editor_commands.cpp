@@ -99,10 +99,10 @@ void EngineEditorView::openMenu(float x, float y) {
   if (std::ranges::none_of(rows().selections, selected)) {
     act(request::pick(*at, incant::PickUnit::Cursor, false), false);
   }
-  whenSettled([this, x, y] { hooks.menuWanted(commands(), {.x = x, .y = y, .width = 1, .height = 1}); });
+  whenSettled([this, x, y, at = *at] { hooks.menuWanted(commands(at), {.x = x, .y = y, .width = 1, .height = 1}); });
 }
 
-std::vector<std::vector<EditorCommand>> EngineEditorView::commands() {
+std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t position) {
   const auto command = [this](std::string label, std::string shortcut, bool enabled, void (EngineEditorView::*run)()) {
     return EditorCommand{
         .label = std::move(label),
@@ -138,6 +138,7 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands() {
         command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
     );
   }
+  addExtensionCommands(out, position);
   return out;
 }
 
@@ -148,6 +149,7 @@ void EngineEditorView::point(std::optional<std::pair<float, float>> at, bool ctr
     m_dirty = true;
     needFrame();
   }
+  seekMark();
 }
 
 bool EngineEditorView::seekLink() {

@@ -33,6 +33,8 @@ namespace luciole {
     std::function<void(std::uint32_t position)> jumping = nullptr; // away from this position
     std::function<void()> goBack = nullptr;
     std::function<bool()> mayGoBack = nullptr;
+    // More commands for the menu at this position; asked each time it opens.
+    std::function<std::vector<EditorCommand>(std::uint32_t position)> actions = nullptr;
   };
 
   // What the facts line counts in a file: the lines of a text, or the rows and columns of a table.

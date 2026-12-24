@@ -178,6 +178,7 @@ void WorkbenchController::applySettings(
 
 void WorkbenchController::applyTextChoices() {
   editor().setUsesEngine(m_settings.workbench.incantEditor);
+  editor().setMarksChanges(m_settings.workbench.showChanges);
   changes().setOn(m_settings.workbench.showChanges);
 }
 

@@ -7,6 +7,7 @@
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/controls/editor_extension.h"
 #include "ui/controls/editor_hooks.h"
 #include "ui/controls/row_painter.h"
 #include "ui/signal.h"
@@ -55,7 +56,7 @@ public:
   static constexpr float kMinTextSize = 6.0F;
   static constexpr float kMaxTextSize = 48.0F;
 
-  // Both belong to the caller and outlive the view; the text is open. The view takes the text's onRows.
+  // Both belong to the caller and outlive the view; the text is open. The view takes the text's onRows and onSaved.
   EngineEditorView(luciole::incant::EditedText& text, TextClipboard& clipboard);
   ~EngineEditorView() override;
   EngineEditorView(const EngineEditorView&) = delete;
@@ -103,6 +104,20 @@ public:
 
   EditorHooks hooks;
 
+  // Adds what a part of the application wants of the editor; the number stands for it in the calls below. Taking it
+  // away removes its marks and elements too, and so does the end of the view.
+  std::uint32_t extend(EditorExtension extension);
+  void retract(std::uint32_t extension);
+  // Puts these in the place of all marks of this kind the extension has. Their places are those of the text at this
+  // revision; false, and nothing is done, when it has another one by now. An edit that comes before the lines are found
+  // leaves the line marks that were there: it is told as `changed`. Marks stay on their text through every edit.
+  bool setMarks(std::uint32_t extension, std::uint64_t revision, std::vector<EditorMark> marks);
+  bool setLineMarks(std::uint32_t extension, std::uint64_t revision, std::vector<EditorLineMark> marks);
+  // Lines are those of the text heard last. The number stands for the element; 0, and nothing is done, for a line that
+  // is not there.
+  std::uint32_t addElement(std::uint32_t extension, EditorElement element);
+  void removeElement(std::uint32_t element);
+
   TextInputState textInputState() const override;
   void textInputApplyEdit(const TextInputEdit& edit) override;
   void textInputResetPreedit() override;
@@ -122,6 +137,7 @@ private:
     std::uint32_t first = 0;
     std::uint32_t last = 0; // exclusive
   };
+  struct Extras; // engine_editor_extras.h
 
   // engine_editor_view.cpp
   const luciole::incant::Rows& rows() const { return m_text.rows(); }
@@ -142,6 +158,10 @@ private:
   // Device pixels the content scrolls each way, in a viewport whose bars lie over the content's edges.
   std::pair<double, double> overflow() const;
   LineRange linesAt(double top) const;
+  // Device pixels from the first line's top to that of a line, and the line at such a height, which may be past the
+  // end.
+  double textTop(std::uint32_t line) const;
+  std::uint32_t lineUnder(double y) const;
   bool known(LineRange lines) const;
   // The index of a line in rows().rows, or none.
   std::optional<std::size_t> rowOf(std::uint32_t line) const;
@@ -201,12 +221,34 @@ private:
   void followCaret();
   void findUses();
   void openMenu(float x, float y);
-  std::vector<std::vector<EditorCommand>> commands();
+  std::vector<std::vector<EditorCommand>> commands(std::uint32_t position);
   // Where the pointer is, and whether a name under it is to be shown as a link.
   void point(std::optional<std::pair<float, float>> at, bool ctrl);
   // Finds the name under the pointer again; true when it is another one.
   bool seekLink();
   void addLink();
+
+  // engine_editor_extensions.cpp
+  Extras& extras();
+  // Calls all that were added and still are.
+  template <typename Call> void tell(Call call);
+  void tellHeard(Cause cause);
+  void tellSaved();
+  void tellClosed();
+  bool extensionKey(const InputArea::KeyData& key);
+  void addExtensionCommands(std::vector<std::vector<EditorCommand>>& groups, std::uint32_t position) const;
+  void addMarks(LineRange lines);
+  void addLineMarks(LineRange lines);
+  // The known line that holds a position, or the nearest one.
+  std::uint32_t lineHolding(std::uint32_t position) const;
+  // Shows what the mark under the pointer says.
+  void seekMark();
+  void placeElements();
+  // Leaves room for the elements between the lines.
+  void makeRoom();
+  // An edit may have moved lines and where the elements are now is not known: the picture stays, for kPatience at most.
+  bool awaitsElements();
+  void layoutElements(Renderer& renderer);
 
   // engine_editor_find.cpp
   struct Find {
@@ -269,8 +311,9 @@ private:
   Scrollbar* m_horizontalBar = nullptr;
   luciole::PlaceList* m_places = nullptr;
   std::vector<luciole::incant::Place> m_choices;
-  std::unique_ptr<Find> m_find; // while the bar is open
-  bool m_escaping = false;      // Escape waits for the motions before it, and the keys after it wait as well
+  std::unique_ptr<Find> m_find;     // while the bar is open
+  std::unique_ptr<Extras> m_extras; // from the first extension on
+  bool m_escaping = false;          // Escape waits for the motions before it, and the keys after it wait as well
 
   TextureManager* m_textures = nullptr;
   luciole::RowPainter m_painter; // holds glyphs only while the view is shown

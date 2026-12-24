@@ -97,6 +97,19 @@ namespace luciole::incant {
     std::string language;
     bool crlf = false;
   };
+  // Something of the host's on bytes [start, end) of a document, which stays on its text through every edit. The layer
+  // keeps the marks of one purpose apart, and the id means what the host wants.
+  struct Mark {
+    std::uint32_t layer = 0;
+    std::uint32_t start = 0;
+    std::uint32_t end = 0;
+    std::uint32_t id = 0;
+    bool changed = false; // text inside it did, since it was put there
+    bool operator==(const Mark&) const = default;
+  };
+  struct Marks {
+    std::vector<Mark> marks;
+  };
   struct Rows {
     std::uint32_t document = 0;
     std::uint32_t lineCount = 1;
@@ -107,6 +120,7 @@ namespace luciole::incant {
     std::uint32_t caretColumn = 0;
     std::uint32_t firstLine = 0;
     std::vector<Row> rows;
+    std::vector<Mark> marks; // those that touch the rows
   };
   enum class PlacesOf : std::uint8_t { Declarations, Uses, Outline, Matches };
   struct Places {
@@ -176,7 +190,7 @@ namespace luciole::incant {
     std::vector<Span> newer;
   };
 
-  using Reply = std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words>;
+  using Reply = std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -244,11 +258,16 @@ namespace luciole::incant {
     };
     // Rows without changing the view, at most kReadLimit lines with every range counted as one at least.
     Request read(const std::vector<LineRange>& ranges);
+    // Puts these marks in the place of all of the layer's; its answer is rows, and the text counts as unchanged. Only
+    // start, end and id are sent. The engine refuses more than kMarkLimit in a document.
+    Request mark(std::uint32_t layer, const std::vector<Mark>& marks);
+    Request marks(std::uint32_t layer);
     // The document it is sent to is the newer one, `older` the number of the other.
     Request compare(std::uint32_t older, bool ignoreBlanks);
     Request changedWords(std::uint32_t older, const Change& change, bool ignoreBlanks);
   } // namespace request
   inline constexpr std::uint32_t kReadLimit = 2000;
+  inline constexpr std::size_t kMarkLimit = 100'000;
 
   // The bytes before a request's content: the frame's length, the number, the operation, the document and the fields.
   std::string frameHead(const Request& request, std::uint32_t number, std::uint32_t document);

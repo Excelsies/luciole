@@ -95,6 +95,7 @@ void EngineEditorView::buildText(LineRange lines) {
       }
     }
   }
+  addMarks(lines);
   addLink();
   m_textBatch->end();
 }
@@ -173,6 +174,7 @@ void EngineEditorView::addCarets() {
 
 void EngineEditorView::buildGutter(LineRange lines) {
   m_painter.begin(*m_gutterBatch);
+  addLineMarks(lines);
   for (auto line = lines.first; line < lines.last; ++line) {
     const auto number = std::format("{}", line + 1);
     const double x = static_cast<double>(1 + digits() - number.size()) * cellWidth();

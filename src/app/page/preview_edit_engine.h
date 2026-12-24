@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/page/edit_recovery.h"
+#include "app/page/editor_change_marks.h"
 #include "app/page/preview_edit_session.h"
 #include "core/timer_manager.h"
 #include "fs/cancel_token.h"
@@ -99,6 +100,10 @@ namespace luciole {
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
     void reload(std::string&& bytes) override { m_text.reload(std::move(bytes)); }
 
+    // Marks what changed in this file since the last commit while there is a view; none for nothing.
+    void markChanges(std::optional<Location> file);
+    const EditorChangeMarks* changeMarks() const noexcept { return m_changeMarks.get(); }
+
     const incant::EditedText& text() const noexcept { return m_text; }
     // Bytes written to recovery copies.
     std::uint64_t copiedBytes() const noexcept { return m_copiedBytes; }
@@ -107,12 +112,15 @@ namespace luciole {
     std::string closedSentence() const;
     void sayClosed();
     void planCopy();
+    void followChanges();
     void takeCopy();
 
     std::shared_ptr<incant::Engine> m_engine;
     incant::EditedText m_text;
     PreviewEditEvents m_events;
     EngineEditorView* m_view = nullptr;
+    std::optional<Location> m_marked;                 // whose changes are to be marked
+    std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     float m_textSize = 0;
     bool m_shown = true;
 

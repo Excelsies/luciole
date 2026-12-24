@@ -48,6 +48,9 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
     m_places->key(key);
     return true;
   }
+  if (!key.preedit && extensionKey(key)) {
+    return true;
+  }
   constexpr auto kChord = KeyMod::Ctrl | KeyMod::Alt;
   if (key.sym == XKB_KEY_minus && (key.modifiers & (kChord | KeyMod::Super | KeyMod::Shift)) == kChord) {
     goBack();

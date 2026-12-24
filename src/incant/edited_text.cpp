@@ -4,6 +4,17 @@
 #include <variant>
 
 namespace luciole::incant {
+  namespace {
+    // Whether an edit puts in no line break, so that it moved lines only when their count is another one after it.
+    bool addsNoLine(const Request& request) {
+      constexpr std::uint8_t kInsert = 5;
+      constexpr std::uint8_t kErase = 7;
+      constexpr std::uint8_t kType = 27;
+      const bool types = request.operation == kInsert || request.operation == kType;
+      return request.operation == kErase || (types && !request.fields.contains('\n') && !request.fields.contains('\r'));
+    }
+  } // namespace
+
   EditedText::EditedText(std::shared_ptr<Engine> engine) : m_document(std::move(engine)) {
     m_rows.selections.emplace_back();
     m_document.onRows = [this](Rows rows) {
@@ -64,13 +75,15 @@ namespace luciole::incant {
       return;
     }
     ++m_owed;
-    m_document.send(std::move(request), [this, cause](Reply reply) {
+    const bool keepsLines = cause == Cause::Motion || addsNoLine(request);
+    m_document.send(std::move(request), [this, cause, keepsLines](Reply reply) {
       --m_owed;
       if (cause == Cause::Edit) {
         --m_owedEdits;
       }
       const std::weak_ptr<int> alive = m_alive;
       if (auto* rows = std::get_if<Rows>(&reply)) {
+        m_lineMoves += keepsLines && rows->lineCount == m_rows.lineCount ? 0 : 1;
         take(std::move(*rows), cause);
       } else if (m_document.stopped()) {
         m_rows.modified = m_rows.modified || cause == Cause::Edit; // the edit is lost, which is a difference as well
@@ -113,6 +126,14 @@ namespace luciole::incant {
       heed(reply);
       if (!alive.expired()) {
         handler(std::move(reply));
+      }
+    });
+  }
+
+  void EditedText::mark(std::uint32_t layer, const std::vector<Mark>& marks) {
+    ask(request::mark(layer, marks), [this](Reply reply) {
+      if (auto* rows = std::get_if<Rows>(&reply); rows != nullptr && settled()) {
+        take(std::move(*rows), Cause::Look); // else the answer to what is on its way brings them
       }
     });
   }
@@ -191,6 +212,9 @@ namespace luciole::incant {
           onModified();
         }
       });
+    }
+    if (onSaved) {
+      onSaved();
     }
   }
 

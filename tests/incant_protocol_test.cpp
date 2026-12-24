@@ -150,6 +150,26 @@ namespace {
     TEST_CHECK(words.newer == (std::vector<incant::Span>{{.start = 7, .end = 7}}));
   }
 
+  void readsMarks() {
+    TEST_CHECK(std::get<incant::Rows>(incant::readReply(twoRows())->reply).marks.empty());
+    auto rows = twoRows() + Bytes{}.u32(1).u32(3).u32(41).u32(44).u32(9).u8(1).out;
+    const auto read = incant::readReply(rows);
+    TEST_CHECK(read.has_value());
+    const incant::Mark expected{.layer = 3, .start = 41, .end = 44, .id = 9, .changed = true};
+    TEST_CHECK(std::get<incant::Rows>(read->reply).marks == std::vector{expected});
+    rows.pop_back();
+    TEST_CHECK(!incant::readReply(rows));
+    const auto marks = incant::readReply(Bytes{}.u32(1).u8(11).u32(1).u32(3).u32(41).u32(44).u32(9).u8(1).out);
+    TEST_CHECK(marks && std::get<incant::Marks>(marks->reply).marks == std::vector{expected});
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(11).u32(1).u32(3).u32(44).u32(41).u32(9).u8(1).out));
+
+    const auto mark = incant::request::mark(3, {{.start = 1, .end = 2, .id = 5}});
+    TEST_CHECK(
+        incant::frameHead(mark, 1, 2) == Bytes{}.u32(29).u32(1).u8(31).u32(2).u32(3).u32(1).u32(1).u32(2).u32(5).out
+    );
+    TEST_CHECK(incant::frameHead(incant::request::marks(3), 1, 2) == Bytes{}.u32(13).u32(1).u8(32).u32(2).u32(3).out);
+  }
+
   void refuses(std::string bytes, std::string_view what) {
     const auto reply = incant::readReply(std::move(bytes));
     if (reply) {
@@ -274,6 +294,7 @@ namespace {
 int main() {
   readsEveryReply();
   readsWhatComparesTexts();
+  readsMarks();
   refusesWhatIsNotThere();
   refusesComparisonsThatAreWrong();
   writesRequests();

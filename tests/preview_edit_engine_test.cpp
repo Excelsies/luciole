@@ -361,7 +361,7 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 3 && rig.menu[0].size() == 4 && rig.menu[2].size() == 3);
+    TEST_CHECK(rig.menu.size() == 4 && rig.menu[0].size() == 4 && rig.menu[2].size() == 3);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
     TEST_CHECK(!rig.menu[2][2].enabled);                            // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below

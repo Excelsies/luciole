@@ -35,6 +35,30 @@ namespace luciole {
     }
   }
 
+  void PreviewEditController::setMarksChanges(bool marks) {
+    m_marksChanges = marks;
+    if (auto* const session = dynamic_cast<EngineEditSession*>(m_session.get())) {
+      session->markChanges(marks ? m_file : std::nullopt);
+    }
+  }
+
+  std::vector<EditorCommand> PreviewEditController::moreCommands() {
+    if (!m_hooks.scripts || !m_file) {
+      return {};
+    }
+    // A script gets the file, which does not have the unsaved changes.
+    return {{
+        .label = i18n::tr("actions.scripts.label"),
+        .shortcut = std::nullopt,
+        .enabled = !m_session->modified(),
+        .run = [this, alive = std::weak_ptr<int>(m_alive), file = *m_file] {
+          if (!alive.expired() && m_file == file && !m_session->modified()) {
+            m_hooks.scripts(file);
+          }
+        },
+    }};
+  }
+
   std::optional<std::filesystem::path> PreviewEditController::engineFor(const DirectoryEntry& entry) {
     // The engine takes UTF-8 only.
     const bool utf8 = m_shownEncoding.empty() || textEncodingOfCharset(m_shownEncoding) == TextEncoding::Utf8;
@@ -126,6 +150,7 @@ namespace luciole {
           } else if (!refusedOpening(nullptr)) {
             m_fileMode = mode;
             begin(std::move(session), identity, {});
+            setMarksChanges(m_marksChanges);
           }
         }
     );

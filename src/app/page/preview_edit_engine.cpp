@@ -211,8 +211,12 @@ namespace luciole {
     if (m_textSize > 0) {
       view->setTextSize(m_textSize);
     }
+    if (m_events.actions) {
+      (void)view->extend({.actions = m_events.actions});
+    }
     m_view = view.get();
     m_shown = true;
+    followChanges();
     if (m_text.closed()) {
       sayClosed();
     }
@@ -220,7 +224,24 @@ namespace luciole {
   }
 
   // The events stay: an answer that comes without a view may still change modified().
-  void EngineEditSession::dropView() { m_view = nullptr; }
+  void EngineEditSession::dropView() {
+    m_changeMarks.reset();
+    m_view = nullptr;
+  }
+
+  void EngineEditSession::markChanges(std::optional<Location> file) {
+    if (file != m_marked) {
+      m_marked = std::move(file);
+      followChanges();
+    }
+  }
+
+  void EngineEditSession::followChanges() {
+    m_changeMarks.reset();
+    if (m_marked && m_view != nullptr && !m_text.closed()) {
+      m_changeMarks = std::make_unique<EditorChangeMarks>(*m_view, m_text, m_engine, *m_marked);
+    }
+  }
 
   InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->keyArea() : nullptr; }
 
