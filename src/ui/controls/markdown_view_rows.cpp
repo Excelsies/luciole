@@ -57,7 +57,7 @@ namespace {
   class Longest {
   public:
     void add(std::size_t score, std::size_t line) {
-      const auto least = std::ranges::min_element(m_all, {}, &Entry::score);
+      auto* const least = std::ranges::min_element(m_all, {}, &Entry::score);
       if (score > least->score) {
         *least = {.score = score, .line = line};
       }
