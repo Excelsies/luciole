@@ -186,12 +186,19 @@ namespace {
     (void)rig.settle();
     const auto [x, y] = rig.placeOf(DiffSide::Newer, 40, 0);
     rig.press(x, y);
-    for (int i = 0; i < 4; ++i) {
-      rig.move(x, 230);
+    rig.move(x, 230);
+    TEST_CHECK(rig.view->scrollY() == 0);
+    // It goes on without another motion.
+    luciole::test::engine::Rig::until([&] {
       (void)rig.settle();
-    }
-    TEST_CHECK(rig.view->scrollY() > 60);
+      return rig.view->scrollY() > 60;
+    });
     rig.release(x, 230);
+    (void)rig.settle();
+    const auto left = rig.view->scrollY();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)rig.settle();
+    TEST_CHECK(rig.view->scrollY() == left);
     TEST_CHECK(rig.copied()->starts_with("after 0\nline 0\n"));
   }
 } // namespace

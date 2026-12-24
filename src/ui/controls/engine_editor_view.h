@@ -7,6 +7,7 @@
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/controls/edge_scroll.h"
 #include "ui/controls/editor_extension.h"
 #include "ui/controls/editor_hooks.h"
 #include "ui/controls/row_painter.h"
@@ -208,6 +209,8 @@ private:
   void press(float x, float y, std::uint32_t held, int clicks);
   void drag(float x, float y);
   bool wheel(const InputArea::PointerData& pointer);
+  // Goes on scrolling while a drag is past the edge.
+  void dragPast(float x, float y);
 
   // engine_editor_places.cpp
   void followName(std::uint32_t position);
@@ -373,6 +376,8 @@ private:
   Granularity m_granularity = Granularity::None;
   std::optional<luciole::incant::Selection> m_pivot; // what the press selected, which a drag extends
   std::optional<std::pair<float, float>> m_dragTo;   // a drag that waits for the engine
+  std::pair<float, float> m_dragAt;                  // where the pointer dragged last
+  EdgeScroll m_edge;
   std::chrono::steady_clock::time_point m_lastPress;
   float m_lastPressX = 0;
   float m_lastPressY = 0;

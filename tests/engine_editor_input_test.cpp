@@ -152,6 +152,48 @@ namespace {
     rig.release(back.first, back.second);
   }
 
+  // A drag held past an edge scrolls on by itself.
+  void scrollsWhileADragIsPastTheEdge(::test::SceneCapture& capture) {
+    std::string source;
+    for (int i = 0; i < 400; ++i) {
+      source += std::format("line {}\n", i);
+    }
+    Rig rig(capture, source);
+    const auto [x, y] = rig.placeOf(2, 1);
+    constexpr std::uint32_t kAnchor = 15; // that place
+    rig.press(x, y);
+    rig.dispatcher.pointerMotion(x, static_cast<float>(rig.height) + 60, ++rig.serial);
+    TEST_CHECK(rig.view->scrollY() == 0);
+    // Without another motion.
+    Rig::until([&] {
+      (void)rig.frame();
+      return rig.view->scrollY() > 300;
+    });
+    (void)rig.frame();
+    TEST_CHECK(rig.text->rows().selections.front().anchor == kAnchor);
+    rig.dispatcher.pointerMotion(x, 100, ++rig.serial);
+    rig.settle();
+    const auto held = rig.view->scrollY();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)rig.settle();
+    TEST_CHECK(rig.view->scrollY() == held);
+    // Back over the top, and the button ends it.
+    rig.dispatcher.pointerMotion(x, -80, ++rig.serial);
+    Rig::until([&] {
+      (void)rig.frame();
+      return rig.view->scrollY() < held - 50;
+    });
+    rig.release(x, -80);
+    rig.settle();
+    const auto left = rig.view->scrollY();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)rig.settle();
+    TEST_CHECK(rig.view->scrollY() == left && left > 0);
+    TEST_CHECK(
+        rig.text->rows().selections.front().anchor == kAnchor && rig.text->rows().selections.front().head > kAnchor
+    );
+  }
+
   void usesTheClipboard(::test::SceneCapture& capture) {
     Rig rig(capture, "one two\n");
     rig.focus();
@@ -510,6 +552,7 @@ int main() {
   movesAndSelects(*capture);
   picksWithThePointer(*capture);
   drags(*capture);
+  scrollsWhileADragIsPastTheEdge(*capture);
   usesTheClipboard(*capture);
   changesLines(*capture);
   takesInputMethods(*capture);

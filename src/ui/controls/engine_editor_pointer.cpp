@@ -58,6 +58,7 @@ void EngineEditorView::wirePointer() {
     point(std::pair{pointer.localX, pointer.localY}, hooks.modifiers && (hooks.modifiers() & KeyMod::Ctrl) != 0);
     if (m_area->pressed()) {
       drag(pointer.localX, pointer.localY);
+      dragPast(pointer.localX, pointer.localY);
     }
   };
   m_area->setOnEnter(moved);
@@ -125,6 +126,26 @@ void EngineEditorView::press(float x, float y, std::uint32_t held, int clicks) {
     m_pivot = incant::Selection{.anchor = anchor, .head = anchor};
     act(request::select({{.anchor = anchor, .head = *at}}), false);
   }
+}
+
+void EngineEditorView::dragPast(float x, float y) {
+  if (m_granularity == Granularity::None) {
+    m_edge.stop();
+    return;
+  }
+  m_dragAt = {x, y};
+  const auto left = static_cast<float>(gutter() / m_scale);
+  m_edge.drag(
+      EdgeScroll::past(x - left, m_viewportWidth - left), EdgeScroll::past(y, m_viewportHeight),
+      [this](float byX, float byY) {
+        if (!m_area->pressed() || !visible()) {
+          m_edge.stop();
+          return;
+        }
+        scrollToDevice(m_left + (byX * m_scale), m_top + (byY * m_scale));
+        drag(m_dragAt.first, m_dragAt.second);
+      }
+  );
 }
 
 void EngineEditorView::drag(float x, float y) {

@@ -694,6 +694,7 @@ test_table = [
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'diff-layout', 'suite': 'text-engine', 'deps': [editing_dep]},
   {'name': 'line-rows', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'edge-scroll', 'suite': 'text-engine', 'deps': [ui_dep]},
   {'name': 'line-anchors', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-extension', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],

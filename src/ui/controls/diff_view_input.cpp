@@ -152,12 +152,17 @@ void DiffView::drag(float x, float y) {
   if (m_granularity == Granularity::None || !m_pivot || m_layout.rows() == 0) {
     return;
   }
-  // A drag past an edge scrolls, by as much as it is past it.
-  const double past = y < 0 ? y : std::max(0.0F, y - m_viewportHeight);
-  const double pastX = x < 0 ? x : std::max(0.0F, x - m_viewportWidth);
-  if (past != 0 || pastX != 0) {
-    scrollToDevice(m_left + (pastX * m_scale), m_top + (past * m_scale));
-  }
+  m_dragAt = {x, y};
+  m_edge.drag(
+      EdgeScroll::past(x, m_viewportWidth), EdgeScroll::past(y, m_viewportHeight), [this](float byX, float byY) {
+        if (!m_area->pressed() || !visible()) {
+          m_edge.stop();
+          return;
+        }
+        scrollToDevice(m_left + (byX * m_scale), m_top + (byY * m_scale));
+        drag(m_dragAt.first, m_dragAt.second);
+      }
+  );
   const auto at = pointAt(x, y, m_pivot->anchor.side);
   const auto reached = m_granularity == Granularity::Character ? Selection{.anchor = at, .head = at} : around(at);
   const auto wanted = before(reached.anchor, m_pivot->anchor)

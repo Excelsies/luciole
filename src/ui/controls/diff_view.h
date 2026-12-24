@@ -7,6 +7,7 @@
 #include "render/scene/node.h"
 #include "ui/controls/diff_hooks.h"
 #include "ui/controls/diff_texts.h"
+#include "ui/controls/edge_scroll.h"
 #include "ui/controls/row_painter.h"
 #include "ui/signal.h"
 
@@ -305,6 +306,8 @@ private:
   std::optional<Selection> m_pivot; // the word or line the press selected, which a drag extends
   enum class Granularity : std::uint8_t { None, Character, Word, Line };
   Granularity m_granularity = Granularity::None;
+  std::pair<float, float> m_dragAt; // where the pointer dragged last
+  EdgeScroll m_edge;
   std::chrono::steady_clock::time_point m_lastPress;
   float m_lastPressX = 0;
   float m_lastPressY = 0;
