@@ -88,9 +88,11 @@ namespace luciole {
     set(TokenKind::Punctuation, m_quiet);
   }
 
-  bool RowPainter::start(std::chrono::microseconds budget) {
+  bool RowPainter::start(std::chrono::microseconds budget, bool changed) {
     m_budget = budget;
     m_until.reset();
+    m_full = false;
+    m_mayStartOver = m_mayStartOver || changed;
     return m_atlas && m_atlas->ready();
   }
 
@@ -104,6 +106,9 @@ namespace luciole {
     if (const auto* slot = m_atlas->find(character, cells)) {
       return slot;
     }
+    if (m_full) {
+      return nullptr;
+    }
     // The time starts with the first one, so that every draw adds at least that.
     const auto now = std::chrono::steady_clock::now();
     if (!m_until) {
@@ -112,7 +117,14 @@ namespace luciole {
       m_missing = true;
       return nullptr;
     }
-    return m_atlas->add(character, cells);
+    const auto generation = m_atlas->generation();
+    const auto bytes = m_atlas->bytes();
+    const auto* slot = m_atlas->add(character, cells, m_mayStartOver);
+    if (m_atlas->generation() != generation && m_atlas->bytes() == bytes) {
+      m_mayStartOver = false;
+    }
+    m_full = slot == nullptr;
+    return slot;
   }
 
   void RowPainter::addRow(GlyphBatchNode& batch, const Row& row, double x, double y, double width) {

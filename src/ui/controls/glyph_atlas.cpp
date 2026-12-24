@@ -106,7 +106,7 @@ namespace luciole {
     return true;
   }
 
-  const GlyphSlot* GlyphAtlas::add(std::string_view character, std::uint32_t cells) {
+  const GlyphSlot* GlyphAtlas::add(std::string_view character, std::uint32_t cells, bool mayStartOver) {
     if (!ready()) {
       return nullptr;
     }
@@ -123,10 +123,13 @@ namespace luciole {
       int y = 0;
       if (!place(image.width, image.height, x, y)) {
         const int before = m_size;
-        m_wanted = std::min(m_size * 2, kLargest);
+        if (before == m_most && !mayStartOver) {
+          return nullptr;
+        }
+        m_wanted = std::min(before * 2, m_most);
         clear();
         if (!ready() && before != m_wanted) {
-          m_wanted = before; // the larger one is not to be had
+          m_wanted = m_most = before; // the larger one is not to be had
           (void)ready();
         }
         if (!m_texture.valid() || !place(image.width, image.height, x, y)) {

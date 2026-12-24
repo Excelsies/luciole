@@ -22,7 +22,7 @@ void EngineEditorView::readPalette() {
 
 void EngineEditorView::buildMeshes() {
   const auto lines = linesAt(m_shownTop);
-  const bool drawn = m_painter.draw(kDrawBudget, [&] {
+  const bool drawn = m_painter.draw(kDrawBudget, m_dirty, [&] {
     buildText(lines);
     buildGutter(lines);
     addCarets();

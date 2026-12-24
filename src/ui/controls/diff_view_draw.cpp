@@ -85,7 +85,7 @@ void DiffView::readPalette() {
 void DiffView::buildMeshes() {
   const auto rows = rowsAt(m_shownTop);
   const auto widest = m_widest;
-  const bool drawn = m_painter.draw(kDrawBudget, [&] {
+  const bool drawn = m_painter.draw(kDrawBudget, m_dirty, [&] {
     buildPane(0, rows);
     if (m_layout.sideBySide()) {
       buildPane(1, rows);

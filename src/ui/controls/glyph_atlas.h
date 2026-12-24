@@ -29,9 +29,10 @@ namespace luciole {
   };
 
   // The characters of one font size in one texture, drawn when first asked for. When the texture is full it starts
-  // over, larger while that is allowed: every slot given before is then void and generation() is another. A mesh is
-  // built again before it is drawn when the generation is not the one it was built with. The context of the texture
-  // manager must be current in every call but the plain reads, and when the last holder lets go.
+  // over, larger while that is possible, and else only for a caller that allows it: every slot given before is then
+  // void and generation() is another. A mesh is built again before it is drawn when the generation is not the one it
+  // was built with. The context of the texture manager must be current in every call but the plain reads, and when the
+  // last holder lets go.
   class GlyphAtlas {
   public:
     static constexpr int kSmallest = 256; // texture pixels along a side
@@ -51,8 +52,9 @@ namespace luciole {
 
     // The slot of a character in `cells` cells if it was drawn; null if not.
     const GlyphSlot* find(std::string_view character, std::uint32_t cells) const;
-    // Draws a character that find() does not know. Null when no texture can hold it.
-    const GlyphSlot* add(std::string_view character, std::uint32_t cells);
+    // Draws a character that find() does not know. Null when no texture can hold it, or when the largest is full and
+    // may not start over.
+    const GlyphSlot* add(std::string_view character, std::uint32_t cells, bool mayStartOver);
     // Makes the texture; false when there is none.
     bool ready();
 
@@ -80,6 +82,7 @@ namespace luciole {
     TextureHandle m_texture;
     int m_size = 0;
     int m_wanted = kSmallest;
+    int m_most = kLargest; // less when the system gave no larger one
     int m_shelfX = 0;
     int m_shelfY = 0;
     int m_shelfHeight = 0;

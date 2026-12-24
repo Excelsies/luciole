@@ -299,6 +299,12 @@ namespace {
     setPalette(before);
   }
 
+  std::string utf8(std::uint32_t character) {
+    std::string out(6, '\0');
+    out.resize(static_cast<std::size_t>(g_unichar_to_utf8(character, out.data())));
+    return out;
+  }
+
   // Lines of two texts side by side, as a comparison of them shows.
   class TwoTexts final : public Node {
   public:
@@ -306,14 +312,16 @@ namespace {
     luciole::RowPainter painter;
     std::vector<std::string> lines; // below the two
     std::chrono::microseconds budget = EngineEditorView::kDrawBudget;
+    double textSize = 12;
+    bool changed = true;
     std::size_t quads() const { return m_batch->quads(); }
 
   protected:
     void doLayout(Renderer& renderer) override {
       m_batch->setSize(width(), height());
       painter.readPalette(std::array{colorForRole(ColorRole::SurfaceContainerLow)});
-      (void)painter.setFont(renderer.textureManager(), 12, 1);
-      (void)painter.draw(budget, [this] {
+      (void)painter.setFont(renderer.textureManager(), textSize, 1);
+      (void)painter.draw(budget, std::exchange(changed, false), [this] {
         painter.begin(*m_batch);
         painter.addRow(*m_batch, {.text = m_old, .cells = m_oldCells, .tokens = {}}, 0, 0, 400);
         painter.addRow(*m_batch, {.text = m_new, .cells = m_newCells, .tokens = {}, .cut = true}, 200, 30, 400);
@@ -337,7 +345,7 @@ namespace {
   void paintsRowsOfTwoTexts(::test::SceneCapture& capture) {
     TwoTexts both;
     TEST_CHECK(!both.painter.ready());
-    TEST_CHECK(!both.painter.draw(EngineEditorView::kDrawBudget, [] { TEST_CHECK(false); })); // no font yet
+    TEST_CHECK(!both.painter.draw(EngineEditorView::kDrawBudget, true, [] { TEST_CHECK(false); })); // no font yet
     ::test::GlPixels pixels;
     Rig::until([&] {
       both.markLayoutDirty();
@@ -379,10 +387,8 @@ namespace {
     TwoTexts many;
     many.budget = std::chrono::seconds(100);
     for (std::uint32_t c = 0x4E00; c < 0x4E00 + count; ++c) {
-      std::string out(6, '\0');
-      out.resize(static_cast<std::size_t>(g_unichar_to_utf8(c, out.data())));
       many.lines.resize(((c - 0x4E00) / 50) + 1);
-      many.lines.back() += out;
+      many.lines.back() += utf8(c);
     }
     const auto once = capture.capture(many, 1000, 700, 1);
     TEST_CHECK(many.painter.textureBytes() > 256U * 256U * 4U && many.painter.whole());
@@ -397,13 +403,79 @@ namespace {
     TEST_CHECK(different == 0);
   }
 
+  // More characters than the largest texture holds: those without a place stay blank, and nothing is asked for until
+  // something else is shown. Then all of it is there again.
+  void restsWithAFullTexture(::test::SceneCapture& capture, std::chrono::microseconds budget) {
+    TwoTexts many;
+    many.budget = budget;
+    many.textSize = 96;
+    const auto show = [&](std::uint32_t first, std::uint32_t count) {
+      many.lines.clear();
+      for (std::uint32_t i = 0; i < count; ++i) {
+        if (i % 20 == 0) {
+          many.lines.emplace_back();
+        }
+        many.lines.back() += utf8(first + i);
+      }
+      many.changed = true;
+      std::size_t draws = 0;
+      do {
+        many.markLayoutDirty();
+        (void)capture.capture(many, 6000, 100, 1);
+        TEST_CHECK(++draws <= 4000);
+      } while (many.painter.missing());
+      TEST_CHECK(many.painter.whole());
+      return many.quads();
+    };
+    const auto full = show(0x4E00, 1500);
+    TEST_CHECK(many.painter.textureBytes() == 2048U * 2048U * 4U && full > 200 && full < 1400);
+    many.markLayoutDirty();
+    (void)capture.capture(many, 6000, 100, 1);
+    TEST_CHECK(many.quads() == full && !many.painter.missing() && many.painter.whole());
+    TEST_CHECK(show(0x6000, 100) == 100 + 7 + 3 + 1);
+  }
+
+  // The view asks for no more frames then, and draws the lines it is scrolled to whole.
+  void restsWithMoreThanATextureHolds(::test::SceneCapture& capture) {
+    std::string text;
+    for (std::uint32_t i = 0; i < 6000; ++i) {
+      text += utf8(0x4E00 + i) + ((i + 1) % 40 == 0 ? "\n" : "");
+    }
+    for (std::uint32_t i = 0; i < 50; ++i) {
+      text += utf8(0xAC00 + i) + "\n";
+    }
+    Rig rig(capture, text);
+    rig.width = 3000;
+    rig.height = 2000;
+    rig.scale = 2;
+    rig.view->setTextSize(EngineEditorView::kMaxTextSize);
+    const auto settle = [&] {
+      (void)rig.frame();
+      Rig::until([&] {
+        rig.view->update();
+        return rig.view->settled();
+      });
+      return rig.view->quads();
+    };
+    settle();
+    TEST_CHECK(rig.view->textureBytes() == 2048U * 2048U * 4U);
+    const auto asked = rig.framesAsked;
+    for (int i = 0; i < 20; ++i) {
+      rig.view->update();
+    }
+    TEST_CHECK(rig.framesAsked == asked && rig.view->settled());
+    rig.view->scrollTo(0, rig.view->maxScrollY());
+    const auto shown = settle();
+    rig.view->setShown(false); // which lets the texture go
+    rig.view->setShown(true);
+    TEST_CHECK(rig.view->textureBytes() < 2048U * 2048U * 4U && shown > 20 && settle() == shown);
+  }
+
   // More characters than one texture of the smallest size holds: it grows and everything is still drawn.
   void outgrowsTheTexture(::test::SceneCapture& capture) {
     std::string text;
     for (std::uint32_t c = 0x4E00; c < 0x4E00 + 450; ++c) {
-      std::string out(6, '\0');
-      out.resize(static_cast<std::size_t>(g_unichar_to_utf8(c, out.data())));
-      text += out + ((c + 1) % 30 == 0 ? "\n" : "");
+      text += utf8(c) + ((c + 1) % 30 == 0 ? "\n" : "");
     }
     Rig rig(capture, text);
     rig.width = 900;
@@ -503,6 +575,9 @@ int main() {
   readsInEveryPalette();
   followsThePalette(*capture);
   drawsMoreWithEachFrame(*capture);
+  restsWithAFullTexture(*capture, EngineEditorView::kDrawBudget);
+  restsWithAFullTexture(*capture, std::chrono::seconds(100));
+  restsWithMoreThanATextureHolds(*capture);
   paintsRowsOfTwoTexts(*capture);
   for (const std::uint32_t count : {500U, 700U, 800U, 900U, 1000U, 1100U}) {
     growsWithinOneDraw(*capture, count);

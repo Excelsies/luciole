@@ -23,7 +23,8 @@ namespace luciole {
   // from, so rows of several texts can stand in one view, at any height. Coordinates are device pixels.
   //
   // A frame spends at most the budget given on characters that no view has drawn before, and always draws one of them;
-  // missing() then tells that others were left out, and the same call in the next frame draws more of them.
+  // missing() then tells that others were left out, and the same call in the next frame draws more of them. Where the
+  // largest texture does not hold all that is shown, those without a place stay blank until what is shown changes.
   class RowPainter {
   public:
     struct Row {
@@ -54,13 +55,14 @@ namespace luciole {
     // Under selected text: the palette's color for it, weaker where text could not be read on it.
     const Color& selectionColor() const noexcept { return m_selection; }
 
-    // Runs `build`, which fills every batch of the view from begin() to end(). A texture that grows voids what was put
-    // in before, so `build` then runs again. False when there is no texture to draw from.
-    template <typename Build> bool draw(std::chrono::microseconds budget, Build build) {
-      if (!start(budget)) {
+    // Runs `build`, which fills every batch of the view from begin() to end(). A texture that starts over voids what
+    // was put in before, so `build` then runs again. `changed` tells that the view shows something else than in the
+    // last draw: a full texture starts over once for that. False when there is no texture to draw from.
+    template <typename Build> bool draw(std::chrono::microseconds budget, bool changed, Build build) {
+      if (!start(budget, changed)) {
         return false;
       }
-      for (int growth = 0; growth <= kMostGrowths; ++growth) {
+      for (int again = 0; again <= kMostStarts; ++again) {
         m_missing = false;
         mark();
         build();
@@ -68,7 +70,6 @@ namespace luciole {
           break;
         }
       }
-      mark(); // one that is still not whole shows more characters than the largest texture holds
       return true;
     }
     // Characters were left out of the last draw().
@@ -83,10 +84,10 @@ namespace luciole {
     void addPlain(GlyphBatchNode& batch, std::string_view text, double x, double y, const Color& color);
 
   private:
-    static constexpr int kMostGrowths = 3; // of the texture, from the smallest to the largest
+    static constexpr int kMostStarts = 4; // of the texture in one draw: three to grow, and one at its largest
 
     void readColors(std::span<const Color> behind);
-    bool start(std::chrono::microseconds budget);
+    bool start(std::chrono::microseconds budget, bool changed);
     void mark();
     const GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
 
@@ -96,6 +97,8 @@ namespace luciole {
     int m_cellWidth = 0;
     int m_cellHeight = 0;
     bool m_missing = false;
+    bool m_full = false;            // no character has found room since the draw began
+    bool m_mayStartOver = false;    // the texture, for what is shown now
     std::uint64_t m_generation = 0; // of the texture the batches were filled from
     std::chrono::microseconds m_budget{0};
     std::optional<std::chrono::steady_clock::time_point> m_until; // set by the first new character of a draw

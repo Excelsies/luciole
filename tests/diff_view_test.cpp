@@ -368,6 +368,48 @@ namespace {
     TEST_CHECK(rig.view->nextChange() && !rig.copied());
     (void)rig.settle();
   }
+
+  // More characters than the largest texture holds: the view comes to rest without those that have no place, and draws
+  // the lines it is scrolled to whole.
+  void restsWithMoreThanATextureHolds(::test::SceneCapture& capture) {
+    std::string text;
+    const auto add = [&](std::uint32_t character, bool ends) {
+      std::string out(6, '\0');
+      out.resize(static_cast<std::size_t>(g_unichar_to_utf8(character, out.data())));
+      text += out + (ends ? "\n" : "");
+    };
+    for (std::uint32_t i = 0; i < 2000; ++i) {
+      add(0x4E00 + i, (i + 1) % 40 == 0);
+    }
+    for (std::uint32_t i = 0; i < 50; ++i) {
+      add(0xAC00 + i, true);
+    }
+    Rig rig(capture, "", std::move(text));
+    rig.width = 3000;
+    rig.height = 2000;
+    rig.scale = 2;
+    rig.view->setTextSize(DiffView::kMaxTextSize);
+    const auto settle = [&] {
+      (void)rig.frame();
+      Pump::until([&] {
+        rig.view->update();
+        return rig.view->settled();
+      });
+      return rig.view->quads();
+    };
+    settle();
+    TEST_CHECK(rig.view->textureBytes() == 2048U * 2048U * 4U);
+    const auto asked = rig.framesAsked;
+    for (int i = 0; i < 20; ++i) {
+      rig.view->update();
+    }
+    TEST_CHECK(rig.framesAsked == asked && rig.view->settled());
+    rig.view->scrollTo(0, rig.view->maxScrollY());
+    const auto shown = settle();
+    rig.view->setShown(false); // which lets the texture go
+    rig.view->setShown(true);
+    TEST_CHECK(rig.view->textureBytes() < 2048U * 2048U * 4U && shown > 20 && settle() == shown);
+  }
 } // namespace
 
 int main() {
@@ -396,6 +438,7 @@ int main() {
   readsInEveryPalette(*capture);
   recolors(*capture);
   restsAndHides(*capture);
+  restsWithMoreThanATextureHolds(*capture);
   saysThatTheEngineStopped(*capture);
   return 0;
 }
