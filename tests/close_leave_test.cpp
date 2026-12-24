@@ -211,6 +211,42 @@ namespace {
     TEST_CHECK(selection.focused && rig.browser.model().entry(*selection.focused)->name == "a.txt");
   }
 
+  // The dismissal cannot put the list back on the edited file when the listing lacks it (a filter hides it): the page
+  // holds its leave while the aim stays, and asks again once the aim moves to another file.
+  void aDismissalHoldsTheLeaveWhileTheListingLacksTheEditedFile(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write(".a.txt", "hidden\n");
+    folder.files.write("c.txt", "gamma\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.browser.model().setFilter(luciole::FilterOptions{.showHidden = true, .text = {}, .showBackups = true});
+    rig.edit(".a.txt");
+    rig.type("1");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    Close close;
+    close.ask({&rig});
+    rig.browser.model().setFilter(luciole::FilterOptions{}); // the edited file leaves the listing
+    rig.dismiss();
+    rig.frames([&] { return close.resumed == 1; });
+    TEST_CHECK(close.closed == 0 && rig.editor->gate().editing() && rig.editor->unsaved());
+    const int asked = rig.asks;
+    for (int frame = 0; frame < 30; ++frame) {
+      rig.frame();
+    }
+    TEST_CHECK(rig.asks == asked && !rig.question);
+    TEST_CHECK(rig.editor->gate().editing() && rig.editor->unsaved());
+    TEST_CHECK(rig.editor->file() && rig.editor->file()->basename() == ".a.txt");
+    TEST_CHECK(folder.files.read(".a.txt") == "hidden\n");
+    // Another aim clears the hold: the page's own question opens, once.
+    rig.select("c.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.asks == asked + 1);
+    for (int frame = 0; frame < 30; ++frame) {
+      rig.frame();
+    }
+    TEST_CHECK(rig.asks == asked + 1 && rig.question.has_value());
+  }
+
   // The window's close button: the window asks first and closes on the action, which the gate lets through without
   // asking again; a dismissal keeps the window and the edit, and the next press asks again.
   void aWindowCloseAsksOnceAndADismissalKeepsTheWindow(::test::SceneCapture& capture) {
@@ -286,6 +322,7 @@ int main() {
   aDismissalOnTheSecondTabAbandonsThePaneClose(*capture);
   aDismissedQuestionKeepsTheWindow(*capture);
   aCloseJoiningThePagesOwnQuestionCancels(*capture);
+  aDismissalHoldsTheLeaveWhileTheListingLacksTheEditedFile(*capture);
   aWindowCloseAsksOnceAndADismissalKeepsTheWindow(*capture);
   aDismissedQuestionCancelsTheQuit(*capture);
   aCloseWithoutEditsRunsAtOnce(*capture);
