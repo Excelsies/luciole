@@ -432,6 +432,17 @@ namespace {
     rig.click(rig.slot().showChangesButton());
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     standsFor(b);
+    // What was pressed before the last press. The first ends as the preview goes out of sight, and that it was ended is
+    // heard after the second has begun.
+    git.hold(true);
+    rig.look("a.txt");
+    rig.frames([&] { return rig.state().available; });
+    rig.click(rig.slot().showChangesButton());
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    TEST_CHECK(rig.diff->follow(Location::fromPath((repository.folder / "a.txt").native()), nullptr, false));
+    rig.click(rig.slot().showChangesButton());
+    rig.frames([&] { return rig.diff->isOpen(); });
+    TEST_CHECK(rig.state().note.empty());
   }
 
   // The engine needs the name for the language only, so any name will do.
