@@ -491,6 +491,34 @@ namespace {
     }
   }
 
+  // What one offers for a place is not in the menu when it took itself away while it was asked, commands or none.
+  void offersNothingOnceGone(::test::SceneCapture& capture) {
+    Rig rig(capture, "one two\nthree\n");
+    rig.settle();
+    rig.focus();
+    std::optional<std::vector<std::vector<EditorCommand>>> groups;
+    rig.view->hooks.menuWanted = [&](auto found, LayoutRect) { groups = std::move(found); };
+    std::uint32_t id = 0;
+    bool leaves = false;
+    id = rig.view->extend({.actions = [&](std::uint32_t) {
+      if (leaves) {
+        rig.view->retract(id);
+      }
+      return std::vector<EditorCommand>{{.label = "Here", .shortcut = {}, .run = [] {}}};
+    }});
+    const auto offered = [&] {
+      groups.reset();
+      openMenu(rig, 100, 20);
+      Rig::until([&] { return groups.has_value(); });
+      return std::ranges::any_of(*groups, [](const auto& group) {
+        return std::ranges::contains(group, "Here", &EditorCommand::label);
+      });
+    };
+    TEST_CHECK(offered());
+    leaves = true;
+    TEST_CHECK(!offered());
+  }
+
   // One that takes itself away when its key asks whether it may run does not run, and the key is spent.
   void leavesWithItsKey(::test::SceneCapture& capture) {
     for (const bool closes : {false, true}) {
@@ -586,6 +614,72 @@ namespace {
     const auto line = [&](std::uint32_t at) { return rig.view->cellRect(at, 0)->y; };
     TEST_CHECK(line(3) == line(0) + (3 * rig.view->cellRect(0, 0)->height));
   }
+
+  // One added while another is laid out comes with the next frame, also when the first takes the last one away and runs
+  // the main loop, which gets the new one its line.
+  void addsWhileLaidOut(::test::SceneCapture& capture) {
+    Rig rig(capture, numbered(20));
+    rig.settle();
+    const auto id = rig.view->extend({});
+    std::uint32_t last = 0;
+    int added = 0;
+    int during = -1;
+    bool laying = false;
+    auto first = std::make_unique<Asking>();
+    first->laidOut = [&] {
+      if (during >= 0) {
+        return;
+      }
+      during = 0;
+      laying = true;
+      rig.view->removeElement(last);
+      const auto next = rig.view->cellRect(5, 0)->y;
+      auto second = std::make_unique<Asking>();
+      second->laidOut = [&] {
+        ++added;
+        during += laying ? 1 : 0;
+      };
+      TEST_CHECK(rig.view->addElement(id, {.line = 4, .height = 10, .node = std::move(second)}) != 0);
+      Rig::until([&] { return rig.view->cellRect(5, 0)->y == next + 10; });
+    };
+    (void)rig.view->addElement(id, {.line = 2, .height = 10, .node = std::move(first)});
+    last = rig.view->addElement(id, {.line = 8, .height = 10, .node = std::make_unique<Node>()});
+    Rig::until([&] {
+      rig.frame();
+      laying = false;
+      return during >= 0;
+    });
+    TEST_CHECK(during == 0);
+    rig.settle();
+    TEST_CHECK(added > 0);
+  }
+
+  // A turn of the wheel that takes the element away does not scroll the text on its way up from there.
+  void leavesWithTheWheel(::test::SceneCapture& capture) {
+    Rig rig(capture, numbered(200));
+    rig.settle();
+    const auto id = rig.view->extend({});
+    std::uint32_t element = 0;
+    bool leaves = false;
+    auto area = std::make_unique<InputArea>();
+    auto* const inside = area.get();
+    inside->setOnAxisHandler([&](const InputArea::PointerData&) {
+      if (leaves) {
+        rig.view->removeElement(element);
+      }
+      return false;
+    });
+    element = rig.view->addElement(id, {.line = 1, .height = 40, .node = std::move(area)});
+    rig.settle();
+    float x = 0;
+    float y = 0;
+    Node::absolutePosition(inside, x, y);
+    TEST_CHECK(rig.wheel(x + 20, y + 15, true, 1) && rig.view->scrollY() > 0);
+    rig.view->scrollTo(0, 0);
+    rig.settle();
+    leaves = true;
+    TEST_CHECK(!rig.wheel(x + 20, y + 15, true, 1) && rig.view->scrollY() == 0);
+  }
 } // namespace
 
 int main() {
@@ -610,7 +704,10 @@ int main() {
   revealsPastElements(*capture);
   outlivesTheEngine(*capture);
   changesWhileAsked(*capture);
+  offersNothingOnceGone(*capture);
   leavesWithItsKey(*capture);
   removesItself(*capture);
+  addsWhileLaidOut(*capture);
+  leavesWithTheWheel(*capture);
   return 0;
 }

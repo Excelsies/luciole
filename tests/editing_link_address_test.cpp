@@ -63,6 +63,8 @@ int main() {
     TEST_CHECK(!openableAddress(target));
   }
 
+  // A hyphen in two bytes, which is no UTF-8, does not become the name of another host.
+  TEST_CHECK(openableAddress("mailto:a@b%2D.org") == "mailto:a@b-.org" && !openableAddress("mailto:a@b%C0%AD.org"));
   // The first byte of a character of six at the end of the memory GLib takes for this one: nothing is read past it.
   TEST_CHECK(!openableAddress("mailto:" + std::string(120, 'a') + "@b.%FC"));
   TEST_CHECK(openableAddress("mailto:o'keeper@b.org") == "mailto:o'keeper@b.org");
