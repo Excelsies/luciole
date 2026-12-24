@@ -304,6 +304,11 @@ void EngineEditorView::replaceMatch(bool everywhere) {
     }
     return;
   }
+  if (everywhere && bar.options().pattern && m_find->matches.size() >= kMostMatches) {
+    m_find->bar->say(tr("editing.find.too-many"), false); // nobody knows how long it takes on the rest of the text
+    needFrame();
+    return;
+  }
   act(request::replace(bar.query(), bar.options(), bar.replacement(), !everywhere), true);
   if (!everywhere) {
     wishStep(true);

@@ -958,6 +958,7 @@
       "replace-all": "All",
       "replace-one": "Replace",
       "replacement": "Replace with",
+      "too-many": "Too many matches to replace them all.",
       "whole-words": "Whole words"
     },
     "notice": {

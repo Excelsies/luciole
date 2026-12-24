@@ -431,6 +431,42 @@ namespace {
     TEST_CHECK(rig.selections() == Selections{range(6, 7)});
   }
 
+  // Beyond the matches the search stopped at nothing is known of the pattern's time, so it cannot replace them all. A
+  // plain text can.
+  void replacesAllOfAPatternOnlyWhenAllAreFound(::test::SceneCapture& capture) {
+    const std::string text = std::string(10'000, 'a') + "\n";
+    FindRig rig(capture, text);
+    rig.press('h', kCtrl);
+    const auto& pattern = *rig.bar().children()[2]->children()[2];
+    const auto& all = *rig.bar().children()[3]->children()[2];
+    rig.clickNode(pattern);
+    rig.write("a");
+    rig.dispatcher.setFocus(&rig.bar().replacementArea());
+    rig.write("b");
+    rig.clickNode(all); // before the matches are known
+    rig.says(i18n::tr("editing.find.too-many"));
+    rig.press(XKB_KEY_F3);
+    rig.says("1 of 10000+");
+    rig.clickNode(all);
+    rig.says(i18n::tr("editing.find.too-many"));
+    TEST_CHECK(!rig.input(rig.bar().queryArea()).invalid() && rig.content() == text);
+    rig.press(XKB_KEY_Return); // one is still replaced
+    rig.says("1 of 9999");
+    rig.clickNode(all);
+    rig.says("No matches");
+    rig.focus();
+    rig.press('z', kCtrl);
+    rig.press('z', kCtrl);
+    rig.says("1 of 10000+"); // the pattern still
+    rig.press(XKB_KEY_F3);
+    rig.says("2 of 10000+");
+    rig.clickNode(pattern);
+    rig.says("1 of 10000+");
+    rig.clickNode(all);
+    rig.says("No matches");
+    TEST_CHECK(rig.content() == std::string(10'000, 'b') + "\n");
+  }
+
   // Questions for a plain text go to the text's engine one at a time, not letter by letter.
   void asksOneAtATime(::test::SceneCapture& capture) {
     FindRig rig(capture, std::string(1'000'000, 'a') + "\n");
@@ -494,6 +530,7 @@ int main() {
   followsTheText(*capture);
   asksOneAtATime(*capture);
   waitsForNoPattern(*capture);
+  replacesAllOfAPatternOnlyWhenAllAreFound(*capture);
   findsPatternsInAnyFile(*capture);
   restsWhileHidden(*capture);
   staysOutWithoutKeyboard(*capture);
