@@ -369,6 +369,17 @@ fs_dep = declare_dependency(link_with: fs_lib, include_directories: src_inc,
   dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
 )
 
+# Questions about a repository, put to the git program.
+git_lib = static_library('luciole-git',
+  files(
+    'src/git/committed_file.cpp',
+    'src/git/git_program.cpp',
+  ),
+  include_directories: src_inc,
+  dependencies: [fs_dep],
+)
+git_dep = declare_dependency(link_with: git_lib, include_directories: src_inc, dependencies: [fs_dep])
+
 config_lib = static_library('luciole-config',
   files(
     'src/config/diagnostic.cpp',
