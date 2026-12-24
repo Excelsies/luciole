@@ -846,11 +846,11 @@ app_workbench_dep = declare_dependency(link_with: app_workbench_lib, include_dir
 
 # The order in which a close asks pages with unsaved changes, apart from the window so its test can link it.
 app_close_lib = static_library('luciole-app-close',
-  files('src/app/close_gate.cpp', 'src/app/drive_leaving.cpp'),
+  files('src/app/close_gate.cpp', 'src/app/drive_leaving.cpp', 'src/app/leaving_pages.cpp'),
   include_directories: src_inc,
-  dependencies: [fs_dep],
+  dependencies: [fs_dep, browser_dep],
 )
-app_close_dep = declare_dependency(link_with: app_close_lib, include_directories: src_inc, dependencies: [fs_dep])
+app_close_dep = declare_dependency(link_with: app_close_lib, include_directories: src_inc, dependencies: [fs_dep, browser_dep])
 
 # Follows colors.toml and the desktop's GTK colors, apart from the window so its test can link it.
 app_palette_lib = static_library('luciole-app-palette',

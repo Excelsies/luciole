@@ -1,4 +1,5 @@
 #include "app/drive_leaving.h"
+#include "app/leaving_pages.h"
 #include "app/workspace_application.h"
 #include "core/deferred_call.h"
 
@@ -107,43 +108,11 @@ void WorkspaceApplication::executeAsked(
 
 std::vector<luciole::TabId>
 WorkspaceApplication::leavingPages(luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command) const {
-  const auto& record = m_model.windows().at(window);
-  const auto index = record.paneFor(tab);
-  if (!index) {
-    return {};
-  }
-  switch (command) {
-  case WorkspaceCommand::Close:
-    return {tab};
-  case WorkspaceCommand::ClosePane:
-    // closePane acts only on the selected tab of a pane of a split window, and closes every tab of that pane.
-    if (record.split() && record.panes[*index].selected == tab) {
-      return record.panes[*index].tabs;
-    }
-    return {};
-  case WorkspaceCommand::Split:
-    // Leaving split view keeps the pane of `tab` and closes every tab of the other.
-    if (record.split()) {
-      return record.panes[1 - *index].tabs;
-    }
-    return {};
-  default:
-    // Detach and MoveWindow carry the pages, with their Workbench session and editor, to the other window.
-    return {};
-  }
+  return luciole::leavingPages(m_model, window, tab, command);
 }
 
 std::vector<luciole::TabId> WorkspaceApplication::windowPages(luciole::WindowId window) const {
-  const auto found = m_model.windows().find(window);
-  if (found == m_model.windows().end()) {
-    return {};
-  }
-  std::vector<luciole::TabId> pages;
-  for (const auto& pane : found->second.panes) {
-    pages.insert(pages.end(), pane.tabs.begin(), pane.tabs.end());
-  }
-  std::ranges::stable_partition(pages, [active = found->second.active](auto page) { return page == active; });
-  return pages;
+  return luciole::windowPages(m_model, window);
 }
 
 void WorkspaceApplication::reveal(luciole::TabId page) {
