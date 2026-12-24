@@ -252,8 +252,7 @@ namespace {
     rig.saveKeys();
     TEST_CHECK(files.read("a.txt") == "x\n\na\nb\nc\n");
     TEST_CHECK(rig.slot().factsLabel().text().contains("5 lines"));
-    const auto generation = rig.browser.model().snapshot().generation;
-    rig.frames([&] { return rig.browser.model().snapshot().generation != generation; }); // the listing sees it
+    rig.frames([&] { return rig.slot().factsLabel().text().starts_with("9 bytes"); }); // the listing sees it
     rig.idle();
     TEST_CHECK(rig.slot().factsLabel().text().contains("5 lines"));
     rig.type("y");

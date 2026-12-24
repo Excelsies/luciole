@@ -70,15 +70,15 @@ namespace {
     TEST_CHECK(rig.editor->textFocused()); // the keyboard goes back to the editor
     rig.frames([&] { return !rig.editor->saving(); });
     TEST_CHECK(files.read("notes.md") == "Hi # Notes\n\nSome text.\n");
-    const auto rows = rig.browser.model().snapshot().generation;
-    rig.frames([&] { return rig.browser.model().snapshot().generation != rows; }); // the listing sees the save
+    // The listing sees the save, maybe before the save's end was delivered.
+    rig.frames([&] { return rig.slot().factsLabel().text().starts_with("23 bytes"); });
     for (int i = 0; i < 10; ++i) {
       rig.frame();
     }
     TEST_CHECK(rig.codeEditor() == view);
     TEST_CHECK(rig.bar().notice.empty());
     TEST_CHECK(rig.preview->loadsStarted() == 1);
-    TEST_CHECK(rig.slot().factsLabel().text().starts_with("23 bytes")); // the facts follow the listing
+    TEST_CHECK(rig.slot().factsLabel().text().starts_with("23 bytes"));
     // The save replaced the file; the list's model moved the cursor to the new entry itself, so nothing was put back.
     const auto cursor = luciole::workbenchFeed(rig.browser).cursor;
     TEST_CHECK(rig.reveals == 0 && cursor && cursor->location.basename() == "notes.md");
