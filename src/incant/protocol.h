@@ -191,6 +191,18 @@ namespace luciole::incant {
     std::vector<Span> newer;
   };
 
+  enum class BracketState : std::uint8_t {
+    None,       // no bracket is at the place
+    Pair,       // `partner` is the other one
+    Alone,      // it has no partner
+    OutOfReach, // its partner is too far away to be looked for
+  };
+  struct Bracket {
+    BracketState state = BracketState::None;
+    std::uint32_t position = 0;
+    std::uint32_t partner = 0;
+    bool operator==(const Bracket&) const = default;
+  };
   enum class FoldKind : std::uint8_t { Block, Comment, Imports, Section };
   // The lines after the first one through the last one are those to hide.
   struct Fold {
@@ -204,8 +216,8 @@ namespace luciole::incant {
     std::vector<Fold> folds;
   };
 
-  using Reply =
-      std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Folds>;
+  using Reply = std::variant<
+      Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -264,6 +276,8 @@ namespace luciole::incant {
     Request lines(LineAction action);
     // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.
     Request reload(std::string content);
+    // The bracket at the position, or else the one just before it, and its partner.
+    Request bracket(std::uint32_t position);
     // What can be folded. This reads the whole text.
     Request folds();
     // Needs no document.

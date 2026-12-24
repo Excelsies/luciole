@@ -1,0 +1,89 @@
+#include "ui/controls/engine_editor_view.h"
+#include "ui/controls/glyph_batch_node.h"
+#include "ui/palette.h"
+
+#include <algorithm>
+#include <cmath>
+#include <string_view>
+#include <utility>
+#include <variant>
+
+// The bracket at the caret and its partner.
+namespace {
+  namespace incant = luciole::incant;
+  namespace request = luciole::incant::request;
+
+  constexpr std::string_view kBrackets = "()[]{}";
+} // namespace
+
+void EngineEditorView::seekBracket() {
+  // What is on its way asks again with its answer, and a hidden view once it is shown.
+  const auto& known = rows();
+  const bool plain = m_text.settled() && visible() && known.selections.size() == 1 && known.selections.front().empty();
+  const auto of = std::pair(m_text.revision(), known.selections.front().head);
+  if (plain && m_bracketOf == of) {
+    return;
+  }
+  m_bracketOf.reset();
+  if (m_bracket) {
+    m_bracket.reset();
+    m_dirty = true;
+  }
+  const auto index = plain ? rowOf(known.caretLine) : std::nullopt;
+  if (!index) {
+    return; // asked once the caret's line is known
+  }
+  m_bracketOf = of;
+  const auto& text = rowAt(*index).text;
+  const auto at = known.caretColumn;
+  const auto bracket = [&](std::size_t byte) { return byte < text.size() && kBrackets.contains(text[byte]); };
+  if (!bracket(at) && (at == 0 || !bracket(at - 1))) {
+    return;
+  }
+  m_seeksBracket = true;
+  m_text.ask(request::bracket(of.second), [this, alive = std::weak_ptr<int>(m_alive)](const incant::Reply& reply) {
+    if (alive.expired()) {
+      return;
+    }
+    // Answers come in order, so this one is about the rows heard last.
+    m_seeksBracket = false;
+    const auto* const found = std::get_if<incant::Bracket>(&reply);
+    if (found != nullptr
+        && (found->state == incant::BracketState::Pair || found->state == incant::BracketState::Alone)) {
+      m_bracket = *found;
+      m_dirty = true;
+      needFrame();
+    }
+  });
+}
+
+void EngineEditorView::addBrackets(LineRange lines) {
+  if (!m_bracket) {
+    return;
+  }
+  const double thick = std::max(1.0, std::round(m_scale));
+  const bool pair = m_bracket->state == incant::BracketState::Pair;
+  const auto color = colorForRole(pair ? ColorRole::OnSurfaceVariant : ColorRole::Error);
+  const auto frame = [&](std::uint32_t position) {
+    const auto index = rowHolding(position);
+    if (!index) {
+      return;
+    }
+    const auto line = lineOfRow(*index);
+    const auto byte = position - rowAt(*index).position;
+    if (byte >= rowAt(*index).text.size() || line < lines.first || line >= lines.last || m_lineRows.hidden(line)) {
+      return;
+    }
+    const double x =
+        margin() - m_shownLeft + (static_cast<double>(shownRow(*index).cells.columnAt(byte)) * cellWidth());
+    const double y = lineTop(line);
+    m_textBatch->addRect(x, y, cellWidth(), thick, color);
+    m_textBatch->addRect(x, y + cellHeight() - thick, cellWidth(), thick, color);
+    m_textBatch->addRect(x, y, thick, cellHeight(), color);
+    m_textBatch->addRect(x + cellWidth() - thick, y, thick, cellHeight(), color);
+  };
+  frame(m_bracket->position);
+  if (pair) {
+    frame(m_bracket->partner);
+  }
+}

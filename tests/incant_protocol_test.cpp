@@ -170,6 +170,17 @@ namespace {
     TEST_CHECK(incant::frameHead(incant::request::marks(3), 1, 2) == Bytes{}.u32(13).u32(1).u8(32).u32(2).u32(3).out);
   }
 
+  void readsBrackets() {
+    const auto bracket = incant::readReply(Bytes{}.u32(1).u8(8).u8(1).u32(4).u32(9).out);
+    TEST_CHECK(bracket.has_value());
+    TEST_CHECK(
+        (std::get<incant::Bracket>(bracket->reply)
+         == incant::Bracket{.state = incant::BracketState::Pair, .position = 4, .partner = 9})
+    );
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(8).u8(4).u32(4).u32(9).out));
+    TEST_CHECK(incant::frameHead(incant::request::bracket(7), 1, 2) == Bytes{}.u32(13).u32(1).u8(25).u32(2).u32(7).out);
+  }
+
   void readsFolds() {
     const auto folds = [](std::uint32_t first, std::uint32_t last, std::uint32_t next) {
       return incant::readReply(
@@ -315,6 +326,7 @@ int main() {
   readsEveryReply();
   readsWhatComparesTexts();
   readsMarks();
+  readsBrackets();
   readsFolds();
   refusesWhatIsNotThere();
   refusesComparisonsThatAreWrong();

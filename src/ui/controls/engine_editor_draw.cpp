@@ -97,6 +97,7 @@ void EngineEditorView::buildText(LineRange lines) {
   }
   addHiddenSigns(lines);
   addMarks(lines);
+  addBrackets(lines);
   addLink();
   m_textBatch->end();
 }

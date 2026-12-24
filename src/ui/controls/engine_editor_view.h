@@ -95,6 +95,8 @@ public:
   std::size_t textureBytes() const { return m_painter.textureBytes(); }
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
+  // The bracket at the caret, while it is shown.
+  const std::optional<luciole::incant::Bracket>& bracket() const noexcept { return m_bracket; }
   // Lines a fold hides have no place in the view.
   bool lineHidden(std::uint32_t line) const { return m_lineRows.hidden(line); }
 
@@ -231,6 +233,11 @@ private:
   bool wheel(const InputArea::PointerData& pointer);
   // Goes on scrolling while a drag is past the edge.
   void dragPast(float x, float y);
+
+  // engine_editor_bracket.cpp
+  // Asks for the bracket at the caret, unless it is known already.
+  void seekBracket();
+  void addBrackets(LineRange lines);
 
   // engine_editor_folds.cpp
   Folds& folds();
@@ -439,6 +446,10 @@ private:
   std::optional<std::pair<float, float>> m_dragTo;   // a drag that waits for the engine
   std::pair<float, float> m_dragAt;                  // where the pointer dragged last
   EdgeScroll m_edge;
+  std::optional<luciole::incant::Bracket> m_bracket;
+  // The text and the caret it was asked for last.
+  std::optional<std::pair<std::uint64_t, std::uint32_t>> m_bracketOf;
+  bool m_seeksBracket = false; // an answer is on its way
   std::chrono::steady_clock::time_point m_lastPress;
   float m_lastPressX = 0;
   float m_lastPressY = 0;

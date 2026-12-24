@@ -245,6 +245,18 @@ namespace luciole::incant {
       return out;
     }
 
+    Bracket readBracket(Fields& fields) {
+      Bracket out;
+      const auto state = fields.byte();
+      if (state > static_cast<std::uint8_t>(BracketState::OutOfReach)) {
+        fields.fail(std::format("a bracket of the unknown state {}", state));
+      }
+      out.state = static_cast<BracketState>(state);
+      out.position = fields.number();
+      out.partner = fields.number();
+      return out;
+    }
+
     Folds readFolds(Fields& fields) {
       Folds out;
       out.folds.resize(fields.count(9));
@@ -374,6 +386,9 @@ namespace luciole::incant {
       out.reply = std::move(copied);
       break;
     }
+    case 8:
+      out.reply = readBracket(fields);
+      break;
     case 9:
       out.reply = readFolds(fields);
       break;
@@ -506,6 +521,7 @@ namespace luciole::incant {
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
+    Request bracket(std::uint32_t position) { return numbered(25, position); }
     Request folds() { return made(26); }
     Request hello() { return made(30); }
 

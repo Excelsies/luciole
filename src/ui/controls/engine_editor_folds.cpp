@@ -457,6 +457,7 @@ void EngineEditorView::askFarRows(std::vector<request::LineRange> wanted) {
           }
           all.marks.insert(all.marks.end(), part.marks.begin(), part.marks.end());
         }
+        seekBracket();
         m_dirty = true;
         needFrame();
       }

@@ -121,6 +121,7 @@ void EngineEditorView::setShown(bool shown) {
   if (m_find && !m_find->known) {
     askMatches();
   }
+  seekBracket();
   needFrame();
 }
 
@@ -158,6 +159,7 @@ void EngineEditorView::heard(Cause cause) {
     notifyInputMethod();
   }
   foldsHeard(cause);
+  seekBracket();
   needFrame();
   tellHeard(cause);
 }
@@ -438,6 +440,7 @@ bool EngineEditorView::settled() const {
           && m_text.settled()
           && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
           && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed && !m_folds->caretAsked))
+          && !m_seeksBracket
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
           && m_shownTop == m_top
