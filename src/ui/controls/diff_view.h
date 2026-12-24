@@ -26,12 +26,16 @@ class Scrollbar;
 class TextClipboard;
 class TextureManager;
 
+// What became of the byte order mark a text may start with. It is in no line, so no change shows it.
+enum class DiffStartMark : std::uint8_t { Same, Added, Removed };
+
 // What a view of changes says of the two texts as a whole.
 struct DiffSummary {
   std::size_t changes = 0;
   std::uint32_t added = 0; // lines
   std::uint32_t removed = 0;
   bool onlyLineBreaks = false; // every change is in line breaks, a missing last one included
+  DiffStartMark startMark = DiffStartMark::Same;
   bool operator==(const DiffSummary&) const = default;
 };
 

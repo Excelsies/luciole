@@ -67,17 +67,17 @@ namespace {
       const auto from = Clock::now();
       (void)capture.capture(*rig.view, rig.width, rig.height, 1);
       drawing += milliseconds(Clock::now() - from);
-      drawn = rig.framesAsked;
     };
     draw();
     while (!rig.view->settled()) {
       TEST_CHECK(Clock::now() - start < std::chrono::seconds(40));
-      g_main_context_iteration(nullptr, TRUE);
+      g_main_context_iteration(nullptr, drawn == rig.framesAsked ? TRUE : FALSE); // a frame asked for is due now
       Pump::pump();
       if (rig.comparisons > 0 && compared == 0) {
         compared = milliseconds(Clock::now() - start);
       }
       if (drawn != rig.framesAsked) {
+        drawn = rig.framesAsked; // before the frame, which may ask for the next one
         rig.view->update();
         draw();
       }

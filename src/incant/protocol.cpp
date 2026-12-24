@@ -181,9 +181,14 @@ namespace luciole::incant {
       for (auto& operation : out.operations) {
         operation = fields.byte();
       }
-      out.languages.resize(fields.count(4));
+      constexpr std::uint8_t kFormats = 1;
+      constexpr std::uint8_t kComments = 2;
+      out.languages.resize(fields.count(5));
       for (auto& language : out.languages) {
-        language = fields.text();
+        language.name = fields.text();
+        const auto abilities = fields.byte();
+        language.formats = (abilities & kFormats) != 0;
+        language.comments = (abilities & kComments) != 0;
       }
       return out;
     }
@@ -241,6 +246,9 @@ namespace luciole::incant {
         older = std::uint64_t{change.olderFirst} + change.olderCount;
         newer = std::uint64_t{change.newerFirst} + change.newerCount;
       }
+      const auto marks = fields.byte();
+      out.olderMark = (marks & 1U) != 0;
+      out.newerMark = (marks & 2U) != 0;
       return out;
     }
 
@@ -405,10 +413,10 @@ namespace luciole::incant {
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
-    Request replaceAll(std::string text) {
+    Request reload(std::string content) {
       std::string fields;
-      put(fields, text.size());
-      return {.operation = 23, .fields = std::move(fields), .content = std::move(text)};
+      put(fields, content.size());
+      return {.operation = 36, .fields = std::move(fields), .content = std::move(content)};
     }
 
     Request hello() { return made(30); }

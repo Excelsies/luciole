@@ -66,6 +66,10 @@ namespace luciole {
 
     // The changes heard last, given out once.
     std::vector<editing::DiffChange> takeChanges() { return std::move(m_changes); }
+    // Whether each text starts with a byte order mark, which no change tells of.
+    bool startsWithMark(editing::DiffSide side) const noexcept {
+      return side == editing::DiffSide::Older ? m_olderMark : m_newerMark;
+    }
     // Lines of a text; one that ends in a line break has no line after it.
     std::uint32_t lines(editing::DiffSide side) const { return tail(side).lines; }
     // False for a text whose last line has no line break; true for an empty text.
@@ -132,6 +136,8 @@ namespace luciole {
     std::optional<std::uint32_t> m_keptLine;
     Side m_olderLines;
     Side m_newerLines;
+    bool m_olderMark = false;
+    bool m_newerMark = false;
     std::map<std::uint32_t, std::optional<incant::Words>> m_words; // none while the answer is owed
     std::string m_failure;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers check it is still there

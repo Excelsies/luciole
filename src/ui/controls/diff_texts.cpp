@@ -116,6 +116,8 @@ namespace luciole {
                  .kind = static_cast<editing::DiffChangeKind>(change.kind)}
             );
           }
+          m_olderMark = found.olderMark;
+          m_newerMark = found.newerMark;
           m_olderLines = {};
           m_newerLines = {};
           m_words.clear();
@@ -133,7 +135,7 @@ namespace luciole {
       m_newer.send(request::pick(*keep, incant::PickUnit::Cursor, false), [](const incant::Reply&) {});
     }
     m_newer.send(
-        request::replaceAll(std::move(text)),
+        request::reload(std::move(text)),
         [this, alive = std::weak_ptr<int>(m_alive), kept = keep.has_value()](incant::Reply reply) {
           if (alive.expired()) {
             return;

@@ -113,10 +113,16 @@ namespace luciole::incant {
   };
 
   // What an engine can do, for a host that needs more than the first engines had.
+  struct Language {
+    std::string name;
+    bool formats = false;  // the engine can format it
+    bool comments = false; // it has comments to put lines in and out of
+    bool operator==(const Language&) const = default;
+  };
   struct Hello {
     std::string version;
     std::vector<std::uint8_t> operations;
-    std::vector<std::string> languages;
+    std::vector<Language> languages;
   };
   // Rows asked for by read(), in the parts asked for; a part past the end begins at the last line.
   struct Lines {
@@ -140,6 +146,9 @@ namespace luciole::incant {
   // They ascend, with as many unchanged lines between two of them in both documents, and at least one.
   struct Changes {
     std::vector<Change> changes;
+    // Whether each text starts with a byte order mark, which is in no line and so in no change.
+    bool olderMark = false;
+    bool newerMark = false;
   };
   // Bytes [start, end) of a document.
   struct Span {
@@ -199,8 +208,8 @@ namespace luciole::incant {
     Request pick(std::uint32_t position, PickUnit unit, bool add);
     Request copy();
     Request lines(LineAction action);
-    // Another text in place of this one, as one edit that keeps what both have and with it the selections.
-    Request replaceAll(std::string text);
+    // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.
+    Request reload(std::string content);
     // Needs no document.
     Request hello();
     struct LineRange {

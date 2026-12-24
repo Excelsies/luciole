@@ -86,7 +86,7 @@ namespace {
   }
 
   std::string helloReply() {
-    return Bytes{}.u32(1).u8(10).text("0.2").u32(3).u8(1).u8(33).u8(200).u32(2).text("rust").text("c").out;
+    return Bytes{}.u32(1).u8(10).text("0.2").u32(3).u8(1).u8(33).u8(200).u32(2).text("rust").u8(3).text("c").u8(2).out;
   }
 
   // Two parts of a text of 9 lines, the first with a mark on it.
@@ -101,7 +101,7 @@ namespace {
 
   std::string changesReply() {
     auto bytes = change(Bytes{}.u32(1).u8(13).u32(2), 0, 0, 0, 2);
-    return bytes.u32(4).u32(1).u32(6).u32(0).u8(2).out;
+    return bytes.u32(4).u32(1).u32(6).u32(0).u8(2).u8(2).out;
   }
 
   std::string wordsReply() { return Bytes{}.u32(1).u8(14).u32(2).u32(3).u32(5).u32(5).u32(9).u32(1).u32(7).u32(7).out; }
@@ -111,7 +111,12 @@ namespace {
     TEST_CHECK(greeting.has_value());
     const auto& hello = std::get<incant::Hello>(greeting->reply);
     TEST_CHECK(hello.version == "0.2" && hello.operations == (std::vector<std::uint8_t>{1, 33, 200}));
-    TEST_CHECK(hello.languages == (std::vector<std::string>{"rust", "c"}));
+    TEST_CHECK(
+        hello.languages
+        == (std::vector<incant::Language>{
+            {.name = "rust", .formats = true, .comments = true}, {.name = "c", .comments = true}
+        })
+    );
 
     const auto read = incant::readReply(linesReply());
     TEST_CHECK(read.has_value());
@@ -125,6 +130,8 @@ namespace {
     const auto compared = incant::readReply(changesReply());
     TEST_CHECK(compared.has_value());
     const auto& changes = std::get<incant::Changes>(compared->reply).changes;
+    TEST_CHECK(!std::get<incant::Changes>(compared->reply).olderMark);
+    TEST_CHECK(std::get<incant::Changes>(compared->reply).newerMark);
     TEST_CHECK(changes.size() == 2 && changes[0] == (incant::Change{.newerCount = 2}));
     TEST_CHECK(changes[1].olderFirst == 4 && changes[1].olderCount == 1 && changes[1].newerFirst == 6);
     TEST_CHECK(changes[1].kind == incant::ChangeKind::LineBreaks);
@@ -205,10 +212,10 @@ namespace {
         "two lines at one position"
     );
     refuses(head(13).u32(0xFFFFFFFF).out, "a count of changes nothing backs");
-    refuses(change(head(13).u32(1), 3, 0, 3, 0).out, "a change of nothing");
-    refuses(change(head(13).u32(1), 3, 1, 4, 1).out, "a gap of two lengths");
-    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 4, 1, 4, 1).out, "two changes that touch");
-    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 1, 1, 1, 1).out, "changes in the wrong order");
+    refuses(change(head(13).u32(1), 3, 0, 3, 0).u8(0).out, "a change of nothing");
+    refuses(change(head(13).u32(1), 3, 1, 4, 1).u8(0).out, "a gap of two lengths");
+    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 4, 1, 4, 1).u8(0).out, "two changes that touch");
+    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 1, 1, 1, 1).u8(0).out, "changes in the wrong order");
     refuses(head(14).u32(2).u32(3).u32(6).u32(5).u32(9).u32(0).out, "words that overlap");
     refuses(head(14).u32(0).u32(1).u32(3).u32(2).out, "reversed words");
   }
@@ -225,9 +232,9 @@ namespace {
     TEST_CHECK(incant::frameHead(erase, 1, 1) == Bytes{}.u32(11).u32(1).u8(7).u32(1).u8(0).u8(1).out);
     const auto select = incant::request::select({{.anchor = 1, .head = 2}});
     TEST_CHECK(incant::frameHead(select, 1, 1) == Bytes{}.u32(21).u32(1).u8(4).u32(1).u32(1).u32(1).u32(2).out);
-    const auto replace = incant::request::replaceAll("new");
-    TEST_CHECK(replace.content == "new");
-    TEST_CHECK(incant::frameHead(replace, 1, 2) == Bytes{}.u32(16).u32(1).u8(23).u32(2).u32(3).out);
+    const auto reload = incant::request::reload("new");
+    TEST_CHECK(reload.content == "new");
+    TEST_CHECK(incant::frameHead(reload, 1, 2) == Bytes{}.u32(16).u32(1).u8(36).u32(2).u32(3).out);
     TEST_CHECK(incant::frameHead(incant::request::hello(), 1, 0) == Bytes{}.u32(9).u32(1).u8(30).u32(0).out);
     const auto read = incant::request::read({{.firstLine = 4, .lineCount = 6}, {.firstLine = 20, .lineCount = 1}});
     TEST_CHECK(

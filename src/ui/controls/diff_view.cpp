@@ -101,6 +101,9 @@ void DiffView::compared() {
     summary.removed += change.olderCount;
     summary.onlyLineBreaks = summary.onlyLineBreaks && change.kind == editing::DiffChangeKind::LineBreaks;
   }
+  if (const bool newer = m_texts.startsWithMark(Side::Newer); newer != m_texts.startsWithMark(Side::Older)) {
+    summary.startMark = newer ? DiffStartMark::Added : DiffStartMark::Removed;
+  }
   m_summary = summary;
   keepReading(place);
   m_moved = true;

@@ -189,6 +189,32 @@ namespace {
     TEST_CHECK(same.rows() == "~50" && same.view->summary()->changes == 0);
   }
 
+  // A byte order mark is in no line, so only the summary tells of it.
+  void tellsOfAByteOrderMark(::test::SceneCapture& capture) {
+    const std::string mark = "\xEF\xBB\xBF";
+    Rig rig(capture, "one\ntwo\n", mark + "one\ntwo\n");
+    (void)rig.settle();
+    TEST_CHECK(rig.view->summary() == (DiffSummary{.startMark = DiffStartMark::Added}));
+    rig.view->replaceNewer("one\nthree\n");
+    Pump::until([&] { return rig.view->summary()->changes == 1; });
+    TEST_CHECK(rig.view->summary()->startMark == DiffStartMark::Same);
+    Rig gone(capture, mark + "one\n", "one\n");
+    (void)gone.settle();
+    TEST_CHECK(gone.view->summary() == (DiffSummary{.startMark = DiffStartMark::Removed}));
+    Rig both(capture, mark + "one\n", mark + "one\n");
+    (void)both.settle();
+    TEST_CHECK(both.view->summary() == DiffSummary{});
+  }
+
+  // The newer text is what it is given to the byte, other line breaks included.
+  void takesOverLineBreaks(::test::SceneCapture& capture) {
+    Rig rig(capture, "one\ntwo\n", "one\ntwo\n");
+    (void)rig.settle();
+    rig.view->replaceNewer("one\r\ntwo\r\n");
+    Pump::until([&] { return rig.comparisons == 2; });
+    TEST_CHECK(rig.view->summary()->changes == 1 && rig.view->summary()->onlyLineBreaks);
+  }
+
   // Another newer text shows its own changes, and what was read stays where it is on the screen.
   void followsANewerText(::test::SceneCapture& capture) {
     const auto before = numbered(0, 400);
@@ -323,6 +349,8 @@ int main() {
   holdsWhatIsInView(*capture);
   ignoresBlanksAndNamesLineBreaks(*capture);
   showsEmptyTexts(*capture);
+  tellsOfAByteOrderMark(*capture);
+  takesOverLineBreaks(*capture);
   followsANewerText(*capture);
   readsInEveryPalette(*capture);
   recolors(*capture);
