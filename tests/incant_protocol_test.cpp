@@ -181,6 +181,63 @@ namespace {
     TEST_CHECK(incant::frameHead(incant::request::bracket(7), 1, 2) == Bytes{}.u32(13).u32(1).u8(25).u32(2).u32(7).out);
   }
 
+  void readsBlocks() {
+    using incant::BlockKind;
+    using incant::RunStyle;
+    const auto start = [] { return Bytes{}.u32(1).u8(7); };
+    const auto head = [](Bytes& bytes, BlockKind kind, unsigned depth, std::uint32_t first,
+                         std::uint32_t last) -> Bytes& {
+      return bytes.u8(static_cast<unsigned>(kind)).u8(depth).u32(first).u32(last);
+    };
+    auto bytes = start().u32(8);
+    head(bytes, BlockKind::Heading, 0, 0, 0).u8(2).u32(1).u8(0).text("Title");
+    head(bytes, BlockKind::Quote, 0, 2, 4);
+    head(bytes, BlockKind::ListItem, 1, 2, 4).u8(1).u32(7).u8(2);
+    head(bytes, BlockKind::Paragraph, 2, 2, 4).u32(2);
+    bytes.u8(RunStyle::kLink | RunStyle::kImage).text("pic").u32(1).u32(0).u8(RunStyle::kStrong).text("x");
+    head(bytes, BlockKind::Code, 0, 6, 8).text("Rust").u32(7).u32(1).text("let").u32(1).u32(0).u32(3).u8(4);
+    head(bytes, BlockKind::Table, 0, 10, 12).u32(2).u8(3).u8(9).u32(2).u32(1).u32(1).u8(0).text("h").u32(0);
+    head(bytes, BlockKind::Rule, 0, 14, 14);
+    head(bytes, BlockKind::Image, 0, 16, 16).u32(1).u8(RunStyle::kImage).text("").u32(0);
+    bytes.u32(2).text("a.png").text("https://a.org");
+    const auto read = incant::readReply(bytes.out);
+    TEST_CHECK(read.has_value());
+    const auto& [blocks, targets] = std::get<incant::Blocks>(read->reply);
+    TEST_CHECK(blocks.size() == 8 && targets.size() == 2 && targets[1] == "https://a.org");
+    TEST_CHECK(blocks[0].kind == BlockKind::Heading && blocks[0].level == 2 && blocks[0].text[0].text == "Title");
+    TEST_CHECK(blocks[1].kind == BlockKind::Quote && blocks[1].firstLine == 2 && blocks[1].lastLine == 4);
+    TEST_CHECK(blocks[2].numbered && blocks[2].number == 7 && blocks[2].task == incant::TaskState::Done);
+    TEST_CHECK(blocks[2].depth == 1 && blocks[3].depth == 2 && blocks[3].text.size() == 2);
+    TEST_CHECK(blocks[3].text[0].link == 1 && blocks[3].text[0].image == 0 && blocks[3].text[1].text == "x");
+    TEST_CHECK(blocks[4].language == "Rust" && blocks[4].codeLine == 7 && blocks[4].code[0].text == "let");
+    TEST_CHECK(blocks[4].code[0].tokens[0].kind == incant::TokenKind::Keyword);
+    TEST_CHECK((blocks[5].alignments == std::vector{incant::CellAlign::Right, incant::CellAlign::None}));
+    TEST_CHECK(blocks[5].rows.size() == 2 && blocks[5].rows[0][0][0].text == "h" && blocks[5].rows[1].empty());
+    TEST_CHECK(blocks[6].kind == BlockKind::Rule && blocks[7].kind == BlockKind::Image);
+    // Cut off anywhere, it is refused.
+    for (std::size_t size = 5; size < bytes.out.size(); ++size) {
+      TEST_CHECK(!incant::readReply(bytes.out.substr(0, size)));
+    }
+
+    const auto two = [&](std::uint32_t first, std::uint32_t last, std::uint32_t next) {
+      auto out = start().u32(2);
+      head(out, BlockKind::Rule, 0, first, last);
+      head(out, BlockKind::Rule, 0, next, 9);
+      return incant::readReply(out.u32(0).out).has_value();
+    };
+    TEST_CHECK(two(2, 2, 2) && two(2, 5, 3) && !two(2, 1, 3) && !two(3, 3, 2));
+    auto unknown = start().u32(1).u8(9).u8(0).u32(0).u32(0).u32(0);
+    TEST_CHECK(!incant::readReply(unknown.out));
+    // A count of more than the bytes can hold, and a token past its text.
+    TEST_CHECK(!incant::readReply(start().u32(0xFFFFFFFF).out));
+    auto token = start().u32(1);
+    head(token, BlockKind::Code, 0, 0, 1).text("").u32(1).u32(1).text("ab").u32(1).u32(0).u32(3).u8(0).u32(0);
+    TEST_CHECK(!incant::readReply(token.out));
+    TEST_CHECK(
+        incant::frameHead(incant::request::blocks(3, 5), 1, 2) == Bytes{}.u32(17).u32(1).u8(24).u32(2).u32(3).u32(5).out
+    );
+  }
+
   void readsFolds() {
     const auto folds = [](std::uint32_t first, std::uint32_t last, std::uint32_t next) {
       return incant::readReply(
@@ -328,6 +385,7 @@ int main() {
   readsMarks();
   readsBrackets();
   readsFolds();
+  readsBlocks();
   refusesWhatIsNotThere();
   refusesComparisonsThatAreWrong();
   writesRequests();

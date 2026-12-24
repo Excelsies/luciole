@@ -78,6 +78,9 @@ public:
   std::optional<std::uint32_t> caretPosition() const;
   // Logical pixels, clamped to the content.
   void scrollTo(double x, double y);
+  // The line at the top, and putting one there.
+  std::uint32_t topLine() const { return lineUnder(m_top - margin()); }
+  void scrollToLine(std::uint32_t line) { scrollToDevice(m_left, line > 0 ? textTop(line) + margin() : 0); }
 
   double scrollX() const { return m_left / m_scale; }
   double scrollY() const { return m_top / m_scale; }

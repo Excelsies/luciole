@@ -970,6 +970,16 @@
       "too-many": "Too many matches to replace them all.",
       "whole-words": "Whole words"
     },
+    "formatted": {
+      "empty": "This file is empty.",
+      "failed": "The formatted view is not available: {reason}",
+      "image": "Image: {name}",
+      "image-unnamed": "Image",
+      "show": "Show Formatted",
+      "show-text": "Show Text",
+      "show-text-tooltip": "Show the text to edit it",
+      "show-tooltip": "Show the text as it reads"
+    },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."

@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -27,6 +28,8 @@ namespace luciole {
     bool unsaved = false;
     // A sentence under the buttons; empty for none.
     std::string notice = {}; // NOLINT(readability-redundant-member-init)
+    // Whether the edited text is shown as it reads, which a button switches; none, and no button, for other files.
+    std::optional<bool> formatted = std::nullopt;
     bool operator==(const ColumnPreviewEditBar&) const = default;
   };
 
@@ -120,6 +123,7 @@ namespace luciole {
     Button& enableEditingButton() const noexcept { return *m_enable; }
     Button& saveButton() const noexcept { return *m_save; }
     Button& stopEditingButton() const noexcept { return *m_stop; }
+    Button& formattedButton() const noexcept { return *m_formatted; }
     const Label& unsavedLabel() const noexcept { return *m_unsaved; }
     const Label& noticeLabel() const noexcept { return *m_notice; }
     bool keepsKeyboard() const noexcept { return m_keepsKeyboard; }
@@ -132,6 +136,7 @@ namespace luciole {
     std::function<void()> onEnableEditing;
     std::function<void()> onSave;
     std::function<void()> onStopEditing;
+    std::function<void(bool formatted)> onShowFormatted;
     // The button that opens the file's changes, only while they are available.
     std::function<void()> onShowChanges;
 
@@ -165,6 +170,7 @@ namespace luciole {
     Button* m_enable = nullptr;
     Button* m_save = nullptr;
     Button* m_stop = nullptr;
+    Button* m_formatted = nullptr;
     Label* m_unsaved = nullptr;
     Label* m_notice = nullptr;
     ColumnPreviewEditBar m_bar;

@@ -35,6 +35,8 @@ namespace luciole {
     std::function<bool()> mayGoBack = nullptr;
     // More commands for the menu at this position; asked each time it opens.
     std::function<std::vector<EditorCommand>(std::uint32_t position)> actions = nullptr;
+    std::function<void(bool formatted)> formattedWanted = nullptr;        // the view's key for the switch
+    std::function<void(const std::string& address)> linkOpened = nullptr; // a click on a link of the formatted text
   };
 
   // What the facts line counts in a file: the lines of a text, or the rows and columns of a table.
@@ -66,6 +68,9 @@ namespace luciole {
     // The caret's position in the file's bytes, and moving it; for a session whose texts are jumped to.
     virtual std::optional<std::uint32_t> caret() const { return std::nullopt; }
     virtual void goTo(std::uint32_t position) { (void)position; }
+    // Whether the text is shown as it reads instead of as it is edited; none for a text that has no such view.
+    virtual std::optional<bool> formatted() const { return std::nullopt; }
+    virtual void setFormatted(bool formatted) { (void)formatted; }
     // Hidden, the view holds no texture and runs no timer.
     virtual void setShown(bool shown) = 0;
     // Once per frame before layout, with the preview's text size.

@@ -45,6 +45,9 @@ namespace test {
     // The height of one line of text at `fontSize` as the rig measures it: the text scale applied.
     float lineHeight(float fontSize);
 
+    // What `capture` arranges with, for a test that times the layout without the drawing.
+    Renderer& renderer();
+
     // Uploads textures for the image nodes of scenes this rig draws; the caller unloads them.
     TextureManager& textureManager();
 

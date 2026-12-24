@@ -1,21 +1,28 @@
 #include "app/page/preview_edit_engine.h"
 
 #include "app/page/preview_edit_text.h"
+#include "core/deferred_call.h"
+#include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/background_job.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
 #include "model/private_key.h"
 #include "ui/controls/engine_editor_view.h"
+#include "ui/controls/flex.h"
+#include "ui/controls/markdown_view.h"
+#include "ui/workbench/text_scale.h"
 
 #include <ctime>
 #include <format>
 #include <glib.h>
 #include <utility>
+#include <xkbcommon/xkbcommon-keysyms.h>
 
 namespace luciole {
   namespace {
     constexpr Logger kLog("text-engine");
+    constexpr std::string_view kMarkdown = "Markdown"; // the engine's name for it
 
     std::string clockTime() {
       const std::time_t now = std::time(nullptr);
@@ -80,6 +87,9 @@ namespace luciole {
       : m_engine(std::move(engine)), m_text(m_engine), m_copyInterval(copyInterval) {
     m_text.onModified = [this] {
       planCopy();
+      if (m_formatted != nullptr) {
+        m_formatted->textChanged();
+      }
       if (m_events.edited) {
         m_events.edited();
       }
@@ -220,13 +230,73 @@ namespace luciole {
     if (m_text.closed()) {
       sayClosed();
     }
-    return view;
+    if (m_text.language() != kMarkdown || !m_events.formattedWanted) {
+      return view;
+    }
+    (void)view->extend({
+        .commands = {{
+            .command =
+                {.label = i18n::tr("editing.formatted.show"),
+                 .shortcut = std::nullopt,
+                 .run = [wanted = m_events.formattedWanted] { wanted(true); }},
+            .key = {.sym = XKB_KEY_m, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
+            .mayRun = [this] { return !m_text.closed(); },
+        }},
+    });
+    auto views = std::make_unique<Flex>();
+    views->setDirection(FlexDirection::Vertical);
+    views->setAlign(FlexAlign::Stretch);
+    view->setFlexGrow(1);
+    views->addChild(std::move(view));
+    m_views = views.get();
+    return views;
+  }
+
+  std::optional<bool> EngineEditSession::formatted() const {
+    if (m_views == nullptr || (m_text.closed() && m_formatted == nullptr)) {
+      return std::nullopt;
+    }
+    return m_formatted != nullptr;
+  }
+
+  void EngineEditSession::setFormatted(bool formatted) {
+    if (this->formatted().value_or(formatted) == formatted) {
+      return;
+    }
+    if (!formatted) {
+      const auto line = m_formatted->moved() ? std::optional(m_formatted->topLine()) : std::nullopt;
+      // The view may be what is calling, so it goes once it has returned.
+      auto gone = m_views->removeChild(std::exchange(m_formatted, nullptr));
+      DeferredCall::callLater([gone = std::shared_ptr<Node>(std::move(gone))] {});
+      m_view->setShown(m_shown);
+      if (line) {
+        m_view->scrollToLine(*line);
+      }
+      return;
+    }
+    auto view = std::make_unique<MarkdownView>(m_text, m_view->topLine());
+    view->hooks = {
+        .frameNeeded = m_events.frameNeeded,
+        .saveRequested = m_events.saveRequested,
+        .closed = [wanted = m_events.formattedWanted] { wanted(false); },
+        .linkOpened = m_events.linkOpened,
+    };
+    if (m_textSize > 0) {
+      view->setTextSize(m_textSize);
+    }
+    view->setTextScale(systemTextScale());
+    view->setFlexGrow(1);
+    m_view->setShown(false);
+    m_formatted = static_cast<MarkdownView*>(m_views->addChild(std::move(view)));
+    m_formatted->setShown(m_shown);
   }
 
   // The events stay: an answer that comes without a view may still change modified().
   void EngineEditSession::dropView() {
     m_changeMarks.reset();
     m_view = nullptr;
+    m_views = nullptr;
+    m_formatted = nullptr;
   }
 
   void EngineEditSession::markChanges(std::optional<Location> file) {
@@ -243,15 +313,29 @@ namespace luciole {
     }
   }
 
-  InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->keyArea() : nullptr; }
+  InputArea* EngineEditSession::focusArea() const {
+    return m_formatted != nullptr ? &m_formatted->inputArea() : m_view != nullptr ? &m_view->keyArea() : nullptr;
+  }
 
-  bool EngineEditSession::key(const InputArea::KeyData& key) { return m_view != nullptr && m_view->key(key); }
+  bool EngineEditSession::key(const InputArea::KeyData& key) {
+    return m_formatted != nullptr ? m_formatted->key(key) : m_view != nullptr && m_view->key(key);
+  }
+
+  void EngineEditSession::reload(std::string&& bytes) {
+    m_text.reload(std::move(bytes));
+    if (m_formatted != nullptr) {
+      m_formatted->textChanged();
+    }
+  }
 
   std::optional<std::uint32_t> EngineEditSession::caret() const {
     return m_view != nullptr ? m_view->caretPosition() : std::nullopt;
   }
 
   void EngineEditSession::goTo(std::uint32_t position) {
+    if (m_formatted != nullptr) {
+      m_events.formattedWanted(false); // a place in the text is seen in the editor
+    }
     if (m_view != nullptr) {
       m_view->goTo(position);
     }
@@ -260,7 +344,11 @@ namespace luciole {
   void EngineEditSession::setShown(bool shown) {
     if (m_view != nullptr && shown != m_shown) {
       m_shown = shown;
-      m_view->setShown(shown);
+      if (m_formatted != nullptr) {
+        m_formatted->setShown(shown);
+      } else {
+        m_view->setShown(shown);
+      }
     }
   }
 
@@ -271,8 +359,14 @@ namespace luciole {
     if (textSize != m_textSize) {
       m_textSize = textSize;
       m_view->setTextSize(textSize);
+      if (m_formatted != nullptr) {
+        m_formatted->setTextSize(textSize);
+      }
     }
-    if (m_shown) {
+    if (m_formatted != nullptr) {
+      m_formatted->setTextScale(systemTextScale());
+      m_formatted->update();
+    } else if (m_shown) {
       m_view->update();
     }
   }

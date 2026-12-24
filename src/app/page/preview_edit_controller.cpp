@@ -57,6 +57,7 @@ namespace luciole {
       m_view->onEnableEditing = {};
       m_view->onSave = {};
       m_view->onStopEditing = {};
+      m_view->onShowFormatted = {};
       m_view->setKeepsKeyboard(false);
     }
   }
@@ -68,6 +69,7 @@ namespace luciole {
     view.onEnableEditing = [this] { enable(); };
     view.onSave = [this] { save(); };
     view.onStopEditing = [this] { stop(); };
+    view.onShowFormatted = [this](bool formatted) { showFormatted(formatted); };
     // The pane's controls leave the keyboard with the editor while a file is edited.
     view.setKeepsKeyboard(m_session != nullptr);
     refresh();
@@ -88,6 +90,7 @@ namespace luciole {
     m_view->onEnableEditing = {};
     m_view->onSave = {};
     m_view->onStopEditing = {};
+    m_view->onShowFormatted = {};
     m_view->setEditBar({});
     m_view->setKeepsKeyboard(false);
     m_view = nullptr;
@@ -403,12 +406,33 @@ namespace luciole {
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
             .actions = [this](std::uint32_t) { return moreCommands(); },
+            .formattedWanted = [this](bool formatted) { showFormatted(formatted); },
+            .linkOpened =
+                [this](const std::string& address) {
+                  if (m_hooks.link) {
+                    m_hooks.link(address);
+                  }
+                },
         }
     );
     m_editorNode = view.get();
     m_editorShown = true;
     m_hadKeyboard = false;
     m_view->setContent(std::move(view));
+    refresh(); // whether the text can be shown formatted is known with the view
+  }
+
+  void PreviewEditController::showFormatted(bool formatted) {
+    if (m_editorNode == nullptr) {
+      return;
+    }
+    const bool keyboard = textFocused();
+    m_session->setFormatted(formatted);
+    if (keyboard) {
+      refocus(); // each of the two views has its own area for the keys
+    }
+    refresh();
+    m_hooks.frameNeeded();
   }
 
   void PreviewEditController::dropView() {

@@ -99,6 +99,15 @@ namespace test {
       m_text.measureCharSpans(m_scale, text, fontSize * m_textScale, byteOffsets, outSpans, font);
     }
 
+    std::unique_ptr<TextSelectionLayout> makeTextSelectionLayout(
+        std::string_view text, float fontSize, const TextFont& font, float maxWidth, int maxLines, TextAlign align,
+        TextEllipsize ellipsize, bool markup
+    ) override {
+      return m_text.makeTextSelectionLayout(
+          m_scale, text, fontSize * m_textScale, font, maxWidth, maxLines, align, ellipsize, markup
+      );
+    }
+
     TextMetrics measureGlyph(char32_t codepoint, float fontSize) override {
       const auto m = m_glyphs.measureGlyph(m_scale, codepoint, fontSize);
       return TextMetrics{
@@ -441,6 +450,8 @@ namespace test {
     const TextFont font{.weight = weight, .family = {}, .features = {}};
     return m_renderer->measureText(text, fontSize, font, 0.0F, 0, TextAlign::Start, TextEllipsize::End, false).width;
   }
+
+  Renderer& SceneCapture::renderer() { return *m_renderer; }
 
   GlPixels SceneCapture::capture(Node& root, int width, int height, float scale) {
     if (width <= 0 || height <= 0 || !std::isfinite(scale) || scale <= 0.0F) {

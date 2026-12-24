@@ -149,6 +149,7 @@ namespace luciole::test::edit {
     std::optional<PreviewEditController::Uses> uses; // a search asked for
     std::vector<Location> opens;                     // files the editor asked the list to show
     std::vector<Location> scripts;                   // files the user's scripts were asked for
+    std::vector<std::string> links;                  // addresses of links clicked
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -219,6 +220,7 @@ namespace luciole::test::edit {
           .uses = [this](auto asked) { uses = std::move(asked); },
           .open = [this](const Location& file) { opens.push_back(file); },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
+          .link = [this](const std::string& address) { links.push_back(address); },
       });
       mount();
     }

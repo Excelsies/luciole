@@ -44,6 +44,8 @@ namespace luciole::incant {
         std::move_only_function<void(std::optional<std::string> refusal)> done
     );
 
+    // The engine's name of the language the text is in.
+    const std::string& language() const noexcept { return m_language; }
     // The rows, the selections and the caret heard last.
     const Rows& rows() const noexcept { return m_rows; }
     // Changes with every answer that brought rows.
@@ -105,6 +107,7 @@ namespace luciole::incant {
     void close();
 
     Document m_document;
+    std::string m_language;
     Rows m_rows;
     std::uint64_t m_heard = 0;
     std::uint32_t m_first = 0;

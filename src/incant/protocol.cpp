@@ -99,6 +99,25 @@ namespace luciole::incant {
       std::string m_error;
     };
 
+    // Tokens that must lie in their text, in order.
+    std::vector<Token> readTokens(Fields& fields, std::string_view text) {
+      std::vector<Token> out(fields.count(9));
+      std::uint32_t reached = 0;
+      for (auto& token : out) {
+        token.start = fields.number();
+        token.end = fields.number();
+        const auto kind = fields.byte();
+        token.kind =
+            kind <= static_cast<std::uint8_t>(TokenKind::Punctuation) ? static_cast<TokenKind>(kind) : TokenKind::Name;
+        if (token.start < reached || token.end < token.start || token.end > text.size()) {
+          fields.fail("a token outside its row");
+          break;
+        }
+        reached = token.end;
+      }
+      return out;
+    }
+
     Row readRow(Fields& fields) {
       Row row;
       row.position = fields.number();
@@ -106,20 +125,7 @@ namespace luciole::incant {
       const auto flags = fields.byte();
       row.colored = (flags & 1U) != 0;
       row.cut = (flags & 2U) != 0;
-      row.tokens.resize(fields.count(9));
-      std::uint32_t reached = 0;
-      for (auto& token : row.tokens) {
-        token.start = fields.number();
-        token.end = fields.number();
-        const auto kind = fields.byte();
-        token.kind =
-            kind <= static_cast<std::uint8_t>(TokenKind::Punctuation) ? static_cast<TokenKind>(kind) : TokenKind::Name;
-        if (token.start < reached || token.end < token.start || token.end > row.text.size()) {
-          fields.fail("a token outside its row");
-          break;
-        }
-        reached = token.end;
-      }
+      row.tokens = readTokens(fields, row.text);
       return row;
     }
 
@@ -277,6 +283,114 @@ namespace luciole::incant {
       return out;
     }
 
+    MarkdownText readRuns(Fields& fields) {
+      MarkdownText out(fields.count(5));
+      for (auto& run : out) {
+        run.style = fields.byte();
+        run.text = fields.text();
+        run.link = (run.style & RunStyle::kLink) != 0 ? fields.number() : 0;
+        run.image = (run.style & RunStyle::kImage) != 0 ? fields.number() : 0;
+        if (fields.failed()) {
+          break;
+        }
+      }
+      return out;
+    }
+
+    void readCode(Fields& fields, Block& block) {
+      block.language = fields.text();
+      block.codeLine = fields.number();
+      block.code.resize(fields.count(8));
+      for (auto& line : block.code) {
+        line.text = fields.text();
+        line.tokens = readTokens(fields, line.text);
+        if (fields.failed()) {
+          break;
+        }
+      }
+    }
+
+    void readTable(Fields& fields, Block& block) {
+      block.alignments.resize(fields.count(1));
+      for (auto& align : block.alignments) {
+        const auto value = fields.byte();
+        align = value <= static_cast<std::uint8_t>(CellAlign::Right) ? static_cast<CellAlign>(value) : CellAlign::None;
+      }
+      block.rows.resize(fields.count(4));
+      for (auto& row : block.rows) {
+        row.resize(fields.count(4));
+        for (auto& cell : row) {
+          cell = readRuns(fields);
+        }
+        if (fields.failed()) {
+          break;
+        }
+      }
+    }
+
+    Block readBlock(Fields& fields) {
+      Block out;
+      const auto kind = fields.byte();
+      if (kind > static_cast<std::uint8_t>(BlockKind::FrontMatter)) {
+        fields.fail("a block of an unknown kind"); // where the next one starts is not known
+        return out;
+      }
+      out.kind = static_cast<BlockKind>(kind);
+      out.depth = fields.byte();
+      out.firstLine = fields.number();
+      out.lastLine = fields.number();
+      switch (out.kind) {
+      case BlockKind::Heading:
+        out.level = fields.byte();
+        out.text = readRuns(fields);
+        break;
+      case BlockKind::Paragraph:
+      case BlockKind::Image:
+        out.text = readRuns(fields);
+        break;
+      case BlockKind::ListItem: {
+        out.numbered = fields.byte() != 0;
+        out.number = fields.number();
+        const auto task = fields.byte();
+        out.task = task <= static_cast<std::uint8_t>(TaskState::Done) ? static_cast<TaskState>(task) : TaskState::None;
+        break;
+      }
+      case BlockKind::Code:
+      case BlockKind::FrontMatter:
+        readCode(fields, out);
+        break;
+      case BlockKind::Table:
+        readTable(fields, out);
+        break;
+      case BlockKind::Quote:
+      case BlockKind::Rule:
+        break;
+      }
+      return out;
+    }
+
+    Blocks readBlocks(Fields& fields) {
+      Blocks out;
+      const auto count = fields.count(10);
+      out.blocks.reserve(count);
+      std::uint32_t reached = 0;
+      for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
+        auto block = readBlock(fields);
+        // They are looked up by halves, so they have to rise.
+        if (block.firstLine < reached || block.lastLine < block.firstLine) {
+          fields.fail("blocks out of order");
+          break;
+        }
+        reached = block.firstLine;
+        out.blocks.push_back(std::move(block));
+      }
+      out.targets.resize(fields.count(4));
+      for (auto& target : out.targets) {
+        target = fields.text();
+      }
+      return out;
+    }
+
     Failure readFailure(Fields& fields) {
       Failure out{.message = fields.text(), .reason = FailureReason::Refused};
       const auto reason = fields.byte();
@@ -388,6 +502,9 @@ namespace luciole::incant {
     }
     case 8:
       out.reply = readBracket(fields);
+      break;
+    case 7:
+      out.reply = readBlocks(fields);
       break;
     case 9:
       out.reply = readFolds(fields);
@@ -522,6 +639,12 @@ namespace luciole::incant {
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
     Request bracket(std::uint32_t position) { return numbered(25, position); }
+    Request blocks(std::uint32_t firstLine, std::uint32_t lineCount) {
+      auto out = numbered(24, firstLine);
+      put(out.fields, lineCount);
+      return out;
+    }
+
     Request folds() { return made(26); }
     Request hello() { return made(30); }
 

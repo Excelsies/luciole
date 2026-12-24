@@ -94,6 +94,8 @@ namespace luciole {
       // Optional: the user's scripts, to run one on the edited file, which has no unsaved changes then. Without it the
       // editor's menu does not offer them.
       std::function<void(const Location& file)> scripts = nullptr;
+      // Optional: opens the address of a link the user clicked, a web page or a mail address.
+      std::function<void(const std::string& address)> link = nullptr;
     };
 
     // What the column preview does for the editor.
@@ -266,6 +268,8 @@ namespace luciole {
     void changedElsewhere();
     void cancelReload();
     void showView();
+    // Shows the edited text as it reads, or as it is edited.
+    void showFormatted(bool formatted);
     void dropView();
     void listed(const DirectoryEntry& entry);
     void refresh();

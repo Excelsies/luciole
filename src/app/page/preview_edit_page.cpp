@@ -96,7 +96,8 @@ namespace {
 
 std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
     PageContext& page, std::function<std::uint32_t()> modifiers,
-    std::function<void(const luciole::Location& file, LayoutRect at)> scripts
+    std::function<void(const luciole::Location& file, LayoutRect at)> scripts,
+    std::function<void(const luciole::Location& location)> launch
 ) {
   // The parts of the question while it is open; the dialog owns them.
   auto shown = std::make_shared<luciole::SaveQuestion>();
@@ -175,6 +176,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
+      .link = [launch = std::move(launch)](const std::string& address) { launch(luciole::Location::fromUri(address)); },
   });
 }
 

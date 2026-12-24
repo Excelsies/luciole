@@ -22,6 +22,7 @@ namespace luciole {
           .saveAvailable = m_gate.saveEnabled(),
           .unsaved = m_gate.dirty(),
           .notice = m_notice,
+          .formatted = m_session->formatted(),
       };
     }
     if (!m_offer) {

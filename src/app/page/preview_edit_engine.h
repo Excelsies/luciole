@@ -21,6 +21,7 @@
 #include <utility>
 
 class EngineEditorView;
+class MarkdownView;
 
 namespace luciole {
   // The largest file edited through the text engine.
@@ -86,6 +87,8 @@ namespace luciole {
     bool key(const InputArea::KeyData& key) override;
     std::optional<std::uint32_t> caret() const override;
     void goTo(std::uint32_t position) override;
+    std::optional<bool> formatted() const override;
+    void setFormatted(bool formatted) override;
     void setShown(bool shown) override;
     void update(float textSize) override;
     bool modified() const override { return m_text.modified(); }
@@ -98,7 +101,7 @@ namespace luciole {
     bool savesCopy() const override { return m_text.closed(); }
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
-    void reload(std::string&& bytes) override { m_text.reload(std::move(bytes)); }
+    void reload(std::string&& bytes) override;
 
     // Marks what changed in this file since the last commit while there is a view; none for nothing.
     void markChanges(std::optional<Location> file);
@@ -119,6 +122,8 @@ namespace luciole {
     incant::EditedText m_text;
     PreviewEditEvents m_events;
     EngineEditorView* m_view = nullptr;
+    Node* m_views = nullptr;                          // holds both views, for a text that can be shown formatted
+    MarkdownView* m_formatted = nullptr;              // while the text is shown so, over the hidden editor
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     float m_textSize = 0;

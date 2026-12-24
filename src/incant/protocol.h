@@ -203,6 +203,69 @@ namespace luciole::incant {
     std::uint32_t partner = 0;
     bool operator==(const Bracket&) const = default;
   };
+  // What a run of text is, as bits.
+  struct RunStyle {
+    static constexpr std::uint8_t kStrong = 1;
+    static constexpr std::uint8_t kEmphasis = 2;
+    static constexpr std::uint8_t kStrikethrough = 4;
+    static constexpr std::uint8_t kCode = 8;
+    static constexpr std::uint8_t kLink = 16;
+    static constexpr std::uint8_t kImage = 32; // the text is its description, which may be empty
+    static constexpr std::uint8_t kHtml = 64;  // a tag or a comment of the source, never to be interpreted
+  };
+
+  struct TextRun {
+    std::uint8_t style = 0;
+    std::string text; // a line break in it is one to draw
+    // Indexes in the targets, for a run with the bit.
+    std::uint32_t link = 0;
+    std::uint32_t image = 0;
+    bool operator==(const TextRun&) const = default;
+  };
+  using MarkdownText = std::vector<TextRun>;
+
+  enum class BlockKind : std::uint8_t {
+    Paragraph,
+    Heading,
+    Quote,
+    ListItem,
+    Code,
+    Table,
+    Rule,
+    Image, // a text of one run that is an image
+    FrontMatter,
+  };
+  enum class CellAlign : std::uint8_t { None, Left, Center, Right };
+  enum class TaskState : std::uint8_t { None, Open, Done };
+
+  struct CodeLine {
+    std::string text;
+    std::vector<Token> tokens; // in order, inside the text
+  };
+
+  // A part of a Markdown document. Quotes and list items come before the blocks they hold, which are one deeper.
+  struct Block {
+    BlockKind kind = BlockKind::Paragraph;
+    std::uint8_t depth = 0;
+    std::uint8_t level = 0; // of a heading, from 1
+    bool numbered = false;  // a list item, which has the number then
+    TaskState task = TaskState::None;
+    std::uint32_t number = 0;
+    std::uint32_t firstLine = 0;
+    std::uint32_t lastLine = 0;
+    std::uint32_t codeLine = 0; // the source line of the first line of code
+    MarkdownText text;
+    std::string language; // of code, by the engine's name or as the source has it
+    std::vector<CodeLine> code;
+    std::vector<CellAlign> alignments;
+    std::vector<std::vector<MarkdownText>> rows; // of a table, the head first; one may have fewer cells than others
+  };
+
+  struct Blocks {
+    std::vector<Block> blocks;        // their first lines never fall
+    std::vector<std::string> targets; // of links and images, as the document has them: any scheme, any path
+  };
+
   enum class FoldKind : std::uint8_t { Block, Comment, Imports, Section };
   // The lines after the first one through the last one are those to hide.
   struct Fold {
@@ -217,7 +280,8 @@ namespace luciole::incant {
   };
 
   using Reply = std::variant<
-      Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds>;
+      Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds,
+      Blocks>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -278,6 +342,9 @@ namespace luciole::incant {
     Request reload(std::string content);
     // The bracket at the position, or else the one just before it, and its partner.
     Request bracket(std::uint32_t position);
+    // The blocks of a Markdown document that touch these lines, whole, and the quotes and list items around them. Other
+    // documents get a failure.
+    Request blocks(std::uint32_t firstLine, std::uint32_t lineCount);
     // What can be folded. This reads the whole text.
     Request folds();
     // Needs no document.

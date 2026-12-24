@@ -166,6 +166,17 @@ namespace luciole {
                            }
                          }}
                 ),
+                ui::button(
+                    {.out = &m_formatted,
+                     .variant = ButtonVariant::Default,
+                     .paddingH = Style::spaceSm,
+                     .onClick =
+                         [this] {
+                           if (m_bar.formatted && onShowFormatted) {
+                             onShowFormatted(!*m_bar.formatted);
+                           }
+                         }}
+                ),
                 ui::label(
                     {.out = &m_unsaved,
                      .text = i18n::tr("editing.bar.unsaved"),
@@ -324,7 +335,7 @@ namespace luciole {
     m_changesRow->setTextSize(m_textSize);
     showBadge();
     const float height = std::round(m_textSize * kButtonHeightPerText);
-    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop}) {
+    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop, m_formatted}) {
       button->setFontSize(m_textSize);
       button->setControlHeight(height);
     }
@@ -460,6 +471,13 @@ namespace luciole {
     show(*m_enable, m_bar.shown && !m_bar.editing);
     show(*m_save, m_bar.shown && m_bar.editing);
     show(*m_stop, m_bar.shown && m_bar.editing);
+    show(*m_formatted, m_bar.shown && m_bar.editing && m_bar.formatted);
+    if (m_bar.formatted) {
+      m_formatted->setText(i18n::tr(*m_bar.formatted ? "editing.formatted.show-text" : "editing.formatted.show"));
+      m_formatted->setTooltip(
+          i18n::tr(*m_bar.formatted ? "editing.formatted.show-text-tooltip" : "editing.formatted.show-tooltip")
+      );
+    }
     // The mark keeps its place for as long as a file is edited, so the content below does not move when it comes or
     // goes.
     show(*m_unsaved, m_bar.shown && m_bar.editing);
@@ -513,7 +531,7 @@ namespace luciole {
     m_keeper->setEnabled(keeps);
     // A focusable control takes the focus on a press, and a press on nothing drops it.
     m_changesRow->setKeepsKeyboard(keeps);
-    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop}) {
+    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop, m_formatted}) {
       button->inputArea()->setFocusable(!keeps);
     }
   }

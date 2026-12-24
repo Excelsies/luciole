@@ -32,7 +32,10 @@ namespace luciole::incant {
   ) {
     m_document.send(request::open(fileName, std::move(content)), [this, done = std::move(done)](Reply reply) mutable {
       const auto* failure = std::get_if<Failure>(&reply);
-      m_opened = std::holds_alternative<Opened>(reply);
+      if (auto* opened = std::get_if<Opened>(&reply)) {
+        m_opened = true;
+        m_language = std::move(opened->language);
+      }
       done(
           m_opened ? std::nullopt
                    : std::optional(failure != nullptr ? failure->message : std::string("an answer of another kind"))
