@@ -136,6 +136,9 @@ namespace {
     auto scan = incant::request::scan("f", "a.rs", "f()");
     TEST_CHECK(scan.operation == 20 && scan.content == "f()");
     TEST_CHECK(scan.fields == std::string("\1\0\0\0f\4\0\0\0a.rs\3\0\0\0", 17));
+    TEST_CHECK(
+        incant::frameHead(incant::request::reload("new"), 1, 1) == Bytes{}.u32(16).u32(1).u8(36).u32(1).u32(3).out
+    );
     const auto move = incant::request::move(incant::Direction::Forward, incant::MoveUnit::LineEdge, 3, true);
     TEST_CHECK(incant::frameHead(move, 1, 1) == Bytes{}.u32(16).u32(1).u8(15).u32(1).u8(1).u8(2).u32(3).u8(1).out);
     const auto pick = incant::request::pick(9, incant::PickUnit::Document, false);

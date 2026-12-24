@@ -74,6 +74,9 @@ namespace luciole::incant {
     void copy(ContentHandler handler);
     // The bytes of the last content(), asked for at `revision`, are in the file.
     void saved(std::uint64_t revision);
+    // Takes over what the file holds now, for a text without changes of its own. The selections stay on their text,
+    // and what is in view stays there. It can be undone.
+    void reload(std::string content);
 
     std::function<void(Cause cause)> onRows;
     // modified() may have changed.

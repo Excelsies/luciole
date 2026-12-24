@@ -159,6 +159,14 @@ namespace luciole::incant {
     );
   }
 
+  void EditedText::reload(std::string content) {
+    if (m_closed || modified()) {
+      return;
+    }
+    ++m_revision;
+    send(request::reload(std::move(content)), Cause::Look);
+  }
+
   void EditedText::saved(std::uint64_t revision) {
     m_rows.modified = m_revision != revision;
     if (!m_closed && m_save) {

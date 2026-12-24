@@ -156,6 +156,8 @@ namespace luciole::incant {
     // What one keystroke types, a line break for Enter: brackets and quotes come in pairs and lines are indented.
     Request type(std::string_view text);
     Request saved(std::uint32_t save);
+    // What the file holds now, to the byte. It counts as saved.
+    Request reload(std::string content);
     Request move(Direction direction, MoveUnit unit, std::uint32_t count, bool extend);
     Request pick(std::uint32_t position, PickUnit unit, bool add);
     Request copy();

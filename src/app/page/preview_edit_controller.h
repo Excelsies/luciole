@@ -156,6 +156,8 @@ namespace luciole {
     // An open table cell field commits first, so its text counts.
     bool unsaved();
     bool saving() const { return m_gate.saving(); }
+    // The edited file changed on disk and is being read again.
+    bool reloading() const noexcept { return m_reload.has_value(); }
     // The file being edited, or none.
     const std::optional<Location>& file() const noexcept { return m_file; }
     // Changes to a file of the drive at `root` are not saved yet, or a save of one is running.
@@ -249,6 +251,9 @@ namespace luciole {
     void failed(const std::string& sentence);
     void closeQuestion();
     void close();
+    // preview_edit_reload.cpp: the edited file changed on disk.
+    void changedElsewhere();
+    void cancelReload();
     void showView();
     void dropView();
     void listed(const DirectoryEntry& entry);
@@ -290,6 +295,7 @@ namespace luciole {
     std::optional<FileShape> m_savedShape;
     FileShape m_savingShape;
     CancelToken m_saveToken;
+    std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
     bool m_replaces = false; // the next save may replace a file that changed on disk
     QuestionState m_replaceQuestion = QuestionState::None;

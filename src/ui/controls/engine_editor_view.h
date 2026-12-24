@@ -85,6 +85,7 @@ public:
   const std::string& composing() const noexcept { return m_composing; }
   // The rows in view are drawn as the engine has them, and nothing is on its way.
   bool settled() const;
+  std::uint32_t lineCount() const noexcept { return rows().lineCount; }
   bool blinking() const noexcept { return m_blinkTimer.active(); }
   std::size_t textureBytes() const { return m_painter.textureBytes(); }
   // Rectangles and characters in the meshes.

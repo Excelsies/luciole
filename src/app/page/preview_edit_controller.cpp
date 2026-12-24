@@ -50,6 +50,7 @@ namespace luciole {
       m_opening->cancel();
     }
     m_saveToken.cancel();
+    cancelReload();
     if (m_view != nullptr) {
       dropView();
       m_view->onEnableEditing = {};
@@ -347,6 +348,7 @@ namespace luciole {
     const bool keyboard = m_editorNode != nullptr && m_editorShown && (m_hadKeyboard || textFocused());
     dropView();
     m_table = nullptr;
+    cancelReload();
     m_session.reset();
     m_replaces = false;
     m_replaceQuestion = QuestionState::None;
@@ -418,7 +420,7 @@ namespace luciole {
       m_hooks.reveal(m_listed->file());
     }
     if (seen.changed && m_session) {
-      apply(m_gate.changedOnDisk());
+      changedElsewhere();
     }
     if (!m_session && !m_listed->awaited()) {
       m_listed.reset();

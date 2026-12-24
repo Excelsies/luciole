@@ -294,6 +294,12 @@ namespace luciole::incant {
     Request rescue() { return made(21); }
     Request saved(std::uint32_t save) { return numbered(14, save); }
 
+    Request reload(std::string content) {
+      auto out = numbered(36, static_cast<std::uint32_t>(content.size()));
+      out.content = std::move(content);
+      return out;
+    }
+
     Request move(Direction direction, MoveUnit unit, std::uint32_t count, bool extend) {
       auto out = made(15, {byte(direction), byte(unit)});
       put(out.fields, count);

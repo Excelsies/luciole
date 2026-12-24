@@ -85,7 +85,7 @@ With `workbench_incant_editor` on (Settings → Views → Workbench → Incant E
 - Shift+F12 (Find All Uses) opens a window with every use of the name at the caret in the project: the files below the nearest folder above that has a `.git`, or the file's own folder when there is none. In a Git repository the files that Git ignores are left out; elsewhere hidden files are. Files over 4 MiB, links and text that is not UTF-8 are not searched, and other files are searched as they are saved. Results appear as they are found. Choosing one opens that file for editing at that place, after the question about unsaved changes. Escape or closing the window ends the search.
 - Ctrl+Alt+- goes back to where the caret was before the last such jump, also in another file.
 - The secondary button opens a menu with Cut, Copy, Paste, Select All, Go to Declaration, Find All Uses and Go Back.
-- When the file changed on disk since it was opened, Save writes nothing and asks whether to replace it. Keep Editing leaves both the file and your text as they are.
+- When the file changes on disk and you have no unsaved changes, the editor shows what it holds now; Ctrl+Z goes back to what it held before. With unsaved changes the bar says so, Save writes nothing and asks whether to replace it. Keep Editing leaves both the file and your text as they are.
 - While there are unsaved changes, a copy of the text is written at most once a minute, to a file that disappears with the editor. When the engine stops or fails, the bar says so and the file takes no more changes. Save then leaves the file as it is and writes your text, or that copy of it, to a new file beside it, named like it with "(rescued)".
 
 ## Arrange the panes

@@ -131,6 +131,93 @@ namespace {
 
   // The question about leaving says that the file changed, and its Save then replaces it. Closed instead, it allows
   // nothing: the next save asks.
+  // A file that changes on disk is taken over when nothing would be lost, line breaks and byte order mark with it.
+  void takesWhatTheFileHolds(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\ntwo\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.key(XKB_KEY_Down);
+    rig.settle();
+    const std::string theirs = "\xEF\xBB\xBFzero\r\none\ntwo\n";
+    files.write("a.txt", theirs);
+    const auto lines = [&] { return view(rig)->lineCount(); };
+    rig.frames([&] { return rig.settled() && lines() == 4; });
+    TEST_CHECK(!rig.editor->unsaved() && rig.bar().notice.empty() && files.read("a.txt") == theirs);
+    // Our next save is of that file, so nothing is asked. The caret stayed on its text.
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(rig.asks == 0 && files.read("a.txt") == "\xEF\xBB\xBFzero\r\none\nXtwo\n");
+    // With changes of its own, the text stays.
+    rig.type("Y");
+    files.write("a.txt", "theirs once more, and longer\n");
+    rig.frames([&] { return !rig.bar().notice.empty(); });
+    TEST_CHECK(rig.editor->unsaved() && lines() == 4);
+    // And it stays when the file is none the editor takes.
+    files.write("b.txt", "fine\n");
+    rig.key('z', KeyMod::Ctrl);
+    rig.key(XKB_KEY_Escape);
+    if (rig.question) {
+      rig.chooseNo();
+    }
+    rig.idle();
+    rig.edit("b.txt");
+    files.write("b.txt", std::string("nul\0byte\n", 9));
+    rig.frames([&] { return !rig.bar().notice.empty(); });
+    TEST_CHECK(!rig.editor->unsaved() && lines() == 2);
+  }
+
+  // Typing, closing the editor or another change while a changed file is read: no save writes over what the editor has
+  // not shown.
+  void losesNoneWhileReading(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    const auto change = [&](std::string_view bytes) {
+      files.write("a.txt", bytes);
+      rig.frames([&] { return rig.editor->reloading(); }); // the answer comes with the next frame at the earliest
+    };
+    change("theirs, longer\n");
+    TEST_CHECK(rig.editor->key({.sym = 'X', .utf32 = 'X', .modifiers = 0, .pressed = true}));
+    rig.frames([&] { return !rig.editor->reloading() && !rig.bar().notice.empty(); });
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(files.read("a.txt") == "theirs, longer\n");
+    rig.answerSave();
+    TEST_CHECK(files.read("a.txt") == "Xmine\n");
+    rig.idle();
+
+    change("theirs, and longer than that\n");
+    TEST_CHECK(rig.editor->key({.sym = XKB_KEY_Escape, .utf32 = 0, .modifiers = 0, .pressed = true}));
+    TEST_CHECK(!rig.editor->file() && !rig.editor->reloading());
+    rig.idle();
+    TEST_CHECK(files.read("a.txt") == "theirs, and longer than that\n");
+  }
+
+  void until(const std::function<bool()>& done) {
+    const auto start = Clock::now();
+    while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(done());
+  }
+
+  // The text itself refuses it too when an edit is on its way.
+  void keepsAnUnansweredEdit() {
+    incant::EditedText text(incant::Engine::shared(program()).value());
+    bool opened = false;
+    text.open("a.txt", "one\n", [&](const auto& refusal) { opened = !refusal; });
+    until([&] { return opened; });
+    text.edit(incant::request::insert("X"));
+    text.reload("theirs\n");
+    std::optional<std::string> bytes;
+    text.content([&](auto given) { bytes = given.value(); });
+    until([&] { return bytes.has_value(); });
+    TEST_CHECK(bytes == "Xone\n");
+  }
+
   void asksWhileLeaving(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "mine\n");
@@ -353,15 +440,6 @@ namespace {
   }
 
   // Runs the main loop until `done`.
-  void until(const std::function<bool()>& done) {
-    const auto start = Clock::now();
-    while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
-      Rig::pump();
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-    TEST_CHECK(done());
-  }
-
   // One copy for each interval with changes in it and none without; a dead engine's copy is what a save writes.
   void savesTheCopyOfADeadEngine() {
     const Files files;
@@ -567,6 +645,7 @@ int main(int argc, char** argv) {
   }
   setPalette(luciole::test::tiles::testPalette());
   refusesOtherFiles();
+  keepsAnUnansweredEdit();
   keepsRecoveryCopies();
   savesTheCopyOfADeadEngine();
   if (::geteuid() == 0) {
@@ -579,6 +658,8 @@ int main(int argc, char** argv) {
   editsOtherEncodings(*capture);
   goesToPlaces(*capture);
   asksBeforeReplacing(*capture);
+  takesWhatTheFileHolds(*capture);
+  losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);
   keepsTheTextWhenAWriteFails(*capture);
   editsLargerFiles(*capture);

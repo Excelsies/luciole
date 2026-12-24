@@ -83,6 +83,9 @@ namespace luciole {
     virtual bool savesCopy() const { return false; }
     // Whether the user may let a save replace a file that changed since it was read.
     virtual bool mayReplaceChanged() const { return false; }
+    // Whether the text can become what the file holds now because it has no changes of its own, and making it so.
+    virtual bool mayReload() const { return false; }
+    virtual void reload(std::string bytes) { (void)bytes; }
     // The converter's name of the encoding the bytes are written in; empty for UTF-8.
     virtual std::string_view charset() const { return {}; }
     // The bytes of `revision` were written to the file.
