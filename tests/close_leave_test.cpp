@@ -73,17 +73,29 @@ namespace {
     TEST_CHECK(all.size() == 3 && all.front() == b && sorted(all) == Pages({a, b, s}));
   }
 
-  // What the command then does, so the sets above are the pages that really go.
+  // What the command then does, so the sets above are the pages that really go: asked first, then run on a copy.
   void matchesModel() {
-    luciole::TabWorkspace workspace;
-    workspace.setTabsPerPane(false);
-    const auto window = workspace.addWindow();
-    const auto a = workspace.addTab(window);
-    const auto s = workspace.addPane(window);
-    const auto asked = luciole::leavingPages(workspace, window, s, WorkspaceCommand::ClosePane);
-    TEST_CHECK(workspace.closePane(window, s));
-    TEST_CHECK(asked == Pages({s}) && !workspace.owner(s) && workspace.owner(a) == window);
-    TEST_CHECK(workspace.closed().empty() && workspace.windows().at(window).tabCount() == 1);
+    for (const bool perPane : {false, true}) {
+      for (const auto command : {WorkspaceCommand::ClosePane, WorkspaceCommand::Split}) {
+        luciole::TabWorkspace workspace;
+        workspace.setTabsPerPane(perPane);
+        const auto window = workspace.addWindow();
+        const auto a = workspace.addTab(window);
+        const auto b = workspace.addTab(window);
+        const auto s = workspace.addPane(window);
+        const auto t = perPane ? workspace.addTab(window) : s;
+        const Pages all = perPane ? Pages{a, b, s, t} : Pages{a, b, s};
+        const auto asked = sorted(luciole::leavingPages(workspace, window, t, command));
+        TEST_CHECK(command == WorkspaceCommand::ClosePane ? workspace.closePane(window, t) : workspace.unsplit(window));
+        Pages gone;
+        for (const auto page : all) {
+          if (!workspace.owner(page)) {
+            gone.push_back(page);
+          }
+        }
+        TEST_CHECK(!asked.empty() && asked == sorted(gone));
+      }
+    }
   }
 
   struct Folder {
