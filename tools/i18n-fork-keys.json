@@ -179,7 +179,11 @@
       "back": "Go Back",
       "declaration": "Go to Declaration",
       "find": "Find",
+      "fold": "Fold",
+      "fold-all": "Fold All",
       "replace": "Find and Replace",
+      "unfold": "Unfold",
+      "unfold-all": "Unfold All",
       "uses": "Find All Uses"
     },
     "engine": {

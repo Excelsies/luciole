@@ -4,6 +4,7 @@
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
 #include "ui/controls/engine_editor_extras.h"
+#include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/place_list.h"
@@ -156,6 +157,7 @@ void EngineEditorView::heard(Cause cause) {
     restartBlink();
     notifyInputMethod();
   }
+  foldsHeard(cause);
   needFrame();
   tellHeard(cause);
 }
@@ -194,29 +196,40 @@ EngineEditorView::LineRange EngineEditorView::linesAt(double top) const {
   const double end = top - margin() + (m_viewportHeight * m_scale) - kInside;
   return {
       .first = std::min(lineUnder(top - margin()), count - 1),
-      .last = std::min(lineUnder(end), count - 1) + 1,
+      .last = m_lineRows.shownAt(std::min(lineUnder(end), count - 1)) + 1,
   };
 }
 
-double EngineEditorView::textTop(std::uint32_t line) const {
-  return m_extras ? m_extras->rows.top(line, cellHeight()) : static_cast<double>(line) * cellHeight();
-}
+double EngineEditorView::textTop(std::uint32_t line) const { return m_lineRows.top(line, cellHeight()); }
 
-std::uint32_t EngineEditorView::lineUnder(double y) const {
-  const double height = std::max(1, cellHeight());
-  return m_extras ? m_extras->rows.lineAt(y, height)
-                  : static_cast<std::uint32_t>(std::clamp(std::floor(y / height), 0.0, 4294967295.0));
-}
+std::uint32_t EngineEditorView::lineUnder(double y) const { return m_lineRows.lineAt(y, std::max(1, cellHeight())); }
 
 std::optional<std::size_t> EngineEditorView::rowOf(std::uint32_t line) const {
   const auto& known = rows();
-  if (line < known.firstLine || line - known.firstLine >= known.rows.size()) {
+  if (line >= known.firstLine && line - known.firstLine < known.rows.size()) {
+    return line - known.firstLine;
+  }
+  if (!m_folds) {
     return std::nullopt;
   }
-  return line - known.firstLine;
+  const auto far = std::ranges::lower_bound(m_folds->lines, line);
+  if (far == m_folds->lines.end() || *far != line) {
+    return std::nullopt;
+  }
+  return known.rows.size() + static_cast<std::size_t>(far - m_folds->lines.begin());
 }
 
-bool EngineEditorView::known(LineRange lines) const { return rowOf(lines.first) && rowOf(lines.last - 1); }
+bool EngineEditorView::known(LineRange lines) const {
+  if (!m_lineRows.hidesAny()) {
+    return rowOf(lines.first) && rowOf(lines.last - 1);
+  }
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
+    if (!rowOf(line)) {
+      return false;
+    }
+  }
+  return true;
+}
 
 void EngineEditorView::scrollTo(double x, double y) { scrollToDevice(x * m_scale, y * m_scale); }
 
@@ -233,6 +246,40 @@ void EngineEditorView::scrollToDevice(double left, double top) {
   m_dirty = true;
   markLayoutDirty();
   needFrame();
+}
+
+void EngineEditorView::rearrange(const std::function<void()>& change) {
+  const auto top = lineUnder(m_top - margin());
+  const double before = textTop(top);
+  change();
+  if (cellHeight() > 0) {
+    const double by = textTop(m_lineRows.shownAt(top)) - before;
+    m_top += by;
+    m_shownTop += by;
+  }
+  m_dirty = true;
+  markLayoutDirty();
+  needFrame();
+}
+
+bool EngineEditorView::awaitsLines() {
+  if (m_extras && m_extras->anchors && m_extras->rowsScale != m_scale) {
+    makeRoom();
+  }
+  const bool settled =
+      (!m_extras || !m_extras->anchors || m_extras->anchors->settled()) && (!m_folds || m_folds->anchors.settled());
+  if (settled || m_text.closed()) {
+    m_linesPatience.stop();
+    m_linesWaited = false;
+    return false;
+  }
+  if (!m_linesWaited && !m_linesPatience.active()) {
+    m_linesPatience.start(kPatience, [this] {
+      m_linesWaited = true;
+      needFrame();
+    });
+  }
+  return !m_linesWaited;
 }
 
 void EngineEditorView::ensureFont() {
@@ -299,7 +346,7 @@ void EngineEditorView::reveal() {
   }
   const auto row = rowOf(known.caretLine);
   if (row) {
-    const auto& cells = m_composedRow == row ? m_composedCells : m_cells[*row];
+    const auto& cells = m_composedRow == row ? m_composedCells : cellsAt(*row);
     const auto column = cells.columnAt(known.caretColumn + m_composingCursor);
     const double x = static_cast<double>(column) * cellWidth();
     const double width = (m_viewportWidth * m_scale) - gutter() - (overflow().second > 0 ? bar : 0);
@@ -310,6 +357,13 @@ void EngineEditorView::reveal() {
 
 void EngineEditorView::askForRows() {
   const auto lines = linesAt(m_top);
+  if (m_lineRows.hidesAny()) {
+    askShownRows(lines);
+    return;
+  }
+  if (m_folds) {
+    askFarRows({});
+  }
   const auto end = rows().lineCount;
   // Lines are asked for again once only a few of those beside the ones in view are left.
   constexpr auto kSpare = kLinesBeside / 4;
@@ -352,7 +406,7 @@ void EngineEditorView::refresh() {
     return;
   }
   ensureFont();
-  if (awaitsElements()) {
+  if (awaitsLines()) {
     return;
   }
   measureRows();
@@ -363,6 +417,9 @@ void EngineEditorView::refresh() {
   m_top = std::clamp(m_top, 0.0, most.second);
   m_shownTop = std::min(m_shownTop, most.second);
   askForRows();
+  if (awaitsFarRows()) {
+    return;
+  }
   follow();
   if (m_seeksLink && seekLink()) {
     m_dirty = true;
@@ -380,6 +437,7 @@ bool EngineEditorView::settled() const {
           && !m_painter.missing()
           && m_text.settled()
           && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
+          && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed && !m_folds->caretAsked))
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
           && m_shownTop == m_top
@@ -395,11 +453,11 @@ double EngineEditorView::lineTop(std::uint32_t line) const { return margin() - m
 
 std::optional<LayoutRect> EngineEditorView::cellRect(std::uint32_t line, std::uint32_t byte) const {
   const auto row = rowOf(line);
-  if (!row || *row >= m_cells.size() || cellHeight() == 0) {
+  if (!row || !hasCells(*row) || cellHeight() == 0 || m_lineRows.hidden(line)) {
     return std::nullopt;
   }
   const double x =
-      gutter() + margin() - m_shownLeft + (static_cast<double>(m_cells[*row].columnAt(byte)) * cellWidth());
+      gutter() + margin() - m_shownLeft + (static_cast<double>(cellsAt(*row).columnAt(byte)) * cellWidth());
   return LayoutRect{
       .x = static_cast<float>(x / m_scale),
       .y = static_cast<float>(lineTop(line) / m_scale),

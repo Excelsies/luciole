@@ -145,15 +145,15 @@ namespace {
       Rig::until([&] { return !menu.empty(); });
     };
     open(0, 4);
-    TEST_CHECK(asked == 4 && menu.size() == 4 && menu[2][0].label == "Here");
-    TEST_CHECK(menu[3][0].shortcut == "Ctrl+Shift+D" && !menu[3][0].enabled && menu[3][1].shortcut == "Mine");
-    menu[2][0].run();
+    TEST_CHECK(asked == 4 && menu.size() == 5 && menu[3][0].label == "Here");
+    TEST_CHECK(menu[4][0].shortcut == "Ctrl+Shift+D" && !menu[4][0].enabled && menu[4][1].shortcut == "Mine");
+    menu[3][0].run();
     TEST_CHECK(runs == 12);
     open(1, 1);
-    TEST_CHECK(asked == 10 && menu.size() == 3);
+    TEST_CHECK(asked == 10 && menu.size() == 4);
     rig.view->retract(id);
     open(1, 1);
-    TEST_CHECK(menu.size() == 2);
+    TEST_CHECK(menu.size() == 3);
   }
 
   void marksText(::test::SceneCapture& capture) {

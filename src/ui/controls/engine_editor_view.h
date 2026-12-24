@@ -1,6 +1,7 @@
 #pragma once
 
 #include "core/timer_manager.h"
+#include "editing/line_rows.h"
 #include "editing/row_cells.h"
 #include "incant/edited_text.h"
 #include "incant/pattern_search.h"
@@ -94,6 +95,16 @@ public:
   std::size_t textureBytes() const { return m_painter.textureBytes(); }
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
+  // Lines a fold hides have no place in the view.
+  bool lineHidden(std::uint32_t line) const { return m_lineRows.hidden(line); }
+
+  // Folds the innermost part of the text around the caret that is open, or every part there is, and unfolds the one
+  // that starts at the caret's line, or all.
+  void fold();
+  void unfold();
+  void foldAll();
+  void unfoldAll();
+
   // The list of places to choose from, while it is open.
   const luciole::PlaceList* places() const noexcept { return m_places; }
 
@@ -139,6 +150,7 @@ private:
     std::uint32_t last = 0; // exclusive
   };
   struct Extras; // engine_editor_extras.h
+  struct Folds;  // engine_editor_folds.h
 
   // engine_editor_view.cpp
   const luciole::incant::Rows& rows() const { return m_text.rows(); }
@@ -159,14 +171,19 @@ private:
   // Device pixels the content scrolls each way, in a viewport whose bars lie over the content's edges.
   std::pair<double, double> overflow() const;
   LineRange linesAt(double top) const;
-  // Device pixels from the first line's top to that of a line, and the line at such a height, which may be past the
-  // end.
+  // Device pixels from the first line's top to that of a line, and the shown line at such a height.
   double textTop(std::uint32_t line) const;
   std::uint32_t lineUnder(double y) const;
   bool known(LineRange lines) const;
-  // The index of a line in rows().rows, or none.
+  // The index of a line in the rows that are known, or none. Those of rows() come first, and those below hidden lines
+  // after them.
   std::optional<std::size_t> rowOf(std::uint32_t line) const;
   void scrollToDevice(double left, double top);
+  // Changes what stands where, while the line at the top stays there.
+  void rearrange(const std::function<void()>& change);
+  // An edit may have moved lines, and where those with something under them or hidden after them are now is not known:
+  // the picture stays, for kPatience at most.
+  bool awaitsLines();
   void restartBlink();
   void stopBlink();
   void needFrame();
@@ -190,6 +207,9 @@ private:
   double lineTop(std::uint32_t line) const;
 
   // engine_editor_keys.cpp
+  bool heldKey(const InputArea::KeyData& key);
+  // Keeps the key, and those after it, until every motion is answered.
+  void hold(const InputArea::KeyData& key);
   bool editKey(const InputArea::KeyData& key, bool ctrl, bool shift);
   bool moveKey(std::uint32_t sym, bool ctrl, bool shift);
   bool escape();
@@ -211,6 +231,43 @@ private:
   bool wheel(const InputArea::PointerData& pointer);
   // Goes on scrolling while a drag is past the edge.
   void dragPast(float x, float y);
+
+  // engine_editor_folds.cpp
+  Folds& folds();
+  bool foldsKnown() const; // for the text as it is now
+  void withFolds(std::move_only_function<void()> action);
+  void askFolds();
+  void closeFolds(std::vector<luciole::incant::Fold> wanted);
+  template <typename Which> void openFolds(Which which);
+  void foldsMoved();
+  void hideLines();
+  // A caret in hidden lines opens their fold, unless it was there when they were hidden.
+  void leaveHidden();
+  void foldsHeard(Cause cause);
+  void toggleFold(std::uint32_t line);
+  std::optional<std::uint32_t> foldSignAt(float x, float y) const;
+  bool overSigns(float x) const;
+  // Whether the press is one on a sign, or may be; `otherwise` runs when it turns out not to be.
+  bool pressFold(float x, float y, std::move_only_function<void()> otherwise);
+  void hoverFolds();
+  void addFoldSigns(LineRange lines);
+  void addHiddenSigns(LineRange lines);
+  // The next line that is not hidden.
+  std::uint32_t nextShown(std::uint32_t line) const;
+  // By the index rowOf() gives.
+  const luciole::incant::Row& rowAt(std::size_t index) const;
+  const luciole::editing::RowCells& cellsAt(std::size_t index) const;
+  // False for a row that came after the last frame.
+  bool hasCells(std::size_t index) const { return index < m_cells.size() || index >= rows().rows.size(); }
+  std::uint32_t lineOfRow(std::size_t index) const;
+  // The known row nearest to a line, and the last one that starts at or before a position.
+  std::size_t rowNear(std::uint32_t line) const;
+  std::optional<std::size_t> rowHolding(std::uint32_t position) const;
+  void dropFarRows();
+  void askFarRows(std::vector<luciole::incant::request::LineRange> wanted);
+  void askShownRows(LineRange lines);
+  bool awaitsFarRows();
+  template <typename Call> void eachMark(Call call) const;
 
   // engine_editor_places.cpp
   void followName(std::uint32_t position);
@@ -240,17 +297,16 @@ private:
   void tellClosed();
   bool extensionKey(const InputArea::KeyData& key);
   void addExtensionCommands(std::vector<std::vector<EditorCommand>>& groups, std::uint32_t position) const;
+  void sendMarks(std::uint32_t layer, const std::vector<luciole::incant::Mark>& marks);
   void addMarks(LineRange lines);
   void addLineMarks(LineRange lines);
-  // The known line that holds a position, or the nearest one.
+  // The first shown line a mark that starts there is on, as far as the lines are known.
   std::uint32_t lineHolding(std::uint32_t position) const;
   // Shows what the mark under the pointer says.
   void seekMark();
   void placeElements();
   // Leaves room for the elements between the lines.
   void makeRoom();
-  // An edit may have moved lines and where the elements are now is not known: the picture stays, for kPatience at most.
-  bool awaitsElements();
   void layoutElements(Renderer& renderer);
 
   // engine_editor_find.cpp
@@ -316,7 +372,10 @@ private:
   std::vector<luciole::incant::Place> m_choices;
   std::unique_ptr<Find> m_find;     // while the bar is open
   std::unique_ptr<Extras> m_extras; // from the first extension on
-  bool m_escaping = false;          // Escape waits for the motions before it, and the keys after it wait as well
+  std::unique_ptr<Folds> m_folds;   // from the first time they are asked for
+  luciole::editing::LineRows m_lineRows;
+  bool m_escaping = false;      // Escape waits for the motions before it, and the keys after it wait as well
+  std::uint32_t m_heldKeys = 0; // that wait for the motions before them
 
   TextureManager* m_textures = nullptr;
   luciole::RowPainter m_painter; // holds glyphs only while the view is shown
@@ -332,6 +391,8 @@ private:
   double m_shownTop = 0;
   Timer m_patience; // runs while a scroll waits for its lines
   bool m_waitedEnough = false;
+  Timer m_linesPatience; // of awaitsLines()
+  bool m_linesWaited = false;
   LineRange m_asked;
   Reveal m_reveal = Reveal::None;
   std::optional<Reveal> m_nextReveal; // for the next answer to a motion; Near when unset

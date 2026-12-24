@@ -155,6 +155,7 @@ namespace luciole::incant {
     struct Part {
       std::uint32_t firstLine = 0;
       std::vector<Row> rows;
+      std::vector<Mark> marks; // that touch them
     };
     std::uint32_t lineCount = 1;
     std::vector<Part> parts;
@@ -190,7 +191,21 @@ namespace luciole::incant {
     std::vector<Span> newer;
   };
 
-  using Reply = std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks>;
+  enum class FoldKind : std::uint8_t { Block, Comment, Imports, Section };
+  // The lines after the first one through the last one are those to hide.
+  struct Fold {
+    std::uint32_t firstLine = 0;
+    std::uint32_t lastLine = 0;
+    FoldKind kind = FoldKind::Block;
+    bool operator==(const Fold&) const = default;
+  };
+  // They ascend, and no two start on one line.
+  struct Folds {
+    std::vector<Fold> folds;
+  };
+
+  using Reply =
+      std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Folds>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -249,6 +264,8 @@ namespace luciole::incant {
     Request lines(LineAction action);
     // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.
     Request reload(std::string content);
+    // What can be folded. This reads the whole text.
+    Request folds();
     // Needs no document.
     Request hello();
     struct LineRange {

@@ -1,7 +1,7 @@
 #include "core/input/key_modifiers.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "i18n/i18n.h"
-#include "ui/controls/engine_editor_view.h"
+#include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/place_list.h"
 
@@ -103,18 +103,19 @@ void EngineEditorView::openMenu(float x, float y) {
 }
 
 std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t position) {
-  const auto command = [this](std::string label, std::string shortcut, bool enabled, void (EngineEditorView::*run)()) {
-    return EditorCommand{
-        .label = std::move(label),
-        .shortcut = std::move(shortcut),
-        .enabled = enabled,
-        .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
-          if (!alive.expired()) {
-            (this->*run)();
-          }
-        },
-    };
-  };
+  const auto command =
+      [this](std::string label, std::optional<std::string> shortcut, bool enabled, void (EngineEditorView::*run)()) {
+        return EditorCommand{
+            .label = std::move(label),
+            .shortcut = std::move(shortcut),
+            .enabled = enabled,
+            .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
+              if (!alive.expired()) {
+                (this->*run)();
+              }
+            },
+        };
+      };
   const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
   std::vector<std::vector<EditorCommand>> out;
   out.push_back({
@@ -138,6 +139,13 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
         command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
     );
   }
+  const bool closed = m_folds && m_folds->closedAt(rows().caretLine) != nullptr;
+  out.push_back({
+      closed ? command(tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfold)
+             : command(tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::fold),
+      command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldAll),
+      command(tr("editing.command.unfold-all"), {}, m_lineRows.hidesAny(), &EngineEditorView::unfoldAll),
+  });
   addExtensionCommands(out, position);
   return out;
 }
@@ -150,6 +158,7 @@ void EngineEditorView::point(std::optional<std::pair<float, float>> at, bool ctr
     needFrame();
   }
   seekMark();
+  hoverFolds();
 }
 
 bool EngineEditorView::seekLink() {
@@ -161,13 +170,13 @@ bool EngineEditorView::seekLink() {
     const auto index = rowOf(line);
     const bool inside = index
         && column >= 0
-        && column < m_cells[*index].columns()
+        && column < cellsAt(*index).columns()
         && m_pointer->first * m_scale >= gutter()
         && ((m_pointer->second * m_scale) - lineTop(line)) < cellHeight()
         && (m_pointer->second * m_scale) >= lineTop(line);
     if (inside) {
-      const auto& row = rows().rows[*index];
-      const auto byte = m_cells[*index].byteUnder(column);
+      const auto& row = rowAt(*index);
+      const auto byte = cellsAt(*index).byteUnder(column);
       const auto [first, last] = luciole::editing::runAround(row.text, byte);
       const auto token =
           std::ranges::find_if(row.tokens, [&](const auto& t) { return t.start <= byte && byte < t.end; });
@@ -192,7 +201,7 @@ void EngineEditorView::addLink() {
   if (!index) {
     return;
   }
-  const auto& cells = m_cells[*index];
+  const auto& cells = cellsAt(*index);
   const auto from = cells.columnAt(m_link->first);
   const auto to = cells.columnAt(m_link->last);
   const double thick = std::max(1.0, std::round(m_scale));

@@ -127,6 +127,24 @@ namespace {
     TEST_CHECK(cut.content() == "one two\n" && !cut.clipboard.text);
   }
 
+  // Keys that wait go before those pressed later, also when the first of them made the next wait again.
+  void keepsTheOrderOfHeldKeys(::test::SceneCapture& capture) {
+    Rig rig(capture, "one\ntwo\n");
+    rig.settle();
+    rig.focus();
+    rig.select({caret(0), caret(4)});
+    rig.key(XKB_KEY_Right);
+    rig.key(XKB_KEY_Escape);
+    rig.type("a");
+    rig.text->whenSettled([&] {
+      rig.text->move(request::move(incant::Direction::Forward, incant::MoveUnit::Character, 0, false));
+      rig.type("c");
+    });
+    rig.type("b");
+    rig.settle();
+    TEST_CHECK(rig.content().contains("abc"));
+  }
+
   void drags(::test::SceneCapture& capture) {
     Rig rig(capture, "alpha beta gamma\nsecond\n");
     const auto from = rig.placeOf(0, 8);
@@ -551,6 +569,7 @@ int main() {
   closesPairs(*capture);
   movesAndSelects(*capture);
   picksWithThePointer(*capture);
+  keepsTheOrderOfHeldKeys(*capture);
   drags(*capture);
   scrollsWhileADragIsPastTheEdge(*capture);
   usesTheClipboard(*capture);

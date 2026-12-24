@@ -240,7 +240,27 @@ namespace luciole::incant {
           }
           part.rows.push_back(std::move(row));
         }
-        (void)readMarks(fields); // those on these lines are not used
+        part.marks = readMarks(fields);
+      }
+      return out;
+    }
+
+    Folds readFolds(Fields& fields) {
+      Folds out;
+      out.folds.resize(fields.count(9));
+      const Fold* before = nullptr;
+      for (auto& fold : out.folds) {
+        fold.firstLine = fields.number();
+        fold.lastLine = fields.number();
+        const auto kind = fields.byte();
+        fold.kind =
+            kind <= static_cast<std::uint8_t>(FoldKind::Section) ? static_cast<FoldKind>(kind) : FoldKind::Block;
+        // They are looked up by halves, so they have to rise.
+        if (fold.lastLine < fold.firstLine || (before != nullptr && fold.firstLine <= before->firstLine)) {
+          fields.fail("folds out of order");
+          break;
+        }
+        before = &fold;
       }
       return out;
     }
@@ -354,6 +374,9 @@ namespace luciole::incant {
       out.reply = std::move(copied);
       break;
     }
+    case 9:
+      out.reply = readFolds(fields);
+      break;
     case 10:
       out.reply = readHello(fields);
       break;
@@ -483,6 +506,7 @@ namespace luciole::incant {
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
+    Request folds() { return made(26); }
     Request hello() { return made(30); }
 
     Request read(const std::vector<LineRange>& ranges) {

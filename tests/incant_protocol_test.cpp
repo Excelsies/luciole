@@ -170,6 +170,26 @@ namespace {
     TEST_CHECK(incant::frameHead(incant::request::marks(3), 1, 2) == Bytes{}.u32(13).u32(1).u8(32).u32(2).u32(3).out);
   }
 
+  void readsFolds() {
+    const auto folds = [](std::uint32_t first, std::uint32_t last, std::uint32_t next) {
+      return incant::readReply(
+          Bytes{}.u32(1).u8(9).u32(2).u32(first).u32(last).u8(1).u32(next).u32(next + 1).u8(3).out
+      );
+    };
+    const auto read = folds(2, 8, 3);
+    TEST_CHECK(read.has_value());
+    TEST_CHECK(
+        (std::get<incant::Folds>(read->reply).folds
+         == std::vector<incant::Fold>{
+             {.firstLine = 2, .lastLine = 8, .kind = incant::FoldKind::Comment},
+             {.firstLine = 3, .lastLine = 4, .kind = incant::FoldKind::Section},
+         })
+    );
+    TEST_CHECK(!folds(2, 8, 2) && !folds(2, 1, 3));
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(9).u32(0xFFFFFFFF).out));
+    TEST_CHECK(incant::frameHead(incant::request::folds(), 1, 2) == Bytes{}.u32(9).u32(1).u8(26).u32(2).out);
+  }
+
   void refuses(std::string bytes, std::string_view what) {
     const auto reply = incant::readReply(std::move(bytes));
     if (reply) {
@@ -295,6 +315,7 @@ int main() {
   readsEveryReply();
   readsWhatComparesTexts();
   readsMarks();
+  readsFolds();
   refusesWhatIsNotThere();
   refusesComparisonsThatAreWrong();
   writesRequests();

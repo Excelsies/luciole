@@ -77,7 +77,7 @@ void EngineEditorView::wirePointer() {
 }
 
 std::uint32_t EngineEditorView::lineAt(float y) const {
-  return std::min(lineUnder((y * m_scale) + m_shownTop - margin()), rows().lineCount - 1);
+  return m_lineRows.shownAt(std::min(lineUnder((y * m_scale) + m_shownTop - margin()), rows().lineCount - 1));
 }
 
 double EngineEditorView::columnAt(float x) const {
@@ -90,19 +90,21 @@ std::optional<std::uint32_t> EngineEditorView::positionAt(float x, float y, bool
     return std::nullopt;
   }
   // A drag may leave the lines that are known; the nearest one then stands in.
-  const auto last = known.firstLine + static_cast<std::uint32_t>(known.rows.size()) - 1;
-  const auto index = std::clamp(lineAt(y), known.firstLine, last) - known.firstLine;
+  const auto index = rowNear(lineAt(y));
   const double column = columnAt(x);
-  return known.rows[index].position + (under ? m_cells[index].byteUnder(column) : m_cells[index].byteNear(column));
+  return rowAt(index).position + (under ? cellsAt(index).byteUnder(column) : cellsAt(index).byteNear(column));
 }
 
 std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
   const auto index = rowOf(rows().caretLine);
-  return index ? std::optional(rows().rows[*index].position + rows().caretColumn) : std::nullopt;
+  return index ? std::optional(rowAt(*index).position + rows().caretColumn) : std::nullopt;
 }
 
 void EngineEditorView::press(float x, float y, std::uint32_t held, int clicks) {
   measureRows();
+  if (pressFold(x, y, [this, x, y, held, clicks] { press(x, y, held, clicks); })) {
+    return;
+  }
   const auto at = positionAt(x, y, false);
   const auto under = positionAt(x, y, true);
   if (!at || !under) {
@@ -169,15 +171,16 @@ void EngineEditorView::drag(float x, float y) {
     std::uint32_t from = *at;
     std::uint32_t end = *at;
     const auto& known = rows();
-    const auto after = std::ranges::upper_bound(known.rows, *at, {}, &incant::Row::position);
-    const auto& row = *std::prev(after); // positionAt() gives a place in a known row
+    const auto index = rowHolding(*at).value_or(0); // positionAt() gives a place in a known row
+    const auto& row = rowAt(index);
     if (m_granularity == Granularity::Word) {
       const auto run = luciole::editing::runAround(row.text, *at - row.position);
       from = row.position + static_cast<std::uint32_t>(run.first);
       end = row.position + static_cast<std::uint32_t>(run.second);
     } else if (m_granularity == Granularity::Line) {
       from = row.position;
-      end = after != known.rows.end() ? after->position : row.position + static_cast<std::uint32_t>(row.text.size());
+      const auto next = rowOf(lineOfRow(index) + 1);
+      end = next ? rowAt(*next).position : row.position + static_cast<std::uint32_t>(row.text.size());
     }
     const auto wanted = from < m_pivot->start()
         ? incant::Selection{.anchor = m_pivot->end(), .head = from}

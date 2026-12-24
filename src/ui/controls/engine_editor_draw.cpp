@@ -43,11 +43,11 @@ void EngineEditorView::buildMeshes() {
 }
 
 luciole::RowPainter::Row EngineEditorView::shownRow(std::size_t index) const {
-  const auto& row = rows().rows[index];
+  const auto& row = rowAt(index);
   if (m_composedRow == index) {
     return {.text = m_composedText, .cells = m_composedCells, .tokens = m_composedTokens, .cut = row.cut};
   }
-  return {.text = row.text, .cells = m_cells[index], .tokens = row.tokens, .cut = row.cut};
+  return {.text = row.text, .cells = cellsAt(index), .tokens = row.tokens, .cut = row.cut};
 }
 
 void EngineEditorView::compose() {
@@ -56,7 +56,7 @@ void EngineEditorView::compose() {
     m_composedRow.reset();
     return;
   }
-  const auto& row = rows().rows[*index];
+  const auto& row = rowAt(*index);
   const auto at = std::min<std::size_t>(rows().caretColumn, row.text.size());
   const auto length = static_cast<std::uint32_t>(m_composing.size());
   m_composedText = row.text;
@@ -87,7 +87,7 @@ void EngineEditorView::buildText(LineRange lines) {
   }
   addSelections(lines);
   addMatches(lines);
-  for (auto line = lines.first; line < lines.last; ++line) {
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
     if (const auto index = rowOf(line)) {
       m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, lineTop(line), width);
       if (m_composedRow == index) {
@@ -95,6 +95,7 @@ void EngineEditorView::buildText(LineRange lines) {
       }
     }
   }
+  addHiddenSigns(lines);
   addMarks(lines);
   addLink();
   m_textBatch->end();
@@ -104,12 +105,12 @@ void EngineEditorView::addSelections(LineRange lines) {
   const auto& known = rows();
   const double origin = margin() - m_shownLeft;
   const double right = m_viewportWidth * m_scale;
-  for (auto line = lines.first; line < lines.last; ++line) {
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
     const auto index = rowOf(line);
     if (!index) {
       continue;
     }
-    const auto& row = known.rows[*index];
+    const auto& row = rowAt(*index);
     const auto shown = shownRow(*index);
     const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
     for (const auto& selection : known.selections) {
@@ -144,13 +145,12 @@ void EngineEditorView::addCarets() {
   const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(kCaretWidth * m_scale));
   for (const auto& selection : known.selections) {
-    // The last row that starts at or before the head.
-    const auto after = std::ranges::upper_bound(known.rows, selection.head, {}, &incant::Row::position);
-    if (after == known.rows.begin()) {
+    const auto holding = rowHolding(selection.head);
+    if (!holding || m_lineRows.hidden(lineOfRow(*holding))) {
       continue;
     }
-    const auto index = static_cast<std::size_t>(after - known.rows.begin()) - 1;
-    const auto& row = known.rows[index];
+    const auto index = *holding;
+    const auto& row = rowAt(index);
     auto byte = selection.head - row.position;
     if (byte > row.text.size()) {
       continue; // below the rows known, or in the part of a line that was cut off
@@ -160,7 +160,7 @@ void EngineEditorView::addCarets() {
     }
     const auto column = shownRow(index).cells.columnAt(byte);
     const double x = origin + (static_cast<double>(column) * cellWidth());
-    const double y = lineTop(known.firstLine + static_cast<std::uint32_t>(index));
+    const double y = lineTop(lineOfRow(index));
     const bool inView = x + thick > 0
         && x < (m_viewportWidth * m_scale) - gutter()
         && y + cellHeight() > 0
@@ -175,7 +175,8 @@ void EngineEditorView::addCarets() {
 void EngineEditorView::buildGutter(LineRange lines) {
   m_painter.begin(*m_gutterBatch);
   addLineMarks(lines);
-  for (auto line = lines.first; line < lines.last; ++line) {
+  addFoldSigns(lines);
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
     const auto number = std::format("{}", line + 1);
     const double x = static_cast<double>(1 + digits() - number.size()) * cellWidth();
     const auto& color = line == rows().caretLine ? m_painter.plainColor() : m_painter.quietColor();

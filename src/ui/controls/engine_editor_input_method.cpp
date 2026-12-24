@@ -30,7 +30,7 @@ namespace {
 TextInputState EngineEditorView::textInputState() const {
   TextInputState out;
   if (const auto index = rowOf(rows().caretLine)) {
-    const auto& row = rows().rows[*index];
+    const auto& row = rowAt(*index);
     const auto caret = rows().caretColumn;
     out.surroundingText = row.text;
     out.cursor = protocolInt(std::min<std::size_t>(caret, row.text.size()));
@@ -64,7 +64,7 @@ void EngineEditorView::applyInputMethod(const TextInputEdit& edit) {
   setComposing({}, 0);
   const auto index = rowOf(rows().caretLine);
   if (edit.hasDelete && index && (edit.deleteBeforeLength > 0 || edit.deleteAfterLength > 0)) {
-    const auto& row = rows().rows[*index];
+    const auto& row = rowAt(*index);
     const auto caret = std::min<std::size_t>(rows().caretColumn, row.text.size());
     const auto before = codePointStart(row.text, caret - std::min<std::size_t>(edit.deleteBeforeLength, caret));
     const auto after = codePointStart(row.text, caret + edit.deleteAfterLength);

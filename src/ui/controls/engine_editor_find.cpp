@@ -64,7 +64,7 @@ void EngineEditorView::openFind(bool replace) {
     m_find->origin = selection.start();
     const auto row = rowOf(rows().caretLine);
     if (m_text.settled() && row && !selection.empty() && selection.end() - selection.start() <= kMostQueryBytes) {
-      const auto& line = rows().rows[*row];
+      const auto& line = rowAt(*row);
       if (selection.start() >= line.position && selection.end() <= line.position + line.text.size()) {
         query = line.text.substr(selection.start() - line.position, selection.end() - selection.start());
       }
@@ -357,12 +357,12 @@ void EngineEditorView::addMatches(LineRange lines) {
   }
   const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(m_scale));
-  for (auto line = lines.first; line < lines.last; ++line) {
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
     const auto index = rowOf(line);
     if (!index) {
       continue;
     }
-    const auto& row = rows().rows[*index];
+    const auto& row = rowAt(*index);
     const auto& cells = shownRow(*index).cells;
     const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
     // Matches do not overlap, so their ends are in order as well.

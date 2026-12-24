@@ -315,6 +315,54 @@ namespace {
     }
   }
 
+  // Folding: what can be folded in a megabyte, all of it folded, and keys with thousands of folds closed.
+  void foldsCheaply(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; text.size() < 1'000'000; ++i) {
+      text += std::format("fn work_{}() {{\n    let value = compute(\"{}\"); // a remark\n    value\n}}\n\n", i, i);
+    }
+    Editor editor(capture, text);
+    const auto pid = std::to_string(editor.engine->pid());
+    (void)keyTime(editor, 21, 'x');
+    settleMemory();
+    const auto before = memory();
+    const auto engine = memory(pid);
+    const auto plain = keyTime(editor, 41, 'x');
+    const auto lines = editor.view->lineCount();
+    const auto start = Clock::now();
+    editor.view->foldAll();
+    editor.draw();
+    const auto folded = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
+    TEST_CHECK(editor.view->lineHidden(2));
+    const auto typed = keyTime(editor, 41, 'x');
+    const auto split = keyTime(editor, 41, '\n'); // moves every fold
+    TEST_CHECK(editor.view->lineHidden(lines - 4) || editor.view->lineHidden(lines - 5));
+    // One of them opens, as a line is put between its first one and the rest.
+    editor.session.goTo(static_cast<std::uint32_t>(144 + text.find("{") + 1));
+    editor.draw();
+    const auto opening = Clock::now();
+    editor.type('\n');
+    editor.draw();
+    const auto opened = std::chrono::duration<double, std::milli>(Clock::now() - opening).count();
+    TEST_CHECK(!editor.view->lineHidden(44));
+    settleMemory();
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    const auto with = memory();
+    std::println(
+        "fold all of {} lines: {:.1f} ms, {} kB more here, {} kB more in the engine", lines, folded,
+        static_cast<long>(with) - static_cast<long>(before), static_cast<long>(memory(pid)) - static_cast<long>(engine)
+    );
+    std::println(
+        "a key to its frame: {:.2f} ms without folds, {:.2f} with them, {:.2f} for a line break; one opened in {:.2f}",
+        plain, typed, split, opened
+    );
+    if (::test::budgetEnforced()) {
+      TEST_CHECK(
+          with < before + 6000 && folded < 500 && typed < plain + 5 && split < plain + 40 && opened < plain + 80
+      );
+    }
+  }
+
   // A search of a project: LUCIOLE_MEASURE_FILE names a file in one and LUCIOLE_MEASURE_NAME the name, otherwise there
   // are 1,000 files, one in ten of which holds it.
   void searchesCheaply() {
@@ -384,6 +432,7 @@ int main() {
   costsLittle(*capture);
   findsCheaply(*capture);
   extendsCheaply(*capture);
+  foldsCheaply(*capture);
   searchesCheaply();
   return 0;
 }

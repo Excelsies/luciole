@@ -2,6 +2,7 @@
 #include "incant/line_places.h"
 #include "ui/change_colors.h"
 #include "ui/controls/engine_editor_extras.h"
+#include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "wayland/wayland_seat.h"
 
@@ -115,10 +116,10 @@ void EngineEditorView::retract(std::uint32_t extension) {
   }
   std::erase(m_extras->added, gone);
   if (!gone->texts.empty()) {
-    m_text.mark(Extras::textLayer(extension), {});
+    sendMarks(Extras::textLayer(extension), {});
   }
   if (!gone->lines.empty()) {
-    m_text.mark(Extras::lineLayer(extension), {});
+    sendMarks(Extras::lineLayer(extension), {});
   }
   std::vector<std::uint32_t> elements;
   for (const auto& element : m_extras->elements) {
@@ -254,7 +255,7 @@ bool EngineEditorView::setMarks(std::uint32_t extension, std::uint64_t revision,
     sent.push_back({.start = mark.start, .end = mark.end, .id = static_cast<std::uint32_t>(sent.size())});
     owner->texts.push_back({.shape = Extras::Shape::Text, .kind = mark.kind, .message = std::move(mark.message)});
   }
-  m_text.mark(Extras::textLayer(extension), sent);
+  sendMarks(Extras::textLayer(extension), sent);
   return true;
 }
 
@@ -296,31 +297,44 @@ bool EngineEditorView::setLineMarks(
         sent.push_back({.start = start, .end = end, .id = static_cast<std::uint32_t>(sent.size())});
       }
       to->lines = std::move(shown);
-      m_text.mark(Extras::lineLayer(extension), sent);
+      sendMarks(Extras::lineLayer(extension), sent);
     };
     incant::askStretches(m_text, std::move(lines), std::move(put));
   });
   return true;
 }
 
+void EngineEditorView::sendMarks(std::uint32_t layer, const std::vector<incant::Mark>& marks) {
+  m_text.mark(layer, marks);
+  if (m_folds) {
+    m_folds->wanted.clear(); // the rows below hidden lines are asked for again, with their marks
+  }
+}
+
+template <typename Call> void EngineEditorView::eachMark(Call call) const {
+  std::ranges::for_each(rows().marks, call);
+  if (m_folds) {
+    std::ranges::for_each(m_folds->marks, call);
+  }
+}
+
 void EngineEditorView::addMarks(LineRange lines) {
-  if (!m_extras || rows().marks.empty()) {
+  if (!m_extras) {
     return;
   }
-  const auto& known = rows();
   const double thick = std::max(1.0, std::round(kUnderline * m_scale));
-  for (const auto& mark : known.marks) {
+  eachMark([&](const incant::Mark& mark) {
     const auto* const shown = m_extras->shown(mark);
     if (shown == nullptr || shown->shape != Extras::Shape::Text) {
-      continue;
+      return;
     }
     const auto color = colorOf(shown->kind);
-    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; ++line) {
+    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; line = nextShown(line)) {
       const auto index = rowOf(line);
       if (!index) {
         continue;
       }
-      const auto& row = known.rows[*index];
+      const auto& row = rowAt(*index);
       if (row.position > mark.end) {
         break;
       }
@@ -334,7 +348,7 @@ void EngineEditorView::addMarks(LineRange lines) {
           static_cast<double>(width) * cellWidth(), thick, color
       );
     }
-  }
+  });
 }
 
 void EngineEditorView::addLineMarks(LineRange lines) {
@@ -343,19 +357,19 @@ void EngineEditorView::addLineMarks(LineRange lines) {
   }
   const double width = std::round(kBarWidth * m_scale);
   const double high = std::max(2.0, std::round(kMissingHeight * m_scale));
-  for (const auto& mark : rows().marks) {
+  eachMark([&](const incant::Mark& mark) {
     using enum Extras::Shape;
     const auto* const shown = m_extras->shown(mark);
     if (shown == nullptr || shown->shape == Text) {
-      continue;
+      return;
     }
     const auto color = colorOf(shown->kind);
-    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; ++line) {
+    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; line = nextShown(line)) {
       const auto index = rowOf(line);
       if (!index) {
         continue;
       }
-      if (rows().rows[*index].position > mark.end) {
+      if (rowAt(*index).position > mark.end) {
         break;
       }
       const double top = lineTop(line);
@@ -367,13 +381,13 @@ void EngineEditorView::addLineMarks(LineRange lines) {
         break;
       }
     }
-  }
+  });
 }
 
 std::uint32_t EngineEditorView::lineHolding(std::uint32_t position) const {
-  const auto& known = rows();
-  const auto after = std::ranges::upper_bound(known.rows, position, {}, &incant::Row::position);
-  return known.firstLine + static_cast<std::uint32_t>(std::max<std::ptrdiff_t>(1, after - known.rows.begin()) - 1);
+  const auto index = rowHolding(position);
+  const auto line = index ? lineOfRow(*index) : rows().firstLine;
+  return m_lineRows.hidden(line) ? nextShown(line) : line;
 }
 
 void EngineEditorView::seekMark() {
@@ -382,7 +396,7 @@ void EngineEditorView::seekMark() {
   }
   const Extras::Shown* found = nullptr;
   LayoutRect at;
-  if (m_pointer && m_places == nullptr && m_measured == m_text.heard() && !rows().marks.empty()) {
+  if (m_pointer && m_places == nullptr && m_measured == m_text.heard()) {
     const auto [x, y] = *m_pointer;
     const auto line = lineAt(y);
     const auto index = rowOf(line);
@@ -390,26 +404,26 @@ void EngineEditorView::seekMark() {
     const bool gutterSide = x * m_scale < gutter();
     const bool inside = index && y * m_scale >= top && y * m_scale < top + cellHeight();
     const double column = columnAt(x);
-    const bool onText = inside && !gutterSide && column >= 0 && column <= m_cells[*index].columns();
-    const auto byte = onText ? rows().rows[*index].position + m_cells[*index].byteUnder(column) : 0U;
-    for (const auto& mark : rows().marks) {
+    const bool onText = inside && !gutterSide && column >= 0 && column <= cellsAt(*index).columns();
+    const auto byte = onText ? rowAt(*index).position + cellsAt(*index).byteUnder(column) : 0U;
+    eachMark([&](const incant::Mark& mark) {
       const auto* const shown = inside ? m_extras->shown(mark) : nullptr;
       if (shown == nullptr || shown->message.empty()) {
-        continue;
+        return;
       }
-      const auto& row = rows().rows[*index];
+      const auto& row = rowAt(*index);
       const bool hit = shown->shape == Extras::Shape::Text
           ? onText && byte >= mark.start && byte < std::max(mark.end, mark.start + 1)
           : gutterSide && mark.start <= endOf(row) && mark.end >= row.position;
       if (!hit) {
-        continue;
+        return;
       }
       found = shown; // the one put there last lies over the others
       at = gutterSide ? LayoutRect{.x = 0, .y = 0, .width = static_cast<float>(gutter() / m_scale), .height = 0}
                       : cellRect(line, byte - row.position).value_or(LayoutRect{});
       at.y = static_cast<float>(top / m_scale);
       at.height = static_cast<float>(cellHeight() / m_scale);
-    }
+    });
   }
   if (found == nullptr) {
     if (m_area->hasTooltip()) {
@@ -493,49 +507,14 @@ void EngineEditorView::placeElements() {
 }
 
 void EngineEditorView::makeRoom() {
-  auto& all = *m_extras;
-  const double height = cellHeight();
-  const auto top = lineUnder(m_top - margin());
-  const double before = textTop(top);
   std::vector<luciole::editing::LineRows::Gap> gaps;
-  for (const auto& element : all.elements) {
+  for (const auto& element : m_extras->elements) {
     if (element.line && element.place == EditorElement::Place::Below) {
       gaps.push_back({.line = *element.line, .height = std::round(element.height * m_scale)});
     }
   }
-  all.rows.setGaps(std::move(gaps));
-  all.rowsScale = m_scale;
-  if (height > 0) {
-    // What is at the top stays there.
-    const double by = textTop(top) - before;
-    m_top += by;
-    m_shownTop += by;
-  }
-  m_dirty = true;
-  markLayoutDirty();
-  needFrame();
-}
-
-bool EngineEditorView::awaitsElements() {
-  if (!m_extras || !m_extras->anchors) {
-    return false;
-  }
-  auto& all = *m_extras;
-  if (all.rowsScale != m_scale) {
-    makeRoom();
-  }
-  if (all.anchors->settled() || m_text.closed()) {
-    all.patience.stop();
-    all.waitedEnough = false;
-    return false;
-  }
-  if (!all.waitedEnough && !all.patience.active()) {
-    all.patience.start(kPatience, [this] {
-      m_extras->waitedEnough = true;
-      needFrame();
-    });
-  }
-  return !all.waitedEnough;
+  m_extras->rowsScale = m_scale;
+  rearrange([&] { m_lineRows.setGaps(std::move(gaps)); });
 }
 
 void EngineEditorView::layoutElements(Renderer& renderer) {
@@ -547,8 +526,9 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
   for (const auto& element : m_extras->elements) {
     const auto index = element.line ? rowOf(*element.line) : std::nullopt;
     const bool beside = element.place == EditorElement::Place::Beside;
-    const bool near = element.line && *element.line >= lines.first && *element.line < lines.last;
-    const bool inView = near && (!beside || (index && *index < m_cells.size()));
+    const bool near =
+        element.line && *element.line >= lines.first && *element.line < lines.last && !m_lineRows.hidden(*element.line);
+    const bool inView = near && (!beside || (index && hasCells(*index)));
     element.slot->setVisible(inView);
     if (!inView) {
       continue;
@@ -560,7 +540,7 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
         .height = element.height,
     };
     if (beside) {
-      const auto columns = static_cast<double>(m_cells[*index].columns() + kGapBeside);
+      const auto columns = static_cast<double>(cellsAt(*index).columns() + kGapBeside);
       at = {
           .x = static_cast<float>((gutter() + margin() - m_shownLeft + (columns * cellWidth())) / m_scale),
           .y = static_cast<float>(lineTop(*element.line) / m_scale),

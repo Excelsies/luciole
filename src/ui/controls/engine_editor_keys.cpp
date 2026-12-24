@@ -40,10 +40,27 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   if (!key.pressed || KeySymbol::isModifier(key.sym)) {
     return false;
   }
-  if (m_escaping && !m_text.settled()) {
-    whenSettled([this, key] { (void)this->key(key); });
+  // Folded lines are passed over from where the caret is, which is known once the motions before are answered.
+  const bool vertical = KeySymbol::isUp(key.sym)
+      || KeySymbol::isDown(key.sym)
+      || KeySymbol::isPageUp(key.sym)
+      || KeySymbol::isPageDown(key.sym);
+  if (!m_text.settled() && (m_escaping || m_heldKeys > 0 || (vertical && m_lineRows.hidesAny()))) {
+    hold(key);
     return true;
   }
+  return heldKey(key);
+}
+
+void EngineEditorView::hold(const InputArea::KeyData& key) {
+  ++m_heldKeys;
+  whenSettled([this, key] {
+    --m_heldKeys;
+    (void)heldKey(key);
+  });
+}
+
+bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
   if (m_places != nullptr) {
     m_places->key(key);
     return true;
@@ -131,6 +148,10 @@ bool EngineEditorView::editKey(const InputArea::KeyData& key, bool ctrl, bool sh
     copy(true);
   } else if ((ctrl && !shift && letter(sym, 'v')) || (!ctrl && shift && KeySymbol::isInsert(sym))) {
     paste();
+  } else if (ctrl && shift && (sym == XKB_KEY_bracketleft || sym == XKB_KEY_braceleft)) {
+    fold();
+  } else if (ctrl && shift && (sym == XKB_KEY_bracketright || sym == XKB_KEY_braceright)) {
+    unfold();
   } else if (ctrl && (sym == XKB_KEY_slash || sym == XKB_KEY_KP_Divide)) {
     act(request::lines(incant::LineAction::ToggleComment), true);
   } else if (KeySymbol::isBackspace(sym) || KeySymbol::isDelete(sym)) {
@@ -168,15 +189,29 @@ bool EngineEditorView::moveKey(std::uint32_t sym, bool ctrl, bool shift) {
   if (ctrl) {
     return false;
   }
+  // By shown lines, which are all the lines there are when none is hidden.
+  const auto goLines = [&](bool up, std::uint32_t count) {
+    if (m_lineRows.hidesAny() && rows().selections.size() == 1) {
+      const auto from = rows().caretLine;
+      const auto by = up ? -static_cast<std::int64_t>(count) : static_cast<std::int64_t>(count);
+      const auto to = m_lineRows.shownAt(std::min(m_lineRows.step(from, by), rows().lineCount - 1));
+      if (from != to) {
+        count = up ? from - to : to - from;
+      } else if (from + 1 < rows().lineCount && !up) {
+        return true; // only hidden lines are left that way
+      }
+    }
+    return go(up, MoveUnit::Line, count);
+  };
   if (KeySymbol::isUp(sym) || KeySymbol::isDown(sym)) {
-    return go(KeySymbol::isUp(sym), MoveUnit::Line);
+    return goLines(KeySymbol::isUp(sym), 1);
   }
   if (KeySymbol::isPageUp(sym) || KeySymbol::isPageDown(sym)) {
     const bool up = KeySymbol::isPageUp(sym);
     const double high = std::max(1, cellHeight());
     const double page = std::max(1.0, std::floor((m_viewportHeight * m_scale) / high) - 1);
     scrollToDevice(m_left, m_top + ((up ? -page : page) * high));
-    return go(up, MoveUnit::Line, static_cast<std::uint32_t>(page));
+    return goLines(up, static_cast<std::uint32_t>(page));
   }
   return false;
 }

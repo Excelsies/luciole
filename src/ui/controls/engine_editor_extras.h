@@ -1,6 +1,5 @@
 #pragma once
 
-#include "editing/line_rows.h"
 #include "incant/line_anchors.h"
 #include "ui/controls/editor_extension.h"
 #include "ui/controls/engine_editor_view.h"
@@ -55,10 +54,7 @@ struct EngineEditorView::Extras {
   std::vector<Element> elements;
   std::uint32_t lastElement = 0;
   std::optional<luciole::incant::LineAnchors> anchors; // from the first element on
-  luciole::editing::LineRows rows;                     // with the room for the elements, in device pixels
-  double rowsScale = 0;                                // what they were made for
-  Timer patience;                                      // while an edit's effect on the elements is not known
-  bool waitedEnough = false;
+  double rowsScale = 0;                                // what the room for them was made for
 
   std::shared_ptr<Added> find(std::uint32_t extension) const; // none when it is not there
   const Shown* shown(const luciole::incant::Mark& mark) const;
