@@ -28,6 +28,10 @@ namespace luciole {
   };
   UserFileIdentity identityOf(const struct stat& info);
 
+  // The content, size, modification time and identity of the file, without its status-change time, which a change of
+  // permissions alone moves.
+  bool sameRevision(UserFileIdentity found, const UserFileIdentity& expected);
+
   struct UserFileContent {
     std::string bytes;
     bool truncated = false; // the file holds more than the limit; bytes is its first `limit` bytes

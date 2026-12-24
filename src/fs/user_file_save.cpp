@@ -126,14 +126,6 @@ namespace {
     bool exact = true;
   };
 
-  // The content, size, modification time and identity of the file, without its status-change time, which a change of
-  // permissions alone moves.
-  bool sameRevision(UserFileIdentity found, UserFileIdentity expected) {
-    found.changedSeconds = expected.changedSeconds;
-    found.changedNanoseconds = expected.changedNanoseconds;
-    return found == expected;
-  }
-
   // With no expected revision, any revision of the file is accepted.
   std::expected<Target, UserFileSaveResult>
   openTarget(const std::string& path, const std::optional<UserFileIdentity>& expected) {
@@ -315,6 +307,12 @@ UserFileIdentity luciole::identityOf(const struct stat& info) {
       .changedSeconds = info.st_ctim.tv_sec,
       .changedNanoseconds = info.st_ctim.tv_nsec,
   };
+}
+
+bool luciole::sameRevision(UserFileIdentity found, const UserFileIdentity& expected) {
+  found.changedSeconds = expected.changedSeconds;
+  found.changedNanoseconds = expected.changedNanoseconds;
+  return found == expected;
 }
 
 std::expected<luciole::UserFileContent, luciole::FileError>
