@@ -3254,6 +3254,8 @@ void BrowserPage::prepareFrame(bool, bool layout) {
     m_miller.start(m_browser, m_savedSettings.millerShowParents);
     if (m_miller.enabled()) {
       m_browser.stop();
+      // Columns that waited for the launch folder: the list shown meanwhile must give way to them.
+      m_appliedViewMode.reset();
     }
   } else if (m_viewMode != luciole::ViewMode::Miller && m_miller.enabled()) {
     m_renameController.commitOrCancelInline();
