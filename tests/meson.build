@@ -371,6 +371,7 @@ test_table = [
   {'name': 'drive-leave', 'deps': [app_workbench_dep, app_close_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'close-leave-model', 'deps': [app_close_dep]},
   {'name': 'close-leave', 'deps': [app_workbench_dep, app_close_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
