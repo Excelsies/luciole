@@ -815,15 +815,49 @@
   },
   "diff-view": {
     "bar": {
+      "hide": "Show File",
+      "ignore-blanks": "Ignore Blanks",
+      "ignore-blanks-tooltip": "Leave out changes in spaces and tabs only",
       "inline": "Inline",
+      "next": "Next change (F7)",
+      "none": "No Changes",
+      "previous": "Previous change (Shift+F7)",
+      "show": "Show Changes",
+      "show-tooltip": "Show what changed since the last commit",
       "side-by-side": "Side by Side"
+    },
+    "count": {
+      "changes": "{count} change",
+      "changes-plural": "{count} changes",
+      "position": "{index} of {total}"
     },
     "fold": {
       "hidden": "{count} unchanged line",
       "hidden-plural": "{count} unchanged lines"
     },
     "note": {
-      "no-last-break": "no line break at the end"
+      "new-file": "A new file: the last commit does not have it.",
+      "no-changes": "No changes since the last commit.",
+      "no-last-break": "no line break at the end",
+      "only-blanks": "No changes other than in blanks.",
+      "only-line-breaks": "Only line breaks changed.",
+      "renamed": "Renamed from {path}.",
+      "start-mark-added": "A byte order mark was added at the start of the file.",
+      "start-mark-removed": "The byte order mark at the start of the file was removed.",
+      "too-narrow": "Shown inline: too narrow for both sides."
+    },
+    "refused": {
+      "committed-not-text": "What the last commit has for this file is not UTF-8 text, so its changes cannot be shown.",
+      "committed-private-key": "The last commit has a private key in this file, so its changes are not shown.",
+      "committed-too-large": "The last commit has more than 32 MiB for this file, the most that can be compared.",
+      "engine": "The text engine could not compare this file.",
+      "git": "Git could not tell what changed in this file.",
+      "missing": "The committed version is not in this copy of the repository.",
+      "not-text": "This file is not UTF-8 text, so its changes cannot be shown.",
+      "private-key": "This file holds a private key, so its changes are not shown.",
+      "read": "This file could not be read: {reason}",
+      "too-large": "This file is larger than 32 MiB, the most that can be compared.",
+      "too-long": "Git took too long to read the last commit."
     }
   },
   "disk-usage": {

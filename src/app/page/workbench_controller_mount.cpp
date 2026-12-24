@@ -48,6 +48,7 @@ void WorkbenchController::mount() {
   );
   m_columnPreview->setListTextSize(Style::fontSizeBody);
   m_columnPreview->setEditor(editor());
+  m_columnPreview->setChanges(changes());
   wire();
   applyGeometry();
   auto& view = m_session->view();
@@ -61,6 +62,17 @@ void WorkbenchController::mount() {
       frameNeeded();
     }
   });
+}
+
+luciole::PreviewDiffController& WorkbenchController::changes() {
+  if (!m_changes) {
+    m_changes = pagePreviewDiff(m_page, m_hooks.modifiers, [this](bool sideBySide) {
+      m_settings.workbench.diffView =
+          sideBySide ? luciole::WorkbenchDiffView::SideBySide : luciole::WorkbenchDiffView::Inline;
+      m_preferences.submit({{luciole::BrowserPreference::WorkbenchDiffView, m_settings.workbench.diffView}});
+    });
+  }
+  return *m_changes;
 }
 
 void WorkbenchController::unmount() {
