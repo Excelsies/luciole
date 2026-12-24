@@ -2,6 +2,7 @@
 #include "incant/line_anchors.h"
 #include "incant/line_places.h"
 
+#include <array>
 #include <glib.h>
 #include <random>
 #include <string>
@@ -21,14 +22,14 @@ namespace {
     std::size_t moves = 0;
     std::uint64_t answers = 0; // to requests, those of the anchors included
 
-    explicit Held(const std::string& content) {
+    explicit Held(const std::string& content, incant::LineAnchors::Follow follow = incant::LineAnchors::Follow::Lines) {
       text = std::make_unique<incant::EditedText>(*incant::Engine::shared(program().value()));
       bool opened = false;
       text->open("a.txt", content, [&](const auto& refusal) { opened = !refusal; });
       Rig::until([&] { return opened; });
       text->look(0, 5);
       Rig::until([&] { return text->heard() > 0; });
-      anchors = std::make_unique<incant::LineAnchors>(*text, 4);
+      anchors = std::make_unique<incant::LineAnchors>(*text, 4, follow);
       anchors->onMoved = [this] { ++moves; };
       text->onRows = [this](auto) {
         if (anchors) {
@@ -245,6 +246,180 @@ namespace {
     TEST_CHECK(held.lineOf(2) == 2 && held.lineOf(5) == 5 && held.lineOf(20) == 19 && held.lineOf(40) == 39);
   }
 
+  // Lines between two places that took a break and gave one away have other numbers, those around them do not.
+  void tellsWhatMovedBetween() {
+    for (const bool atOnce : {false, true}) {
+      Held held(numbered(50));
+      Anchors wanted;
+      for (std::uint32_t line = 0; line < 50; line += 5) {
+        wanted.push_back({.id = line, .first = line, .last = line});
+      }
+      held.put(wanted);
+      auto text = held.content();
+      const auto joined = static_cast<std::uint32_t>(text.find("line32")) - 1;
+      const auto split = static_cast<std::uint32_t>(text.find("line12")) + 2;
+      if (atOnce) {
+        text[split] = '\n';
+        text[joined] = ' ';
+        held.text->reload(text);
+      } else {
+        // The second one comes before the lines are looked for.
+        held.text->move(request::select({{.anchor = split, .head = split + 1}}));
+        held.text->edit(request::insert("\n"));
+        held.text->move(request::select({{.anchor = joined, .head = joined + 1}}));
+        held.text->edit(request::insert(" "));
+      }
+      held.settle();
+      for (std::uint32_t line = 0; line < 50; line += 5) {
+        TEST_CHECK(held.lineOf(line) == line + (line > 12 && line < 32 ? 1 : 0));
+      }
+    }
+  }
+
+  // One edit at two carets can do that as well.
+  void tellsWhatMovedBetweenCarets() {
+    std::string text = numbered(30);
+    text.insert(text.find("line20"), "\n"); // an empty line
+    Held held(text);
+    Anchors wanted;
+    for (const std::uint32_t line : {0U, 5U, 15U, 18U, 25U, 29U}) {
+      wanted.push_back({.id = line, .first = line, .last = line});
+    }
+    held.put(wanted);
+    const auto split = static_cast<std::uint32_t>(text.find("line10")) + 1;
+    const auto joined = static_cast<std::uint32_t>(text.find("\n\n"));
+    held.text->move(request::select({{.anchor = split, .head = split + 2}, {.anchor = joined, .head = joined + 2}}));
+    held.text->edit(request::insert("\nx"));
+    held.settle();
+    for (const auto& anchor : wanted) {
+      TEST_CHECK(held.lineOf(anchor.id) == anchor.id + (anchor.id > 10 && anchor.id < 20 ? 1 : 0));
+    }
+    // So do its undo and what is done again.
+    for (const std::uint32_t moved : {0U, 1U, 0U}) {
+      held.text->edit(moved == 0 ? request::undo() : request::redo());
+      held.settle();
+      for (const auto& anchor : wanted) {
+        TEST_CHECK(held.lineOf(anchor.id) == anchor.id + (anchor.id > 10 && anchor.id < 20 ? moved : 0));
+      }
+    }
+  }
+
+  // An edit below what is put there leaves it, and it is not settled before it is there.
+  void waitsForThoseMeanwhile() {
+    Held held(numbered(50));
+    held.caret(static_cast<std::uint32_t>(held.content().find("line40")));
+    Rig::until([&] { return held.text->settled(); });
+    std::size_t early = 0;
+    held.text->onRows = [&](auto) {
+      early += held.anchors->settled() ? 1 : 0;
+      held.anchors->heard();
+    };
+    held.anchors->change([](Anchors& all) { all.push_back({.id = 1, .first = 30, .last = 30}); });
+    held.text->edit(request::type("\n"));
+    held.settle();
+    TEST_CHECK(held.lineOf(1) == 30 && early == 0);
+    // What is said of one stays when others come.
+    held.caret(static_cast<std::uint32_t>(held.content().find("line30")) + 2);
+    held.text->edit(request::insert("x"));
+    held.text->edit(request::insert("\n"));
+    held.settle();
+    TEST_CHECK(held.anchors->anchors()[0].changed);
+    held.put({held.anchors->anchors()[0], {.id = 2, .first = 45, .last = 45}});
+    held.caret(0);
+    held.text->edit(request::type("\n"));
+    held.settle();
+    TEST_CHECK(held.lineOf(2) == 46 && held.anchors->anchors()[0].changed && !held.anchors->anchors()[1].changed);
+  }
+
+  // One that is joined to the lines around it hears of every change that lets another line into it or out of it.
+  void hearsOfJoinedLines() {
+    struct Edit {
+      std::string_view at;
+      std::uint32_t past = 0;
+      bool erases = false;
+      std::string_view text;
+      bool changes = false;
+    };
+    constexpr std::array kEdits{
+        Edit{.at = "line3\n", .past = 5, .erases = true, .text = {}, .changes = true},
+        Edit{.at = "line7\n", .past = 5, .erases = true, .text = {}, .changes = true},
+        Edit{.at = "line4\n", .past = 0, .erases = false, .text = "x", .changes = true},
+        Edit{.at = "line7\n", .past = 5, .erases = false, .text = "x", .changes = true},
+        Edit{.at = "line5\n", .past = 5, .erases = false, .text = "\n", .changes = true},
+        Edit{.at = "line3\n", .past = 5, .erases = false, .text = "x", .changes = false},
+        Edit{.at = "line8\n", .past = 0, .erases = false, .text = "x", .changes = false},
+        Edit{.at = "line8\n", .past = 0, .erases = false, .text = "\n", .changes = false},
+        Edit{.at = "line3\n", .past = 0, .erases = true, .text = {}, .changes = false},
+    };
+    const Anchors wanted{{.id = 1, .first = 4, .last = 7, .joined = true}};
+    for (const auto& edit : kEdits) {
+      Held held(numbered(20), incant::LineAnchors::Follow::Text);
+      held.put(wanted);
+      held.caret(static_cast<std::uint32_t>(held.content().find(edit.at)) + edit.past);
+      held.text->edit(
+          edit.erases ? request::erase(incant::Direction::Forward, incant::EraseUnit::Character)
+                      : request::insert(edit.text)
+      );
+      held.settle();
+      TEST_CHECK(held.anchors->anchors()[0].changed == edit.changes);
+      const auto text = held.content();
+      const auto& place = held.anchors->places()[0];
+      if (!edit.changes) {
+        TEST_CHECK(
+            held.lineOf(1) == 4 && text.substr(place.start, place.end - place.start) == "\nline4\nline5\nline6\nline7\n"
+        );
+      }
+    }
+    // The end of a line that is too long to be given whole is not known, so any edit may have changed it.
+    Held lengthy("one\n" + std::string(100'000, 'x'), incant::LineAnchors::Follow::Text);
+    lengthy.put({{.id = 1, .first = 1, .last = 1, .joined = true}});
+    lengthy.caret(100'000);
+    lengthy.text->edit(request::insert("y"));
+    lengthy.settle();
+    TEST_CHECK(lengthy.anchors->anchors()[0].changed);
+    // None is before the first line, and after the last one there may be no break.
+    Held held("one\ntwo\nend", incant::LineAnchors::Follow::Text);
+    held.put({{.id = 1, .first = 0, .last = 1, .joined = true}, {.id = 2, .first = 1, .last = 2, .joined = true}});
+    TEST_CHECK(held.anchors->anchors().size() == 1 && held.anchors->places()[0].toEnd);
+    held.caret(11);
+    held.text->edit(request::insert("\nx"));
+    held.settle();
+    TEST_CHECK(!held.anchors->anchors()[0].changed);
+    held.caret(11);
+    held.text->edit(request::insert("y"));
+    held.settle();
+    TEST_CHECK(held.anchors->anchors()[0].changed);
+  }
+
+  // With an edit that comes while another one is put there, those that were there stay on their text. Nobody saw what
+  // the edit did to the new one.
+  void keepsThoseItHasMeanwhile() {
+    for (const auto follow : {incant::LineAnchors::Follow::Lines, incant::LineAnchors::Follow::Text}) {
+      Held held(numbered(50), follow);
+      held.put({{.id = 1, .first = 5, .last = 5}, {.id = 2, .first = 20, .last = 20}});
+      held.text->move(
+          request::select(
+              {{.anchor = static_cast<std::uint32_t>(held.content().find("line10")),
+                .head = static_cast<std::uint32_t>(held.content().find("line12"))}}
+          )
+      );
+      Rig::until([&] { return held.text->settled(); });
+      held.anchors->change([](Anchors& all) { all.push_back({.id = 3, .first = 30, .last = 30}); });
+      held.text->edit(request::insert({}));
+      held.settle();
+      const bool lines = follow == incant::LineAnchors::Follow::Lines;
+      TEST_CHECK(held.anchors->anchors().size() == (lines ? 3 : 2));
+      TEST_CHECK(held.lineOf(1) == 5 && held.lineOf(2) == 18 && (!lines || held.lineOf(3) == 28));
+      // An edit that is refused is an answer as well.
+      held.anchors->change([](Anchors& all) { all.push_back({.id = 4, .first = 40, .last = 40}); });
+      held.settle();
+      held.text->edit(request::replace("(", {.pattern = true}, {}, false));
+      held.anchors->change([](Anchors& all) { all.push_back({.id = 5, .first = 41, .last = 41}); });
+      held.settle();
+      TEST_CHECK(held.lineOf(4) == 40 && held.lineOf(5) == 41);
+    }
+  }
+
   // Where lines begin and end, a line too long to be given whole included.
   void findsStretches() {
     const std::string text = "ab\n" + std::string(100'000, 'x') + "\nend";
@@ -290,6 +465,11 @@ int main() {
   agreesWithTheText();
   survivesAnEditMeanwhile();
   tellsLinesFromBytes();
+  tellsWhatMovedBetween();
+  tellsWhatMovedBetweenCarets();
+  waitsForThoseMeanwhile();
+  hearsOfJoinedLines();
+  keepsThoseItHasMeanwhile();
   findsStretches();
   leavesAStoppedEngine();
   return 0;

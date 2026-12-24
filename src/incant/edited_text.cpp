@@ -5,13 +5,21 @@
 
 namespace luciole::incant {
   namespace {
+    constexpr std::uint8_t kInsert = 5;
+    constexpr std::uint8_t kErase = 7;
+    constexpr std::uint8_t kUndo = 8;
+    constexpr std::uint8_t kRedo = 9;
+    constexpr std::uint8_t kType = 27;
+
+    // Whether it edits the text where the selections are, and nowhere else.
+    bool editsSelections(const Request& request) {
+      return request.operation == kInsert || request.operation == kErase || request.operation == kType;
+    }
+
     // Whether an edit puts in no line break, so that it moved lines only when their count is another one after it.
     bool addsNoLine(const Request& request) {
-      constexpr std::uint8_t kInsert = 5;
-      constexpr std::uint8_t kErase = 7;
-      constexpr std::uint8_t kType = 27;
-      const bool types = request.operation == kInsert || request.operation == kType;
-      return request.operation == kErase || (types && !request.fields.contains('\n') && !request.fields.contains('\r'));
+      return request.operation == kErase
+          || (editsSelections(request) && !request.fields.contains('\n') && !request.fields.contains('\r'));
     }
   } // namespace
 
@@ -79,14 +87,23 @@ namespace luciole::incant {
     }
     ++m_owed;
     const bool keepsLines = cause == Cause::Motion || addsNoLine(request);
-    m_document.send(std::move(request), [this, cause, keepsLines](Reply reply) {
+    const bool atSelections = editsSelections(request);
+    const bool goesBack = request.operation == kUndo || request.operation == kRedo;
+    m_document.send(std::move(request), [this, cause, keepsLines, atSelections, goesBack](Reply reply) {
       --m_owed;
       if (cause == Cause::Edit) {
         --m_owedEdits;
       }
       const std::weak_ptr<int> alive = m_alive;
       if (auto* rows = std::get_if<Rows>(&reply)) {
-        m_lineMoves += keepsLines && rows->lineCount == m_rows.lineCount ? 0 : 1;
+        if (cause != Cause::Motion) {
+          ++m_answeredEdits;
+          const bool atOnePlace = goesBack ? !m_editedApart : atSelections && m_rows.selections.size() == 1;
+          m_editedApart = m_editedApart || !atOnePlace;
+          if (!keepsLines || rows->lineCount != m_rows.lineCount) {
+            m_lineMoves += atOnePlace ? 1 : 2;
+          }
+        }
         take(std::move(*rows), cause);
       } else if (m_document.stopped()) {
         m_rows.modified = m_rows.modified || cause == Cause::Edit; // the edit is lost, which is a difference as well

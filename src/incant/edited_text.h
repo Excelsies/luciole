@@ -56,7 +56,10 @@ namespace luciole::incant {
     bool modified() const noexcept { return m_owedEdits > 0 || m_rows.modified; }
     // Grows with every edit sent.
     std::uint64_t revision() const noexcept { return m_revision; }
-    // Grows with every answer to an edit after which a line may have another number.
+    // Grows with every answer to an edit, a reload included.
+    std::uint64_t answeredEdits() const noexcept { return m_answeredEdits; }
+    // Grows with every answer to an edit after which a line may have another number: by one when only one place of the
+    // text was edited, so that all lines below it moved alike, and by more for any other.
     std::uint64_t lineMoves() const noexcept { return m_lineMoves; }
     // The engine takes no more edits of this text: it stopped, or it failed on this text and only gives a copy.
     bool closed() const noexcept { return m_closed; }
@@ -115,7 +118,9 @@ namespace luciole::incant {
     std::uint32_t m_owed = 0;
     std::uint32_t m_owedEdits = 0;
     std::uint64_t m_revision = 0;
+    std::uint64_t m_answeredEdits = 0;
     std::uint64_t m_lineMoves = 0;
+    bool m_editedApart = false; // some edit was at several places, so what is undone or done again may be as well
     bool m_opened = false;
     bool m_closed = false;
     std::vector<std::move_only_function<void()>> m_afterwards;
