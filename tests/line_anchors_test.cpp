@@ -7,6 +7,7 @@
 #include <glib.h>
 #include <map>
 #include <random>
+#include <source_location>
 #include <string>
 #include <vector>
 
@@ -491,7 +492,7 @@ namespace {
     std::size_t kept = 0;  // anchors that were looked at while their text was as at first
     std::size_t quick = 0; // steps without a look at all of them
   };
-  Checked looksAloneRightly(unsigned seed, int lines, int apart) {
+  Checked looksAloneRightly(unsigned seed, int lines, int apart, incant::LineAnchors::Follow follow) {
     std::mt19937 random(seed);
     const auto below = [&](std::size_t count) { return static_cast<std::uint32_t>(random() % count); };
     std::string source;
@@ -499,9 +500,9 @@ namespace {
       source += below(5) == 0 ? "" : std::format("{}line {} {{", std::string(below(4), ' '), i);
       source += i + 1 < lines ? "\n" : "";
     }
-    Held held(source, incant::LineAnchors::Follow::Text);
+    Held held(source, follow);
     held.text->look(static_cast<std::uint32_t>(lines / 3), 60);
-    std::map<std::uint32_t, std::string> texts; // of the anchors, when they were put there
+    std::map<std::uint32_t, std::string> texts; // of the anchors, when their marks were put there last
     std::uint32_t lastId = 0;
     Checked out;
     const auto put = [&] {
@@ -522,7 +523,17 @@ namespace {
       const auto text = held.content();
       for (std::size_t i = 0; i < held.anchors->anchors().size(); ++i) {
         const auto& place = held.anchors->places()[i];
-        texts.try_emplace(held.anchors->anchors()[i].id, text.substr(place.start, place.end - place.start));
+        texts[held.anchors->anchors()[i].id] = text.substr(place.start, place.end - place.start);
+      }
+    };
+    // Puts a line break for a blank, or the other way round, which leaves all bytes where they are.
+    const auto breaksOrJoins = [&](std::uint32_t from) {
+      held.settle();
+      const auto text = held.content();
+      if (const auto found = text.find_first_of("\n ", from); found != std::string::npos) {
+        const auto at = static_cast<std::uint32_t>(found);
+        held.text->move(request::select({{.anchor = at, .head = at + 1}}));
+        held.text->edit(request::insert(text[found] == ' ' ? "\n" : " "));
       }
     };
     put();
@@ -546,7 +557,7 @@ namespace {
           held.text->move(request::select(wanted));
         }
         const auto direction = below(2) == 0 ? incant::Direction::Backward : incant::Direction::Forward;
-        const auto kind = below(16);
+        const auto kind = below(20);
         did += std::format("{} ", kind);
         switch (kind) {
         case 0:
@@ -588,6 +599,40 @@ namespace {
         case 14:
           held.text->edit(request::insert(""));
           break;
+        case 15: // one or a few lines go past others
+          for (auto times = 1 + below(6); times > 0; --times) {
+            held.text->edit(request::lines(incant::LineAction::MoveDown));
+          }
+          break;
+        case 16:
+          breaksOrJoins(near);
+          break;
+        case 17:
+        case 18: { // two blocks of lines change places, and there are edits in them
+          held.settle();
+          auto lines = linesOf(held.content());
+          const auto size = 1 + below(8);
+          std::size_t one = 0;
+          if (lines.size() > (2 * size) + 1) {
+            one = below(lines.size() - (2 * size));
+            const auto other = one + size + below(std::min<std::size_t>(lines.size() - one - (2 * size), 40));
+            std::swap_ranges(lines.begin() + one, lines.begin() + one + size, lines.begin() + other);
+          }
+          source.clear();
+          std::uint32_t start = 0;
+          for (std::size_t i = 0; i < lines.size(); ++i) {
+            source += (i == 0 ? "" : "\n") + lines[i];
+            start = i < one ? static_cast<std::uint32_t>(source.size()) : start;
+          }
+          held.text->saved(held.text->revision());
+          Rig::until([&] { return !held.text->modified(); });
+          held.text->reload(source);
+          held.settle();
+          held.caret(start + below(80));
+          held.text->edit(request::insert("y"));
+          breaksOrJoins(start + below(160));
+          break;
+        }
         default:
           held.settle();
           source = held.content();
@@ -615,6 +660,27 @@ namespace {
       const auto place = [](const auto& one) { return std::pair{one.start, one.end}; };
       std::ranges::sort(marks, {}, place);
       const auto& anchors = held.anchors->anchors();
+      if (follow == incant::LineAnchors::Follow::Lines) { // it knows no bytes after an edit within a line
+        std::vector<std::uint32_t> wanted;
+        wanted.reserve(marks.size());
+        for (const auto& mark : marks) {
+          wanted.push_back(
+              static_cast<std::uint32_t>(std::ranges::upper_bound(starts, mark.start) - starts.begin()) - 1
+          );
+        }
+        std::vector<std::uint32_t> found;
+        found.reserve(anchors.size());
+        for (const auto& anchor : anchors) {
+          found.push_back(anchor.first - (anchor.joined ? 1 : 0));
+        }
+        std::ranges::sort(wanted);
+        std::ranges::sort(found);
+        if (wanted != found) {
+          std::println("seed {}, step {}, edits {}: anchors are on other lines than their marks", seed, step, did);
+          TEST_CHECK(false);
+        }
+        continue;
+      }
       for (std::size_t i = 0; i < anchors.size(); ++i) {
         const auto& anchor = anchors[i];
         const auto& at = held.anchors->places()[i];
@@ -647,7 +713,9 @@ namespace {
     Checked all;
     for (unsigned seed = 0; seed < seeds; ++seed) {
       // Lines that are near each other for the engine, and some that are not.
-      const auto one = seed % 5 == 4 ? looksAloneRightly(seed, 9000, 300) : looksAloneRightly(seed, 300, 3);
+      const auto [lines, apart] = seed % 5 == 4 ? std::pair{9000, 300} : std::pair{300, 3};
+      const auto one = looksAloneRightly(seed, lines, apart, incant::LineAnchors::Follow::Text);
+      (void)looksAloneRightly(seed, lines, apart, incant::LineAnchors::Follow::Lines);
       all.kept += one.kept;
       all.quick += one.quick;
     }
@@ -779,6 +847,91 @@ namespace {
     TEST_CHECK(lines.lineOf(1) == 21 && lines.lineOf(2) == 41);
   }
 
+  // Anchors keep the order they were added in, and their lines may come in another one.
+  void followsThoseInAnotherOrder() {
+    using Follow = incant::LineAnchors::Follow;
+    const auto startsRight = [](const Held& held, std::string_view after, std::source_location at) {
+      const auto lines = linesOf(held.content());
+      for (const auto& anchor : held.anchors->anchors()) {
+        const auto name = std::format("name{}", anchor.id);
+        if (!lines[anchor.first].contains(name)) {
+          std::println("{}, line {}: {} is on line {}: {}", after, at.line(), name, anchor.first, lines[anchor.first]);
+          TEST_CHECK(false);
+        }
+      }
+    };
+    const auto check = [&](const Held& held, std::string_view after,
+                           std::source_location at = std::source_location::current()) { startsRight(held, after, at); };
+    // The lines of the names change places, and then an edit between them moves lines without moving bytes.
+    const auto named = [](const std::vector<int>& names) {
+      std::string out = "first\n";
+      for (const int name : names) {
+        out += std::format("name{}\n  a\n  b\n", name);
+      }
+      return out + "last\n";
+    };
+    const auto anchorsOf = [] {
+      Anchors out;
+      for (std::uint32_t i = 0; i < 5; ++i) {
+        out.push_back({.id = i, .first = 1 + (i * 3), .last = 1 + (i * 3)});
+      }
+      return out;
+    };
+    const auto put = [](Held& held, std::string_view before, std::uint32_t erased, std::string_view text) {
+      const auto found = held.content().find(before);
+      TEST_CHECK(found != std::string::npos);
+      const auto at = static_cast<std::uint32_t>(found);
+      held.text->move(request::select({{.anchor = at, .head = at + erased}}));
+      held.text->edit(request::insert(text));
+    };
+    for (const auto follow : {Follow::Lines, Follow::Text}) {
+      for (const bool splits : {false, true}) {
+        Held held(named({0, 1, 2, 3, 4}), follow);
+        held.put(anchorsOf());
+        held.text->reload(named({0, 4, 1, 2, 3}));
+        held.settle();
+        check(held, "a reload");
+        put(held, splits ? " b\nname1" : "\n  b\nname1", 1, splits ? "\n" : " ");
+        held.settle();
+        check(held, "an edit after a reload");
+        held.text->edit(request::undo());
+        held.settle();
+        check(held, "its undo");
+      }
+    }
+    Held held(named({0, 1, 2, 3, 4}));
+    held.put(anchorsOf());
+    held.caret(static_cast<std::uint32_t>(held.content().find("name0")));
+    for (int i = 0; i < 5; ++i) {
+      held.text->edit(request::lines(incant::LineAction::MoveDown));
+    }
+    held.settle();
+    check(held, "moved lines");
+    put(held, "\n  a\n  b\nname0", 1, " ");
+    held.settle();
+    check(held, "an edit after moved lines");
+  }
+
+  // A letter before it and text put in its place, which has a byte less, leave the start of a line at the same byte.
+  void followsOneInReplacedText() {
+    const auto text = numbered(30);
+    Held held(text);
+    held.put(
+        {{.id = 1, .first = 2, .last = 2}, {.id = 2, .first = 10, .last = 10}, {.id = 3, .first = 20, .last = 20}}
+    );
+    held.caret(static_cast<std::uint32_t>(text.find("line5")));
+    held.text->edit(request::insert("x"));
+    held.settle();
+    const auto at = static_cast<std::uint32_t>(held.content().find("\nline10\n"));
+    held.text->move(request::select({{.anchor = at, .head = at + 7}}));
+    held.text->edit(request::insert("abcde\n"));
+    held.settle();
+    const auto start = held.anchors->places()[1].start;
+    const auto now = held.content();
+    TEST_CHECK(held.lineOf(1) == 2 && held.lineOf(3) == 20);
+    TEST_CHECK(held.lineOf(2) == static_cast<std::uint32_t>(std::ranges::count(now.substr(0, start), '\n')));
+  }
+
   // Where the text of one that changed ends is not known from its lines.
   void followsOneThatChanged() {
     Held held(numbered(30), incant::LineAnchors::Follow::Text);
@@ -815,6 +968,8 @@ int main() {
   addsWhatWasTouched();
   knowsWhatStays();
   followsOneThatChanged();
+  followsThoseInAnotherOrder();
+  followsOneInReplacedText();
   looksAloneRightly();
   findsStretches();
   findsStretchesInParts();

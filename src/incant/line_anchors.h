@@ -82,7 +82,7 @@ namespace luciole::incant {
       bool found = false;
       bool waits = false; // for the two at the ends of its run
     };
-    // Anchors [first, last] whose text moved by the same number of bytes.
+    // Those from first to last in m_order, whose text moved by the same number of bytes.
     struct Run {
       std::size_t first = 0;
       std::size_t last = 0;

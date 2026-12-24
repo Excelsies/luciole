@@ -403,26 +403,32 @@ namespace luciole::incant {
       const auto moves = m_text.lineMoves() - m_lineMoves;
       m_searches.assign(m_anchors.size(), {});
       m_runs.clear();
-      std::int64_t lastMove = 0;
       for (std::size_t i = 0; i < m_anchors.size(); ++i) {
         const auto& [layer, start, end, id, changed] = marks->marks[i];
         m_searches[i] = {.position = start, .end = end, .changed = changed, .low = 0, .high = count};
-        if (moves == 0) {
-          put(i, startLine(m_anchors[i]));
-          continue;
-        }
-        const auto move = static_cast<std::int64_t>(start) - m_places[i].start;
-        if (moves > 1 || m_runs.empty() || move != lastMove) {
-          m_runs.push_back({.first = i, .last = i});
-        } else {
-          m_searches[m_runs.back().last].waits = m_runs.back().last != m_runs.back().first;
-          m_runs.back().last = i;
-        }
-        lastMove = move;
       }
       m_order.resize(m_anchors.size());
       std::ranges::iota(m_order, 0U);
       std::ranges::stable_sort(m_order, {}, [this](std::uint32_t i) { return m_searches[i].position; });
+      std::int64_t lastMove = 0;
+      for (std::size_t at = 0; at < m_order.size(); ++at) {
+        const auto i = m_order[at];
+        const auto& search = m_searches[i];
+        if (moves == 0) {
+          put(i, startLine(m_anchors[i]));
+          continue;
+        }
+        const auto move = static_cast<std::int64_t>(search.position) - m_places[i].start;
+        // One that starts in replaced text may be on another line than those around it that moved by as many bytes.
+        if (moves > 1 || m_runs.empty() || move != lastMove || search.changed) {
+          m_runs.push_back({.first = at, .last = at});
+        } else {
+          auto& run = m_runs.back();
+          m_searches[m_order[run.last]].waits = run.last != run.first;
+          run.last = at;
+        }
+        lastMove = move;
+      }
       m_sought = 0;
       m_missed = false;
       m_spent = 0;
@@ -603,14 +609,16 @@ namespace luciole::incant {
       return static_cast<std::int64_t>(m_searches[i].line) - startLine(m_anchors[i]);
     };
     for (const auto& run : m_runs) {
-      const bool together = moved(run.first) == moved(run.last);
-      for (auto i = run.first + 1; i < run.last; ++i) {
+      const auto first = moved(m_order[run.first]);
+      const bool together = first == moved(m_order[run.last]);
+      for (auto at = run.first + 1; at < run.last; ++at) {
+        const auto i = m_order[at];
         if (!m_searches[i].waits) {
           break; // done already
         }
         m_searches[i].waits = false;
         if (together) {
-          put(i, static_cast<std::uint32_t>(startLine(m_anchors[i]) + moved(run.first)));
+          put(i, static_cast<std::uint32_t>(startLine(m_anchors[i]) + first));
         }
         all = all && together;
       }

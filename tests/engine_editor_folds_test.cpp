@@ -681,7 +681,7 @@ namespace {
         if (below(5) != 0) {
           rig.text->move(request::select(wanted));
         }
-        const auto kind = below(17);
+        const auto kind = below(19);
         did += std::format("{} ", kind);
         switch (kind) {
         case 0:
@@ -727,6 +727,27 @@ namespace {
         case 14: // as many bytes as before, with another line break
           rig.text->edit(request::replace("3\n", {}, "\n3", false));
           break;
+        case 16: // a line goes past others
+          for (auto times = 1 + below(5); times > 0; --times) {
+            rig.text->edit(request::lines(incant::LineAction::MoveDown));
+          }
+          break;
+        case 17: { // two blocks changed places in the file
+          auto bytes = rig.content();
+          const auto one = below(8);
+          const auto [first, second] = std::pair{std::format("f{}:", one), std::format("f{}:", (one + 1) % 8)};
+          const auto from = bytes.find(first);
+          const auto to = bytes.find(second);
+          if (from < to && to != std::string::npos) {
+            const auto end = std::min(bytes.find("\nf", to), bytes.size() - 1) + 1;
+            bytes =
+                bytes.substr(0, from) + bytes.substr(to, end - to) + bytes.substr(from, to - from) + bytes.substr(end);
+          }
+          rig.text->saved(rig.text->revision());
+          Rig::until([&] { return !rig.text->modified(); });
+          rig.text->reload(bytes);
+          break;
+        }
         case 15: { // the file was written by another program
           auto bytes = rig.content();
           bytes.insert(below(bytes.size() + 1), below(2) == 0 ? "\n" : "r: 7\n");
