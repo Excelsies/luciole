@@ -2,6 +2,7 @@
 
 #include <format>
 #include <glib.h>
+#include <memory>
 #include <optional>
 #include <utility>
 
@@ -17,6 +18,14 @@ namespace luciole::incant {
     void putText(std::string& out, std::string_view text) {
       put(out, text.size());
       out += text;
+    }
+
+    // A file's name, which may be any bytes, as the engine takes texts: what is not UTF-8 becomes U+FFFD. The engine
+    // reads only the language off it.
+    void putName(std::string& out, std::string_view name) {
+      const std::string whole(name);
+      const std::unique_ptr<gchar, decltype(&g_free)> valid(g_utf8_make_valid(whole.c_str(), -1), &g_free);
+      putText(out, valid.get());
     }
 
     template <typename T> char byte(T value) { return static_cast<char>(value); }
@@ -365,7 +374,7 @@ namespace luciole::incant {
   namespace request {
     Request open(std::string_view fileName, std::string content) {
       std::string fields;
-      putText(fields, fileName);
+      putName(fields, fileName);
       put(fields, content.size());
       return {.operation = 1, .fields = std::move(fields), .content = std::move(content)};
     }
@@ -424,7 +433,7 @@ namespace luciole::incant {
     Request scan(std::string_view name, std::string_view fileName, std::string content) {
       std::string fields;
       putText(fields, name);
-      putText(fields, fileName);
+      putName(fields, fileName);
       put(fields, content.size());
       return {.operation = 20, .fields = std::move(fields), .content = std::move(content)};
     }

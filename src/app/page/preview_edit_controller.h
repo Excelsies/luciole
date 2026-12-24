@@ -55,6 +55,7 @@ namespace luciole {
       std::function<void()> no;
       // The question is whether to replace a file that changed on disk; `sentence` says so, `save` replaces it.
       bool replaces = false;
+      bool missing = false; // with `replaces`: the file is gone, and `save` writes it anew
     };
 
     // Find All Uses of a name of the edited file.
@@ -223,6 +224,9 @@ namespace luciole {
     std::optional<std::filesystem::path> engineFor(const DirectoryEntry& entry);
     std::string tooLarge(const DirectoryEntry& entry);
     void giveUpEngine(const std::string& reason);
+    // The same for this file only.
+    void passOver(const std::string& reason);
+    void enableBuiltIn();
     // The read that enables editing ended; true when it refused, which the bar then says, or the gate did.
     bool refusedOpening(const std::string* reason);
     void begin(std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice);
@@ -235,7 +239,7 @@ namespace luciole {
     void stop();
     void saved(UserFileSaveResult result);
     // preview_edit_replace.cpp
-    void changedUnderSave();
+    void changedUnderSave(const UserFileSaveResult& result);
     void askToReplace();
     void replaceChanged();
     void write(std::string bytes);
@@ -271,6 +275,12 @@ namespace luciole {
     std::optional<CancelToken> m_opening; // the read that enables editing
     bool m_usesEngine = false;
     bool m_engineGivenUp = false;
+    // The file the engine last refused, and what the user is still to be told of it.
+    struct PassedOver {
+      Location file;
+      std::string notice;
+    };
+    std::optional<PassedOver> m_passedOver;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
     // The file being edited.
@@ -297,7 +307,9 @@ namespace luciole {
     CancelToken m_saveToken;
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
-    bool m_replaces = false; // the next save may replace a file that changed on disk
+    bool m_replaces = false;         // the next save may replace a file that changed on disk, or write one that is gone
+    bool m_missing = false;          // it is gone
+    std::uint32_t m_fileMode = 0600; // the permissions it had when it was read, for writing it anew
     QuestionState m_replaceQuestion = QuestionState::None;
     // The question.
     QuestionState m_question = QuestionState::None;

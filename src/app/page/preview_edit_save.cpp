@@ -52,7 +52,7 @@ namespace luciole {
         m_listed->saveRefused();
       }
       if (result.status == UserFileSaveStatus::ChangedOnDisk && m_session->mayReplaceChanged()) {
-        changedUnderSave();
+        changedUnderSave(result);
         return;
       }
       apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));

@@ -2,12 +2,15 @@
 
 #include "i18n/i18n.h"
 
+#include <algorithm>
 #include <cerrno>
+#include <climits>
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
 #include <format>
 #include <optional>
+#include <string_view>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -32,6 +35,59 @@ namespace luciole {
         at += static_cast<std::size_t>(count);
       }
       return std::nullopt;
+    }
+
+    // The first bytes of `text`, at most this many, without a part of a character at the end.
+    std::string_view startOf(std::string_view text, std::size_t most) {
+      if (text.size() <= most) {
+        return text;
+      }
+      const auto continues = [&](std::size_t at) { return (static_cast<unsigned char>(text[at]) & 0xC0U) == 0x80U; };
+      auto end = most;
+      while (end > 0 && most - end < 3 && continues(end)) {
+        --end;
+      }
+      return text.substr(0, continues(end) ? most : end); // a name need not be UTF-8
+    }
+
+    // `path`'s name with `mark` before its extension, in at most `most` bytes.
+    std::string markedName(const std::filesystem::path& path, std::string_view mark, std::size_t most) {
+      const auto room = most - std::min(most, mark.size());
+      const auto wholeEnd = path.extension().native();
+      const auto end = startOf(wholeEnd, room / 2);
+      const auto wholeStem = path.stem().native();
+      return std::format("{}{}{}", startOf(wholeStem, room - end.size()), mark, end);
+    }
+
+    // A new file named like `path` in `folder`.
+    std::expected<std::filesystem::path, std::string>
+    writeMarked(const std::filesystem::path& folder, const std::filesystem::path& path, const std::string& bytes) {
+      const auto limit = ::pathconf(folder.c_str(), _PC_NAME_MAX);
+      const auto most = limit > 0 ? static_cast<std::size_t>(limit) : std::size_t{NAME_MAX};
+      for (int number = 1; number <= kMostCopies; ++number) {
+        const auto mark = number == 1 ? std::string(" (rescued)") : std::format(" (rescued {})", number);
+        auto target = folder / markedName(path, mark, most);
+        const int fd = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+        if (fd < 0 && errno == EEXIST) {
+          continue;
+        }
+        if (fd < 0) {
+          return std::unexpected(reasonOf(errno));
+        }
+        auto wrong = writeAll(fd, bytes);
+        if (!wrong && ::fsync(fd) != 0) {
+          wrong = reasonOf(errno);
+        }
+        if (::close(fd) != 0 && !wrong) {
+          wrong = reasonOf(errno);
+        }
+        if (wrong) {
+          (void)::unlink(target.c_str());
+          return std::unexpected(std::move(*wrong));
+        }
+        return target;
+      }
+      return std::unexpected(reasonOf(EEXIST));
     }
   } // namespace
 
@@ -76,36 +132,21 @@ namespace luciole {
     return bytes;
   }
 
-  std::expected<std::string, std::string> writeRescuedCopy(const Location& file, const std::string& bytes) {
+  std::expected<RescuedCopy, std::string>
+  writeRescuedCopy(const Location& file, const std::string& bytes, const std::filesystem::path& otherwise) {
     const auto native = file.nativePath();
-    if (!native) {
-      return std::unexpected(i18n::tr("editing.save.not-local"));
+    const std::filesystem::path path(native ? *native : file.basename().value_or("text"));
+    auto beside =
+        native ? writeMarked(path.parent_path(), path, bytes) : std::unexpected(i18n::tr("editing.save.not-local"));
+    if (beside) {
+      return RescuedCopy{.path = std::move(*beside), .notBeside = {}};
     }
-    const std::filesystem::path path(*native);
-    for (int number = 1; number <= kMostCopies; ++number) {
-      const auto mark = number == 1 ? std::string(" (rescued)") : std::format(" (rescued {})", number);
-      auto name = path.stem().native() + mark + path.extension().native();
-      const auto target = path.parent_path() / name;
-      const int fd = ::open(target.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
-      if (fd < 0 && errno == EEXIST) {
-        continue;
-      }
-      if (fd < 0) {
-        return std::unexpected(reasonOf(errno));
-      }
-      auto wrong = writeAll(fd, bytes);
-      if (!wrong && ::fsync(fd) != 0) {
-        wrong = reasonOf(errno);
-      }
-      if (::close(fd) != 0 && !wrong) {
-        wrong = reasonOf(errno);
-      }
-      if (wrong) {
-        (void)::unlink(target.c_str());
-        return std::unexpected(std::move(*wrong));
-      }
-      return name;
+    std::error_code error;
+    std::filesystem::create_directories(otherwise, error); // when that fails, so does the write
+    auto elsewhere = writeMarked(otherwise, path, bytes);
+    if (!elsewhere) {
+      return std::unexpected(std::move(beside.error()));
     }
-    return std::unexpected(reasonOf(EEXIST));
+    return RescuedCopy{.path = std::move(*elsewhere), .notBeside = std::move(beside.error())};
   }
 } // namespace luciole

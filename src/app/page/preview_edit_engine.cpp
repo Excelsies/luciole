@@ -51,7 +51,7 @@ namespace luciole {
       if (bytes.contains('\0') || (!valid && !cut)) {
         return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
       }
-      return EngineFile{.bytes = std::move(read->bytes), .identity = read->identity};
+      return EngineFile{.bytes = std::move(read->bytes), .identity = read->identity, .mode = read->mode};
     }
   } // namespace
 
@@ -77,7 +77,7 @@ namespace luciole {
   }
 
   EngineEditSession::EngineEditSession(std::shared_ptr<incant::Engine> engine, std::chrono::milliseconds copyInterval)
-      : m_text(std::move(engine)), m_copyInterval(copyInterval) {
+      : m_engine(std::move(engine)), m_text(m_engine), m_copyInterval(copyInterval) {
     m_text.onModified = [this] {
       planCopy();
       if (m_events.edited) {
@@ -173,11 +173,15 @@ namespace luciole {
   }
 
   void EngineEditSession::open(std::string_view name, std::string bytes, Opened done) {
-    m_text.open(name, std::move(bytes), [done = std::move(done)](std::optional<std::string> refusal) mutable {
-      done(
-          refusal ? std::expected<void, std::string>(std::unexpected(std::move(*refusal)))
-                  : std::expected<void, std::string>()
-      );
+    if (!m_engine->answered()) {
+      m_text.ask(incant::request::hello(), [](const incant::Reply&) {}); // tells a file it fails on from a bad program
+    }
+    m_text.open(name, std::move(bytes), [this, done = std::move(done)](std::optional<std::string> refusal) mutable {
+      std::expected<void, Refusal> result;
+      if (refusal) {
+        result = std::unexpected(Refusal{.reason = std::move(*refusal), .ofThisFile = m_engine->answered()});
+      }
+      done(std::move(result));
     });
   }
 

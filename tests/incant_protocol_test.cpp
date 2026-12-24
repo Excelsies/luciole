@@ -235,6 +235,9 @@ namespace {
     auto scan = incant::request::scan("f", "a.rs", "f()");
     TEST_CHECK(scan.operation == 20 && scan.content == "f()");
     TEST_CHECK(scan.fields == std::string("\1\0\0\0f\4\0\0\0a.rs\3\0\0\0", 17));
+    // A name is any bytes, and goes to the engine as a text.
+    TEST_CHECK(incant::request::open("caf\xE9.py", "").fields.starts_with(Bytes{}.text("caf\uFFFD.py").out));
+    TEST_CHECK(incant::request::scan("f", "\xE9", "").fields == Bytes{}.text("f").text("\uFFFD").u32(0).out);
     const auto find = incant::request::find("ab", {.matchCase = true, .wholeWords = false, .pattern = true});
     TEST_CHECK(incant::frameHead(find, 1, 1) == Bytes{}.u32(16).u32(1).u8(18).u32(1).text("ab").u8(5).out);
     const auto replace = incant::request::replace("a", {.wholeWords = true}, "b", true);

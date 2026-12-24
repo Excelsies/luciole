@@ -2,6 +2,7 @@
 #include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_text.h"
 #include "editing/text_buffer.h"
+#include "fs/xdg_dirs.h"
 #include "incant/engine_path.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
@@ -514,6 +515,7 @@ namespace {
   }
 
   // Requests by their number in the protocol.
+  constexpr int kOpen = 1;
   constexpr int kLook = 3;
   constexpr int kSave = 13;
   constexpr int kCopy = 17;
@@ -534,6 +536,9 @@ namespace {
       std::string frame(number(head, 0), '\0');
       std::cin.read(frame.data(), std::ssize(frame));
       const auto operation = static_cast<int>(frame[4]);
+      if (operation == kOpen && frame.contains("ends")) {
+        return 1; // on this file
+      }
       edits += operation == kType ? 1 : 0;
       asked += operation == from ? 1 : 0;
       std::string reply = frame.substr(0, 4);
@@ -542,7 +547,7 @@ namespace {
         putNumber(reply, 0);
         putNumber(reply, 5);
         reply += "kept\n";
-      } else if (asked >= count) {
+      } else if (asked >= count || (operation == kOpen && frame.contains("refused"))) {
         reply += '\0';
         putNumber(reply, 6);
         reply += "failed";
@@ -568,6 +573,15 @@ namespace {
     }
     return 0;
   }
+
+  // Leaves the test's own engine in place again.
+  struct EngineChoice {
+    std::string real = program();
+    EngineChoice() = default;
+    ~EngineChoice() { g_setenv("INCANT_ENGINE", real.c_str(), TRUE); }
+    EngineChoice(const EngineChoice&) = delete;
+    EngineChoice& operator=(const EngineChoice&) = delete;
+  };
 
   // Starts this program as that engine from now on.
   void useFailingEngine(const Files& files, int from, int count, incant::FailureReason reason) {
@@ -681,6 +695,174 @@ namespace {
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
   }
 
+  // A copy is named like the file as far as the folder's limit lets it, and goes elsewhere when it cannot be beside.
+  void namesRescuedCopies() {
+    const Files files;
+    const auto elsewhere = files.home / "luciole/rescued";
+    const auto write = [&](const std::string& name) {
+      return writeRescuedCopy(Location::fromPath((files.folder / name).native()), "text", elsewhere);
+    };
+    TEST_CHECK(write("a.txt")->path == files.folder / "a (rescued).txt" && write("a.txt")->notBeside.empty());
+    const auto name = [&](const std::string& of) {
+      const auto copy = write(of).value();
+      TEST_CHECK(copy.notBeside.empty() && files.read(copy.path.filename().native()) == "text");
+      return copy.path.filename().native();
+    };
+    const auto many = [](std::string_view character, int count) {
+      std::string out;
+      for (int i = 0; i < count; ++i) {
+        out += character;
+      }
+      return out;
+    };
+    // 255 bytes at most: ten are the mark's and four the extension's.
+    TEST_CHECK(name(many("a", 246) + ".txt") == many("a", 241) + " (rescued).txt");
+    TEST_CHECK(name(many("a", 246) + ".txt") == many("a", 239) + " (rescued 2).txt");
+    TEST_CHECK(name(many("\u00E9", 123) + ".txt") == many("\u00E9", 120) + " (rescued).txt"); // no half of a letter
+    TEST_CHECK(name(many("\U0001F600", 62) + ".x") == many("\U0001F600", 60) + " (rescued).x");
+    TEST_CHECK(name(many("\xE9", 250) + ".txt") == many("\xE9", 241) + " (rescued).txt"); // any bytes are a name
+    TEST_CHECK(name(many("\x80", 250) + ".txt") == many("\x80", 241) + " (rescued).txt");
+    TEST_CHECK(name("a." + many("b", 250)) == "a (rescued)." + many("b", 121));
+    if (::geteuid() == 0) {
+      return;
+    }
+    TEST_CHECK(::chmod(files.folder.c_str(), 0500) == 0);
+    const auto first = write("c.txt");
+    const auto second = write("c.txt");
+    TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+    TEST_CHECK(first->path == elsewhere / "c (rescued).txt" && second->path == elsewhere / "c (rescued 2).txt");
+    TEST_CHECK(!first->notBeside.empty() && files.read(first->path.native()) == "text");
+    TEST_CHECK(
+        (std::filesystem::status(first->path).permissions() & std::filesystem::perms::all)
+        == (std::filesystem::perms::owner_read | std::filesystem::perms::owner_write)
+    );
+    // With nowhere to write to, the reason is the one of the file's folder.
+    const auto nowhere = writeRescuedCopy(Location::fromPath("/nowhere/a.txt"), "text", files.write("file", ""));
+    TEST_CHECK(!nowhere && nowhere.error() == std::strerror(ENOENT));
+  }
+
+  // The same through the editor, which says where the text is.
+  void rescuesElsewhere(::test::SceneCapture& capture) {
+    const EngineChoice choice;
+    const Files files;
+    useFailingEngine(files, kType, 1, incant::FailureReason::Document);
+    files.write("a.txt", "text");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+    TEST_CHECK(::chmod(files.folder.c_str(), 0500) == 0);
+    rig.saveKeys();
+    TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+    const auto copy = stateHome() / "luciole/rescued/a (rescued).txt";
+    TEST_CHECK(
+        files.read(copy.native()) == "kept\n" && rig.bar().notice.contains(copy.native()) && !rig.editor->unsaved()
+    );
+    TEST_CHECK(files.read("a.txt") == "text");
+    std::filesystem::remove(copy);
+  }
+
+  // Selects a file whose name shows differently, and opens it.
+  void editNamed(EngineRig& rig, std::string_view name) {
+    rig.select(name);
+    rig.frame();
+    rig.skew += WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.offered(); });
+    TEST_CHECK(rig.bar().enableAvailable);
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return rig.editor->textFocused(); });
+  }
+
+  // The engine needs the name for the language only, so any name will do.
+  void opensAnyName(::test::SceneCapture& capture) {
+    const luciole::test::edit::NamesOfAnyBytes names;
+    const Files files;
+    const std::string name = "caf\xE9.py";
+    files.write(name, "def one(): pass\n");
+    files.write("b.py", "two = 2\n");
+    EngineRig rig(files, capture);
+    editNamed(rig, name);
+    TEST_CHECK(view(rig) != nullptr);
+    rig.type("#");
+    rig.saveKeys();
+    TEST_CHECK(files.read(name) == "#def one(): pass\n");
+  }
+
+  // One file the engine does not take, or ends on, opens in the built-in editor, which says why once; the others are
+  // still the engine's.
+  void passesOneFileOver(::test::SceneCapture& capture) {
+    const EngineChoice choice;
+    const std::vector<std::pair<std::string, std::string>> kinds{
+        {"refused.txt", "failed"}, {"ends.txt", "the process ended"}
+    };
+    for (const auto& [name, reason] : kinds) {
+      const Files files;
+      useFailingEngine(files, kSave, 100, incant::FailureReason::Refused);
+      files.write(name, "one\n");
+      files.write("fine.txt", "two\n");
+      EngineRig rig(files, capture);
+      rig.visit(name);
+      rig.click(rig.slot().enableEditingButton());
+      rig.frames([&] { return rig.codeEditor() != nullptr && rig.codeEditor()->settled(); });
+      TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.passed-over", "reason", reason));
+      rig.type("X");
+      rig.saveKeys();
+      TEST_CHECK(files.read(name) == "Xone\n");
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return rig.offered(); });
+      rig.click(rig.slot().enableEditingButton());
+      rig.frames([&] { return rig.codeEditor() != nullptr && rig.codeEditor()->settled(); });
+      TEST_CHECK(rig.bar().notice.empty()); // told once
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return rig.offered(); });
+      rig.edit("fine.txt");
+      TEST_CHECK(view(rig) != nullptr);
+    }
+    // One the built-in editor does not take either.
+    const Files files;
+    useFailingEngine(files, kSave, 100, incant::FailureReason::Refused);
+    files.write("refused.txt", std::string(editing::kEditByteLimit + 1, 'a'));
+    EngineRig rig(files, capture);
+    rig.visit("refused.txt");
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return !rig.bar().reason.empty(); });
+    TEST_CHECK(rig.bar().reason == i18n::tr("editing.engine.passed-over-large", "reason", "failed"));
+    TEST_CHECK(!rig.editor->file());
+  }
+
+  // A file that was deleted meanwhile is written anew once that was agreed to.
+  void writesADeletedFileAnew(::test::SceneCapture& capture, bool leaves) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    files.write("b.txt", "other\n");
+    TEST_CHECK(::chmod((files.folder / "a.txt").c_str(), 0640) == 0);
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    std::filesystem::remove(files.folder / "a.txt");
+    if (leaves) {
+      // The question about leaving says so, and its Save, pressed again, does it.
+      TEST_CHECK(!rig.editor->leave([] {}, true));
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.answerSave();
+      TEST_CHECK(!std::filesystem::exists(files.folder / "a.txt") && !rig.question->replaces);
+      TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.save-again-to-write"));
+    } else {
+      TEST_CHECK(rig.editor->key({.sym = 's', .utf32 = 0, .modifiers = KeyMod::Ctrl, .pressed = true}));
+      rig.until([&] { return !rig.editor->saving(); });
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.question->replaces && rig.question->missing);
+      TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.missing-sentence"));
+      TEST_CHECK(!std::filesystem::exists(files.folder / "a.txt"));
+    }
+    rig.answerSave();
+    TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.editor->unsaved());
+    TEST_CHECK(
+        (std::filesystem::status(files.folder / "a.txt").permissions() & std::filesystem::perms::all)
+        == static_cast<std::filesystem::perms>(0640)
+    );
+  }
+
   // The bar under the text leaves it to the notice to say that the engine failed.
   void failsWhileFinding(::test::SceneCapture& capture) {
     const std::string real = program();
@@ -722,6 +904,7 @@ namespace {
       rig.visit("a.txt");
       rig.click(rig.slot().enableEditingButton());
       rig.frames([&] { return rig.codeEditor() != nullptr && rig.codeEditor()->settled(); });
+      TEST_CHECK(rig.bar().notice.empty()); // which is said of a file the engine does not take
       rig.type("X");
       rig.saveKeys();
       TEST_CHECK(files.read("a.txt") == "Xtext\n");
@@ -784,6 +967,7 @@ int main(int argc, char** argv) {
   heedsReasons();
   undoesAReload();
   keepsRecoveryCopies();
+  namesRescuedCopies();
   savesTheCopyOfADeadEngine();
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");
@@ -802,6 +986,11 @@ int main(int argc, char** argv) {
   findsInThePane(*capture);
   editsLargerFiles(*capture);
   rescuesBesideTheFile(*capture);
+  rescuesElsewhere(*capture);
+  opensAnyName(*capture);
+  passesOneFileOver(*capture);
+  writesADeletedFileAnew(*capture, false);
+  writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
   fallsBack(*capture);

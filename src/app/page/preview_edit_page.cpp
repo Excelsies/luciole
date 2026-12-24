@@ -136,7 +136,7 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
             auto parts =
                 luciole::pageSaveQuestion(question.name, question.save, question.no, [&page] { page.dismissPopup(); });
             if (question.replaces) {
-              luciole::asksToReplace(parts, question.name);
+              luciole::asksToReplace(parts, question.name, question.missing);
             }
             luciole::showQuestionSentence(parts, question.sentence);
             page.showDialog(std::move(parts.root), DialogWidth::Small);

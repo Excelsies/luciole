@@ -10,6 +10,7 @@
 #include "i18n/i18n.h"
 #include "render/scene/node.h"
 
+#include <format>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -226,6 +227,11 @@ namespace luciole {
     }
     const auto identity = text->identity;
     auto notice = text->facts.mixedEndings ? mixedEndingsNotice(text->facts.lineEnding) : std::string();
+    if (m_passedOver && m_passedOver->file == m_offer->entry.location()) {
+      if (auto why = std::exchange(m_passedOver->notice, {}); !why.empty()) {
+        notice = notice.empty() ? std::move(why) : std::format("{} {}", why, notice);
+      }
+    }
     begin(std::make_unique<TextEditSession>(std::move(*text), m_offer->entry.name), identity, std::move(notice));
   }
 

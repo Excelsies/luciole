@@ -177,7 +177,7 @@ namespace luciole {
     case Status::SavedNotFlushed:
       return i18n::tr("editing.save.not-synced");
     case Status::ChangedOnDisk:
-      return i18n::tr("editing.save.changed-on-disk");
+      return i18n::tr(result.missing ? "editing.save.missing" : "editing.save.changed-on-disk");
     case Status::ReadOnlyFile:
       return i18n::tr("editing.save.read-only");
     case Status::ReadOnlyFolder:

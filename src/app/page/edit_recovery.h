@@ -33,7 +33,15 @@ namespace luciole {
     std::size_t m_size = 0;
   };
 
-  // Blocking; run on a worker. Writes `bytes` to a new file beside `file`, for its owner only, and gives its name. No
-  // file that is there is touched. The reason when it could not be written whole; no part of it is left then.
-  std::expected<std::string, std::string> writeRescuedCopy(const Location& file, const std::string& bytes);
+  struct RescuedCopy {
+    std::filesystem::path path;
+    std::string notBeside; // why it is in the other folder; empty when it is beside the file
+  };
+
+  // Blocking; run on a worker. Writes `bytes` to a new file beside `file`, for its owner only, or in `otherwise`, which
+  // is made when it is not there, if that cannot be. It is named like the file, whose name is shortened to leave room
+  // for the mark. No file that is there is touched. The reason when it could not be written whole; no part of it is
+  // left then.
+  std::expected<RescuedCopy, std::string>
+  writeRescuedCopy(const Location& file, const std::string& bytes, const std::filesystem::path& otherwise);
 } // namespace luciole

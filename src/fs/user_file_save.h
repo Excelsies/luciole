@@ -28,6 +28,7 @@ namespace luciole {
   struct UserFileContent {
     std::string bytes;
     bool truncated = false; // the file holds more than the limit; bytes is its first `limit` bytes
+    std::uint32_t mode = 0; // its permission bits
     UserFileIdentity identity;
   };
 
@@ -51,6 +52,7 @@ namespace luciole {
     UserFileSaveStatus status = UserFileSaveStatus::Failed;
     std::optional<UserFileIdentity> identity; // the saved revision: set for Saved and SavedNotFlushed
     std::string message;                      // empty for Saved
+    bool missing = false;                     // ChangedOnDisk, as there is no such file now
   };
 
   // Blocking; run on a worker. Follows symlinks, reads at most limit bytes of a regular file in reads of 64 KiB,
@@ -72,6 +74,12 @@ namespace luciole {
       const Location& location, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
   );
 
+  // Blocking; run on a worker. Writes a file where there is none, with these permission bits, by the same steps: under
+  // a temporary name first, and nothing is left of it after a failure. A file or folder that is there by then stays as
+  // it is, and the result is ChangedOnDisk.
+  UserFileSaveResult
+  createUserFile(const Location& location, std::string_view bytes, std::uint32_t mode, const CancelToken& token);
+
   // Blocking; run on a worker. The refusal saveUserFile would give before writing anything, checked without writing:
   // a file that is not local, gone, not a regular file, hard-linked, read-only, or in a read-only folder. None when a
   // save may go ahead.
@@ -87,6 +95,12 @@ namespace luciole {
   // after a late cancellation still reports Saved. Callers check their own lifetime in done.
   void startUserFileSave(
       Location location, std::string bytes, UserFileIdentity expected, const CancelToken& token,
+      std::move_only_function<void(UserFileSaveResult)> done
+  );
+
+  // createUserFile on a worker, with `done` as above.
+  void startUserFileCreate(
+      Location location, std::string bytes, std::uint32_t mode, const CancelToken& token,
       std::move_only_function<void(UserFileSaveResult)> done
   );
 } // namespace luciole

@@ -25,6 +25,7 @@ namespace luciole {
     }
     m_usesEngine = uses;
     m_engineGivenUp = false;
+    m_passedOver.reset();
     m_engineMissing.clear();
     // The two editors take files of different sizes, so the file is judged anew; one that is edited stays as it is.
     if (m_offer && !m_session) {
@@ -37,7 +38,12 @@ namespace luciole {
   std::optional<std::filesystem::path> PreviewEditController::engineFor(const DirectoryEntry& entry) {
     // The engine takes UTF-8 only.
     const bool utf8 = m_shownEncoding.empty() || textEncodingOfCharset(m_shownEncoding) == TextEncoding::Utf8;
-    if (!m_usesEngine || m_engineGivenUp || !utf8 || tableSource(entry.name, entry.contentType.value_or(""))) {
+    const bool passedOver = m_passedOver && m_passedOver->file == entry.location();
+    if (!m_usesEngine
+        || m_engineGivenUp
+        || passedOver
+        || !utf8
+        || tableSource(entry.name, entry.contentType.value_or(""))) {
       return std::nullopt;
     }
     auto program = incant::findEngine(incant::EnginePlaces::fromProcess());
@@ -60,9 +66,27 @@ namespace luciole {
   }
 
   void PreviewEditController::giveUpEngine(const std::string& reason) {
-    m_opening.reset();
     m_engineGivenUp = true; // until the setting is turned on again
     kLog.warn("text files open in the built-in editor: {}", reason);
+    enableBuiltIn();
+  }
+
+  void PreviewEditController::passOver(const std::string& reason) {
+    if (m_offer) {
+      kLog.warn("{} opens in the built-in editor: {}", m_offer->entry.displayName(), reason);
+      m_passedOver = PassedOver{
+          .file = m_offer->entry.location(), .notice = i18n::tr("editing.engine.passed-over", "reason", reason)
+      };
+    }
+    enableBuiltIn();
+    if (m_offer && !m_offer->reason.empty()) { // too large for that editor
+      m_offer->reason = i18n::tr("editing.engine.passed-over-large", "reason", reason);
+      refresh();
+    }
+  }
+
+  void PreviewEditController::enableBuiltIn() {
+    m_opening.reset();
     if (!m_offer) {
       return;
     }
@@ -91,14 +115,16 @@ namespace luciole {
     m_engineOpening = std::make_unique<EngineEditSession>(std::move(*engine));
     m_engineOpening->open(
         m_offer->entry.name, std::move(file->bytes),
-        [this, identity = file->identity](std::expected<void, std::string> result) {
+        [this, identity = file->identity, mode = file->mode](std::expected<void, EngineEditSession::Refusal> result) {
           auto session = std::move(m_engineOpening);
           if (!m_opening || m_opening->cancelled()) {
             return;
           }
           if (!result) {
-            giveUpEngine(result.error());
+            const auto& refusal = result.error();
+            refusal.ofThisFile ? passOver(refusal.reason) : giveUpEngine(refusal.reason);
           } else if (!refusedOpening(nullptr)) {
+            m_fileMode = mode;
             begin(std::move(session), identity, {});
           }
         }

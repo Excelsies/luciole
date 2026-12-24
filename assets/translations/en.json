@@ -927,11 +927,16 @@
       "changed-while-edited": "This file changed on disk while it was edited. Saving asks before it replaces it.",
       "copy-failed": "No copy could be written: {reason}.",
       "copy-saved": "Your text is in {name}, beside this file.",
+      "copy-saved-elsewhere": "No copy could be written beside this file: {reason}. Your text is in {path}.",
       "edit-refused": "Nothing changed: {reason}.",
       "failed-on-file": "The text engine failed on this file. Save writes your text to a new file beside this one.",
+      "missing-sentence": "The file was deleted since it was opened. Saving writes it anew.",
       "no-content": "The text engine did not give the text back, so the file was not saved.",
+      "passed-over": "The Incant editor did not open this file, so this is the original editor: {reason}.",
+      "passed-over-large": "The Incant editor did not open this file, which is too large for the original editor: {reason}.",
       "replace-sentence": "The file changed on disk since it was opened. Replacing it loses that change.",
       "save-again-to-replace": "The file changed on disk since it was opened. Save again to replace it.",
+      "save-again-to-write": "The file was deleted since it was opened. Save again to write it anew.",
       "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",
       "stopped-with-copy": "The text engine stopped. Save writes your text as it was at {time} to a new file beside this one.",
       "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
@@ -971,7 +976,8 @@
     "replace-question": {
       "keep-editing": "Keep Editing",
       "replace": "Replace",
-      "title": "Replace {name}?"
+      "title": "Replace {name}?",
+      "write-title": "Save {name} anew?"
     },
     "save": {
       "attributes-not-kept": "The file's extended attributes could not be kept, so it was not saved.",
@@ -984,6 +990,7 @@
       "failed": "The file was not saved: {reason}.",
       "folder-read-only": "The folder is read-only, so the file was not saved.",
       "hard-links": "The file has other hard links, so it was not saved.",
+      "missing": "The file was deleted since it was read, so it was not saved.",
       "no-space": "There is no space left on the disk, so the file was not saved.",
       "not-local": "Only local files can be saved.",
       "not-regular": "Only regular files can be saved.",

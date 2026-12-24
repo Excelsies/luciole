@@ -30,6 +30,7 @@ namespace luciole {
   struct EngineFile {
     std::string bytes;
     UserFileIdentity identity;
+    std::uint32_t mode = 0; // its permission bits
   };
 
   // Blocking; run on a worker. Refuses, without reading, a file a save may not replace. Then reads the whole file, at
@@ -55,7 +56,13 @@ namespace luciole {
   // and says so, and a save writes a copy beside the file, never the file.
   class EngineEditSession final : public PreviewEditSession {
   public:
-    using Opened = std::move_only_function<void(std::expected<void, std::string> result)>;
+    // Why the engine did not take a file.
+    struct Refusal {
+      std::string reason;
+      // The program works, so it is this file that it does not take; else it takes none.
+      bool ofThisFile = false;
+    };
+    using Opened = std::move_only_function<void(std::expected<void, Refusal> result)>;
 
     static constexpr auto kCopyInterval = std::chrono::seconds(60);
 
@@ -69,7 +76,7 @@ namespace luciole {
     EngineEditSession& operator=(EngineEditSession&&) = delete;
 
     // Hands the file to the engine, which colors it by its name. `done` hears from the main loop, unless the session
-    // is gone by then, and gets the reason, for the log, when the engine did not take the file.
+    // is gone by then.
     void open(std::string_view name, std::string bytes, Opened done);
 
     std::unique_ptr<Node> makeView(TextClipboard& clipboard, PreviewEditEvents events) override;
@@ -102,6 +109,7 @@ namespace luciole {
     void planCopy();
     void takeCopy();
 
+    std::shared_ptr<incant::Engine> m_engine;
     incant::EditedText m_text;
     PreviewEditEvents m_events;
     EngineEditorView* m_view = nullptr;

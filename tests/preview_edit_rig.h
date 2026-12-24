@@ -87,6 +87,16 @@ namespace luciole::test::edit {
     }
   };
 
+  // The middle of the Workbench gives names to Pango as they are, which warns of one that is not UTF-8. While this
+  // lives, a warning does not end the test.
+  struct NamesOfAnyBytes {
+    GLogLevelFlags before = g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
+    NamesOfAnyBytes() = default;
+    ~NamesOfAnyBytes() { g_log_set_always_fatal(before); }
+    NamesOfAnyBytes(const NamesOfAnyBytes&) = delete;
+    NamesOfAnyBytes& operator=(const NamesOfAnyBytes&) = delete;
+  };
+
   // What tells two revisions of a file apart.
   struct Revision {
     ino_t inode = 0;

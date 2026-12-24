@@ -519,6 +519,48 @@ namespace {
   }
 } // namespace
 
+namespace {
+  // A file that is gone is written anew, whole or not at all, and one that is there is left alone.
+  void testCreated() {
+    const Fixture fixture;
+    const auto path = fixture.directory / "new.txt";
+    const auto at = Location::fromPath(path.native());
+    const auto created = luciole::createUserFile(at, "text\n", 0640, {});
+    TEST_CHECK(created.status == Status::Saved && contents(path) == "text\n");
+    TEST_CHECK(luciole::readUserFile(at, kLimit, {})->mode == 0640);
+    TEST_CHECK(luciole::readUserFile(at, kLimit, {})->identity == created.identity);
+    // The set-id bits are not for a file that is made by whoever saves it.
+    TEST_CHECK(
+        luciole::createUserFile(Location::fromPath((path.native() + "2")), "", 06755, {}).status == Status::Saved
+    );
+    TEST_CHECK(luciole::readUserFile(Location::fromPath(path.native() + "2"), kLimit, {})->mode == 0755);
+    fs::remove(path.native() + "2");
+    TEST_CHECK(luciole::createUserFile(at, "other\n", 0640, {}).status == Status::ChangedOnDisk);
+    TEST_CHECK(contents(path) == "text\n");
+    fs::create_symlink("nowhere", fixture.directory / "link");
+    const auto link = Location::fromPath((fixture.directory / "link").native());
+    TEST_CHECK(luciole::createUserFile(link, "x", 0600, {}).status == Status::ChangedOnDisk);
+    TEST_CHECK(!fs::exists(fixture.directory / "nowhere"));
+    const auto deep = Location::fromPath((fixture.directory / "gone/new.txt").native());
+    TEST_CHECK(luciole::createUserFile(deep, "x", 0600, {}).status == Status::Failed);
+    fsyncError = EIO;
+    TEST_CHECK(
+        luciole::createUserFile(Location::fromPath(path.native() + "3"), "x", 0600, {}).status == Status::Failed
+    );
+    fsyncError = 0;
+    const CancelToken cancelled;
+    cancelled.cancel();
+    const auto third = Location::fromPath(path.native() + "3");
+    TEST_CHECK(luciole::createUserFile(third, "x", 0600, cancelled).status == Status::Cancelled);
+    TEST_CHECK(std::ranges::distance(fs::directory_iterator(fixture.directory)) == 2); // nothing is left of those
+    // A save says that the file is gone, rather than changed.
+    const auto read = luciole::readUserFile(at, kLimit, {}).value();
+    fs::remove(path);
+    const auto refused = luciole::saveUserFile(at, "x", read.identity, {});
+    TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing && !fs::exists(path));
+  }
+} // namespace
+
 int main() {
   testReadIdentityAndLimit();
   testModesKept();
@@ -535,5 +577,6 @@ int main() {
   testLargeSaveAndChainedSaves();
   testConcurrentSavesOfOneRevision();
   testWorkerJobs();
+  testCreated();
   return 0;
 }
