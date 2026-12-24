@@ -15,6 +15,7 @@
 #include <optional>
 #include <print>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 // A row keeps its Items count while the recount of its changed folder is queued, and a recount that was dropped
@@ -178,6 +179,10 @@ namespace {
   // A recount that fails (the folder became unreadable) leaves the old number on the cell, not blank; the row asks
   // again by itself later, and a count that keeps failing is not repeated back to back.
   void aRecountThatFailsKeepsTheOldNumberAndIsAskedAgainLater() {
+    if (::geteuid() == 0) {
+      std::println("recount that fails: skipped, mode 000 does not stop the superuser");
+      return;
+    }
     Page page;
     page.count({"X", "Y"});
     page.hold()->on("X");
