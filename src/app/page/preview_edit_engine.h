@@ -90,7 +90,7 @@ namespace luciole {
     bool savesCopy() const override { return m_text.closed(); }
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
-    void reload(std::string bytes) override { m_text.reload(std::move(bytes)); }
+    void reload(std::string&& bytes) override { m_text.reload(std::move(bytes)); }
 
     const incant::EditedText& text() const noexcept { return m_text; }
     // Bytes written to recovery copies.

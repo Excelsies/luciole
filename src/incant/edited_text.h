@@ -91,8 +91,8 @@ namespace luciole::incant {
     void fetch(bool forFile, ContentHandler handler);
     void take(Rows rows, Cause cause);
     void settle();
-    // Finds out whether a refusal is the text's end: a failed text refuses even to be looked at.
-    void examine();
+    // Closes the text when this answer says that the engine failed on it.
+    void heed(const Reply& reply);
     void close();
 
     Document m_document;
@@ -105,7 +105,6 @@ namespace luciole::incant {
     std::uint64_t m_revision = 0;
     bool m_opened = false;
     bool m_closed = false;
-    bool m_examining = false;
     std::vector<std::move_only_function<void()>> m_afterwards;
 
     std::optional<std::uint32_t> m_save;                     // number of the last content()

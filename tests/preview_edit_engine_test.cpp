@@ -512,9 +512,18 @@ namespace {
     }
   }
 
-  // This program as an engine that takes one edit, fails on the next and then only gives the text for a copy.
-  int failingEngine() {
+  // Requests by their number in the protocol.
+  constexpr int kLook = 3;
+  constexpr int kSave = 13;
+  constexpr int kCopy = 17;
+  constexpr int kFind = 18;
+  constexpr int kType = 27;
+
+  // This program as an engine that answers with a failure for `reason` from the `count`th request of `from` on, and
+  // then only gives the text for a copy.
+  int failingEngine(int from, int count, incant::FailureReason reason) {
     int edits = 0;
+    int asked = 0;
     for (std::string head(4, '\0'); std::cin.read(head.data(), 4);) {
       const auto number = [](const std::string& bytes, std::size_t at) {
         std::uint32_t value = 0;
@@ -524,17 +533,19 @@ namespace {
       std::string frame(number(head, 0), '\0');
       std::cin.read(frame.data(), std::ssize(frame));
       const auto operation = static_cast<int>(frame[4]);
-      edits += operation == 27 ? 1 : 0;
+      edits += operation == kType ? 1 : 0;
+      asked += operation == from ? 1 : 0;
       std::string reply = frame.substr(0, 4);
       if (operation == 21) {
         reply += '\4';
         putNumber(reply, 0);
         putNumber(reply, 5);
         reply += "kept\n";
-      } else if (edits > 1) {
+      } else if (asked >= count) {
         reply += '\0';
         putNumber(reply, 6);
         reply += "failed";
+        reply += static_cast<char>(reason);
       } else if (operation == 1) {
         reply += '\1';
         putNumber(reply, 0);
@@ -557,17 +568,101 @@ namespace {
     return 0;
   }
 
-  // The text of a failed engine goes to a new file, and the edited one stays as it is.
-  void rescuesBesideTheFile(::test::SceneCapture& capture) {
-    const std::string real = program();
-    const Files files;
+  // Starts this program as that engine from now on.
+  void useFailingEngine(const Files& files, int from, int count, incant::FailureReason reason) {
     const auto script = files.temp.path() / "engine";
     std::ofstream(script)
         << "#!/bin/sh\nexec '"
         << std::filesystem::read_symlink("/proc/self/exe").native()
-        << "' --failing-engine\n";
+        << std::format("' --failing-engine {} {} {}\n", from, count, static_cast<int>(reason));
     TEST_CHECK(::chmod(script.c_str(), 0700) == 0);
     g_setenv("INCANT_ENGINE", script.c_str(), TRUE);
+  }
+
+  // Whatever request hears of it first, the text is closed at once and still gives a copy. Any other reason leaves it
+  // open, and only a refusal is told.
+  void heedsReasons() {
+    using enum incant::FailureReason;
+    namespace request = incant::request;
+    const std::string real = program();
+    const Files files;
+    struct Heard {
+      bool closed = false;
+      bool modified = false;
+      std::string told;
+      std::string answered;
+      bool operator==(const Heard&) const = default;
+    };
+    const auto hear = [&](int from, incant::FailureReason reason, const std::function<void(incant::EditedText&)>& act) {
+      useFailingEngine(files, from, 1, reason);
+      Heard heard;
+      auto text = std::make_unique<incant::EditedText>(incant::Engine::shared(program()).value());
+      bool opened = false;
+      text->open("a.txt", "text", [&](const auto& refusal) { opened = !refusal; });
+      until([&] { return opened; });
+      int closings = 0;
+      text->onClosed = [&] { ++closings; };
+      text->onRefused = [&](const std::string& why) { heard.told += why; };
+      act(*text);
+      if (reason == Failed && from != kCopy) {
+        until([&] { return closings > 0; }); // before anything else is asked
+      }
+      text->ask(request::copy(), [&](const incant::Reply& reply) {
+        heard.answered = std::get<incant::Failure>(reply).message;
+      });
+      until([&] { return !heard.answered.empty(); });
+      heard.closed = text->closed();
+      heard.modified = text->modified();
+      TEST_CHECK(closings == (heard.closed ? 1 : 0));
+      std::string copy;
+      text->copy([&](auto bytes) { copy = bytes.value(); });
+      until([&] { return !copy.empty(); });
+      TEST_CHECK(copy == "kept\n");
+      return heard;
+    };
+    const auto edits = [](auto& text) { text.edit(request::type("x")); };
+    TEST_CHECK(
+        (hear(kType, Failed, edits) == Heard{.closed = true, .modified = true, .told = {}, .answered = "failed"})
+    );
+    TEST_CHECK((
+        hear(kType, Refused, edits) == Heard{.closed = false, .modified = false, .told = "failed", .answered = "failed"}
+    ));
+    TEST_CHECK(
+        (hear(kType, Changed, edits) == Heard{.closed = false, .modified = false, .told = {}, .answered = "failed"})
+    );
+    const Heard closed{.closed = true, .modified = false, .told = {}, .answered = "failed"};
+    TEST_CHECK(hear(kLook, Failed, [](auto& text) { text.look(0, 5); }) == closed);
+    TEST_CHECK(hear(kCopy, Failed, [](auto&) {}) == closed);
+    std::optional<incant::EditedText::ContentError> error;
+    const auto saves = [&](auto& text) { text.content([&](auto bytes) { error = bytes.error(); }); };
+    TEST_CHECK(hear(kSave, Failed, saves) == closed && error == incant::EditedText::ContentError::Refused);
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+  }
+
+  // Undone, a file taken over again has the line breaks and the byte order mark it had.
+  void undoesAReload() {
+    const std::string before = "\xEF\xBB\xBFone\r\ntwo\r\n";
+    incant::EditedText text(incant::Engine::shared(program()).value());
+    bool opened = false;
+    text.open("a.txt", before, [&](const auto& refusal) { opened = !refusal; });
+    until([&] { return opened; });
+    const auto bytes = [&] {
+      std::optional<std::string> given;
+      text.content([&](auto content) { given = content.value(); });
+      until([&] { return given.has_value(); });
+      return *given;
+    };
+    text.reload("three\n");
+    TEST_CHECK(bytes() == "three\n" && !text.modified());
+    text.edit(incant::request::undo());
+    TEST_CHECK(bytes() == before && text.modified());
+  }
+
+  // The text of a failed engine goes to a new file, and the edited one stays as it is.
+  void rescuesBesideTheFile(::test::SceneCapture& capture) {
+    const std::string real = program();
+    const Files files;
+    useFailingEngine(files, kType, 2, incant::FailureReason::Failed);
     files.write("a.txt", "text");
     files.write("a (rescued).txt", "someone's");
     EngineRig rig(files, capture);
@@ -582,6 +677,21 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "text" && files.read("a (rescued).txt") == "someone's");
     TEST_CHECK(files.read("a (rescued 2).txt") == "kept\n" && !rig.editor->unsaved());
     TEST_CHECK(rig.bar().notice.contains("a (rescued 2).txt"));
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+  }
+
+  // The bar under the text leaves it to the notice to say that the engine failed.
+  void failsWhileFinding(::test::SceneCapture& capture) {
+    const std::string real = program();
+    const Files files;
+    useFailingEngine(files, kFind, 1, incant::FailureReason::Failed);
+    files.write("a.txt", "text");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    TEST_CHECK(rig.key('f', KeyMod::Ctrl));
+    rig.type("t");
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+    TEST_CHECK(view(rig)->findBar()->outcome().empty() && !rig.editor->unsaved());
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
   }
 
@@ -652,8 +762,10 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  if (argc > 1 && std::string_view(argv[1]) == "--failing-engine") {
-    return failingEngine();
+  if (argc > 4 && std::string_view(argv[1]) == "--failing-engine") {
+    return failingEngine(
+        std::stoi(argv[2]), std::stoi(argv[3]), static_cast<incant::FailureReason>(std::stoi(argv[4]))
+    );
   }
   if (const auto found = incant::findEngine(incant::EnginePlaces::fromProcess()); !found) {
     std::println("skipped, as there is no text engine: {}", found.error());
@@ -668,6 +780,8 @@ int main(int argc, char** argv) {
   setPalette(luciole::test::tiles::testPalette());
   refusesOtherFiles();
   keepsAnUnansweredEdit();
+  heedsReasons();
+  undoesAReload();
   keepsRecoveryCopies();
   savesTheCopyOfADeadEngine();
   if (::geteuid() == 0) {
@@ -687,6 +801,7 @@ int main(int argc, char** argv) {
   findsInThePane(*capture);
   editsLargerFiles(*capture);
   rescuesBesideTheFile(*capture);
+  failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
   fallsBack(*capture);
   return 0;

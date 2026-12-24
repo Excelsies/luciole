@@ -57,8 +57,13 @@ namespace {
     TEST_CHECK((view.rows[0].tokens[0] == incant::Token{.start = 0, .end = 3, .kind = incant::TokenKind::Keyword}));
     TEST_CHECK(view.rows[1].text == "\xC3\xA9" && !view.rows[1].colored && view.rows[1].cut);
 
-    const auto failure = incant::readReply(Bytes{}.u32(1).u8(0).text("no").out);
-    TEST_CHECK(failure && std::get<incant::Failure>(failure->reply).message == "no");
+    using enum incant::FailureReason;
+    for (const auto& [byte, reason] : {std::pair{0, Refused}, {1, Failed}, {2, Changed}, {4, Closed}, {9, Refused}}) {
+      const auto reply =
+          incant::readReply(Bytes{}.u32(1).u8(0).text("no").u8(static_cast<std::uint8_t>(byte)).out).value().reply;
+      TEST_CHECK(std::get<incant::Failure>(reply).message == "no" && std::get<incant::Failure>(reply).reason == reason);
+    }
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(0).text("no").out)); // every failure has a reason
     const auto opened = incant::readReply(Bytes{}.u32(1).u8(1).text("Rust").u8(1).out);
     TEST_CHECK(opened && std::get<incant::Opened>(opened->reply).language == "Rust");
     TEST_CHECK(std::get<incant::Opened>(opened->reply).crlf);

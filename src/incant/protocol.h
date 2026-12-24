@@ -78,8 +78,16 @@ namespace luciole::incant {
     std::string text; // of the line
   };
 
+  enum class FailureReason : std::uint8_t {
+    Refused,  // the request cannot be done; the message says why
+    Failed,   // the engine failed on this document, which only gives a copy now
+    Changed,  // the text changed before the answer was found
+    Replaced, // a later request of the kind took its place
+    Closed,   // the document was closed, or the engine stopped
+  };
   struct Failure {
     std::string message;
+    FailureReason reason = FailureReason::Refused;
   };
   struct Opened {
     std::string language;

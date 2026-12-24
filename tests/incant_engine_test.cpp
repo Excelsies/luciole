@@ -119,7 +119,7 @@ namespace {
 
   // Answers find their requests by number, in whatever order they come.
   void takesAnswersInAnyOrder() {
-    const std::string failed = frame(std::string_view("\1\0\0\0\0\4\0\0\0late", 13));
+    const std::string failed = frame(std::string_view("\1\0\0\0\0\4\0\0\0late\0", 14));
     const Fake fake(
         frame(std::string_view("\2\0\0\0\5", 5)) + failed, "dd bs=1 count=1 >/dev/null 2>&1; cat reply; cat >/dev/null"
     );
@@ -150,12 +150,12 @@ namespace {
       std::println("expected '{}', got '{}'", reason, engine->reason());
     }
     TEST_CHECK(engine->stopped() && document->stopped() && engine->reason().contains(reason));
-    TEST_CHECK(std::holds_alternative<incant::Failure>(*heard.answer));
+    TEST_CHECK(std::get<incant::Failure>(*heard.answer).reason == incant::FailureReason::Closed);
     std::optional<incant::Reply> late;
     document->send(incant::request::undo(), [&](incant::Reply answer) { late = std::move(answer); });
     TEST_CHECK(!late);
     until([&] { return late.has_value(); });
-    TEST_CHECK(std::holds_alternative<incant::Failure>(*late) && heard.stops == 1);
+    TEST_CHECK(std::get<incant::Failure>(*late).reason == incant::FailureReason::Closed && heard.stops == 1);
     until([&] { return !running(pid); });
   }
 
@@ -260,7 +260,7 @@ namespace {
     TEST_CHECK(wait == -1);
     TEST_CHECK(ask<incant::Rows>(*second, rq::view(0, 10)).rows[0].text == "other");
     const auto refused = ask<incant::Failure>(*second, incant::Request{});
-    TEST_CHECK(!refused.message.empty() && !engine->stopped());
+    TEST_CHECK(!refused.message.empty() && refused.reason == incant::FailureReason::Refused && !engine->stopped());
 
     // A large text goes both ways without one long turn of the loop.
     std::string text;

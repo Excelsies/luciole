@@ -132,8 +132,10 @@ void EngineEditorView::foundMatches(incant::Reply reply) {
   const auto step = std::exchange(m_find->step, std::nullopt);
   const bool towardOrigin = std::exchange(m_find->towardOrigin, false);
   if (const auto* failure = std::get_if<incant::Failure>(&reply)) {
-    m_find->bar->say(failure->message, true);
-    needFrame();
+    if (failure->reason == incant::FailureReason::Refused) {
+      m_find->bar->say(failure->message, true);
+      needFrame();
+    }
     return;
   }
   const auto* places = std::get_if<incant::Places>(&reply);

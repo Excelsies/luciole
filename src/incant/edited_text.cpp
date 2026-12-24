@@ -38,6 +38,8 @@ namespace luciole::incant {
     m_document.send(request::view(firstLine, lineCount), [this](Reply reply) {
       if (auto* rows = std::get_if<Rows>(&reply)) {
         take(std::move(*rows), Cause::Look);
+      } else {
+        heed(reply);
       }
     });
   }
@@ -73,8 +75,11 @@ namespace luciole::incant {
       } else if (m_document.stopped()) {
         m_rows.modified = m_rows.modified || cause == Cause::Edit; // the edit is lost, which is a difference as well
       } else if (const auto* failure = std::get_if<Failure>(&reply)) {
-        examine();
-        if (onRefused) {
+        // The copy may miss what a failed edit was to do, so it is no longer what the file holds.
+        const bool failed = failure->reason == FailureReason::Failed;
+        m_rows.modified = m_rows.modified || (failed && cause == Cause::Edit);
+        heed(reply);
+        if (failure->reason == FailureReason::Refused && onRefused) {
           onRefused(failure->message);
         }
       }
@@ -95,21 +100,21 @@ namespace luciole::incant {
     }
   }
 
-  void EditedText::examine() {
-    if (m_examining || m_closed) {
-      return;
+  void EditedText::heed(const Reply& reply) {
+    const auto* const failure = std::get_if<Failure>(&reply);
+    if (failure != nullptr && failure->reason == FailureReason::Failed) {
+      close();
     }
-    m_examining = true;
-    m_document.send(request::view(m_first, m_count), [this](const Reply& reply) {
-      m_examining = false;
-      if (std::holds_alternative<Failure>(reply)) {
-        close();
-      }
-    });
   }
 
   void EditedText::ask(Request request, Engine::Handler handler) {
-    m_document.send(std::move(request), std::move(handler));
+    m_document.send(std::move(request), [this, handler = std::move(handler)](Reply reply) mutable {
+      const std::weak_ptr<int> alive = m_alive;
+      heed(reply);
+      if (!alive.expired()) {
+        handler(std::move(reply));
+      }
+    });
   }
 
   void EditedText::whenSettled(std::move_only_function<void()> action) {
@@ -153,6 +158,11 @@ namespace luciole::incant {
             }
             handler(std::move(content->bytes));
           } else {
+            const std::weak_ptr<int> alive = m_alive;
+            heed(reply);
+            if (alive.expired()) {
+              return;
+            }
             handler(std::unexpected(m_document.stopped() ? ContentError::Lost : ContentError::Refused));
           }
         }
