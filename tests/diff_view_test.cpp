@@ -89,6 +89,31 @@ namespace {
     TEST_CHECK(rig.view->sideBySide());
   }
 
+  // The color of a row does not cut what a character of the row above has below its cell: an underscore reaches there
+  // at some sizes of the text.
+  void keepsWhatReachesDown(::test::SceneCapture& capture) {
+    const std::string reaching = "____\n";
+    const auto text = numbered(0, 40);
+    const auto with = [&](const std::string& changed) {
+      return reaching + changed + "\n" + reaching + "\n" + reaching + text;
+    };
+    Rig rig(capture, with(""), with(" "));
+    bool below = false;
+    for (int tenths = 120; tenths < 160; tenths += 2) {
+      rig.view->setTextSize(static_cast<float>(tenths) / 10);
+      const auto pixels = rig.settle();
+      // The same character above a changed line, an empty one and a fold.
+      const auto ink = [&](std::uint32_t line, float more) {
+        auto at = rig.cell(DiffSide::Newer, line, 0);
+        at.height += more;
+        return pixelsOf(pixels, at, 1, bytesOf(palette.onSurfaceVariant), 200);
+      };
+      below = below || ink(2, 2) > ink(2, 0);
+      TEST_CHECK(ink(0, 2) == ink(2, 2) && ink(4, 2) >= ink(2, 2));
+    }
+    TEST_CHECK(below);
+  }
+
   // Unchanged lines away from every change take one row, which opens a part at a time or all at once.
   void foldsWhatDidNotChange(::test::SceneCapture& capture) {
     const auto text = numbered(0, 100);
@@ -360,6 +385,7 @@ int main() {
     showsChangesBelowEachOther(*capture, scale);
   }
   showsChangesSideBySide(*capture);
+  keepsWhatReachesDown(*capture);
   foldsWhatDidNotChange(*capture);
   holdsWhatIsInView(*capture);
   ignoresBlanksAndNamesLineBreaks(*capture);

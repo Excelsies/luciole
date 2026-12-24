@@ -31,6 +31,7 @@ namespace luciole {
 
     void setTitle(const std::string& title);
     void append(std::vector<Item> items);
+    void rename(std::size_t index, std::string text);
 
     // The size it wants, within the room there is.
     LayoutSize sizeWithin(float width, float height) const;
@@ -41,6 +42,7 @@ namespace luciole {
 
     std::size_t selected() const noexcept { return m_selected; }
     std::size_t count() const noexcept { return m_items.size(); }
+    const Item& item(std::size_t index) const { return m_items.at(index); }
     // The first item in view.
     std::size_t first() const noexcept { return m_first; }
 

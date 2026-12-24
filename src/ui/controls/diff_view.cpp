@@ -33,6 +33,9 @@ DiffView::DiffView(incant::Document& older, incant::Document& newer, TextClipboa
   setClipChildren(true);
   m_background = static_cast<Box*>(addChild(std::make_unique<Box>()));
   m_background->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
+  // Under the panes, whose characters may reach into it.
+  m_foldBatch = static_cast<GlyphBatchNode*>(addChild(std::make_unique<GlyphBatchNode>()));
+  m_foldBatch->setHitTestVisible(false);
   for (auto& pane : m_panes) {
     pane.layer = addChild(std::make_unique<Node>());
     pane.layer->setClipChildren(true);
@@ -44,8 +47,6 @@ DiffView::DiffView(incant::Document& older, incant::Document& newer, TextClipboa
   m_divider = static_cast<Box*>(addChild(std::make_unique<Box>()));
   m_divider->setFill(colorSpecFromRole(ColorRole::OutlineVariant));
   m_divider->setHitTestVisible(false);
-  m_foldBatch = static_cast<GlyphBatchNode*>(addChild(std::make_unique<GlyphBatchNode>()));
-  m_foldBatch->setHitTestVisible(false);
   m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
   wirePointer();
   m_verticalBar = static_cast<Scrollbar*>(addChild(std::make_unique<Scrollbar>()));

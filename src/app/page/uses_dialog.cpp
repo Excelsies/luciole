@@ -54,7 +54,10 @@ namespace luciole {
     if (program && path) {
       m_search = std::make_unique<ProjectUses>(
           std::move(*program), std::move(own.name), std::filesystem::path(*path),
-          [this](const ProjectUses::Found& found) {
+          [this, listed = !own.places.empty()](const ProjectUses::Found& found) {
+            if (listed && m_files == 1) {
+              m_list->rename(0, m_search->ownName()); // told apart from a file of that name in another folder
+            }
             add(Location::fromPath(found.file.native()), found.name, found.places);
             say(i18n::tr("editing.uses.searching"));
             m_hooks.changed();

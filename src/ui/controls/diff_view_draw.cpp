@@ -110,28 +110,40 @@ void DiffView::buildPane(std::size_t index, RowRange rows) {
   m_painter.begin(*pane.text);
   m_painter.begin(*pane.gutter);
   const double width = std::max(0, textWidth());
-  for (auto at = rows.first; at < rows.last; ++at) {
-    const auto row = m_layout.row(at);
-    if (row.kind == RowKind::Fold) {
-      continue;
+  // Every color under a text comes first: a character may reach into the row below.
+  for (const bool texts : {false, true}) {
+    for (auto at = rows.first; at < rows.last; ++at) {
+      const auto row = m_layout.row(at);
+      if (row.kind == RowKind::Fold) {
+        continue;
+      }
+      const auto side = m_layout.sideBySide() ? (index == 0 ? Side::Older : Side::Newer) : shownSide(row);
+      const double y = rowTop(at);
+      if (!texts) {
+        addGround(pane, at, row, side, y, width);
+      } else if (row.line(side)) {
+        addLine(pane, row, side, y, width);
+        addNumbers(pane, row, side, y);
+      }
     }
-    const auto side = m_layout.sideBySide() ? (index == 0 ? Side::Older : Side::Newer) : shownSide(row);
-    const double y = rowTop(at);
-    if (!row.line(side)) {
-      pane.text->addRect(0, y, width, cellHeight(), m_colors.blank);
-      pane.gutter->addRect(0, y, gutter(), cellHeight(), m_colors.blank);
-      continue;
-    }
-    addLine(pane, at, row, side, y, width);
-    addNumbers(pane, row, side, y);
   }
   pane.text->end();
   pane.gutter->end();
 }
 
-void DiffView::addLine(const Pane& pane, std::uint32_t at, const Row& row, Side side, double y, double width) {
-  if (row.change) {
-    pane.text->addRect(0, y, width, cellHeight(), side == Side::Older ? m_colors.removedLine : m_colors.addedLine);
+void DiffView::addGround(const Pane& pane, std::uint32_t at, const Row& row, Side side, double y, double width) {
+  if (!row.line(side) || row.change) {
+    const auto& color = !row.line(side) ? m_colors.blank
+        : side == Side::Older           ? m_colors.removedLine
+                                        : m_colors.addedLine;
+    pane.text->addRect(0, y, width, cellHeight(), color);
+    pane.gutter->addRect(0, y, gutter(), cellHeight(), color);
+  }
+  if (!row.line(side)) {
+    return;
+  }
+  if (row.change && row.change == m_goneTo) {
+    pane.gutter->addRect(0, y, std::round(kMarkWidth * m_scale), cellHeight(), m_colors.inView);
   }
   const auto* line = m_texts.line(side, *row.line(side));
   if (line == nullptr) {
@@ -141,7 +153,6 @@ void DiffView::addLine(const Pane& pane, std::uint32_t at, const Row& row, Side 
     addWords(pane, row, side, *line, y);
   }
   const double origin = -m_shownLeft;
-  const auto columns = line->cells.columns();
   const auto selected = extent();
   if (selected
       && at >= selected->first
@@ -154,6 +165,15 @@ void DiffView::addLine(const Pane& pane, std::uint32_t at, const Row& row, Side 
       pane.text->addRect(from, y, to - from, cellHeight(), m_colors.selection);
     }
   }
+}
+
+void DiffView::addLine(const Pane& pane, const Row& row, Side side, double y, double width) {
+  const auto* line = m_texts.line(side, *row.line(side));
+  if (line == nullptr) {
+    return; // on its way
+  }
+  const double origin = -m_shownLeft;
+  const auto columns = line->cells.columns();
   m_painter.addRow(
       *pane.text, {.text = line->row.text, .cells = line->cells, .tokens = line->row.tokens, .cut = line->row.cut},
       origin, y, width
@@ -192,10 +212,6 @@ void DiffView::addWords(const Pane& pane, const Row& row, Side side, const lucio
 void DiffView::addNumbers(const Pane& pane, const Row& row, Side side, double y) {
   const int width = gutter();
   if (row.change) {
-    pane.gutter->addRect(0, y, width, cellHeight(), side == Side::Older ? m_colors.removedLine : m_colors.addedLine);
-    if (row.change == m_goneTo) {
-      pane.gutter->addRect(0, y, std::round(kMarkWidth * m_scale), cellHeight(), m_colors.inView);
-    }
     m_painter.addPlain(
         *pane.gutter, side == Side::Older ? "-" : "+", width - (2 * cellWidth()), y,
         side == Side::Older ? m_colors.removedSign : m_colors.addedSign

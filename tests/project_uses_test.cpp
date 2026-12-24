@@ -204,8 +204,9 @@ namespace {
   // The dialog lists this text's uses at once and the other files' as they come; closing it ends the search.
   void listsUses(::test::SceneCapture& capture) {
     const Tree tree;
+    tree.write(".git", ""); // the project is the whole tree
     tree.write("src/lib.rs", "pub fn total() -> u32 { 1 }\n");
-    const auto file = Location::fromPath(tree.write("edited.rs", "as it was").native());
+    const auto file = Location::fromPath(tree.write("src/a/lib.rs", "as it was").native());
     incant::Places own;
     own.name = "total";
     own.places = {{.start = 7, .end = 12, .line = 2, .depth = 0, .kind = incant::PlaceKind::Use, .text = "a total"}};
@@ -229,6 +230,7 @@ namespace {
       luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "uses-dialog-searching", 1);
       Rig::until([&] { return !dialog.searching(); });
       TEST_CHECK(dialog.list().count() == 4 && changes == 2);
+      TEST_CHECK(dialog.list().item(0).text == "src/a/lib.rs" && dialog.list().item(2).text == "src/lib.rs");
       luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "uses-dialog", 1);
       key(dialog, XKB_KEY_Return);
       key(dialog, XKB_KEY_Down);

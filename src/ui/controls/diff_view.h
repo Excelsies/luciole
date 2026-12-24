@@ -224,7 +224,9 @@ private:
   void readPalette();
   void buildMeshes();
   void buildPane(std::size_t index, RowRange rows);
-  void addLine(const Pane& pane, std::uint32_t at, const Row& row, Side side, double y, double width);
+  // The colors under a row's text.
+  void addGround(const Pane& pane, std::uint32_t at, const Row& row, Side side, double y, double width);
+  void addLine(const Pane& pane, const Row& row, Side side, double y, double width);
   void addWords(const Pane& pane, const Row& row, Side side, const luciole::DiffLine& line, double y);
   void addNumbers(const Pane& pane, const Row& row, Side side, double y);
   void buildFolds(RowRange rows);

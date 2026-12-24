@@ -94,6 +94,11 @@ namespace luciole {
     }
   }
 
+  void PlaceList::rename(std::size_t index, std::string text) {
+    m_items.at(index).text = std::move(text);
+    fill();
+  }
+
   InputArea& PlaceList::takeKeys() {
     m_area->setFocusable(true);
     m_area->setRetainsFocusOnPointerRelease(true); // also after a click on a heading
