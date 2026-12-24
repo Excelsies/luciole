@@ -242,7 +242,7 @@ namespace luciole {
     m_file = entry.location();
     m_name = entry.displayName();
     m_identity = identity;
-    m_listed.emplace(entry);
+    m_listed.emplace(entry, m_hooks.frameNeeded);
     m_savedShape.reset();
     m_leaving = false;
     m_notice = std::move(notice);
