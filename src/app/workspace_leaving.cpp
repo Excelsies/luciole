@@ -102,7 +102,9 @@ void WorkspaceApplication::reveal(luciole::TabId page) {
   }
   auto& host = *m_hosts.at(*window);
   const bool elsewhere = *window != m_focused;
-  select(*window, page);
+  if (luciole::revealPage(m_model, *window, page)) {
+    m_focused = *window;
+  }
   host.surface.requestLayout();
   prepare(host);
   if (elsewhere) {

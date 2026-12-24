@@ -17,6 +17,9 @@ namespace luciole {
       TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command, const TabWindow& before,
       bool restore, const std::vector<TabId>& asked
   );
+  // Brings a page of the window to the front for its question: its tab is selected and, as a question opens only on the
+  // active page, the page is focused. Shared tabs: a page of a pair that is not focused would otherwise never ask.
+  bool revealPage(TabWorkspace& workspace, WindowId window, TabId page);
   // Every page of the window, the active one first.
   std::vector<TabId> windowPages(const TabWorkspace& workspace, WindowId window);
 } // namespace luciole

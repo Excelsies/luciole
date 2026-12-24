@@ -78,6 +78,10 @@ bool luciole::proceedAfterAsking(
   return std::ranges::all_of(now, [&asked](auto leaving) { return std::ranges::contains(asked, leaving); });
 }
 
+bool luciole::revealPage(TabWorkspace& workspace, WindowId window, TabId page) {
+  return workspace.select(window, page) && workspace.focus(window, page);
+}
+
 std::vector<luciole::TabId> luciole::windowPages(const TabWorkspace& workspace, WindowId window) {
   const auto found = workspace.windows().find(window);
   if (found == workspace.windows().end()) {

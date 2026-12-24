@@ -153,6 +153,31 @@ namespace {
     TEST_CHECK(other.closePane(w2, paired));
     TEST_CHECK(goesAhead(other, w2, only, WorkspaceCommand::Close, before, asked));
   }
+
+  // Leave Split with the edit on the pair's page that is not focused: the question opens on the active page only, so
+  // asking reveals the page first. No answers and the split goes, the question dismissed leaves it split.
+  void editedInactivePageOfAPair() {
+    for (const bool perPane : {false, true}) {
+      luciole::TabWorkspace workspace;
+      workspace.setTabsPerPane(perPane);
+      const auto window = workspace.addWindow();
+      workspace.addTab(window);
+      const auto b = workspace.addTab(window);
+      const auto s = workspace.addPane(window);
+      TEST_CHECK(workspace.focus(window, b));
+      TEST_CHECK(workspace.select(window, b));
+      const auto before = workspace.windows().at(window);
+      const auto asked = luciole::leavingPages(workspace, window, b, WorkspaceCommand::Split);
+      TEST_CHECK(!asked.empty() && std::ranges::contains(asked, s));
+      TEST_CHECK(luciole::revealPage(workspace, window, s));
+      TEST_CHECK(workspace.windows().at(window).active == s);
+      // Dismissed: the command is dropped and the pair is still there.
+      TEST_CHECK(workspace.other(window).has_value());
+      // Answered No: the selection is back, the command runs and removes the asked page.
+      TEST_CHECK(goesAhead(workspace, window, b, WorkspaceCommand::Split, before, asked));
+      TEST_CHECK(workspace.unsplit(window) && !workspace.owner(s));
+    }
+  }
 } // namespace
 
 int main() {
@@ -161,6 +186,7 @@ int main() {
   matchesModel();
   answeredPaneTabs();
   answeredSharedTabs();
+  editedInactivePageOfAPair();
   std::println("close-leave-model: all checks passed");
   return 0;
 }
