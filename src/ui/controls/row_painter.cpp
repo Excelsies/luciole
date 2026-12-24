@@ -12,8 +12,6 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kMore = "…"; // after a line that was cut
-    constexpr float kReadable = 4.5F;       // the contrast that WCAG 2 asks of text
-    constexpr int kSteps = 20;
   } // namespace
 
   bool RowPainter::setFont(TextureManager& textures, double textSize, double scale) {
@@ -40,19 +38,8 @@ namespace luciole {
 
   void RowPainter::readPalette(std::span<const Color> behind) {
     using incant::TokenKind;
-    const auto readable = [&](const Color& color) {
-      return std::ranges::all_of(behind, [&](const Color& b) { return contrastRatio(color, b) >= kReadable; });
-    };
     m_plain = colorForRole(ColorRole::OnSurface);
-    const auto from = [&](const Color& color) {
-      for (int step = 0; step < kSteps; ++step) {
-        const auto mixed = step == 0 ? color : mixOklab(color, m_plain, static_cast<float>(step) / kSteps);
-        if (readable(mixed)) {
-          return mixed;
-        }
-      }
-      return m_plain;
-    };
+    const auto from = [&](const Color& color) { return readableColor(color, m_plain, behind); };
     m_quiet = from(colorForRole(ColorRole::OnSurfaceVariant));
     const auto primary = colorForRole(ColorRole::Primary);
     const auto secondary = colorForRole(ColorRole::Secondary);

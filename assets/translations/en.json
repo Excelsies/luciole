@@ -813,6 +813,15 @@
       "undone": "Creation undone."
     }
   },
+  "diff-view": {
+    "fold": {
+      "hidden": "{count} unchanged line",
+      "hidden-plural": "{count} unchanged lines"
+    },
+    "note": {
+      "no-last-break": "no line break at the end"
+    }
+  },
   "disk-usage": {
     "action": {
       "open-folder": "Open Folder",

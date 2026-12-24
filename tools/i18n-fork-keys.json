@@ -115,6 +115,15 @@
       "unsupported": "LZMA archive uses unsupported compression or integrity checks."
     }
   },
+  "diff-view": {
+    "fold": {
+      "hidden": "{count} unchanged line",
+      "hidden-plural": "{count} unchanged lines"
+    },
+    "note": {
+      "no-last-break": "no line break at the end"
+    }
+  },
   "editing": {
     "bar": {
       "enable": "Enable Editing",
