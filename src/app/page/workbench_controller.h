@@ -172,6 +172,7 @@ private:
   void unmount();
   void wire();
   void applyGeometry();
+  void applyTextChoices(); // whether the preview uses the text engine and offers changes
   void go(const luciole::WorkbenchEntryRequest& request);
   void select(const luciole::WorkbenchEntryRequest& request);
   void contextMenu(const luciole::WorkbenchContextRequest& request);

@@ -66,6 +66,8 @@ namespace luciole {
     void attach(ColumnPreviewView& view, Slot slot);
     void detach();
 
+    // Off, no file is examined or read and no program runs; a view of changes that is open closes.
+    void setOn(bool on);
     // The text file the slot shows now, or none. The same file with the same facts as in the call before costs nothing.
     void offer(const DirectoryEntry* entry);
     // After layout: `aimed` is what the preview aims at, `entry` its facts while the listing has it, `shown` whether
@@ -128,6 +130,7 @@ namespace luciole {
     bool m_changedOnDisk = false; // since it was read
     bool m_ends = false;          // the view asked to close, or failed: done in update(), outside the view's own calls
     std::string m_endReason;      // the sentence for a failure
+    bool m_on = true;
     bool m_shown = false;
     bool m_sideBySide = false;
     bool m_narrow = false; // side by side is wanted and has no room

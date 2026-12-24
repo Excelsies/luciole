@@ -2831,7 +2831,7 @@
       "unthemed": "Unthemed"
     },
     "incant-editor": {
-      "hint": "Text files are edited through the incant-engine program, where it is installed",
+      "hint": "The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file; off, Luciole's own editor opens",
       "label": "Incant Editor"
     },
     "item-limit": {
@@ -2961,6 +2961,10 @@
     "show-backups": {
       "hint": "Files whose names end in ~",
       "label": "Show Backup Files (*~)"
+    },
+    "show-changes": {
+      "hint": "For a file in a git repository; the engine runs only while changes are shown, with about 2 to 4 MB of memory for a normal file",
+      "label": "Show Changes"
     },
     "show-delete": {
       "hint": "Also show this action where Move to Trash is available",

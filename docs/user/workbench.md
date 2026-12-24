@@ -74,7 +74,7 @@ While a file is edited, the editor and a table's cell field keep the keys that e
 
 ### The Incant editor
 
-With `workbench_incant_editor` on (Settings → Views → Workbench → Incant Editor), Enable Editing on a text file opens the Incant editor. Tables keep the editor described above, and so does every text file when the `incant-engine` program is not found or does not start. The bar, Save, Stop Editing and the question about unsaved changes work as described above. What differs:
+With `workbench_incant_editor` on (Settings → Views → Workbench → Incant Editor), Enable Editing on a text file opens the Incant editor. Tables keep the editor described above, and so does every text file when the `incant-engine` program is not found or does not start. The setting is off at first. It takes effect at once; a file that is open in the Incant editor stays in it until you stop editing. The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file, and with the setting off Luciole does not look for it. The bar, Save, Stop Editing and the question about unsaved changes work as described above. What differs:
 
 - It takes UTF-8 text up to 32 MiB. Text in another encoding opens in the editor described above, which saves it back in that encoding. A byte order mark and mixed line endings are saved as they were.
 - It shows line numbers and marks the caret's line. The caret stops blinking about ten seconds after the last key.
@@ -92,6 +92,8 @@ With `workbench_incant_editor` on (Settings → Views → Workbench → Incant E
 ## See what changed
 
 For a text file in a git repository, the preview has a Show Changes button under its header. It puts what changed since the last commit in place of the text. A file without changes has a disabled No Changes button instead, and one that cannot be compared has a disabled Show Changes button whose tooltip says why. The button needs the `git` and `incant-engine` programs; without either, or outside a repository, it is not there or says that git could not tell. It does not need the Incant Editor setting.
+
+With Show Changes off (Settings → Views → Workbench, `workbench_show_changes`), there is no button, and Luciole starts neither program for it. Changes that are shown close at once. With it on, `git` runs once for each text file you look at, and the engine only while changes are shown, with about 2 to 4 MB of memory for a normal file.
 
 - **Inline** shows removed lines above the added ones, with the line numbers of both versions. **Side by Side** shows the committed version at the left and the file at the right, with changed lines beside each other. The choice is saved as Changes View (Settings → Views → Workbench). A preview too narrow for both sides shows the changes inline and says so.
 - Changed lines have a color and a minus or plus sign. The words that changed within a line stand out more. The bar counts the changes, the added and the removed lines.

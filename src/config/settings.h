@@ -46,6 +46,7 @@ namespace luciole {
     AudioVisualKind audioVisual = AudioVisualKind::CosmicPeanut;
     bool mediaLoop = false;    // a video or sound file plays again from the start when it ends
     bool incantEditor = false; // text files are edited through the text engine
+    bool showChanges = true;   // the preview offers what changed in a file since the last commit
     WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
         WorkbenchPreviewPlace::JumpAheadWhenNarrow; // where a preview goes with no room
@@ -272,6 +273,7 @@ namespace luciole {
     WorkbenchAudioVisual,
     WorkbenchMediaLoop,
     WorkbenchIncantEditor,
+    WorkbenchShowChanges,
     WorkbenchDiffView,
     WorkbenchPreviewPlace,
     OpenAsArchive,
@@ -425,6 +427,7 @@ namespace luciole {
     static constexpr PreferenceKey<luciole::AudioVisualKind> WorkbenchAudioVisual{Id::WorkbenchAudioVisual};
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
     static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
+    static constexpr PreferenceKey<bool> WorkbenchShowChanges{Id::WorkbenchShowChanges};
     static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};
     static constexpr PreferenceKey<luciole::ArchiveContainerSet> OpenAsArchive{Id::OpenAsArchive};

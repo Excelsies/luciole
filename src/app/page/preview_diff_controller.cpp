@@ -93,8 +93,20 @@ namespace luciole {
     m_slot = {};
   }
 
+  void PreviewDiffController::setOn(bool on) {
+    if (on == m_on) {
+      return;
+    }
+    m_on = on;
+    if (!on) {
+      offer(nullptr);
+      close();
+      m_refusal.reset();
+    }
+  }
+
   void PreviewDiffController::offer(const DirectoryEntry* entry) {
-    if (entry != nullptr && (entry->type != FileType::Regular || previewsLinkTarget(*entry))) {
+    if (entry != nullptr && (!m_on || entry->type != FileType::Regular || previewsLinkTarget(*entry))) {
       entry = nullptr;
     }
     if (entry == nullptr ? !m_offer : m_offer && sameRevision(m_offer->entry, *entry)) {

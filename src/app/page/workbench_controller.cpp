@@ -134,7 +134,7 @@ void WorkbenchController::onFrame() {
   m_columnPreview->setPreviewSize(luciole::workbenchPreviewSize(m_settings.workbench));
   m_columnPreview->setAudioVisual(luciole::audioVisualChoice(m_settings.workbench));
   m_columnPreview->setMediaLoop(m_settings.workbench.mediaLoop);
-  editor().setUsesEngine(m_settings.workbench.incantEditor);
+  applyTextChoices();
   changes().setSideBySide(m_settings.workbench.diffView == luciole::WorkbenchDiffView::SideBySide);
   m_columnPreview->setOpenAsArchive(m_settings.openAsArchive);
   m_columnPreview->setTimeFormat(m_settings.presentation.timeFormat);
@@ -171,6 +171,14 @@ void WorkbenchController::applySettings(
   if (m_session && geometry) {
     applyGeometry();
   }
+  if (m_session) {
+    applyTextChoices(); // also while no frame of this page is drawn
+  }
+}
+
+void WorkbenchController::applyTextChoices() {
+  editor().setUsesEngine(m_settings.workbench.incantEditor);
+  changes().setOn(m_settings.workbench.showChanges);
 }
 
 void WorkbenchController::visitsChanged() {

@@ -26,7 +26,12 @@ namespace luciole {
     m_usesEngine = uses;
     m_engineGivenUp = false;
     m_engineMissing.clear();
-    restartProbe();
+    // The two editors take files of different sizes, so the file is judged anew; one that is edited stays as it is.
+    if (m_offer && !m_session) {
+      const auto entry = m_offer->entry;
+      offer(nullptr);
+      offer(&entry);
+    }
   }
 
   std::optional<std::filesystem::path> PreviewEditController::engineFor(const DirectoryEntry& entry) {

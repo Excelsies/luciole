@@ -373,6 +373,7 @@ What an application takes part in is [DiffHooks](../../src/ui/controls/diff_hook
 
 [PreviewDiffController](../../src/app/page/preview_diff_controller.h) joins the two in the Workbench preview, as `PreviewEditController` does for the editor:
 
+- `setOn()` follows `workbench_show_changes`. Off, `offer()` takes no file, so no job starts, and an open view closes, which lets the documents and with them the engine go.
 - `offer()` hears of each text the preview shows, after its load. One job looks for the engine's program and examines the file. It starts no engine and reads the file only for the hash.
 - The button starts a job that reads both texts. Then two documents open, the preview lets its load go (`release`), and the view takes its place.
 - `follow()` keeps the slot while the columns aim at the same file. Other facts in the listing start the read again: with the same committed version the view gets the new text, with another one a new view opens. While the slot is out of sight the read waits.
@@ -380,7 +381,7 @@ What an application takes part in is [DiffHooks](../../src/ui/controls/diff_hook
 
 The view holds nothing unsaved, so closing it never asks. The page offers it every key while it has the keyboard, and F7 also without it, unless a text field has the keyboard.
 
-Regressions: [rows](../../tests/diff_layout_test.cpp), against a model that writes every row out; [drawing](../../tests/diff_view_test.cpp), [input](../../tests/diff_view_input_test.cpp) and [cost](../../tests/diff_view_cost_test.cpp) of the view; [git](../../tests/git_committed_file_test.cpp), with real repositories; [the bar](../../tests/column_preview_changes_test.cpp) and [the preview](../../tests/preview_diff_test.cpp). Those that need the engine or git are skipped, with the reason printed, where it is not found.
+Regressions: [rows](../../tests/diff_layout_test.cpp), against a model that writes every row out; [drawing](../../tests/diff_view_test.cpp), [input](../../tests/diff_view_input_test.cpp) and [cost](../../tests/diff_view_cost_test.cpp) of the view; [git](../../tests/git_committed_file_test.cpp), with real repositories; [the bar](../../tests/column_preview_changes_test.cpp) and [the preview](../../tests/preview_diff_test.cpp); [it beside the editor, and with both settings off](../../tests/preview_edit_changes_test.cpp). Those that need the engine or git are skipped, with the reason printed, where it is not found.
 
 ## Self-drawn shapes
 

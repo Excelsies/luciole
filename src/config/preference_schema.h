@@ -358,6 +358,9 @@ namespace luciole::preference_schema {
           P::WorkbenchIncantEditor, "workbench_incant_editor", [](S& s) -> auto& { return s.workbench.incantEditor; }
       ),
       describe(
+          P::WorkbenchShowChanges, "workbench_show_changes", [](S& s) -> auto& { return s.workbench.showChanges; }
+      ),
+      describe(
           P::WorkbenchDiffView, "workbench_diff_view", [](S& s) -> auto& { return s.workbench.diffView; },
           {kWorkbenchDiffViews}
       ),
