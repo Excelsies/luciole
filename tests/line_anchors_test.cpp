@@ -294,7 +294,12 @@ namespace {
     for (const auto& anchor : wanted) {
       TEST_CHECK(held.lineOf(anchor.id) == anchor.id + (anchor.id > 10 && anchor.id < 20 ? 1 : 0));
     }
-    // So do its undo and what is done again.
+    // So do its undo, also after an edit at one caret and its undo, and what is done again.
+    held.caret(static_cast<std::uint32_t>(held.content().size()));
+    held.text->edit(request::insert("\n"));
+    held.settle();
+    held.text->edit(request::undo());
+    held.settle();
     for (const std::uint32_t moved : {0U, 1U, 0U}) {
       held.text->edit(moved == 0 ? request::undo() : request::redo());
       held.settle();
