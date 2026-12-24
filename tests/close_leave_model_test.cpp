@@ -171,8 +171,16 @@ namespace {
       TEST_CHECK(!asked.empty() && std::ranges::contains(asked, s));
       TEST_CHECK(luciole::revealPage(workspace, window, s));
       TEST_CHECK(workspace.windows().at(window).active == s);
-      // Dismissed: the command is dropped and the pair is still there.
-      TEST_CHECK(workspace.other(window).has_value());
+      // Dismissed: cancel calls nothing, so the revealed state stays: the pair is intact and the asked page is
+      // active and selected.
+      const auto& cancelled = workspace.windows().at(window);
+      TEST_CHECK(workspace.owner(b) == window && workspace.owner(s) == window);
+      TEST_CHECK(cancelled.active == s && cancelled.active != before.active);
+      // Shared tabs select the tab that owns the pair, per-pane tabs select the page itself.
+      TEST_CHECK(cancelled.activePane().selected == (perPane ? s : b));
+      const auto shown = workspace.visible(cancelled);
+      TEST_CHECK(shown.primary == b && shown.secondary == s && shown.active == s);
+      TEST_CHECK(cancelled.hasPaneTabs() == perPane);
       // Answered No: the selection is back, the command runs and removes the asked page.
       TEST_CHECK(goesAhead(workspace, window, b, WorkspaceCommand::Split, before, asked));
       TEST_CHECK(workspace.unsplit(window) && !workspace.owner(s));
