@@ -85,6 +85,24 @@ With `workbench_incant_editor` on (Settings → Views → Workbench → Incant E
 - When the file changed on disk since it was opened, Save writes nothing and asks whether to replace it. Keep Editing leaves both the file and your text as they are.
 - While there are unsaved changes, a copy of the text is written at most once a minute, to a file that disappears with the editor. When the engine stops or fails, the bar says so and the file takes no more changes. Save then leaves the file as it is and writes your text, or that copy of it, to a new file beside it, named like it with "(rescued)".
 
+## See what changed
+
+For a text file in a git repository, the preview has a Show Changes button under its header. It puts what changed since the last commit in place of the text. A file without changes has a disabled No Changes button instead, and one that cannot be compared has a disabled Show Changes button whose tooltip says why. The button needs the `git` and `incant-engine` programs; without either, or outside a repository, it is not there or says that git could not tell. It does not need the Incant Editor setting.
+
+- **Inline** shows removed lines above the added ones, with the line numbers of both versions. **Side by Side** shows the committed version at the left and the file at the right, with changed lines beside each other. The choice is saved as Changes View (Settings → Views → Workbench). A preview too narrow for both sides shows the changes inline and says so.
+- Changed lines have a color and a minus or plus sign. The words that changed within a line stand out more. The bar counts the changes, the added and the removed lines.
+- F7 and Shift+F7, or the arrow buttons, go to the next and the previous change.
+- Unchanged lines away from a change are folded into one row that says how many there are. A click on its arrows shows 20 more lines from above or from below, and a click elsewhere on it shows all of them.
+- **Ignore Blanks** leaves out changes in spaces and tabs only.
+- Drag, double-click or triple-click to select, Ctrl+A for all, and Ctrl+C to copy. The copy has the text without line numbers and signs. Side by side, a selection stays on its side.
+- A line under the bar says when the file is new, when it was renamed, and when only line breaks or the byte order mark at the start changed.
+
+While changes are shown, the lines with the file's kind and facts give their room to them.
+
+The view follows the file: when it changes on disk, the changes are found again and what you read stays in place. A new commit alone is noticed when the file changes or the view is opened again. **Show File** or Escape goes back to the text, and so does choosing another file.
+
+Luciole compares the file with the bytes the repository keeps. A repository that converts line breaks when it checks files out therefore shows changes in line breaks, and a file kept in Git LFS is compared with its pointer. Both versions must be UTF-8 text of at most 32 MiB without private key material. Luciole only reads the repository, and starts nothing that its configuration names.
+
 ## Arrange the panes
 
 Every pane but the center has a 24 px header with its name. A header too narrow for its whole title first leaves out why the view closed the pane, then the kind it shows, and its tooltip gives the whole title. The instrument and ribbon headers switch between kinds; the choice is saved as the Instrument and Ribbon settings. The header buttons collapse a pane to its header and restore it; with both left panes collapsed, the left column becomes a narrow rail with a button for each. Expand covers the whole view with the instrument; Return in its header, or Escape, brings the other panes back, already showing any folder you entered meanwhile; while you edit the address or the filter, Escape first ends the edit. Reset layout, in the ribbon's header and in the expanded instrument's, restores every size, collapsed pane and column width, the ancestor strips pane's included.
