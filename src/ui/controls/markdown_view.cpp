@@ -205,11 +205,10 @@ void MarkdownView::take(incant::Reply reply, std::uint64_t revision, std::uint32
   // The same line stays at the top.
   if (!m_goal && !m_parts.items.empty()) {
     const auto place = m_parts.items[m_top].at;
-    const auto among = m_top - m_parts.at(place);
     dropRows();
     m_blocks = std::move(blocks->blocks);
     m_parts = luciole::markdownItems(m_blocks);
-    m_top = m_parts.items.empty() ? 0 : std::min(m_parts.at(place) + among, m_parts.items.size() - 1);
+    m_top = m_parts.at(place);
   } else {
     dropRows();
     m_blocks = std::move(blocks->blocks);
@@ -217,7 +216,7 @@ void MarkdownView::take(incant::Reply reply, std::uint64_t revision, std::uint32
     m_top = 0;
     m_into = 0;
   }
-  m_targets = std::move(blocks->targets);
+  m_targets = luciole::MarkdownTargets(std::move(blocks->targets));
   m_revision = revision;
   // A block that reaches past the lines asked for is there as a whole.
   m_first = first;
@@ -285,9 +284,12 @@ void MarkdownView::place(Renderer& renderer) {
         m_top = m_parts.at(goal);
         const double from = items[m_top].at;
         const double span = placeAfter(m_top) - from;
-        m_intoPart = line >= lines ? 1 : span > 0 ? std::clamp((goal - from) / span, 0.0, 1.0) : 0;
+        m_intoPart = span > 0 ? std::clamp((goal - from) / span, 0.0, 1.0) : 0;
       }
-      m_goal.reset();
+      // Around lines that show nothing it is not known yet what is next to them.
+      if (!items.empty() || (atStart() && atEnd())) {
+        m_goal.reset();
+      }
     }
   }
   if (items.empty()) {

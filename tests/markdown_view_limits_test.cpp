@@ -239,6 +239,12 @@ namespace {
     TEST_CHECK(shown.offer(XKB_KEY_Right));
     shown.settle();
     TEST_CHECK((columns(shown) == std::pair{0U, kColumns}));
+    // Nor is it known any more which came first before.
+    shown.width = 420;
+    shown.settle();
+    TEST_CHECK(columns(shown).first == 0 && columns(shown).second < kColumns);
+    shown.width = 1200;
+    shown.settle();
     const auto table = shown.at(2);
     TEST_CHECK(!shown.rig.wheel(60, table.y + 5, false, -6));
     // Whatever room there is, no word is broken, and the last column shown ends where the view does or before.
@@ -254,6 +260,81 @@ namespace {
         TEST_CHECK(reached > 0 && reached < static_cast<float>(shown.width) - 20);
       }
     }
+  }
+
+  // Where columns are left out, the table has no line at that side.
+  void isOpenWhereItGoesOn(::test::SceneCapture& capture) {
+    Shown shown(capture, table(14, 3, "value "));
+    const auto lines = [&] {
+      const auto pixels = shown.settle();
+      const auto row = shown.at(3);
+      const auto outline = luciole::test::tiles::bytesOf(colorForRole(ColorRole::OutlineVariant));
+      // Below the line of the row above, and above its own.
+      const auto at = [&](float x) {
+        const LayoutRect beside{.x = x - 2, .y = row.y + 4, .width = 4, .height = row.height - 8};
+        return pixelsOf(pixels, beside, 1, outline, 4) >= static_cast<std::size_t>(row.height) - 8;
+      };
+      return std::pair{at(row.x), at(static_cast<float>(shown.width) - row.x - Style::scrollbarWidth)};
+    };
+    TEST_CHECK((lines() == std::pair{true, false}));
+    clickWords(shown, true);
+    TEST_CHECK((lines() == std::pair{false, false}));
+    clickWords(shown, true);
+    TEST_CHECK(columns(shown).second == 14 && (lines() == std::pair{false, true}));
+  }
+
+  // The row at the top stays there when other columns make it lower.
+  void keepsTheRow(::test::SceneCapture& capture) {
+    std::string text = "| Words | Keepers | Lamps | Harbors | Signals |\n|---|---|---|---|---|\n";
+    for (int i = 0; i < 100; ++i) {
+      text += "| " + repeated("some words ", 40) + "| experimental | experimental | experimental | experimental |\n";
+    }
+    Shown shown(capture, text);
+    shown.view->scrollToLine(50);
+    shown.settle();
+    const auto high = shown.at(50).height;
+    shown.view->scrollBy(high * 0.8);
+    shown.settle();
+    TEST_CHECK(columns(shown).first == 0 && shown.view->topLine() == 50);
+    TEST_CHECK(shown.offer(XKB_KEY_Right));
+    shown.settle();
+    TEST_CHECK(columns(shown).first == 1 && shown.at(50).height < high / 4 && shown.view->topLine() == 50);
+  }
+
+  // The first rows say how wide the columns are; one far below them does not.
+  void measuresTheFirstRows(::test::SceneCapture& capture) {
+    const auto all = [&](int wide) {
+      std::string text = table(8, 0, "");
+      for (int i = 0; i < 200; ++i) {
+        text += i == wide ? repeated("|experimental", 8) + "|\n" : repeated("|x", 8) + "|\n";
+      }
+      Shown shown(capture, text);
+      shown.settle();
+      return columns(shown).second == 8;
+    };
+    TEST_CHECK(!all(40) && all(60));
+  }
+
+  // The sign of a list stands beside the first row, not beside the words over the table.
+  void putsTheSignBesideTheRow(::test::SceneCapture& capture) {
+    Shown shown(
+        capture, "- | Setting | Responsible | Milliseconds | Condition |\n  |---|---|---|---|\n  | a | b | c | d |\n"
+    );
+    shown.width = 300;
+    shown.settle();
+    TEST_CHECK(columns(shown).second < 4);
+    std::optional<float> sign;
+    std::optional<float> head;
+    for (const auto& node : shown.view->children()[1]->children()) {
+      if (const auto* const text = dynamic_cast<const TextNode*>(node.get())) {
+        if (text->text() == "•") {
+          sign = text->y();
+        } else if (text->text() == "Setting") {
+          head = text->y();
+        }
+      }
+    }
+    TEST_CHECK(sign && head && std::abs(*sign - *head) < 2);
   }
 
   // Back shows as many as fit before those there were, and the first of them stays when fewer fit.
@@ -322,6 +403,10 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   costsWhatIsInView(*capture);
   reachesEveryColumn(*capture);
+  isOpenWhereItGoesOn(*capture);
+  keepsTheRow(*capture);
+  measuresTheFirstRows(*capture);
+  putsTheSignBesideTheRow(*capture);
   goesBackByAView(*capture);
   showsAColumnThatIsTooWide(*capture);
   takesOddTables(*capture);

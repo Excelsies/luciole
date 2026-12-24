@@ -227,7 +227,7 @@ private:
 
   // Lines [m_first, m_last) of the source are in m_parts, as the text was at m_revision.
   std::vector<luciole::incant::Block> m_blocks;
-  std::vector<std::string> m_targets;
+  luciole::MarkdownTargets m_targets;
   luciole::MarkdownItems m_parts;
   std::uint32_t m_first = 0;
   std::uint32_t m_last = 0;

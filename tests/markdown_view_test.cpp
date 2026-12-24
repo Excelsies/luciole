@@ -158,6 +158,14 @@ namespace {
       }
     }
     TEST_CHECK(found == "https://a.org https://b.org none https://c.org none");
+    // The pointer goes from one straight to the next, and what it says goes along.
+    const auto told = [&](std::string_view address) {
+      const auto [x, y] = shown.placeOf(address).value();
+      shown.rig.dispatcher.pointerMotion(x, y, 1);
+      return std::get<std::string>(shown.view->inputArea().tooltipContent());
+    };
+    TEST_CHECK(told("https://a.org") == "https://a.org" && told("https://b.org") == "https://b.org");
+    TEST_CHECK(told("https://a.org") == "https://a.org");
   }
 
   std::string manyParts(int count) {
@@ -318,6 +326,58 @@ namespace {
     TEST_CHECK(top > 1050);
   }
 
+  // The part of a line that is at the top stays there when the text around is told anew.
+  void keepsThePartOfALine(::test::SceneCapture& capture) {
+    std::string words;
+    for (int i = 0; i < 6000; ++i) {
+      words += std::format("w{} ", i);
+    }
+    Shown shown(capture, "first\n\n" + words + "\n\nlast\n");
+    shown.settle();
+    shown.view->scrollBy(5000);
+    const auto before = shown.settle();
+    shown.rig.text->reload("FIRST\n\n" + words + "\n\nLAST\n");
+    shown.view->textChanged();
+    TEST_CHECK(!shown.view->settled() && shown.settle().rgba == before.rgba);
+  }
+
+  // At the end stands what is to be seen last, however many lines there show nothing.
+  void showsTheEndBeforeEmptyLines(::test::SceneCapture& capture) {
+    for (const std::size_t lines : {100, 160, 300, 2000}) {
+      for (const bool comment : {false, true}) {
+        const auto nothing = std::string(lines, '\n');
+        Shown shown(capture, manyParts(300) + (comment ? "<!--" + nothing + "-->\n" : nothing));
+        shown.settle();
+        TEST_CHECK(shown.offer(XKB_KEY_End));
+        const auto end = shown.settle();
+        const auto last = shown.at(598);
+        TEST_CHECK(last.y > 600 && last.y + last.height <= 700);
+        TEST_CHECK(shown.offer(XKB_KEY_End) && shown.settle().rgba == end.rgba);
+        // Among those lines it is what is next to them.
+        shown.view->scrollToLine(0);
+        shown.settle();
+        shown.view->scrollToLine(static_cast<std::uint32_t>(600 + (lines / 2)));
+        TEST_CHECK(shown.settle().rgba == end.rgba);
+      }
+    }
+    // And at the start of them, with something only after them.
+    Shown shown(capture, std::string(1000, '\n') + "text\n");
+    shown.view->scrollToLine(400);
+    shown.settle();
+    TEST_CHECK(shown.at(1000).y < 50);
+  }
+
+  // However deep something is, half of the view is left for it.
+  void limitsTheIndent(::test::SceneCapture& capture) {
+    std::string quotes;
+    for (int i = 0; i < 60; ++i) {
+      quotes += "> ";
+    }
+    Shown shown(capture, quotes + "deep\n");
+    shown.settle();
+    TEST_CHECK(shown.at(0).x == static_cast<float>(shown.width) / 2);
+  }
+
   // A line of code in two parts has its colors where they belong in the second as well. The engine colors the first
   // 4000 bytes of a line, and the cut is a little before that, as a letter with ten marks on it stays whole.
   void colorsALongLineOfCode(::test::SceneCapture& capture) {
@@ -376,6 +436,8 @@ namespace {
       shown.settle();
       const auto& message = shown.view->message();
       TEST_CHECK(message.visible() && !message.text().empty() && message.text() != empty);
+      TEST_CHECK(shown.offer(XKB_KEY_End));
+      shown.settle();
     }
     shown.rig.text->reload("back");
     shown.view->textChanged();
@@ -632,6 +694,9 @@ int main() {
   staysSmall(*capture);
   crossesLongParts(*capture);
   findsPlacesInALongParagraph(*capture);
+  keepsThePartOfALine(*capture);
+  showsTheEndBeforeEmptyLines(*capture);
+  limitsTheIndent(*capture);
   colorsALongLineOfCode(*capture);
   followsTheText(*capture);
   saysWhyNot(*capture);

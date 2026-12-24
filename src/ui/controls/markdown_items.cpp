@@ -1,7 +1,6 @@
 #include "ui/controls/markdown_items.h"
 
 #include "editing/link_address.h"
-#include "editing/row_cells.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
@@ -9,8 +8,10 @@
 #include <glib.h>
 #include <initializer_list>
 #include <iterator>
+#include <pango/pango.h>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace luciole {
   namespace {
@@ -87,6 +88,42 @@ namespace luciole {
 
     bool starts(char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; } // a character
 
+    bool flagHalf(gunichar c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
+    // Thai and Lao AM: the caret may stand before it, but part of it is written over the letter it follows.
+    bool overTheLast(gunichar c) { return c == 0x0E33 || c == 0x0EB3; }
+
+    // The last place up to `to` that is not inside of what is written as one character, unless that alone is longer
+    // than most or goes on from `from`, which is a place only with `mayBeNone`. `text` is valid UTF-8.
+    std::size_t betweenCharacters(std::string_view text, std::size_t from, std::size_t to, bool mayBeNone = false) {
+      const auto toStart = [&](std::size_t at) {
+        while (at < text.size() && at > from && !starts(text[at])) {
+          --at; // at most three times
+        }
+        return at;
+      };
+      const auto character = [&](std::size_t at) { return at < text.size() ? g_utf8_get_char(text.data() + at) : 0; };
+      to = toStart(to);
+      auto near = toStart(to - std::min(to - from, kLongestCluster));
+      // Two halves make a flag, so which of them go together is known from the first one only.
+      while (near > from && flagHalf(character(near))) {
+        near = toStart(near - 1);
+      }
+      const auto beyond = toStart(std::min(to + kLongestCluster, text.size()));
+      const auto around = text.substr(near, beyond - near);
+      std::vector<PangoLogAttr> places(static_cast<std::size_t>(std::ranges::count_if(around, starts)) + 1);
+      pango_get_log_attrs(
+          around.data(), static_cast<int>(around.size()), -1, pango_language_get_default(), places.data(),
+          static_cast<int>(places.size())
+      );
+      auto place = static_cast<std::size_t>(std::ranges::count_if(text.substr(near, to - near), starts));
+      auto at = to;
+      while (at > near && (places[place].is_cursor_position == 0 || overTheLast(character(at)))) {
+        at = toStart(at - 1);
+        --place;
+      }
+      return at > near || (mayBeNone && at == from) ? at : to;
+    }
+
     template <typename Add> void addText(Add add, const Block& block) {
       std::size_t all = 0;
       for (const auto& run : block.text) {
@@ -113,24 +150,11 @@ namespace luciole {
 
     template <typename Add> void addCode(Add add, const Block& block, std::uint32_t part) {
       const auto text = part < block.code.size() ? std::string_view(block.code[part].text) : std::string_view();
-      const auto toCharacter = [&](std::size_t at) {
-        while (at < text.size() && at > 0 && !starts(text[at])) {
-          --at; // at most three times
-        }
-        return at;
-      };
       std::size_t from = 0;
       do {
         auto to = text.size();
         if (to - from > kMarkdownCodeBytes) {
-          to = toCharacter(from + kMarkdownCodeBytes);
-          // Not inside of what is drawn as one character, unless that alone is longer than most.
-          const auto near = toCharacter(to - kLongestCluster);
-          const auto beyond = toCharacter(std::min(to + kLongestCluster, text.size()));
-          const editing::RowCells cells(text.substr(near, beyond - near));
-          if (const auto cluster = near + cells.byteUnder(cells.columnAt(to - near)); cluster > near) {
-            to = cluster;
-          }
+          to = betweenCharacters(text, from, from + kMarkdownCodeBytes);
         }
         const double share = text.empty() ? 0 : static_cast<double>(from) / static_cast<double>(text.size());
         add({
@@ -206,10 +230,8 @@ namespace luciole {
       return std::string(address);
     }
 
-    std::string imageWords(std::string_view description, const TextRun& run, const std::vector<std::string>& targets) {
-      const auto name = !run.text.empty() ? std::string(description)
-          : run.image < targets.size()    ? nameFrom(targets[run.image])
-                                          : std::string();
+    std::string imageWords(std::string_view description, const TextRun& run, const MarkdownTargets& targets) {
+      const auto name = !run.text.empty() ? std::string(description) : nameFrom(targets.address(run.image));
       return name.empty() ? i18n::tr("editing.formatted.image-unnamed")
                           : i18n::tr("editing.formatted.image", "name", name);
     }
@@ -325,8 +347,15 @@ namespace luciole {
             best = {.place = place, .cut = cut, .late = late};
           }
           if (cost >= bytes || (line && breaks + 1 >= kMarkdownTextBreaks)) {
-            const bool rest = markdownAfter(text, place).run < text.size();
-            return {.from = from, .to = !rest ? end : best.cut != Cut::None ? best.place : place};
+            if (markdownAfter(text, place).run >= text.size()) {
+              return {.from = from, .to = end};
+            }
+            auto to = best.cut != Cut::None ? best.place : place;
+            const bool sameRun = to.run == from.run;
+            to.byte = static_cast<std::uint32_t>(
+                betweenCharacters(text[to.run].text, sameRun ? from.byte : 0, to.byte, !sameRun)
+            );
+            return {.from = from, .to = to};
           }
         }
         if (!last) {
@@ -370,9 +399,21 @@ namespace luciole {
     return out;
   }
 
+  std::string_view MarkdownTargets::address(std::uint32_t target) const {
+    return target < m_addresses.size() ? std::string_view(m_addresses[target]) : std::string_view();
+  }
+
+  const std::optional<std::string>& MarkdownTargets::openable(std::uint32_t target) const {
+    const auto [known, isNew] = m_openable.try_emplace(target);
+    if (isNew) {
+      known->second = editing::openableAddress(address(target));
+    }
+    return known->second;
+  }
+
   MarkdownLabel markdownLabel(
-      const incant::MarkdownText& text, const std::vector<std::string>& targets, MarkdownPart part,
-      const MarkdownInks& inks, bool apart
+      const incant::MarkdownText& text, const MarkdownTargets& targets, MarkdownPart part, const MarkdownInks& inks,
+      bool apart
   ) {
     MarkdownLabel out;
     for (auto index = part.from.run; index < text.size() && index <= part.to.run; ++index) {
@@ -407,9 +448,8 @@ namespace luciole {
       if (has(run, RunStyle::kCode)) {
         wrap("span", std::format(R"( font_family="monospace" background="{}")", formatRgbHex(inks.codeBehind)));
       }
-      const auto address = has(run, RunStyle::kLink) && run.link < targets.size()
-          ? editing::openableAddress(targets[run.link])
-          : std::nullopt;
+      static const std::optional<std::string> kNoLink;
+      const auto& address = has(run, RunStyle::kLink) ? targets.openable(run.link) : kNoLink;
       if (address) {
         wrap("span", std::format(R"( underline="single" foreground="{}")", formatRgbHex(inks.link)));
         // A link goes on through the runs of its text.

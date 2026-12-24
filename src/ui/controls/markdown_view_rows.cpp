@@ -500,8 +500,8 @@ void MarkdownView::moveColumns(std::uint32_t block, int side, bool all) {
     return;
   }
   const auto& now = known->second;
-  if (side > 0 ? now.last() >= now.count : now.first == 0) {
-    return;
+  if (side < 0 && now.first == 0) {
+    return; // at the other end a goal past it shows the same columns again
   }
   m_columnGoals[m_blocks[block].firstLine] = side < 0
       ? ColumnGoal{.column = all ? now.first : now.first - 1, .before = all}

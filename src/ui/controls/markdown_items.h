@@ -8,6 +8,8 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <unordered_map>
+#include <utility>
 #include <vector>
 
 // The parts a view of Markdown is laid out in: a text, a line of code, a row of a table or a rule, each of which is
@@ -83,6 +85,22 @@ namespace luciole {
   };
   MarkdownLength markdownLength(const incant::MarkdownText& text, MarkdownPart part);
 
+  // What the links and the pictures of a document lead to.
+  class MarkdownTargets {
+  public:
+    MarkdownTargets() = default;
+    explicit MarkdownTargets(std::vector<std::string> addresses) : m_addresses(std::move(addresses)) {}
+
+    // As it is in the document; empty for one there is none of.
+    std::string_view address(std::uint32_t target) const;
+    // What to open for it, if it may be opened, worked out once: a document can use one address many times.
+    const std::optional<std::string>& openable(std::uint32_t target) const;
+
+  private:
+    std::vector<std::string> m_addresses;
+    mutable std::unordered_map<std::uint32_t, std::optional<std::string>> m_openable;
+  };
+
   // A text as Pango's markup, and the bytes of what it shows that are a link.
   struct MarkdownLabel {
     struct Link {
@@ -106,8 +124,8 @@ namespace luciole {
   // A part of a text. An image is its description in words, or the name of its file: nothing is ever loaded for it.
   // With `apart` every word is on a line of its own, for measuring the widest one.
   MarkdownLabel markdownLabel(
-      const incant::MarkdownText& text, const std::vector<std::string>& targets, MarkdownPart part,
-      const MarkdownInks& inks, bool apart = false
+      const incant::MarkdownText& text, const MarkdownTargets& targets, MarkdownPart part, const MarkdownInks& inks,
+      bool apart = false
   );
   // Puts quiet words, or words that are a link, after what a label shows.
   void addWords(MarkdownLabel& label, std::string_view words, const Color& color);

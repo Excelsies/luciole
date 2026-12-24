@@ -131,6 +131,40 @@ namespace {
       TEST_CHECK(piece.size() <= kMarkdownTextBytes + 4 && (static_cast<unsigned char>(piece[0]) & 0xC0U) != 0x80U);
     }
     TEST_CHECK(cuts("short").size() == 1);
+    // Nor inside of what is written as one character: a letter with its marks, Thai, an emoji of several and a flag.
+    for (const std::string whole :
+         {"e\xCC\x81", "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7",
+          "\xE0\xB8\x81\xE0\xB8\xB3", "\xF0\x9F\x87\xA9\xF0\x9F\x87\xAA"}) {
+      for (std::size_t before = 0; before < whole.size(); ++before) {
+        const auto text = std::string(before, 'x') + repeated(whole, 10'000 / whole.size());
+        const auto clusters = cuts(text);
+        TEST_CHECK(clusters.size() >= 3 && joined(clusters) == text);
+        for (std::size_t i = 0; i < clusters.size(); ++i) {
+          TEST_CHECK((clusters[i].size() - (i == 0 ? before : 0)) % whole.size() == 0);
+        }
+      }
+    }
+    // Also where the first one of a run is what does not fit any more.
+    const std::string marked = "e\xCC\x81";
+    for (std::size_t before = kMarkdownTextBytes - 60; before + (2 * kMarkdownRunCost) < kMarkdownTextBytes; ++before) {
+      auto runs = paragraph(0, std::string(before, 'x'));
+      runs.text.push_back({.style = RunStyle::kStrong, .text = repeated(marked, 100)});
+      const auto parts = markdownItems({runs}).items;
+      TEST_CHECK(parts.size() == 2 && (parts[0].text.to == parts[1].text.from));
+      TEST_CHECK(parts[0].text.to.run == 1 && parts[0].text.to.byte % marked.size() == 0);
+    }
+    // Marks without an end are cut all the same.
+    TEST_CHECK(joined(cuts("a" + repeated("\xCC\x81", 10'000))).size() == 20'001);
+
+    // A comment after the last line that fits is no part of its own, and none begins with one.
+    const auto lines = repeated("a\n", kMarkdownTextBreaks);
+    const incant::TextRun comment{.style = RunStyle::kHtml, .text = "<!-- c -->"};
+    auto remarked = paragraph(0, lines);
+    remarked.text.push_back(comment);
+    TEST_CHECK(markdownItems({remarked}).items.size() == 1);
+    remarked.text.push_back({.text = "b"});
+    const auto after = markdownItems({remarked}).items;
+    TEST_CHECK(after.size() == 2 && after[1].text.from.run == 2);
 
     // After a sentence rather than in one, and after a line of the text rather than a sentence.
     const auto sentences = repeated("A sentence of some words (and a remark.) ", 300);
@@ -143,8 +177,8 @@ namespace {
       TEST_CHECK(part.ends_with("\xE3\x80\x82"));
     }
     const auto line = repeated("Words. ", 40);
-    const auto lines = cuts(repeated(line + "\n", 60) + "end");
-    TEST_CHECK(lines.size() > 3 && joined(lines, "\n") == repeated(line + "\n", 60) + "end");
+    const auto whole = cuts(repeated(line + "\n", 60) + "end");
+    TEST_CHECK(whole.size() > 3 && joined(whole, "\n") == repeated(line + "\n", 60) + "end");
     TEST_CHECK(cuts(repeated("\n", 250) + "x").size() == 3);
     // A cut near the start of what fits is not taken when there is one farther on.
     const auto early = "One. " + repeated("word ", 1200);
@@ -191,8 +225,9 @@ namespace {
       const auto parts = markdownItems({all}).items;
       TEST_CHECK(parts.size() >= least);
       for (const auto& part : parts) {
-        const auto label =
-            markdownLabel(text, targets, part.text, {.link = rgbHex(0), .quiet = rgbHex(0), .codeBehind = rgbHex(0)});
+        const auto label = markdownLabel(
+            text, MarkdownTargets(targets), part.text, {.link = rgbHex(0), .quiet = rgbHex(0), .codeBehind = rgbHex(0)}
+        );
         TEST_CHECK(label.bytes > 0 && label.bytes <= 3 * kMarkdownTextBytes && label.links.size() <= 200);
         TEST_CHECK(label.markup.size() < 40'000);
       }
@@ -257,7 +292,8 @@ namespace {
         TEST_CHECK(piece.size() <= kMarkdownCodeBytes && (static_cast<unsigned char>(piece[0]) & 0xC0U) != 0x80U);
       }
       // A letter with its marks, and an emoji of several characters, stay whole.
-      for (const std::string whole : {"e\xCC\x81", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7"}) {
+      for (const std::string whole :
+           {"e\xCC\x81", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7", "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88"}) {
         for (const auto& piece : split("." + repeated(whole, n / whole.size()))) {
           TEST_CHECK(piece.size() % whole.size() == (piece.starts_with('.') ? 1 : 0));
         }
@@ -271,7 +307,7 @@ namespace {
 
   void writesMarkup() {
     const auto label = [](const incant::MarkdownText& text, const std::vector<std::string>& targets = {}) {
-      return markdownLabel(text, targets, markdownPart(text, {}, kMarkdownTextBytes), kInks);
+      return markdownLabel(text, MarkdownTargets(targets), markdownPart(text, {}, kMarkdownTextBytes), kInks);
     };
     using S = RunStyle;
     TEST_CHECK(label({{.text = "a <b> & \"c\""}}).markup == "a &lt;b&gt; &amp; &quot;c&quot;");
@@ -329,6 +365,16 @@ namespace {
     TEST_CHECK(badge.links.size() == 1 && badge.links[0].start == 0 && badge.links[0].end > 9);
   }
 
+  // However often a target is used, what it opens is worked out once.
+  void worksOutATargetOnce() {
+    const MarkdownTargets targets({"https://example.org/a page of the lamp keepers", "docs/a.md"});
+    const auto& address = targets.openable(0);
+    TEST_CHECK(address == "https://example.org/a%20page%20of%20the%20lamp%20keepers");
+    const auto* const letters = address->data();
+    TEST_CHECK(!targets.openable(1) && !targets.openable(2) && targets.address(2).empty());
+    TEST_CHECK(targets.openable(0)->data() == letters && targets.address(1) == "docs/a.md");
+  }
+
   void takesPartOfAText() {
     const incant::MarkdownText text{
         {.text = "one "}, {.style = RunStyle::kStrong, .text = "two "}, {.style = RunStyle::kImage, .text = "pic"}
@@ -368,6 +414,7 @@ int main() {
   limitsEveryPart();
   cutsLongCode();
   writesMarkup();
+  worksOutATargetOnce();
   takesPartOfAText();
   addsWords();
   std::println("markdown items: all checks passed");
