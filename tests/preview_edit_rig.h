@@ -220,7 +220,7 @@ namespace luciole::test::edit {
           .uses = [this](auto asked) { uses = std::move(asked); },
           .open = [this](const Location& file) { opens.push_back(file); },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
-          .link = [this](const std::string& address) { links.push_back(address); },
+          .link = [this](const Location& address) { links.push_back(address.uri()); },
       });
       mount();
     }

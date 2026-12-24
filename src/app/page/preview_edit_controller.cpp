@@ -410,7 +410,7 @@ namespace luciole {
             .linkOpened =
                 [this](const std::string& address) {
                   if (m_hooks.link) {
-                    m_hooks.link(address);
+                    m_hooks.link(Location::fromAddress(address));
                   }
                 },
         }

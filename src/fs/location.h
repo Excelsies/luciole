@@ -11,6 +11,9 @@ namespace luciole {
     static Location fromPath(const std::string& absolutePath);
     // For a URI that already is g_file_get_uri() output of a native file; skips revalidation and re-canonicalization.
     static Location fromCanonicalNativeUri(std::string uri);
+    // An address to hand to an application, such as of a web page or a mail address, as it is: fromUri() would put it
+    // in GIO's form, and GVfs writes mailto:a@b.org as mailto:///a@b.org.
+    static Location fromAddress(std::string address);
     static Location trash();
     static Location network();
     static Location recent();

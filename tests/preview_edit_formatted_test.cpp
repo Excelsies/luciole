@@ -1,6 +1,7 @@
 #include "app/page/preview_edit_engine.h"
 #include "editing/link_address.h"
 #include "incant/engine_path.h"
+#include "mail_uri_form.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/markdown_view.h"
@@ -62,7 +63,7 @@ namespace {
 
   void switches(::test::SceneCapture& capture) {
     const Files files;
-    const auto text = paragraphs(300) + "[page](https://example.org/)\n";
+    const auto text = paragraphs(300) + "[mail](mailto:keeper@example.org)\n";
     files.write("notes.md", text);
     FormattedRig rig(files, capture);
     rig.edit("notes.md");
@@ -95,7 +96,8 @@ namespace {
     TEST_CHECK(rig.formatted() != nullptr && rig.key(XKB_KEY_End));
     rig.settle();
 
-    // A click on a link opens it as the page opens addresses.
+    // A click on a link opens the address as it is, whatever GIO makes of it.
+    luciole::test::writeMailAsGvfsDoes();
     const auto place = [&] -> std::optional<std::pair<float, float>> {
       auto& shown = *rig.formatted();
       for (float y = 1; y < shown.height(); y += 3) {
@@ -116,7 +118,7 @@ namespace {
     rig.dispatcher.pointerEnter(x, y, ++rig.serial);
     (void)rig.dispatcher.pointerButton(x, y, BTN_LEFT, true, ++rig.serial, 0, false);
     (void)rig.dispatcher.pointerButton(x, y, BTN_LEFT, false, ++rig.serial, 0, false);
-    TEST_CHECK(rig.links == std::vector<std::string>{"https://example.org/"} && rig.editor->textFocused());
+    TEST_CHECK(rig.links == std::vector<std::string>{"mailto:keeper@example.org"} && rig.editor->textFocused());
 
     // Scrolled there, the text opens at the same place, and takes the keys again.
     rig.press();

@@ -95,7 +95,7 @@ namespace luciole {
       // editor's menu does not offer them.
       std::function<void(const Location& file)> scripts = nullptr;
       // Optional: opens the address of a link the user clicked, a web page or a mail address.
-      std::function<void(const std::string& address)> link = nullptr;
+      std::function<void(const Location& address)> link = nullptr;
     };
 
     // What the column preview does for the editor.

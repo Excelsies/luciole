@@ -176,7 +176,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
-      .link = [launch = std::move(launch)](const std::string& address) { launch(luciole::Location::fromUri(address)); },
+      .link = std::move(launch),
   });
 }
 

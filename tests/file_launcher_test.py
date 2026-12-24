@@ -85,9 +85,11 @@ def run_case(binary, mode, names):
                 "image/png=common.desktop;removed.desktop;unavailable.desktop;no-files.desktop;\n"
                 "application/pdf=unrelated.desktop;\n"
             )
-        if mode == "remote":
-            (root / "config/mimeapps.list").write_text(associations + "x-scheme-handler/sftp=fixture.desktop;\n")
-            (root / "data/applications/mimeinfo.cache").write_text(mime_cache + "x-scheme-handler/sftp=fixture.desktop;\n")
+        if mode in ("remote", "mail"):
+            scheme = "sftp" if mode == "remote" else "mailto"
+            handled = f"x-scheme-handler/{scheme}=fixture.desktop;\n"
+            (root / "config/mimeapps.list").write_text(associations + handled)
+            (root / "data/applications/mimeinfo.cache").write_text(mime_cache + handled)
         if mode == "no-handler":
             desktop.unlink()
             (root / "config/mimeapps.list").write_text(associations.replace("text/plain=fixture.desktop;\n", ""))
@@ -201,9 +203,10 @@ def run_case(binary, mode, names):
         )
         if result.returncode != 0:
             raise AssertionError((result.returncode, result.stdout.decode(errors="replace"), result.stderr.decode(errors="replace")))
-        if mode in ("open", "native-files", "remote", "symlink", "sequential", "with", "other", "default", "batch", "batch-single", "grouped-open", "tokens", "nodisplay", "terminal-setting", "terminal-env", "terminal-with", "terminal-auto"):
+        if mode in ("open", "native-files", "remote", "mail", "symlink", "sequential", "with", "other", "default", "batch", "batch-single", "grouped-open", "tokens", "nodisplay", "terminal-setting", "terminal-env", "terminal-with", "terminal-auto"):
             deadline = time.monotonic() + 5
-            expected = [b"sftp://fixture.invalid/private.txt".hex()] if mode == "remote" else sorted(path.hex() for path in paths)
+            addresses = {"remote": b"sftp://fixture.invalid/private.txt", "mail": b"mailto:keeper@example.org"}
+            expected = [addresses[mode].hex()] if mode in addresses else sorted(path.hex() for path in paths)
             while True:
                 try:
                     actual = sorted(
@@ -276,6 +279,7 @@ def main():
     run_case(binary, "open", [b"plain.txt", "space ' $() <literal> café\n.txt".encode(), b"raw-\xff.txt", b"extensionless"])
     run_case(binary, "native-files", [b"file-only.txt", "space café.txt".encode(), b"raw-\xff.txt"])
     run_case(binary, "remote", [b"unused.txt"])
+    run_case(binary, "mail", [b"unused.txt"])
     run_case(binary, "symlink", [b"linked-document"])
     run_case(binary, "sequential", [b"first.txt", b"second.txt", b"third.txt"])
     run_case(binary, "with", [b"explicit.txt", "space ' $() café\n.txt".encode(), b"raw-\xff.txt"])

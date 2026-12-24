@@ -11,6 +11,7 @@ namespace luciole::editing {
   // the usual marks.
   //
   // What comes back is what to show, too: a character that is not seen, turns the direction of the text or looks blank
-  // is written as its %-code, and the name of the host in the letters it is looked up by (xn--...).
+  // is written as its %-code, as is a % that starts none, and the name of the host in the letters it is looked up by
+  // (xn--...). A name that is more than letters, digits, dots, hyphens and underscores then is none.
   std::optional<std::string> openableAddress(std::string_view target);
 } // namespace luciole::editing

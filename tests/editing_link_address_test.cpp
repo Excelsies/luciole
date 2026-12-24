@@ -34,12 +34,15 @@ int main() {
         "mailto:nobody",
         "mailto:/a@b.org",
         "mailto://h//x:99999z@",
-        "https://a.org/%zz",
         "https://a.org:99999/"}) {
     TEST_CHECK(!openableAddress(target));
   }
-  TEST_CHECK(!openableAddress("https://example.org/a b") && !openableAddress("https://example.org/\n"));
-  TEST_CHECK(!openableAddress(" https://example.org") && !openableAddress(std::string("https://a.org/\0b", 16)));
+  TEST_CHECK(!openableAddress("https://example.org/\n"));
+  TEST_CHECK(
+      !openableAddress(" https://example.org")
+      && !openableAddress("https://exa mple.org/")
+      && !openableAddress(std::string("https://a.org/\0b", 16))
+  );
   TEST_CHECK(!openableAddress("https://example.org/\x7F"));
   TEST_CHECK(
       same("https://a.org/" + std::string(2034, 'a')) && !openableAddress("https://a.org/" + std::string(2035, 'a'))
@@ -55,9 +58,25 @@ int main() {
   for (const auto* target :
        {"mailto:a@b.org%0Abcc:x@y.org", "mailto:a@b.org%3Fattach=/etc/passwd", "mailto:a@b.org&attach=/etc/passwd",
         "mailto:a@b.org',attachment='/etc/passwd", "mailto:a@b.org,c@d.org", "mailto:a%00@b.org",
-        "mailto:a@b.org\xE2\x80\xAEx", "mailto:a@b\xC3\xBC.org"}) {
+        "mailto:a@b.org\xE2\x80\xAEx", "mailto:a b@c.org", "mailto:a%20b@c.org", "mailto:a%25@b.org",
+        "mailto:j\xC3\xBC@b.org", "mailto:a@b%FF.org", "mailto:a@b org", "mailto:@b.org", "mailto:a@"}) {
     TEST_CHECK(!openableAddress(target));
   }
+
+  // The first byte of a character of six at the end of the memory GLib takes for this one: nothing is read past it.
+  TEST_CHECK(!openableAddress("mailto:" + std::string(120, 'a') + "@b.%FC"));
+  TEST_CHECK(openableAddress("mailto:o'keeper@b.org") == "mailto:o'keeper@b.org");
+  TEST_CHECK(openableAddress("mailto:o%27keeper@b.org") == "mailto:o'keeper@b.org");
+  // The host of one goes by the name it is looked up by, as that of a web page does.
+  for (const auto* target : {"mailto:a@b\xC3\xBC.org", "mailto:a@b%C3%BC.org"}) {
+    TEST_CHECK(openableAddress(target) == "mailto:a@xn--b-eha.org");
+  }
+
+  // A blank and a % that starts no code are shown and opened as their codes.
+  TEST_CHECK(openableAddress("https://a.org/My File.pdf") == "https://a.org/My%20File.pdf");
+  TEST_CHECK(openableAddress("https://a.org/?q=50%") == "https://a.org/?q=50%25");
+  TEST_CHECK(openableAddress("https://a.org/%zz%4") == "https://a.org/%25zz%254");
+  TEST_CHECK(openableAddress("https://a.org/%%41%41") == "https://a.org/%25%41%41");
 
   // What cannot be seen, or looks like a blank, is shown and opened as its code.
   const auto path = [](const std::string& text) { return openableAddress("https://a.org/" + text + "b"); };
@@ -110,10 +129,26 @@ int main() {
   TEST_CHECK(
       !openableAddress("https://good.org\xE2\x80\xAE/x") && !openableAddress("https://good.org\xC2\xA0/@evil.org")
   );
-  TEST_CHECK(!openableAddress("https://ex%61mple.org/"));
+  TEST_CHECK(!openableAddress("https://ex%61mple.org/") && !openableAddress("https://ex%mple.org/"));
+  // Only letters, digits, dots, hyphens and underscores are in a host, also after that: some become a slash.
+  for (const auto* mark :
+       {"\xEF\xBC\x8F", "\xEF\xBC\xA0", "\xEF\xBC\x9F", "\xEF\xBC\x9A", "\xE2\x84\x80", "!", "'", "&"}) {
+    TEST_CHECK(!openableAddress("https://good.org" + std::string(mark) + "x.evil.org/"));
+    TEST_CHECK(!openableAddress("mailto:a@good.org" + std::string(mark) + "x.evil.org"));
+  }
+  TEST_CHECK(!openableAddress("https://good.org@x@evil.org/") && !openableAddress("https://@@[\xEF\xBC\x8F/"));
+  TEST_CHECK(same("https://a_b-c.example.org./") && same("http://u:p@127.0.0.1:80/"));
+  TEST_CHECK(same("http://[fe80::1%25eth0]/") && !openableAddress("https://[\xEF\xBC\x8F.org/"));
+  TEST_CHECK(
+      !openableAddress("https://[80/")
+      && !openableAddress("https://[fe80::1%25\xEF\xBC\x8F]/")
+      && !openableAddress("https://[::1\xEF\xBC\x8F]/")
+  );
+  TEST_CHECK(!openableAddress("https://[::1]x.org/"));
   // Opened once more, what is shown stays what it is.
   for (const std::string target :
-       {"https://a.org/\xE2\x80\xAE\\", "https://\xD0\xB0pple.com/", "mailto:first.last%40b.org"}) {
+       {"https://a.org/\xE2\x80\xAE\\", "https://\xD0\xB0pple.com/", "mailto:first.last%40b.org",
+        "mailto:o%27k@b\xC3\xBC.org", "https://a.org/a b%"}) {
     const auto shown = openableAddress(target);
     TEST_CHECK(shown && openableAddress(*shown) == shown);
   }

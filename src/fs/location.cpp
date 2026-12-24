@@ -68,6 +68,11 @@ luciole::Location luciole::Location::fromCanonicalNativeUri(std::string uri) {
   return Location(std::move(uri));
 }
 
+luciole::Location luciole::Location::fromAddress(std::string address) {
+  rejectNul(address);
+  return Location(std::move(address));
+}
+
 std::optional<std::string> luciole::Location::nativePath() const {
   if (isTrash() || isRecent() || m_uri.starts_with("admin:")) {
     return std::nullopt;
