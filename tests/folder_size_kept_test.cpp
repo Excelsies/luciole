@@ -136,16 +136,20 @@ namespace {
     changeUnnoticed(page, "g");
     page.hold->letPass(); // the first cut asks once more, and the cell keeps the old total
     page.pump.until([&] { return page.bytes() == 100 && page.hold->entries() == 2; });
-    // The second walk takes about 0.6 s, so the wait after its cut is about 8 times that, not the 2 s minimum.
+    // The second walk takes about 0.6 s, so the wait after its cut is about 8 times that, not the 2 s minimum. The
+    // upper bound follows the walk as measured here, so a slow host that stretches the walk stretches the bound too.
     const auto walkStart = std::chrono::steady_clock::now();
     page.pump.until([&] { return std::chrono::steady_clock::now() - walkStart >= 600ms; });
     changeUnnoticed(page, "h");
     page.hold->letPass(); // the second cut counts the old total as measured for a while
     const auto cutAt = std::chrono::steady_clock::now();
+    const auto walked = cutAt - walkStart;
+    // The controller times the walk from before the test sees it start to after the cut lands, so allow 4 s on top.
+    const auto longest = std::min<std::chrono::steady_clock::duration>(8 * walked + 4s, 64s);
     page.pump.until([&] {
       TEST_CHECK(page.bytes() == 100);
       const bool walking = page.hold->entries() == 3;
-      TEST_CHECK(walking || std::chrono::steady_clock::now() - cutAt < 12s);
+      TEST_CHECK(walking || std::chrono::steady_clock::now() - cutAt < longest);
       return walking;
     });
     TEST_CHECK(std::chrono::steady_clock::now() - cutAt >= 4s);
