@@ -79,8 +79,11 @@ namespace luciole::git {
           out.emplace_back(text);
         }
       }
-      // A partial clone does not fetch what it lacks, nobody is asked for a password, and what git says is English.
-      for (const auto* set : {"GIT_NO_LAZY_FETCH=1", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0", "LC_ALL=C"}) {
+      // A partial clone does not fetch what it lacks, over no transport, also where a git does not know the first
+      // setting; nobody is asked for a password, and what git says is English.
+      for (const auto* set :
+           {"GIT_NO_LAZY_FETCH=1", "GIT_ALLOW_PROTOCOL=", "GIT_TERMINAL_PROMPT=0", "GIT_OPTIONAL_LOCKS=0",
+            "LC_ALL=C"}) {
         out.emplace_back(set);
       }
       return out;

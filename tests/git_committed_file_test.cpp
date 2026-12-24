@@ -309,6 +309,21 @@ namespace {
     TEST_CHECK(Repository::gitIn(base / "partial", {"rev-list", "--objects", "--missing=print", "HEAD"}).contains('?'));
   }
 
+  // Neither what a partial clone lacks nor anything else is fetched, whatever this process was started with.
+  void tellsGitToStayLocal(const fs::path& base) {
+    writeFile(base / "told/git", "#!/bin/sh\nexec env\n");
+    fs::permissions(base / "told/git", fs::perms::owner_all);
+    const std::string path = std::getenv("PATH");
+    TEST_CHECK(::setenv("PATH", ((base / "told").string() + ":" + path).c_str(), 1) == 0);
+    TEST_CHECK(::setenv("GIT_ALLOW_PROTOCOL", "file:https", 1) == 0);
+    const auto told = git::run(base, {"version"}, {.output = 100'000, .time = 5s}, {});
+    TEST_CHECK(::setenv("PATH", path.c_str(), 1) == 0 && ::unsetenv("GIT_ALLOW_PROTOCOL") == 0);
+    TEST_CHECK(told.has_value());
+    const auto lines = "\n" + told->bytes;
+    TEST_CHECK(lines.contains("\nGIT_NO_LAZY_FETCH=1\n") && lines.contains("\nGIT_ALLOW_PROTOCOL=\n"));
+    TEST_CHECK(!lines.contains("file:https"));
+  }
+
   void keepsToItsLimits(const fs::path& base) {
     const Repository repo(base / "limits");
     repo.write("file.txt", std::string(300'000, 'x'));
@@ -379,6 +394,7 @@ int main() {
   startsNoProgram(base);
   ignoresTheEnvironment(base);
   fetchesNothing(base);
+  tellsGitToStayLocal(base);
   keepsToItsLimits(base);
   readsLongObjectNames(base);
   return 0;
