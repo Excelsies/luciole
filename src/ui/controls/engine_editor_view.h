@@ -131,7 +131,8 @@ public:
   bool setMarks(std::uint32_t extension, std::uint64_t revision, std::vector<EditorMark> marks);
   bool setLineMarks(std::uint32_t extension, std::uint64_t revision, std::vector<EditorLineMark> marks);
   // Lines are those of the text heard last. The number stands for the element; 0, and nothing is done, for a line that
-  // is not there.
+  // is not there. What removeElement() takes away leaves the text at once, and is destroyed when the call that led to
+  // it is over, so it may come from the element itself.
   std::uint32_t addElement(std::uint32_t extension, EditorElement element);
   void removeElement(std::uint32_t element);
 
@@ -301,7 +302,7 @@ private:
   // engine_editor_extensions.cpp
   Extras& extras();
   // Calls all that were added and still are.
-  template <typename Call> void tell(Call call);
+  template <typename Call> void tell(const Call& call) const;
   void tellHeard(Cause cause);
   void tellSaved();
   void tellClosed();

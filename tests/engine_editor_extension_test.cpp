@@ -406,6 +406,186 @@ namespace {
       }
     }
   }
+
+  void openMenu(Rig& rig, float x, float y) {
+    rig.dispatcher.pointerMotion(x, y, ++rig.serial);
+    (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, true, ++rig.serial, rig.time += 10, false);
+    (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, false, ++rig.serial, rig.time += 10, false);
+  }
+
+  // One that is asked for the menu may take itself or others away, add another one or end the view.
+  void changesWhileAsked(::test::SceneCapture& capture) {
+    enum class Does : std::uint8_t { Retracts, RetractsOther, Extends, Closes };
+    using enum Does;
+    for (const bool fromCommand : {false, true}) {
+      for (const auto does : {Retracts, RetractsOther, Extends, Closes}) {
+        Rig rig(capture, "one two\nthree\n");
+        rig.settle();
+        rig.focus();
+        std::vector<std::vector<EditorCommand>> groups;
+        bool wanted = false;
+        rig.view->hooks.menuWanted = [&](auto found, LayoutRect) {
+          groups = std::move(found);
+          wanted = true;
+        };
+        std::uint32_t own = 0;
+        std::uint32_t other = 0;
+        std::size_t asked = 0;
+        const auto act = [&, kept = std::string(100, 'k')] {
+          if (++asked > 1) {
+            return;
+          }
+          switch (does) {
+          case Retracts:
+            rig.view->retract(own);
+            break;
+          case RetractsOther:
+            rig.view->retract(other);
+            break;
+          case Extends:
+            for (int i = 0; i < 20; ++i) {
+              (void)rig.view->extend({});
+            }
+            break;
+          case Closes:
+            rig.dispatcher.setSceneRoot(nullptr);
+            rig.view.reset();
+          }
+          TEST_CHECK(kept == std::string(100, 'k')); // it still has what it holds
+        };
+        const auto ask = [&, act] {
+          if (fromCommand) {
+            act();
+          }
+          return true;
+        };
+        const std::string label(60, 'm');
+        own = rig.view->extend({
+            .commands =
+                {{.command = {.label = label, .shortcut = {}, .run = [] {}}, .key = {}, .mayRun = ask},
+                 {.command = {.label = label, .shortcut = {}, .run = [] {}}, .key = {}, .mayRun = ask}},
+            .actions = [&, act](std::uint32_t) {
+              if (!fromCommand) {
+                act();
+              }
+              return std::vector<EditorCommand>();
+            },
+        });
+        other = rig.view->extend({.commands = {{.command = {.label = "Other", .shortcut = {}, .run = [] {}}}}});
+        openMenu(rig, 100, 20);
+        Rig::until([&] { return asked > 0; });
+        for (int i = 0; i < 20; ++i) {
+          Rig::pump();
+        }
+        TEST_CHECK(wanted == (does != Closes));
+        if (wanted) {
+          const auto offers = [&](std::string_view name) {
+            return std::ranges::any_of(groups, [&](const auto& group) {
+              return std::ranges::contains(group, name, &EditorCommand::label);
+            });
+          };
+          TEST_CHECK(offers(label) == (does != Retracts) && offers("Other") == (does != RetractsOther));
+          TEST_CHECK(asked == (does == Retracts || !fromCommand ? 1 : 2));
+        }
+      }
+    }
+  }
+
+  // One that takes itself away when its key asks whether it may run does not run, and the key is spent.
+  void leavesWithItsKey(::test::SceneCapture& capture) {
+    for (const bool closes : {false, true}) {
+      Rig rig(capture, "one\n");
+      rig.settle();
+      rig.focus();
+      std::uint32_t id = 0;
+      std::size_t asked = 0;
+      std::size_t runs = 0;
+      id = rig.view->extend({
+          .commands = {{
+              .command = {.label = std::string(60, 'm'), .shortcut = {}, .run = [&] { ++runs; }},
+              .key = {.sym = XKB_KEY_F5, .modifiers = 0},
+              .mayRun = [&] {
+                ++asked;
+                if (closes) {
+                  rig.dispatcher.setSceneRoot(nullptr);
+                  rig.view.reset();
+                } else {
+                  rig.view->retract(id);
+                }
+                return true;
+              },
+          }},
+      });
+      rig.dispatcher.keyEvent(XKB_KEY_F5, 0, 0, true);
+      TEST_CHECK(asked == 1 && runs == 0);
+    }
+  }
+
+  // Lays out by calling the application.
+  struct Asking : Node {
+    std::function<void()> laidOut;
+    void doLayout(Renderer& /*renderer*/) override {
+      if (laidOut) {
+        laidOut();
+      }
+    }
+  };
+
+  // What is in an element may take the element away, also while it is pressed or laid out.
+  void removesItself(::test::SceneCapture& capture) {
+    Rig rig(capture, numbered(20));
+    rig.settle();
+    rig.focus();
+    const auto id = rig.view->extend({});
+    auto area = std::make_unique<InputArea>();
+    auto* const pressed = area.get();
+    std::uint32_t element = 0;
+    std::string seen;
+    pressed->setOnPress([&, held = std::string(100, 'h')](const InputArea::PointerData& data) {
+      if (data.pressed) {
+        rig.view->removeElement(element);
+        seen = held;
+      }
+    });
+    element = rig.view->addElement(id, {.line = 1, .height = 40, .node = std::move(area)});
+    rig.settle();
+    float x = 0;
+    float y = 0;
+    Node::absolutePosition(pressed, x, y);
+    const auto next = rig.view->cellRect(2, 0)->y;
+    rig.click(x + 20, y + 15);
+    TEST_CHECK(seen == std::string(100, 'h'));
+    rig.settle();
+    TEST_CHECK(rig.view->cellRect(2, 0)->y == next - 40);
+
+    std::vector<std::uint32_t> ids(4);
+    std::vector<int> laidOut(4);
+    for (std::uint32_t i = 0; i < 4; ++i) {
+      auto node = std::make_unique<Asking>();
+      node->laidOut = [&, i, held = std::string(100, 'h')] {
+        ++laidOut[i];
+        if (i == 1) {
+          rig.view->removeElement(ids[0]);
+          rig.view->removeElement(ids[1]);
+          rig.view->removeElement(ids[2]);
+          for (int more = 0; more < 20; ++more) {
+            (void)rig.view->addElement(id, {.line = 4, .height = 0, .node = std::make_unique<Node>()});
+          }
+        }
+        TEST_CHECK(held == std::string(100, 'h'));
+      };
+      ids[i] = rig.view->addElement(id, {.line = i, .height = 10, .node = std::move(node)});
+    }
+    rig.settle();
+    rig.settle();
+    TEST_CHECK(laidOut[0] > 0 && laidOut[1] > 0 && laidOut[2] == 0 && laidOut[3] > 0);
+    const auto before = laidOut;
+    rig.type("x");
+    rig.settle();
+    TEST_CHECK(laidOut[0] == before[0] && laidOut[1] == before[1] && laidOut[3] > before[3]);
+    const auto line = [&](std::uint32_t at) { return rig.view->cellRect(at, 0)->y; };
+    TEST_CHECK(line(3) == line(0) + (3 * rig.view->cellRect(0, 0)->height));
+  }
 } // namespace
 
 int main() {
@@ -429,5 +609,8 @@ int main() {
   keepsRoomAtAnyScale(*capture);
   revealsPastElements(*capture);
   outlivesTheEngine(*capture);
+  changesWhileAsked(*capture);
+  leavesWithItsKey(*capture);
+  removesItself(*capture);
   return 0;
 }

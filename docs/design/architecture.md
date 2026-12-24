@@ -341,10 +341,10 @@ Every color comes from the application's palette, and a change of it recolors an
 
 What else an application adds is an [EditorExtension](../../src/ui/controls/editor_extension.h), any number of them, each given to `EngineEditorView::extend` and taken away again with its number. Every part may stay empty:
 
-- Events: the text is there, an edit, another selection, the file holds the text, and the view goes away. They come after the view is up to date, so a call may use the view and may take its own extension away.
+- Events: the text is there, an edit, another selection, the file holds the text, and the view goes away. They come after the view is up to date, so a call may use the view, add and take away extensions, its own included, or end the view.
 - Commands with a key, which is asked before the editor's own, and commands for a place, asked each time the context menu opens there.
 - Marks on bytes of the text, underlined, and on lines, as a bar beside their numbers, each of a kind and with a message that shows under the pointer. The engine holds them, and they stay on their text through every edit. Who puts them names the revision they are for, so marks for an older text are refused.
-- Elements: any node beside a line or below it, as [LineRows](../../src/editing/line_rows.h) leaves room for it. [LineAnchors](../../src/incant/line_anchors.h) keeps each with its line: it is a mark in the engine, and the engine is asked for its line only after an edit that may have moved lines. The picture waits for that answer for at most 50 ms. Only elements in view are laid out and drawn.
+- Elements: any node beside a line or below it, as [LineRows](../../src/editing/line_rows.h) leaves room for it. [LineAnchors](../../src/incant/line_anchors.h) keeps each with its line: it is a mark in the engine, and the engine is asked for its line only after an edit that may have moved lines. The picture waits for that answer for at most 50 ms. Only elements in view are laid out and drawn. One that is taken away is destroyed once the call that led to it is over, so what is in it may do that itself.
 
 A view nobody extends holds one empty pointer for all of this. The extensions are an interface in code and not a plugin system, which is out of [scope](../../SCOPE.md): the user's own programs are [custom scripts](../user/scripts.md), and the editor's menu runs one on the edited file through such an extension.
 

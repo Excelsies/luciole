@@ -99,7 +99,13 @@ void EngineEditorView::openMenu(float x, float y) {
   if (std::ranges::none_of(rows().selections, selected)) {
     act(request::pick(*at, incant::PickUnit::Cursor, false), false);
   }
-  whenSettled([this, x, y, at = *at] { hooks.menuWanted(commands(at), {.x = x, .y = y, .width = 1, .height = 1}); });
+  whenSettled([this, x, y, at = *at] {
+    const std::weak_ptr<int> alive = m_alive;
+    auto offered = commands(at);
+    if (!alive.expired()) { // an extension that was asked may have closed the view
+      hooks.menuWanted(std::move(offered), {.x = x, .y = y, .width = 1, .height = 1});
+    }
+  });
 }
 
 std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t position) {

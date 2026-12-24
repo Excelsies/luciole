@@ -130,7 +130,7 @@ void EngineEditorView::retract(std::uint32_t extension) {
   std::ranges::for_each(elements, [this](auto id) { removeElement(id); });
 }
 
-template <typename Call> void EngineEditorView::tell(Call call) {
+template <typename Call> void EngineEditorView::tell(const Call& call) const {
   if (!m_extras) {
     return;
   }
@@ -208,8 +208,9 @@ bool EngineEditorView::extensionKey(const InputArea::KeyData& key) {
     if (found == one->what.commands.end()) {
       continue;
     }
-    const auto keep = one; // the command may take it away
-    if (mayRun(*found) && found->command.run) {
+    const auto keep = one; // what is called may take it away, or the whole view
+    const std::weak_ptr<int> alive = m_alive;
+    if (mayRun(*found) && !alive.expired() && m_extras->find(keep->id) && found->command.run) {
       const auto run = found->command.run;
       run();
     }
@@ -221,25 +222,28 @@ bool EngineEditorView::extensionKey(const InputArea::KeyData& key) {
 void EngineEditorView::addExtensionCommands(
     std::vector<std::vector<EditorCommand>>& groups, std::uint32_t position
 ) const {
-  if (!m_extras) {
-    return;
-  }
-  for (const auto& one : m_extras->added) {
-    if (one->what.actions) {
-      if (auto actions = one->what.actions(position); !actions.empty()) {
-        groups.push_back(std::move(actions));
-      }
-    }
+  tell([&, alive = std::weak_ptr<int>(m_alive)](const Extras::Added& one) {
+    // One that is taken away while it is asked offers nothing and is asked no more.
+    const auto gone = [&] { return alive.expired() || !m_extras->find(one.id); };
+    auto actions = one.what.actions ? one.what.actions(position) : std::vector<EditorCommand>();
     std::vector<EditorCommand> group;
-    for (const auto& added : one->what.commands) {
+    for (const auto& added : one.what.commands) {
+      if (gone()) {
+        return;
+      }
       group.push_back(added.command);
       group.back().shortcut = shortcutOf(added);
       group.back().enabled = mayRun(added);
     }
-    if (!group.empty()) {
-      groups.push_back(std::move(group));
+    if (gone()) {
+      return;
     }
-  }
+    for (auto* const offered : {&actions, &group}) {
+      if (!offered->empty()) {
+        groups.push_back(std::move(*offered));
+      }
+    }
+  });
 }
 
 bool EngineEditorView::setMarks(std::uint32_t extension, std::uint64_t revision, std::vector<EditorMark> marks) {
@@ -489,7 +493,9 @@ void EngineEditorView::removeElement(std::uint32_t element) {
   if (found == m_extras->elements.end()) {
     return;
   }
-  (void)removeChild(found->slot);
+  // What is in it may be what is calling, so it goes once it has returned.
+  found->slot->setOnAxisHandler({});
+  DeferredCall::callLater([gone = std::shared_ptr<Node>(removeChild(found->slot))] {});
   m_extras->elements.erase(found);
   m_extras->anchors->change([element](auto& anchors) {
     std::erase_if(anchors, [element](const auto& anchor) { return anchor.id == element; });
@@ -523,7 +529,17 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
   }
   const auto left = static_cast<float>(gutter() / m_scale);
   const auto lines = linesAt(m_shownTop);
-  for (const auto& element : m_extras->elements) {
+  // To lay one out runs code of the application, which may take elements away. Those left are in the order of their
+  // ids.
+  const auto last = m_extras->lastElement; // one it adds comes with the next frame
+  std::uint32_t done = 0;
+  while (done < last) {
+    const auto next = std::ranges::upper_bound(m_extras->elements, done, {}, &Extras::Element::id);
+    if (next == m_extras->elements.end() || next->id > last) {
+      break;
+    }
+    const auto element = *next;
+    done = element.id;
     const auto index = element.line ? rowOf(*element.line) : std::nullopt;
     const bool beside = element.place == EditorElement::Place::Beside;
     const bool near =
