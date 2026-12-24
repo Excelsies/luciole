@@ -72,6 +72,21 @@ test-pictures *ninja_args:
     ninja -C build-asan "$@" $targets
     ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 meson test -C build-asan --no-rebuild --suite own-picture --print-errorlogs
 
+# The tests of the Incant editor and of the view of changes under AddressSanitizer and UndefinedBehaviorSanitizer, in build-asan, then in build-debug with a malloc that overwrites freed memory and hands it out again at once; only their targets are built, with the ninja arguments given. The engine is found through INCANT_ENGINE.
+test-text-engine *ninja_args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    for m in asan debug; do
+        just _ensure-configured $m
+        if [[ "$(just _option $m tests)" != enabled ]]; then meson configure build-$m -Dtests=enabled; fi
+        # Under the sanitizers GCC warns of uninitialized memory where there is none.
+        if [[ $m = asan && "$(just _option asan werror)" != False ]]; then meson configure build-asan -Dwerror=false; fi
+        targets="$(meson introspect build-$m --tests | python3 -c 'import json, os, sys; print(" ".join(os.path.relpath(t["cmd"][0], sys.argv[1]) for t in json.load(sys.stdin) if "luciole:text-engine" in t["suite"]))' build-$m)"
+        ninja -C build-$m "$@" $targets
+    done
+    ASAN_OPTIONS=detect_leaks=0:detect_stack_use_after_return=1 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 meson test -C build-asan --no-rebuild --suite text-engine --timeout-multiplier 5 --print-errorlogs
+    GLIBC_TUNABLES=glibc.malloc.tcache_count=0 MALLOC_PERTURB_=165 meson test -C build-debug --no-rebuild --suite text-engine --timeout-multiplier 2 --print-errorlogs
+
 # The unit suite as CI runs it: no installed copy, no media, root, a software renderer, the image's fonts.
 ci-like *args:
     tools/ci_like.sh "$@"

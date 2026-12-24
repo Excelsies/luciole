@@ -383,6 +383,8 @@ The view holds nothing unsaved, so closing it never asks. The page offers it eve
 
 Regressions: [rows](../../tests/diff_layout_test.cpp), against a model that writes every row out; [drawing](../../tests/diff_view_test.cpp), [input](../../tests/diff_view_input_test.cpp) and [cost](../../tests/diff_view_cost_test.cpp) of the view; [git](../../tests/git_committed_file_test.cpp), with real repositories; [the bar](../../tests/column_preview_changes_test.cpp) and [the preview](../../tests/preview_diff_test.cpp); [it beside the editor, and with both settings off](../../tests/preview_edit_changes_test.cpp). Those that need the engine or git are skipped, with the reason printed, where it is not found.
 
+`just test-text-engine` runs these tests and those of the Incant editor, the suite `text-engine`, under AddressSanitizer and UndefinedBehaviorSanitizer in `build-asan`, with stack memory watched after a return, and then in `build-debug` with a malloc that overwrites freed memory and hands it out again at once.
+
 ## Self-drawn shapes
 
 [ShapeView](../../src/ui/controls/shape_view.h) is the control that draws a scene of shapes and labels: one batch node for every shape, a pool of at most 160 text nodes for labels, and one input area over the whole view.

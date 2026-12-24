@@ -108,13 +108,16 @@ namespace {
         "for i in 1 2 3 4 5 6 7 8 9; do dd bs=1 count=1 2>/dev/null; sleep 0.01; done <reply\n"
         "tail -c +10 reply; cat >/dev/null" // the shell keeps its output open
     );
+    const auto* const given = g_getenv("GLIBC_TUNABLES");
+    const std::string tunables = given != nullptr ? given : "none";
     Heard heard;
     auto engine = incant::Engine::start(fake.program).value();
     const auto document = listen(engine, heard);
     until([&] { return heard.rows == 1; });
     TEST_CHECK(std::holds_alternative<incant::Done>(*heard.answer));
     TEST_CHECK(heard.stops == 0 && !engine->stopped());
-    TEST_CHECK(g_getenv("GLIBC_TUNABLES") == nullptr); // set for the engine only
+    const auto* const left = g_getenv("GLIBC_TUNABLES");
+    TEST_CHECK(tunables == (left != nullptr ? left : "none")); // set for the engine only
   }
 
   // Answers find their requests by number, in whatever order they come.
