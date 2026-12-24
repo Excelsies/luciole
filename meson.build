@@ -247,6 +247,7 @@ formats_dep = declare_dependency(link_with: formats_lib, include_directories: sr
 
 editing_lib = static_library('luciole-editing',
   files(
+    'src/editing/diff_layout.cpp',
     'src/editing/edit_gate.cpp',
     'src/editing/markdown_source.cpp',
     'src/editing/row_cells.cpp',

@@ -80,7 +80,7 @@ Each directory under `src/` builds as one static library in `meson.build` (`ui/b
 - `model`: plain option and enum types; nothing from `src/` or `lib/`. Text it names is a catalog key in a table field (`labelKey`), looked up by the code that shows it.
 - `workbench`: the measured tree and the Workbench layout math (weights, shares, colors, geometry), and the sentences its scenes and tooltips show; `model`, `lib/i18n` and the standard library only.
 - `formats`: file format readers, parsers and printers for previews; `model` and the standard library only. It holds no sentence the user reads: a reader's diagnostics are internal causes, and what a preview says about a file is chosen by the caller.
-- `editing`: the editor's text, table and save-question models; `formats`, `lib/i18n` and the standard library only.
+- `editing`: the editor's text, table and save-question models, and the rows of a view of changes; `formats`, `lib/i18n` and the standard library only.
 - `fs`: GIO file access, locations, atomic writes, transfer result types; `lib/i18n` for user-visible text; no other module.
 - `event_loop`: poll sources for the main loop; `lib/core`.
 - `incant`: the client of the `incant-engine` program; GLib, `lib/core`.
