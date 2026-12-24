@@ -1,16 +1,11 @@
 #include "core/input/key_modifiers.h"
-#include "engine_editor_rig.h"
+#include "markdown_view_rig.h"
 #include "ui/controls/glyph_batch_node.h"
-#include "ui/controls/label.h"
-#include "ui/controls/markdown_view.h"
 #include "ui/palette.h"
 
 #include <cmath>
-#include <format>
 #include <glib.h>
 #include <linux/input-event-codes.h>
-#include <string>
-#include <vector>
 
 // A Markdown text as it reads: what stands where, what is asked for and kept, and what a click opens.
 using namespace luciole::test::engine;
@@ -50,74 +45,6 @@ namespace {
                                        "\n"                                        // 28
                                        "The end.\n"                                // 29
       ;
-
-  // The view as the root of a scene, over a text in the real engine.
-  struct Shown {
-    Rig rig; // its editor stays as it was made
-    std::unique_ptr<MarkdownView> view;
-    int width = 420;
-    int height = 700;
-    float scale = 1;
-    std::size_t frames = 0;
-    std::size_t saves = 0;
-    std::size_t closes = 0;
-    std::vector<std::string> links;
-
-    Shown(::test::SceneCapture& capture, std::string_view text, std::uint32_t line = 0, std::string_view name = "a.md")
-        : rig(capture, text, name) {
-      rig.settle();
-      make(line);
-    }
-    ~Shown() { rig.dispatcher.setSceneRoot(nullptr); }
-    Shown(const Shown&) = delete;
-    Shown& operator=(const Shown&) = delete;
-
-    void make(std::uint32_t line) {
-      view = std::make_unique<MarkdownView>(*rig.text, line);
-      view->hooks = {
-          .frameNeeded = [this] { ++frames; },
-          .saveRequested = [this] { ++saves; },
-          .closed = [this] { ++closes; },
-          .linkOpened = [this](const std::string& address) { links.push_back(address); },
-      };
-      rig.dispatcher.setSceneRoot(view.get());
-    }
-
-    ::test::GlPixels frame() {
-      Rig::pump();
-      view->update();
-      return rig.capture.capture(*view, width, height, scale);
-    }
-    ::test::GlPixels settle(std::source_location caller = std::source_location::current()) {
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(40);
-      auto pixels = frame();
-      while (!view->settled()) {
-        luciole::test::check(std::chrono::steady_clock::now() < deadline, "the view settled", caller);
-        std::this_thread::sleep_for(std::chrono::microseconds(200));
-        pixels = frame();
-      }
-      return pixels;
-    }
-    bool offer(std::uint32_t sym, std::uint32_t modifiers = 0) const {
-      return view->key({.sym = sym, .utf32 = 0, .modifiers = modifiers, .pressed = true});
-    }
-    LayoutRect at(std::uint32_t line, std::source_location caller = std::source_location::current()) const {
-      const auto found = view->lineRect(line);
-      luciole::test::check(found.has_value(), std::format("line {} is in view", line).c_str(), caller);
-      return *found;
-    }
-    // A place on the link with this address, or none.
-    std::optional<std::pair<float, float>> placeOf(std::string_view address) const {
-      for (float y = 1; y < static_cast<float>(height); y += 3) {
-        for (float x = 1; x < static_cast<float>(width); x += 3) {
-          if (view->linkAt(x, y) == address) {
-            return std::pair{x, y};
-          }
-        }
-      }
-      return std::nullopt;
-    }
-  };
 
   Pixel pixelOf(ColorRole role) { return luciole::test::tiles::bytesOf(colorForRole(role)); }
 
@@ -214,6 +141,21 @@ namespace {
     TEST_CHECK(!area.hasTooltip());
     // Below the last line of the text, or beside a line's end, there is no link.
     TEST_CHECK(!shown.view->linkAt(static_cast<float>(shown.width) - 14, y));
+  }
+
+  // Everywhere on its words a link is one, also where another begins right after it.
+  void findsLinksBesideEachOther(::test::SceneCapture& capture) {
+    Shown shown(capture, "[one](https://a.org)[two and more](https://b.org) [x](https://c.org) plain\n");
+    shown.settle();
+    const auto at = shown.at(0);
+    std::string found;
+    for (float x = at.x + 1; x < at.x + 200; x += 1) {
+      const auto link = shown.view->linkAt(x, at.y + (at.height / 2)).value_or("none");
+      if (!found.ends_with(link)) {
+        found += (found.empty() ? "" : " ") + link;
+      }
+    }
+    TEST_CHECK(found == "https://a.org https://b.org none https://c.org none");
   }
 
   std::string manyParts(int count) {
@@ -333,6 +275,76 @@ namespace {
     TEST_CHECK(std::abs(shown.at(0).y - first.y) < 1);
   }
 
+  // A last paragraph of many parts: its end is reached, and any place in it is found again.
+  void findsPlacesInALongParagraph(::test::SceneCapture& capture) {
+    std::string words;
+    for (int i = 0; i < 6000; ++i) {
+      words += std::format("w{} ", i);
+    }
+    std::string lines;
+    for (int i = 0; i < 1500; ++i) {
+      lines += std::format("line {} of a paragraph of many lines\n", i);
+    }
+    for (const auto& text : {"# T\n\n" + words + "\n", "# T\n\n" + lines}) {
+      Shown shown(capture, text);
+      shown.settle();
+      TEST_CHECK(shown.view->itemCount() > 5 && shown.offer(XKB_KEY_End));
+      const auto end = shown.settle();
+      shown.view->scrollBy(500);
+      TEST_CHECK(shown.settle().rgba == end.rgba); // there is nothing below
+      shown.view->scrollBy(-300);
+      TEST_CHECK(shown.settle().rgba != end.rgba);
+    }
+    // From a line of the source to the view and back.
+    Shown shown(capture, "# T\n\n" + lines + "\nlast\n", 1000);
+    shown.settle();
+    TEST_CHECK(shown.view->topLine() == 1000);
+    for (std::uint32_t line = 3; line < 80; ++line) {
+      shown.view->scrollToLine(line);
+      shown.settle();
+      TEST_CHECK(shown.view->topLine() == line);
+    }
+    shown.view->scrollToLine(1000);
+    shown.settle();
+    std::uint32_t top = shown.view->topLine();
+    for (int i = 0; i < 20; ++i) {
+      shown.view->scrollBy(300);
+      shown.settle();
+      TEST_CHECK(shown.view->topLine() >= top);
+      top = shown.view->topLine();
+    }
+    TEST_CHECK(top > 1050);
+  }
+
+  // A line of code in two parts has its colors where they belong in the second as well. The engine colors the first
+  // 4000 bytes of a line, and the cut is a little before that, as a letter with ten marks on it stays whole.
+  void colorsALongLineOfCode(::test::SceneCapture& capture) {
+    std::string line = "let x = ";
+    while (line.size() < 3920) {
+      line += "a + ";
+    }
+    line += '"';
+    for (int i = 0; i < 10; ++i) {
+      line += 'e';
+      for (int mark = 0; mark < 10; ++mark) {
+        line += "\xCC\x81";
+      }
+    }
+    Shown shown(capture, "```rust\n" + line + "\"\n```\n");
+    shown.width = 1000;
+    const auto pixels = shown.settle();
+    TEST_CHECK(shown.view->itemCount() == 2);
+    const auto first = shown.at(1);
+    const LayoutRect second{.x = first.x, .y = first.y + first.height, .width = 14, .height = 14};
+    auto after = second;
+    after.x += 22; // not where the marks of the first one reach
+    after.width = 900;
+    const auto strings = [&](const LayoutRect& at) {
+      return pixelsOf(pixels, at, 1, pixelOf(ColorRole::Tertiary), 60);
+    };
+    TEST_CHECK(strings(second) > 5 && strings(after) == 0);
+  }
+
   // The text changed: a reload while it is shown, and an edit whose answer is still on its way when it opens.
   void followsTheText(::test::SceneCapture& capture) {
     Shown shown(capture, manyParts(500));
@@ -354,6 +366,15 @@ namespace {
     TEST_CHECK(
         shown.view->itemCount() == 0 && shown.view->message().visible() && !shown.view->message().text().empty()
     );
+    const auto empty = shown.view->message().text();
+    // Something is in the file, and none of it is to be seen.
+    for (const std::string text : {"<!-- a remark -->\n", "\n\n\n", "[a]: https://example.org\n", "  "}) {
+      shown.rig.text->reload(text);
+      shown.view->textChanged();
+      shown.settle();
+      const auto& message = shown.view->message();
+      TEST_CHECK(message.visible() && !message.text().empty() && message.text() != empty);
+    }
     shown.rig.text->reload("back");
     shown.view->textChanged();
     shown.settle();
@@ -521,8 +542,11 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   showsEveryKind(*capture);
   opensLinksOnAClickOnly(*capture);
+  findsLinksBesideEachOther(*capture);
   staysSmall(*capture);
   crossesLongParts(*capture);
+  findsPlacesInALongParagraph(*capture);
+  colorsALongLineOfCode(*capture);
   followsTheText(*capture);
   saysWhyNot(*capture);
   takesKeys(*capture);

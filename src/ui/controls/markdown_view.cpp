@@ -204,16 +204,12 @@ void MarkdownView::take(incant::Reply reply, std::uint64_t revision, std::uint32
   }
   // The same line stays at the top.
   if (!m_goal && !m_parts.items.empty()) {
-    const auto line = m_parts.items[m_top].line;
-    auto same = m_top;
-    while (same > 0 && m_parts.items[same - 1].line == line) {
-      --same;
-    }
-    const auto among = m_top - same;
+    const auto place = m_parts.items[m_top].at;
+    const auto among = m_top - m_parts.at(place);
     dropRows();
     m_blocks = std::move(blocks->blocks);
     m_parts = luciole::markdownItems(m_blocks);
-    m_top = m_parts.items.empty() ? 0 : std::min(m_parts.at(line) + among, m_parts.items.size() - 1);
+    m_top = m_parts.items.empty() ? 0 : std::min(m_parts.at(place) + among, m_parts.items.size() - 1);
   } else {
     dropRows();
     m_blocks = std::move(blocks->blocks);
@@ -230,27 +226,29 @@ void MarkdownView::take(incant::Reply reply, std::uint64_t revision, std::uint32
     m_first = std::min(m_first, block.firstLine);
     m_last = std::max(m_last, block.lastLine + 1);
   }
-  m_message->setText(m_blocks.empty() && atStart() && atEnd() ? i18n::tr("editing.formatted.empty") : std::string());
+  std::string message;
+  if (m_parts.items.empty() && atStart() && atEnd()) {
+    const auto& rows = m_text.rows();
+    const bool empty = rows.lineCount <= 1 && (rows.rows.empty() || rows.rows.front().text.empty());
+    message = i18n::tr(empty ? "editing.formatted.empty" : "editing.formatted.nothing");
+  }
+  m_message->setText(message);
   relayout();
 }
 
-std::uint32_t MarkdownView::lineAfter(std::size_t item) const {
-  const auto& items = m_parts.items;
-  for (auto next = item + 1; next < items.size(); ++next) {
-    if (items[next].line > items[item].line) {
-      return items[next].line;
-    }
-  }
-  return std::max(items[item].line + 1, std::min(m_last, m_text.rows().lineCount));
+double MarkdownView::placeAfter(std::size_t item) const {
+  const auto next = m_parts.after(item);
+  return next ? *next : std::max(m_parts.items[item].line + 1, std::min(m_last, m_text.rows().lineCount));
 }
 
 double MarkdownView::lineOf(std::size_t item, double part) const {
-  const double first = item == 0 && atStart() ? 0 : m_parts.items[item].line;
-  return first + (std::clamp(part, 0.0, 1.0) * (lineAfter(item) - first));
+  const double first = item == 0 && atStart() ? 0 : m_parts.items[item].at;
+  return first + (std::clamp(part, 0.0, 1.0) * (placeAfter(item) - first));
 }
 
 std::uint32_t MarkdownView::topLine() const {
-  return static_cast<std::uint32_t>(std::max(0.0, m_goal.value_or(m_topLine)));
+  constexpr double kRounding = 0.01; // a line that is at the top but for the last digits
+  return static_cast<std::uint32_t>(std::max(0.0, m_goal.value_or(m_topLine + kRounding)));
 }
 
 void MarkdownView::scrollBy(double by) {
@@ -274,15 +272,21 @@ void MarkdownView::place(Renderer& renderer) {
   const auto& items = m_parts.items;
   const auto lines = m_text.rows().lineCount;
   if (m_goal) {
-    const auto line = static_cast<std::uint32_t>(std::clamp(*m_goal, 0.0, static_cast<double>(lines)));
+    const double goal = std::clamp(*m_goal, 0.0, static_cast<double>(lines));
+    const auto line = static_cast<std::uint32_t>(goal);
     const bool here = m_revision && ((line >= m_first && line < m_last) || (line >= lines && atEnd()));
     if (!here) {
       ask(line, line);
     } else {
-      m_top = m_parts.at(line);
       m_into = 0;
-      const double span = items.empty() ? 1 : lineAfter(m_top) - items[m_top].line;
-      m_intoPart = items.empty() ? 0 : std::clamp((*m_goal - items[m_top].line) / span, 0.0, 1.0);
+      m_top = 0;
+      m_intoPart = 0;
+      if (!items.empty()) {
+        m_top = m_parts.at(goal);
+        const double from = items[m_top].at;
+        const double span = placeAfter(m_top) - from;
+        m_intoPart = line >= lines ? 1 : span > 0 ? std::clamp((goal - from) / span, 0.0, 1.0) : 0;
+      }
       m_goal.reset();
     }
   }
@@ -334,7 +338,7 @@ void MarkdownView::place(Renderer& renderer) {
     }
     return gone;
   });
-  std::erase_if(m_columns, [&](const auto& known) {
+  std::erase_if(m_tables, [&](const auto& known) {
     return known.first < items[m_top].block || known.first > items[end - 1].block;
   });
   const auto& last = m_rows.at(end - 1);
@@ -342,7 +346,7 @@ void MarkdownView::place(Renderer& renderer) {
   m_bottomLine = lineOf(end - 1, last.height > 0 ? (m_viewHeight - last.y) / last.height : 1);
 
   const auto from = items[m_top].line;
-  const auto to = lineAfter(end - 1);
+  const auto to = static_cast<std::uint32_t>(std::ceil(placeAfter(end - 1)));
   const bool before = m_first > 0 && (from < m_first + kSpareLines || (m_top == 0 && m_into == 0));
   const bool after = !atEnd() && (!filled || to + kSpareLines > m_last);
   if (m_revision != m_text.revision()) {
@@ -430,6 +434,23 @@ bool MarkdownView::settled() const {
 
 std::size_t MarkdownView::shownNodes() const { return m_layer->children().size() - 1; }
 
+std::size_t MarkdownView::laidOutBytes() const {
+  std::size_t bytes = 0;
+  for (const auto& [item, row] : m_rows) {
+    bytes += row.bytes;
+  }
+  return bytes;
+}
+
+std::optional<std::pair<std::uint32_t, std::uint32_t>> MarkdownView::shownColumns(std::uint32_t line) const {
+  for (const auto& [block, table] : m_tables) {
+    if (m_blocks[block].firstLine == line) {
+      return std::pair{table.first, table.last()};
+    }
+  }
+  return std::nullopt;
+}
+
 std::optional<LayoutRect> MarkdownView::lineRect(std::uint32_t line) const {
   for (const auto& [item, row] : m_rows) {
     if (m_parts.items[item].line == line) {
@@ -469,6 +490,16 @@ bool MarkdownView::key(const InputArea::KeyData& key) {
     scrollToLine(m_text.rows().lineCount);
   } else if (!ctrl && (KeySymbol::isUp(sym) || KeySymbol::isDown(sym))) {
     scrollBy((KeySymbol::isUp(sym) ? -kLineStep : kLineStep) * m_textSize);
+  } else if (!ctrl && !shift && (KeySymbol::isLeft(sym) || KeySymbol::isRight(sym))) {
+    std::vector<std::uint32_t> partly;
+    for (const auto& [block, table] : m_tables) {
+      if (table.partly) {
+        partly.push_back(block);
+      }
+    }
+    for (const auto block : partly) {
+      moveColumns(block, KeySymbol::isLeft(sym) ? -1 : 1, false);
+    }
   } else if (!ctrl && (KeySymbol::isPageUp(sym) || KeySymbol::isPageDown(sym))) {
     scrollBy(KeySymbol::isPageUp(sym) ? -page : page);
   } else if (!ctrl && sym == XKB_KEY_space) {
@@ -485,8 +516,20 @@ void MarkdownView::wirePointer() {
   m_area->setRetainsFocusOnPointerRelease(true); // the keys go on scrolling after a click
   m_area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
-    if (!visible() || pointer.axis != WL_POINTER_AXIS_VERTICAL_SCROLL) {
+    if (!visible()) {
       return false;
+    }
+    if (pointer.axis == WL_POINTER_AXIS_HORIZONTAL_SCROLL) {
+      const auto block = partlyShownAt(pointer.localY);
+      if (block) {
+        // One notch of a wheel is one column.
+        m_sideways += pointer.scrollDelta(Style::scrollWheelStep);
+        if (std::abs(m_sideways) >= Style::scrollWheelStep) {
+          moveColumns(*block, m_sideways < 0 ? -1 : 1, false);
+          m_sideways = 0;
+        }
+      }
+      return block.has_value();
     }
     scrollBy(pointer.scrollDelta(Style::scrollWheelStep));
     return m_bar->visible();
@@ -499,17 +542,36 @@ void MarkdownView::wirePointer() {
   m_area->setOnLeave([this] { hover(std::nullopt); });
   m_area->setOnPress([this](const InputArea::PointerData& pointer) {
     if (pointer.pressed) {
-      m_pressed = linkAt(pointer.localX, pointer.localY).value_or(std::string());
+      m_pressed = findLink(pointer.localX, pointer.localY);
     }
   });
   m_area->setOnClick([this](const InputArea::PointerData& pointer) {
-    const auto pressed = std::exchange(m_pressed, {});
+    const auto pressed = std::exchange(m_pressed, std::nullopt);
+    const auto link = pressed ? findLink(pointer.localX, pointer.localY) : std::nullopt;
     // A press that was moved to another place, or whose link changed meanwhile, opens nothing.
-    if (!pressed.empty() && linkAt(pointer.localX, pointer.localY) == pressed && hooks.linkOpened) {
-      hooks.linkOpened(pressed);
+    if (link && link->leadsAs(*pressed)) {
+      followLink(*link);
     }
   });
   m_area->setOnKeyDown([this](const InputArea::KeyData& data) { (void)key(data); });
+}
+
+void MarkdownView::followLink(const Link& link) {
+  if (link.address.empty()) {
+    moveColumns(link.block, link.columns, true);
+  } else if (hooks.linkOpened) {
+    hooks.linkOpened(link.address);
+  }
+}
+
+std::optional<std::uint32_t> MarkdownView::partlyShownAt(float y) const {
+  for (const auto& [item, row] : m_rows) {
+    if (y >= row.y && y < row.y + row.height) {
+      const auto known = m_tables.find(m_parts.items[item].block);
+      return known != m_tables.end() && known->second.partly ? std::optional(known->first) : std::nullopt;
+    }
+  }
+  return std::nullopt;
 }
 
 const MarkdownView::Text* MarkdownView::textAt(float x, float y) const {
@@ -529,7 +591,7 @@ const MarkdownView::Text* MarkdownView::textAt(float x, float y) const {
 
 std::optional<std::string> MarkdownView::linkAt(float x, float y) {
   auto link = findLink(x, y);
-  return link ? std::optional(std::move(link->address)) : std::nullopt;
+  return link && !link->address.empty() ? std::optional(std::move(link->address)) : std::nullopt;
 }
 
 std::optional<MarkdownView::Link> MarkdownView::findLink(float x, float y) {
@@ -548,13 +610,21 @@ std::optional<MarkdownView::Link> MarkdownView::findLink(float x, float y) {
   if (!m_hit) {
     return std::nullopt;
   }
-  for (const auto& link : text->links) {
+  // The edge of a character that is nearest: the pointer is on the one before it or the one after it, if on any.
+  const auto edge = m_hit->indexAt({.x = x - node.x(), .y = y - node.y()});
+  auto link = std::ranges::lower_bound(text->links, edge, {}, &luciole::MarkdownLabel::Link::end);
+  for (; link != text->links.end() && link->start <= edge; ++link) {
     // Where the text is, not the nearest character: beside the end of a line there is no link.
-    for (const auto& rect : m_hit->rects(link.start, link.end)) {
+    for (const auto& rect : m_hit->rects(link->start, link->end)) {
       const float left = node.x() + rect.x;
       const float top = node.y() + rect.y;
       if (x >= left && x < left + rect.width && y >= top && y < top + rect.height) {
-        return Link{.address = link.address, .at = {.x = left, .y = top, .width = rect.width, .height = rect.height}};
+        return Link{
+            .address = link->address,
+            .columns = link->columns,
+            .block = text->block,
+            .at = {.x = left, .y = top, .width = rect.width, .height = rect.height},
+        };
       }
     }
   }
@@ -565,7 +635,7 @@ void MarkdownView::hover(std::optional<std::pair<float, float>> at) {
   m_pointer = at;
   const auto link = at ? findLink(at->first, at->second) : std::nullopt;
   m_area->setCursorShape(link ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_DEFAULT);
-  if (!link) {
+  if (!link || link->address.empty()) {
     if (m_area->hasTooltip()) {
       m_area->clearTooltip();
     }

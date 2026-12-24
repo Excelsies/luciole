@@ -32,7 +32,12 @@ class TextSelectionLayout;
 // to a web page or a mail address opens on a click, through the application.
 //
 // The engine is asked for the blocks around the lines in view only, and nodes exist only for the parts in view, so how
-// long the text is does not matter. How high the whole is stays unknown: the scroll bar counts lines of the source.
+// long the text is does not matter, nor how long one paragraph, one line of code or one table is. How high the whole
+// is stays unknown: the scroll bar counts lines of the source.
+//
+// A table with more columns than fit without breaking words shows some of them, as many as fit whole, and words above
+// it say which and lead to the others. Left, Right and the sideways wheel move by one. Only the columns shown are
+// measured, and only they decide how high a row is.
 // A hidden view holds neither glyphs nor nodes, and an idle one runs no timer.
 //
 // The owner calls update() once per frame before layout; hooks.frameNeeded asks for that frame.
@@ -84,6 +89,12 @@ public:
   // The nodes that show something, and the items known of the text.
   std::size_t shownNodes() const;
   std::size_t itemCount() const noexcept { return m_parts.items.size(); }
+  // Bytes of the texts and the code laid out for what is in view, and those measured so far, which is what layout
+  // costs.
+  std::size_t laidOutBytes() const;
+  std::size_t measuredBytes() const noexcept { return m_measured; }
+  // The columns shown of the table that starts at a source line, as [first, second); none when it is not in view.
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> shownColumns(std::uint32_t line) const;
   // The sentence shown when there is nothing else to show.
   const Label& message() const noexcept { return *m_message; }
   // Where the first part of a source line is, in logical pixels; none when it is not in view.
@@ -97,15 +108,23 @@ protected:
 private:
   static constexpr double kCodeScale = 0.95; // code is a little smaller than prose, as in the editor
 
+  // An address to open, or a way to other columns of a table.
   struct Link {
     std::string address;
+    int columns = 0; // 1 for those after the ones shown, -1 for those before
+    std::uint32_t block = 0;
     LayoutRect at; // of its part in one line
+
+    bool leadsAs(const Link& other) const {
+      return address == other.address && columns == other.columns && block == other.block;
+    }
   };
   struct Text {
     TextNode* node = nullptr;
     std::vector<luciole::MarkdownLabel::Link> links;
     LayoutRect at; // in the row
     float baseline = 0;
+    std::uint32_t block = 0;
   };
   // A line of code, or a part of one that is wider than the view.
   struct CodeRow {
@@ -119,11 +138,31 @@ private:
     std::vector<Node*> signs; // of a list item
     std::vector<LayoutRect> signsAt;
     std::vector<CodeRow> code;
-    float gap = 0;    // above it
-    float high = 0;   // what it shows, without the room around it
-    float left = 0;   // of what it shows, after the quotes and lists around it
-    float height = 0; // with the gap
+    std::size_t bytes = 0; // of all of them
+    float gap = 0;         // above it
+    float above = 0;       // the words over a table, which are between the gap and its first row
+    float high = 0;        // what it shows, without the room around it
+    float left = 0;        // of what it shows, after the quotes and lists around it
+    float height = 0;      // with the gap
     float y = 0;
+  };
+  // In logical pixels, with the room beside the text.
+  struct ColumnWidth {
+    float least = 0; // no word is broken
+    float most = 0;  // nor any line
+  };
+  struct Table {
+    std::uint32_t count = 0;   // of its columns
+    std::uint32_t first = 0;   // the first one shown
+    std::vector<float> widths; // of those shown
+    bool partly = false;       // not all fit
+
+    std::uint32_t last() const { return first + static_cast<std::uint32_t>(widths.size()); }
+  };
+  // Which columns to show next: from this one on, or as many as fit before it.
+  struct ColumnGoal {
+    std::uint32_t column = 0;
+    bool before = false;
   };
 
   // markdown_view.cpp
@@ -141,11 +180,14 @@ private:
   bool atEnd() const;
   // The line a part of an item stands for, and the one after an item.
   double lineOf(std::size_t item, double part) const;
-  std::uint32_t lineAfter(std::size_t item) const;
+  double placeAfter(std::size_t item) const;
   void wirePointer();
   void hover(std::optional<std::pair<float, float>> at);
   const Text* textAt(float x, float y) const;
   std::optional<Link> findLink(float x, float y);
+  // Whether a table at this height has columns that are not shown, and which one it is.
+  std::optional<std::uint32_t> partlyShownAt(float y) const;
+  void followLink(const Link& link);
 
   // markdown_view_rows.cpp
   Row& row(Renderer& renderer, std::size_t item);
@@ -153,13 +195,21 @@ private:
   void dropRows();
   void keepPart();
   void buildRow(Renderer& renderer, std::size_t item, Row& row);
-  float addText(
-      Renderer& renderer, Row& row, luciole::MarkdownLabel label, float size, bool strong, TextAlign align,
-      LayoutRect at
-  );
+  struct Look {
+    float size = 0;
+    bool strong = false;
+    TextAlign align = TextAlign::Start;
+  };
+  float
+  addText(Renderer& renderer, Row& row, std::uint32_t block, luciole::MarkdownLabel label, Look look, LayoutRect at);
   void addSigns(Renderer& renderer, std::size_t item, Row& row, float line);
-  void buildCode(const luciole::incant::Block& block, std::size_t part, Row& row);
-  const std::vector<float>& columns(Renderer& renderer, std::uint32_t block, float width);
+  void buildCode(const luciole::incant::Block& block, const luciole::MarkdownItem& part, Row& row);
+  float buildTableRow(Renderer& renderer, const luciole::MarkdownItem& part, float width, Row& row);
+  float addCaption(Renderer& renderer, std::uint32_t block, const Table& table, LayoutRect at, Row& row);
+  const Table& table(Renderer& renderer, std::uint32_t block, float width);
+  ColumnWidth columnWidth(Renderer& renderer, const luciole::incant::Block& table, std::uint32_t column);
+  // Shows other columns of a table that is partly shown: the next ones on that side, or one more.
+  void moveColumns(std::uint32_t block, int side, bool all);
   float gapAbove(std::size_t item) const;
   // Logical pixels a quote or list item moves what it holds to the right.
   float indentOf(const luciole::incant::Block& block) const;
@@ -197,9 +247,12 @@ private:
   double m_topLine = 0;             // as last laid out
   double m_bottomLine = 0;
 
-  std::map<std::size_t, Row> m_rows;                     // the items in view
-  std::map<std::uint32_t, std::vector<float>> m_columns; // of the tables in view, by their block
-  luciole::RowPainter m_painter;                         // holds glyphs only while the view is shown
+  std::map<std::size_t, Row> m_rows;                 // the items in view
+  std::map<std::uint32_t, Table> m_tables;           // those in view, by their block
+  std::map<std::uint32_t, ColumnGoal> m_columnGoals; // of those whose columns were moved, by their first line
+  float m_sideways = 0;                              // of the wheel, not yet a whole column
+  std::size_t m_measured = 0;
+  luciole::RowPainter m_painter; // holds glyphs only while the view is shown
   luciole::MarkdownInks m_inks;
   float m_textSize = kDefaultTextSize;
   float m_textScale = 1;
@@ -213,7 +266,7 @@ private:
   const Text* m_hitText = nullptr; // m_hit is its layout
   std::unique_ptr<TextSelectionLayout> m_hit;
   Renderer* m_renderer = nullptr;
-  std::string m_pressed; // the address the button went down on
+  std::optional<Link> m_pressed; // the button went down on it
 
   std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers that arrive later check it is still there
 };

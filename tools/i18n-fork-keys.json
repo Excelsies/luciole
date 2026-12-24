@@ -224,10 +224,16 @@
       "whole-words": "Whole words"
     },
     "formatted": {
+      "column": "Column {number} of {count}",
+      "columns": "Columns {first} to {last} of {count}",
+      "columns-after": "More",
+      "columns-before": "Back",
+      "cut": "… The rest of this cell is in Show Text.",
       "empty": "This file is empty.",
       "failed": "The formatted view is not available: {reason}",
       "image": "Image: {name}",
       "image-unnamed": "Image",
+      "nothing": "Nothing in this file shows when it is formatted.",
       "show": "Show Formatted",
       "show-text": "Show Text",
       "show-text-tooltip": "Show the text to edit it",

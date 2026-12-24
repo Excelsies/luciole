@@ -1,11 +1,14 @@
 #include "ui/controls/markdown_items.h"
 
 #include "editing/link_address.h"
+#include "editing/row_cells.h"
 #include "i18n/i18n.h"
 
 #include <algorithm>
 #include <format>
 #include <glib.h>
+#include <initializer_list>
+#include <iterator>
 #include <string_view>
 #include <utility>
 
@@ -15,6 +18,8 @@ namespace luciole {
     using incant::BlockKind;
     using incant::RunStyle;
     using incant::TextRun;
+
+    constexpr std::size_t kLongestCluster = 64; // bytes
 
     bool has(const TextRun& run, std::uint8_t style) { return (run.style & style) != 0; }
 
@@ -33,29 +38,114 @@ namespace luciole {
       });
     }
 
-    // Calls `take(from, to)` for parts of the text that are short enough, cut after a blank where there is one.
-    template <typename Take> void cutText(const incant::MarkdownText& text, Take take) {
-      std::size_t from = 0;
-      std::size_t at = 0;
-      std::size_t blank = 0; // after the last one
-      std::size_t breaks = 0;
-      for (const auto& run : text) {
-        for (const char c : run.text) {
-          const bool starts = (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; // a character, not the rest of one
-          if (starts && (at - from >= kMarkdownTextBytes || breaks >= kMarkdownTextBreaks)) {
-            const auto cut = blank > from ? blank : at;
-            take(from, cut);
-            from = cut;
-            breaks = 0;
+    // What marks a text off without being part of its last word.
+    std::string_view withoutClosers(std::string_view text) {
+      for (bool more = true; more;) {
+        more = false;
+        for (const std::string_view closer : {")", "]", "\"", "'", "”", "’", "»"}) {
+          if (text.ends_with(closer)) {
+            text.remove_suffix(closer.size());
+            more = true;
           }
-          ++at;
-          if (c == ' ' || c == '\n') {
-            blank = at;
-          }
-          breaks += c == '\n' ? 1 : 0;
         }
       }
-      take(from, at);
+      return text;
+    }
+
+    bool endsWithAny(std::string_view text, std::initializer_list<std::string_view> ends) {
+      return std::ranges::any_of(ends, [&](std::string_view end) { return text.ends_with(end); });
+    }
+
+    // The bytes before a place, in its run or in the one before: enough to tell what ends there.
+    std::string_view before(const incant::MarkdownText& text, MarkdownPlace place) {
+      constexpr std::size_t kEnough = 12;
+      auto run = place.run;
+      std::size_t byte = place.byte;
+      if (byte == 0 && run > 0) {
+        byte = text[--run].text.size();
+      }
+      const auto from = byte - std::min(byte, kEnough);
+      return run < text.size() ? std::string_view(text[run].text).substr(from, byte - from) : std::string_view();
+    }
+
+    // A place in a line where a text can be cut, the higher the better.
+    enum class Cut : std::uint8_t { None, Word, Sentence, Line };
+    Cut cutAt(const incant::MarkdownText& text, MarkdownPlace place) {
+      auto shown = before(text, place);
+      if (endsWithAny(shown, {"。", "！", "？"})) {
+        return Cut::Sentence;
+      }
+      if (!shown.ends_with(' ')) {
+        return Cut::None;
+      }
+      shown.remove_suffix(1);
+      if (shown.empty() && place.byte > 0) {
+        shown = before(text, {.run = place.run, .byte = 0}); // the blank is the first of its run
+      }
+      return endsWithAny(withoutClosers(shown), {".", "!", "?", "…", ":"}) ? Cut::Sentence : Cut::Word;
+    }
+
+    bool starts(char c) { return (static_cast<unsigned char>(c) & 0xC0U) != 0x80U; } // a character
+
+    template <typename Add> void addText(Add add, const Block& block) {
+      std::size_t all = 0;
+      for (const auto& run : block.text) {
+        all += run.text.size();
+      }
+      const double lines = block.lastLine - block.firstLine + 1.0;
+      std::size_t passed = 0; // bytes of the runs before `from`
+      std::uint32_t counted = 0;
+      for (MarkdownPlace from; from.run < block.text.size();) {
+        for (; counted < from.run; ++counted) {
+          passed += block.text[counted].text.size();
+        }
+        const double share = all > 0 ? static_cast<double>(passed + from.byte) / static_cast<double>(all) : 0;
+        const auto part = markdownPart(block.text, from, kMarkdownTextBytes);
+        add({
+            .kind = MarkdownItem::Kind::Text,
+            .text = part,
+            .line = block.firstLine,
+            .at = share * lines,
+        });
+        from = markdownAfter(block.text, part.to);
+      }
+    }
+
+    template <typename Add> void addCode(Add add, const Block& block, std::uint32_t part) {
+      const auto text = part < block.code.size() ? std::string_view(block.code[part].text) : std::string_view();
+      const auto toCharacter = [&](std::size_t at) {
+        while (at < text.size() && at > 0 && !starts(text[at])) {
+          --at; // at most three times
+        }
+        return at;
+      };
+      std::size_t from = 0;
+      do {
+        auto to = text.size();
+        if (to - from > kMarkdownCodeBytes) {
+          to = toCharacter(from + kMarkdownCodeBytes);
+          // Not inside of what is drawn as one character, unless that alone is longer than most.
+          const auto near = toCharacter(to - kLongestCluster);
+          const auto beyond = toCharacter(std::min(to + kLongestCluster, text.size()));
+          const editing::RowCells cells(text.substr(near, beyond - near));
+          if (const auto cluster = near + cells.byteUnder(cells.columnAt(to - near)); cluster > near) {
+            to = cluster;
+          }
+        }
+        const double share = text.empty() ? 0 : static_cast<double>(from) / static_cast<double>(text.size());
+        add({
+            .kind = MarkdownItem::Kind::Code,
+            .part = part,
+            .text =
+                {
+                    .from = {.byte = static_cast<std::uint32_t>(from)},
+                    .to = {.byte = static_cast<std::uint32_t>(to)},
+                },
+            .line = block.codeLine + part,
+            .at = share,
+        });
+        from = to;
+      } while (from < text.size());
     }
 
     void addItems(std::vector<MarkdownItem>& out, const Block& block, std::uint32_t index) {
@@ -63,6 +153,8 @@ namespace luciole {
         item.block = index;
         // What goes by the lines may rely on their order, whatever the engine says of a line inside a block.
         item.line = std::clamp(item.line, block.firstLine, block.lastLine);
+        item.at = std::min(item.line + item.at, block.lastLine + 1.0); // it came as a distance from the line
+        item.line = std::min(static_cast<std::uint32_t>(item.at), block.lastLine);
         out.push_back(item);
       };
       using Kind = MarkdownItem::Kind;
@@ -70,7 +162,7 @@ namespace luciole {
       case BlockKind::Code:
       case BlockKind::FrontMatter:
         for (std::uint32_t part = 0; part < std::max<std::size_t>(1, block.code.size()); ++part) {
-          add({.kind = Kind::Code, .part = part, .line = block.codeLine + part});
+          addCode(add, block, part);
         }
         break;
       case BlockKind::Table:
@@ -86,14 +178,7 @@ namespace luciole {
       case BlockKind::Heading:
       case BlockKind::Image:
         if (shows(block.text)) {
-          cutText(block.text, [&](std::size_t from, std::size_t to) {
-            add({
-                .kind = Kind::Text,
-                .from = static_cast<std::uint32_t>(from),
-                .to = static_cast<std::uint32_t>(to),
-                .line = block.firstLine,
-            });
-          });
+          addText(add, block);
         }
         break;
       case BlockKind::Quote:
@@ -102,15 +187,31 @@ namespace luciole {
       }
     }
 
-    std::string imageWords(const TextRun& run, const std::vector<std::string>& targets) {
-      auto name = std::string_view(run.text);
-      if (name.empty() && run.image < targets.size()) {
-        name = targets[run.image];
-        name = name.substr(0, name.find_first_of("?#"));
-        name = name.substr(name.find_last_of('/') + 1); // from the start when there is none
+    // The name of a file that an address leads to, or nothing for one that names none.
+    std::string nameFrom(std::string_view address) {
+      constexpr std::size_t kLongestAddress = 2048;
+      constexpr std::string_view kData = "data:";
+      if (address.size() > kLongestAddress
+          || (address.size() >= kData.size() && g_ascii_strncasecmp(address.data(), kData.data(), kData.size()) == 0)) {
+        return {};
       }
+      address = address.substr(0, address.find_first_of("?#"));
+      address = address.substr(address.find_last_of('/') + 1); // from the start when there is none
+      std::size_t length = 0;
+      for (std::size_t at = 0; at < address.size(); ++at) {
+        if (starts(address[at]) && ++length > kMarkdownNameLength) {
+          return std::string(address.substr(0, at)) + "…";
+        }
+      }
+      return std::string(address);
+    }
+
+    std::string imageWords(std::string_view description, const TextRun& run, const std::vector<std::string>& targets) {
+      const auto name = !run.text.empty() ? std::string(description)
+          : run.image < targets.size()    ? nameFrom(targets[run.image])
+                                          : std::string();
       return name.empty() ? i18n::tr("editing.formatted.image-unnamed")
-                          : i18n::tr("editing.formatted.image", "name", std::string(name));
+                          : i18n::tr("editing.formatted.image", "name", name);
     }
 
     std::string escaped(std::string_view text) {
@@ -121,15 +222,19 @@ namespace luciole {
     }
   } // namespace
 
-  std::size_t MarkdownItems::at(std::uint32_t line) const {
-    const auto after = std::ranges::upper_bound(items, line, {}, &MarkdownItem::line);
-    if (after == items.begin()) {
+  std::size_t MarkdownItems::at(double place) const {
+    const auto next = std::ranges::upper_bound(items, place, {}, &MarkdownItem::at);
+    if (next == items.begin()) {
       return 0;
     }
-    // The first of those on the line it starts at.
     return static_cast<std::size_t>(
-        std::ranges::lower_bound(items, std::prev(after)->line, {}, &MarkdownItem::line) - items.begin()
+        std::ranges::lower_bound(items, std::prev(next)->at, {}, &MarkdownItem::at) - items.begin()
     );
+  }
+
+  std::optional<double> MarkdownItems::after(std::size_t item) const {
+    const auto next = std::ranges::upper_bound(items, items[item].at, {}, &MarkdownItem::at);
+    return next == items.end() ? std::nullopt : std::optional(next->at);
   }
 
   MarkdownItems markdownItems(const std::vector<Block>& blocks) {
@@ -142,7 +247,10 @@ namespace luciole {
         const auto block = open.back();
         open.pop_back();
         if (out.firstOf[block] == out.items.size()) {
-          out.items.push_back({.kind = MarkdownItem::Kind::Marker, .block = block, .line = blocks[block].firstLine});
+          const auto line = blocks[block].firstLine;
+          out.items.push_back(
+              {.kind = MarkdownItem::Kind::Marker, .block = block, .line = line, .at = static_cast<double>(line)}
+          );
         }
       }
     };
@@ -159,42 +267,127 @@ namespace luciole {
     }
     closeTo(0);
     // A block starts at or after the one before it, but a part of that one may be on a later line.
-    std::uint32_t reached = 0;
+    std::uint32_t line = 0;
+    double at = 0;
     for (auto& item : out.items) {
-      item.line = reached = std::max(reached, item.line);
+      item.line = line = std::max(line, item.line);
+      item.at = at = std::max({at, item.at, static_cast<double>(line)});
     }
     return out;
   }
 
-  std::size_t markdownBytes(const incant::MarkdownText& text) {
-    std::size_t bytes = 0;
-    for (const auto& run : text) {
-      bytes += run.text.size();
+  MarkdownPlace markdownAfter(const incant::MarkdownText& text, MarkdownPlace to) {
+    // The break at the end of a part ends the line there, and is not one more in the next.
+    if (to.run < text.size() && to.byte < text[to.run].text.size() && text[to.run].text[to.byte] == '\n') {
+      ++to.byte;
     }
-    return bytes;
+    // Nor does a part begin with what shows nothing.
+    while (to.run < text.size() && (to.byte > 0 || !has(text[to.run], RunStyle::kImage))) {
+      const auto& run = text[to.run];
+      if (to.byte < run.text.size() && !comment(run)) {
+        break;
+      }
+      to = {.run = to.run + 1};
+    }
+    return to;
+  }
+
+  MarkdownPart markdownPart(const incant::MarkdownText& text, MarkdownPlace from, std::size_t bytes) {
+    std::size_t cost = 0;
+    std::size_t breaks = 0;
+    char previous = 0;
+    struct {
+      MarkdownPlace place;
+      Cut cut = Cut::None;
+      bool late = false; // past half of what may be in the part
+    } best;
+    const auto end = MarkdownPlace{.run = static_cast<std::uint32_t>(text.size())};
+    for (auto place = from; place.run < text.size(); place = {.run = place.run + 1}) {
+      const auto& run = text[place.run];
+      if (comment(run)) {
+        continue;
+      }
+      cost += kMarkdownRunCost + (has(run, RunStyle::kImage) && run.text.empty() ? kMarkdownNameLength : 0);
+      for (; place.byte <= run.text.size(); ++place.byte) {
+        const bool last = place.byte == run.text.size();
+        if (!last && !starts(run.text[place.byte])) {
+          previous = run.text[place.byte];
+          ++cost;
+          continue;
+        }
+        if (place != from) {
+          const bool line = !last && run.text[place.byte] == '\n';
+          const bool may = previous == ' ' || static_cast<unsigned char>(previous) >= 0x80U;
+          const auto cut = line ? Cut::Line : may ? cutAt(text, place) : Cut::None;
+          const bool late = cost * 2 >= bytes;
+          // A better one counts for more than a later one, but a part is not made short for it.
+          if (cut != Cut::None && (cut >= best.cut || (late && !best.late))) {
+            best = {.place = place, .cut = cut, .late = late};
+          }
+          if (cost >= bytes || (line && breaks + 1 >= kMarkdownTextBreaks)) {
+            const bool rest = markdownAfter(text, place).run < text.size();
+            return {.from = from, .to = !rest ? end : best.cut != Cut::None ? best.place : place};
+          }
+        }
+        if (!last) {
+          previous = run.text[place.byte];
+          breaks += run.text[place.byte] == '\n' ? 1 : 0;
+          ++cost;
+        }
+      }
+    }
+    return {.from = from, .to = end};
+  }
+
+  MarkdownLength markdownLength(const incant::MarkdownText& text, MarkdownPart part) {
+    MarkdownLength out;
+    std::size_t word = 0;
+    const auto add = [&](std::size_t characters) {
+      out.all += characters;
+      word += characters;
+      out.word = std::max(out.word, word);
+    };
+    for (auto index = part.from.run; index < text.size() && index <= part.to.run; ++index) {
+      const auto& run = text[index];
+      const std::size_t first = index == part.from.run ? part.from.byte : 0;
+      const std::size_t last = index == part.to.run ? part.to.byte : run.text.size();
+      if (comment(run)) {
+        continue;
+      }
+      if (has(run, RunStyle::kImage) && run.text.empty() && index != part.to.run) {
+        word = 0;
+        add(kMarkdownNameLength); // its name can be that long
+      }
+      for (std::size_t at = first; at < last; ++at) {
+        if (run.text[at] == ' ' || run.text[at] == '\n') {
+          word = 0;
+          ++out.all;
+        } else if (starts(run.text[at])) {
+          add(1);
+        }
+      }
+    }
+    return out;
   }
 
   MarkdownLabel markdownLabel(
-      const incant::MarkdownText& text, const std::vector<std::string>& targets, std::size_t from, std::size_t to,
-      const MarkdownInks& inks
+      const incant::MarkdownText& text, const std::vector<std::string>& targets, MarkdownPart part,
+      const MarkdownInks& inks, bool apart
   ) {
     MarkdownLabel out;
-    const auto end = markdownBytes(text);
-    std::size_t at = 0;    // of the run in the strings
-    std::size_t shown = 0; // bytes the markup shows
-    for (const auto& run : text) {
-      const auto begin = std::exchange(at, at + run.text.size());
-      const bool image = has(run, RunStyle::kImage);
-      const bool here = run.text.empty() ? begin >= from && (begin < to || to == end) : begin < to && at > from;
-      if (!here || comment(run) || (run.text.empty() && !image)) {
+    for (auto index = part.from.run; index < text.size() && index <= part.to.run; ++index) {
+      const auto& run = text[index];
+      const std::size_t first = index == part.from.run ? part.from.byte : 0;
+      const std::size_t last = index == part.to.run ? part.to.byte : run.text.size();
+      const bool image = has(run, RunStyle::kImage) && first == 0; // what follows in another part is only text
+      if (comment(run) || first > last || (first == last && (!image || index == part.to.run))) {
         continue;
       }
-      // The words for an image stand where its description starts, and in one item only.
-      if (image && begin < from) {
-        continue;
+      const auto own = std::string_view(run.text).substr(first, last - first);
+      auto words = image ? imageWords(own, run, targets) : std::string(own);
+      if (apart) {
+        std::ranges::replace(words, ' ', '\n');
       }
-      const auto first = std::max(begin, from) - begin;
-      const auto words = image ? imageWords(run, targets) : run.text.substr(first, std::min(at, to) - begin - first);
 
       std::string open;
       std::string close;
@@ -205,7 +398,7 @@ namespace luciole {
       if (has(run, RunStyle::kStrong)) {
         wrap("b");
       }
-      if (has(run, RunStyle::kEmphasis) || image) {
+      if (has(run, RunStyle::kEmphasis) || has(run, RunStyle::kImage)) {
         wrap("i");
       }
       if (has(run, RunStyle::kStrikethrough)) {
@@ -220,17 +413,31 @@ namespace luciole {
       if (address) {
         wrap("span", std::format(R"( underline="single" foreground="{}")", formatRgbHex(inks.link)));
         // A link goes on through the runs of its text.
-        if (!out.links.empty() && out.links.back().end == shown && out.links.back().address == *address) {
+        if (!out.links.empty() && out.links.back().end == out.bytes && out.links.back().address == *address) {
           out.links.back().end += words.size();
         } else {
-          out.links.push_back({.start = shown, .end = shown + words.size(), .address = *address});
+          out.links.push_back({.start = out.bytes, .end = out.bytes + words.size(), .address = *address});
         }
-      } else if (has(run, RunStyle::kHtml) || image) {
+      } else if (has(run, RunStyle::kHtml) || has(run, RunStyle::kImage)) {
         wrap("span", std::format(R"( foreground="{}")", formatRgbHex(inks.quiet)));
       }
       out.markup.append(open).append(escaped(words)).append(close);
-      shown += words.size();
+      out.bytes += words.size();
     }
     return out;
+  }
+
+  void addWords(MarkdownLabel& label, std::string_view words, const Color& color) {
+    label.markup += std::format(R"(<span foreground="{}">{}</span>)", formatRgbHex(color), escaped(words));
+    label.bytes += words.size();
+  }
+
+  void addLink(MarkdownLabel& label, std::string_view words, MarkdownLabel::Link link, const Color& color) {
+    link.start = label.bytes;
+    link.end = label.bytes + words.size();
+    label.links.push_back(std::move(link));
+    label.markup +=
+        std::format(R"(<span underline="single" foreground="{}">{}</span>)", formatRgbHex(color), escaped(words));
+    label.bytes += words.size();
   }
 } // namespace luciole
