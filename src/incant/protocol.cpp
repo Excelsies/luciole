@@ -174,6 +174,91 @@ namespace luciole::incant {
       return out;
     }
 
+    Hello readHello(Fields& fields) {
+      Hello out;
+      out.version = fields.text();
+      out.operations.resize(fields.count(1));
+      for (auto& operation : out.operations) {
+        operation = fields.byte();
+      }
+      out.languages.resize(fields.count(4));
+      for (auto& language : out.languages) {
+        language = fields.text();
+      }
+      return out;
+    }
+
+    Lines readLines(Fields& fields) {
+      constexpr std::size_t kMarkSize = 17;
+      Lines out;
+      out.lineCount = fields.number();
+      out.parts.resize(fields.count(12));
+      for (auto& part : out.parts) {
+        part.firstLine = fields.number();
+        const auto count = fields.count(13);
+        if (!fields.failed() && (part.firstLine >= out.lineCount || count > out.lineCount - part.firstLine)) {
+          fields.fail("lines outside the text");
+        }
+        part.rows.reserve(fields.failed() ? 0 : count);
+        for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
+          auto row = readRow(fields);
+          if (!part.rows.empty() && row.position <= part.rows.back().position) {
+            fields.fail("lines out of order");
+          }
+          part.rows.push_back(std::move(row));
+        }
+        // The marks on these lines are not used.
+        for (std::size_t left = fields.count(kMarkSize) * kMarkSize; left > 0; --left) {
+          (void)fields.byte();
+        }
+      }
+      return out;
+    }
+
+    Changes readChanges(Fields& fields) {
+      Changes out;
+      out.changes.resize(fields.count(17));
+      std::uint64_t older = 0; // the lines after the change before, which are the same in both
+      std::uint64_t newer = 0;
+      for (std::size_t i = 0; i < out.changes.size(); ++i) {
+        auto& change = out.changes[i];
+        change.olderFirst = fields.number();
+        change.olderCount = fields.number();
+        change.newerFirst = fields.number();
+        change.newerCount = fields.number();
+        const auto kind = fields.byte();
+        change.kind = kind <= static_cast<std::uint8_t>(ChangeKind::LineBreaks) ? static_cast<ChangeKind>(kind)
+                                                                                : ChangeKind::Text;
+        const auto between = std::uint64_t{change.olderFirst} - older;
+        if (change.olderFirst < older
+            || change.newerFirst < newer
+            || change.newerFirst - newer != between
+            || (i > 0 && between == 0)
+            || (change.olderCount == 0 && change.newerCount == 0)) {
+          fields.fail("changes that do not follow each other");
+          break;
+        }
+        older = std::uint64_t{change.olderFirst} + change.olderCount;
+        newer = std::uint64_t{change.newerFirst} + change.newerCount;
+      }
+      return out;
+    }
+
+    std::vector<Span> readSpans(Fields& fields) {
+      std::vector<Span> out(fields.count(8));
+      std::uint32_t reached = 0;
+      for (auto& span : out) {
+        span.start = fields.number();
+        span.end = fields.number();
+        if (span.start < reached || span.end < span.start) {
+          fields.fail("changed words out of order");
+          break;
+        }
+        reached = span.end;
+      }
+      return out;
+    }
+
     Request made(std::uint8_t operation, std::string fields = {}) {
       return {.operation = operation, .fields = std::move(fields), .content = {}};
     }
@@ -221,6 +306,22 @@ namespace luciole::incant {
       Copied copied{.wholeLines = fields.byte() != 0, .text = {}};
       copied.text = fields.text();
       out.reply = std::move(copied);
+      break;
+    }
+    case 10:
+      out.reply = readHello(fields);
+      break;
+    case 12:
+      out.reply = readLines(fields);
+      break;
+    case 13:
+      out.reply = readChanges(fields);
+      break;
+    case 14: {
+      Words words;
+      words.older = readSpans(fields);
+      words.newer = readSpans(fields);
+      out.reply = std::move(words);
       break;
     }
     default:
@@ -303,6 +404,39 @@ namespace luciole::incant {
 
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
+
+    Request replaceAll(std::string text) {
+      std::string fields;
+      put(fields, text.size());
+      return {.operation = 23, .fields = std::move(fields), .content = std::move(text)};
+    }
+
+    Request hello() { return made(30); }
+
+    Request read(const std::vector<LineRange>& ranges) {
+      auto out = numbered(33, static_cast<std::uint32_t>(ranges.size()));
+      for (const auto& range : ranges) {
+        put(out.fields, range.firstLine);
+        put(out.fields, range.lineCount);
+      }
+      return out;
+    }
+
+    Request compare(std::uint32_t older, bool ignoreBlanks) {
+      auto out = numbered(34, older);
+      out.fields += byte(ignoreBlanks);
+      return out;
+    }
+
+    Request changedWords(std::uint32_t older, const Change& change, bool ignoreBlanks) {
+      auto out = numbered(35, older);
+      put(out.fields, change.olderFirst);
+      put(out.fields, change.olderCount);
+      put(out.fields, change.newerFirst);
+      put(out.fields, change.newerCount);
+      out.fields += byte(ignoreBlanks);
+      return out;
+    }
   } // namespace request
 
   std::string frameHead(const Request& request, std::uint32_t number, std::uint32_t document) {
