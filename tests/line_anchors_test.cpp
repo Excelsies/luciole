@@ -3,7 +3,9 @@
 #include "incant/line_places.h"
 
 #include <array>
+#include <cstdlib>
 #include <glib.h>
+#include <map>
 #include <random>
 #include <string>
 #include <vector>
@@ -426,6 +428,30 @@ namespace {
   }
 
   // Where lines begin and end, a line too long to be given whole included.
+  // Lines that take more than one answer, with one that is cut off as the last of the first answer.
+  void findsStretchesInParts() {
+    constexpr std::uint32_t kLast = incant::kReadLimit - 2;
+    const std::string text = numbered(kLast) + std::string(30'000, 'x') + "\n" + numbered(900);
+    const Held held(text);
+    std::vector<request::LineRange> lines;
+    std::vector<incant::Stretch> wanted;
+    std::uint32_t start = 0;
+    const auto all = linesOf(text);
+    for (std::uint32_t i = 0; i < all.size(); ++i) {
+      const auto end = start + static_cast<std::uint32_t>(all[i].size());
+      // One after the other, and further on some apart from each other.
+      if (i < kLast + 100 || i % 40 == 0) {
+        lines.push_back({.firstLine = i, .lineCount = 1});
+        wanted.push_back({.start = start, .end = end});
+      }
+      start = end + 1;
+    }
+    std::optional<std::vector<incant::Stretch>> out;
+    incant::askStretches(*held.text, std::move(lines), [&](auto found) { out = std::move(found); });
+    Rig::until([&] { return out.has_value(); });
+    TEST_CHECK(*out == wanted);
+  }
+
   void findsStretches() {
     const std::string text = "ab\n" + std::string(100'000, 'x') + "\nend";
     const Held held(text);
@@ -459,6 +485,315 @@ namespace {
     held.anchors->change([](Anchors& all) { all.clear(); });
     held.anchors.reset();
   }
+  // What an edit at the selections touched is looked at alone, and everything else follows; a line goes with its anchor
+  // whatever is edited. Against the marks in the engine and the text itself, after every step.
+  struct Checked {
+    std::size_t kept = 0;  // anchors that were looked at while their text was as at first
+    std::size_t quick = 0; // steps without a look at all of them
+  };
+  Checked looksAloneRightly(unsigned seed, int lines, int apart) {
+    std::mt19937 random(seed);
+    const auto below = [&](std::size_t count) { return static_cast<std::uint32_t>(random() % count); };
+    std::string source;
+    for (int i = 0; i < lines; ++i) {
+      source += below(5) == 0 ? "" : std::format("{}line {} {{", std::string(below(4), ' '), i);
+      source += i + 1 < lines ? "\n" : "";
+    }
+    Held held(source, incant::LineAnchors::Follow::Text);
+    held.text->look(static_cast<std::uint32_t>(lines / 3), 60);
+    std::map<std::uint32_t, std::string> texts; // of the anchors, when they were put there
+    std::uint32_t lastId = 0;
+    Checked out;
+    const auto put = [&] {
+      const auto count = held.text->rows().lineCount;
+      held.anchors->change([&](Anchors& all) {
+        std::erase_if(all, [&](const auto& anchor) { return anchor.changed || below(6) == 0; });
+        for (auto line = below(static_cast<std::size_t>(apart)); line + 1 < count;
+             line += 1 + below(static_cast<std::size_t>(apart) * 2)) {
+          if (all.size() > 400 || below(3) == 0) {
+            continue;
+          }
+          const auto last = std::min(count - 1, line + 1 + below(below(8) == 0 ? 300 : 4));
+          all.push_back({.id = ++lastId, .first = line, .last = line});
+          all.push_back({.id = ++lastId, .first = line + 1, .last = below(9) == 0 ? count - 1 : last, .joined = true});
+        }
+      });
+      held.settle();
+      const auto text = held.content();
+      for (std::size_t i = 0; i < held.anchors->anchors().size(); ++i) {
+        const auto& place = held.anchors->places()[i];
+        texts.try_emplace(held.anchors->anchors()[i].id, text.substr(place.start, place.end - place.start));
+      }
+    };
+    put();
+    for (int step = 0; step < 40; ++step) {
+      if (step % 5 == 4) {
+        put();
+      }
+      const auto looks = held.anchors->wholeLooks();
+      const auto edits = 1 + (below(3) == 0 ? below(4) : 0);
+      std::string did;
+      for (std::uint32_t edit = 0; edit < edits; ++edit) {
+        const auto size = source.size();
+        std::vector<incant::Selection> wanted;
+        // One place, or a few near each other or anywhere.
+        const auto near = below(size + 1);
+        for (std::uint32_t i = 0; i <= (below(3) == 0 ? below(3) : 0); ++i) {
+          const auto from = below(4) == 0 ? below(size + 1) : near + below(80);
+          wanted.push_back({.anchor = from, .head = below(4) == 0 ? from + below(60) : from});
+        }
+        if (below(4) != 0) {
+          held.text->move(request::select(wanted));
+        }
+        const auto direction = below(2) == 0 ? incant::Direction::Backward : incant::Direction::Forward;
+        const auto kind = below(16);
+        did += std::format("{} ", kind);
+        switch (kind) {
+        case 0:
+        case 1:
+          held.text->edit(request::type("\n"));
+          break;
+        case 2:
+          held.text->edit(request::type("x"));
+          break;
+        case 3:
+          held.text->edit(request::type("("));
+          break;
+        case 4:
+          held.text->edit(request::insert("a\nb\n\nc"));
+          break;
+        case 5:
+        case 6:
+          held.text->edit(request::erase(direction, incant::EraseUnit::Character));
+          break;
+        case 7:
+          held.text->edit(request::erase(direction, incant::EraseUnit::Word));
+          break;
+        case 8:
+          held.text->edit(request::erase(direction, incant::EraseUnit::Line));
+          break;
+        case 9:
+        case 10:
+          held.text->edit(request::undo());
+          break;
+        case 11:
+          held.text->edit(request::redo());
+          break;
+        case 12:
+          held.text->edit(request::replace(std::format("{} {{", below(10)), {}, below(2) == 0 ? "w" : "\n\n", false));
+          break;
+        case 13:
+          held.text->edit(request::lines(below(2) == 0 ? incant::LineAction::MoveDown : incant::LineAction::Delete));
+          break;
+        case 14:
+          held.text->edit(request::insert(""));
+          break;
+        default:
+          held.settle();
+          source = held.content();
+          if (const auto at = source.find('\n', below(source.size() + 1)); at != std::string::npos) {
+            source.erase(at, 1);
+            source.insert(below(source.size() + 1), below(2) == 0 ? "\n" : "\n\nmore");
+          }
+          held.text->content([](const auto&) {});
+          held.text->saved(held.text->revision());
+          Rig::until([&] { return !held.text->modified(); });
+          held.text->reload(source);
+        }
+      }
+      held.settle();
+      source = held.content();
+      out.quick += held.anchors->wholeLooks() == looks ? 1 : 0;
+      std::vector<std::uint32_t> starts{0};
+      for (std::size_t at = 0; (at = source.find('\n', at)) != std::string::npos;) {
+        starts.push_back(static_cast<std::uint32_t>(++at));
+      }
+      std::optional<incant::Reply> reply;
+      held.text->ask(request::marks(4), [&](incant::Reply given) { reply = std::move(given); });
+      Rig::until([&] { return reply.has_value(); });
+      auto marks = std::get<incant::Marks>(*reply).marks;
+      const auto place = [](const auto& one) { return std::pair{one.start, one.end}; };
+      std::ranges::sort(marks, {}, place);
+      const auto& anchors = held.anchors->anchors();
+      for (std::size_t i = 0; i < anchors.size(); ++i) {
+        const auto& anchor = anchors[i];
+        const auto& at = held.anchors->places()[i];
+        const auto same = std::ranges::equal_range(marks, std::pair{at.start, at.end}, {}, place);
+        const auto line = static_cast<std::uint32_t>(std::ranges::upper_bound(starts, at.start) - starts.begin()) - 1;
+        const auto end = at.toEnd ? source.find('\n', at.end) : std::string::npos;
+        const bool right = line + (anchor.joined ? 1 : 0) == anchor.first
+            && std::ranges::any_of(same, [&](const auto& mark) { return anchor.changed || !mark.changed; })
+            && (anchor.changed
+                || (source.substr(at.start, at.end - at.start) == texts.at(anchor.id)
+                    && (!at.toEnd || at.end == std::min(end, source.size()))));
+        if (!right) {
+          std::println(
+              "seed {}, step {}, edits {}: anchor {} is on line {} at {} to {}, changed {}, and its text begins in {}",
+              seed, step, did, anchor.id, anchor.first, at.start, at.end, anchor.changed, line
+          );
+          TEST_CHECK(false);
+        }
+        out.kept += anchor.changed ? 0 : 1;
+      }
+      if (below(4) != 0) { // as folds do
+        held.anchors->change([](Anchors& all) { std::erase_if(all, &incant::LineAnchors::Anchor::changed); });
+      }
+    }
+    return out;
+  }
+  void looksAloneRightly() {
+    const char* const more = std::getenv("LUCIOLE_TEST_SEEDS");
+    const unsigned seeds = more != nullptr ? static_cast<unsigned>(std::stoul(more)) : 10;
+    Checked all;
+    for (unsigned seed = 0; seed < seeds; ++seed) {
+      // Lines that are near each other for the engine, and some that are not.
+      const auto one = seed % 5 == 4 ? looksAloneRightly(seed, 9000, 300) : looksAloneRightly(seed, 300, 3);
+      all.kept += one.kept;
+      all.quick += one.quick;
+    }
+    std::println("{} anchors with their text, {} edits looked at alone", all.kept, all.quick);
+    TEST_CHECK(all.kept > std::size_t{seeds} * 500 && all.quick > std::size_t{seeds} * 8);
+  }
+
+  // Which edits need no look at all of them.
+  void looksWhereTheEditWas() {
+    Held held(numbered(200), incant::LineAnchors::Follow::Text);
+    Anchors wanted;
+    for (std::uint32_t i = 0; i < 40; ++i) {
+      wanted.push_back({.id = i, .first = 2 + (i * 4), .last = 3 + (i * 4), .joined = true});
+    }
+    held.put(wanted);
+    const auto text = held.content();
+    const auto at = [&](std::string_view line) { return static_cast<std::uint32_t>(text.find(line)); };
+    held.caret(at("line101\n"));
+    std::string hundred;
+    for (int i = 0; i < 100; ++i) {
+      hundred += "pasted\n";
+    }
+    held.text->edit(request::insert("x"));
+    held.settle();
+    held.text->edit(request::type("\n"));
+    held.text->edit(request::type("\n")); // two on their way
+    held.settle();
+    held.text->edit(request::insert(hundred));
+    held.settle();
+    held.text->edit(request::erase(incant::Direction::Backward, incant::EraseUnit::Line));
+    held.settle();
+    // Two carets in lines that are in view.
+    held.text->move(request::select({{.anchor = 1, .head = 1}, {.anchor = 14, .head = 14}}));
+    held.text->edit(request::type("\n"));
+    held.settle();
+    TEST_CHECK(held.anchors->wholeLooks() == 0 && held.lineOf(39) > 158 + 100);
+    held.text->edit(request::undo());
+    held.settle();
+    TEST_CHECK(held.anchors->wholeLooks() == 1);
+  }
+
+  // When it did not hear of two, the last one is not all there was.
+  void looksEverywhereWhenItMissedOne() {
+    Held held(numbered(200), incant::LineAnchors::Follow::Text);
+    held.put({{.id = 0, .first = 10, .last = 10}, {.id = 1, .first = 100, .last = 100}});
+    const auto heard = std::exchange(held.text->onRows, nullptr);
+    for (const std::string_view line : {"line50\n", "line0\n"}) {
+      held.caret(static_cast<std::uint32_t>(held.content().find(line)));
+      held.text->edit(request::insert("a\n"));
+    }
+    Rig::until([&] { return held.text->settled(); });
+    held.text->onRows = heard;
+    held.caret(0);
+    held.settle();
+    TEST_CHECK(held.lineOf(0) == 11 && held.lineOf(1) == 102);
+  }
+
+  // Two edits one after the other, in either order of their places.
+  void addsWhatWasTouched() {
+    using Touched = incant::TouchedLines;
+    const auto both = [](Touched one, const Touched& next) {
+      one.add(next);
+      return std::array<std::int64_t, 3>{one.first, one.last, one.moved};
+    };
+    // Lines 10 to 12 became 10 to 14, and then 3 to 4 became 3.
+    TEST_CHECK(
+        (both({.first = 10, .last = 14, .moved = 2}, {.first = 3, .last = 3, .moved = -1})
+         == std::array<std::int64_t, 3>{3, 13, 1})
+    );
+    TEST_CHECK(
+        (both({.first = 3, .last = 3, .moved = -1}, {.first = 10, .last = 14, .moved = 2})
+         == std::array<std::int64_t, 3>{3, 14, 1})
+    );
+  }
+
+  // What a change of the anchors leaves as it was is not asked for again, and nothing else is taken for it.
+  void knowsWhatStays() {
+    const auto marksThere = [](const Held& held) {
+      std::optional<std::size_t> count;
+      held.text->ask(request::marks(4), [&](incant::Reply reply) {
+        count = std::get<incant::Marks>(reply).marks.size();
+      });
+      Rig::until([&] { return count.has_value(); });
+      return *count;
+    };
+    Held held(numbered(60), incant::LineAnchors::Follow::Text);
+    Anchors wanted;
+    for (std::uint32_t i = 0; i < 20; ++i) {
+      wanted.push_back({.id = i, .first = 2 + (i * 2), .last = 2 + (i * 2)});
+    }
+    held.put(wanted);
+    const auto startsRight = [&] {
+      const auto text = held.content();
+      const auto lines = linesOf(text);
+      for (std::size_t i = 0; i < held.anchors->anchors().size(); ++i) {
+        const auto& place = held.anchors->places()[i];
+        TEST_CHECK(text.substr(place.start, place.end - place.start) == lines[held.anchors->anchors()[i].first]);
+      }
+    };
+    held.anchors->change([](Anchors& all) { all.erase(all.begin()); });
+    held.settle();
+    TEST_CHECK(marksThere(held) == 20); // the one more does no harm
+    startsRight();
+    // One goes to another line, alone and with a new one.
+    held.anchors->change([](Anchors& all) { all[3].first = all[3].last = 50; });
+    held.settle();
+    startsRight();
+    held.anchors->change([](Anchors& all) {
+      all[4].first = all[4].last = 51;
+      all.push_back({.id = 90, .first = 3, .last = 3});
+    });
+    held.settle();
+    startsRight();
+    held.anchors->change([](Anchors& all) { all.resize(5); });
+    held.settle();
+    TEST_CHECK(marksThere(held) == 5);
+    startsRight();
+
+    // Letters move no line, so without Follow::Text nothing is known of what they moved.
+    Held lines(numbered(60));
+    lines.put({{.id = 1, .first = 20, .last = 20}});
+    lines.caret(15);
+    lines.text->edit(request::insert("many letters in a line"));
+    lines.settle();
+    lines.anchors->change([](Anchors& all) { all.push_back({.id = 2, .first = 40, .last = 40}); });
+    lines.settle();
+    lines.text->edit(request::insert("\n"));
+    lines.settle();
+    TEST_CHECK(lines.lineOf(1) == 21 && lines.lineOf(2) == 41);
+  }
+
+  // Where the text of one that changed ends is not known from its lines.
+  void followsOneThatChanged() {
+    Held held(numbered(30), incant::LineAnchors::Follow::Text);
+    held.put({{.id = 1, .first = 4, .last = 7, .joined = true}});
+    held.caret(static_cast<std::uint32_t>(held.content().find("line5")));
+    held.text->edit(request::insert("a\nb\nc\nd\ne\nf\ng\nh\ni\nj\n"));
+    held.settle();
+    held.caret(static_cast<std::uint32_t>(held.content().find("line7")));
+    held.text->edit(request::insert("more\n"));
+    held.settle();
+    const auto text = held.content();
+    const auto& place = held.anchors->places()[0];
+    TEST_CHECK(held.lineOf(1) == 4 && held.anchors->anchors()[0].changed);
+    TEST_CHECK(text.substr(place.start, place.end - place.start).ends_with("line7\n"));
+  }
 } // namespace
 
 int main() {
@@ -475,7 +810,14 @@ int main() {
   waitsForThoseMeanwhile();
   hearsOfJoinedLines();
   keepsThoseItHasMeanwhile();
+  looksWhereTheEditWas();
+  looksEverywhereWhenItMissedOne();
+  addsWhatWasTouched();
+  knowsWhatStays();
+  followsOneThatChanged();
+  looksAloneRightly();
   findsStretches();
+  findsStretchesInParts();
   leavesAStoppedEngine();
   return 0;
 }

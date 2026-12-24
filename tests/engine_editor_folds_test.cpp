@@ -4,6 +4,7 @@
 #include "ui/palette.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <format>
 #include <linux/input-event-codes.h>
 #include <random>
@@ -680,7 +681,7 @@ namespace {
         if (below(5) != 0) {
           rig.text->move(request::select(wanted));
         }
-        const auto kind = below(14);
+        const auto kind = below(17);
         did += std::format("{} ", kind);
         switch (kind) {
         case 0:
@@ -720,6 +721,23 @@ namespace {
         case 12: // as an application does it
           rig.text->edit(request::replace(std::format("{}: ", below(4)), {}, "w ", false));
           break;
+        case 13:
+          rig.text->edit(request::insert("  p: 5\n  p: 6\n"));
+          break;
+        case 14: // as many bytes as before, with another line break
+          rig.text->edit(request::replace("3\n", {}, "\n3", false));
+          break;
+        case 15: { // the file was written by another program
+          auto bytes = rig.content();
+          bytes.insert(below(bytes.size() + 1), below(2) == 0 ? "\n" : "r: 7\n");
+          if (const auto at = bytes.find('\n', below(bytes.size())); at != std::string::npos) {
+            bytes.erase(at, 1);
+          }
+          rig.text->saved(rig.text->revision());
+          Rig::until([&] { return !rig.text->modified(); });
+          rig.text->reload(bytes);
+          break;
+        }
         default:
           rig.text->edit(request::lines(incant::LineAction::MoveDown));
         }
@@ -784,7 +802,9 @@ int main() {
   followsAnotherWrap(*capture);
   goesWhereItIsSent(*capture);
   std::size_t hidden = 0;
-  for (unsigned seed = 0; seed < 12; ++seed) {
+  const char* const more = std::getenv("LUCIOLE_TEST_SEEDS");
+  const unsigned seeds = more != nullptr ? static_cast<unsigned>(std::stoul(more)) : 12;
+  for (unsigned seed = 0; seed < seeds; ++seed) {
     hidden += neverHidesAChange(*capture, seed, seed % 2 == 0);
   }
   TEST_CHECK(hidden > 2000); // else the folds were open most of the time

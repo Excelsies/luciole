@@ -13,8 +13,9 @@ namespace luciole::incant {
   // Keeps things on the lines of an edited text through its edits. Each one is a mark in the engine, which stays on its
   // text; what line that is now is asked for only after an edit that may have moved lines. After an edit at one place,
   // anchors whose text moved by the same number of bytes moved by the same number of lines, which is asked for the
-  // first and the last of them. After any other, each one is looked at. Without anchors nothing is asked and nothing is
-  // held.
+  // first and the last of them. After any other, each one is looked at. With Follow::Text, after edits at the
+  // selections, only the anchors there are looked at, and all below move alike. Without anchors nothing is asked and
+  // nothing is held.
   //
   // The owner calls heard() for every answer that brought rows. The layer belongs to these anchors alone, and the text
   // outlives them. Main thread only.
@@ -62,13 +63,15 @@ namespace luciole::incant {
     bool settled() const noexcept {
       return !m_asking && !m_next && m_changes.empty() && (!m_planted || m_edits == edits());
     }
+    // How often an edit made it look at all of them, not only at those where it was.
+    std::size_t wholeLooks() const noexcept { return m_wholeLooks; }
     // Anchors came, went, are on other lines or changed.
     std::function<void()> onMoved;
     // settled() holds again after an edit that did none of that.
     std::function<void()> onSettled;
 
   private:
-    // What is found out about an anchor. The line its text starts in is looked for in [low, high).
+    // What is found out about an anchor. The line its text starts in is in [low, high).
     struct Search {
       std::uint32_t position = 0;
       std::uint32_t end = 0; // of its text
@@ -76,7 +79,6 @@ namespace luciole::incant {
       std::uint32_t low = 0;
       std::uint32_t high = 0;
       std::uint32_t line = 0; // once found
-      bool guessed = false;
       bool found = false;
       bool waits = false; // for the two at the ends of its run
     };
@@ -95,17 +97,31 @@ namespace luciole::incant {
 
     void run();
     void plant();
+    // When m_next only leaves out some anchors, their marks stay in the engine without a use, as long as these are not
+    // the most. False otherwise.
+    bool leaveOut();
+    // Of these anchors, by their index; none for one that is new or on other lines.
+    std::vector<std::optional<Place>> knownPlaces(const std::vector<Anchor>& anchors) const;
     // An edit came before the engine had the marks of m_next.
     void carryNext();
+    // Looks at the anchors in the lines that were touched; false when these are not known or too many.
+    bool look();
+    // What look() asked for: the lines touched, and the one the first anchor below them starts in. False when that does
+    // not fit what is known, which leaves the anchors as they are.
+    bool takeTouched(const Lines& lines, std::optional<std::size_t> below);
     void locate();
-    void probe();
+    // Looks for the lines of all that locate() asked about.
+    void seek();
+    void takeSought(const Lines& lines);
     // Text put in where a joined anchor ends at the end of the text is not in its mark.
     void lookAtEnds();
     void finish();
     // Gives the anchors between the ends of each run their lines; false when some have to be looked for as well.
     bool fillRuns();
     void put(std::size_t index, std::uint32_t line);
-    void narrow(std::size_t index, const Lines::Part& part);
+    // The places and the lines are those of the text as it is now.
+    void upToDate(bool same);
+    void countFromHere();
     // Gives `take` an answer about the text as it is now; when an edit came between, all of it starts anew.
     void ask(Request request, std::move_only_function<void(Reply& reply)> take);
     void moved();
@@ -113,17 +129,27 @@ namespace luciole::incant {
     EditedText& m_text;
     std::uint32_t m_layer;
     Follow m_follow;
-    std::vector<Anchor> m_anchors;                                              // those the engine has marks for
-    std::vector<Place> m_places;                                                // when the lines were right
+    std::vector<Anchor> m_anchors;      // those the engine has marks for
+    std::vector<std::uint32_t> m_marks; // the numbers of their marks, which ascend
+    std::uint32_t m_marksThere = 0;     // in the engine
+    std::vector<Place> m_places;        // when the lines were right
     std::vector<std::move_only_function<void(std::vector<Anchor>&)>> m_changes; // waiting for the lines
     std::optional<std::vector<Anchor>> m_next;                                  // on their way to the engine
     std::uint32_t m_nextLineCount = 0;                                          // of the text they are for
     std::uint32_t m_nextCaretLine = 0;                                          // in it
-    std::vector<Search> m_searches; // by the index of the anchor, which stays as it was until all are found
+    std::vector<Search> m_searches;     // by the index of the anchor, which stays as it was until all are found
+    std::vector<std::uint32_t> m_order; // of the searches by their positions
+    std::size_t m_sought = 0;           // in m_order: all before are found, or wait
+    bool m_missed = false;              // the next one was not where it was expected
+    std::uint64_t m_spent = 0;          // on looking for them, in lines that could have been read
     std::vector<Run> m_runs;
-    std::uint64_t m_edits = 0;     // edits() when the lines were right
-    std::uint64_t m_lineMoves = 0; // of the text then
-    std::uint32_t m_lineCount = 0; // then
+    std::uint64_t m_edits = 0;             // edits() when the lines were right
+    std::uint64_t m_lineMoves = 0;         // of the text then
+    std::uint32_t m_lineCount = 0;         // then
+    std::uint64_t m_answered = 0;          // the edits heard of
+    std::optional<TouchedLines> m_touched; // since then
+    bool m_anywhere = false;               // some edit since then touched it is not known what
+    std::size_t m_wholeLooks = 0;
     bool m_asking = false;
     bool m_waiting = false; // for the text to settle
     bool m_planted = false; // there are marks in the engine

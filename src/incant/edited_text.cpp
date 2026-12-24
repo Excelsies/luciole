@@ -1,5 +1,7 @@
 #include "incant/edited_text.h"
 
+#include <algorithm>
+#include <iterator>
 #include <utility>
 #include <variant>
 
@@ -22,6 +24,12 @@ namespace luciole::incant {
           || (editsSelections(request) && !request.fields.contains('\n') && !request.fields.contains('\r'));
     }
   } // namespace
+
+  void TouchedLines::add(const TouchedLines& next) {
+    first = std::min(first, next.first);
+    last = static_cast<std::uint32_t>(std::max<std::int64_t>(last, next.lastBefore()) + next.moved);
+    moved += next.moved;
+  }
 
   EditedText::EditedText(std::shared_ptr<Engine> engine) : m_document(std::move(engine)) {
     m_rows.selections.emplace_back();
@@ -88,8 +96,9 @@ namespace luciole::incant {
     ++m_owed;
     const bool keepsLines = cause == Cause::Motion || addsNoLine(request);
     const bool atSelections = editsSelections(request);
+    const bool erases = request.operation == kErase;
     const bool goesBack = request.operation == kUndo || request.operation == kRedo;
-    m_document.send(std::move(request), [this, cause, keepsLines, atSelections, goesBack](Reply reply) {
+    m_document.send(std::move(request), [this, cause, keepsLines, atSelections, erases, goesBack](Reply reply) {
       --m_owed;
       if (cause == Cause::Edit) {
         --m_owedEdits;
@@ -100,6 +109,7 @@ namespace luciole::incant {
           ++m_answeredEdits;
           const bool atOnePlace = goesBack ? !m_editedApart : atSelections && m_rows.selections.size() == 1;
           m_editedApart = m_editedApart || !atOnePlace;
+          m_touched = atSelections ? touchedAtSelections(rows->lineCount, erases) : std::nullopt;
           if (!keepsLines || rows->lineCount != m_rows.lineCount) {
             m_lineMoves += atOnePlace ? 1 : 2;
           }
@@ -123,6 +133,44 @@ namespace luciole::incant {
         settle();
       }
     });
+  }
+
+  std::optional<TouchedLines> EditedText::touchedAtSelections(std::uint32_t lineCount, bool erases) const {
+    std::uint32_t first = UINT32_MAX;
+    std::uint32_t last = 0;
+    for (const auto& selection : m_rows.selections) {
+      for (const auto position : {selection.anchor, selection.head}) {
+        const bool caret = m_rows.selections.size() == 1 && position == selection.head;
+        const auto line = caret ? std::optional(m_rows.caretLine) : lineHolding(position);
+        if (!line) {
+          return std::nullopt;
+        }
+        first = std::min(first, *line);
+        last = std::max(last, *line);
+      }
+    }
+    const auto moved = static_cast<std::int64_t>(lineCount) - m_rows.lineCount;
+    const auto beside = 1 + (erases ? std::max<std::int64_t>(0, -moved) : 0);
+    const auto before = std::min<std::int64_t>(last + beside, m_rows.lineCount - 1);
+    const TouchedLines touched{
+        .first = static_cast<std::uint32_t>(std::max<std::int64_t>(0, first - beside)),
+        .last = static_cast<std::uint32_t>(std::max<std::int64_t>(0, before + moved)),
+        .moved = moved,
+    };
+    return first <= last && touched.first <= touched.last && before + moved >= 0 ? std::optional(touched)
+                                                                                 : std::nullopt;
+  }
+
+  std::optional<std::uint32_t> EditedText::lineHolding(std::uint32_t position) const {
+    const auto after = std::ranges::upper_bound(m_rows.rows, position, {}, &Row::position);
+    if (after == m_rows.rows.begin()) {
+      return std::nullopt;
+    }
+    const auto& row = *std::prev(after);
+    if (after == m_rows.rows.end() && position > row.position + row.text.size()) {
+      return std::nullopt; // below the rows, or in what was cut off
+    }
+    return m_rows.firstLine + static_cast<std::uint32_t>(std::distance(m_rows.rows.begin(), after)) - 1;
   }
 
   void EditedText::take(Rows rows, Cause cause) {

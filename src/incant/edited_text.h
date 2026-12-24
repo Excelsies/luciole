@@ -13,6 +13,16 @@
 #include <vector>
 
 namespace luciole::incant {
+  // The lines an edit may have changed, one beside them included. All above are as they were, and all below only moved.
+  struct TouchedLines {
+    std::uint32_t first = 0;
+    std::uint32_t last = 0; // in the text after the edit
+    std::int64_t moved = 0; // by how many lines those below did
+    std::int64_t lastBefore() const noexcept { return last - moved; }
+    // Another edit came after it; what lies between the two counts as touched as well.
+    void add(const TouchedLines& next);
+  };
+
   // One text being edited in the engine, as this side knows it: the rows and the selections heard last, whether an
   // answer is still owed, and whether the text differs from the file. Edits are sent at once and never waited for. The
   // text itself is only in the engine: one that stops takes the unsaved changes with it. Main thread only.
@@ -61,6 +71,8 @@ namespace luciole::incant {
     // Grows with every answer to an edit after which a line may have another number: by one when only one place of the
     // text was edited, so that all lines below it moved alike, and by more for any other.
     std::uint64_t lineMoves() const noexcept { return m_lineMoves; }
+    // What the last answered edit touched; none where only the engine knows, as for an undo or a reload.
+    const std::optional<TouchedLines>& touched() const noexcept { return m_touched; }
     // The engine takes no more edits of this text: it stopped, or it failed on this text and only gives a copy.
     bool closed() const noexcept { return m_closed; }
     // The engine is gone, and the text with it.
@@ -104,6 +116,9 @@ namespace luciole::incant {
     void send(Request request, Cause cause);
     void fetch(bool forFile, ContentHandler handler);
     void take(Rows rows, Cause cause);
+    // For an edit at the selections in m_rows; one that erases may go on into the lines beside them.
+    std::optional<TouchedLines> touchedAtSelections(std::uint32_t lineCount, bool erases) const;
+    std::optional<std::uint32_t> lineHolding(std::uint32_t position) const;
     void settle();
     // Closes the text when this answer says that the engine failed on it.
     void heed(const Reply& reply);
@@ -120,6 +135,7 @@ namespace luciole::incant {
     std::uint64_t m_revision = 0;
     std::uint64_t m_answeredEdits = 0;
     std::uint64_t m_lineMoves = 0;
+    std::optional<TouchedLines> m_touched;
     bool m_editedApart = false; // some edit was at several places, so what is undone or done again may be as well
     bool m_opened = false;
     bool m_closed = false;

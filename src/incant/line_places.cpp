@@ -2,22 +2,20 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <iterator>
 #include <memory>
 #include <utility>
 #include <variant>
 
 namespace luciole::incant {
   namespace {
-    // Lines of one question: for each range its first line, and its last one with the line after it.
-    constexpr std::size_t kLinesEach = 3;
-    constexpr std::size_t kRangesAtOnce = kReadLimit / kLinesEach;
-
     struct Search {
       EditedText& text;
       std::uint64_t revision = 0;
       std::uint32_t lineCount = 0;
       std::vector<request::LineRange> lines;
-      std::vector<Stretch> found;
+      std::vector<std::uint32_t> wanted; // the lines whose places are needed, in order
+      std::vector<Stretch> found;        // the first of them
       StretchesHandler done;
     };
 
@@ -27,50 +25,102 @@ namespace luciole::incant {
       return cut ? next->position - 1 : row.position + static_cast<std::uint32_t>(row.text.size());
     }
 
+    // For each range its first line, and its last one with the line after it.
+    std::vector<std::uint32_t> linesFor(const std::vector<request::LineRange>& ranges, std::uint32_t lineCount) {
+      std::vector<std::uint32_t> lines;
+      lines.reserve(ranges.size() * 3);
+      for (const auto& range : ranges) {
+        const auto first = std::min(range.firstLine, lineCount - 1);
+        const auto last = range.lineCount > 0 ? range.firstLine + range.lineCount - 1 : first;
+        lines.push_back(first);
+        lines.push_back(last);
+        if (last + 1 < lineCount) {
+          lines.push_back(last + 1);
+        }
+      }
+      std::ranges::sort(lines);
+      lines.erase(std::ranges::unique(lines).begin(), lines.end());
+      return lines;
+    }
+
+    void finish(Search& search) {
+      const auto placeOf = [&](std::uint32_t line) {
+        return search
+            .found[static_cast<std::size_t>(std::ranges::lower_bound(search.wanted, line) - search.wanted.begin())];
+      };
+      std::vector<Stretch> stretches;
+      stretches.reserve(search.lines.size());
+      for (const auto& range : search.lines) {
+        const auto first = placeOf(std::min(range.firstLine, search.lineCount - 1));
+        if (range.lineCount > 0) {
+          stretches.push_back({.start = first.start, .end = placeOf(range.firstLine + range.lineCount - 1).end});
+        } else {
+          const auto at = range.firstLine < search.lineCount ? first.start : first.end;
+          stretches.push_back({.start = at, .end = at});
+        }
+      }
+      search.done(std::move(stretches));
+    }
+
     void askNext(std::shared_ptr<Search> search) {
       const auto first = search->found.size();
-      const auto count = std::min(search->lines.size() - first, kRangesAtOnce);
-      if (count == 0) {
-        search->done(std::move(search->found));
+      if (first == search->wanted.size()) {
+        finish(*search);
         return;
       }
-      std::vector<request::LineRange> ranges;
-      ranges.reserve(count * 2);
-      for (std::size_t i = first; i < first + count; ++i) {
-        const auto& range = search->lines[i];
-        const auto last = std::min(range.firstLine, search->lineCount - 1);
-        ranges.push_back({.firstLine = last, .lineCount = 1});
-        ranges.push_back(
-            {.firstLine = range.lineCount > 0 ? range.firstLine + range.lineCount - 1 : last, .lineCount = 2}
-        );
-      }
+      auto together = readTogether(std::span(search->wanted).subspan(first), kBesideRead);
+      ++together.ranges.back().lineCount; // the line after one that is cut off
       auto& text = search->text;
-      text.ask(request::read(ranges), [search = std::move(search), first, count](const Reply& reply) mutable {
-        const auto* lines = std::get_if<Lines>(&reply);
-        const bool whole = lines != nullptr
-            && lines->parts.size() == count * 2
-            && std::ranges::none_of(lines->parts, [](const auto& part) { return part.rows.empty(); })
-            && search->text.revision() == search->revision;
-        if (!whole) {
-          search->done(std::nullopt);
-          return;
-        }
-        for (std::size_t i = 0; i < count; ++i) {
-          const auto& range = search->lines[first + i];
-          const auto& start = lines->parts[i * 2].rows.front();
-          const auto& last = lines->parts[(i * 2) + 1].rows;
-          const auto end = endOf(last[0], last.size() > 1 ? &last[1] : nullptr);
-          if (range.lineCount > 0) {
-            search->found.push_back({.start = start.position, .end = end});
-          } else {
-            const auto at = range.firstLine < search->lineCount ? start.position : end;
-            search->found.push_back({.start = at, .end = at});
+      text.ask(
+          request::read(together.ranges),
+          [search = std::move(search), first, count = together.lines,
+           parts = together.ranges.size()](const Reply& reply) mutable {
+            const auto* lines = std::get_if<Lines>(&reply);
+            if (lines == nullptr || lines->parts.size() != parts || search->text.revision() != search->revision) {
+              search->done(std::nullopt);
+              return;
+            }
+            auto part = lines->parts.begin();
+            for (std::size_t i = first; i < first + count; ++i) {
+              const auto line = search->wanted[i];
+              while (part != lines->parts.end() && line >= part->firstLine + part->rows.size()) {
+                ++part;
+              }
+              if (part == lines->parts.end() || line < part->firstLine) {
+                search->done(std::nullopt);
+                return;
+              }
+              const auto at = line - part->firstLine;
+              const auto* const next = at + 1 < part->rows.size() ? &part->rows[at + 1] : nullptr;
+              search->found.push_back({.start = part->rows[at].position, .end = endOf(part->rows[at], next)});
+            }
+            askNext(std::move(search));
           }
-        }
-        askNext(std::move(search));
-      });
+      );
     }
   } // namespace
+
+  ReadTogether readTogether(std::span<const std::uint32_t> lines, std::uint32_t beside) {
+    ReadTogether out;
+    std::uint32_t all = 0;
+    std::uint32_t end = 0; // after the last range
+    for (const auto line : lines) {
+      const bool on = !out.ranges.empty() && line - end <= beside;
+      const auto more = on ? line + 1 - end : 1;
+      if (all + more >= kReadLimit) {
+        break;
+      }
+      all += more;
+      if (on) {
+        out.ranges.back().lineCount += more;
+      } else {
+        out.ranges.push_back({.firstLine = line, .lineCount = 1});
+      }
+      end = line + 1;
+      ++out.lines;
+    }
+    return out;
+  }
 
   void askStretches(EditedText& text, std::vector<request::LineRange> lines, StretchesHandler done) {
     const auto count = text.rows().lineCount;
@@ -81,12 +131,14 @@ namespace luciole::incant {
       done(std::nullopt);
       return;
     }
+    auto wanted = linesFor(lines, count);
     askNext(
         std::make_shared<Search>(Search{
             .text = text,
             .revision = text.revision(),
             .lineCount = count,
             .lines = std::move(lines),
+            .wanted = std::move(wanted),
             .found = {},
             .done = std::move(done),
         })
