@@ -97,7 +97,7 @@ class LeavingEndToEnd(unittest.TestCase):
         run, result = self.run_steps(name, folder, *self.edit_steps(ROW, ENABLE, TEXT), "key:ctrl+q", "wait:1500",
                                      "settle", "shot:question", f"move:{NO_BUTTON[0]},{NO_BUTTON[1]}", "click:left",
                                      "wait:2500")
-        self.assertTrue(self.asks(name, "question"), f"Ctrl+Q did not ask about the unsaved edit: {result['error']}")
+        self.assertTrue(self.asks(name, "question"), f"Ctrl+Q did not ask about the unsaved edit: {result.get('error')}")
         # The tool fails a run in which the app exits without a close request from it; the exit is the point here.
         self.assertEqual(run.returncode, 1)
         self.assertEqual(result["app_exit"], {"close_requested": False, "exited": True, "code": 0})
