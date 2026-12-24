@@ -295,7 +295,7 @@ namespace {
       } else if (edits > 1) {
         reply += '\0';
         putNumber(reply, 6);
-        reply += "failed";
+        reply += "failed\1"; // on this document
       } else if (operation == 1) {
         reply += '\1';
         putNumber(reply, 0);

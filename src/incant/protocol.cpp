@@ -220,6 +220,15 @@ namespace luciole::incant {
       return out;
     }
 
+    Failure readFailure(Fields& fields) {
+      Failure out{.message = fields.text(), .reason = FailureReason::Refused};
+      const auto reason = fields.byte();
+      if (reason <= static_cast<std::uint8_t>(FailureReason::Closed)) { // a later engine may know more
+        out.reason = static_cast<FailureReason>(reason);
+      }
+      return out;
+    }
+
     Changes readChanges(Fields& fields) {
       Changes out;
       out.changes.resize(fields.count(17));
@@ -286,7 +295,7 @@ namespace luciole::incant {
     std::optional<std::size_t> content; // where a content's bytes start
     switch (kind) {
     case 0:
-      out.reply = Failure{.message = fields.text()};
+      out.reply = readFailure(fields);
       break;
     case 1: {
       Opened opened{.language = fields.text(), .crlf = false};

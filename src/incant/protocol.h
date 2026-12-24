@@ -78,8 +78,12 @@ namespace luciole::incant {
     std::string text; // of the line
   };
 
+  // Why a request got no answer. The engine sends the first five; Stopped is this side's, for an engine that ended.
+  enum class FailureReason : std::uint8_t { Refused, Document, TextChanged, Superseded, Closed, Stopped = 255 };
+
   struct Failure {
     std::string message;
+    FailureReason reason = FailureReason::Refused;
   };
   struct Opened {
     std::string language;

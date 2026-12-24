@@ -58,8 +58,13 @@ namespace {
     TEST_CHECK((view.rows[0].tokens[0] == incant::Token{.start = 0, .end = 3, .kind = incant::TokenKind::Keyword}));
     TEST_CHECK(view.rows[1].text == "\xC3\xA9" && !view.rows[1].colored && view.rows[1].cut);
 
-    const auto failure = incant::readReply(Bytes{}.u32(1).u8(0).text("no").out);
-    TEST_CHECK(failure && std::get<incant::Failure>(failure->reply).message == "no");
+    const auto failure = [](unsigned reason) {
+      return std::get<incant::Failure>(incant::readReply(Bytes{}.u32(1).u8(0).text("no").u8(reason).out)->reply);
+    };
+    TEST_CHECK(failure(0).message == "no" && failure(0).reason == incant::FailureReason::Refused);
+    TEST_CHECK(failure(1).reason == incant::FailureReason::Document);
+    TEST_CHECK(failure(4).reason == incant::FailureReason::Closed);
+    TEST_CHECK(failure(5).reason == incant::FailureReason::Refused); // one that is not known
     const auto opened = incant::readReply(Bytes{}.u32(1).u8(1).text("Rust").u8(1).out);
     TEST_CHECK(opened && std::get<incant::Opened>(opened->reply).language == "Rust");
     TEST_CHECK(std::get<incant::Opened>(opened->reply).crlf);
@@ -158,7 +163,8 @@ namespace {
     }
     refuses(whole + "x", "bytes after the end");
     refuses(Bytes{}.u32(1).u8(9).out, "an unknown kind");
-    refuses(Bytes{}.u32(1).u8(0).text("\xFF").out, "text that is not UTF-8");
+    refuses(Bytes{}.u32(1).u8(0).text("\xFF").u8(0).out, "text that is not UTF-8");
+    refuses(Bytes{}.u32(1).u8(0).text("no").out, "an error without its reason");
     refuses(Bytes{}.u32(1).u8(3).u8(4).text("").u32(0).out, "places of an unknown kind");
     refuses(Bytes{}.u32(1).u8(3).u8(1).text("").u32(0xFFFFFFFF).out, "a count of places nothing backs");
     refuses(
