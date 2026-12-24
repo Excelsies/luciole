@@ -283,6 +283,13 @@ namespace luciole::incant {
     Request redo() { return made(9); }
     Request follow(std::uint32_t position) { return numbered(10, position); }
     Request uses(std::uint32_t position) { return numbered(11, position); }
+    Request scan(std::string_view name, std::string_view fileName, std::string content) {
+      std::string fields;
+      putText(fields, name);
+      putText(fields, fileName);
+      put(fields, content.size());
+      return {.operation = 20, .fields = std::move(fields), .content = std::move(content)};
+    }
     Request save() { return made(13); }
     Request rescue() { return made(21); }
     Request saved(std::uint32_t save) { return numbered(14, save); }

@@ -67,6 +67,10 @@ public:
   void setTextSize(float size);
   void setShown(bool shown);
   void update();
+  // Puts the caret there and shows it in the middle, unless it is in view already.
+  void goTo(std::uint32_t position);
+  // The position of the caret that moved last; none while its line is not known.
+  std::optional<std::uint32_t> caretPosition() const;
   // Logical pixels, clamped to the content.
   void scrollTo(double x, double y);
 
@@ -162,6 +166,9 @@ private:
   bool moveKey(std::uint32_t sym, bool ctrl, bool shift);
   bool escape();
   void copy(bool cut);
+  void copySelected() { copy(false); }
+  void cutSelected() { copy(true); }
+  void selectAll();
   void paste();
 
   // engine_editor_pointer.cpp
@@ -174,13 +181,25 @@ private:
   void press(float x, float y, std::uint32_t held, int clicks);
   void drag(float x, float y);
   bool wheel(const InputArea::PointerData& pointer);
-  std::optional<std::uint32_t> caretPosition() const;
 
   // engine_editor_places.cpp
   void followName(std::uint32_t position);
   void choose(luciole::incant::Places places);
-  void jump(const luciole::incant::Place& place);
   void closePlaces();
+
+  // engine_editor_commands.cpp
+  // The same as goTo(), as a jump the user may want to come back from.
+  void jump(std::uint32_t position);
+  void goBack();
+  void followCaret();
+  void findUses();
+  void openMenu(float x, float y);
+  std::vector<std::vector<EditorCommand>> commands();
+  // Where the pointer is, and whether a name under it is to be shown as a link.
+  void point(std::optional<std::pair<float, float>> at, bool ctrl);
+  // Finds the name under the pointer again; true when it is another one.
+  bool seekLink();
+  void addLink();
 
   // engine_editor_input_method.cpp
   void setComposing(std::string text, std::size_t cursor);
@@ -245,6 +264,17 @@ private:
   Timer m_blinkTimer;
   std::uint32_t m_blinks = 0; // since the last key
   bool m_caretOn = false;
+
+  // The name under the pointer while Ctrl is held: bytes [first, last) of a line.
+  struct Link {
+    std::uint32_t line = 0;
+    std::uint32_t first = 0;
+    std::uint32_t last = 0;
+    bool operator==(const Link&) const = default;
+  };
+  std::optional<Link> m_link;
+  std::optional<std::pair<float, float>> m_pointer;
+  bool m_seeksLink = false;
 
   Granularity m_granularity = Granularity::None;
   std::optional<luciole::incant::Selection> m_pivot; // what the press selected, which a drag extends

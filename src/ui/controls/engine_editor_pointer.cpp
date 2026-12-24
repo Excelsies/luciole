@@ -21,12 +21,18 @@ void EngineEditorView::wirePointer() {
   m_area->setTextInputClient(this);
   m_area->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
   m_area->setOnPress([this](const InputArea::PointerData& pointer) {
-    if (!pointer.pressed || pointer.button != BTN_LEFT || !visible()) {
+    if (!pointer.pressed || !visible()) {
       return;
     }
     if (m_places != nullptr) {
       closePlaces(); // a press beside the list only closes it
       m_granularity = Granularity::None;
+      return;
+    }
+    if (pointer.button == BTN_RIGHT) {
+      setComposing({}, 0);
+      m_granularity = Granularity::None;
+      whenSettled([this, x = pointer.localX, y = pointer.localY] { openMenu(x, y); });
       return;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -44,13 +50,22 @@ void EngineEditorView::wirePointer() {
     whenSettled([this, x = pointer.localX, y = pointer.localY, held = hooks.modifiers ? hooks.modifiers() : 0U,
                  clicks = m_clicks] { press(x, y, held, clicks); });
   });
-  m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
-    if (m_area->pressed() && visible()) {
+  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+  const auto moved = [this](const InputArea::PointerData& pointer) {
+    if (!visible()) {
+      return;
+    }
+    point(std::pair{pointer.localX, pointer.localY}, hooks.modifiers && (hooks.modifiers() & KeyMod::Ctrl) != 0);
+    if (m_area->pressed()) {
       drag(pointer.localX, pointer.localY);
     }
-  });
+  };
+  m_area->setOnEnter(moved);
+  m_area->setOnMotion(moved);
+  m_area->setOnLeave([this] { point(std::nullopt, false); });
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) { return wheel(pointer); });
   m_area->setOnKeyDown([this](const InputArea::KeyData& data) { (void)key(data); });
+  m_area->setOnKeyUp([this](const InputArea::KeyData& data) { (void)key(data); });
   m_area->setOnFocusGain([this] { restartBlink(); });
   m_area->setOnFocusLoss([this] {
     ++m_focusLosses;

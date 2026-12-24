@@ -134,7 +134,10 @@ namespace luciole::test::edit {
     Node parent;
     Node* pane = nullptr;
     InputArea* listFocus = nullptr;
-    std::optional<Question> question; // the question shown now
+    std::optional<Question> question;                // the question shown now
+    std::vector<std::vector<EditorCommand>> menu;    // the commands of the menu asked for last
+    std::optional<PreviewEditController::Uses> uses; // a search asked for
+    std::vector<Location> opens;                     // files the editor asked the list to show
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -201,6 +204,9 @@ namespace luciole::test::edit {
                   shown->closed();
                 }
               },
+          .menu = [this](auto groups, LayoutRect) { menu = std::move(groups); },
+          .uses = [this](auto asked) { uses = std::move(asked); },
+          .open = [this](const Location& file) { opens.push_back(file); },
       });
       mount();
     }

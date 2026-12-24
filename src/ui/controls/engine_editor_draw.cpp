@@ -95,6 +95,7 @@ void EngineEditorView::buildText(LineRange lines) {
       }
     }
   }
+  addLink();
   m_textBatch->end();
 }
 

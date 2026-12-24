@@ -1,0 +1,195 @@
+#include "core/input/key_modifiers.h"
+#include "cursor-shape-v1-client-protocol.h"
+#include "i18n/i18n.h"
+#include "ui/controls/engine_editor_view.h"
+#include "ui/controls/glyph_batch_node.h"
+#include "ui/controls/place_list.h"
+
+#include <algorithm>
+#include <cmath>
+#include <utility>
+#include <variant>
+
+// The commands of the context menu, going to a place, and the name under the pointer while Ctrl is held.
+namespace {
+  namespace incant = luciole::incant;
+  namespace request = luciole::incant::request;
+  using i18n::tr;
+
+  // Whether a click on such a token may lead anywhere.
+  bool leads(incant::TokenKind kind) {
+    using incant::TokenKind;
+    switch (kind) {
+    case TokenKind::Comment:
+    case TokenKind::String:
+    case TokenKind::Escape:
+    case TokenKind::Number:
+    case TokenKind::Keyword:
+    case TokenKind::Operator:
+    case TokenKind::Punctuation:
+      return false;
+    default:
+      return true;
+    }
+  }
+
+  bool startsName(unsigned char c) {
+    return c == '_' || c == '$' || c >= 0x80 || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z');
+  }
+} // namespace
+
+void EngineEditorView::goTo(std::uint32_t position) {
+  closePlaces();
+  m_nextReveal = Reveal::Center;
+  act(request::select({{.anchor = position, .head = position}}), false);
+}
+
+void EngineEditorView::jump(std::uint32_t position) {
+  if (const auto from = caretPosition(); from && hooks.jumping) {
+    hooks.jumping(*from);
+  }
+  goTo(position);
+}
+
+void EngineEditorView::goBack() {
+  if (hooks.goBack && hooks.mayGoBack && hooks.mayGoBack()) {
+    hooks.goBack();
+  }
+}
+
+void EngineEditorView::followCaret() {
+  whenSettled([this] {
+    if (const auto at = caretPosition()) {
+      followName(*at);
+    }
+  });
+}
+
+void EngineEditorView::findUses() {
+  whenSettled([this] {
+    const auto at = caretPosition();
+    if (!at) {
+      return;
+    }
+    const auto revision = m_text.revision();
+    m_text.ask(request::uses(*at), [this, alive = std::weak_ptr<int>(m_alive), revision](incant::Reply reply) {
+      auto* uses = std::get_if<incant::Places>(&reply);
+      if (alive.expired() || uses == nullptr || !visible() || revision != m_text.revision()) {
+        return; // no name is at the caret, or the text has changed since
+      }
+      if (hooks.usesWanted) {
+        hooks.usesWanted(std::move(*uses));
+      } else {
+        choose(std::move(*uses));
+      }
+    });
+  });
+}
+
+void EngineEditorView::openMenu(float x, float y) {
+  if (!hooks.menuWanted) {
+    return;
+  }
+  measureRows();
+  const auto at = positionAt(x, y, false);
+  if (!at) {
+    return;
+  }
+  const auto selected = [&](const incant::Selection& s) { return !s.empty() && *at >= s.start() && *at <= s.end(); };
+  if (std::ranges::none_of(rows().selections, selected)) {
+    act(request::pick(*at, incant::PickUnit::Cursor, false), false);
+  }
+  whenSettled([this, x, y] { hooks.menuWanted(commands(), {.x = x, .y = y, .width = 1, .height = 1}); });
+}
+
+std::vector<std::vector<EditorCommand>> EngineEditorView::commands() {
+  const auto command = [this](std::string label, std::string shortcut, bool enabled, void (EngineEditorView::*run)()) {
+    return EditorCommand{
+        .label = std::move(label),
+        .shortcut = std::move(shortcut),
+        .enabled = enabled,
+        .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
+          if (!alive.expired()) {
+            (this->*run)();
+          }
+        },
+    };
+  };
+  const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
+  std::vector<std::vector<EditorCommand>> out;
+  out.push_back({
+      command(tr("actions.clipboard.cut"), "Ctrl+X", selecting, &EngineEditorView::cutSelected),
+      command(tr("actions.clipboard.copy"), "Ctrl+C", selecting, &EngineEditorView::copySelected),
+      command(tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
+      command(tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
+  });
+  out.push_back({
+      command(tr("editing.command.declaration"), "F12", true, &EngineEditorView::followCaret),
+      command(tr("editing.command.uses"), "Shift+F12", true, &EngineEditorView::findUses),
+  });
+  if (hooks.goBack && hooks.mayGoBack) {
+    out.back().push_back(
+        command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
+    );
+  }
+  return out;
+}
+
+void EngineEditorView::point(std::optional<std::pair<float, float>> at, bool ctrl) {
+  m_pointer = std::move(at);
+  m_seeksLink = ctrl;
+  if (seekLink()) {
+    m_dirty = true;
+    needFrame();
+  }
+}
+
+bool EngineEditorView::seekLink() {
+  std::optional<Link> found;
+  // Past a line's end there is nothing under the pointer, though a position is near.
+  if (m_seeksLink && m_pointer && m_places == nullptr && m_measured == m_text.heard()) {
+    const auto line = lineAt(m_pointer->second);
+    const double column = columnAt(m_pointer->first);
+    const auto index = rowOf(line);
+    const bool inside = index
+        && column >= 0
+        && column < m_cells[*index].columns()
+        && m_pointer->first * m_scale >= gutter()
+        && ((m_pointer->second * m_scale) - lineTop(line)) < cellHeight()
+        && (m_pointer->second * m_scale) >= lineTop(line);
+    if (inside) {
+      const auto& row = rows().rows[*index];
+      const auto byte = m_cells[*index].byteUnder(column);
+      const auto [first, last] = luciole::editing::runAround(row.text, byte);
+      const auto token =
+          std::ranges::find_if(row.tokens, [&](const auto& t) { return t.start <= byte && byte < t.end; });
+      if (first < last
+          && startsName(static_cast<unsigned char>(row.text[first]))
+          && (token == row.tokens.end() || leads(token->kind))) {
+        found =
+            Link{.line = line, .first = static_cast<std::uint32_t>(first), .last = static_cast<std::uint32_t>(last)};
+      }
+    }
+  }
+  if (found == m_link) {
+    return false;
+  }
+  m_link = found;
+  m_area->setCursorShape(m_link ? WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER : WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
+  return true;
+}
+
+void EngineEditorView::addLink() {
+  const auto index = m_link ? rowOf(m_link->line) : std::nullopt;
+  if (!index) {
+    return;
+  }
+  const auto& cells = m_cells[*index];
+  const auto from = cells.columnAt(m_link->first);
+  const auto to = cells.columnAt(m_link->last);
+  const double thick = std::max(1.0, std::round(m_scale));
+  m_textBatch->addRect(
+      margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), lineTop(m_link->line) + cellHeight() - thick,
+      static_cast<double>(to - from) * cellWidth(), thick, m_caretColor
+  );
+}

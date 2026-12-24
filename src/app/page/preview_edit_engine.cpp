@@ -189,6 +189,19 @@ namespace luciole {
         .escape = m_events.escape,
         .frameNeeded = m_events.frameNeeded,
         .modifiers = m_events.modifiers,
+        .menuWanted =
+            [this](std::vector<std::vector<EditorCommand>> groups, LayoutRect at) {
+              float x = 0;
+              float y = 0;
+              Node::absolutePosition(m_view, x, y);
+              m_events.menuWanted(
+                  std::move(groups), {.x = x + at.x, .y = y + at.y, .width = at.width, .height = at.height}
+              );
+            },
+        .usesWanted = m_events.usesWanted,
+        .jumping = m_events.jumping,
+        .goBack = m_events.goBack,
+        .mayGoBack = m_events.mayGoBack,
     };
     if (m_textSize > 0) {
       view->setTextSize(m_textSize);
@@ -207,6 +220,16 @@ namespace luciole {
   InputArea* EngineEditSession::focusArea() const { return m_view != nullptr ? &m_view->inputArea() : nullptr; }
 
   bool EngineEditSession::key(const InputArea::KeyData& key) { return m_view != nullptr && m_view->key(key); }
+
+  std::optional<std::uint32_t> EngineEditSession::caret() const {
+    return m_view != nullptr ? m_view->caretPosition() : std::nullopt;
+  }
+
+  void EngineEditSession::goTo(std::uint32_t position) {
+    if (m_view != nullptr) {
+      m_view->goTo(position);
+    }
+  }
 
   void EngineEditSession::setShown(bool shown) {
     if (m_view != nullptr && shown != m_shown) {

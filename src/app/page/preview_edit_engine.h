@@ -14,6 +14,7 @@
 #include <expected>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -74,6 +75,8 @@ namespace luciole {
     void dropView() override;
     InputArea* focusArea() const override;
     bool key(const InputArea::KeyData& key) override;
+    std::optional<std::uint32_t> caret() const override;
+    void goTo(std::uint32_t position) override;
     void setShown(bool shown) override;
     void update(float textSize) override;
     bool modified() const override { return m_text.modified(); }

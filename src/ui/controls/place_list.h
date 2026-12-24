@@ -18,18 +18,26 @@ namespace luciole {
   class PlaceList final : public Node {
   public:
     struct Item {
-      std::string where; // such as a line number
-      std::string text;  // what is there
+      std::string where;    // such as a line number
+      std::string text;     // what is there
+      bool heading = false; // names the items after it and cannot be chosen itself; never the last one
     };
     static constexpr std::size_t kMostRows = 10;
     static constexpr float kWidth = 420;
 
     PlaceList(const std::string& title, std::vector<Item> items);
+    // A list of `rows` rows that append() fills.
+    PlaceList(const std::string& title, std::size_t rows);
+
+    void setTitle(const std::string& title);
+    void append(std::vector<Item> items);
 
     // The size it wants, within the room there is.
     LayoutSize sizeWithin(float width, float height) const;
     // Every key is the list's while it is open; those it does not know do nothing.
     void key(const InputArea::KeyData& key);
+    // For an owner that gives the list the keyboard itself: the area takes the keys then.
+    InputArea& takeKeys();
 
     std::size_t selected() const noexcept { return m_selected; }
     std::size_t count() const noexcept { return m_items.size(); }
@@ -51,7 +59,8 @@ namespace luciole {
     };
 
     std::size_t rowsShown() const noexcept;
-    void select(std::size_t index);
+    // The item, or the next one in the direction when it is a heading.
+    void select(std::size_t index, bool down = true);
     // The item at a height in the list, or count().
     std::size_t itemAt(float y) const;
     void fill();

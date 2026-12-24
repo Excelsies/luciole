@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/scene/input_area.h"
+#include "ui/controls/editor_hooks.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,6 +12,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 class Node;
 class TextClipboard;
@@ -24,6 +26,12 @@ namespace luciole {
     std::function<void(const std::string& sentence)> refused; // an edit the model refused; nothing changed
     std::function<void()> frameNeeded;
     std::function<std::uint32_t()> modifiers; // KeyMod bits held now
+    // The view's own commands, for a menu at a place in the scene.
+    std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted = nullptr;
+    std::function<void(incant::Places uses)> usesWanted = nullptr; // of a name everywhere, with those in this text
+    std::function<void(std::uint32_t position)> jumping = nullptr; // away from this position
+    std::function<void()> goBack = nullptr;
+    std::function<bool()> mayGoBack = nullptr;
   };
 
   // What the facts line counts in a file: the lines of a text, or the rows and columns of a table.
@@ -52,6 +60,9 @@ namespace luciole {
     virtual InputArea* focusArea() const = 0;
     // A pressed key offered to the view; true when consumed.
     virtual bool key(const InputArea::KeyData& key) = 0;
+    // The caret's position in the file's bytes, and moving it; for a session whose texts are jumped to.
+    virtual std::optional<std::uint32_t> caret() const { return std::nullopt; }
+    virtual void goTo(std::uint32_t position) { (void)position; }
     // Hidden, the view holds no texture and runs no timer.
     virtual void setShown(bool shown) = 0;
     // Once per frame before layout, with the preview's text size.

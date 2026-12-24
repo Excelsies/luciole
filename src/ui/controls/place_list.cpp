@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <memory>
 #include <utility>
 
@@ -34,15 +35,19 @@ namespace luciole {
     }
   } // namespace
 
-  PlaceList::PlaceList(const std::string& title, std::vector<Item> items) : m_items(std::move(items)) {
+  PlaceList::PlaceList(const std::string& title, std::vector<Item> items)
+      : PlaceList(title, std::min(items.size(), kMostRows)) {
+    append(std::move(items));
+  }
+
+  PlaceList::PlaceList(const std::string& title, std::size_t rows) : m_fits(rows) {
     m_background = static_cast<Box*>(addChild(std::make_unique<Box>()));
     m_background->setFill(colorSpecFromRole(ColorRole::SurfaceContainerHigh));
     m_background->setBorder(colorSpecFromRole(ColorRole::OutlineVariant), 1);
     m_background->setRadius(kRadius);
     m_title = labelIn(*this, ColorRole::OnSurfaceVariant);
-    m_title->setText(std::move(title));
-    const auto shown = std::min(m_items.size(), kMostRows);
-    for (std::size_t i = 0; i < shown; ++i) {
+    m_title->setText(title);
+    for (std::size_t i = 0; i < rows; ++i) {
       Row row;
       row.back = static_cast<Box*>(addChild(std::make_unique<Box>()));
       row.back->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
@@ -54,12 +59,12 @@ namespace luciole {
     }
     m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
     m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
-      if (const auto item = itemAt(pointer.localY); item < m_items.size()) {
+      if (const auto item = itemAt(pointer.localY); item < m_items.size() && !m_items[item].heading) {
         select(item);
       }
     });
     m_area->setOnClick([this](const InputArea::PointerData& pointer) {
-      if (const auto item = itemAt(pointer.localY); item < m_items.size() && onChosen) {
+      if (const auto item = itemAt(pointer.localY); item < m_items.size() && !m_items[item].heading && onChosen) {
         onChosen(item);
       }
     });
@@ -72,6 +77,28 @@ namespace luciole {
       return true;
     });
     fill();
+  }
+
+  void PlaceList::setTitle(const std::string& title) {
+    m_title->setText(title);
+    markLayoutDirty();
+  }
+
+  void PlaceList::append(std::vector<Item> items) {
+    const bool first = m_items.empty();
+    m_items.insert(m_items.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
+    if (first) {
+      select(0);
+    } else {
+      fill();
+    }
+  }
+
+  InputArea& PlaceList::takeKeys() {
+    m_area->setFocusable(true);
+    m_area->setRetainsFocusOnPointerRelease(true); // also after a click on a heading
+    m_area->setOnKeyDown([this](const InputArea::KeyData& pressed) { key(pressed); });
+    return *m_area;
   }
 
   std::size_t PlaceList::rowsShown() const noexcept { return std::min(m_rows.size(), m_fits); }
@@ -92,10 +119,15 @@ namespace luciole {
     return m_first + static_cast<std::size_t>(row);
   }
 
-  void PlaceList::select(std::size_t index) {
+  void PlaceList::select(std::size_t index, bool down) {
     m_selected = std::min(index, m_items.empty() ? 0 : m_items.size() - 1);
+    if (!m_items.empty() && m_items[m_selected].heading) {
+      m_selected = down || m_selected == 0 ? m_selected + 1 : m_selected - 1;
+    }
     const auto rows = std::max<std::size_t>(rowsShown(), 1);
-    m_first = std::clamp(m_first, m_selected >= rows ? m_selected - rows + 1 : 0, m_selected);
+    // The heading of the first item under it is shown with it.
+    const bool named = rows > 1 && m_selected > 0 && m_items[m_selected - 1].heading;
+    m_first = std::clamp(m_first, m_selected >= rows ? m_selected - rows + 1 : 0, m_selected - (named ? 1 : 0));
     fill();
   }
 
@@ -110,11 +142,11 @@ namespace luciole {
         onChosen(m_selected);
       }
     } else if (KeySymbol::isUp(key.sym)) {
-      select(m_selected - std::min<std::size_t>(m_selected, 1));
+      select(m_selected - std::min<std::size_t>(m_selected, 1), false);
     } else if (KeySymbol::isDown(key.sym)) {
       select(m_selected + 1);
     } else if (KeySymbol::isPageUp(key.sym)) {
-      select(m_selected - std::min(m_selected, page));
+      select(m_selected - std::min(m_selected, page), false);
     } else if (KeySymbol::isPageDown(key.sym)) {
       select(m_selected + page);
     } else if (KeySymbol::isHome(key.sym)) {
@@ -129,11 +161,13 @@ namespace luciole {
       const auto at = m_first + i;
       const bool shown = i < rowsShown() && at < m_items.size();
       m_rows[i].back->setVisible(shown && at == m_selected);
-      m_rows[i].where->setVisible(shown);
+      const bool heading = shown && m_items[at].heading;
+      m_rows[i].where->setVisible(shown && !heading);
       m_rows[i].text->setVisible(shown);
       if (shown) {
         m_rows[i].where->setText(m_items[at].where);
         m_rows[i].text->setText(m_items[at].text);
+        m_rows[i].text->setColor(colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface));
       }
     }
     markLayoutDirty();
@@ -164,9 +198,12 @@ namespace luciole {
     for (const auto& row : m_rows) {
       row.back->setPosition(kPadding, y);
       row.back->setFrameSize(inner, kRowHeight);
+      float left = 2 * kPadding;
       if (row.where->visible()) {
-        placeIn(*row.where, renderer, 2 * kPadding, y, column);
-        const float left = (2 * kPadding) + column + kGap;
+        placeIn(*row.where, renderer, left, y, column);
+        left += column + kGap;
+      }
+      if (row.text->visible()) {
         placeIn(*row.text, renderer, left, y, w - left - (2 * kPadding));
       }
       y += kRowHeight;

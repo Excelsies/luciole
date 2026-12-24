@@ -7,9 +7,11 @@
 #include "fs/directory_entries.h"
 #include "fs/location.h"
 #include "fs/user_file_save.h"
+#include "incant/protocol.h"
 #include "render/scene/input_area.h"
 #include "ui/workbench/column_preview_view.h"
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
@@ -55,6 +57,13 @@ namespace luciole {
       bool replaces = false;
     };
 
+    // Find All Uses of a name of the edited file.
+    struct Uses {
+      Location file;
+      incant::Places places;                                                    // in the text being edited
+      std::function<void(const Location& file, std::uint32_t position)> choose; // goes there; may be called later
+    };
+
     // All are required.
     struct Hooks {
       std::function<void()> frameNeeded;
@@ -76,6 +85,11 @@ namespace luciole {
       std::function<bool(Question question)> ask;
       std::function<void(const std::string& sentence)> tell;
       std::function<void()> dismiss;
+      // A menu of the editor's commands at a place in the scene, the uses of a name, and showing another file in the
+      // list with the cursor on it.
+      std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menu;
+      std::function<void(Uses uses)> uses;
+      std::function<void(const Location& file)> open;
     };
 
     // What the column preview does for the editor.
@@ -158,12 +172,32 @@ namespace luciole {
     void keepQuestion();
     // Shows a question that waits.
     void onFrame();
+    // Goes to a position in a file: in the edited one at once, and any other is opened and edited there, after the
+    // question about unsaved changes. The place left is where Go Back leads.
+    void goTo(const Location& file, std::uint32_t position);
 
     const editing::EditGate& gate() const noexcept { return m_gate; }
     // The lines or the cells of the file as last saved; none before the first save of this edit.
     const std::optional<FileShape>& savedShape() const noexcept { return m_savedShape; }
 
   private:
+    // preview_edit_places.cpp
+    struct TextPlace {
+      Location file;
+      std::uint32_t position = 0;
+    };
+    // A place in a file that is not open yet, for as long as the user can be waiting for it.
+    struct Destination {
+      TextPlace place;
+      std::chrono::steady_clock::time_point until;
+    };
+    void travel(TextPlace to, bool back);
+    void left(std::optional<TextPlace> from, bool back);
+    void findUses(incant::Places places);
+    void goBack();
+    bool awaits(const Location& file) const;
+    void arrive();
+
     enum class QuestionState : std::uint8_t { None, Wanted, Shown };
 
     struct Offer {
@@ -244,6 +278,8 @@ namespace luciole {
     std::string m_notice;
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
+    std::vector<TextPlace> m_history; // the places jumped away from, the last one at the end
+    std::optional<Destination> m_destination;
     bool m_editorShown = false;
     bool m_hadKeyboard = false; // the editor had the keyboard in its last shown frame
     bool m_leaving = false;

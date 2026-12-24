@@ -81,7 +81,10 @@ With `workbench_incant_editor` on (Settings → Views → Workbench → Incant E
 - An opening bracket or quote brings its partner, typing the closing one steps over it, and Enter keeps the indentation.
 - Alt+click adds a caret, and what you type goes in at every caret. Escape goes back to one caret, and then to the list.
 - Tab and Shift+Tab indent and outdent the selected lines, and Ctrl+/ comments them or takes the comment away.
-- Ctrl+click on a name, or F12 with the caret in it, goes to where it is declared, or to where it is used when it is the declaration. When there are several places, a list opens at the caret: the arrow keys and Enter, or a click, choose one, and Escape closes it.
+- Ctrl+click on a name, or F12 with the caret in it, goes to where it is declared, or to where it is used when it is the declaration. When there are several places, a list opens at the caret: the arrow keys and Enter, or a click, choose one, and Escape closes it. With Ctrl held, a name under the pointer is underlined.
+- Shift+F12 (Find All Uses) opens a window with every use of the name at the caret in the project: the files below the nearest folder above that has a `.git`, or the file's own folder when there is none. In a Git repository the files that Git ignores are left out; elsewhere hidden files are. Files over 4 MiB, links and text that is not UTF-8 are not searched, and other files are searched as they are saved. Results appear as they are found. Choosing one opens that file for editing at that place, after the question about unsaved changes. Escape or closing the window ends the search.
+- Ctrl+Alt+- goes back to where the caret was before the last such jump, also in another file.
+- The secondary button opens a menu with Cut, Copy, Paste, Select All, Go to Declaration, Find All Uses and Go Back.
 - When the file changed on disk since it was opened, Save writes nothing and asks whether to replace it. Keep Editing leaves both the file and your text as they are.
 - While there are unsaved changes, a copy of the text is written at most once a minute, to a file that disappears with the editor. When the engine stops or fails, the bar says so and the file takes no more changes. Save then leaves the file as it is and writes your text, or that copy of it, to a new file beside it, named like it with "(rescued)".
 

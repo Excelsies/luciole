@@ -1,0 +1,310 @@
+#include "app/page/project_uses.h"
+#include "app/page/uses_dialog.h"
+#include "engine_editor_rig.h"
+#include "fs/background_job.h"
+#include "temp_folder.h"
+#include "ui/controls/flex.h"
+#include "ui/controls/place_list.h"
+
+#include <chrono>
+#include <csignal>
+#include <fstream>
+#include <functional>
+#include <set>
+#include <sys/stat.h>
+#include <thread>
+
+// The files of a project and the uses of a name in them: what git leaves out stays out, no setting of a repository
+// starts a program, reads are bounded, and a search that is dropped leaves nothing behind.
+namespace {
+  namespace fs = std::filesystem;
+  using namespace luciole;
+  using luciole::test::engine::program;
+  using luciole::test::engine::Rig;
+
+  struct Tree {
+    luciole::test::TempFolder temp{"luciole-project"};
+    fs::path root = temp.path() / "project";
+    Tree() { fs::create_directories(root); }
+
+    fs::path write(const fs::path& name, std::string_view bytes) const {
+      fs::create_directories((root / name).parent_path());
+      std::ofstream(root / name, std::ios::binary) << bytes;
+      return root / name;
+    }
+    bool git(const std::string& arguments) const {
+      return std::system(("git -C '" + root.native() + "' " + arguments + " >/dev/null 2>&1").c_str()) == 0;
+    }
+  };
+
+  std::set<std::string> listed(const Project& project) {
+    auto files = listProject(project, CancelToken{});
+    TEST_CHECK(!files.cut);
+    return {files.names.begin(), files.names.end()};
+  }
+
+  void findsTheProject() {
+    const Tree tree;
+    const auto deep = tree.write("a/b/c.txt", "");
+    TEST_CHECK(projectOf(deep).root == tree.root / "a/b" && !projectOf(deep).repository);
+    fs::create_directory(tree.root / ".git");
+    TEST_CHECK(projectOf(deep).root == tree.root && projectOf(deep).repository);
+    tree.write("a/.git", "gitdir: elsewhere\n"); // as a worktree or a submodule has it
+    TEST_CHECK(projectOf(deep).root == tree.root / "a" && projectOf(deep).repository);
+  }
+
+  void walksAFolder() {
+    const Tree tree;
+    tree.write("one.txt", "");
+    tree.write("in/two.txt", "");
+    tree.write(".hidden/three.txt", "");
+    tree.write(".four", "");
+    fs::create_directory_symlink(tree.temp.path(), tree.root / "link");
+    fs::create_symlink(tree.root / "one.txt", tree.root / "five.txt");
+    const std::set<std::string> expected{"in/two.txt", "one.txt"};
+    TEST_CHECK(listed({.root = tree.root, .repository = false}) == expected);
+    // A repository git does not know is walked as well.
+    fs::create_directory(tree.root / ".git");
+    TEST_CHECK(listed({.root = tree.root, .repository = true}) == expected);
+    CancelToken stopped;
+    stopped.cancel();
+    TEST_CHECK(listProject({.root = tree.root, .repository = false}, stopped).names.empty());
+  }
+
+  bool asksGit() {
+    const Tree tree;
+    if (!tree.git("init -q")) {
+      std::println("skipped: git is not there");
+      return false;
+    }
+    tree.write(".gitignore", "out/\n*.log\n");
+    tree.write("kept.txt", "");
+    tree.write("t\xC3\xA9st \"1\".txt", "");
+    tree.write("out/made.txt", "");
+    tree.write("a.log", "");
+    TEST_CHECK(tree.git("add kept.txt"));
+    tree.write("nested/inside.txt", ""); // a repository of its own
+    TEST_CHECK(std::system(("git -C '" + (tree.root / "nested").native() + "' init -q").c_str()) == 0);
+    // Every one of these would run a program, or point git elsewhere.
+    const auto ran = tree.temp.path() / "ran";
+    const auto script = tree.write("hook.sh", "#!/bin/sh\ntouch '" + ran.native() + "'\n");
+    TEST_CHECK(::chmod(script.c_str(), 0700) == 0);
+    TEST_CHECK(tree.git("config core.fsmonitor '" + script.native() + "'"));
+    TEST_CHECK(tree.git("config core.hooksPath '" + tree.root.native() + "'"));
+    TEST_CHECK(tree.git("config core.pager '" + script.native() + "'"));
+    fs::remove(ran);
+    TEST_CHECK(tree.git("ls-files") && fs::exists(ran)); // the setting is one that git obeys
+    fs::remove(ran);
+    g_setenv("GIT_DIR", "/nowhere", TRUE);
+    const std::set<std::string> expected{".gitignore", "hook.sh", "kept.txt", "t\xC3\xA9st \"1\".txt"};
+    TEST_CHECK(listed({.root = tree.root, .repository = true}) == expected);
+    g_unsetenv("GIT_DIR");
+    TEST_CHECK(!fs::exists(ran));
+    return true;
+  }
+
+  void readsWithinBounds() {
+    const Tree tree;
+    std::vector<std::string> names;
+    const auto add = [&](const std::string& name, std::string_view bytes) {
+      tree.write(name, bytes);
+      names.push_back(name);
+    };
+    add("edited.c", "wanted");
+    add("no.c", "nothing");
+    add("large.c", "wanted" + std::string(kProjectFileLimit, ' '));
+    add("latin.c", "wanted \xE9");
+    add("binary.c", std::string("wanted\0", 7));
+    add("sub/yes.c", "is wanted");
+    fs::create_symlink(tree.root / "edited.c", tree.root / "link.c");
+    TEST_CHECK(::mkfifo((tree.root / "pipe.c").c_str(), 0600) == 0);
+    for (const char* name : {"link.c", "pipe.c", "gone.c", "sub"}) {
+      names.emplace_back(name);
+    }
+    auto read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
+    TEST_CHECK(read.files.size() == 1 && read.files[0].name == "sub/yes.c" && read.files[0].bytes == "is wanted");
+    TEST_CHECK(read.next == names.size() && read.tooLarge == 1);
+    for (int i = 0; i < 6; ++i) {
+      add(std::format("more{}.c", i), "wanted");
+    }
+    read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
+    TEST_CHECK(read.files.size() == 4 && read.next < names.size());
+    read = readCandidates(tree.root, names, read.next, "wanted", {}, CancelToken{});
+    TEST_CHECK(read.files.size() == 3 && read.next == names.size());
+    CancelToken stopped;
+    stopped.cancel();
+    TEST_CHECK(readCandidates(tree.root, names, 0, "wanted", {}, stopped).files.empty());
+  }
+
+  struct Heard {
+    std::vector<ProjectUses::Found> found;
+    std::optional<ProjectUses::End> end;
+  };
+
+  void findsUses() {
+    const Tree tree;
+    fs::create_directory(tree.root / ".git"); // git fails on it, and the folder is walked
+    tree.write("lib.rs", "pub fn total() -> u32 { 1 }\n");
+    tree.write("main.rs", "// total\nfn main() {\n    total(); total();\n}\n");
+    tree.write("other.rs", "fn totally() {}\n");
+    for (int i = 0; i < 9; ++i) {
+      tree.write(std::format("many/{}.rs", i), "fn f() { total(); }\n");
+    }
+    const auto edited = tree.write("edited.rs", "fn g() { total(); }\n");
+    Heard heard;
+    ProjectUses search(
+        *program(), "total", edited, [&](auto found) { heard.found.push_back(std::move(found)); },
+        [&](const auto& end) {
+          TEST_CHECK(!heard.end);
+          heard.end = end;
+        }
+    );
+    TEST_CHECK(search.pid() == 0); // no engine before there is a file for it
+    int pid = 0;
+    Rig::until([&] {
+      pid = std::max(pid, search.pid());
+      return heard.end.has_value();
+    });
+    TEST_CHECK(heard.end->failure.empty() && !heard.end->cut && heard.end->files == 13);
+    TEST_CHECK(heard.found.size() == 11); // neither the edited file nor the one with another name
+    for (const auto& found : heard.found) {
+      TEST_CHECK(found.file == tree.root / found.name);
+      const auto expected = found.name == "main.rs" ? 2U : 1U; // the comment is none
+      TEST_CHECK(found.places.size() == expected);
+    }
+    TEST_CHECK(pid != 0 && search.pid() == 0);
+    Rig::until([&] { return ::kill(pid, 0) != 0; }); // the engine ends with the search
+  }
+
+  // Dropped while it runs, also from inside its own callback, it says nothing more and its engine ends.
+  void stopsWhenDropped() {
+    const Tree tree;
+    for (int i = 0; i < 40; ++i) {
+      tree.write(std::format("{}.rs", i), "fn f() { total(); }\n");
+    }
+    std::unique_ptr<ProjectUses> search;
+    int pid = 0;
+    int found = 0;
+    search = std::make_unique<ProjectUses>(
+        *program(), "total", tree.root / "edited.rs",
+        [&](const auto&) {
+          ++found;
+          pid = search->pid();
+          search.reset();
+        },
+        [](const auto&) { TEST_CHECK(false); }
+    );
+    Rig::until([&] { return found > 0; });
+    Rig::until([&] { return ::kill(pid, 0) != 0; });
+    waitForBackgroundJobs();
+    Rig::pump();
+    TEST_CHECK(found == 1);
+  }
+
+  // The dialog lists this text's uses at once and the other files' as they come; closing it ends the search.
+  void listsUses(::test::SceneCapture& capture) {
+    const Tree tree;
+    tree.write("src/lib.rs", "pub fn total() -> u32 { 1 }\n");
+    const auto file = Location::fromPath(tree.write("edited.rs", "as it was").native());
+    incant::Places own;
+    own.name = "total";
+    own.places = {{.start = 7, .end = 12, .line = 2, .depth = 0, .kind = incant::PlaceKind::Use, .text = "a total"}};
+    std::vector<std::pair<Location, std::uint32_t>> chosen;
+    int changes = 0;
+    const auto hooks = [&] {
+      return UsesDialog::Hooks{
+          .close = [] {},
+          .changed = [&] { ++changes; },
+          .chosen = [&](const Location& to, std::uint32_t at) { chosen.emplace_back(to, at); },
+      };
+    };
+    const auto key = [](UsesDialog& dialog, std::uint32_t sym) {
+      dialog.list().key({.sym = sym, .utf32 = 0, .modifiers = 0, .pressed = true});
+    };
+    {
+      UsesDialog dialog(file, own, program(), hooks());
+      const auto root = dialog.takeRoot();
+      TEST_CHECK(dialog.searching() && dialog.list().count() == 2 && dialog.list().selected() == 1);
+      root->setSize(600, 0);
+      luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "uses-dialog-searching", 1);
+      Rig::until([&] { return !dialog.searching(); });
+      TEST_CHECK(dialog.list().count() == 4 && changes == 2);
+      luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "uses-dialog", 1);
+      key(dialog, XKB_KEY_Return);
+      key(dialog, XKB_KEY_Down);
+      key(dialog, XKB_KEY_Return);
+      const auto other = Location::fromPath((tree.root / "src/lib.rs").native());
+      TEST_CHECK(chosen == (std::vector<std::pair<Location, std::uint32_t>>{{file, 7U}, {other, 7U}}));
+    }
+    // Without an engine there is this text only.
+    UsesDialog alone(file, own, std::nullopt, hooks());
+    TEST_CHECK(!alone.searching() && alone.list().count() == 2);
+    // Closed while it searches, it says nothing more.
+    changes = 0;
+    {
+      const UsesDialog closed(file, own, program(), hooks());
+    }
+    waitForBackgroundJobs();
+    Rig::pump();
+    TEST_CHECK(changes == 0);
+  }
+
+  // Dropped while git lists the project, git ends at once and nothing waits for it.
+  void stopsListing() {
+    const Tree tree;
+    fs::create_directory(tree.root / ".git");
+    const auto started = tree.temp.path() / "started";
+    const auto git = tree.write("bin/git", "#!/bin/sh\necho $$ > '" + started.native() + "'\nexec sleep 25\n");
+    TEST_CHECK(::chmod(git.c_str(), 0700) == 0);
+    const std::string path = g_getenv("PATH");
+    g_setenv("PATH", ((tree.root / "bin").native() + ":" + path).c_str(), TRUE);
+    auto search = std::make_unique<ProjectUses>(
+        "/bin/false", "total", tree.root / "edited.rs", [](const auto&) {}, [](const auto&) { TEST_CHECK(false); }
+    );
+    int pid = 0;
+    Rig::until([&] {
+      std::ifstream(started) >> pid;
+      return pid != 0;
+    });
+    const auto start = std::chrono::steady_clock::now();
+    search.reset();
+    waitForBackgroundJobs();
+    TEST_CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(10));
+    TEST_CHECK(::kill(pid, 0) != 0);
+    g_setenv("PATH", path.c_str(), TRUE);
+  }
+
+  void saysWhenItFails() {
+    const Tree tree;
+    tree.write("a.rs", "fn f() { total(); }\n");
+    std::optional<ProjectUses::End> end;
+    const ProjectUses broken(
+        "/bin/false", "total", tree.root / "edited.rs", [](const auto&) { TEST_CHECK(false); },
+        [&](const auto& e) { end = e; }
+    );
+    Rig::until([&] { return end.has_value(); });
+    TEST_CHECK(!end->failure.empty());
+  }
+} // namespace
+
+int main() {
+  findsTheProject();
+  walksAFolder();
+  const bool git = asksGit();
+  readsWithinBounds();
+  stopsListing();
+  if (!program()) {
+    return git ? 0 : 77;
+  }
+  findsUses();
+  stopsWhenDropped();
+  saysWhenItFails();
+  std::string reason;
+  if (const auto capture = ::test::SceneCapture::create(reason)) {
+    setPalette(luciole::test::tiles::testPalette());
+    listsUses(*capture);
+  } else {
+    std::println("skipped the dialog: {}", reason);
+  }
+  return 0;
+}

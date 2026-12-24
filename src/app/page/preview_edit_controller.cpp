@@ -32,7 +32,10 @@ namespace luciole {
         || !m_hooks.mayAsk
         || !m_hooks.ask
         || !m_hooks.tell
-        || !m_hooks.dismiss) {
+        || !m_hooks.dismiss
+        || !m_hooks.menu
+        || !m_hooks.uses
+        || !m_hooks.open) {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
   }
@@ -257,6 +260,7 @@ namespace luciole {
     }
     showView();
     refocus();
+    arrive();
     refresh();
     m_hooks.frameNeeded();
   }
@@ -383,6 +387,12 @@ namespace luciole {
                 },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .modifiers = [this] { return m_hooks.modifiers(); },
+            .menuWanted = [this](auto groups, LayoutRect at) { m_hooks.menu(std::move(groups), at); },
+            .usesWanted = [this](incant::Places uses) { findUses(std::move(uses)); },
+            .jumping =
+                [this](std::uint32_t position) { left(TextPlace{.file = *m_file, .position = position}, false); },
+            .goBack = [this] { goBack(); },
+            .mayGoBack = [this] { return !m_history.empty(); },
         }
     );
     m_editorNode = view.get();

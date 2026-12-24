@@ -31,11 +31,22 @@ namespace {
 } // namespace
 
 bool EngineEditorView::key(const InputArea::KeyData& key) {
-  if (!visible() || !key.pressed || KeySymbol::isModifier(key.sym)) {
+  if (!visible()) {
+    return false;
+  }
+  if (m_pointer && (key.sym == XKB_KEY_Control_L || key.sym == XKB_KEY_Control_R)) {
+    point(m_pointer, key.pressed);
+  }
+  if (!key.pressed || KeySymbol::isModifier(key.sym)) {
     return false;
   }
   if (m_places != nullptr) {
     m_places->key(key);
+    return true;
+  }
+  constexpr auto kChord = KeyMod::Ctrl | KeyMod::Alt;
+  if (key.sym == XKB_KEY_minus && (key.modifiers & (kChord | KeyMod::Super | KeyMod::Shift)) == kChord) {
+    goBack();
     return true;
   }
   if ((key.modifiers & (KeyMod::Alt | KeyMod::Super)) != 0) {
@@ -62,12 +73,8 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   if (!ctrl && !shift && KeySymbol::isEscape(key.sym)) {
     return escape();
   }
-  if (!ctrl && !shift && key.sym == XKB_KEY_F12) {
-    whenSettled([this] {
-      if (const auto at = caretPosition()) {
-        followName(*at);
-      }
-    });
+  if (!ctrl && key.sym == XKB_KEY_F12) {
+    shift ? findUses() : followCaret();
     return true;
   }
   return editKey(key, ctrl, shift) || moveKey(key.sym, ctrl, shift);
@@ -93,8 +100,7 @@ bool EngineEditorView::editKey(const InputArea::KeyData& key, bool ctrl, bool sh
   } else if (ctrl && !shift && letter(sym, 'y')) {
     act(request::redo(), true);
   } else if (ctrl && !shift && letter(sym, 'a')) {
-    m_nextReveal = Reveal::None; // the view stays where it is
-    act(request::pick(0, incant::PickUnit::Document, false), false);
+    selectAll();
   } else if (ctrl && !shift && (letter(sym, 'c') || KeySymbol::isInsert(sym))) {
     copy(false);
   } else if ((ctrl && !shift && letter(sym, 'x')) || (!ctrl && shift && KeySymbol::isDelete(sym))) {
@@ -117,6 +123,11 @@ bool EngineEditorView::editKey(const InputArea::KeyData& key, bool ctrl, bool sh
     return false;
   }
   return true;
+}
+
+void EngineEditorView::selectAll() {
+  m_nextReveal = Reveal::None; // the view stays where it is
+  act(request::pick(0, incant::PickUnit::Document, false), false);
 }
 
 bool EngineEditorView::moveKey(std::uint32_t sym, bool ctrl, bool shift) {

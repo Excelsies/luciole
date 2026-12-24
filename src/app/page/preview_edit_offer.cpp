@@ -88,6 +88,9 @@ namespace luciole {
           }
           m_offer->checked = true;
           m_offer->reason = read ? std::string() : std::move(read.error());
+          if (awaits(m_offer->entry.location())) {
+            enable();
+          }
           refresh();
           m_hooks.frameNeeded();
         }

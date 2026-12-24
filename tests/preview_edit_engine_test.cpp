@@ -34,8 +34,16 @@ namespace {
       TEST_CHECK(bar().editing && !bar().unsaved && editor->textFocused());
     }
     void settle() {
-      frames([this] { return view(*this) != nullptr && view(*this)->settled(); });
+      frames([this] { return settled(); });
     }
+    // The list shows a file that then opens by itself.
+    void arrive(std::string_view name) {
+      select(name);
+      frame();
+      skew += WorkbenchPreview::kDwell;
+      settle();
+    }
+    bool settled() const { return view(*this) != nullptr && view(*this)->settled(); }
   };
 
   void savesExactBytes(::test::SceneCapture& capture) {
@@ -217,6 +225,97 @@ namespace {
     }
     show("large.txt");
     TEST_CHECK(!rig.bar().enableAvailable && rig.bar().reason == i18n::tr(kTooLargeToEditKey));
+  }
+
+  std::uint32_t caretOf(const Rig& rig) { return view(rig)->caretPosition().value(); }
+
+  void openMenu(EngineRig& rig, float x, float y) {
+    rig.menu.clear();
+    float left = 0;
+    float top = 0;
+    Node::absolutePosition(view(rig), left, top);
+    rig.dispatcher.pointerEnter(left + x, top + y, ++rig.serial);
+    (void)rig.dispatcher.pointerButton(left + x, top + y, BTN_RIGHT, true, ++rig.serial, 0, false);
+    (void)rig.dispatcher.pointerButton(left + x, top + y, BTN_RIGHT, false, ++rig.serial, 0, false);
+    rig.frames([&] { return !rig.menu.empty(); });
+  }
+
+  // From one place in the texts to another and back, over the question when there are unsaved changes.
+  void goesToPlaces(::test::SceneCapture& capture) {
+    constexpr auto kBack = KeyMod::Ctrl | KeyMod::Alt;
+    const Files files;
+    const std::string first = "fn alone() {}\n" + std::string(200, '\n') + "fn main() { alone(); }\n";
+    const auto call = static_cast<std::uint32_t>(first.find("alone();"));
+    files.write("a.rs", first);
+    files.write("b.rs", "\n\nfn b() { alone(); }\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    openMenu(rig, 100, 5);
+    TEST_CHECK(rig.menu.size() == 2 && rig.menu[0].size() == 4 && rig.menu[1].size() == 3);
+    TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
+    TEST_CHECK(!rig.menu[1][2].enabled);                            // and nothing is behind
+    const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
+
+    // Within the file: to the declaration and back.
+    const auto file = *rig.editor->file();
+    rig.editor->goTo(file, call);
+    rig.settle();
+    TEST_CHECK(caretOf(rig) == call && view(rig)->scrollY() > 0);
+    TEST_CHECK(rig.key(XKB_KEY_F12));
+    rig.frames([&] { return rig.settled() && caretOf(rig) == 3; });
+    openMenu(rig, 100, 5);
+    TEST_CHECK(rig.menu[1][2].enabled);
+    rig.menu[1][2].run();
+    rig.frames([&] { return rig.settled() && caretOf(rig) == call; });
+    TEST_CHECK(rig.key(XKB_KEY_minus, kBack));
+    rig.settle();
+    const auto start = caretOf(rig);
+    TEST_CHECK(start < 14);                    // where goTo() was called from
+    TEST_CHECK(rig.key(XKB_KEY_minus, kBack)); // nowhere left to go
+    rig.settle();
+    TEST_CHECK(caretOf(rig) == start && rig.opens.empty());
+
+    // The uses of the name at the caret, here from its declaration.
+    rig.editor->goTo(file, 4);
+    rig.settle();
+    TEST_CHECK(rig.key(XKB_KEY_F12, KeyMod::Shift));
+    rig.frames([&] { return rig.uses.has_value(); });
+    TEST_CHECK(rig.uses->file == file && rig.uses->places.name == "alone");
+    TEST_CHECK(rig.uses->places.places.size() == 2 && rig.uses->places.places[1].start == call);
+
+    // To another file with unsaved changes: closing the question keeps everything, No goes there.
+    const auto other = Location::fromPath((files.folder / "b.rs").native());
+    rig.type("X");
+    rig.uses->choose(other, 11);
+    rig.frames([&] { return rig.question.has_value(); });
+    std::exchange(rig.question, std::nullopt)->closed();
+    rig.settle();
+    TEST_CHECK(rig.opens.empty() && rig.editor->unsaved());
+    rig.uses->choose(other, 11);
+    rig.frames([&] { return rig.question.has_value(); });
+    const auto question = *std::exchange(rig.question, std::nullopt);
+    question.no();
+    question.closed();
+    rig.frames([&] { return !rig.opens.empty(); });
+    TEST_CHECK(rig.opens == std::vector{other} && !rig.editor->file());
+    rig.idle();
+    TEST_CHECK(!rig.editor->file() && rig.bar().enableAvailable); // the first file is only shown again
+    rig.arrive("b.rs");
+    TEST_CHECK(rig.editor->file() == other && rig.editor->textFocused() && caretOf(rig) == 11);
+    stale();
+
+    // Back to the first file, at the place it was left from.
+    TEST_CHECK(rig.key(XKB_KEY_minus, kBack));
+    rig.frames([&] { return rig.opens.size() == 2; });
+    rig.arrive("a.rs");
+    TEST_CHECK(caretOf(rig) == 5 && files.read("a.rs") == first);
+    // A file nothing leads to is offered, and not opened.
+    rig.key(XKB_KEY_Escape);
+    rig.idle();
+    TEST_CHECK(!rig.editor->file());
+    rig.visit("b.rs");
+    rig.idle();
+    TEST_CHECK(!rig.editor->file() && rig.bar().enableAvailable);
   }
 
   void refusesOtherFiles() {
@@ -478,6 +577,7 @@ int main(int argc, char** argv) {
   savesExactBytes(*capture);
   drawsInThePane(*capture);
   editsOtherEncodings(*capture);
+  goesToPlaces(*capture);
   asksBeforeReplacing(*capture);
   asksWhileLeaving(*capture);
   keepsTheTextWhenAWriteFails(*capture);

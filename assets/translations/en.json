@@ -869,6 +869,11 @@
       "stop": "Stop Editing",
       "unsaved": "Unsaved changes"
     },
+    "command": {
+      "back": "Go Back",
+      "declaration": "Go to Declaration",
+      "uses": "Find All Uses"
+    },
     "engine": {
       "changed-while-edited": "This file changed on disk while it was edited. Saving asks before it replaces it.",
       "copy-failed": "No copy could be written: {reason}.",
@@ -978,6 +983,14 @@
       "read-failed": "This file cannot be read: {reason}.",
       "read-only": "This file is read-only.",
       "too-large": "Only part of this file fits here: it is larger than 1 MiB."
+    },
+    "uses": {
+      "cut": "there are more",
+      "failed": "the search ended early: {reason}",
+      "found": "Found: {uses} · Files: {files}",
+      "searching": "searching…",
+      "title": "Uses of {name}",
+      "too-large": "not searched, over 4 MiB: {count}"
     },
     "write": {
       "attribute-keep-failed": "Cannot keep {name}: {reason}",

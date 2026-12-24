@@ -101,6 +101,7 @@ void EngineEditorView::setShown(bool shown) {
     m_patience.stop();
     setComposing({}, 0);
     closePlaces();
+    point(std::nullopt, false);
     releaseGraphics();
     return;
   }
@@ -335,6 +336,9 @@ void EngineEditorView::refresh() {
   m_shownTop = std::min(m_shownTop, most.second);
   askForRows();
   follow();
+  if (m_seeksLink && seekLink()) {
+    m_dirty = true;
+  }
   if (m_dirty || m_painter.missing() || !m_painter.whole()) {
     buildMeshes();
     markLayoutDirty(); // the bars, the caret and the list follow the text

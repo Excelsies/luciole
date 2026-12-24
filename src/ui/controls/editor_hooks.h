@@ -1,7 +1,24 @@
 #pragma once
 
+#include "render/scene/node.h"
+
 #include <cstdint>
 #include <functional>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace luciole::incant {
+  struct Places;
+}
+
+// A command of the editor as a menu shows it.
+struct EditorCommand {
+  std::string label;
+  std::optional<std::string> shortcut;
+  bool enabled = true;
+  std::function<void()> run; // may be called later, when the view may be gone
+};
 
 // What an application takes part in of an editor view, which knows nothing of the application itself. Every field may
 // stay empty: the view then does what its comment says, and nothing is prepared for a hook nobody set. A hook is
@@ -15,4 +32,13 @@ struct EditorHooks {
   std::function<void()> frameNeeded;
   // The keyboard modifiers held now (KeyMod bits), for the pointer; none when unset.
   std::function<std::uint32_t()> modifiers;
+  // The secondary button at a place of the view: the commands there, in groups. No menu opens when unset.
+  std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted;
+  // Find All Uses, with those in this text. When unset the view lists them itself.
+  std::function<void(luciole::incant::Places uses)> usesWanted;
+  // The caret is about to jump away from this position. Going back is the application's, which may hold other texts.
+  std::function<void(std::uint32_t position)> jumping;
+  // Go Back, and whether there is a place to go back to. The command is not there when either is unset.
+  std::function<void()> goBack;
+  std::function<bool()> mayGoBack;
 };

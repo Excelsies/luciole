@@ -36,7 +36,7 @@ void EngineEditorView::choose(incant::Places places) {
     return;
   }
   if (places.places.size() == 1) {
-    jump(places.places.front());
+    jump(places.places.front().start);
     return;
   }
   closePlaces();
@@ -52,7 +52,7 @@ void EngineEditorView::choose(incant::Places places) {
   m_choices = std::move(places.places);
   auto list = std::make_unique<luciole::PlaceList>(std::move(title), std::move(items));
   list->onChosen = [this](std::size_t index) {
-    const auto place = m_choices.at(index);
+    const auto place = m_choices.at(index).start;
     closePlaces();
     jump(place);
   };
@@ -60,11 +60,6 @@ void EngineEditorView::choose(incant::Places places) {
   m_places = static_cast<luciole::PlaceList*>(addChild(std::move(list)));
   markLayoutDirty();
   needFrame();
-}
-
-void EngineEditorView::jump(const incant::Place& place) {
-  m_nextReveal = Reveal::Center;
-  act(incant::request::select({{.anchor = place.start, .head = place.start}}), false);
 }
 
 void EngineEditorView::closePlaces() {

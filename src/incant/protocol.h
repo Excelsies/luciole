@@ -148,6 +148,8 @@ namespace luciole::incant {
     Request redo();
     Request follow(std::uint32_t position);
     Request uses(std::uint32_t position);
+    // The uses of a name in a file that is not open, which is the content.
+    Request scan(std::string_view name, std::string_view fileName, std::string content);
     Request save();
     // The text of one that failed, for a copy that is not the file.
     Request rescue();

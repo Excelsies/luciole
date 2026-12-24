@@ -276,6 +276,139 @@ namespace {
     TEST_CHECK(rig.view->places() == nullptr && rig.refusals.empty());
   }
 
+  // With Ctrl held, a name under the pointer is a link: what is no name is none, and only a change is drawn.
+  void showsLinks(::test::SceneCapture& capture) {
+    const std::string text = "fn alone() {} // alone\nlet n = 12;\n";
+    Rig rig(capture, text, "a.rs");
+    rig.focus();
+    const auto plain = rig.settle();
+    const auto point = [&](std::uint32_t line, std::uint32_t byte) {
+      const auto [x, y] = rig.placeOf(line, byte);
+      rig.dispatcher.pointerMotion(x + 2, y, ++rig.serial);
+    };
+    const auto underlined = [&] { return !(rig.frame().rgba == plain.rgba); };
+    point(0, 4);
+    TEST_CHECK(!underlined());
+    // Pressed over the name, and released again.
+    rig.dispatcher.keyEvent(XKB_KEY_Control_L, 0, 0, true);
+    rig.held = kCtrl;
+    keep(rig.frame(), "engine-editor-link", 1);
+    TEST_CHECK(underlined());
+    const auto asked = rig.framesAsked;
+    point(0, 6); // the same name
+    TEST_CHECK(rig.framesAsked == asked);
+    rig.dispatcher.keyEvent(XKB_KEY_Control_L, 0, 0, false);
+    TEST_CHECK(!underlined());
+    point(0, 5);
+    TEST_CHECK(underlined());
+    for (const auto& [line, byte] : {std::pair{0U, 1U}, {0U, 9U}, {0U, 18U}, {1U, 8U}}) {
+      point(line, byte); // a keyword, a bracket, a comment and a number
+      TEST_CHECK(!underlined());
+    }
+    point(0, 5);
+    TEST_CHECK(underlined());
+    const auto [x, y] = rig.placeOf(0, 22);
+    rig.dispatcher.pointerMotion(x + 60, y, ++rig.serial); // past the line's end
+    TEST_CHECK(!underlined());
+    point(0, 5);
+    rig.dispatcher.pointerLeave();
+    TEST_CHECK(!underlined());
+    TEST_CHECK(rig.content() == text);
+  }
+
+  // Without the hooks of an application, the uses are the view's own list, and there is no menu and no way back.
+  void worksWithoutHooks(::test::SceneCapture& capture) {
+    Rig rig(capture, "fn alone() {}\nfn main() { alone(); }\n", "a.rs");
+    rig.focus();
+    rig.settle();
+    rig.select({caret(4)});
+    rig.key(XKB_KEY_F12, kShift);
+    Rig::until([&] { return rig.view->places() != nullptr; });
+    TEST_CHECK(rig.view->places()->count() == 2);
+    rig.key(XKB_KEY_Escape);
+    rig.key(XKB_KEY_minus, kCtrl | KeyMod::Alt);
+    const auto [x, y] = rig.placeOf(1, 3);
+    (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, true, ++rig.serial, 0, false);
+    (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, false, ++rig.serial, 0, false);
+    rig.settle();
+    TEST_CHECK(rig.selections() == Selections{caret(4)} && rig.view->places() == nullptr);
+  }
+
+  // The menu's commands act on what is selected at the pointer; elsewhere the caret goes there first.
+  void opensAMenu(::test::SceneCapture& capture) {
+    Rig rig(capture, "one two\nthree\n", "a.txt");
+    rig.focus();
+    rig.settle();
+    std::vector<std::vector<EditorCommand>> menu;
+    LayoutRect where;
+    rig.view->hooks.menuWanted = [&](auto groups, LayoutRect at) {
+      menu = std::move(groups);
+      where = at;
+    };
+    const auto open = [&](std::uint32_t line, std::uint32_t byte) {
+      menu.clear();
+      const auto [x, y] = rig.placeOf(line, byte);
+      (void)rig.dispatcher.pointerMotion(x, y, ++rig.serial);
+      (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, true, ++rig.serial, 0, false);
+      (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, false, ++rig.serial, 0, false);
+      Rig::until([&] { return !menu.empty(); });
+      TEST_CHECK(where.x == x && where.y == y);
+    };
+    rig.select({{.anchor = 0, .head = 3}});
+    open(0, 2);
+    TEST_CHECK(rig.selections() == (Selections{{.anchor = 0, .head = 3}}));
+    TEST_CHECK(menu[0][0].enabled && menu[1].size() == 2); // there is no way back without its hooks
+    menu[0][0].run();
+    rig.settle();
+    TEST_CHECK(rig.content() == " two\nthree\n" && rig.clipboard.text == "one");
+    open(1, 2);
+    TEST_CHECK(rig.selections() == Selections{caret(7)} && !menu[0][0].enabled);
+    menu[0][2].run();
+    rig.settle();
+    TEST_CHECK(rig.content() == " two\nthoneree\n");
+  }
+
+  // A heading is passed over, and stays in view with the first item under it.
+  void listHasHeadings(::test::SceneCapture& capture) {
+    luciole::PlaceList list("files", std::size_t{4});
+    std::optional<std::size_t> chosen;
+    list.onChosen = [&](std::size_t index) { chosen = index; };
+    const auto size = list.sizeWithin(600, 600);
+    list.setFrameSize(size.width, size.height);
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&list);
+    dispatcher.setFocus(&list.takeKeys());
+    const auto key = [&](std::uint32_t sym) { dispatcher.keyEvent(sym, 0, 0, true); };
+    key(XKB_KEY_Return); // nothing is there yet
+    TEST_CHECK(!chosen);
+    const auto file = [](const std::string& name) {
+      return std::vector<luciole::PlaceList::Item>{
+          {.where = {}, .text = name, .heading = true}, {.where = "1", .text = "x"}, {.where = "2", .text = "y"}
+      };
+    };
+    list.append(file("a"));
+    TEST_CHECK(list.selected() == 1 && list.first() == 0);
+    key(XKB_KEY_Down);
+    list.append(file("b"));
+    TEST_CHECK(list.selected() == 2 && list.count() == 6); // the choice stays while more comes in
+    (void)capture.capture(list, 600, 400, 1);
+    key(XKB_KEY_Down);
+    TEST_CHECK(list.selected() == 4 && list.first() == 1);
+    key(XKB_KEY_Up);
+    TEST_CHECK(list.selected() == 2);
+    key(XKB_KEY_Home);
+    TEST_CHECK(list.selected() == 1 && list.first() == 0);
+    dispatcher.pointerEnter(50, 45, 1); // the first heading
+    dispatcher.pointerMotion(51, 45, 2);
+    (void)dispatcher.pointerButton(51, 45, BTN_LEFT, true, 3, 0, false);
+    (void)dispatcher.pointerButton(51, 45, BTN_LEFT, false, 4, 0, false);
+    TEST_CHECK(!chosen && list.selected() == 1);
+    key(XKB_KEY_End);
+    key(XKB_KEY_Return);
+    TEST_CHECK(chosen == 5);
+    dispatcher.setSceneRoot(nullptr);
+  }
+
   void listScrolls(::test::SceneCapture& capture) {
     std::vector<luciole::PlaceList::Item> items;
     items.reserve(40);
@@ -346,7 +479,11 @@ int main() {
   changesLines(*capture);
   takesInputMethods(*capture);
   followsNames(*capture);
+  showsLinks(*capture);
+  worksWithoutHooks(*capture);
+  opensAMenu(*capture);
   listScrolls(*capture);
+  listHasHeadings(*capture);
   outlivesTheEngine(*capture);
   return 0;
 }

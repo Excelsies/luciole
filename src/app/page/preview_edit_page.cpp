@@ -2,17 +2,97 @@
 
 #include "app/page/active_popup.h"
 #include "app/page/preview_edit_question.h"
+#include "app/page/uses_dialog.h"
 #include "app/page/workbench_session.h"
+#include "browser/browser_controller.h"
 #include "clipboard/text_clipboard.h"
+#include "core/log.h"
+#include "incant/engine_path.h"
 #include "platform/desktop_integration.h"
 #include "render/scene/input_dispatcher.h"
 #include "ui/controls/button.h"
+#include "ui/controls/context_menu.h"
 #include "ui/controls/flex.h"
 #include "wayland/popup_surface.h"
 #include "wayland/wayland_seat.h"
 
 #include <string>
 #include <utility>
+
+namespace {
+  constexpr Logger kLog("text-engine");
+
+  void showCommands(PageContext& page, const std::vector<std::vector<EditorCommand>>& groups, LayoutRect at) {
+    std::vector<ContextMenuControlEntry> entries;
+    std::vector<std::function<void()>> runs;
+    for (const auto& group : groups) {
+      if (!entries.empty()) {
+        entries.push_back({.id = -1, .label = {}, .enabled = false, .separator = true});
+      }
+      for (const auto& command : group) {
+        entries.push_back(
+            {.id = static_cast<std::int32_t>(runs.size()),
+             .label = command.label,
+             .enabled = command.enabled,
+             .shortcut = command.shortcut}
+        );
+        runs.push_back(command.run);
+      }
+    }
+    page.showContextMenu(
+        std::move(entries),
+        [runs = std::move(runs)](int id) {
+          if (id >= 0 && static_cast<std::size_t>(id) < runs.size()) {
+            runs[static_cast<std::size_t>(id)]();
+          }
+        },
+        at
+    );
+  }
+
+  void showUses(PageContext& page, luciole::PreviewEditController::Uses uses) {
+    auto program = luciole::incant::findEngine(luciole::incant::EnginePlaces::fromProcess());
+    if (!program) {
+      kLog.warn("only this file is searched: {}", program.error());
+    }
+    // The popup's close, whatever closes it, ends the search.
+    auto dialog = std::make_shared<luciole::UsesDialog>(
+        uses.file, std::move(uses.places), program ? std::optional(*program) : std::nullopt,
+        luciole::UsesDialog::Hooks{
+            .close = [&page] { page.dismissPopup(); },
+            .changed =
+                [&page] {
+                  if (page.activePopup().kind() == ActivePopup::Kind::Uses) {
+                    page.popupSurface()->requestLayout();
+                  }
+                },
+            .chosen =
+                [&page, choose = std::move(uses.choose)](const luciole::Location& file, std::uint32_t position) {
+                  page.dismissPopup();
+                  choose(file, position);
+                },
+        }
+    );
+    page.showDialog(dialog->takeRoot(), DialogWidth::Medium);
+    if (page.popupSurface() == nullptr) {
+      return;
+    }
+    page.activePopup().bind(ActivePopup::Kind::Uses, [dialog] mutable { dialog.reset(); });
+    page.popupDispatcher().setFocus(&dialog->focusArea());
+  }
+
+  void showFile(PageContext& page, const luciole::Location& file) {
+    const auto parent = file.parent();
+    if (!parent) {
+      return;
+    }
+    if (page.browser().model().snapshot().location != parent) {
+      page.browser().open(*parent);
+    }
+    page.revealOnReload({file});
+    page.requestSync();
+  }
+} // namespace
 
 std::unique_ptr<luciole::PreviewEditController>
 pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
@@ -84,6 +164,9 @@ pagePreviewEditor(PageContext& page, std::function<std::uint32_t()> modifiers) {
               page.dismissPopup();
             }
           },
+      .menu = [&page](const auto& groups, LayoutRect at) { showCommands(page, groups, at); },
+      .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
+      .open = [&page](const luciole::Location& file) { showFile(page, file); },
   });
 }
 
