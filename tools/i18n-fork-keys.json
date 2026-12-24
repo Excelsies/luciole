@@ -116,6 +116,10 @@
     }
   },
   "diff-view": {
+    "bar": {
+      "inline": "Inline",
+      "side-by-side": "Side by Side"
+    },
     "fold": {
       "hidden": "{count} unchanged line",
       "hidden-plural": "{count} unchanged lines"
@@ -727,6 +731,10 @@
     "audio-visualizer-switch": {
       "hint": "A sound file in the preview shows a visual while it plays",
       "label": "Audio Visualizer"
+    },
+    "diff-view": {
+      "hint": "How the preview shows what changed in a file since the last commit",
+      "label": "Changes View"
     },
     "incant-editor": {
       "hint": "Text files are edited through the incant-engine program, where it is installed",

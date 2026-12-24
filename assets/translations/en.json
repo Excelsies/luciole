@@ -814,6 +814,10 @@
     }
   },
   "diff-view": {
+    "bar": {
+      "inline": "Inline",
+      "side-by-side": "Side by Side"
+    },
     "fold": {
       "hidden": "{count} unchanged line",
       "hidden-plural": "{count} unchanged lines"
@@ -2666,6 +2670,10 @@
     },
     "dialog": {
       "title": "Settings - {page}"
+    },
+    "diff-view": {
+      "hint": "How the preview shows what changed in a file since the last commit",
+      "label": "Changes View"
     },
     "disk-usage-limit": {
       "hint": "Items Disk Usage scans; larger folders show a partial result",

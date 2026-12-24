@@ -81,6 +81,12 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       i18n::tr("settings.audio-visualizer-switch.hint")
   );
   addBool(P::WorkbenchIncantEditor, i18n::tr("settings.incant-editor.label"), i18n::tr("settings.incant-editor.hint"));
+  addChoice(
+      P::WorkbenchDiffView, i18n::tr("settings.diff-view.label"),
+      {{i18n::tr("diff-view.bar.inline"), luciole::WorkbenchDiffView::Inline},
+       {i18n::tr("diff-view.bar.side-by-side"), luciole::WorkbenchDiffView::SideBySide}},
+      i18n::tr("settings.diff-view.hint")
+  );
   Choices<luciole::AudioVisualKind> visuals;
   for (const auto kind : luciole::kAudioVisualKinds) {
     visuals.emplace_back(i18n::tr(luciole::audioVisualLabelKey(kind)), kind);

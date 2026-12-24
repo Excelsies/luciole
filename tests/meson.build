@@ -232,6 +232,7 @@ test_table = [
   {'name': 'workbench-preferences', 'deps': [ui_dep]},
   {'name': 'audio-visual-preferences', 'deps': [ui_dep]},
   {'name': 'incant-editor-preferences', 'deps': [config_dep]},
+  {'name': 'diff-view-preferences', 'deps': [config_dep]},
   {'name': 'preview-place-preferences', 'deps': [ui_dep]},
   {'name': 'audio-visual-settings', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 60,
