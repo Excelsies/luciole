@@ -73,11 +73,6 @@ void WorkspaceApplication::executeAsked(
     if (m_model.owner(tab) != window) {
       return;
     }
-    // A tab that joined the set while the question was open was not asked: the command is dropped, not run.
-    const auto now = leavingPages(window, tab, command);
-    if (!std::ranges::all_of(now, [&asked](auto page) { return std::ranges::contains(asked, page); })) {
-      return;
-    }
     if (asks) {
       for (const auto& pane : before.panes) {
         if (pane.selected && m_model.owner(pane.selected) == window) {
@@ -94,6 +89,12 @@ void WorkspaceApplication::executeAsked(
           }
         }
       }
+    }
+    // A tab that joined the set while the question was open was not asked: the command is dropped, not run. The set
+    // is read after the selection is back, as asking moved it.
+    const auto now = leavingPages(window, tab, command);
+    if (!std::ranges::all_of(now, [&asked](auto page) { return std::ranges::contains(asked, page); })) {
+      return;
     }
     execute(window, tab, command, location);
   });
