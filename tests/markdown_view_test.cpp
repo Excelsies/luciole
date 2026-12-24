@@ -3,8 +3,10 @@
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/palette.h"
 
+#include <algorithm>
 #include <cmath>
 #include <glib.h>
+#include <initializer_list>
 #include <linux/input-event-codes.h>
 
 // A Markdown text as it reads: what stands where, what is asked for and kept, and what a click opens.
@@ -454,64 +456,92 @@ namespace {
     );
   }
 
-  // Code with more characters than the largest texture holds: the view comes to rest without those that have no place,
-  // and draws all of what is shown next.
-  void restsWithMoreThanATextureHolds(::test::SceneCapture& capture) {
-    const auto put = [](std::string& out, std::uint32_t character) {
-      std::string bytes(6, '\0');
-      bytes.resize(static_cast<std::size_t>(g_unichar_to_utf8(character, bytes.data())));
-      out += bytes;
-    };
+  void put(std::string& out, std::uint32_t character) {
+    std::string bytes(6, '\0');
+    bytes.resize(static_cast<std::size_t>(g_unichar_to_utf8(character, bytes.data())));
+    out += bytes;
+  }
+  // More characters than the largest texture holds at the size below, in rows that fill a large view twice.
+  std::string manyCharacters() {
     std::string text = "```\n";
     for (std::uint32_t i = 0; i < 1100; ++i) {
       put(text, 0x4E00 + i);
       text += (i + 1) % 44 == 0 ? "\n" : "";
     }
-    text += "```\n\n```\n";
+    return text + "```\n";
+  }
+  void enlarge(Shown& shown, int width, int height) {
+    shown.view->setTextSize(EngineEditorView::kMaxTextSize);
+    shown.width = width;
+    shown.height = height;
+    shown.scale = 2;
+    (void)shown.frame(); // from which the renderer has the scale
+  }
+  // Without the drawing, which takes long at this size.
+  void lay(Shown& shown) {
+    Rig::pump();
+    shown.view->update();
+    shown.view->arrange(
+        shown.rig.capture.renderer(),
+        {.x = 0, .y = 0, .width = static_cast<float>(shown.width), .height = static_cast<float>(shown.height)}
+    );
+  }
+  // Whether the views, which share the texture, settle and then ask for no more frames.
+  bool rest(std::initializer_list<Shown*> views) {
+    const auto all = [&] {
+      std::size_t frames = 0;
+      for (auto* const shown : views) {
+        lay(*shown);
+        frames += shown->frames;
+      }
+      return frames;
+    };
+    const auto settled = [&] {
+      return std::ranges::all_of(views, [](Shown* shown) { return shown->view->settled(); });
+    };
+    Rig::until([&] {
+      (void)all();
+      return settled();
+    });
+    const auto asked = all();
+    for (int i = 0; i < 20; ++i) {
+      (void)all();
+    }
+    return all() == asked && settled();
+  }
+  std::size_t quads(const Shown& shown) {
+    std::size_t count = 0;
+    for (const auto& child : shown.view->children()[1]->children()) {
+      const auto* const batch = dynamic_cast<const GlyphBatchNode*>(child.get());
+      count += batch != nullptr ? batch->quads() : 0;
+    }
+    return count;
+  }
+
+  // How many lines are in view from this one on.
+  std::size_t linesFrom(const Shown& shown, std::uint32_t first) {
+    std::size_t count = 0;
+    while (shown.view->lineRect(first + static_cast<std::uint32_t>(count))) {
+      ++count;
+    }
+    return count;
+  }
+
+  // The first rows are drawn, those there is no room for stay blank, and what is shown next is drawn as a whole.
+  void restsWithMoreThanATextureHolds(::test::SceneCapture& capture) {
+    std::string text = manyCharacters() + "\n```\n";
     for (std::uint32_t i = 0; i < 40; ++i) {
       put(text, 0xAC00 + i);
       text += '\n';
     }
     text += "```\n";
     Shown shown(capture, text);
-    shown.view->setTextSize(EngineEditorView::kMaxTextSize);
-    shown.width = 1500;
-    shown.height = 1600;
-    shown.scale = 2;
-    (void)shown.frame();
-    const auto lay = [&] { // without the drawing, which takes long at this size
-      Rig::pump();
-      shown.view->update();
-      shown.view->arrange(
-          shown.rig.capture.renderer(),
-          {.x = 0, .y = 0, .width = static_cast<float>(shown.width), .height = static_cast<float>(shown.height)}
-      );
-    };
-    const auto rests = [&] {
-      Rig::until([&] {
-        lay();
-        return shown.view->settled();
-      });
-      const auto asked = shown.frames;
-      for (int i = 0; i < 20; ++i) {
-        lay();
-      }
-      return shown.frames == asked && shown.view->settled();
-    };
-    TEST_CHECK(rests());
-    const auto quads = [&] {
-      std::size_t count = 0;
-      for (const auto& child : shown.view->children()[1]->children()) {
-        const auto* const batch = dynamic_cast<const GlyphBatchNode*>(child.get());
-        count += batch != nullptr ? batch->quads() : 0;
-      }
-      return count;
-    };
-    // Two rows of the view for each line, of which 14 are in it as a whole.
-    TEST_CHECK(shown.view->lineRect(14).has_value() && quads() > 200 && quads() < std::size_t{14} * 44);
+    enlarge(shown, 1500, 1600);
+    TEST_CHECK(rest({&shown}));
+    TEST_CHECK(quads(shown) > 200 && quads(shown) < linesFrom(shown, 1) * 44);
     shown.height = 600; // which leaves less to compare
     shown.view->scrollToLine(shown.rig.text->rows().lineCount);
-    TEST_CHECK(rests());
+    TEST_CHECK(rest({&shown}));
     const auto pixels = shown.settle();
     std::size_t blank = 0;
     for (std::uint32_t line = 40; line < 80; ++line) {
@@ -525,7 +555,63 @@ namespace {
       const auto empty = pixelsOf(pixels, all, 2, {part(behind.r), part(behind.g), part(behind.b)}, 30);
       blank += static_cast<std::size_t>(all.width * all.height * 4) - empty < 300 ? 1 : 0;
     }
-    TEST_CHECK(blank == 0 && quads() > 9);
+    TEST_CHECK(blank == 0 && quads(shown) > 9);
+  }
+
+  // Another view takes the whole texture. This one stays blank where it has no place, until it shows something else.
+  void drawsAnewWhatItsSizeShows(::test::SceneCapture& capture) {
+    std::string text = "```\n";
+    for (std::uint32_t i = 0; i < 60; ++i) {
+      put(text, 0xAC00 + i);
+      text += (i + 1) % 6 == 0 ? "\n" : "";
+    }
+    Shown shown(capture, text + "```\n");
+    enlarge(shown, 1000, 500);
+    Shown other(capture, manyCharacters());
+    enlarge(other, 1500, 1600);
+    TEST_CHECK(rest({&shown, &other}));
+    const auto starve = [&](std::uint32_t line) {
+      other.view->scrollToLine(line);
+      TEST_CHECK(rest({&other})); // before the first of them has asked for a place again
+      TEST_CHECK(rest({&other, &shown}));
+      return quads(shown);
+    };
+    (void)starve(8); // what the first draw was allowed is used up
+    const auto blank = starve(0);
+    const auto whole = [&] {
+      TEST_CHECK(rest({&shown, &other}));
+      Shown alike(capture, text + "```\n");
+      enlarge(alike, shown.width, shown.height);
+      TEST_CHECK(rest({&alike}));
+      return quads(shown) == quads(alike) && quads(shown) > blank;
+    };
+    shown.width = 900;
+    TEST_CHECK(whole());
+    TEST_CHECK(starve(8) == blank);
+    shown.height = 460;
+    TEST_CHECK(whole());
+  }
+
+  // A table that is shown in part, over code that fills the texture.
+  void restsWithOtherColumns(::test::SceneCapture& capture) {
+    std::string table;
+    for (const auto* const cell : {"some words", "---", "more words"}) {
+      for (int column = 0; column < 12; ++column) {
+        table += std::format("|{}", cell);
+      }
+      table += "|\n";
+    }
+    Shown shown(capture, table + "\n" + manyCharacters());
+    enlarge(shown, 1500, 1900);
+    TEST_CHECK(rest({&shown}));
+    const auto columns = [&] { return shown.view->shownColumns(0).value(); };
+    const auto first = columns();
+    const auto drawn = quads(shown);
+    TEST_CHECK(first.first == 0 && first.second < 12 && drawn > 200 && drawn < linesFrom(shown, 5) * 44);
+    TEST_CHECK(shown.offer(XKB_KEY_Right) && rest({&shown}) && columns().first == 1);
+    shown.width = 1100;
+    TEST_CHECK(rest({&shown}) && columns().first == 1 && columns().second - 1 < first.second);
+    TEST_CHECK(shown.offer(XKB_KEY_Left) && rest({&shown}) && columns().first == 0);
   }
 } // namespace
 
@@ -552,6 +638,8 @@ int main() {
   takesKeys(*capture);
   keepsItsPlace(*capture);
   restsWithMoreThanATextureHolds(*capture);
+  drawsAnewWhatItsSizeShows(*capture);
+  restsWithOtherColumns(*capture);
   std::println("markdown view: all checks passed");
   return 0;
 }

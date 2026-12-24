@@ -388,7 +388,9 @@ void MarkdownView::doLayout(Renderer& renderer) {
     m_scale = scale;
     m_metrics = renderer.textMetricsGeneration();
     dropRows();
+    m_dirty = true;
   }
+  m_dirty = m_dirty || height() != m_viewHeight;
   m_viewHeight = height();
   m_background->setFrameSize(m_viewWidth, m_viewHeight);
   m_layer->setFrameSize(m_viewWidth, m_viewHeight);
