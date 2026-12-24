@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -57,6 +58,8 @@ namespace luciole::incant {
     bool closed() const noexcept { return m_closed; }
     // The engine is gone, and the text with it.
     bool stopped() const noexcept { return m_document.stopped(); }
+    // The engine's program, for work that is better done in another one.
+    const std::filesystem::path& program() const noexcept { return m_document.engine().program(); }
 
     // Asks for these lines; every later answer holds them.
     void look(std::uint32_t firstLine, std::uint32_t lineCount);

@@ -1,8 +1,13 @@
 #include "engine_editor_rig.h"
+#include "i18n/i18n.h"
+#include "temp_folder.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/input.h"
 
 #include <algorithm>
+#include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <string>
 
 // Finding and replacing in the text through the bar: what is found and shown, going through it, patterns that are
@@ -272,15 +277,166 @@ namespace {
     (void)many.settle();
   }
 
-  // A slow pattern holds up every text of the engine, so what is typed meanwhile is asked for once, not letter by
-  // letter.
+  // Engines this process started that still run, the scripts in place of one as well.
+  std::size_t children() {
+    std::size_t count = 0;
+    for (const auto& thread : std::filesystem::directory_iterator("/proc/self/task")) {
+      std::ifstream list(thread.path() / "children");
+      count += static_cast<std::size_t>(std::distance(std::istream_iterator<int>(list), std::istream_iterator<int>()));
+    }
+    return count;
+  }
+
+  // A pattern is looked for beside the text's engine, which goes on answering, for a few seconds at most, and by one
+  // engine whatever is typed meanwhile. The first engine of this script works; while `slow` is there, others hang.
+  void waitsForNoPattern(::test::SceneCapture& capture) {
+    const std::string real = program().value();
+    const luciole::test::TempFolder folder("luciole-find-test");
+    const auto script = folder.path() / "engine";
+    const auto slow = folder.path() / "slow";
+    std::ofstream(script) << std::format("#!/bin/sh\n[ -e '{}' ] && exec sleep 60\nexec '{}'\n", slow.native(), real);
+    std::filesystem::permissions(script, std::filesystem::perms::owner_all);
+    g_setenv("INCANT_ENGINE", script.c_str(), TRUE);
+    {
+      FindRig rig(capture, "a1 a2\n");
+      // Well before a search would give up by itself.
+      const auto runs = [](std::size_t engines, std::source_location caller = std::source_location::current()) {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::milliseconds(2000);
+        Rig::until([&] { return children() == engines || std::chrono::steady_clock::now() > end; });
+        luciole::test::check(children() == engines, "as many engines run", caller);
+      };
+      const auto hold = [&](bool holds) {
+        if (holds) {
+          std::ofstream(slow) << "";
+        } else {
+          std::filesystem::remove(slow);
+        }
+      };
+      const auto gaveUp = i18n::tr("editing.find.gave-up");
+      rig.press('h', kCtrl);
+      const auto& pattern = *rig.bar().children()[2]->children()[2];
+      const auto& all = *rig.bar().children()[3]->children()[2];
+      rig.clickNode(pattern);
+      rig.write("a(.)");
+      rig.says("1 of 2");
+      runs(1); // the text's only
+      hold(true);
+      rig.write("|b");
+      runs(2);
+      rig.write("c"); // another question ends the search for the one before
+      runs(1);
+      runs(2);
+      rig.clickNode(pattern); // so does one for a plain text
+      runs(1);
+      rig.says("No matches");
+      rig.clickNode(pattern);
+      for (int i = 0; i < 3; ++i) {
+        rig.press(XKB_KEY_BackSpace);
+      }
+      runs(2);
+      const auto start = std::chrono::steady_clock::now();
+      rig.focus();
+      rig.select({caret(5)});
+      rig.write("x");
+      (void)rig.settle();
+      TEST_CHECK(rig.content() == "a1 a2x\n");
+      TEST_CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(2));
+      rig.says(gaveUp);
+      TEST_CHECK(!rig.input(rig.bar().queryArea()).invalid() && !rig.text->stopped());
+      runs(1);
+      // While someone types, none looks for matches of the text as it was.
+      rig.dispatcher.setFocus(&rig.bar().queryArea());
+      rig.write("|b");
+      runs(2);
+      rig.focus();
+      std::size_t least = 2;
+      for (int i = 0; i < 20; ++i) {
+        rig.write(i % 2 == 0 ? "y" : "z");
+        const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(50);
+        Rig::until([&] { return std::chrono::steady_clock::now() > next; });
+        least = std::min(least, children());
+      }
+      TEST_CHECK(least == 1);
+      for (int i = 0; i < 20; ++i) {
+        rig.press(XKB_KEY_BackSpace);
+      }
+      rig.dispatcher.setFocus(&rig.bar().queryArea());
+      rig.press(XKB_KEY_BackSpace);
+      rig.press(XKB_KEY_BackSpace);
+      rig.says(gaveUp);
+      // All are replaced only with a pattern that was found in time, and only when that was just asked for.
+      rig.dispatcher.setFocus(&rig.bar().replacementArea());
+      rig.write("b");
+      rig.clickNode(all);
+      runs(2); // it is looked for again
+      rig.view->setShown(false);
+      hold(false);
+      rig.view->setShown(true);
+      rig.says("1 of 2");
+      TEST_CHECK(rig.content() == "a1 a2x\n");
+      hold(true);
+      rig.dispatcher.setFocus(&rig.bar().queryArea());
+      rig.write(")");
+      rig.press(XKB_KEY_BackSpace);
+      runs(2);
+      rig.clickNode(all);
+      Rig::until([] { return children() == 1; });
+      rig.says(gaveUp);
+      hold(false);
+      rig.focus();
+      rig.select({caret(6)});
+      rig.press('h', kCtrl);
+      rig.says("Found: 2");
+      TEST_CHECK(rig.content() == "a1 a2x\n");
+      hold(true);
+      rig.dispatcher.setFocus(&rig.bar().queryArea());
+      rig.write("a(.)|c"); // over the query, which is selected
+      runs(2);
+      rig.says(gaveUp);
+      hold(false);
+      rig.clickNode(all);
+      rig.says("No matches");
+      TEST_CHECK(rig.content() == "b bx\n");
+      // Hidden, or closed, it is not looked for.
+      hold(true);
+      rig.dispatcher.setFocus(&rig.bar().queryArea());
+      rig.write("|d");
+      runs(2);
+      rig.view->setShown(false);
+      runs(1);
+      rig.view->setShown(true); // asks for the text to look in
+      rig.view->setShown(false);
+      std::size_t most = 0;
+      const auto rested = std::chrono::steady_clock::now() + std::chrono::milliseconds(400);
+      Rig::until([&] {
+        most = std::max(most, children());
+        return std::chrono::steady_clock::now() > rested;
+      });
+      TEST_CHECK(most == 1);
+      rig.view->setShown(true);
+      runs(2);
+      rig.press(XKB_KEY_Escape);
+      runs(1);
+    }
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+  }
+
+  // The places of a pattern are those in the text, whatever its line breaks are and with a byte order mark before it.
+  void findsPatternsInAnyFile(::test::SceneCapture& capture) {
+    FindRig rig(capture, "\xEF\xBB\xBFone\r\nt2\r\n");
+    rig.press('f', kCtrl);
+    rig.clickNode(*rig.bar().children()[2]->children()[2]);
+    rig.write("\\d");
+    rig.says("1 of 1");
+    TEST_CHECK(rig.selections() == Selections{range(6, 7)});
+  }
+
+  // Questions for a plain text go to the text's engine one at a time, not letter by letter.
   void asksOneAtATime(::test::SceneCapture& capture) {
     FindRig rig(capture, std::string(1'000'000, 'a') + "\n");
     rig.press('f', kCtrl);
-    const auto& row = *rig.bar().children()[2];
-    rig.clickNode(*row.children()[2]);
-    rig.write("(.*)(.*)(.*)(.*)");
-    rig.says("1 of 2");
+    rig.write("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa");
+    rig.says("1 of 10000+");
     const auto now = [] { return std::chrono::steady_clock::now(); };
     const auto start = now();
     rig.write("x");
@@ -337,6 +493,8 @@ int main() {
   replaces(*capture);
   followsTheText(*capture);
   asksOneAtATime(*capture);
+  waitsForNoPattern(*capture);
+  findsPatternsInAnyFile(*capture);
   restsWhileHidden(*capture);
   staysOutWithoutKeyboard(*capture);
   return 0;

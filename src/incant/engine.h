@@ -21,9 +21,9 @@ namespace luciole::incant {
   // each turn of the loop moves at most about a megabyte each way. While no answer is owed nothing runs.
   //
   // The engine stops for good when the process ends, sends a frame that is malformed or too long, or answers nothing
-  // for `patience` while it owes an answer. Then every request still waiting is answered with a Failure and every
-  // document is told once. Dropping the last holder closes the process's input, which ends it; one that has not ended
-  // two seconds later is killed. Main thread only.
+  // for `patience` while it owes an answer; that one is killed. Then every request still waiting is answered with a
+  // Failure and every document is told once. Dropping the last holder closes the process's input, which ends it; one
+  // that has not ended two seconds later is killed. Main thread only.
   class Engine : public std::enable_shared_from_this<Engine> {
   public:
     using Handler = std::move_only_function<void(Reply)>;
@@ -46,6 +46,12 @@ namespace luciole::incant {
     // Why it stopped, for the log; empty while it runs.
     const std::string& reason() const noexcept { return m_reason; }
     int pid() const noexcept { return m_pid; }
+    // It has answered a request, so the program is an engine.
+    bool answered() const noexcept { return m_answered; }
+    const std::filesystem::path& program() const noexcept { return m_program; }
+    // Ends the process at once, whatever it is doing, for a holder that has nothing in it to keep. The answers still
+    // owed fail from the main loop.
+    void kill();
     // Bytes waiting for room in the pipe.
     std::size_t queued() const noexcept { return m_queued; }
 
@@ -93,6 +99,8 @@ namespace luciole::incant {
     std::unordered_map<std::uint32_t, Waiting> m_waiting;
     std::unordered_map<std::uint32_t, Document*> m_documents;
     bool m_stopped = false;
+    bool m_answered = false;
+    bool m_killed = false; // by kill()
     std::string m_reason;
   };
 

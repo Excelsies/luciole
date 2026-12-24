@@ -3,6 +3,7 @@
 #include "core/timer_manager.h"
 #include "editing/row_cells.h"
 #include "incant/edited_text.h"
+#include "incant/pattern_search.h"
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
@@ -214,16 +215,18 @@ private:
       std::uint32_t end = 0;
     };
     luciole::FindBar* bar = nullptr;
-    std::vector<Match> matches;                            // by their place
-    std::uint64_t revision = 0;                            // of the text they are in
-    bool known = false;                                    // the matches are those of the query
-    bool waiting = false;                                  // for the one answer on its way
-    bool again = false;                                    // ask anew once it is here
-    std::optional<bool> step;                              // go on, forward or back, once the matches are known
-    std::uint32_t origin = 0;                              // where the caret was when the query was begun
-    bool towardOrigin = false;                             // show the first match from there once they are known
-    std::uint64_t wished = 0;                              // the text's revision when one of these two was asked for
-    std::shared_ptr<int> alive = std::make_shared<int>(0); // an answer checks it is still there
+    std::vector<Match> matches;                             // by their place
+    std::uint64_t revision = 0;                             // of the text they are in
+    bool known = false;                                     // the matches are those of the query
+    bool waiting = false;                                   // for the one answer on its way from the text's engine
+    bool again = false;                                     // ask anew once it is here
+    std::unique_ptr<luciole::incant::PatternSearch> search; // for a pattern, while it is looked for
+    bool replaces = false;                                  // every match, once they are known
+    std::optional<bool> step;                               // go on, forward or back, once the matches are known
+    std::uint32_t origin = 0;                               // where the caret was when the query was begun
+    bool towardOrigin = false;                              // show the first match from there once they are known
+    std::uint64_t wished = 0;                               // the text's revision when one of these two was asked for
+    std::shared_ptr<int> alive = std::make_shared<int>(0);  // an answer checks it is still there
     Timer rest;
   };
   void openFind(bool replace);
@@ -232,7 +235,10 @@ private:
   void closeFind();
   // Logical pixels the bar takes under the text.
   float findHeight(Renderer& renderer);
+  // Looks for the matches anew: a pattern once its field has rested, anything else at once.
+  void seekMatches();
   void askMatches();
+  void askPattern();
   void foundMatches(luciole::incant::Reply reply);
   void showMatch(std::size_t index);
   std::optional<std::size_t> matchSelected() const;

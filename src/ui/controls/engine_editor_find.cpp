@@ -2,6 +2,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "i18n/i18n.h"
+#include "incant/pattern_search.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -35,8 +36,9 @@ void EngineEditorView::openFind(bool replace) {
     made->onQuery = [this] {
       m_find->step.reset();
       m_find->towardOrigin = true;
+      m_find->replaces = false;
       m_find->wished = m_text.revision();
-      askMatches();
+      seekMatches();
     };
     made->onStep = [this](bool forward) { stepMatch(forward); };
     made->onReplace = [this](bool everywhere) { replaceMatch(everywhere); };
@@ -104,10 +106,24 @@ float EngineEditorView::findHeight(Renderer& renderer) {
   return std::min(std::ceil(m_find->bar->measure(renderer, constraints).height), height());
 }
 
+void EngineEditorView::seekMatches() {
+  if (!m_find->bar->options().pattern || m_find->bar->query().empty()) {
+    askMatches();
+    return;
+  }
+  m_find->known = false;
+  m_find->matches.clear();
+  m_find->search.reset();
+  m_find->rest.start(kRest, [this] { askMatches(); });
+  m_dirty = true;
+  needFrame();
+}
+
 void EngineEditorView::askMatches() {
   m_find->rest.stop();
   m_find->known = false;
   m_find->matches.clear();
+  m_find->search.reset();
   m_find->again = m_find->waiting; // the answer on its way is not for this question
   if (!visible()) {
     return; // asked once it is shown
@@ -120,9 +136,13 @@ void EngineEditorView::askMatches() {
     return;
   }
   if (m_find->waiting) {
-    return; // one at a time: a slow pattern holds up every text of the engine
+    return; // one at a time
   }
   m_find->waiting = true;
+  if (m_find->bar->options().pattern) {
+    askPattern();
+    return;
+  }
   m_text.ask(
       request::find(m_find->bar->query(), m_find->bar->options()),
       [this, bar = std::weak_ptr<int>(m_find->alive)](incant::Reply reply) {
@@ -139,13 +159,38 @@ void EngineEditorView::askMatches() {
   );
 }
 
+// In an engine of its own, so a slow pattern keeps no text waiting, and with a limit on its time.
+void EngineEditorView::askPattern() {
+  m_text.copy([this, bar = std::weak_ptr<int>(m_find->alive)](auto content) {
+    if (bar.expired()) {
+      return;
+    }
+    m_find->waiting = false;
+    if (std::exchange(m_find->again, false)) {
+      askMatches();
+    } else if (content && visible()) {
+      m_find->search = std::make_unique<incant::PatternSearch>(
+          m_text.program(), std::move(*content), m_find->bar->query(), m_find->bar->options(),
+          [this](incant::Reply reply) {
+            m_find->search.reset(); // with its engine, before anything else is done
+            foundMatches(std::move(reply));
+          }
+      );
+    }
+  });
+}
+
 void EngineEditorView::foundMatches(incant::Reply reply) {
   // Once the text was typed in again, the caret stays there.
   const bool counts = m_find->wished == m_text.revision();
   const auto step = counts ? std::exchange(m_find->step, std::nullopt) : std::nullopt;
   const bool towardOrigin = std::exchange(m_find->towardOrigin, false) && counts;
   if (const auto* failure = std::get_if<incant::Failure>(&reply)) {
-    if (failure->reason == incant::FailureReason::Refused) {
+    m_find->replaces = false;
+    if (failure->reason == incant::FailureReason::Stopped && !m_text.stopped()) {
+      m_find->bar->say(tr("editing.find.gave-up"), false);
+      needFrame();
+    } else if (failure->reason == incant::FailureReason::Refused) {
       m_find->bar->say(failure->message, true);
       needFrame();
     }
@@ -161,6 +206,10 @@ void EngineEditorView::foundMatches(incant::Reply reply) {
   }
   m_find->known = true;
   m_dirty = true;
+  if (std::exchange(m_find->replaces, false) && counts) {
+    replaceMatch(true);
+    return;
+  }
   if (step) {
     stepMatch(*step);
   } else if (towardOrigin && !m_find->matches.empty()) {
@@ -247,6 +296,14 @@ void EngineEditorView::replaceMatch(bool everywhere) {
     return;
   }
   const auto& bar = *m_find->bar;
+  if (everywhere && bar.options().pattern && !m_find->known) {
+    m_find->replaces = true; // the text's engine is given only a pattern that was found in time
+    m_find->wished = m_text.revision();
+    if (!m_find->rest.active() && !m_find->waiting && !m_find->search) {
+      askMatches(); // it gave up before
+    }
+    return;
+  }
   act(request::replace(bar.query(), bar.options(), bar.replacement(), !everywhere), true);
   if (!everywhere) {
     wishStep(true);
@@ -282,6 +339,7 @@ void EngineEditorView::findHeard(Cause cause) {
     // Where the matches are now is not known: they are not shown until it is.
     m_find->known = false;
     m_find->matches.clear();
+    m_find->search.reset();
     m_find->rest.start(kRest, [this] { askMatches(); });
   } else if (cause != Cause::Look) {
     countMatches();

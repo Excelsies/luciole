@@ -47,11 +47,12 @@ namespace luciole::incant {
     // Collects the exit of a process that was asked to end, and kills it when it does not. It frees itself.
     struct Ending {
       GPid pid = 0;
+      bool killed = false; // on purpose, which is nothing to log
       guint killer = 0;
     };
 
-    void collect(GPid pid) {
-      auto* ending = new Ending{.pid = pid};
+    void collect(GPid pid, bool killed) {
+      auto* ending = new Ending{.pid = pid, .killed = killed};
       ending->killer = g_timeout_add(
           kEndGraceMs,
           [](gpointer data) -> gboolean {
@@ -69,7 +70,9 @@ namespace luciole::incant {
             if (self->killer != 0) {
               g_source_remove(self->killer);
             }
-            if (WIFSIGNALED(status)) {
+            if (self->killed) {
+              kLog.debug("engine process {} was ended", ended);
+            } else if (WIFSIGNALED(status)) {
               kLog.warn("engine process {} was ended by signal {}", ended, WTERMSIG(status));
             } else if (WEXITSTATUS(status) != 0) {
               kLog.warn("engine process {} ended with status {}", ended, WEXITSTATUS(status));
@@ -375,6 +378,7 @@ namespace luciole::incant {
       stop(std::format("an answer to request {}, which was not asked", reply.request));
       return;
     }
+    m_answered = true;
     if (auto& handler = waiting.mapped().handler) {
       handler(std::move(reply.reply));
     }
@@ -387,7 +391,17 @@ namespace luciole::incant {
     if (++m_silence <= m_patience.count()) {
       return;
     }
+    if (m_pid != 0) {
+      (void)::kill(m_pid, SIGKILL); // it does not see that its input ends either
+    }
     stop(std::format("no answer for {} seconds", m_patience.count()));
+  }
+
+  void Engine::kill() {
+    if (m_pid != 0) {
+      m_killed = true;
+      (void)::kill(m_pid, SIGKILL);
+    }
   }
 
   void Engine::stop(std::string reason) {
@@ -440,7 +454,7 @@ namespace luciole::incant {
     m_sent = 0;
     m_queued = 0;
     if (m_pid != 0) {
-      collect(std::exchange(m_pid, 0));
+      collect(std::exchange(m_pid, 0), m_killed);
     }
   }
 

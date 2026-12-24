@@ -193,6 +193,7 @@
     },
     "find": {
       "count": "Found: {count}",
+      "gave-up": "This pattern takes too long.",
       "match-case": "Match case",
       "next": "Next match (F3)",
       "none": "No matches",

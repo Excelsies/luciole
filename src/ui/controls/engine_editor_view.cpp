@@ -103,6 +103,10 @@ void EngineEditorView::setShown(bool shown) {
     setComposing({}, 0);
     closePlaces();
     point(std::nullopt, false);
+    if (m_find) {
+      m_find->search.reset();
+      m_find->replaces = false;
+    }
     releaseGraphics();
     return;
   }

@@ -546,6 +546,7 @@ test_table = [
   {'name': 'incant-protocol', 'suite': 'text-engine', 'deps': [incant_dep]},
   {'name': 'git-committed-file', 'suite': 'text-engine', 'deps': [git_dep], 'timeout': 120},
   {'name': 'incant-engine', 'suite': 'text-engine', 'deps': [incant_dep], 'env': gio_env, 'timeout': 120},
+  {'name': 'incant-pattern-search', 'suite': 'text-engine', 'deps': [incant_dep], 'env': gio_env, 'timeout': 120},
   {'name': 'user-file-save', 'suite': 'text-engine', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'user-file-save-check', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'user-file-save-permissions', 'deps': [fs_dep], 'env': gio_env},
