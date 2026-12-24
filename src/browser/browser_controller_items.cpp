@@ -40,7 +40,8 @@ void luciole::BrowserController::storeFolderSize(
     m_folderSizeCache.insert_or_assign(id, FolderSizeCache{totals, etag});
     return;
   }
-  const bool number = kept != m_folderSizeCache.end() && kept->second.totals.changed == 0
+  const bool number = kept != m_folderSizeCache.end()
+      && kept->second.totals.changed == 0
       && kept->second.totals.phase == FolderTotalsPhase::Complete;
   FolderSizeCache next = number ? kept->second : FolderSizeCache{totals, etag};
   const bool sameListing = kept != m_folderSizeCache.end() && kept->second.etag == etag;
@@ -49,8 +50,8 @@ void luciole::BrowserController::storeFolderSize(
   next.stale = number && next.cuts == 1;
   const auto gap = std::clamp<std::chrono::steady_clock::duration>(8 * walk, kMinCutWait, kMaxCutWait);
   const auto steps = std::max(next.cuts, std::uint8_t{2}) - 2;
-  next.until = std::chrono::steady_clock::now()
-      + std::min<std::chrono::steady_clock::duration>(gap * (1 << steps), kMaxCutWait);
+  next.until =
+      std::chrono::steady_clock::now() + std::min<std::chrono::steady_clock::duration>(gap * (1 << steps), kMaxCutWait);
   m_folderSizeCache.insert_or_assign(id, next);
 }
 
@@ -83,7 +84,8 @@ void luciole::BrowserController::markFolderSizesStale() {
 // A kept count whose recount failed is not asked again until its wait is over.
 bool luciole::BrowserController::folderItemsWaiting(EntryId id) const {
   const auto counted = m_folderItemsCache.find(id);
-  return counted != m_folderItemsCache.end() && counted->second.failures > 0
+  return counted != m_folderItemsCache.end()
+      && counted->second.failures > 0
       && std::chrono::steady_clock::now() < counted->second.until;
 }
 

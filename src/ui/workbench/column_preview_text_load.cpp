@@ -65,7 +65,9 @@ namespace luciole {
         m_tiles->showLoading();
         startTextDocumentLoad(
             m_entry.location(),
-            {.name = m_entry.name, .contentType = std::string_view(m_entry.contentType.value_or("")), .charset = m_charset},
+            {.name = m_entry.name,
+             .contentType = std::string_view(m_entry.contentType.value_or("")),
+             .charset = m_charset},
             m_token, [this, alive = lifetime(), generation = m_generation](const TextDocument& document) {
               if (!alive.expired() && generation == m_generation && document.state != TextDocumentState::Cancelled) {
                 shown(document);

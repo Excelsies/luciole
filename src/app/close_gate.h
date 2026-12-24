@@ -72,8 +72,8 @@ namespace luciole {
   // (Escape, the close button) keeps the page's changes, which ends the close with the page still open. With nothing
   // unsaved, `action` runs now, also while another request waits.
   void closePagesThen(
-      CloseGate& gate, std::vector<std::uint64_t> pages, std::function<bool(std::uint64_t)> unsaved,
-      std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)> ask,
+      CloseGate& gate, std::vector<std::uint64_t> pages, const std::function<bool(std::uint64_t)>& unsaved,
+      const std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)>& ask,
       std::function<void()> action
   );
 } // namespace luciole

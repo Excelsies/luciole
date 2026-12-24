@@ -303,7 +303,7 @@ namespace luciole {
 
   WorkbenchSession::WorkbenchSession(
       Node& pane, InputArea* listFocus, MeasureCache& cache, FileIconCache& icons,
-      const std::function<std::uint32_t()>& modifiers, WorkbenchModelOptions options
+      const std::function<std::uint32_t()>& modifiers, const WorkbenchModelOptions& options
   )
       : m_model(cache, options), m_lookahead({}, false, true), m_parent(pane.parent()), m_pane(&pane) {
     if (m_parent == nullptr) {

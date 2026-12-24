@@ -1289,7 +1289,10 @@ void WorkspaceApplication::execute(
       limitError();
     } else if (source.secondary) {
       const auto secondary = m_model.addPane(window);
-      createPage(window, secondary, m_pages.at(source.secondary)->location(), source.secondary, PageSource::Duplicate, PageOpening::Entered);
+      createPage(
+          window, secondary, m_pages.at(source.secondary)->location(), source.secondary, PageSource::Duplicate,
+          PageOpening::Entered
+      );
       m_model.resize(window, source.fraction);
       if (source.active == source.primary) {
         m_model.focus(window, clone);

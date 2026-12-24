@@ -282,7 +282,7 @@ namespace {
     const auto selection = seat.clipboard.text.value_or("");
     TEST_CHECK(selection.size() > 30);
     auto& select = rig.view->encodingRow().otherShown() ? rig.view->encodingRow().otherSelect()
-                                                         : rig.view->encodingRow().candidateSelect();
+                                                        : rig.view->encodingRow().candidateSelect();
     TEST_CHECK(select.visible() && select.width() > 0);
     for (int click = 0; click < 2; ++click) { // open, then close
       seat.clipboard.text.reset();
@@ -311,7 +311,8 @@ namespace {
     TEST_CHECK(seat.dispatcher.focusedArea() == nullptr); // a click on a control leaves no keyboard behind
   }
 
-  // A popup surface for the dropdowns: it opens, is chosen from or is dismissed, as the seat's popup tells its dropdown.
+  // A popup surface for the dropdowns: it opens, is chosen from or is dismissed, as the seat's popup tells its
+  // dropdown.
   class PopupHost final : public SelectPopupContext {
   public:
     void openSelectDropdown(const DropdownRequest& /*request*/, DropdownCallbacks callbacks) override {
@@ -433,7 +434,8 @@ namespace {
 
   // Shift+Tab from the text goes round the card once: every stop is a control the eye can find and a key can work, a
   // button of the card that is shown and enabled, or the encoding dropdown, and nothing else takes a stop.
-  void everyTabStopOfTheCardIsAControl(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
+  void
+  everyTabStopOfTheCardIsAControl(::test::SceneCapture& capture, const luciole::test::preview::PreviewFiles& files) {
     Rig rig(capture, files);
     rig.show("style.css");
     (void)rig.settle(kWidth, kHeight, 1.0F);
@@ -464,7 +466,12 @@ namespace {
       for (const Node* node = reached; node != nullptr && !inEncoding; node = node->parent()) {
         inEncoding = node == &rig.view->encodingRow();
       }
-      std::println("tab stop {}: {}", stops, button != nullptr ? "a button" : inEncoding ? "the encoding row" : "OTHER");
+      std::println(
+          "tab stop {}: {}", stops,
+          button != nullptr ? "a button"
+              : inEncoding  ? "the encoding row"
+                            : "OTHER"
+      );
       // The dropdown's selected-text label sits inside its row but is only text: it is not a stop.
       TEST_CHECK(dynamic_cast<const Label*>(reached) == nullptr);
       TEST_CHECK(button != nullptr || inEncoding);

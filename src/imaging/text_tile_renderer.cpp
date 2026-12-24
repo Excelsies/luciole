@@ -29,7 +29,9 @@ namespace luciole {
       return v <= 0.04045 ? v / 12.92 : std::pow((v + 0.055) / 1.055, 2.4);
     }
 
-    double luminance(const Color& c) { return (0.2126 * linear(c.r)) + (0.7152 * linear(c.g)) + (0.0722 * linear(c.b)); }
+    double luminance(const Color& c) {
+      return (0.2126 * linear(c.r)) + (0.7152 * linear(c.g)) + (0.0722 * linear(c.b));
+    }
 
     double contrast(const Color& a, const Color& b) {
       const double la = luminance(a);
@@ -45,7 +47,8 @@ namespace luciole {
         return theme;
       }
       for (std::size_t role = 0; role < theme.roles.size(); ++role) {
-        const double floor = role == static_cast<std::size_t>(formats::StyleRole::Plain) ? kPlainContrast : kRoleContrast;
+        const double floor =
+            role == static_cast<std::size_t>(formats::StyleRole::Plain) ? kPlainContrast : kRoleContrast;
         if (contrast(theme.roles[role], theme.selection) < floor) {
           theme.roles[role] = *theme.selectedText;
         }
@@ -67,8 +70,9 @@ namespace luciole {
       }
     }
 
-    // Draws `draw` within `area`: with `inside` false where the selection is not, true where it is, so a stretch of text
-    // or a mark is painted in the colors of the pixels it lies on. Without a selection it is drawn once, not inside.
+    // Draws `draw` within `area`: with `inside` false where the selection is not, true where it is, so a stretch of
+    // text or a mark is painted in the colors of the pixels it lies on. Without a selection it is drawn once, not
+    // inside.
     template <class Draw>
     void paintBySelection(cairo_t* cr, const cairo_region_t* selected, const cairo_rectangle_int_t& area, Draw draw) {
       if (selected == nullptr) {
@@ -100,7 +104,8 @@ namespace luciole {
         .height = piece.height
     };
     paintBySelection(cr, selected, area, [&](bool inside) {
-      const auto& color = (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Punctuation)];
+      const auto& color =
+          (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Punctuation)];
       cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
       cairo_move_to(cr, x, piece.textY);
       pango_cairo_show_layout(cr, layout.get());
@@ -153,7 +158,8 @@ namespace luciole {
           .height = piece.height
       };
       paintBySelection(cr, selected, area, [&](bool inside) {
-        const auto& color = (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Comment)];
+        const auto& color =
+            (inside ? selectedTheme : theme).roles[static_cast<std::size_t>(formats::StyleRole::Comment)];
         cairo_set_source_rgba(cr, color.r, color.g, color.b, color.a);
         cairo_move_to(cr, piece.textX + visible, piece.textY);
         pango_cairo_show_layout(cr, mark.get());

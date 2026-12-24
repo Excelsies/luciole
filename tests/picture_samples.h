@@ -48,7 +48,8 @@ namespace luciole::test::pictures {
   inline void put32(Bytes& out, std::uint32_t value) {
     const std::array<std::uint8_t, 4> bytes{
         static_cast<std::uint8_t>(value & 0xFFU), static_cast<std::uint8_t>((value >> 8) & 0xFFU),
-        static_cast<std::uint8_t>((value >> 16) & 0xFFU), static_cast<std::uint8_t>((value >> 24) & 0xFFU)};
+        static_cast<std::uint8_t>((value >> 16) & 0xFFU), static_cast<std::uint8_t>((value >> 24) & 0xFFU)
+    };
     out.insert(out.end(), bytes.begin(), bytes.end());
   }
 

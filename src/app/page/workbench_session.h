@@ -150,7 +150,7 @@ namespace luciole {
     // the keyboard modifiers held.
     WorkbenchSession(
         Node& pane, InputArea* listFocus, MeasureCache& cache, FileIconCache& icons,
-        const std::function<std::uint32_t()>& modifiers, WorkbenchModelOptions options = {}
+        const std::function<std::uint32_t()>& modifiers, const WorkbenchModelOptions& options = {}
     );
     ~WorkbenchSession();
     WorkbenchSession(const WorkbenchSession&) = delete;

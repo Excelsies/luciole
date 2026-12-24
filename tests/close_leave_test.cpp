@@ -86,7 +86,6 @@ namespace {
     TEST_CHECK(workspace.closed().empty() && workspace.windows().at(window).tabCount() == 1);
   }
 
-
   struct Folder {
     Files files;
     Folder() {
@@ -104,6 +103,7 @@ namespace {
 
     void ask(std::vector<Rig*> rigs) {
       std::vector<std::uint64_t> ids;
+      ids.reserve(rigs.size());
       for (std::uint64_t id = 0; id < rigs.size(); ++id) {
         ids.push_back(id);
       }

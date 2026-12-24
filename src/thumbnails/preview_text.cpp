@@ -193,8 +193,7 @@ namespace luciole {
     g_task_run_in_thread(task.get(), [](GTask* task, gpointer, gpointer data, GCancellable* cancel) {
       const auto& work = *static_cast<HighlightJob*>(data);
       auto spans = std::make_unique<HighlightSpans>(unlessItThrows(
-          "colors",
-          [&] { return previewHighlights(*work.document, work.colorsOf(*work.document, work.name, cancel)); },
+          "colors", [&] { return previewHighlights(*work.document, work.colorsOf(*work.document, work.name, cancel)); },
           [] { return HighlightSpans{}; }
       ));
       g_task_return_pointer(task, spans.release(), [](gpointer p) { delete static_cast<HighlightSpans*>(p); });

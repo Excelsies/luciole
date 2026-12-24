@@ -173,8 +173,9 @@ namespace {
     // Longer than the probe can read in both of its tries (kTimeLimit, then kRetryLimit) at an assumed 2 GiB/s, the
     // fastest a demuxer scans zeros, times four for a faster machine.
     constexpr std::uintmax_t kMostBytesPerSecond = std::uintmax_t{2} << 30;
-    constexpr auto kProbeSeconds =
-        std::chrono::duration_cast<std::chrono::seconds>(luciole::MediaProbe::kTimeLimit + luciole::MediaProbe::kRetryLimit);
+    constexpr auto kProbeSeconds = std::chrono::duration_cast<std::chrono::seconds>(
+        luciole::MediaProbe::kTimeLimit + luciole::MediaProbe::kRetryLimit
+    );
     constexpr std::uintmax_t kOutlastingSize = kMostBytesPerSecond * kProbeSeconds.count() * 4;
     std::error_code error;
     fs::resize_file(rig.files.folder() / "cut.mkv", kOutlastingSize, error);

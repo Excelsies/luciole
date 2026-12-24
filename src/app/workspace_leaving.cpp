@@ -126,8 +126,8 @@ void WorkspaceApplication::reveal(luciole::TabId page) {
 bool WorkspaceApplication::mayClose(luciole::WindowId window) {
   // A close the gate's action starts was agreed to by every page of the window.
   if (m_leaving.allowsClose(g_stopRequested != 0, std::ranges::any_of(windowPages(window), [this](auto page) {
-        return unsaved(page);
-      }))) {
+                              return unsaved(page);
+                            }))) {
     return true;
   }
   // close() is running: the questions open on the next main loop iteration.

@@ -12,9 +12,7 @@ namespace {
     PreviewSnapshot snapshot;
     snapshot.status = status;
     snapshot.text = std::move(text);
-    DirectoryEntry entry{
-        .id = 1, .place = {}, .name = name, .size = std::nullopt, .modifiedSeconds = std::nullopt
-    };
+    DirectoryEntry entry{.id = 1, .place = {}, .name = name, .size = std::nullopt, .modifiedSeconds = std::nullopt};
     entry.contentType = type;
     snapshot.entry = std::move(entry);
     return snapshot;

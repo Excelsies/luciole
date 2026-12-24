@@ -108,8 +108,8 @@ void luciole::CloseGate::abandon(Abandon reason) {
 }
 
 void luciole::closePagesThen(
-    CloseGate& gate, std::vector<std::uint64_t> pages, std::function<bool(std::uint64_t)> unsaved,
-    std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)> ask,
+    CloseGate& gate, std::vector<std::uint64_t> pages, const std::function<bool(std::uint64_t)>& unsaved,
+    const std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)>& ask,
     std::function<void()> action
 ) {
   if (std::ranges::none_of(pages, unsaved)) {

@@ -11,11 +11,10 @@ namespace {
     }
     return pages;
   }
-}
+} // namespace
 
-std::vector<luciole::TabId> luciole::leavingPages(
-    const TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command
-) {
+std::vector<luciole::TabId>
+luciole::leavingPages(const TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command) {
   const auto found = workspace.windows().find(window);
   if (found == workspace.windows().end() || workspace.owner(page) != window) {
     return {};
@@ -34,7 +33,7 @@ std::vector<luciole::TabId> luciole::leavingPages(
     // Shared tabs: the pane's page goes, its tab stays with the other page.
     const auto shown = workspace.visible(record);
     return shown.secondary && (page == shown.primary || page == shown.secondary) ? std::vector<TabId>{page}
-                                                                                   : std::vector<TabId>{};
+                                                                                 : std::vector<TabId>{};
   }
   case WorkspaceCommand::Split: {
     if (record.hasPaneTabs()) {

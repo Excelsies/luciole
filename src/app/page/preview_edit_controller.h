@@ -146,8 +146,8 @@ namespace luciole {
     // Save and the save succeeded.
     // With `dismissCancels`, closing the question without choosing No keeps the changes and the editor, and `resume`
     // runs with the changes still unsaved. That holds whenever such a leave waits on the question: every other request
-    // waiting with it, the page's own leave and Stop Editing included, is given up too, so nothing is lost. Without one,
-    // the same dismissal means No.
+    // waiting with it, the page's own leave and Stop Editing included, is given up too, so nothing is lost. Without
+    // one, the same dismissal means No.
     bool leave(std::function<void()> resume, bool dismissCancels = false);
     // The page is deactivated while the question is shown: its popup closes without an answer and the question is
     // shown again by onFrame() once the page can show it.
@@ -233,7 +233,7 @@ namespace luciole {
     bool m_hadKeyboard = false; // the editor had the keyboard in its last shown frame
     bool m_leaving = false;
     bool m_cancelLeaves = false; // a leave that gives up when the question is closed without a choice waits
-    bool m_noChosen = false;      // No was pressed, as against Escape or the close button
+    bool m_noChosen = false;     // No was pressed, as against Escape or the close button
     // The save.
     std::optional<FileShape> m_savedShape;
     FileShape m_savingShape;
