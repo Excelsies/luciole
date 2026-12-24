@@ -13,6 +13,7 @@
 #include <glib.h>
 #include <optional>
 #include <ranges>
+#include <sys/prctl.h>
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -126,8 +127,11 @@ namespace luciole::incant {
     const std::unique_ptr<char*, decltype(&g_strfreev)> environment(
         g_environ_setenv(g_get_environ(), "GLIBC_TUNABLES", kMallocSettings, TRUE), &g_strfreev
     );
+    // It ends with this process, also when that is killed while the engine is busy and does not see its input close.
+    // The signal comes when the thread that starts the engine ends, which is the main one.
+    const auto endWithUs = [](gpointer) { (void)::prctl(PR_SET_PDEATHSIG, SIGKILL); };
     if (g_spawn_async_with_fds(
-            nullptr, arguments.data(), environment.get(), G_SPAWN_DO_NOT_REAP_CHILD, nullptr, nullptr, &pid,
+            nullptr, arguments.data(), environment.get(), G_SPAWN_DO_NOT_REAP_CHILD, endWithUs, nullptr, &pid,
             theirInput.value, theirOutput.value, -1, &error
         )
         == FALSE) {

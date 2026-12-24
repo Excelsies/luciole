@@ -325,7 +325,7 @@ Regressions: [user file save](../../tests/user_file_save_test.cpp) and [text fac
 
 ## The Incant editor
 
-With `workbench_incant_editor` on, a text file is edited through `incant-engine`, a program of its own that holds the text, the undo history and the selections, and answers over its standard input and output. Luciole draws what it answers and sends keys and presses as requests. `src/incant` is the client and knows nothing of views:
+With `workbench_incant_editor` on, a text file is edited through `incant-engine`, a program of its own that holds the text, the undo history and the selections, and answers over its standard input and output. It ends with Luciole, however that ends. Luciole draws what it answers and sends keys and presses as requests. `src/incant` is the client and knows nothing of views:
 
 - [engine_path](../../src/incant/engine_path.h) finds the program: `INCANT_ENGINE`, then beside Luciole's executable, then its libexec folder.
 - [protocol](../../src/incant/protocol.h) builds requests and reads answers. Every length and count is checked against the bytes that are there before it is used; anything else is a malformed frame.

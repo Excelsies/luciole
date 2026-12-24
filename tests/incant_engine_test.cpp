@@ -4,6 +4,7 @@
 #include "test_check.h"
 
 #include <algorithm>
+#include <array>
 #include <cerrno>
 #include <chrono>
 #include <csignal>
@@ -18,7 +19,10 @@
 #include <print>
 #include <string>
 #include <string_view>
+#include <sys/prctl.h>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -309,12 +313,40 @@ namespace {
     second.reset();
     return pid;
   }
+
+  // An engine that is busy, so that it does not see its input close, is gone at once when the process that started it
+  // is killed.
+  void endsWithAKilledProcess() {
+    const Fake busy({}, "exec sleep 60");
+    std::array<int, 2> told{};
+    TEST_CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 1) == 0 && ::pipe(told.data()) == 0); // its orphan comes to this process
+    const auto owner = ::fork();
+    if (owner == 0) {
+      const auto engine = incant::Engine::start(busy.program);
+      const int pid = engine ? (*engine)->pid() : 0;
+      (void)!::write(told[1], &pid, sizeof pid);
+      ::pause();
+      ::_exit(0);
+    }
+    int engine = 0;
+    TEST_CHECK(::read(told[0], &engine, sizeof engine) == sizeof engine && engine > 0 && running(engine));
+    ::close(told[0]);
+    ::close(told[1]);
+    const auto start = Clock::now();
+    int status = 0;
+    TEST_CHECK(::kill(owner, SIGKILL) == 0 && ::waitpid(owner, &status, 0) == owner);
+    const bool gone = ::waitpid(engine, &status, 0) == engine;
+    TEST_CHECK(gone && WIFSIGNALED(status) && WTERMSIG(status) == SIGKILL);
+    TEST_CHECK(Clock::now() - start < std::chrono::seconds(5));
+    TEST_CHECK(::prctl(PR_SET_CHILD_SUBREAPER, 0) == 0);
+  }
 } // namespace
 
 int main() {
   readsFramesInPieces();
   takesAnswersInAnyOrder();
   failures();
+  endsWithAKilledProcess();
   neverWaitsForAFullPipe();
   findsTheProgram();
   const auto program = incant::findEngine(incant::EnginePlaces::fromProcess());
