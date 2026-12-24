@@ -23,11 +23,11 @@ namespace {
     return of(used.ru_utime) + of(used.ru_stime);
   }
 
-  // Kilobytes only this process holds.
-  std::size_t memory() {
+  // Kilobytes only one process holds, this one if none is named.
+  std::size_t memory(const std::string& process = "self") {
     Pump::pump();
     (void)::malloc_trim(0);
-    std::ifstream in("/proc/self/smaps_rollup");
+    std::ifstream in("/proc/" + process + "/smaps_rollup");
     std::size_t out = 0;
     for (std::string line; std::getline(in, line);) {
       if (line.starts_with("Private_")) {
@@ -86,6 +86,7 @@ namespace {
     TEST_CHECK(::test::withinBudget(opened, 50, "milliseconds to open 1 MB"));
     std::println("{:.1f} ms until the changes were known, {:.1f} ms of drawing left out", compared, drawing);
     TEST_CHECK(rig.view->summary()->changes > 200);
+    std::println("{} kB in the engine", memory(std::to_string(rig.engine->pid())));
     std::println("{} kB before, {} kB with the view, {} lines held", before, memory(), rig.view->linesHeld());
 
     double worst = 0;

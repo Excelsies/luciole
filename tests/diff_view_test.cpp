@@ -162,6 +162,10 @@ namespace {
         at.width *= 20;
         const auto& colors = broken.view->colors();
         const auto fill = bytesOf(side == DiffSide::Older ? colors.removedLine : colors.addedLine);
+        // No word changed, so the lines have the lighter color only.
+        TEST_CHECK(
+            pixelsOf(pixels, at, 1, bytesOf(side == DiffSide::Older ? colors.removedWord : colors.addedWord), 6) == 0
+        );
         noted.push_back(pixelsOf(pixels, at, 1, fill, 6) < static_cast<std::size_t>(at.width * at.height) - 12);
       }
       return noted;
