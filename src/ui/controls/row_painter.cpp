@@ -89,7 +89,8 @@ namespace luciole {
   }
 
   bool RowPainter::start(std::chrono::microseconds budget) {
-    m_until = std::chrono::steady_clock::now() + budget;
+    m_budget = budget;
+    m_until.reset();
     return m_atlas && m_atlas->ready();
   }
 
@@ -103,7 +104,11 @@ namespace luciole {
     if (const auto* slot = m_atlas->find(character, cells)) {
       return slot;
     }
-    if (std::chrono::steady_clock::now() >= m_until) {
+    // The time starts with the first one, so that every draw adds at least that.
+    const auto now = std::chrono::steady_clock::now();
+    if (!m_until) {
+      m_until = now + m_budget;
+    } else if (now >= *m_until) {
       m_missing = true;
       return nullptr;
     }

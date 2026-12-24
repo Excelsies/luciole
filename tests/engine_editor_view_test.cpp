@@ -355,6 +355,24 @@ namespace {
     TEST_CHECK(both.painter.cellWidth() > 0);
   }
 
+  // A draw always adds a character that is still missing, however long those it has already take. A view that is slow
+  // to fill would ask for frames without end otherwise.
+  void drawsMoreWithEachFrame(::test::SceneCapture& capture) {
+    TwoTexts slow;
+    slow.budget = std::chrono::microseconds(0);
+    std::size_t quads = 0;
+    std::size_t draws = 0;
+    do {
+      slow.markLayoutDirty();
+      (void)capture.capture(slow, 400, 100, 1);
+      TEST_CHECK(slow.quads() > quads);
+      quads = slow.quads();
+      ++draws;
+    } while (slow.painter.missing());
+    // "old line", "new" and the mark hold eight different characters with ink; the l, the e and the n come twice.
+    TEST_CHECK(quads == 7 + 3 + 1 && draws == 8);
+  }
+
   // Many characters in one draw make the texture grow, for some counts once more when they are put in again. What is on
   // the screen is right all the same.
   void growsWithinOneDraw(::test::SceneCapture& capture, std::uint32_t count) {
@@ -484,6 +502,7 @@ int main() {
   restsAndLetsGo(*capture);
   readsInEveryPalette();
   followsThePalette(*capture);
+  drawsMoreWithEachFrame(*capture);
   paintsRowsOfTwoTexts(*capture);
   for (const std::uint32_t count : {500U, 700U, 800U, 900U, 1000U, 1100U}) {
     growsWithinOneDraw(*capture, count);

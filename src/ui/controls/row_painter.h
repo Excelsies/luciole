@@ -8,6 +8,7 @@
 #include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string_view>
 
@@ -21,8 +22,8 @@ namespace luciole {
   // Puts rows of colored text into glyph batches, one character to a cell. It knows nothing of the text the rows come
   // from, so rows of several texts can stand in one view, at any height. Coordinates are device pixels.
   //
-  // A frame draws at most the budget given of characters that no view has drawn before; missing() then tells that
-  // others were left out, and the same call in the next frame draws more of them.
+  // A frame spends at most the budget given on characters that no view has drawn before, and always draws one of them;
+  // missing() then tells that others were left out, and the same call in the next frame draws more of them.
   class RowPainter {
   public:
     struct Row {
@@ -96,8 +97,9 @@ namespace luciole {
     int m_cellHeight = 0;
     bool m_missing = false;
     std::uint64_t m_generation = 0; // of the texture the batches were filled from
-    std::chrono::steady_clock::time_point m_until;
-    std::array<Color, 14> m_colors{}; // by TokenKind
+    std::chrono::microseconds m_budget{0};
+    std::optional<std::chrono::steady_clock::time_point> m_until; // set by the first new character of a draw
+    std::array<Color, 14> m_colors{};                             // by TokenKind
     Color m_plain;
     Color m_quiet;
     Color m_selection;
