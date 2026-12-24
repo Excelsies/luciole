@@ -30,7 +30,7 @@ namespace luciole {
     static constexpr int kMostDoublings = 10; // far past the cap for any base
 
     bool m_known = false;
-    Clock::time_point m_end{};
+    Clock::time_point m_end;
     Clock::duration m_took{};
     int m_doublings = 0;
   };

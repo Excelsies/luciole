@@ -1071,7 +1071,8 @@ void luciole::BrowserController::forgetFolderSizes() {
 const luciole::FolderTotalsSnapshot* luciole::BrowserController::folderSize(EntryId id) const {
   const auto found = m_folderSizeCache.find(id);
   // A walk cut short that left no number to keep reads as a folder still being measured (fork).
-  const bool noNumber = found != m_folderSizeCache.end() && found->second.totals.changed > 0
+  const bool noNumber = found != m_folderSizeCache.end()
+      && found->second.totals.changed > 0
       && found->second.totals.phase == FolderTotalsPhase::Complete;
   return found == m_folderSizeCache.end() || noNumber ? nullptr : &found->second.totals;
 }
@@ -1346,12 +1347,10 @@ void luciole::BrowserController::folderSizeSlotChanged(std::size_t index) {
   }
   slot.running = false;
   const bool cacheable = totals.phase == FolderTotalsPhase::Complete || totals.phase == FolderTotalsPhase::Unsupported;
-  if (cacheable && slot.id != 0) {
-    if (m_model.entry(slot.id) != nullptr) {
-      storeFolderSize(slot.id, totals, slot.etag, std::chrono::steady_clock::now() - slot.started);
-      if (totals.phase == FolderTotalsPhase::Complete) {
-        scheduleFolderSort();
-      }
+  if (cacheable && slot.id != 0 && m_model.entry(slot.id) != nullptr) {
+    storeFolderSize(slot.id, totals, slot.etag, std::chrono::steady_clock::now() - slot.started);
+    if (totals.phase == FolderTotalsPhase::Complete) {
+      scheduleFolderSort();
     }
   }
   slot.id = 0;

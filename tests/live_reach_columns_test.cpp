@@ -202,6 +202,7 @@ namespace {
     // `locations` changes below the page's folder, each in a folder of its own.
     void many(Tree& tree, int locations) {
       std::vector<Location> changed;
+      changed.reserve(static_cast<std::size_t>(locations));
       for (int i = 0; i < locations; ++i) {
         changed.push_back(at(tree.root / "C" / std::format("q{}", i) / "f"));
       }
@@ -342,6 +343,7 @@ namespace {
     TEST_CHECK(before.has_value());
     put(tree.root / "C" / "x" / "new", kAdded); // x changes, and no notice names it
     std::vector<Location> changed;
+    changed.reserve(257);
     for (int i = 0; i < 257; ++i) {
       changed.push_back(at(tree.root / "D" / "z" / std::format("f{}", i)));
     }

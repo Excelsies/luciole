@@ -152,7 +152,7 @@ namespace {
     page.browser.setFolderSizeEnabled(true);
     const auto& model = page.browser.model();
     const auto row = *std::ranges::find_if(model.rows(), [&](auto id) { return model.entry(id)->name == "C"; });
-    const auto cell = [&]() -> std::optional<std::uint64_t> {
+    const auto cell = [&] -> std::optional<std::uint64_t> {
       page.browser.requestFolderSize(row);
       const auto* totals = page.browser.folderSize(row);
       return totals && !totals->partial() ? std::optional(totals->bytes) : std::nullopt;

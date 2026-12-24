@@ -104,7 +104,7 @@ namespace {
       pump.until([&] {
         walks.update();
         const auto done = [](const WorkbenchWalks::Walk& walk) { return walk.started && walk.finished; };
-        const auto child = walkOfC();
+        const auto* const child = walkOfC();
         return walks.folderFinished() && (child == nullptr || done(*child));
       });
     }
@@ -113,8 +113,8 @@ namespace {
       pump.until([&] {
         const auto status = service.status();
         return status.queued + status.running == 0
-            && cache.own(open).measuring == false
-            && cache.own(open.child("C")).measuring == false;
+            && !cache.own(open).measuring
+            && !cache.own(open.child("C")).measuring;
       });
     }
     const WorkbenchWalks::Walk* walkOfC() const {

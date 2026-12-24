@@ -89,7 +89,7 @@ namespace {
   // A page's browser on the fixture, with the shared folder totals installed as the application does.
   class Page {
   public:
-    explicit Page(Fixture& fixture, luciole::SortOptions sort = {}) : browser(sort, false, true), m_fixture(fixture) {
+    explicit Page(Fixture& fixture, luciole::SortOptions sort = {}) : browser(sort, false, true) {
       fixture.services.shareFolderTotals();
       browser.open(at(fixture.path));
       pump.until([&] { return browser.model().snapshot().status == DirectoryStatus::Ready; });
@@ -113,9 +113,6 @@ namespace {
 
     BrowserController browser;
     Pump pump;
-
-  private:
-    Fixture& m_fixture;
   };
 
   void aFileMadeInAChildUpdatesTheChildsItemsCell() {
@@ -150,7 +147,7 @@ namespace {
       Fixture fixture;
       Page page(fixture);
       LiveReach reach(page.browser);
-      reach.setLive(!hidden, hidden ? false : true);
+      reach.setLive(!hidden, !hidden);
       page.expectItems("C", 3);
       write(fixture.path / "C" / "new");
       const std::vector<Location> changed{at(fixture.path / "C" / "new")};

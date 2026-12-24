@@ -40,7 +40,7 @@ namespace luciole {
     static constexpr std::size_t kJumpWalks = workbench::kJumpRows; // Jump ahead folders measured per folder
     static constexpr std::size_t kMaxAncestors = 64;
 
-    explicit WorkbenchModel(MeasureCache& cache, WorkbenchModelOptions options = {});
+    explicit WorkbenchModel(MeasureCache& cache, const WorkbenchModelOptions& options = {});
     // Never blocks: walks no other page holds are cancelled, a running build or listing is discarded. It may be
     // called from the changed callback; nothing starts afterwards.
     ~WorkbenchModel();

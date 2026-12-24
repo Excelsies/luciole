@@ -17,6 +17,7 @@ namespace {
 
   Reach reach(const std::string& folder, const std::vector<std::string>& changed) {
     std::vector<Location> locations;
+    locations.reserve(changed.size());
     for (const auto& path : changed) {
       locations.push_back(at(path));
     }
@@ -57,6 +58,7 @@ namespace {
 
   void moreThanSixteenChildrenIsWhole() {
     std::vector<std::string> changed;
+    changed.reserve(Reach::kMaxChildren + 1);
     for (std::size_t i = 0; i < Reach::kMaxChildren; ++i) {
       changed.push_back(std::format("/t/open/c{:02}/f", i));
     }
@@ -69,8 +71,9 @@ namespace {
 
   void moreThanTheLocationLimitIsWhole() {
     std::vector<std::string> changed;
+    changed.reserve(Reach::kMaxLocations + 1);
     for (std::size_t i = 0; i < Reach::kMaxLocations; ++i) {
-      changed.push_back("/elsewhere/f");
+      changed.emplace_back("/elsewhere/f");
     }
     TEST_CHECK(!reach("/t/open", changed).whole);
     changed.emplace_back("/elsewhere/f");

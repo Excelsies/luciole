@@ -27,7 +27,7 @@ namespace luciole {
     using Clock = std::chrono::steady_clock;
     using Listings = AncestorListings;
 
-    State(MeasureCache& measureCache, WorkbenchModelOptions modelOptions)
+    State(MeasureCache& measureCache, const WorkbenchModelOptions& modelOptions)
         : cache(measureCache), options(modelOptions), walks(
                                                           measureCache,
                                                           [this] {

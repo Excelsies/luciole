@@ -38,7 +38,8 @@ namespace luciole {
     bool checkContents = true;
     // Decides for a regular file from its content type; empty: an archive browses, anything else opens as given.
     std::function<LaunchAction(const Location&, std::string_view contentType)> decide;
-    std::function<void(const Location&)> reveal; // set whenever `decide` is; runs for LaunchAction::Reveal, once the folder is open
+    std::function<void(const Location&)>
+        reveal; // set whenever `decide` is; runs for LaunchAction::Reveal, once the folder is open
   };
 
   class BrowserController {
@@ -214,14 +215,16 @@ namespace luciole {
       EntryId id = 0;
       std::optional<std::string> etag; // the listing the walk started under
       bool running = false;
-      std::chrono::steady_clock::time_point started{}; // when the walk began (fork)
+      std::chrono::steady_clock::time_point
+          started{}; // NOLINT(readability-redundant-member-init): aggregates omit it. When the walk began (fork)
     };
     struct FolderSizeCache {
       FolderTotalsSnapshot totals;
       std::optional<std::string> etag;
-      bool stale = false; // kept for the cell while the folder is measured again
-      std::uint8_t cuts = 0; // walks in a row cut short by a change under this listing
-      std::chrono::steady_clock::time_point until{}; // a cut total counts as current until then (fork)
+      bool stale = false;                            // kept for the cell while the folder is measured again
+      std::uint8_t cuts = 0;                         // walks in a row cut short by a change under this listing
+      std::chrono::steady_clock::time_point until{}; // NOLINT(readability-redundant-member-init): aggregates omit it. A
+                                                     // cut total is current until then (fork)
     };
     bool folderSizeEligible(const DirectoryEntry& entry) const;
     void pumpFolderSizes();
@@ -248,7 +251,8 @@ namespace luciole {
       std::optional<FolderItemCount> count;
       std::optional<std::string> etag;
       std::uint8_t failures = 0; // recounts in a row that failed while this count was kept (fork)
-      std::chrono::steady_clock::time_point until{}; // a kept count is not asked again before then (fork)
+      std::chrono::steady_clock::time_point
+          until{}; // NOLINT(readability-redundant-member-init): aggregates omit it. Not asked again before then (fork)
     };
     FolderItemRules folderItemRules() const;
     void pumpFolderItems();

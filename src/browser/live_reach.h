@@ -28,7 +28,9 @@ namespace luciole {
     std::chrono::milliseconds viewEvery{2000};    // the same when a view that shows the rows is entered
     std::chrono::milliseconds settleFor{10'000};  // how long after a sweep its rows are compared with the listing
     WalkGapLimits listGap = {};                   // the gap of the list's own walk when no model measures it
-    std::function<std::chrono::steady_clock::time_point()> now = {}; // the steady clock when empty
+    std::function<std::chrono::steady_clock::time_point()>
+        now{}; // NOLINT(readability-redundant-member-init): designated initializers omit it. The steady clock when
+               // empty
   };
 
   // What the Workbench of a page measures and shows, which a reach tells of a change; each is optional.
@@ -62,7 +64,7 @@ namespace luciole {
     // Without a model, the walk of the page's folder is asked for by this call (the F5 of the sizes of its rows),
     // under its gap of that folder; `listWalkEnded` tells when a walk of the listed folder ended, whoever asked.
     void setListMeasure(std::function<void()> measure) { m_listMeasure = std::move(measure); }
-    void listWalkEnded(const Location& folder, std::chrono::steady_clock::duration took, bool stale);
+    void listWalkEnded(const Location& listed, std::chrono::steady_clock::duration took, bool stale);
 
     // The page is `active` (visible, no overlay) and updates are `deferred` (a drag, a menu, an inline rename). What
     // is held is applied once the page is active and not deferred. Cheap when nothing changed.
@@ -134,7 +136,7 @@ namespace luciole {
     const std::optional<Location>& folder();
     void forgetHeld();
     void add(const Location& location);
-    void columnChanged(const Location& folder);
+    void columnChanged(const Location& column);
     // A shown column listed its folder for the first time, with `rows` entries: the row above it must tell the same.
     void columnListed(const Location& column, std::size_t rows);
     void scheduleHeld(std::chrono::milliseconds delay);

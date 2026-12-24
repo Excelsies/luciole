@@ -60,6 +60,7 @@ namespace {
       if (folders == 0) {
         return {"X", "Y"};
       }
+      found.reserve(static_cast<std::size_t>(folders));
       for (int i = 0; i < folders; ++i) {
         found.push_back(std::format("g{:02}", i));
       }
@@ -275,6 +276,7 @@ namespace {
       return std::ranges::all_of(changed, [&](const auto& name) { return page.items(name).has_value(); });
     });
     std::vector<luciole::EntryId> ids;
+    ids.reserve(onScreen.size());
     for (const auto& name : onScreen) {
       ids.push_back(page.id(name));
     }

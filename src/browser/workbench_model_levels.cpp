@@ -129,7 +129,7 @@ void luciole::WorkbenchModel::State::enter(const Location& folder) {
   changes.watch(folder);
   readVisits();
   std::vector<std::size_t> every(levels->size());
-  std::iota(every.begin(), every.end(), std::size_t{0});
+  std::ranges::iota(every, std::size_t{0});
   listAncestors(std::move(every));
   rebuild = true;
 }

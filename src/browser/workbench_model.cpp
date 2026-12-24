@@ -209,7 +209,7 @@ void luciole::WorkbenchModel::State::publish(std::shared_ptr<const WorkbenchSnap
   notify();
 }
 
-luciole::WorkbenchModel::WorkbenchModel(MeasureCache& cache, WorkbenchModelOptions options)
+luciole::WorkbenchModel::WorkbenchModel(MeasureCache& cache, const WorkbenchModelOptions& options)
     : m_state(std::make_shared<State>(cache, options)) {
   m_state->listener = cache.addListener([weak = std::weak_ptr<State>(m_state)] {
     if (const auto state = weak.lock()) {
