@@ -3,7 +3,10 @@
 #include "engine_editor_rig.h"
 #include "ui/palette.h"
 
+#include <algorithm>
+#include <format>
 #include <linux/input-event-codes.h>
+#include <random>
 #include <string>
 #include <vector>
 
@@ -101,7 +104,7 @@ namespace {
     const auto over = rig.settle();
     const auto sign = [&](const ::test::GlPixels& pixels, std::uint32_t line) {
       const auto cell = *rig.view->cellRect(line, 0);
-      const auto back = pixels.at(static_cast<int>(x), static_cast<int>(rig.height) - 2);
+      const auto back = pixels.at(static_cast<int>(x), rig.height - 2);
       const LayoutRect room{.x = cell.x - 8 - cell.width, .y = cell.y, .width = cell.width, .height = cell.height};
       const Pixel behind{back[0], back[1], back[2]};
       return static_cast<std::size_t>(room.width * room.height) - pixelsOf(pixels, room, 1, behind, 30);
@@ -201,7 +204,7 @@ namespace {
     rig.key(XKB_KEY_Down);
     rig.type("x");
     TEST_CHECK(rig.selections() == std::vector{caret(at(rig, 8, 2))});
-    TEST_CHECK(rig.content().find("}\nixnt two") != std::string::npos);
+    TEST_CHECK(rig.content().contains("}\nixnt two"));
     rig.key(XKB_KEY_Up);
     rig.key(XKB_KEY_Up, KeyMod::Shift);
     TEST_CHECK((rig.selections() == std::vector<Selection>{{.anchor = at(rig, 7, 1), .head = at(rig, 0, 2)}}));
@@ -389,6 +392,368 @@ namespace {
     TEST_CHECK(kept->parent()->visible() && !gone->parent()->visible());
     TEST_CHECK(std::abs(rig.view->cellRect(7, 0)->y - cell.y - cell.height - 30) < 0.1F);
   }
+
+  // A press with Alt adds a caret.
+  void clicks(Rig& rig, std::initializer_list<std::pair<std::uint32_t, std::uint32_t>> places) {
+    for (const auto& [line, byte] : places) {
+      rig.clickAt(line, byte);
+      rig.held = KeyMod::Alt;
+    }
+    rig.held = 0;
+    rig.settle();
+  }
+
+  // Carets and selections in lines that are being hidden go to the line that stays, and the others stay.
+  void movesCaretsOut(::test::SceneCapture& capture) {
+    const std::vector<std::pair<std::uint32_t, std::string_view>> keys{
+        {XKB_KEY_BackSpace, "int one() \n  int a"},
+        {XKB_KEY_Return, "int one() {\n"},
+        {XKB_KEY_Delete, "int one() {  int a"}
+    };
+    for (const auto& [key, expected] : keys) {
+      Rig rig(capture, kSource, "a.cpp");
+      rig.settle();
+      rig.focus();
+      clicks(rig, {{1, 6}, {3, 4}, {11, 4}});
+      TEST_CHECK(rig.selections().size() == 3);
+      toggle(rig, 0);
+      TEST_CHECK((rig.selections() == std::vector{caret(11), caret(at(rig, 11, 4))}));
+      TEST_CHECK(rig.text->rows().caretLine == 11 && rig.view->lineHidden(1));
+      rig.key(key);
+      rig.settle();
+      TEST_CHECK(rig.content().starts_with(expected));
+      TEST_CHECK(key == XKB_KEY_BackSpace ? rig.view->lineHidden(1) : !rig.view->lineHidden(1));
+    }
+    Rig rig(capture, kSource, "a.cpp");
+    rig.settle();
+    rig.focus();
+    // One that only ends there, one inside, one over all of them, and the caret in view stays the last one.
+    rig.select({{.anchor = at(rig, 6, 2), .head = at(rig, 6, 8)}, caret(at(rig, 11, 0))});
+    toggle(rig, 0);
+    TEST_CHECK((rig.selections() == std::vector{caret(11), caret(at(rig, 11, 0))}));
+    rig.type("Z");
+    TEST_CHECK(rig.content().starts_with("int one() {Z\n  int a = 1;"));
+    rig.view->unfoldAll();
+    rig.settle();
+    rig.select({caret(at(rig, 11, 0)), {.anchor = at(rig, 0, 3), .head = at(rig, 4, 0)}});
+    toggle(rig, 0);
+    TEST_CHECK((rig.selections() == std::vector{caret(12), caret(at(rig, 11, 0))}));
+    TEST_CHECK(rig.text->rows().caretLine == 0);
+    rig.view->unfoldAll();
+    rig.settle();
+    const std::vector<Selection> over{{.anchor = 2, .head = at(rig, 9, 0)}};
+    rig.select(over);
+    toggle(rig, 0);
+    TEST_CHECK(rig.selections() == over && rig.view->lineHidden(3));
+  }
+
+  // Undone at several carets, moved by a key or put there by the application: no caret stays in hidden lines.
+  void opensForEveryCaret(::test::SceneCapture& capture) {
+    Rig rig(capture, kSource, "a.cpp");
+    rig.settle();
+    rig.focus();
+    clicks(rig, {{1, 6}, {11, 4}});
+    rig.type("p");
+    rig.settle();
+    rig.key(XKB_KEY_Escape);
+    rig.clickAt(8, 0);
+    toggle(rig, 0);
+    TEST_CHECK(rig.view->lineHidden(1));
+    rig.key('z', KeyMod::Ctrl, 'z');
+    rig.settle();
+    TEST_CHECK(shown(rig).size() == 13 && rig.selections().size() == 2);
+    toggle(rig, 0);
+    rig.select({caret(at(rig, 0, 11)), caret(at(rig, 11, 0))});
+    rig.key(XKB_KEY_Right);
+    rig.settle();
+    TEST_CHECK(shown(rig).size() == 13);
+    toggle(rig, 0);
+    toggle(rig, 8);
+    const auto inside = static_cast<std::uint32_t>(kSource.find("a = 2"));
+    rig.select({{.anchor = 0, .head = inside}, caret(at(rig, 11, 0))});
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12}));
+  }
+
+  // Taking away a line break beside hidden lines shows them, for every caret at once.
+  void opensForWhatIsJoined(::test::SceneCapture& capture) {
+    constexpr std::string_view kText = "import a\nimport b\nimport c\nx = 1\n\ndef f():\n    a\n    b\ny = 2\n";
+    const auto folded = [&](Rig& rig) {
+      rig.settle();
+      rig.focus();
+      rig.view->foldAll();
+      rig.settle();
+      TEST_CHECK((shown(rig) == Lines{0, 3, 4, 5, 8, 9}));
+    };
+    Rig back(capture, kText, "a.py");
+    folded(back);
+    back.select({caret(at(back, 3, 0)), caret(at(back, 8, 0))});
+    TEST_CHECK(back.view->lineHidden(1) && back.view->lineHidden(6));
+    back.key(XKB_KEY_BackSpace);
+    back.settle();
+    TEST_CHECK(back.content().contains("import cx = 1\n") && back.content().contains("    by = 2\n"));
+    TEST_CHECK(shown(back).size() == back.view->lineCount());
+    Rig forward(capture, kText, "a.py");
+    folded(forward);
+    forward.select({caret(at(forward, 0, 8)), caret(at(forward, 5, 8))});
+    forward.key(XKB_KEY_Delete);
+    forward.settle();
+    TEST_CHECK(forward.content().contains("import aimport b\n") && shown(forward).size() == forward.view->lineCount());
+    // Text beside them that joins nothing leaves them hidden.
+    Rig beside(capture, kText, "a.py");
+    folded(beside);
+    beside.select({caret(at(beside, 0, 8)), caret(at(beside, 3, 0)), caret(at(beside, 8, 0))});
+    beside.type("q");
+    beside.settle();
+    TEST_CHECK((shown(beside) == Lines{0, 3, 4, 5, 8, 9}));
+  }
+
+  // Lines at the end of a text have no line break after them.
+  void seesTextPutAtTheEnd(::test::SceneCapture& capture) {
+    for (const std::string_view put : {"9", "9\nd: 1", "\nd: 1"}) {
+      Rig rig(capture, "a:\n  b: 1\n  c: 2", "a.yaml");
+      rig.settle();
+      rig.focus();
+      rig.view->foldAll();
+      rig.settle();
+      TEST_CHECK((shown(rig) == Lines{0}));
+      // As an application does that edits the text itself: before the view knows of the caret.
+      rig.text->move(request::select({caret(17), caret(0)}));
+      rig.text->move(request::select({caret(0)}));
+      rig.text->edit(request::insert("z"));
+      rig.settle();
+      TEST_CHECK(rig.view->lineHidden(1));
+      rig.text->move(request::select({caret(18)}));
+      rig.text->edit(request::insert(put));
+      rig.text->move(request::select({caret(0)}));
+      rig.settle();
+      TEST_CHECK(rig.view->lineHidden(1) == put.starts_with('\n'));
+    }
+  }
+
+  // A line too long to be given whole is hidden to its end.
+  void hidesAllOfALongLine(::test::SceneCapture& capture) {
+    Rig rig(capture, "a:\n  b: " + std::string(100'000, 'x'), "a.yaml");
+    rig.settle();
+    rig.focus();
+    rig.view->goTo(90'000);
+    rig.settle();
+    rig.view->foldAll();
+    rig.settle();
+    TEST_CHECK(rig.selections() == std::vector{caret(2)} && rig.view->lineHidden(1));
+    rig.view->goTo(90'000);
+    rig.settle();
+    TEST_CHECK(rig.selections() == std::vector{caret(90'000)} && !rig.view->lineHidden(1));
+    rig.view->foldAll();
+    rig.settle();
+    rig.text->move(request::select({caret(100'008), caret(0)}));
+    rig.text->edit(request::insert("y"));
+    rig.settle();
+    TEST_CHECK(!rig.view->lineHidden(1));
+  }
+
+  // Lines go to other numbers without a change of the text's length, and folds with them.
+  void followsAnotherWrap(::test::SceneCapture& capture) {
+    const auto source = [](std::string_view first, std::string_view second) {
+      return std::format(
+          "void a() {{\n  1;\n}}\n/* {} */\nvoid b() {{\n  2;\n  3;\n}}\n/* {} */\nvoid c() {{\n  4;\n}}\n", first,
+          second
+      );
+    };
+    Rig rig(capture, source("aa bb\ncc", "ee\nff\ngg"), "a.cpp");
+    rig.height = 500;
+    rig.settle();
+    rig.focus();
+    for (const std::uint32_t line : {0U, 5U, 12U}) {
+      toggle(rig, line);
+    }
+    rig.text->reload(source("aa\nbb\ncc", "ee ff\ngg"));
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 14, 15}));
+  }
+
+  // A place that is asked for right after folding is shown, whether what can be folded was known or not.
+  void goesWhereItIsSent(::test::SceneCapture& capture) {
+    for (const bool known : {false, true}) {
+      Rig rig(capture, kSource, "a.cpp");
+      rig.settle();
+      rig.focus();
+      if (known) {
+        rig.view->foldAll();
+        rig.view->unfoldAll();
+        rig.settle();
+      }
+      const auto to = at(rig, 3, 4);
+      rig.view->foldAll();
+      rig.view->goTo(to);
+      rig.settle();
+      TEST_CHECK(rig.selections() == std::vector{caret(to)});
+      TEST_CHECK((shown(rig) == Lines{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12}));
+      rig.view->unfoldAll();
+      if (!known) {
+        rig.text->edit(request::insert("x")); // what can be folded is to be asked for again
+        rig.settle();
+      }
+      const auto inside = to + (known ? 0 : 1);
+      rig.view->fold();
+      rig.view->goTo(inside);
+      rig.settle();
+      TEST_CHECK(rig.selections() == std::vector{caret(inside)} && !rig.view->lineHidden(3));
+      if (!known) {
+        rig.key('z', KeyMod::Ctrl, 'z');
+        rig.settle();
+      }
+      // One that is there before goes to the line that stays.
+      rig.view->unfoldAll();
+      rig.view->goTo(to);
+      rig.view->foldAll();
+      rig.settle();
+      TEST_CHECK(rig.selections() == std::vector{caret(11)} && (shown(rig) == Lines{0, 7, 8, 10, 11, 12}));
+    }
+  }
+
+  std::vector<std::string> linesOf(const std::string& text) {
+    std::vector<std::string> out{""};
+    for (const char c : text) {
+      if (c == '\n') {
+        out.emplace_back();
+      } else {
+        out.back() += c;
+      }
+    }
+    return out;
+  }
+
+  // Edits of every kind at several carets among folds that come and go, some while others are on their way. What is
+  // hidden afterwards was hidden before, to the letter, and no caret is in it.
+  std::size_t neverHidesAChange(::test::SceneCapture& capture, unsigned seed, bool endsHidden) {
+    std::mt19937 random(seed);
+    const auto below = [&](std::size_t count) { return static_cast<std::uint32_t>(random() % count); };
+    std::string source;
+    for (int i = 0; i < 8; ++i) {
+      source += std::format("f{0}:\n  a{0}:\n    b{0}: 1\n    c{0}: 2\n  d{0}: 3\nv{0}: 4\n", i);
+    }
+    source += endsHidden ? "end:\n  x: 1\n  y: 2" : "";
+    Rig rig(capture, source, "a.yaml");
+    rig.height = 120;
+    rig.settle();
+    rig.focus();
+    std::size_t hiddenAfter = 0;
+    for (int step = 0; step < 60; ++step) {
+      if (step % 6 == 0) {
+        rig.view->foldAll();
+      } else if (step % 6 == 3) {
+        rig.view->unfoldAll();
+        rig.settle();
+        for (int i = 0; i < 4; ++i) {
+          rig.text->move(request::select({caret(below(rig.content().size() + 1))}));
+          rig.view->fold();
+          rig.settle();
+        }
+      }
+      rig.settle();
+      const auto before = linesOf(rig.content());
+      std::vector<std::string> held;
+      for (std::uint32_t line = 0; line < before.size(); ++line) {
+        if (rig.view->lineHidden(line)) {
+          held.push_back(before[line]);
+        }
+      }
+      const auto size = rig.content().size();
+      const auto edits = 1 + below(3);
+      std::string did;
+      for (std::uint32_t edit = 0; edit < edits; ++edit) {
+        // Beside folds more often than elsewhere.
+        std::vector<Selection> wanted;
+        for (std::uint32_t i = 0; i <= below(4); ++i) {
+          auto from = below(size + 1);
+          if (below(2) == 0) {
+            const auto line = below(before.size());
+            from = 0;
+            for (std::uint32_t l = 0; l < line; ++l) {
+              from += static_cast<std::uint32_t>(before[l].size()) + 1;
+            }
+            from += below(2) * static_cast<std::uint32_t>(before[line].size());
+          }
+          wanted.push_back({.anchor = from, .head = below(4) == 0 ? from + below(15) : from});
+        }
+        if (below(5) != 0) {
+          rig.text->move(request::select(wanted));
+        }
+        const auto kind = below(14);
+        did += std::format("{} ", kind);
+        switch (kind) {
+        case 0:
+          rig.key(XKB_KEY_Return);
+          break;
+        case 1:
+        case 2:
+          rig.key(XKB_KEY_BackSpace);
+          break;
+        case 3:
+          rig.key(XKB_KEY_Delete);
+          break;
+        case 4:
+          rig.key('q', 0, 'q');
+          break;
+        case 5:
+          rig.key('z', KeyMod::Ctrl, 'z');
+          break;
+        case 6:
+          rig.key('z', KeyMod::Ctrl | KeyMod::Shift, 'Z');
+          break;
+        case 7:
+          rig.key('x', KeyMod::Ctrl, 'x');
+          break;
+        case 8:
+          rig.key('v', KeyMod::Ctrl, 'v');
+          break;
+        case 9:
+          rig.key('/', KeyMod::Ctrl, '/');
+          break;
+        case 10:
+          rig.key(XKB_KEY_Tab);
+          break;
+        case 11:
+          rig.key(XKB_KEY_BackSpace, KeyMod::Ctrl);
+          break;
+        case 12: // as an application does it
+          rig.text->edit(request::replace(std::format("{}: ", below(4)), {}, "w ", false));
+          break;
+        default:
+          rig.text->edit(request::lines(incant::LineAction::MoveDown));
+        }
+        if (below(2) == 0) {
+          rig.settle();
+        }
+      }
+      rig.settle();
+      const auto after = linesOf(rig.content());
+      for (std::uint32_t line = 0; line < after.size(); ++line) {
+        if (rig.view->lineHidden(line)) {
+          ++hiddenAfter;
+          if (!std::ranges::contains(held, after[line])) {
+            std::println("seed {}, step {}, edits {}: line {} is hidden: {}", seed, step, did, line, after[line]);
+            TEST_CHECK(false);
+          }
+        }
+      }
+      for (const auto& selection : rig.selections()) {
+        for (const auto place : {selection.anchor, selection.head}) {
+          const auto text = rig.content().substr(0, place);
+          const auto line = static_cast<std::uint32_t>(std::ranges::count(text, '\n'));
+          if (rig.view->lineHidden(line)) {
+            std::println(
+                "seed {}, step {}, edits {}: a caret is hidden at {} in line {}", seed, step, did, place, line
+            );
+            TEST_CHECK(false);
+          }
+        }
+      }
+    }
+    std::println("seed {}: {} hidden lines looked at", seed, hiddenAfter);
+    return hiddenAfter;
+  }
 } // namespace
 
 int main() {
@@ -411,5 +776,17 @@ int main() {
   staysOnItsTextThroughEdits(*capture);
   showsLinesFarBelow(*capture);
   hidesWhatIsUnderHiddenLines(*capture);
+  movesCaretsOut(*capture);
+  opensForEveryCaret(*capture);
+  opensForWhatIsJoined(*capture);
+  seesTextPutAtTheEnd(*capture);
+  hidesAllOfALongLine(*capture);
+  followsAnotherWrap(*capture);
+  goesWhereItIsSent(*capture);
+  std::size_t hidden = 0;
+  for (unsigned seed = 0; seed < 12; ++seed) {
+    hidden += neverHidesAChange(*capture, seed, seed % 2 == 0);
+  }
+  TEST_CHECK(hidden > 2000); // else the folds were open most of the time
   return 0;
 }

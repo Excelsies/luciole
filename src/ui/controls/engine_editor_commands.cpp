@@ -40,8 +40,7 @@ namespace {
 
 void EngineEditorView::goTo(std::uint32_t position) {
   closePlaces();
-  m_nextReveal = Reveal::Center;
-  act(request::select({{.anchor = position, .head = position}}), false);
+  selectShown({.anchor = position, .head = position});
 }
 
 void EngineEditorView::jump(std::uint32_t position) {

@@ -5,6 +5,7 @@
 #include "incant/protocol.h"
 #include "ui/controls/engine_editor_view.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -19,7 +20,8 @@ struct EngineEditorView::Folds {
   // Lines asked for in one piece while some are hidden; those shown further down come one by one.
   static constexpr std::uint32_t kMostTogether = 512;
 
-  explicit Folds(luciole::incant::EditedText& text) : anchors(text, kLayer) {}
+  explicit Folds(luciole::incant::EditedText& text)
+      : anchors(text, kLayer, luciole::incant::LineAnchors::Follow::Text) {}
 
   // What can be folded, by the first line.
   std::vector<luciole::incant::Fold> known;
@@ -32,13 +34,14 @@ struct EngineEditorView::Folds {
     std::uint32_t header = 0; // the line that stays
     std::uint32_t last = 0;
   };
-  // Two for each closed fold, the header and the lines hidden: a fold opens when these part or when hidden text
-  // changes.
+  // Two for each closed fold, the header and the lines hidden with the line breaks around them. A fold opens when these
+  // part or when hidden text changes, so that no edit is left out of sight. Marks see every edit, whoever made it.
   luciole::incant::LineAnchors anchors;
   std::uint32_t lastId = 0;
   std::vector<Closed> closed; // by the header
-  bool movesCaret = false;    // out of the lines that are being hidden
-  bool caretAsked = false;    // where it goes is on its way
+  bool movesCarets = false;   // out of the lines that are being hidden
+  bool looksAgain = false;    // for hidden carets, once the text is settled
+  std::uint32_t jumps = 0;    // to a place that is wanted in view, even if lines are being hidden there
 
   bool hover = false;  // the pointer is over the line numbers
   bool onSign = false; // and over a sign that folds
@@ -54,6 +57,15 @@ struct EngineEditorView::Folds {
   bool owed = false;
   Timer patience;
   bool waitedEnough = false;
+
+  // Bytes that no caret is in: between the end of a header and the start of the next line shown.
+  struct Hidden {
+    std::uint32_t start = 0;
+    std::uint32_t end = 0;
+    bool holds(std::uint32_t position) const { return position > start && position < end; }
+  };
+  Hidden hiddenBy(std::size_t anchor) const; // the lines hidden, by their index in `anchors`
+  std::vector<Hidden> hidden() const;        // those not in another one, in order
 
   const Closed* closedAt(std::uint32_t line) const;
   const luciole::incant::Fold* knownAt(std::uint32_t line) const;

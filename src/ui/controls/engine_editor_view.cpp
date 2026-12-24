@@ -439,7 +439,7 @@ bool EngineEditorView::settled() const {
           && !m_painter.missing()
           && m_text.settled()
           && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
-          && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed && !m_folds->caretAsked))
+          && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed))
           && !m_seeksBracket
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None

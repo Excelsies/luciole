@@ -222,8 +222,7 @@ void EngineEditorView::foundMatches(incant::Reply reply) {
 
 void EngineEditorView::showMatch(std::size_t index) {
   const auto& match = m_find->matches[index];
-  m_nextReveal = Reveal::Center;
-  act(request::select({{.anchor = match.start, .head = match.end}}), false);
+  selectShown({.anchor = match.start, .head = match.end});
 }
 
 std::optional<std::size_t> EngineEditorView::matchSelected() const {

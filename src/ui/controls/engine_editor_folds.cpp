@@ -40,10 +40,35 @@ const incant::Fold* EngineEditorView::Folds::knownAt(std::uint32_t line) const {
   return at != known.end() && at->firstLine == line ? &*at : nullptr;
 }
 
+EngineEditorView::Folds::Hidden EngineEditorView::Folds::hiddenBy(std::size_t anchor) const {
+  const auto& place = anchors.places()[anchor];
+  return {.start = place.start, .end = place.toEnd ? UINT32_MAX : place.end}; // the end of the text is hidden as well
+}
+
+std::vector<EngineEditorView::Folds::Hidden> EngineEditorView::Folds::hidden() const {
+  std::vector<Hidden> all;
+  all.reserve(closed.size());
+  const auto& held = anchors.anchors();
+  for (std::size_t i = 0; i < held.size(); ++i) {
+    if (held[i].joined) {
+      all.push_back(hiddenBy(i));
+    }
+  }
+  std::ranges::sort(all, {}, &Hidden::start);
+  std::uint32_t end = 0;
+  std::erase_if(all, [&](const Hidden& one) {
+    const bool inside = end > 0 && one.end <= end;
+    end = std::max(end, one.end);
+    return inside;
+  });
+  return all;
+}
+
 EngineEditorView::Folds& EngineEditorView::folds() {
   if (!m_folds) {
     m_folds = std::make_unique<Folds>(m_text);
     m_folds->anchors.onMoved = [this] { foldsMoved(); };
+    m_folds->anchors.onSettled = [this] { leaveHidden(); };
   }
   return *m_folds;
 }
@@ -84,9 +109,9 @@ void EngineEditorView::askFolds() {
   });
 }
 
-void EngineEditorView::closeFolds(std::vector<incant::Fold> wanted) {
+void EngineEditorView::closeFolds(std::vector<incant::Fold> wanted, bool movesCarets) {
   auto& all = folds();
-  all.movesCaret = true;
+  all.movesCarets = movesCarets;
   all.anchors.change([this, wanted = std::move(wanted), revision = m_text.revision()](auto& anchors) {
     if (revision != m_text.revision()) {
       return;
@@ -100,7 +125,7 @@ void EngineEditorView::closeFolds(std::vector<incant::Fold> wanted) {
       ++count;
       const auto id = ++all.lastId;
       anchors.push_back({.id = id * 2, .first = fold.firstLine, .last = fold.firstLine});
-      anchors.push_back({.id = (id * 2) + 1, .first = fold.firstLine + 1, .last = fold.lastLine});
+      anchors.push_back({.id = (id * 2) + 1, .first = fold.firstLine + 1, .last = fold.lastLine, .joined = true});
     }
   });
 }
@@ -168,35 +193,77 @@ void EngineEditorView::hideLines() {
 
 void EngineEditorView::leaveHidden() {
   auto& all = *m_folds;
-  const auto line = rows().caretLine;
-  if (!all.anchors.settled() || !m_text.settled() || all.caretAsked) {
-    return; // called again once the lines are known
+  if (!all.anchors.settled()) {
+    return; // called again once the places are known
   }
-  const bool moves = std::exchange(all.movesCaret, false);
-  if (!m_lineRows.hidden(line)) {
+  if (!m_text.settled()) {
+    // The last answer to come may be a refusal, which moves nothing.
+    if (!std::exchange(all.looksAgain, true)) {
+      whenSettled([this] {
+        m_folds->looksAgain = false;
+        leaveHidden();
+      });
+    }
     return;
   }
-  if (!moves) {
-    openFolds([line](const Folds::Closed& fold) { return line > fold.header && line <= fold.last; });
-    m_reveal = Reveal::Near;
+  const bool moves = std::exchange(all.movesCarets, false);
+  if (all.closed.empty()) {
     return;
   }
-  all.caretAsked = true;
-  incant::askStretches(
-      m_text, {{.firstLine = m_lineRows.shownAt(line), .lineCount = 1}},
-      [this, alive = std::weak_ptr<int>(m_alive)](auto stretches) {
-        if (alive.expired()) {
-          return;
-        }
-        m_folds->caretAsked = false;
-        if (stretches) {
-          const auto end = stretches->front().end;
-          act(request::select({{.anchor = end, .head = end}}), false);
-        } else {
-          leaveHidden(); // an edit came first
-        }
+  const auto hidden = all.hidden();
+  const auto holding = [&](std::uint32_t position) {
+    const auto after = std::ranges::upper_bound(hidden, position, {}, &Folds::Hidden::start);
+    const auto at = after == hidden.begin() ? hidden.end() : std::prev(after);
+    return at != hidden.end() && at->holds(position) ? at : hidden.end();
+  };
+  std::vector<std::uint32_t> inside; // of the selections' ends
+  std::vector<incant::Selection> wanted;
+  std::optional<std::size_t> last;
+  const auto caret = caretPosition();
+  for (auto selection : rows().selections) {
+    if (selection.head == caret) {
+      last = wanted.size();
+    }
+    for (const auto position : {selection.anchor, selection.head}) {
+      if (const auto at = holding(position); at != hidden.end()) {
+        inside.push_back(position);
+        selection = {.anchor = at->start, .head = at->start};
       }
-  );
+    }
+    wanted.push_back(selection);
+  }
+  if (inside.empty()) {
+    return;
+  }
+  m_reveal = Reveal::Near;
+  if (moves) {
+    if (last) {
+      std::swap(wanted[*last], wanted.back()); // the caret in view stays the one it was
+    }
+    act(request::select(wanted), false);
+    return;
+  }
+  std::ranges::sort(inside);
+  std::vector<std::uint32_t> ids;
+  const auto& anchors = all.anchors.anchors();
+  for (std::size_t i = 0; i < anchors.size(); ++i) {
+    const auto range = all.hiddenBy(i);
+    const auto next = std::ranges::upper_bound(inside, range.start);
+    if (anchors[i].joined && next != inside.end() && range.holds(*next)) {
+      ids.push_back(anchors[i].id / 2);
+    }
+  }
+  std::ranges::sort(ids);
+  openFolds([&](const Folds::Closed& fold) { return std::ranges::binary_search(ids, fold.id); });
+}
+
+void EngineEditorView::selectShown(incant::Selection selection) {
+  if (m_folds) {
+    ++m_folds->jumps;
+    m_folds->movesCarets = false;
+  }
+  m_nextReveal = Reveal::Center;
+  act(request::select({selection}), false);
 }
 
 void EngineEditorView::foldsHeard(Cause cause) {
@@ -222,12 +289,12 @@ void EngineEditorView::toggleFold(std::uint32_t line) {
   if (folds().closedAt(line) != nullptr) {
     openFolds([line](const Folds::Closed& fold) { return fold.header == line; });
   } else if (const auto* const fold = m_folds->knownAt(line)) {
-    closeFolds({*fold});
+    closeFolds({*fold}, true);
   }
 }
 
 void EngineEditorView::fold() {
-  withFolds([this] {
+  withFolds([this, jumps = folds().jumps] {
     const auto line = rows().caretLine;
     // The innermost one around the caret that is open: the last that starts at or before it and reaches it.
     const auto& known = m_folds->known;
@@ -235,7 +302,7 @@ void EngineEditorView::fold() {
     while (at != known.begin()) {
       --at;
       if (at->lastLine >= line && m_folds->closedAt(at->firstLine) == nullptr) {
-        closeFolds({*at});
+        closeFolds({*at}, jumps == m_folds->jumps);
         m_reveal = Reveal::Near;
         return;
       }
@@ -252,8 +319,8 @@ void EngineEditorView::unfold() {
 }
 
 void EngineEditorView::foldAll() {
-  withFolds([this] {
-    closeFolds(m_folds->known);
+  withFolds([this, jumps = folds().jumps] {
+    closeFolds(m_folds->known, jumps == m_folds->jumps);
     m_reveal = Reveal::Near;
   });
 }

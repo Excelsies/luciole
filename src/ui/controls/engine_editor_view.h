@@ -248,12 +248,15 @@ private:
   bool foldsKnown() const; // for the text as it is now
   void withFolds(std::move_only_function<void()> action);
   void askFolds();
-  void closeFolds(std::vector<luciole::incant::Fold> wanted);
+  void closeFolds(std::vector<luciole::incant::Fold> wanted, bool movesCarets);
   template <typename Which> void openFolds(Which which);
   void foldsMoved();
   void hideLines();
-  // A caret in hidden lines opens their fold, unless it was there when they were hidden.
+  // No selection starts or ends in hidden lines: one that comes there opens their fold, and one that was there when
+  // they were hidden goes to the end of the line that stays.
   void leaveHidden();
+  // Selects a place that has to come into view.
+  void selectShown(luciole::incant::Selection selection);
   void foldsHeard(Cause cause);
   void toggleFold(std::uint32_t line);
   std::optional<std::uint32_t> foldSignAt(float x, float y) const;
