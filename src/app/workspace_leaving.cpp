@@ -2,6 +2,8 @@
 #include "app/leaving_pages.h"
 #include "app/workspace_application.h"
 #include "core/deferred_call.h"
+#include "platform/desktop_integration.h"
+#include "wayland/wayland_connection.h"
 
 #include <algorithm>
 #include <functional>
@@ -101,15 +103,34 @@ void WorkspaceApplication::reveal(luciole::TabId page) {
     return;
   }
   auto& host = *m_hosts.at(*window);
-  const bool elsewhere = *window != m_focused;
+  const auto from = m_focused;
+  const bool elsewhere = *window != from;
   if (luciole::revealPage(m_model, *window, page)) {
     m_focused = *window;
   }
   host.surface.requestLayout();
   prepare(host);
   if (elsewhere) {
-    m_connection.activateSurface(host.surface.wlSurface());
+    activateFrom(from, *window);
   }
+}
+
+void WorkspaceApplication::activateFrom(luciole::WindowId from, luciole::WindowId target) {
+  const auto source = m_hosts.find(from);
+  if (source == m_hosts.end() || source->second->closed || !m_hosts.contains(target)) {
+    return;
+  }
+  m_connection.extension<luciole::DesktopIntegration>().requestActivation(
+      source->second->surface.wlSurface(), m_connection.lastInputSerial(), {},
+      [this, target](const std::string& token) {
+        if (token.empty()) {
+          return;
+        }
+        if (const auto host = m_hosts.find(target); host != m_hosts.end() && !host->second->closed) {
+          m_connection.extension<luciole::DesktopIntegration>().activate(token, host->second->surface.wlSurface());
+        }
+      }
+  );
 }
 
 bool WorkspaceApplication::mayClose(luciole::WindowId window) {

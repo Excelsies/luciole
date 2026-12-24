@@ -234,6 +234,8 @@ private:
   bool askPage(luciole::TabId page, std::function<void()> resume, bool dismissCancels);
   // Selects `page` and makes it the active tab at once, so a question it opens is seen.
   void reveal(luciole::TabId page);
+  // Asks the compositor to raise `target`, naming window `from`, which got the user's last input, as the requester.
+  void activateFrom(luciole::WindowId from, luciole::WindowId target);
   // Close guard of a window: one with unsaved pages stays open, asks them and closes once they agreed. A
   // termination signal does not ask.
   bool mayClose(luciole::WindowId window);
