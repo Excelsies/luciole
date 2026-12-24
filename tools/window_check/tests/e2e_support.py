@@ -18,7 +18,8 @@ sys.path.insert(0, str(TOOL))
 from build import HARNESS, REPO, UMBRIEL_COMMIT, built_commit  # noqa: E402
 from session import RUN_FOLDER  # noqa: E402
 
-DEBUG_BINARY = REPO / "build-debug" / "luciole"
+# The binary the end-to-end tests copy and run; WINDOW_CHECK_BINARY names another one, a release build for example.
+DEBUG_BINARY = Path(os.environ.get("WINDOW_CHECK_BINARY") or REPO / "build-debug" / "luciole")
 BUILD_LOCK = REPO / ".tmp" / "native" / "build.lock"
 RUN_LOCK = HARNESS / "run.lock"
 LOCK_WAIT = 300.0

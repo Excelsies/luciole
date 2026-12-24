@@ -82,3 +82,17 @@ def png_pixel(path: Path, x: int, y: int) -> tuple[int, int, int]:
         if row == y:
             return tuple(line[x * step:x * step + 3])
     raise ImageError(f"{path} has fewer than {y + 1} rows")
+
+
+def png_region(path: Path, x: int, y: int, width: int, height: int) -> bytes:
+    """The raw pixel bytes of a rectangle, row by row, to compare one part of two screenshots."""
+    image_width, image_height = png_size(path)
+    if width < 1 or height < 1 or x < 0 or y < 0 or x + width > image_width or y + height > image_height:
+        raise ImageError(f"region {x},{y} {width}x{height} is outside the {image_width}x{image_height} image")
+    rows = []
+    for row, (step, line) in enumerate(_rows(path.read_bytes())):
+        if row >= y + height:
+            break
+        if row >= y:
+            rows.append(line[x * step:(x + width) * step])
+    return b"".join(rows)

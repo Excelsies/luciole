@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from images import ImageError, png_colors, png_pixel, png_size  # noqa: E402
+from images import ImageError, png_colors, png_pixel, png_region, png_size  # noqa: E402
 
 
 def write_png(path: Path, rows: list[bytes], width: int, color_type: int, filters: list[int]) -> None:
@@ -68,6 +68,17 @@ class Png(unittest.TestCase):
         write_png(self.path, [bytes(9)], 3, 2, [0])
         with self.assertRaises(ImageError):
             png_pixel(self.path, 3, 0)
+
+    def test_a_region_is_the_rows_of_its_rectangle(self):
+        rows = [bytes(range(r * 12, r * 12 + 12)) for r in range(3)]
+        write_png(self.path, rows, 4, 2, [0, 0, 0])
+        self.assertEqual(png_region(self.path, 1, 1, 2, 2), bytes([15, 16, 17, 18, 19, 20, 27, 28, 29, 30, 31, 32]))
+
+    def test_a_region_outside_the_image_is_refused(self):
+        write_png(self.path, [bytes(9), bytes(9)], 3, 2, [0, 0])
+        for region in ((2, 0, 2, 1), (0, 1, 1, 2), (0, 0, 0, 1)):
+            with self.assertRaises(ImageError):
+                png_region(self.path, *region)
 
     def test_not_a_png(self):
         self.path.write_bytes(b"not an image")

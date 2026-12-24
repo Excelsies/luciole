@@ -111,4 +111,15 @@ GVfs's recent backend lists an entry of `recently-used.xbel` only when its daemo
 python -m unittest discover -s tools/window_check/tests
 ```
 
-The end-to-end tests run the real compositor and a copy of `build-debug/luciole`, one run at a time, and skip with a message when either is missing or when `.tmp/native/build.lock` or `.cache/harness/run.lock` stays held for five minutes.
+The end-to-end tests run the real compositor and a copy of `build-debug/luciole`, one run at a time, and skip with a message when either is missing or when `.tmp/native/build.lock` or `.cache/harness/run.lock` stays held for five minutes. `WINDOW_CHECK_BINARY=PATH` makes them copy and run another binary, a release build for example.
+
+`tests/test_end_to_end_leaving.py` checks the unsaved-edit questions in a real window, at the application level that tests without a window cannot reach. In the Workbench editor it makes an edit and leaves it unsaved, then checks that:
+
+- Ctrl+Q opens "Save Changes to edit.txt?", Escape keeps the app running with the edit, and No quits with the file on disk unchanged;
+- with shared tabs, Leave Split (F3) while the page that is not focused holds the edit opens the question, and Escape keeps the split and the edit.
+
+The question is recognized by the colors of its Save and No buttons at 2400x1000, so a change to the dialog's look or position needs new values in that file. Run only these cases, on cores 20 to 23, with:
+
+```sh
+taskset -c 20-23 python -m unittest discover -s tools/window_check/tests -p test_end_to_end_leaving.py
+```
