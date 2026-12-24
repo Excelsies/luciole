@@ -124,7 +124,8 @@ namespace luciole {
     if (m_document) {
       DeferredCall::callLater([document = std::shared_ptr<incant::Document>(std::move(m_document))] {});
     }
-    const auto ended = m_ended;
-    ended(m_end);
+    const auto ended = m_ended; // which may destroy this, and what it is given with it
+    const auto end = m_end;
+    ended(end);
   }
 } // namespace luciole

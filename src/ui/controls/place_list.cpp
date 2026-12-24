@@ -79,6 +79,8 @@ namespace luciole {
     fill();
   }
 
+  const std::string& PlaceList::title() const { return m_title->text(); }
+
   void PlaceList::setTitle(const std::string& title) {
     m_title->setText(title);
     markLayoutDirty();

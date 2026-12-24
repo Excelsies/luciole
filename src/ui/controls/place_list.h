@@ -30,6 +30,7 @@ namespace luciole {
     PlaceList(const std::string& title, std::size_t rows);
 
     void setTitle(const std::string& title);
+    const std::string& title() const;
     void append(std::vector<Item> items);
     void rename(std::size_t index, std::string text);
 

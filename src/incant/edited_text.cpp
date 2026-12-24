@@ -54,7 +54,7 @@ namespace luciole::incant {
     ++m_owedEdits;
     const std::weak_ptr<int> alive = m_alive;
     send(std::move(request), Cause::Edit);
-    if (onModified && !alive.expired()) {
+    if (!alive.expired() && onModified) {
       onModified();
     }
   }

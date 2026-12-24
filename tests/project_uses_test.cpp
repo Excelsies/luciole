@@ -238,6 +238,14 @@ namespace {
       const auto other = Location::fromPath((tree.root / "src/lib.rs").native());
       TEST_CHECK(chosen == (std::vector<std::pair<Location, std::uint32_t>>{{file, 7U}, {other, 7U}}));
     }
+    // An engine that does not work is told, with what is known without it.
+    {
+      UsesDialog failed(file, own, "/bin/false", hooks());
+      Rig::until([&] { return !failed.searching(); });
+      TEST_CHECK(failed.list().count() == 2);
+      const auto start = i18n::tr("editing.uses.failed", "reason", "the process ended");
+      TEST_CHECK(failed.list().title().contains(start));
+    }
     // Without an engine there is this text only.
     UsesDialog alone(file, own, std::nullopt, hooks());
     TEST_CHECK(!alone.searching() && alone.list().count() == 2);
@@ -286,6 +294,18 @@ namespace {
     );
     Rig::until([&] { return end.has_value(); });
     TEST_CHECK(!end->failure.empty());
+    // What it says can still be read once it is dropped, as the dialog does first.
+    std::unique_ptr<ProjectUses> dropped;
+    std::string failure;
+    dropped = std::make_unique<ProjectUses>(
+        "/bin/false", "total", tree.root / "edited.rs", [](const auto&) { TEST_CHECK(false); },
+        [&](const auto& e) {
+          dropped.reset();
+          failure = e.failure;
+        }
+    );
+    Rig::until([&] { return dropped == nullptr; });
+    TEST_CHECK(failure == end->failure && failure.size() > 15); // too long to be kept in the string itself
   }
 } // namespace
 
