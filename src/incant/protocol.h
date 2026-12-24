@@ -78,12 +78,14 @@ namespace luciole::incant {
     std::string text; // of the line
   };
 
+  // Why a request got no answer. The engine sends the first five; Stopped is this side's, for an engine that ended.
   enum class FailureReason : std::uint8_t {
-    Refused,  // the request cannot be done; the message says why
-    Failed,   // the engine failed on this document, which only gives a copy now
-    Changed,  // the text changed before the answer was found
-    Replaced, // a later request of the kind took its place
-    Closed,   // the document was closed, or the engine stopped
+    Refused,     // the request cannot be done; the message says why
+    Document,    // the engine failed on this document, which only gives a copy now
+    TextChanged, // the text changed before the answer was found
+    Superseded,  // a later request of the kind took its place
+    Closed,      // the document was closed
+    Stopped = 255,
   };
   struct Failure {
     std::string message;
@@ -120,7 +122,57 @@ namespace luciole::incant {
     std::string text;
   };
 
-  using Reply = std::variant<Failure, Opened, Rows, Places, Content, Done, Copied>;
+  // What an engine can do, for a host that needs more than the first engines had.
+  struct Language {
+    std::string name;
+    bool formats = false;  // the engine can format it
+    bool comments = false; // it has comments to put lines in and out of
+    bool operator==(const Language&) const = default;
+  };
+  struct Hello {
+    std::string version;
+    std::vector<std::uint8_t> operations;
+    std::vector<Language> languages;
+  };
+  // Rows asked for by read(), in the parts asked for; a part past the end begins at the last line.
+  struct Lines {
+    struct Part {
+      std::uint32_t firstLine = 0;
+      std::vector<Row> rows;
+    };
+    std::uint32_t lineCount = 1;
+    std::vector<Part> parts;
+  };
+  enum class ChangeKind : std::uint8_t { Text, Blanks, LineBreaks };
+  // Lines of the older document that became lines of the newer one; either count may be 0, but not both.
+  struct Change {
+    std::uint32_t olderFirst = 0;
+    std::uint32_t olderCount = 0;
+    std::uint32_t newerFirst = 0;
+    std::uint32_t newerCount = 0;
+    ChangeKind kind = ChangeKind::Text;
+    bool operator==(const Change&) const = default;
+  };
+  // They ascend, with as many unchanged lines between two of them in both documents, and at least one.
+  struct Changes {
+    std::vector<Change> changes;
+    // Whether each text starts with a byte order mark, which is in no line and so in no change.
+    bool olderMark = false;
+    bool newerMark = false;
+  };
+  // Bytes [start, end) of a document.
+  struct Span {
+    std::uint32_t start = 0;
+    std::uint32_t end = 0;
+    bool operator==(const Span&) const = default;
+  };
+  // What differs within one change. With nothing on either side, all of its lines do.
+  struct Words {
+    std::vector<Span> older;
+    std::vector<Span> newer;
+  };
+
+  using Reply = std::variant<Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -173,13 +225,26 @@ namespace luciole::incant {
     // What one keystroke types, a line break for Enter: brackets and quotes come in pairs and lines are indented.
     Request type(std::string_view text);
     Request saved(std::uint32_t save);
-    // What the file holds now, to the byte. It counts as saved.
-    Request reload(std::string content);
     Request move(Direction direction, MoveUnit unit, std::uint32_t count, bool extend);
     Request pick(std::uint32_t position, PickUnit unit, bool add);
     Request copy();
     Request lines(LineAction action);
+    // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.
+    Request reload(std::string content);
+    // Needs no document.
+    Request hello();
+    struct LineRange {
+      std::uint32_t firstLine = 0;
+      std::uint32_t lineCount = 0;
+      bool operator==(const LineRange&) const = default;
+    };
+    // Rows without changing the view, at most kReadLimit lines with every range counted as one at least.
+    Request read(const std::vector<LineRange>& ranges);
+    // The document it is sent to is the newer one, `older` the number of the other.
+    Request compare(std::uint32_t older, bool ignoreBlanks);
+    Request changedWords(std::uint32_t older, const Change& change, bool ignoreBlanks);
   } // namespace request
+  inline constexpr std::uint32_t kReadLimit = 2000;
 
   // The bytes before a request's content: the frame's length, the number, the operation, the document and the fields.
   std::string frameHead(const Request& request, std::uint32_t number, std::uint32_t document);

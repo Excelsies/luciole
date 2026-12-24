@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/page/listed_folder_sizes.h"
+#include "app/page/preview_diff_page.h"
 #include "app/page/preview_edit_page.h"
 #include "app/page/workbench_folder_sizes.h"
 #include "app/page/workbench_session.h"
@@ -155,6 +156,8 @@ public:
     }
     return *m_editor;
   }
+  // The column preview's view of changes, made on first use.
+  luciole::PreviewDiffController& changes();
 
 private:
   struct ScenePoint {
@@ -203,7 +206,8 @@ private:
   luciole::BrowserSettings m_settings;                  // with the choices and geometry this page saved since
   luciole::FolderTrail m_trail;                         // every folder this page entered while it lives, in any mode
   std::optional<luciole::Location> m_visited;
-  std::unique_ptr<luciole::PreviewEditController> m_editor; // goes after the preview it is attached to
+  std::unique_ptr<luciole::PreviewEditController> m_editor;  // goes after the preview it is attached to
+  std::unique_ptr<luciole::PreviewDiffController> m_changes; // likewise
   std::unique_ptr<luciole::WorkbenchSession> m_session;
   std::unique_ptr<luciole::WorkbenchPreview> m_columnPreview; // what the column slot shows; goes before the session
   Signal<>::ScopedConnection m_paletteConn;

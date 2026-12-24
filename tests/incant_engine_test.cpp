@@ -119,7 +119,7 @@ namespace {
 
   // Answers find their requests by number, in whatever order they come.
   void takesAnswersInAnyOrder() {
-    const std::string failed = frame(std::string_view("\1\0\0\0\0\4\0\0\0late\0", 14));
+    const std::string failed = frame(std::string_view("\1\0\0\0\0\4\0\0\0late\3", 14));
     const Fake fake(
         frame(std::string_view("\2\0\0\0\5", 5)) + failed, "dd bs=1 count=1 >/dev/null 2>&1; cat reply; cat >/dev/null"
     );
@@ -127,12 +127,13 @@ namespace {
     incant::Document document(engine);
     std::string order;
     document.send(incant::request::follow(0), [&](const incant::Reply& reply) {
-      order += std::get<incant::Failure>(reply).message;
+      const auto& failure = std::get<incant::Failure>(reply);
+      order += failure.reason == incant::FailureReason::Superseded ? failure.message : "wrong reason";
     });
     document.send(incant::request::save(), [&](const incant::Reply& reply) {
       order += std::holds_alternative<incant::Done>(reply) ? "done " : "";
     });
-    until([&] { return order.contains("late"); });
+    until([&] { return order.contains("late") || order.contains("wrong"); });
     TEST_CHECK(order == "done late" && !engine->stopped());
   }
 
@@ -150,12 +151,12 @@ namespace {
       std::println("expected '{}', got '{}'", reason, engine->reason());
     }
     TEST_CHECK(engine->stopped() && document->stopped() && engine->reason().contains(reason));
-    TEST_CHECK(std::get<incant::Failure>(*heard.answer).reason == incant::FailureReason::Closed);
+    TEST_CHECK(std::get<incant::Failure>(*heard.answer).reason == incant::FailureReason::Stopped);
     std::optional<incant::Reply> late;
     document->send(incant::request::undo(), [&](incant::Reply answer) { late = std::move(answer); });
     TEST_CHECK(!late);
     until([&] { return late.has_value(); });
-    TEST_CHECK(std::get<incant::Failure>(*late).reason == incant::FailureReason::Closed && heard.stops == 1);
+    TEST_CHECK(std::get<incant::Failure>(*late).reason == incant::FailureReason::Stopped && heard.stops == 1);
     until([&] { return !running(pid); });
   }
 

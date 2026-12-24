@@ -76,7 +76,7 @@ namespace luciole::incant {
         m_rows.modified = m_rows.modified || cause == Cause::Edit; // the edit is lost, which is a difference as well
       } else if (const auto* failure = std::get_if<Failure>(&reply)) {
         // The copy may miss what a failed edit was to do, so it is no longer what the file holds.
-        const bool failed = failure->reason == FailureReason::Failed;
+        const bool failed = failure->reason == FailureReason::Document;
         m_rows.modified = m_rows.modified || (failed && cause == Cause::Edit);
         heed(reply);
         if (failure->reason == FailureReason::Refused && onRefused) {
@@ -102,7 +102,7 @@ namespace luciole::incant {
 
   void EditedText::heed(const Reply& reply) {
     const auto* const failure = std::get_if<Failure>(&reply);
-    if (failure != nullptr && failure->reason == FailureReason::Failed) {
+    if (failure != nullptr && failure->reason == FailureReason::Document) {
       close();
     }
   }

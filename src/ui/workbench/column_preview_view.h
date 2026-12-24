@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ui/controls/flex.h"
+#include "ui/workbench/column_preview_changes.h"
 #include "ui/workbench/column_preview_encoding.h"
 #include "ui/workbench/status_badge.h"
 
@@ -78,6 +79,10 @@ namespace luciole {
     void clear();
     // The edit bar under the header and its buttons; a bar that is not shown takes no room.
     void setEditBar(const ColumnPreviewEditBar& bar);
+    // The button beside Enable Editing that opens the file's changes, and the controls of the view of them while it is
+    // open, which the lines with its kind and facts make room for; none of them take room for a file that is not
+    // offered.
+    void setChanges(const ColumnPreviewChanges& changes);
     // While true, a click in the view that is no text field of its own, on a button enabled or dimmed, a label or the
     // space between them, leaves the keyboard focus where it was. The buttons still act. The owner sets it while an
     // editor of the content holds the keyboard.
@@ -107,6 +112,11 @@ namespace luciole {
     // The row of the encodings a text is read as; its owner sets what it shows and takes the user's choice.
     ColumnPreviewEncodingRow& encodingRow() noexcept { return *m_encodingRow; }
     const ColumnPreviewEncodingRow& encodingRow() const noexcept { return *m_encodingRow; }
+    const ColumnPreviewChanges& changes() const noexcept { return m_changes; }
+    Button& showChangesButton() const noexcept { return *m_showChanges; }
+    // Its owner sets what the controls do.
+    ColumnPreviewChangesRow& changesRow() const noexcept { return *m_changesRow; }
+    const Label& changesNoteLabel() const noexcept { return *m_changesNote; }
     Button& enableEditingButton() const noexcept { return *m_enable; }
     Button& saveButton() const noexcept { return *m_save; }
     Button& stopEditingButton() const noexcept { return *m_stop; }
@@ -122,6 +132,8 @@ namespace luciole {
     std::function<void()> onEnableEditing;
     std::function<void()> onSave;
     std::function<void()> onStopEditing;
+    // The button that opens the file's changes, only while they are available.
+    std::function<void()> onShowChanges;
 
   private:
     std::unique_ptr<Node> makeNameRow();
@@ -131,6 +143,8 @@ namespace luciole {
     void choose(int percent);
     void applySizeControls();
     void applyEditBar();
+    void applyChanges();
+    void showEditRow();
     void showBadge();
 
     Label* m_name = nullptr;
@@ -154,6 +168,10 @@ namespace luciole {
     Label* m_unsaved = nullptr;
     Label* m_notice = nullptr;
     ColumnPreviewEditBar m_bar;
+    Button* m_showChanges = nullptr;
+    ColumnPreviewChangesRow* m_changesRow = nullptr;
+    Label* m_changesNote = nullptr;
+    ColumnPreviewChanges m_changes;
     InputArea* m_keeper = nullptr; // holds every part; takes the clicks no control inside it takes
     Flex* m_body = nullptr;
     Label* m_messageLabel = nullptr;

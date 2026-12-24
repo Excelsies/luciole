@@ -135,6 +135,7 @@ void WorkbenchController::onFrame() {
   m_columnPreview->setAudioVisual(luciole::audioVisualChoice(m_settings.workbench));
   m_columnPreview->setMediaLoop(m_settings.workbench.mediaLoop);
   editor().setUsesEngine(m_settings.workbench.incantEditor);
+  changes().setSideBySide(m_settings.workbench.diffView == luciole::WorkbenchDiffView::SideBySide);
   m_columnPreview->setOpenAsArchive(m_settings.openAsArchive);
   m_columnPreview->setTimeFormat(m_settings.presentation.timeFormat);
   m_columnPreview->update();
@@ -319,6 +320,11 @@ bool WorkbenchController::key(const KeyboardEvent& event) {
   }
   if (!m_session) {
     return false;
+  }
+  if (changes().key(
+          {.sym = event.sym, .utf32 = event.utf32, .modifiers = event.modifiers, .pressed = true}, m_hooks.editing()
+      )) {
+    return true;
   }
   auto& view = m_session->view();
   auto& shell = view.shell();

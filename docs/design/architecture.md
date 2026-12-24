@@ -20,6 +20,7 @@ The shared [translation service](../../lib/i18n/i18n_service.cpp) retains its ca
 | `src/config/` | Validated settings, GUI overrides, shared bookmarks and private layout/window state |
 | `src/browser/` | Published directory model, controllers, selection, history, Miller chains and tab/job routing |
 | `src/operations/` | Worker-backed file jobs, conflicts, per-item outcomes and archive services |
+| `src/git/` | Questions about a repository, put to the `git` program |
 | `src/imaging/`, `src/system/`, `src/thumbnails/` | Decoders, artwork resolution, generation providers, metadata and disk cache |
 | `src/platform/`, `src/clipboard/` | Luciole-owned desktop launching, decoration, clipboard and native drop transport |
 | `src/ui/` | Luciole-specific views and compositions of actual Noctalia controls |
@@ -348,6 +349,38 @@ Find All Uses is [UsesDialog](../../src/app/page/uses_dialog.h) over [ProjectUse
 Failures: without the engine, or when it does not start or take a file, the built-in editor opens and the log has the reason. When it stops during an edit, the recovery copy is what is left, or nothing, which the bar says. When it fails on one text only, the first answer that says so closes the text, which it still gives, perhaps without part of the last edit. In both cases the editor takes no more changes, and Save writes to a new file beside the edited one, never over it.
 
 Regressions: [protocol](../../tests/incant_protocol_test.cpp), [engine](../../tests/incant_engine_test.cpp), [cells](../../tests/row_cells_test.cpp), [drawing](../../tests/engine_editor_view_test.cpp), [input](../../tests/engine_editor_input_test.cpp), [find and replace](../../tests/engine_editor_find_test.cpp), [uses in a project](../../tests/project_uses_test.cpp) and [editing in the preview](../../tests/preview_edit_engine_test.cpp). Those that need the engine are skipped, with the reason printed, where it is not found.
+
+## The view of changes
+
+[DiffView](../../src/ui/controls/diff_view.h) shows what changed from one text to another. It is given two documents of the engine described above and knows nothing of git, of files or of the preview. The parts under it:
+
+- [DiffLayout](../../src/editing/diff_layout.h) says what stands in which row: removed, added, paired and unchanged lines, blanks and folds. It is plain C++ and holds one entry for each run of like rows, so it grows with the changes and not with the texts. What was opened of a fold is kept by lines of the older text, which stay when the newer one is replaced.
+- [DiffTexts](../../src/ui/controls/diff_texts.h) asks the engine: `compare` for the changes, `read` for the lines in view and 16 on each side, and `changed words` for the changes in view. It drops every other line.
+- [RowPainter](../../src/ui/controls/row_painter.h) draws the text as in the editor, with the same map from kinds of token to palette roles.
+
+All colors come from the palette: removed lines from `Error`, added ones from `Tertiary`, or from the accent farthest from `Error` where the two are too close, each mixed into the surface and more strongly for changed words. Text on them moves toward the plain color until it has a contrast of 4.5 to 1. A change of the palette recolors an open view with the next frame. Nothing runs while the view is hidden or has all it shows, and a hidden view holds no texture and no mesh.
+
+`replaceNewer` hands the engine what the file holds now as `reload`, so the position the view reads by stays on its text, and compares again. Texts that come while a comparison runs replace each other, and only the last one is compared.
+
+What an application takes part in is [DiffHooks](../../src/ui/controls/diff_hooks.h): the wish for a frame, the modifiers held, Escape, a comparison that was answered, and another change in view. `reveal(side, line)` opens what hides a line and scrolls to it. The places for what no application asks for yet:
+
+- Something between two lines: `DiffLayout::setRooms` keeps room of any height below a line, and `roomsBelow` and `top` say where it stands. Every row is placed through `top` and `rowAt`, so the view needs only the child to put there.
+- A button or mark beside a line: `DiffView::addNumbers` draws the numbers and signs of one row, and `press` tells which row and side a place belongs to.
+- A label on a change: `rowsOf(change)` gives its rows, and `addNumbers` its edge.
+- Reaching the end: `stepChange` returns false when there is no further change, which `nextChange` and `previousChange` pass on.
+
+`src/git` puts questions to the `git` program. [git_program](../../src/git/git_program.h) is the one place that runs it, on a worker, with bounded output and time, and kills it on cancellation. A repository's own configuration must start nothing, so the file system monitor and hooks are off, `GIT_*` variables other than a short list are dropped, nothing is fetched, no lock is taken and paths are literal. [committed_file](../../src/git/committed_file.h) finds the repository by looking at the folders above a file, so outside one no program runs. Inside one it asks `ls-tree` for the entry of the last commit, compares the size, and up to 4 MiB also the hash of the file's bytes. The bytes come from `cat-file blob`, never through a filter, a text conversion or an external diff. Only a staged rename is followed, found with `diff-index --cached` when a new file is opened.
+
+[PreviewDiffController](../../src/app/page/preview_diff_controller.h) joins the two in the Workbench preview, as `PreviewEditController` does for the editor:
+
+- `offer()` hears of each text the preview shows, after its load. One job looks for the engine's program and examines the file. It starts no engine and reads the file only for the hash.
+- The button starts a job that reads both texts. Then two documents open, the preview lets its load go (`release`), and the view takes its place.
+- `follow()` keeps the slot while the columns aim at the same file. Other facts in the listing start the read again: with the same committed version the view gets the new text, with another one a new view opens. While the slot is out of sight the read waits.
+- Another target, Escape, Show File, a detach, a text that cannot be compared any more or a failure of the engine closes the view. Both documents go with it, and the engine ends unless an editor holds a text in it.
+
+The view holds nothing unsaved, so closing it never asks. The page offers it every key while it has the keyboard, and F7 also without it, unless a text field has the keyboard.
+
+Regressions: [rows](../../tests/diff_layout_test.cpp), against a model that writes every row out; [drawing](../../tests/diff_view_test.cpp), [input](../../tests/diff_view_input_test.cpp) and [cost](../../tests/diff_view_cost_test.cpp) of the view; [git](../../tests/git_committed_file_test.cpp), with real repositories; [the bar](../../tests/column_preview_changes_test.cpp) and [the preview](../../tests/preview_diff_test.cpp). Those that need the engine or git are skipped, with the reason printed, where it is not found.
 
 ## Self-drawn shapes
 

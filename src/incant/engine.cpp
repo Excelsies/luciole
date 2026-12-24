@@ -198,7 +198,7 @@ namespace luciole::incant {
             auto waiting = std::exchange((*self)->m_waiting, {});
             for (auto& entry : waiting | std::views::values) {
               if (entry.handler && (*self)->m_documents.contains(entry.document)) {
-                entry.handler(Failure{.message = (*self)->m_reason, .reason = FailureReason::Closed});
+                entry.handler(Failure{.message = (*self)->m_reason, .reason = FailureReason::Stopped});
               }
             }
             return G_SOURCE_REMOVE;
@@ -409,7 +409,7 @@ namespace luciole::incant {
     for (const auto number : order) {
       auto& entry = waiting.at(number);
       if (entry.handler && m_documents.contains(entry.document)) {
-        entry.handler(Failure{.message = m_reason, .reason = FailureReason::Closed});
+        entry.handler(Failure{.message = m_reason, .reason = FailureReason::Stopped});
       }
     }
     std::vector<std::uint32_t> documents;

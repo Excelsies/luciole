@@ -111,6 +111,8 @@ namespace luciole::incant {
     void send(Request request, Engine::Handler handler);
     bool stopped() const noexcept { return m_engine->stopped(); }
     const Engine& engine() const noexcept { return *m_engine; }
+    // What a request to another document of the same engine names this one by.
+    std::uint32_t number() const noexcept { return m_number; }
 
     // Rows the engine sent by itself, once colors that were a guess are known.
     std::function<void(Rows)> onRows;

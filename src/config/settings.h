@@ -46,6 +46,7 @@ namespace luciole {
     AudioVisualKind audioVisual = AudioVisualKind::CosmicPeanut;
     bool mediaLoop = false;    // a video or sound file plays again from the start when it ends
     bool incantEditor = false; // text files are edited through the text engine
+    WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
         WorkbenchPreviewPlace::JumpAheadWhenNarrow; // where a preview goes with no room
     bool operator==(const WorkbenchSettings&) const = default;
@@ -271,6 +272,7 @@ namespace luciole {
     WorkbenchAudioVisual,
     WorkbenchMediaLoop,
     WorkbenchIncantEditor,
+    WorkbenchDiffView,
     WorkbenchPreviewPlace,
     OpenAsArchive,
     Keybinds,
@@ -423,6 +425,7 @@ namespace luciole {
     static constexpr PreferenceKey<luciole::AudioVisualKind> WorkbenchAudioVisual{Id::WorkbenchAudioVisual};
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
     static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
+    static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};
     static constexpr PreferenceKey<luciole::ArchiveContainerSet> OpenAsArchive{Id::OpenAsArchive};
     static constexpr PreferenceKey<luciole::KeybindConfig> Keybinds{Id::Keybinds};
@@ -453,7 +456,8 @@ namespace luciole {
         std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation, DateFormat,
         TimeFormat, DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy,
         ChooserStartFolder, WorkbenchInstrument, WorkbenchRibbon, WorkbenchMeasure, WorkbenchColor, AudioVisualKind,
-        WorkbenchPreviewPlace, ColorScheme, OperationsButton, std::string, ArchiveContainerSet, KeybindConfig>
+        WorkbenchPreviewPlace, WorkbenchDiffView, ColorScheme, OperationsButton, std::string, ArchiveContainerSet,
+        KeybindConfig>
         m_value;
   };
 

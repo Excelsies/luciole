@@ -247,6 +247,7 @@ formats_dep = declare_dependency(link_with: formats_lib, include_directories: sr
 
 editing_lib = static_library('luciole-editing',
   files(
+    'src/editing/diff_layout.cpp',
     'src/editing/edit_gate.cpp',
     'src/editing/markdown_source.cpp',
     'src/editing/row_cells.cpp',
@@ -367,6 +368,17 @@ fs_lib = static_library('luciole-fs',
 fs_dep = declare_dependency(link_with: fs_lib, include_directories: src_inc,
   dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
 )
+
+# Questions about a repository, put to the git program.
+git_lib = static_library('luciole-git',
+  files(
+    'src/git/committed_file.cpp',
+    'src/git/git_program.cpp',
+  ),
+  include_directories: src_inc,
+  dependencies: [fs_dep],
+)
+git_dep = declare_dependency(link_with: git_lib, include_directories: src_inc, dependencies: [fs_dep])
 
 config_lib = static_library('luciole-config',
   files(
@@ -693,6 +705,10 @@ ui_lib = static_library('luciole-ui',
     'src/ui/controls/audio_visual_view.cpp',
     'src/ui/controls/bulk_acl_editor.cpp',
     'src/ui/controls/card_style.cpp',
+    'src/ui/controls/diff_texts.cpp',
+    'src/ui/controls/diff_view.cpp',
+    'src/ui/controls/diff_view_draw.cpp',
+    'src/ui/controls/diff_view_input.cpp',
     'src/ui/controls/disk_usage_chart.cpp',
     'src/ui/controls/disk_usage_layout.cpp',
     'src/ui/controls/disk_usage_view.cpp',
@@ -779,6 +795,7 @@ ui_lib = static_library('luciole-ui',
     'src/ui/workbench/atlas_texts.cpp',
     'src/ui/workbench/atlas_picture.cpp',
     'src/ui/workbench/column_preview_card.cpp',
+    'src/ui/workbench/column_preview_changes.cpp',
     'src/ui/workbench/column_preview_charsets.cpp',
     'src/ui/workbench/column_preview_content.cpp',
     'src/ui/workbench/column_preview_encoding.cpp',
@@ -854,6 +871,8 @@ app_workbench_lib = static_library('luciole-app-workbench',
     'src/app/page/initial_archive.cpp',
     'src/app/page/listed_folder_sizes.cpp',
     'src/app/page/edit_recovery.cpp',
+    'src/app/page/preview_diff_controller.cpp',
+    'src/app/page/preview_diff_read.cpp',
     'src/app/page/preview_edit_bar.cpp',
     'src/app/page/preview_edit_controller.cpp',
     'src/app/page/preview_edit_dismiss.cpp',
@@ -878,10 +897,10 @@ app_workbench_lib = static_library('luciole-app-workbench',
     'src/app/page/workbench_session.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [ui_dep, browser_dep],
+  dependencies: [ui_dep, browser_dep, git_dep],
 )
 app_workbench_dep = declare_dependency(link_with: app_workbench_lib, include_directories: src_inc,
-  dependencies: [ui_dep, browser_dep],
+  dependencies: [ui_dep, browser_dep, git_dep],
 )
 
 # The order in which a close asks pages with unsaved changes, apart from the window so its test can link it.
@@ -930,6 +949,7 @@ app = executable('luciole',
     'src/app/page/menu_controller.cpp',
     'src/app/page/mount_controller.cpp',
     'src/app/page/preview_controller.cpp',
+    'src/app/page/preview_diff_page.cpp',
     'src/app/page/preview_edit_page.cpp',
     'src/app/page/properties_controller.cpp',
     'src/app/page/rename_controller.cpp',

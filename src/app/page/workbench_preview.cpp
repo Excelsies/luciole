@@ -1,5 +1,6 @@
 #include "app/page/workbench_preview.h"
 
+#include "app/page/preview_diff_controller.h"
 #include "app/page/preview_edit_controller.h"
 #include "config/settings.h"
 #include "fs/location_within.h"
@@ -83,6 +84,9 @@ namespace luciole {
     if (m_editor != nullptr) {
       m_editor->detach();
     }
+    if (m_changes != nullptr) {
+      m_changes->detach();
+    }
     drop();
     m_view.onOpen = {};
     m_view.onPreviewSizeChosen = {};
@@ -109,14 +113,15 @@ namespace luciole {
       target = m_target; // the slot is hidden: the file stays, its content goes
     }
     const auto aimed = preview ? std::optional(preview->file) : std::nullopt;
-    const bool kept = m_editor != nullptr
-        && !m_editor->follow(
-            aimed, placement ? &placement->previewed.entry : nullptr, slot.has_value(), state.expanded()
-        );
-    state.setFrozen(m_editor != nullptr && m_editor->gate().editing());
+    const auto* listed = placement ? &placement->previewed.entry : nullptr;
+    const bool edits = m_editor != nullptr && !m_editor->follow(aimed, listed, slot.has_value(), state.expanded());
+    const bool compares = m_changes != nullptr && !m_changes->follow(aimed, listed, slot.has_value());
+    state.setFrozen((m_editor != nullptr && m_editor->gate().editing()) || compares);
     state.holdCursor(m_editor != nullptr && m_editor->holdsCursor());
-    if (kept) {
+    if (edits) {
       followListedFacts(placement); // the editor holds the slot
+    }
+    if (edits || compares) {
       return;
     }
     follow(target, placement.has_value());
@@ -203,6 +208,11 @@ namespace luciole {
     editor.attach(m_view, {.release = [this] { drop(); }, .closed = [this] { forget(); }});
   }
 
+  void WorkbenchPreview::setChanges(PreviewDiffController& changes) {
+    m_changes = &changes;
+    changes.attach(m_view, {.release = [this] { drop(); }, .closed = [this] { forget(); }});
+  }
+
   void WorkbenchPreview::followListedFacts(const std::optional<ColumnPreview::Placement>& placement) {
     if (!m_target) {
       return;
@@ -236,11 +246,18 @@ namespace luciole {
     if (m_editor != nullptr) {
       m_editor->setShown(false);
     }
+    if (m_changes != nullptr) {
+      m_changes->setShown(false);
+    }
   }
 
   void WorkbenchPreview::update() {
+    const bool offered = m_load && m_shown && m_target && (m_load->showsText() || m_load->showsTable());
+    if (m_changes != nullptr) {
+      m_changes->offer(offered ? &m_target->previewed.entry : nullptr);
+      m_changes->update(contentTextSize());
+    }
     if (m_editor != nullptr) {
-      const bool offered = m_load && m_shown && m_target && (m_load->showsText() || m_load->showsTable());
       // The encoding first: the offer reads the file as the encoding set.
       m_editor->setShownEncoding(offered ? std::string_view(m_load->facts().charset) : std::string_view());
       m_editor->offer(offered ? &m_target->previewed.entry : nullptr);
@@ -407,9 +424,15 @@ namespace luciole {
     if (m_editor != nullptr) {
       m_editor->offer(nullptr); // the edit bar goes with the text it was offered for
     }
+    if (m_changes != nullptr) {
+      m_changes->offer(nullptr);
+    }
   }
 
   void WorkbenchPreview::forget() {
+    if (m_changes != nullptr) {
+      m_changes->letGo(); // what the view shows goes below
+    }
     drop();
     m_target.reset();
     m_kind.reset();

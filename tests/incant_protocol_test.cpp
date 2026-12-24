@@ -8,6 +8,7 @@
 #include <string_view>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace incant = luciole::incant;
 
@@ -57,13 +58,15 @@ namespace {
     TEST_CHECK((view.rows[0].tokens[0] == incant::Token{.start = 0, .end = 3, .kind = incant::TokenKind::Keyword}));
     TEST_CHECK(view.rows[1].text == "\xC3\xA9" && !view.rows[1].colored && view.rows[1].cut);
 
+    const auto failure = [](unsigned reason) {
+      return std::get<incant::Failure>(incant::readReply(Bytes{}.u32(1).u8(0).text("no").u8(reason).out)->reply);
+    };
     using enum incant::FailureReason;
-    for (const auto& [byte, reason] : {std::pair{0, Refused}, {1, Failed}, {2, Changed}, {4, Closed}, {9, Refused}}) {
-      const auto reply =
-          incant::readReply(Bytes{}.u32(1).u8(0).text("no").u8(static_cast<std::uint8_t>(byte)).out).value().reply;
-      TEST_CHECK(std::get<incant::Failure>(reply).message == "no" && std::get<incant::Failure>(reply).reason == reason);
-    }
-    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(0).text("no").out)); // every failure has a reason
+    TEST_CHECK(failure(0).message == "no" && failure(0).reason == Refused);
+    TEST_CHECK(failure(1).reason == Document && failure(2).reason == TextChanged);
+    TEST_CHECK(failure(3).reason == Superseded && failure(4).reason == Closed);
+    TEST_CHECK(failure(5).reason == Refused && failure(255).reason == Refused); // ones the engine does not send
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(0).text("no").out));        // every failure has a reason
     const auto opened = incant::readReply(Bytes{}.u32(1).u8(1).text("Rust").u8(1).out);
     TEST_CHECK(opened && std::get<incant::Opened>(opened->reply).language == "Rust");
     TEST_CHECK(std::get<incant::Opened>(opened->reply).crlf);
@@ -85,6 +88,68 @@ namespace {
     TEST_CHECK(copied && std::get<incant::Copied>(copied->reply).wholeLines);
   }
 
+  Bytes change(Bytes bytes, std::uint32_t older, std::uint32_t olderCount, std::uint32_t newer, std::uint32_t count) {
+    return bytes.u32(older).u32(olderCount).u32(newer).u32(count).u8(0);
+  }
+
+  std::string helloReply() {
+    return Bytes{}.u32(1).u8(10).text("0.2").u32(3).u8(1).u8(33).u8(200).u32(2).text("rust").u8(3).text("c").u8(2).out;
+  }
+
+  // Two parts of a text of 9 lines, the first with a mark on it.
+  std::string linesReply() {
+    auto bytes = Bytes{}.u32(1).u8(12).u32(9).u32(2);
+    bytes.u32(3).u32(2);
+    bytes.u32(20).text("let x").u8(1).u32(1).u32(0).u32(3).u8(4);
+    bytes.u32(26).text("").u8(0).u32(0);
+    bytes.u32(1).u32(5).u32(6).u32(7).u32(8).u8(1);
+    return bytes.u32(8).u32(1).u32(60).text("end").u8(2).u32(0).u32(0).out;
+  }
+
+  std::string changesReply() {
+    auto bytes = change(Bytes{}.u32(1).u8(13).u32(2), 0, 0, 0, 2);
+    return bytes.u32(4).u32(1).u32(6).u32(0).u8(2).u8(2).out;
+  }
+
+  std::string wordsReply() { return Bytes{}.u32(1).u8(14).u32(2).u32(3).u32(5).u32(5).u32(9).u32(1).u32(7).u32(7).out; }
+
+  void readsWhatComparesTexts() {
+    const auto greeting = incant::readReply(helloReply());
+    TEST_CHECK(greeting.has_value());
+    const auto& hello = std::get<incant::Hello>(greeting->reply);
+    TEST_CHECK(hello.version == "0.2" && hello.operations == (std::vector<std::uint8_t>{1, 33, 200}));
+    TEST_CHECK(
+        hello.languages
+        == (std::vector<incant::Language>{
+            {.name = "rust", .formats = true, .comments = true}, {.name = "c", .comments = true}
+        })
+    );
+
+    const auto read = incant::readReply(linesReply());
+    TEST_CHECK(read.has_value());
+    const auto& lines = std::get<incant::Lines>(read->reply);
+    TEST_CHECK(lines.lineCount == 9 && lines.parts.size() == 2);
+    TEST_CHECK(lines.parts[0].firstLine == 3 && lines.parts[0].rows.size() == 2);
+    TEST_CHECK(lines.parts[0].rows[0].text == "let x" && lines.parts[0].rows[0].tokens.size() == 1);
+    TEST_CHECK(lines.parts[0].rows[1].position == 26 && lines.parts[1].firstLine == 8);
+    TEST_CHECK(lines.parts[1].rows[0].text == "end" && lines.parts[1].rows[0].cut);
+
+    const auto compared = incant::readReply(changesReply());
+    TEST_CHECK(compared.has_value());
+    const auto& changes = std::get<incant::Changes>(compared->reply).changes;
+    TEST_CHECK(!std::get<incant::Changes>(compared->reply).olderMark);
+    TEST_CHECK(std::get<incant::Changes>(compared->reply).newerMark);
+    TEST_CHECK(changes.size() == 2 && changes[0] == (incant::Change{.newerCount = 2}));
+    TEST_CHECK(changes[1].olderFirst == 4 && changes[1].olderCount == 1 && changes[1].newerFirst == 6);
+    TEST_CHECK(changes[1].kind == incant::ChangeKind::LineBreaks);
+
+    const auto within = incant::readReply(wordsReply());
+    TEST_CHECK(within.has_value());
+    const auto& words = std::get<incant::Words>(within->reply);
+    TEST_CHECK(words.older == (std::vector<incant::Span>{{.start = 3, .end = 5}, {.start = 5, .end = 9}}));
+    TEST_CHECK(words.newer == (std::vector<incant::Span>{{.start = 7, .end = 7}}));
+  }
+
   void refuses(std::string bytes, std::string_view what) {
     const auto reply = incant::readReply(std::move(bytes));
     if (reply) {
@@ -100,7 +165,8 @@ namespace {
     }
     refuses(whole + "x", "bytes after the end");
     refuses(Bytes{}.u32(1).u8(9).out, "an unknown kind");
-    refuses(Bytes{}.u32(1).u8(0).text("\xFF").out, "text that is not UTF-8");
+    refuses(Bytes{}.u32(1).u8(0).text("\xFF").u8(0).out, "text that is not UTF-8");
+    refuses(Bytes{}.u32(1).u8(0).text("no").out, "an error without its reason");
     refuses(Bytes{}.u32(1).u8(3).u8(4).text("").u32(0).out, "places of an unknown kind");
     refuses(Bytes{}.u32(1).u8(3).u8(1).text("").u32(0xFFFFFFFF).out, "a count of places nothing backs");
     refuses(
@@ -134,6 +200,34 @@ namespace {
     refuses(token(0, 3, 2), "tokens that overlap");
   }
 
+  void refusesComparisonsThatAreWrong() {
+    for (const auto& whole : {helloReply(), linesReply(), changesReply(), wordsReply()}) {
+      for (std::size_t length = 0; length < whole.size(); ++length) {
+        refuses(whole.substr(0, length), "a frame that ends early");
+      }
+      refuses(whole + "x", "bytes after the end");
+    }
+    const auto head = [](unsigned kind) { return Bytes{}.u32(1).u8(kind); };
+    refuses(head(10).text("").u32(0xFFFFFFFF).out, "a count of operations nothing backs");
+    refuses(head(12).u32(9).u32(0xFFFFFFFF).out, "a count of parts nothing backs");
+    refuses(head(12).u32(9).u32(1).u32(9).u32(0).u32(0).out, "a part below the last line");
+    refuses(
+        head(12).u32(9).u32(1).u32(8).u32(2).u32(0).text("").u8(0).u32(0).u32(1).text("").u8(0).u32(0).u32(0).out,
+        "more lines than there are"
+    );
+    refuses(
+        head(12).u32(9).u32(1).u32(0).u32(2).u32(4).text("").u8(0).u32(0).u32(4).text("").u8(0).u32(0).u32(0).out,
+        "two lines at one position"
+    );
+    refuses(head(13).u32(0xFFFFFFFF).out, "a count of changes nothing backs");
+    refuses(change(head(13).u32(1), 3, 0, 3, 0).u8(0).out, "a change of nothing");
+    refuses(change(head(13).u32(1), 3, 1, 4, 1).u8(0).out, "a gap of two lengths");
+    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 4, 1, 4, 1).u8(0).out, "two changes that touch");
+    refuses(change(change(head(13).u32(2), 3, 1, 3, 1), 1, 1, 1, 1).u8(0).out, "changes in the wrong order");
+    refuses(head(14).u32(2).u32(3).u32(6).u32(5).u32(9).u32(0).out, "words that overlap");
+    refuses(head(14).u32(0).u32(1).u32(3).u32(2).out, "reversed words");
+  }
+
   void writesRequests() {
     auto open = incant::request::open("a.rs", "fn");
     TEST_CHECK(open.content == "fn");
@@ -141,9 +235,6 @@ namespace {
     auto scan = incant::request::scan("f", "a.rs", "f()");
     TEST_CHECK(scan.operation == 20 && scan.content == "f()");
     TEST_CHECK(scan.fields == std::string("\1\0\0\0f\4\0\0\0a.rs\3\0\0\0", 17));
-    TEST_CHECK(
-        incant::frameHead(incant::request::reload("new"), 1, 1) == Bytes{}.u32(16).u32(1).u8(36).u32(1).u32(3).out
-    );
     const auto find = incant::request::find("ab", {.matchCase = true, .wholeWords = false, .pattern = true});
     TEST_CHECK(incant::frameHead(find, 1, 1) == Bytes{}.u32(16).u32(1).u8(18).u32(1).text("ab").u8(5).out);
     const auto replace = incant::request::replace("a", {.wholeWords = true}, "b", true);
@@ -158,12 +249,30 @@ namespace {
     TEST_CHECK(incant::frameHead(erase, 1, 1) == Bytes{}.u32(11).u32(1).u8(7).u32(1).u8(0).u8(1).out);
     const auto select = incant::request::select({{.anchor = 1, .head = 2}});
     TEST_CHECK(incant::frameHead(select, 1, 1) == Bytes{}.u32(21).u32(1).u8(4).u32(1).u32(1).u32(1).u32(2).out);
+    const auto reload = incant::request::reload("new");
+    TEST_CHECK(reload.content == "new");
+    TEST_CHECK(incant::frameHead(reload, 1, 2) == Bytes{}.u32(16).u32(1).u8(36).u32(2).u32(3).out);
+    TEST_CHECK(incant::frameHead(incant::request::hello(), 1, 0) == Bytes{}.u32(9).u32(1).u8(30).u32(0).out);
+    const auto read = incant::request::read({{.firstLine = 4, .lineCount = 6}, {.firstLine = 20, .lineCount = 1}});
+    TEST_CHECK(
+        incant::frameHead(read, 1, 2) == Bytes{}.u32(29).u32(1).u8(33).u32(2).u32(2).u32(4).u32(6).u32(20).u32(1).out
+    );
+    const auto compare = incant::request::compare(3, true);
+    TEST_CHECK(incant::frameHead(compare, 1, 2) == Bytes{}.u32(14).u32(1).u8(34).u32(2).u32(3).u8(1).out);
+    const incant::Change lines{.olderFirst = 5, .olderCount = 1, .newerFirst = 7, .newerCount = 2};
+    const auto words = incant::request::changedWords(3, lines, false);
+    TEST_CHECK(
+        incant::frameHead(words, 1, 2)
+        == Bytes{}.u32(30).u32(1).u8(35).u32(2).u32(3).u32(5).u32(1).u32(7).u32(2).u8(0).out
+    );
   }
 } // namespace
 
 int main() {
   readsEveryReply();
+  readsWhatComparesTexts();
   refusesWhatIsNotThere();
+  refusesComparisonsThatAreWrong();
   writesRequests();
   return 0;
 }

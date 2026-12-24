@@ -604,7 +604,7 @@ namespace {
       text->onClosed = [&] { ++closings; };
       text->onRefused = [&](const std::string& why) { heard.told += why; };
       act(*text);
-      if (reason == Failed && from != kCopy) {
+      if (reason == Document && from != kCopy) {
         until([&] { return closings > 0; }); // before anything else is asked
       }
       text->ask(request::copy(), [&](const incant::Reply& reply) {
@@ -622,20 +622,20 @@ namespace {
     };
     const auto edits = [](auto& text) { text.edit(request::type("x")); };
     TEST_CHECK(
-        (hear(kType, Failed, edits) == Heard{.closed = true, .modified = true, .told = {}, .answered = "failed"})
+        (hear(kType, Document, edits) == Heard{.closed = true, .modified = true, .told = {}, .answered = "failed"})
     );
     TEST_CHECK((
         hear(kType, Refused, edits) == Heard{.closed = false, .modified = false, .told = "failed", .answered = "failed"}
     ));
     TEST_CHECK(
-        (hear(kType, Changed, edits) == Heard{.closed = false, .modified = false, .told = {}, .answered = "failed"})
+        (hear(kType, TextChanged, edits) == Heard{.closed = false, .modified = false, .told = {}, .answered = "failed"})
     );
     const Heard closed{.closed = true, .modified = false, .told = {}, .answered = "failed"};
-    TEST_CHECK(hear(kLook, Failed, [](auto& text) { text.look(0, 5); }) == closed);
-    TEST_CHECK(hear(kCopy, Failed, [](auto&) {}) == closed);
+    TEST_CHECK(hear(kLook, Document, [](auto& text) { text.look(0, 5); }) == closed);
+    TEST_CHECK(hear(kCopy, Document, [](auto&) {}) == closed);
     std::optional<incant::EditedText::ContentError> error;
     const auto saves = [&](auto& text) { text.content([&](auto bytes) { error = bytes.error(); }); };
-    TEST_CHECK(hear(kSave, Failed, saves) == closed && error == incant::EditedText::ContentError::Refused);
+    TEST_CHECK(hear(kSave, Document, saves) == closed && error == incant::EditedText::ContentError::Refused);
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
   }
 
@@ -662,7 +662,7 @@ namespace {
   void rescuesBesideTheFile(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
-    useFailingEngine(files, kType, 2, incant::FailureReason::Failed);
+    useFailingEngine(files, kType, 2, incant::FailureReason::Document);
     files.write("a.txt", "text");
     files.write("a (rescued).txt", "someone's");
     EngineRig rig(files, capture);
@@ -684,7 +684,7 @@ namespace {
   void failsWhileFinding(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
-    useFailingEngine(files, kFind, 1, incant::FailureReason::Failed);
+    useFailingEngine(files, kFind, 1, incant::FailureReason::Document);
     files.write("a.txt", "text");
     EngineRig rig(files, capture);
     rig.edit("a.txt");
