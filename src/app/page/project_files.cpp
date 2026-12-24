@@ -2,19 +2,14 @@
 
 #include "core/log.h"
 #include "fs/posix_fd.h"
+#include "git/git_program.h"
 
 #include <algorithm>
-#include <array>
 #include <cerrno>
 #include <chrono>
-#include <csignal>
-#include <cstring>
 #include <fcntl.h>
 #include <glib.h>
-#include <memory>
-#include <poll.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -31,93 +26,24 @@ namespace luciole {
     constexpr std::size_t kReadBytesAtOnce = std::size_t{32} * 1024 * 1024;
     constexpr std::size_t kFilesReadAtOnce = 2000;
 
-    using Strings = std::unique_ptr<char*, decltype(&g_strfreev)>;
-
-    // The environment of this process without what steers git, and with what keeps it from asking, locking, fetching
-    // and looking above the root.
-    Strings gitEnvironment(const fs::path& root) {
-      Strings from(g_get_environ(), &g_strfreev);
-      const Strings names(g_listenv(), &g_strfreev);
-      auto* out = from.release();
-      for (auto* const* name = names.get(); *name != nullptr; ++name) {
-        if (std::string_view(*name).starts_with("GIT_")) {
-          out = g_environ_unsetenv(out, *name);
-        }
-      }
-      out = g_environ_setenv(out, "GIT_NO_LAZY_FETCH", "1", TRUE);
-      out = g_environ_setenv(out, "GIT_OPTIONAL_LOCKS", "0", TRUE);
-      out = g_environ_setenv(out, "GIT_TERMINAL_PROMPT", "0", TRUE);
-      out = g_environ_setenv(out, "GIT_CEILING_DIRECTORIES", root.parent_path().c_str(), TRUE);
-      return {out, &g_strfreev};
-    }
-
-    // Everything the program writes, or nothing when it fails, writes too much, takes too long or is cancelled.
-    std::optional<std::string>
-    outputOf(std::vector<const char*> arguments, const Strings& environment, const CancelToken& token) {
-      arguments.push_back(nullptr);
-      GPid pid = 0;
-      int output = -1;
-      GError* error = nullptr;
-      const auto flags = static_cast<GSpawnFlags>(
-          G_SPAWN_SEARCH_PATH_FROM_ENVP | G_SPAWN_DO_NOT_REAP_CHILD | G_SPAWN_STDERR_TO_DEV_NULL
-      );
-      if (g_spawn_async_with_pipes(
-              nullptr, const_cast<char**>(arguments.data()), environment.get(), flags, nullptr, nullptr, &pid, nullptr,
-              &output, nullptr, &error
-          )
-          == FALSE) {
-        kLog.warn("{} does not start: {}", arguments.front(), error->message);
-        g_error_free(error);
-        return std::nullopt;
-      }
-      const Fd from(output);
-      const auto until = std::chrono::steady_clock::now() + kGitPatience;
-      std::string out;
-      bool whole = false;
-      std::array<char, 65536> part{};
-      while (!token.cancelled() && std::chrono::steady_clock::now() < until && out.size() <= kMostListBytes) {
-        pollfd wait{.fd = from.get(), .events = POLLIN, .revents = 0};
-        if (::poll(&wait, 1, 100) <= 0) {
-          continue; // looks at the token again
-        }
-        const auto count = ::read(from.get(), part.data(), part.size());
-        if (count < 0 && errno == EINTR) {
-          continue;
-        }
-        if (count <= 0) {
-          whole = count == 0;
-          break;
-        }
-        out.append(part.data(), static_cast<std::size_t>(count));
-      }
-      if (!whole) {
-        (void)::kill(pid, SIGKILL);
-      }
-      int status = 0;
-      while (::waitpid(pid, &status, 0) < 0 && errno == EINTR) {
-      }
-      g_spawn_close_pid(pid);
-      return whole && WIFEXITED(status) && WEXITSTATUS(status) == 0 ? std::optional(std::move(out)) : std::nullopt;
-    }
-
     std::optional<ProjectFiles> listRepository(const fs::path& root, const CancelToken& token) {
-      const auto listed = outputOf(
-          {"git", "--no-optional-locks", "-c", "core.fsmonitor=false", "-c", "core.hooksPath=/dev/null", "-C",
-           root.c_str(), "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"},
-          gitEnvironment(root), token
+      const auto listed = git::run(
+          root, {"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"},
+          {.output = kMostListBytes, .time = kGitPatience}, token
       );
-      if (!listed) {
+      if (!listed || listed->status != 0) {
         return std::nullopt;
       }
+      const std::string_view names = listed->bytes;
       ProjectFiles out;
-      for (std::size_t at = 0; at < listed->size();) {
-        const auto end = std::min(listed->find('\0', at), listed->size());
+      for (std::size_t at = 0; at < names.size();) {
+        const auto end = std::min(names.find('\0', at), names.size());
         if (out.names.size() == kMostProjectFiles) {
           out.cut = true;
           break;
         }
-        if (end > at && (*listed)[end - 1] != '/') { // a repository inside this one is listed as a folder
-          out.names.push_back(listed->substr(at, end - at));
+        if (end > at && names[end - 1] != '/') { // a repository inside this one is listed as a folder
+          out.names.emplace_back(names.substr(at, end - at));
         }
         at = end + 1;
       }

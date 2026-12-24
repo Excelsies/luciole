@@ -407,8 +407,9 @@ namespace {
     question.closed();
     rig.frames([&] { return !rig.opens.empty(); });
     TEST_CHECK(rig.opens == std::vector{other} && !rig.editor->file());
+    rig.frames([&] { return rig.bar().enableAvailable; });
     rig.idle();
-    TEST_CHECK(!rig.editor->file() && rig.bar().enableAvailable); // the first file is only shown again
+    TEST_CHECK(!rig.editor->file()); // the first file is only shown again
     rig.arrive("b.rs");
     TEST_CHECK(rig.editor->file() == other && rig.editor->textFocused() && caretOf(rig) == 11);
     stale();
