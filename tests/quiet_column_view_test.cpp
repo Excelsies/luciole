@@ -312,7 +312,7 @@ namespace {
     auto empty = noticed.content(1);
     other.show(empty);
     TEST_CHECK(other.view->notice() == QuietNotice::Empty);
-    noticed.follow("missing"); // not "locked": CI runs as root, which can read it
+    noticed.follow("missing"); // a folder that no longer exists shows the Gone notice
     auto gone = noticed.content(2);
     gone.folder = empty.folder; // the same title; only the notice differs
     other.root.clearDirty();
