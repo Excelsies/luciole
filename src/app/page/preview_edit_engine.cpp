@@ -1,13 +1,13 @@
 #include "app/page/preview_edit_engine.h"
 
 #include "app/page/preview_edit_text.h"
-#include "core/deferred_call.h"
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/background_job.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
 #include "model/private_key.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/markdown_view.h"
@@ -267,8 +267,7 @@ namespace luciole {
     if (!formatted) {
       const auto line = m_formatted->moved() ? std::optional(m_formatted->topLine()) : std::nullopt;
       // The view may be what is calling, so it goes once it has returned.
-      auto gone = m_views->removeChild(std::exchange(m_formatted, nullptr));
-      DeferredCall::callLater([gone = std::shared_ptr<Node>(std::move(gone))] {});
+      dropLater(m_views->removeChild(std::exchange(m_formatted, nullptr)));
       m_view->setShown(m_shown);
       if (line) {
         m_view->scrollToLine(*line);

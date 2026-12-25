@@ -1,6 +1,7 @@
 #include "core/deferred_call.h"
 #include "incant/line_places.h"
 #include "ui/change_colors.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -495,7 +496,7 @@ void EngineEditorView::removeElement(std::uint32_t element) {
   }
   // What is in it may be what is calling, so it goes once it has returned.
   found->slot->setOnAxisHandler({});
-  DeferredCall::callLater([gone = std::shared_ptr<Node>(removeChild(found->slot))] {});
+  luciole::dropLater(removeChild(found->slot));
   m_extras->elements.erase(found);
   m_extras->anchors->change([element](auto& anchors) {
     std::erase_if(anchors, [element](const auto& anchor) { return anchor.id == element; });

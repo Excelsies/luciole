@@ -1,5 +1,5 @@
-#include "core/deferred_call.h"
 #include "i18n/i18n.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/place_list.h"
 
@@ -220,9 +220,8 @@ void EngineEditorView::closePlaces() {
   // The list may be what is calling, so it goes once it has returned.
   const auto* const field = m_places->filterArea();
   const bool typing = field != nullptr && field->focused();
-  auto list = removeChild(std::exchange(m_places, nullptr));
+  luciole::dropLater(removeChild(std::exchange(m_places, nullptr)));
   m_choices.clear();
-  DeferredCall::callLater([list = std::shared_ptr<Node>(std::move(list))] {});
   if (typing && hooks.focusWanted) {
     hooks.focusWanted(*m_area);
   }

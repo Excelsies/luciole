@@ -1,8 +1,8 @@
-#include "core/deferred_call.h"
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "i18n/i18n.h"
 #include "incant/pattern_search.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -82,9 +82,8 @@ void EngineEditorView::closeFind() {
     return;
   }
   // The bar may be what is calling, so it goes once it has returned.
-  auto bar = removeChild(m_find->bar);
+  luciole::dropLater(removeChild(m_find->bar));
   m_find.reset();
-  DeferredCall::callLater([bar = std::shared_ptr<Node>(std::move(bar))] {});
   m_dirty = true;
   markLayoutDirty();
   if (hooks.focusWanted) {

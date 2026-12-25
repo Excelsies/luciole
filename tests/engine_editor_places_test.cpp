@@ -1,4 +1,6 @@
 #include "engine_editor_rig.h"
+#include "render/animation/animation_manager.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/input.h"
 
 #include <chrono>
@@ -432,6 +434,31 @@ namespace {
     rig.openOutline(); // of a text that is gone
     Rig::until([&] { return rig.view->places() == nullptr; });
   }
+
+  // What is dropped goes after the call, when the scene and its animations may be gone.
+  void dropsAfterTheScene() {
+    struct Told : Node {
+      bool* gone;
+      explicit Told(bool& flag) : gone(&flag) {}
+      ~Told() override { *gone = true; }
+    };
+    bool gone = false;
+    int steps = 0;
+    auto animations = std::make_unique<AnimationManager>();
+    auto scene = std::make_unique<Node>();
+    scene->setAnimationManager(animations.get());
+    auto* const list = scene->addChild(std::make_unique<Node>());
+    auto* const row = list->addChild(std::make_unique<Told>(gone));
+    TEST_CHECK(row->animationManager() == animations.get());
+    (void)animations->animate(0.0F, 1.0F, 1000.0F, Easing::Linear, [&](float) { ++steps; }, {}, row);
+    luciole::dropLater(scene->removeChild(list));
+    luciole::dropLater(nullptr);
+    TEST_CHECK(!gone && !animations->hasActive() && steps == 0);
+    scene.reset();
+    animations.reset();
+    Rig::pump();
+    TEST_CHECK(gone);
+  }
 } // namespace
 
 int main() {
@@ -454,5 +481,6 @@ int main() {
   looksElsewhere(*capture);
   looksElsewhereUntilItGoes(*capture);
   endsAtAnyTime(*capture);
+  dropsAfterTheScene();
   return 0;
 }
