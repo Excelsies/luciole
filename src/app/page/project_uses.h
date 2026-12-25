@@ -26,11 +26,14 @@ namespace luciole {
       UserFileIdentity identity; // the revision that was searched
     };
     struct End {
-      std::size_t files = 0;    // looked at
-      std::size_t tooLarge = 0; // passed over for their size
-      bool cut = false;         // there are more places or files than are looked at
-      std::string failure;      // why it ended early; empty when it did not
+      std::size_t files = 0;            // looked at
+      std::size_t leftOutCount = 0;     // files that were not searched and have the name, or may have it
+      std::vector<LeftOutFile> leftOut; // the first kMostNamed of them
+      ListedBy by = ListedBy::Git;      // who told the files
+      bool cut = false;                 // there are more places or files than are looked at
+      std::string failure;              // why it ended early; empty when it did not
     };
+    static constexpr std::size_t kMostNamed = 1000;
 
     // Searches the project of `edited`, a file whose own uses its editor knows, so it is left out. Both callbacks come
     // from the main loop, and `ended` once, last; the search may be destroyed in either.
@@ -49,6 +52,8 @@ namespace luciole {
 
     // The project's folder, once there is a result.
     const std::filesystem::path& root() const { return m_listing->root; }
+    // Who told its files, once there is a result.
+    ListedBy listedBy() const { return m_listing->files.by; }
     // How the results name the file the search is for, once there is one.
     std::string ownName() const { return m_edited.lexically_relative(m_listing->root).native(); }
 
@@ -61,6 +66,7 @@ namespace luciole {
     void readOn();
     void scan(Candidates read);
     void answered(const std::string& name, const UserFileIdentity& identity, incant::Reply reply);
+    void leaveOut(LeftOutFile file);
     void end(std::string failure);
 
     std::filesystem::path m_program;

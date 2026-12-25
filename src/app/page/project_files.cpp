@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
+#include <expected>
 #include <fcntl.h>
 #include <glib.h>
 #include <linux/openat2.h>
@@ -27,6 +28,11 @@ namespace luciole {
     constexpr std::size_t kFoundBytesAtOnce = kProjectFileLimit;
     constexpr std::size_t kReadBytesAtOnce = std::size_t{32} * 1024 * 1024;
     constexpr std::size_t kFilesReadAtOnce = 2000;
+
+    bool isRepository(const fs::path& folder) {
+      std::error_code error;
+      return fs::exists(fs::symlink_status(folder / ".git", error));
+    }
 
     std::optional<ProjectFiles> listRepository(const fs::path& root, const CancelToken& token) {
       const auto listed = git::run(
@@ -65,7 +71,8 @@ namespace luciole {
         }
         std::error_code ignored;
         const auto status = at->symlink_status(ignored);
-        if (at->path().filename().native().starts_with('.')) {
+        const bool repository = fs::is_directory(status) && isRepository(at->path());
+        if (repository || at->path().filename().native().starts_with('.')) {
           at.disable_recursion_pending();
         } else if (fs::is_regular_file(status)) {
           out.names.push_back(at->path().lexically_relative(root).native());
@@ -75,15 +82,17 @@ namespace luciole {
     }
 
     // Opens a file below a folder for reading, unless a part of its name is a link, which may lead out of there. A pipe
-    // does not make this wait.
-    Fd openBelow(int folder, const std::string& name) {
+    // does not make this wait. The error is the system's number.
+    std::expected<Fd, int> openBelow(int folder, const std::string& name) {
       constexpr int kFlags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
       struct open_how how{};
       how.flags = kFlags;
       how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
-      Fd file(static_cast<int>(::syscall(SYS_openat2, folder, name.c_str(), &how, sizeof(how))));
-      if (file.valid() || (errno != ENOSYS && errno != EPERM)) {
+      if (Fd file(static_cast<int>(::syscall(SYS_openat2, folder, name.c_str(), &how, sizeof(how)))); file.valid()) {
         return file;
+      }
+      if (errno != ENOSYS && errno != EPERM) {
+        return std::unexpected(errno);
       }
       // Where that call is not there or not allowed, step by step.
       Fd at;
@@ -91,44 +100,62 @@ namespace luciole {
       for (auto end = name.find('/'); end != std::string::npos; start = end + 1, end = name.find('/', start)) {
         const auto part = name.substr(start, end - start);
         if (part.empty() || part == "..") {
-          return Fd();
+          return std::unexpected(ENOENT);
         }
-        at = Fd(::openat(at.valid() ? at.get() : folder, part.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (!at.valid()) {
-          return Fd();
+        Fd next(::openat(at.valid() ? at.get() : folder, part.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+        if (!next.valid()) {
+          return std::unexpected(errno);
         }
+        at = std::move(next);
       }
-      return Fd(::openat(at.valid() ? at.get() : folder, name.c_str() + start, kFlags));
+      Fd file(::openat(at.valid() ? at.get() : folder, name.c_str() + start, kFlags));
+      if (!file.valid()) {
+        return std::unexpected(errno);
+      }
+      return file;
+    }
+
+    // Whether that says that there is no such file, or that a link or a folder is in its place.
+    bool saysNoFile(int error) {
+      return error == ENOENT || error == ENOTDIR || error == ELOOP || error == EXDEV || error == ENXIO;
     }
 
     struct Text {
       std::string bytes;
       UserFileIdentity identity;
       std::size_t read = 0;
-      bool tooLarge = false;
+      std::optional<LeftOutFor> leftOut = std::nullopt;
     };
 
     // The file's bytes when it is text; no bytes otherwise.
     Text readText(int root, const std::string& name) {
       Text out;
       const auto file = openBelow(root, name);
+      if (!file) {
+        out.leftOut = saysNoFile(file.error()) ? std::nullopt : std::optional(LeftOutFor::Reading);
+        return out;
+      }
       struct stat facts{};
-      if (!file.valid() || ::fstat(file.get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
+      if (::fstat(file->get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
         return out;
       }
       out.identity = identityOf(facts);
       if (static_cast<std::uint64_t>(facts.st_size) > kProjectFileLimit) {
-        out.tooLarge = true;
+        out.leftOut = LeftOutFor::Size;
         return out;
       }
       out.bytes.resize(static_cast<std::size_t>(facts.st_size));
       while (out.read < out.bytes.size()) {
-        const auto count = ::read(file.get(), out.bytes.data() + out.read, out.bytes.size() - out.read);
+        const auto count = ::read(file->get(), out.bytes.data() + out.read, out.bytes.size() - out.read);
         if (count < 0 && errno == EINTR) {
           continue;
         }
-        if (count <= 0) {
-          break; // it became shorter, or cannot be read
+        if (count < 0) {
+          out.leftOut = LeftOutFor::Reading;
+          break;
+        }
+        if (count == 0) {
+          break; // it became shorter
         }
         out.read += static_cast<std::size_t>(count);
       }
@@ -140,8 +167,7 @@ namespace luciole {
   Project projectOf(const fs::path& file) {
     const auto own = file.parent_path();
     for (auto folder = own;; folder = folder.parent_path()) {
-      std::error_code error;
-      if (fs::exists(fs::symlink_status(folder / ".git", error))) {
+      if (isRepository(folder)) {
         return {.root = folder, .repository = true};
       }
       if (folder == folder.parent_path()) {
@@ -159,7 +185,9 @@ namespace luciole {
         kLog.warn("git does not list {}: its folders are searched", project.root.native());
       }
     }
-    return walkFolder(project.root, token);
+    auto walked = walkFolder(project.root, token);
+    walked.by = project.repository ? ListedBy::FailedGit : ListedBy::NoRepository;
+    return walked;
   }
 
   std::optional<UserFileIdentity> projectFileIdentity(const fs::path& root, const std::string& name) {
@@ -169,7 +197,7 @@ namespace luciole {
     }
     const auto file = openBelow(folder.get(), name);
     struct stat facts{};
-    if (!file.valid() || ::fstat(file.get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
+    if (!file || ::fstat(file->get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
       return std::nullopt;
     }
     return identityOf(facts);
@@ -179,7 +207,7 @@ namespace luciole {
       const fs::path& root, const std::vector<std::string>& names, std::size_t next, std::string_view name,
       const fs::path& except, const CancelToken& token
   ) {
-    Candidates out{.files = {}, .next = names.size(), .tooLarge = 0};
+    Candidates out{.files = {}, .next = names.size(), .leftOut = {}};
     const Fd folder(::open(root.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
     if (!folder.valid() || name.empty()) {
       return out;
@@ -206,9 +234,14 @@ namespace luciole {
         continue;
       }
       read += text.read;
-      out.tooLarge += text.tooLarge ? 1 : 0;
-      if (!text.bytes.contains(name)
-          || g_utf8_validate_len(text.bytes.data(), text.bytes.size(), nullptr) == FALSE) { // a NUL byte is not valid
+      const bool holds = !text.leftOut && text.bytes.contains(name);
+      if (holds && g_utf8_validate_len(text.bytes.data(), text.bytes.size(), nullptr) == FALSE) {
+        text.leftOut = LeftOutFor::Text; // a NUL byte is not valid either
+      }
+      if (text.leftOut) {
+        out.leftOut.push_back({.name = names[at], .why = *text.leftOut});
+      }
+      if (!holds || text.leftOut) {
         continue;
       }
       found += text.bytes.size();

@@ -50,7 +50,8 @@ namespace luciole {
     ProjectRename(ProjectRename&&) = delete;
     ProjectRename& operator=(ProjectRename&&) = delete;
 
-    // Begins no other file. Those left are told as not changed, once it is known what became of the one being written.
+    // Begins no other file, and waits for the engine no longer. Those left are told as not changed, later and once it
+    // is known what became of the one being written.
     void stop();
     // The engine's process; 0 while there is none.
     int pid() const { return m_document ? m_document->engine().pid() : 0; }
@@ -71,6 +72,7 @@ namespace luciole {
     CancelToken m_token;
     std::string m_stopped; // why the files left are not changed; empty while they may be
     std::unique_ptr<incant::Document> m_document;
+    bool m_asked = false;                                    // the engine owes the new content of the file at hand
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };
 } // namespace luciole

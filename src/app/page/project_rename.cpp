@@ -46,9 +46,18 @@ namespace luciole {
   ProjectRename::~ProjectRename() { m_token.cancel(); }
 
   void ProjectRename::stop() {
-    if (m_stopped.empty()) {
-      m_stopped = i18n::tr("editing.rename.not-reached");
-      m_token.cancel();
+    if (!m_stopped.empty()) {
+      return;
+    }
+    m_stopped = i18n::tr("editing.rename.not-reached");
+    m_token.cancel();
+    if (std::exchange(m_asked, false)) {
+      m_document.reset(); // with the answer, for which it could take as long as an engine may be silent
+      DeferredCall::callLater([this, alive = std::weak_ptr<int>(m_alive)] {
+        if (!alive.expired()) {
+          next();
+        }
+      });
     }
   }
 
@@ -96,10 +105,12 @@ namespace luciole {
       }
       m_document = std::make_unique<incant::Document>(std::move(*engine));
     }
+    m_asked = true;
     m_document->send(
         incant::request::rewrite(m_wanted.from, m_wanted.to, m_wanted.files[m_at].starts, std::move(bytes)),
         [this](incant::Reply reply) {
-          if (auto* content = std::get_if<incant::Content>(&reply); content != nullptr && m_stopped.empty()) {
+          m_asked = false;
+          if (auto* content = std::get_if<incant::Content>(&reply)) {
             write(std::move(content->bytes));
             return;
           }

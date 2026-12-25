@@ -247,7 +247,7 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
             );
           },
       .unsaved = [&editor] { return editor.unsaved(); },
-      .saving = [&editor] { return editor.saving() || editor.renaming(); },
+      .saving = [&editor] { return editor.saving(); },
       .leave = [&editor](
                    std::function<void()> resume, bool dismissCancels
                ) { return editor.leave(std::move(resume), dismissCancels); },

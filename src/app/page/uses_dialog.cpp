@@ -1,5 +1,6 @@
 #include "app/page/uses_dialog.h"
 
+#include "fs/filename.h"
 #include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/flex.h"
@@ -68,7 +69,9 @@ namespace luciole {
           std::move(*program), std::move(own.name), std::filesystem::path(*path),
           [this, listed = !own.places.empty()](const ProjectUses::Found& found) {
             if (listed && m_files == 1) {
-              m_list->rename(0, m_search->ownName()); // told apart from a file of that name in another folder
+              m_list->rename(
+                  0, filenameDisplayText(m_search->ownName())
+              ); // told apart from a file of that name in another folder
             }
             add(Location::fromPath(found.file.native()), found.name, found.places);
             say(i18n::tr("editing.uses.searching"));
@@ -95,7 +98,7 @@ namespace luciole {
     }
     std::vector<PlaceList::Item> items;
     items.reserve(places.size() + 1);
-    items.push_back({.where = {}, .text = name, .heading = true});
+    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true});
     m_targets.push_back({.file = file, .position = 0});
     for (const auto& place : places) {
       items.push_back({.where = std::to_string(place.line + 1), .text = shortened(place.text)});
@@ -127,8 +130,10 @@ namespace luciole {
       say(i18n::tr("editing.uses.failed", "reason", end.failure));
     } else if (end.cut) {
       say(i18n::tr("editing.uses.cut"));
-    } else if (end.tooLarge > 0) {
-      say(i18n::tr("editing.uses.too-large", "count", end.tooLarge));
+    } else if (end.by == ListedBy::FailedGit) {
+      say(i18n::tr("editing.uses.git-failed"));
+    } else if (end.leftOutCount > 0) {
+      say(i18n::tr("editing.uses.left-out", "count", end.leftOutCount));
     } else if (m_declares && m_uses == 0) {
       m_list->setTitle(i18n::tr("editing.declaration.none"));
     } else {

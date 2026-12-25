@@ -4,6 +4,7 @@
 #include "app/page/preview_edit_engine.h"
 #include "core/deferred_call.h"
 #include "core/log.h"
+#include "fs/filename.h"
 #include "fs/location_within.h"
 #include "i18n/i18n.h"
 
@@ -80,7 +81,7 @@ namespace luciole {
     if (!told.changed) {
       kLog.warn("{} is not renamed in: {}", told.name, told.remark);
       if (m_firstUnchanged.empty()) {
-        m_firstUnchanged = std::format("{}: {}", told.name, told.remark);
+        m_firstUnchanged = std::format("{}: {}", filenameDisplayText(told.name), told.remark);
       }
     }
     if (const auto listener = m_listener.told) {

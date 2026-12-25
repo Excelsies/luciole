@@ -31,6 +31,7 @@ namespace luciole {
           }
           m_listing = std::move(*reply);
           m_end.cut = m_listing->files.cut;
+          m_end.by = m_listing->files.by;
           readOn();
         }
     );
@@ -64,7 +65,9 @@ namespace luciole {
 
   void ProjectUses::scan(Candidates read) {
     m_next = read.next;
-    m_end.tooLarge += read.tooLarge;
+    for (auto& file : read.leftOut) {
+      leaveOut(std::move(file));
+    }
     if (read.files.empty()) {
       readOn();
       return;
@@ -96,7 +99,9 @@ namespace luciole {
       }
       return;
     }
-    // A file the engine refuses has no uses it can tell.
+    if (const auto* const failure = std::get_if<incant::Failure>(&reply)) {
+      leaveOut({.name = name, .why = LeftOutFor::Engine, .reason = failure->message});
+    }
     if (auto* uses = std::get_if<incant::Places>(&reply); uses != nullptr && !uses->places.empty()) {
       m_places += uses->places.size();
       const std::weak_ptr<int> alive = m_alive;
@@ -115,6 +120,12 @@ namespace luciole {
       end({});
     } else {
       readOn();
+    }
+  }
+
+  void ProjectUses::leaveOut(LeftOutFile file) {
+    if (m_end.leftOutCount++ < kMostNamed) {
+      m_end.leftOut.push_back(std::move(file));
     }
   }
 

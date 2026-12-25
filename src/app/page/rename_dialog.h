@@ -36,9 +36,11 @@ namespace luciole {
   // character in it. Which names a language takes only its compiler knows.
   bool namesSomething(std::string_view name);
 
-  // Asks for the new name of one that is used in the files of a project, always with the list of all its places, in
-  // which each place and each file can be left out. Then it shows what became of each file. Destroying it ends the
-  // search; the widgets belong to whoever took the root and must go no sooner.
+  // Asks for the new name of one that is used in the files of a project, always with the list of the places found, in
+  // which each place and each file can be left out. All are chosen at first when git told the files; else only those in
+  // the text being edited are, as nobody knows of the other files that they are the user's own. Files that could not be
+  // searched come last, each with the reason. Then it shows what became of each file. Destroying it ends the search;
+  // the widgets belong to whoever took the root and must go no sooner.
   class RenameDialog {
   public:
     struct Hooks {
@@ -62,6 +64,7 @@ namespace luciole {
     std::unique_ptr<Flex> takeRoot();
     Input& field() const { return *m_field; }
     PlaceList& list() const { return *m_list; }
+    const Label& note() const { return *m_note; }
     Button& renameButton() const { return *m_rename; }
     bool searching() const { return m_search != nullptr; }
 
@@ -84,7 +87,11 @@ namespace luciole {
       std::size_t chosen = 0;
     };
 
-    void add(std::string name, std::optional<UserFileIdentity> identity, const std::vector<incant::Place>& places);
+    void
+    add(const std::string& name, std::optional<UserFileIdentity> identity, const std::vector<incant::Place>& places,
+        bool chosen);
+    void leaveOut(const std::string& name, const std::string& reason);
+    void listLeftOut();
     void toggle(std::size_t index);
     void searched(const ProjectUses::End& end);
     // The count of what is chosen, what the search has to say, and whether Rename can be pressed.
@@ -104,8 +111,9 @@ namespace luciole {
     std::vector<File> m_files;
     std::size_t m_places = 0;
     std::size_t m_chosen = 0;
-    std::size_t m_leftOut = 0; // files with too many uses, which m_told begins with
-    std::string m_remark;      // of the search
+    std::vector<std::string> m_leftOut; // files that cannot be renamed in, and why
+    std::size_t m_leftOutCount = 0;     // more than are named there, maybe
+    std::string m_remark;               // of the search
     bool m_started = false;
     std::size_t m_wanted = 0; // files that are renamed in
     std::vector<ProjectRename::Told> m_told;

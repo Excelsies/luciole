@@ -2,6 +2,7 @@
 
 #include "app/page/project_files.h"
 #include "app/page/uses_dialog.h"
+#include "fs/filename.h"
 #include "i18n/i18n.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
@@ -21,8 +22,31 @@ namespace luciole {
   namespace {
     using Check = PlaceList::Check;
     constexpr std::size_t kRows = 14;
-    constexpr int kNoteLines = 4;
+    constexpr int kNoteLines = 6;
     constexpr std::size_t kLongestName = 1000; // in bytes, as the engine's longest
+
+    // Which files were not looked at, by who told them.
+    std::string aboutFiles(ListedBy by) {
+      return i18n::tr(
+          by == ListedBy::Git             ? "editing.rename.listed-by-git"
+              : by == ListedBy::FailedGit ? "editing.rename.git-failed"
+                                          : "editing.rename.no-repository"
+      );
+    }
+
+    std::string whyLeftOut(const LeftOutFile& file) {
+      switch (file.why) {
+      case LeftOutFor::Size:
+        return i18n::tr("editing.uses.over-limit");
+      case LeftOutFor::Reading:
+        return i18n::tr("editing.uses.unreadable");
+      case LeftOutFor::Text:
+        return i18n::tr("editing.uses.not-text");
+      case LeftOutFor::Engine:
+        break;
+      }
+      return i18n::tr("editing.uses.refused", "reason", file.reason);
+    }
 
     Check checkOf(std::size_t chosen, std::size_t all) {
       return chosen == 0 ? Check::Off : chosen == all ? Check::On : Check::Some;
@@ -85,13 +109,13 @@ namespace luciole {
     m_field->selectAll();
     const auto native = file.nativePath();
     const std::filesystem::path path = native ? std::filesystem::path(*native) : std::filesystem::path();
-    add(native ? path.filename().native() : file.uri(), std::nullopt, own.places);
+    add(native ? path.filename().native() : file.uri(), std::nullopt, own.places, true);
     if (program && native) {
       m_search = std::make_unique<ProjectUses>(
           std::move(*program), std::move(own.name), path,
           [this](const ProjectUses::Found& found) {
             m_folder = m_search->root();
-            add(found.name, found.identity, found.places);
+            add(found.name, found.identity, found.places, m_search->listedBy() == ListedBy::Git);
             refresh();
             m_hooks.changed();
           },
@@ -107,40 +131,59 @@ namespace luciole {
   std::unique_ptr<Flex> RenameDialog::takeRoot() { return std::move(m_root); }
 
   void RenameDialog::add(
-      std::string name, std::optional<UserFileIdentity> identity, const std::vector<incant::Place>& places
+      const std::string& name, std::optional<UserFileIdentity> identity, const std::vector<incant::Place>& places,
+      bool chosen
   ) {
     if (places.empty()) {
       return;
     }
     if (places.size() >= kMostInFile) {
-      ++m_leftOut;
-      m_told.push_back({.name = std::move(name), .changed = false, .remark = i18n::tr("editing.rename.too-many")});
+      leaveOut(name, i18n::tr("editing.rename.too-many"));
       return;
     }
+    const auto check = chosen ? Check::On : Check::Off;
     std::vector<PlaceList::Item> items;
     items.reserve(places.size() + 1);
-    items.push_back({.where = {}, .text = name, .heading = true, .check = Check::On});
+    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true, .check = check});
     m_lines.push_back({.file = m_files.size(), .start = 0, .heading = true});
     for (const auto& place : places) {
-      items.push_back({.where = std::to_string(place.line + 1), .text = shortened(place.text), .check = Check::On});
+      items.push_back({.where = std::to_string(place.line + 1), .text = shortened(place.text), .check = check});
       m_lines.push_back({.file = m_files.size(), .start = place.start, .heading = false});
     }
     m_files.push_back(
-        {.name = std::move(name),
+        {.name = name,
          .identity = identity,
          .first = m_lines.size() - places.size() - 1,
          .places = places.size(),
-         .chosen = places.size()}
+         .chosen = chosen ? places.size() : 0}
     );
     m_places += places.size();
-    m_chosen += places.size();
+    m_chosen += chosen ? places.size() : 0;
+    m_list->append(std::move(items));
+  }
+
+  void RenameDialog::leaveOut(const std::string& name, const std::string& reason) {
+    ++m_leftOutCount;
+    m_leftOut.push_back(std::format("{} · {}", filenameDisplayText(name), reason));
+  }
+
+  void RenameDialog::listLeftOut() {
+    if (m_leftOut.empty()) {
+      return;
+    }
+    std::vector<PlaceList::Item> items;
+    items.reserve(m_leftOut.size() + 2);
+    items.push_back({.where = {}, .text = i18n::tr("editing.rename.left-out-files"), .heading = true});
+    for (const auto& line : m_leftOut) {
+      items.push_back({.where = {}, .text = line});
+    }
+    if (const auto more = m_leftOutCount - m_leftOut.size(); more > 0) {
+      items.push_back({.where = {}, .text = i18n::tr("editing.rename.left-out-more", "count", more)});
+    }
     m_list->append(std::move(items));
   }
 
   void RenameDialog::toggle(std::size_t index) {
-    if (m_started) {
-      return;
-    }
     const auto line = m_lines.at(index);
     auto& file = m_files[line.file];
     const bool on = line.heading ? file.chosen < file.places : m_list->item(index).check == Check::Off;
@@ -164,11 +207,15 @@ namespace luciole {
       m_remark = i18n::tr("editing.uses.failed", "reason", end.failure);
     } else if (end.cut) {
       m_remark = i18n::tr("editing.uses.cut");
-    } else if (end.tooLarge > 0) {
-      m_remark = i18n::tr("editing.uses.too-large", "count", end.tooLarge);
     } else {
       m_remark.clear();
     }
+    for (const auto& file : end.leftOut) {
+      leaveOut(file.name, whyLeftOut(file));
+    }
+    m_leftOutCount += end.leftOutCount - end.leftOut.size();
+    listLeftOut();
+    m_note->setText(std::format("{} {}", i18n::tr("editing.rename.note"), aboutFiles(end.by)));
     refresh();
     m_hooks.changed();
   }
@@ -179,8 +226,8 @@ namespace luciole {
     }
     const auto files = std::ranges::count_if(m_files, [](const File& file) { return file.chosen > 0; });
     auto status = i18n::tr("editing.rename.chosen", "chosen", m_chosen, "places", m_places, "files", files);
-    if (m_leftOut > 0) {
-      status += std::format(" · {}", i18n::tr("editing.rename.left-out", "count", m_leftOut));
+    if (m_leftOutCount > 0) {
+      status += std::format(" · {}", i18n::tr("editing.rename.left-out", "count", m_leftOutCount));
     }
     if (!m_remark.empty()) {
       status += std::format(" · {}", m_remark);
@@ -230,7 +277,7 @@ namespace luciole {
 
   void RenameDialog::tell(const ProjectRename::Told& told) {
     m_told.push_back(told);
-    m_list->setTitle(i18n::tr("editing.rename.running", "done", m_told.size() - m_leftOut, "files", m_wanted));
+    m_list->setTitle(i18n::tr("editing.rename.running", "done", m_told.size(), "files", m_wanted));
     m_hooks.changed();
   }
 
@@ -241,7 +288,7 @@ namespace luciole {
     std::size_t changed = 0;
     for (const auto& file : m_told) {
       if (!file.changed) {
-        items.push_back({.where = {}, .text = file.name, .heading = true});
+        items.push_back({.where = {}, .text = filenameDisplayText(file.name), .heading = true});
         items.push_back({.where = {}, .text = file.remark});
       }
     }
@@ -250,15 +297,18 @@ namespace luciole {
         if (changed++ == 0) {
           items.push_back({.where = {}, .text = i18n::tr("editing.rename.changed-files"), .heading = true});
         }
-        items.push_back(
-            {.where = {}, .text = file.remark.empty() ? file.name : std::format("{} · {}", file.name, file.remark)}
-        );
+        const auto name = filenameDisplayText(file.name);
+        items.push_back({.where = {}, .text = file.remark.empty() ? name : std::format("{} · {}", name, file.remark)});
       }
     }
     m_list->append(std::move(items));
+    listLeftOut();
     auto status = i18n::tr("editing.rename.ended", "changed", changed, "unchanged", m_told.size() - changed);
+    if (m_leftOutCount > 0) {
+      status += std::format(" · {}", i18n::tr("editing.rename.left-out", "count", m_leftOutCount));
+    }
     if (!m_remark.empty()) {
-      status += std::format(" · {}", m_remark); // files that were not searched are not in the list
+      status += std::format(" · {}", m_remark); // files that were not reached are in no list
     }
     m_list->setTitle(status);
     m_cancel->setText(i18n::tr("common.close"));

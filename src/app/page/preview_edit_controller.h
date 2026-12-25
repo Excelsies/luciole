@@ -185,7 +185,7 @@ namespace luciole {
     bool key(const InputArea::KeyData& key);
     // An open table cell field commits first, so its text counts.
     bool unsaved();
-    bool saving() const { return m_gate.saving(); }
+    bool saving() const { return m_gate.saving() || renaming(); }
     // The edited file changed on disk and is being read again.
     bool reloading() const noexcept { return m_reload.has_value(); }
     // The file being edited, or none.
@@ -194,7 +194,7 @@ namespace luciole {
     // running.
     bool unsavedIn(const Location& root);
     bool savingIn(const Location& root) const;
-    // Files are being changed for a new name; the page waits for it as for a save.
+    // Files are being changed for a new name.
     bool renaming() const noexcept { return m_nameChange != nullptr; }
     // True when the page may go now; otherwise the question opens and `resume` runs once it is answered No, or
     // Save and the save succeeded.

@@ -984,10 +984,11 @@ namespace {
       Renames renames;
       renames.start(rig, {8, 0}, {"b.rs"});
       TEST_CHECK(rig.editor->renaming() && rig.editor->savingIn(Location::fromPath(files.folder.native())));
+      TEST_CHECK(rig.editor->saving() && !rig.editor->gate().saving()); // the page waits
       rig.renaming.reset();
       (void)rig.key(XKB_KEY_F2); // one after the other
       rig.frames([&] { return renames.ends > 0 && !rig.editor->renaming(); });
-      TEST_CHECK(!rig.renaming);
+      TEST_CHECK(!rig.renaming && !rig.editor->saving());
       TEST_CHECK(renames.told.size() == 2 && renames.told[0].name == "a.rs" && renames.told[0].changed);
       TEST_CHECK(renames.told[1].name == "b.rs" && renames.told[1].changed);
       TEST_CHECK(files.read("a.rs") == "total + total;\n" && files.read("b.rs") == "sum;\n" && rig.editor->unsaved());
@@ -1033,6 +1034,31 @@ namespace {
       rig.frames([&] { return !rig.editor->renaming(); });
       TEST_CHECK(renames.told.empty() && renames.ends == 0 && files.read("b.rs") == "total;\n");
       TEST_CHECK(rig.bar().notice.starts_with("Changed: 1") && rig.bar().notice.contains("b.rs"));
+    }
+  }
+
+  // Chosen in one file, the places are not those of another one that is edited by then, whatever is in it.
+  void renamesOnlyInTheFileAskedFor(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "total;\n");
+    files.write("b.rs", "total;\n");
+    files.write("c.rs", "total;\n");
+    EngineRig rig(files, capture);
+    for (const bool own : {true, false}) {
+      rig.edit("a.rs");
+      rig.renaming.reset();
+      TEST_CHECK(rig.key(XKB_KEY_F2));
+      rig.frames([&] { return rig.renaming.has_value(); });
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return !rig.editor->gate().editing(); });
+      rig.edit("b.rs");
+      Renames renames;
+      renames.start(rig, own ? std::vector<std::uint32_t>{0} : std::vector<std::uint32_t>{}, {"c.rs"});
+      TEST_CHECK(renames.ends == 1 && renames.told.empty() && !rig.editor->renaming());
+      rig.settle();
+      TEST_CHECK(!rig.editor->unsaved() && files.read("c.rs") == "total;\n");
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return !rig.editor->gate().editing(); });
     }
   }
 
@@ -1475,6 +1501,7 @@ int main(int argc, char** argv) {
   offersWhatTheEngineCan(*capture);
   offersNames(*capture);
   renamesInTheProject(*capture);
+  renamesOnlyInTheFileAskedFor(*capture);
   renamesUntilTheEnd(*capture);
   savesByTheEditorConfig(*capture);
   formatsWithTheUsersPrograms(*capture);

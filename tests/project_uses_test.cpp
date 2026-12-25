@@ -6,13 +6,27 @@
 #include "ui/controls/flex.h"
 #include "ui/controls/place_list.h"
 
+#include <array>
+#include <bit>
+#include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <cstddef>
+#include <fcntl.h>
 #include <fstream>
 #include <functional>
+#include <iostream>
+#include <linux/filter.h>
+#include <linux/openat2.h>
+#include <linux/seccomp.h>
+#include <map>
 #include <set>
+#include <sys/prctl.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 
 // The files of a project and the uses of a name in them: what git leaves out stays out, no setting of a repository
 // starts a program, reads are bounded, and a search that is dropped leaves nothing behind.
@@ -37,9 +51,9 @@ namespace {
     }
   };
 
-  std::set<std::string> listed(const Project& project) {
+  std::set<std::string> listed(const Project& project, ListedBy by) {
     auto files = listProject(project, CancelToken{});
-    TEST_CHECK(!files.cut);
+    TEST_CHECK(!files.cut && files.by == by);
     return {files.names.begin(), files.names.end()};
   }
 
@@ -62,10 +76,14 @@ namespace {
     fs::create_directory_symlink(tree.temp.path(), tree.root / "link");
     fs::create_symlink(tree.root / "one.txt", tree.root / "five.txt");
     const std::set<std::string> expected{"in/two.txt", "one.txt"};
-    TEST_CHECK(listed({.root = tree.root, .repository = false}) == expected);
+    tree.write("nested/.git/config", ""); // repositories of their own
+    tree.write("nested/six.txt", "");
+    tree.write("in/worktree/.git", "gitdir: elsewhere\n");
+    tree.write("in/worktree/seven.txt", "");
+    TEST_CHECK(listed({.root = tree.root, .repository = false}, ListedBy::NoRepository) == expected);
     // A repository git does not know is walked as well.
     fs::create_directory(tree.root / ".git");
-    TEST_CHECK(listed({.root = tree.root, .repository = true}) == expected);
+    TEST_CHECK(listed({.root = tree.root, .repository = true}, ListedBy::FailedGit) == expected);
     CancelToken stopped;
     stopped.cancel();
     TEST_CHECK(listProject({.root = tree.root, .repository = false}, stopped).names.empty());
@@ -97,7 +115,7 @@ namespace {
     fs::remove(ran);
     g_setenv("GIT_DIR", "/nowhere", TRUE);
     const std::set<std::string> expected{".gitignore", "hook.sh", "kept.txt", "t\xC3\xA9st \"1\".txt"};
-    TEST_CHECK(listed({.root = tree.root, .repository = true}) == expected);
+    TEST_CHECK(listed({.root = tree.root, .repository = true}, ListedBy::Git) == expected);
     g_unsetenv("GIT_DIR");
     TEST_CHECK(!fs::exists(ran));
     return true;
@@ -115,25 +133,88 @@ namespace {
     add("large.c", "wanted" + std::string(kProjectFileLimit, ' '));
     add("latin.c", "wanted \xE9");
     add("binary.c", std::string("wanted\0", 7));
+    add("other.bin", std::string_view("\0\1\xE9", 3)); // without the name
     add("sub/yes.c", "is wanted");
     fs::create_symlink(tree.root / "edited.c", tree.root / "link.c");
     TEST_CHECK(::mkfifo((tree.root / "pipe.c").c_str(), 0600) == 0);
-    for (const char* name : {"link.c", "pipe.c", "gone.c", "sub"}) {
+    // The edited file under another name, and files behind links, also when these stay in the project.
+    fs::create_hard_link(tree.root / "edited.c", tree.root / "other-name.c");
+    fs::create_symlink("sub/yes.c", tree.root / "near.c");
+    fs::create_directory_symlink("sub", tree.root / "folder-link");
+    fs::create_directories(tree.temp.path() / "outside");
+    std::ofstream(tree.temp.path() / "outside/far.c") << "wanted";
+    fs::create_directory_symlink("../outside", tree.root / "way-out");
+    for (const char* name :
+         {"link.c", "pipe.c", "gone.c", "sub", "other-name.c", "near.c", "folder-link/yes.c", "way-out/far.c",
+          "../outside/far.c", "yes.c/none.c"}) {
       names.emplace_back(name);
+      TEST_CHECK(!projectFileIdentity(tree.root, name) || std::string_view(name) == "other-name.c");
     }
+    TEST_CHECK(projectFileIdentity(tree.root, "sub/yes.c") && projectFileIdentity(tree.root, "no.c"));
+    add("closed.c", "wanted");
+    add("closed/in.c", "wanted");
+    TEST_CHECK(::chmod((tree.root / "closed.c").c_str(), 0) == 0 && ::chmod((tree.root / "closed").c_str(), 0) == 0);
     auto read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
     TEST_CHECK(read.files.size() == 1 && read.files[0].name == "sub/yes.c" && read.files[0].bytes == "is wanted");
-    TEST_CHECK(read.next == names.size() && read.tooLarge == 1);
+    TEST_CHECK(::chmod((tree.root / "closed").c_str(), 0700) == 0);
+    TEST_CHECK(read.next == names.size());
+    // What was not searched and has the name, or may have it. Nobody asks about binary files without it.
+    std::map<std::string, LeftOutFor> leftOut;
+    for (const auto& file : read.leftOut) {
+      leftOut[file.name] = file.why;
+    }
+    TEST_CHECK(leftOut.size() == read.leftOut.size());
+    if (::geteuid() != 0) {
+      TEST_CHECK(leftOut["closed.c"] == LeftOutFor::Reading && leftOut["closed/in.c"] == LeftOutFor::Reading);
+      TEST_CHECK(leftOut.size() == 5);
+    }
+    TEST_CHECK(leftOut["large.c"] == LeftOutFor::Size && leftOut["latin.c"] == LeftOutFor::Text);
+    TEST_CHECK(leftOut["binary.c"] == LeftOutFor::Text);
+    std::erase(names, "closed.c");
+    std::erase(names, "closed/in.c");
     for (int i = 0; i < 6; ++i) {
       add(std::format("more{}.c", i), "wanted");
     }
     read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
     TEST_CHECK(read.files.size() == 4 && read.next < names.size());
     read = readCandidates(tree.root, names, read.next, "wanted", {}, CancelToken{});
-    TEST_CHECK(read.files.size() == 3 && read.next == names.size());
+    TEST_CHECK(read.files.size() == 3 && read.next == names.size() && read.leftOut.empty());
     CancelToken stopped;
     stopped.cancel();
     TEST_CHECK(readCandidates(tree.root, names, 0, "wanted", {}, stopped).files.empty());
+  }
+
+  // Every answer this process gets of openat2() is this error, as on a kernel without it or in a sandbox.
+  void forbidOpenat2(int error) {
+    std::array<sock_filter, 4> rules{
+        sock_filter BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
+        sock_filter BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat2, 0, 1),
+        sock_filter BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | static_cast<unsigned>(error)),
+        sock_filter BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
+    };
+    const sock_fprog filter{.len = rules.size(), .filter = rules.data()};
+    TEST_CHECK(::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0);
+    TEST_CHECK(::prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) == 0);
+    struct open_how how{};
+    how.flags = O_RDONLY;
+    errno = 0;
+    TEST_CHECK(::syscall(SYS_openat2, AT_FDCWD, "/", &how, sizeof(how)) == -1 && errno == error);
+  }
+
+  // The same files are read, and the same are not, where files are opened folder by folder.
+  void readsWithoutOpenat2() {
+    for (const int error : {ENOSYS, EPERM}) {
+      const auto child = ::fork();
+      TEST_CHECK(child >= 0);
+      if (child == 0) {
+        forbidOpenat2(error);
+        readsWithinBounds();
+        std::fflush(nullptr);
+        ::_exit(0);
+      }
+      int status = -1;
+      TEST_CHECK(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    }
   }
 
   struct Heard {
@@ -172,8 +253,58 @@ namespace {
       const auto expected = found.name == "main.rs" ? 2U : 1U; // the comment is none
       TEST_CHECK(found.places.size() == expected);
     }
+    TEST_CHECK(heard.end->by == ListedBy::FailedGit && heard.end->leftOutCount == 0);
     TEST_CHECK(pid != 0 && search.pid() == 0);
     Rig::until([&] { return ::kill(pid, 0) != 0; }); // the engine ends with the search
+  }
+
+  // This program as an engine that refuses every request.
+  int refusingEngine() {
+    for (std::array<char, 4> size{}; std::cin.read(size.data(), size.size());) {
+      std::string frame(std::bit_cast<std::uint32_t>(size), '\0');
+      std::cin.read(frame.data(), std::ssize(frame));
+      const std::string_view failure("\0\7\0\0\0refused\0", 13);
+      const auto length = std::bit_cast<std::array<char, 4>>(static_cast<std::uint32_t>(4 + failure.size()));
+      std::cout << std::string_view(length.data(), 4) << frame.substr(0, 4) << failure << std::flush;
+    }
+    return 0;
+  }
+
+  // Names that are not UTF-8 are searched as well. What is not searched is counted, and named up to a number.
+  void tellsWhatItLeavesOut() {
+    const Tree tree;
+    tree.write("caf\xE9.rs", "fn f() { total(); }\n");
+    tree.write("sub\xE9/b.rs", "fn f() { total(); }\n");
+    for (std::size_t i = 0; i < ProjectUses::kMostNamed + 5; ++i) {
+      tree.write(std::format("many/{}.rs", i), "total \xE9");
+    }
+    const auto edited = tree.write("edited.rs", "");
+    const auto search = [&](const std::string& name, const fs::path& engine) {
+      Heard heard;
+      const ProjectUses uses(
+          engine, name, edited, [&](auto found) { heard.found.push_back(std::move(found)); },
+          [&](const auto& end) { heard.end = end; }
+      );
+      Rig::until([&] { return heard.end.has_value(); });
+      return heard;
+    };
+    auto heard = search("total", *program());
+    TEST_CHECK(heard.end->failure.empty() && heard.found.size() == 2 && heard.end->by == ListedBy::NoRepository);
+    TEST_CHECK(heard.end->leftOutCount == ProjectUses::kMostNamed + 5);
+    TEST_CHECK(heard.end->leftOut.size() == ProjectUses::kMostNamed);
+    // Files an engine does not take.
+    const auto script = tree.temp.path() / "engine";
+    std::ofstream(script)
+        << "#!/bin/sh\nexec '"
+        << fs::read_symlink("/proc/self/exe").native()
+        << "' --refusing-engine\n";
+    TEST_CHECK(::chmod(script.c_str(), 0700) == 0);
+    fs::remove_all(tree.root / "many");
+    heard = search("total", script);
+    TEST_CHECK(heard.end->failure.empty() && heard.found.empty() && heard.end->leftOutCount == 2);
+    for (const auto& file : heard.end->leftOut) {
+      TEST_CHECK(file.name.ends_with(".rs") && file.why == LeftOutFor::Engine && file.reason == "refused");
+    }
   }
 
   // Dropped while it runs, also from inside its own callback, it says nothing more and its engine ends.
@@ -262,7 +393,10 @@ namespace {
   // For a name the edited file does not declare: what declares it elsewhere. A single one is gone to by itself.
   void listsDeclarations(::test::SceneCapture& capture) {
     const Tree tree;
-    tree.write(".git", "");
+    if (!tree.git("init -q")) {
+      std::println("skipped the declarations: git is not there");
+      return;
+    }
     tree.write("lib.rs", "pub fn total() -> u32 { 1 }\npub fn alone() {}\n");
     tree.write("more.rs", "use lib::alone;\npub mod inner { pub fn total() {} }\nfn g(alone: u32) { alone; }\n");
     const auto file = Location::fromPath(tree.write("main.rs", "fn main() { total(); }\n").native());
@@ -298,6 +432,16 @@ namespace {
     TEST_CHECK(dialog && dialog->list().count() == 0 && dialog->list().title() == "This project does not declare it.");
     luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "declarations-dialog-none", 1);
     dialog->list().key({.sym = XKB_KEY_Return, .utf32 = 0, .modifiers = 0, .pressed = true});
+    // It could be declared where the search cannot look.
+    tree.write("latin.rs", "fn nowhere() {} // \xE9");
+    open("nowhere", program());
+    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · files not searched: 1");
+    fs::remove(tree.root / "latin.rs");
+    std::ofstream(tree.root / ".git/config") << "[core\n"; // which git does not read
+    open("nowhere", program());
+    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · Git could not list the files");
+    fs::remove_all(tree.root / ".git");
+    TEST_CHECK(tree.git("init -q"));
     // A search that did not end well has not seen all, so nothing is gone to by itself.
     open("total", "/bin/false");
     TEST_CHECK(dialog && dialog->list().title().starts_with("Found: 0 · the search ended early"));
@@ -355,16 +499,21 @@ namespace {
   }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 1 && std::string_view(argv[1]) == "--refusing-engine") {
+    return refusingEngine();
+  }
   findsTheProject();
   walksAFolder();
   const bool git = asksGit();
   readsWithinBounds();
+  readsWithoutOpenat2();
   stopsListing();
   if (!program()) {
     return git ? 0 : 77;
   }
   findsUses();
+  tellsWhatItLeavesOut();
   stopsWhenDropped();
   saysWhenItFails();
   std::string reason;
