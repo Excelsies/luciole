@@ -37,6 +37,8 @@ namespace luciole::incant {
       // Edits on the way make these positions old, and their own answers bring the colors as well.
       if (settled()) {
         take(std::move(rows), Cause::Look);
+      } else {
+        m_unasked = std::move(rows);
       }
     };
     m_document.onStopped = [this] { close(); };
@@ -67,13 +69,65 @@ namespace luciole::incant {
     }
     m_first = firstLine;
     m_count = lineCount;
-    m_document.send(request::view(firstLine, lineCount), [this](Reply reply) {
+    sendLook(request::view(firstLine, lineCount));
+  }
+
+  void EditedText::look(request::LookFrom from, std::uint32_t which, std::uint32_t above, std::uint32_t count) {
+    if (!m_closed) {
+      sendLook(request::look(from, which, above, count));
+    }
+  }
+
+  void EditedText::sendLook(Request request) {
+    ++m_looks;
+    m_document.send(std::move(request), [this](Reply reply) {
+      --m_looks;
       if (auto* rows = std::get_if<Rows>(&reply)) {
         take(std::move(*rows), Cause::Look);
       } else {
         heed(reply);
       }
     });
+  }
+
+  void
+  EditedText::layOut(const request::Layout& layout, std::uint32_t position, std::uint32_t above, std::uint32_t count) {
+    if (m_closed) {
+      return;
+    }
+    m_layout = layout.number;
+    m_laidOut = false;
+    ++m_unanswered;
+    m_document.send(request::layOut(layout, position, above, count), [this, number = layout.number](Reply reply) {
+      --m_unanswered;
+      if (auto* rows = std::get_if<Rows>(&reply)) {
+        take(std::move(*rows), Cause::Look);
+        return;
+      }
+      const std::weak_ptr<int> alive = m_alive;
+      heed(reply);
+      if (!alive.expired() && !m_closed && m_layout == number) {
+        loseLayout();
+      }
+    });
+  }
+
+  void EditedText::endLayout(std::uint32_t firstLine, std::uint32_t lineCount) {
+    if (m_closed) {
+      return;
+    }
+    m_layout = 0;
+    m_laidOut = false;
+    m_document.send(request::layOut({.number = 1, .hidden = {}, .listed = {}}, 0, 0, 0), nullptr);
+    look(firstLine, lineCount);
+  }
+
+  void EditedText::loseLayout() {
+    m_layout = 0;
+    m_laidOut = false;
+    if (onLayoutLost) {
+      onLayoutLost();
+    }
   }
 
   void EditedText::move(Request request) { send(std::move(request), Cause::Motion); }
@@ -136,6 +190,9 @@ namespace luciole::incant {
       if (cause == Cause::Edit && !alive.expired() && onModified) {
         onModified();
       }
+      if (!alive.expired() && settled() && !m_closed && m_unasked) {
+        take(std::move(*m_unasked), Cause::Look); // what was owed changed nothing
+      }
       if (!alive.expired()) {
         settle();
       }
@@ -177,14 +234,24 @@ namespace luciole::incant {
     if (after == m_rows.rows.end() && position > row.position + row.text.size()) {
       return std::nullopt; // below the rows, or in what was cut off
     }
+    if (after != m_rows.rows.end() && after->line > row.line + 1 && position > row.position + row.text.size()) {
+      return std::nullopt; // in lines a layout hides
+    }
     return row.line;
   }
 
   void EditedText::take(Rows rows, Cause cause) {
     m_rows = std::move(rows);
+    m_unasked.reset();
     ++m_heard;
+    const bool lost = m_laidOut && m_rows.layout == 0; // the text has grown too large for one
+    m_laidOut = m_layout != 0 && m_rows.layout == m_layout;
+    const std::weak_ptr<int> alive = m_alive;
     if (onRows) {
       onRows(cause);
+    }
+    if (lost && !alive.expired()) {
+      loseLayout();
     }
   }
 
@@ -288,7 +355,10 @@ namespace luciole::incant {
     if (!m_closed && m_save) {
       m_document.send(request::saved(*m_save), nullptr);
       // An undo may have led back to the saved text, which only the engine knows.
-      m_document.send(request::view(m_first, m_count), [this](Reply reply) {
+      const auto count = static_cast<std::uint32_t>(m_rows.rows.size());
+      auto same = m_rows.layout == 0 ? request::view(m_first, m_count)
+                                     : request::look(request::LookFrom::Row, m_rows.firstRow, 0, count);
+      m_document.send(std::move(same), [this](Reply reply) {
         const std::weak_ptr<int> alive = m_alive;
         if (auto* rows = std::get_if<Rows>(&reply)) {
           take(std::move(*rows), Cause::Look);

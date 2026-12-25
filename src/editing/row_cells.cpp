@@ -80,20 +80,67 @@ namespace luciole::editing {
     }
   }
 
+  RowCells::RowCells(std::string_view text, std::string_view characters, std::uint32_t indent)
+      : m_plain(characters.empty()), m_indent(indent), m_columns(indent) {
+    if (m_plain) {
+      m_bytes = static_cast<std::uint32_t>(text.size());
+      m_columns += m_bytes;
+      return;
+    }
+    m_cells.reserve(characters.size() / 2);
+    for (std::size_t i = 0; i + 1 < characters.size() && m_bytes < text.size(); i += 2) {
+      put(static_cast<unsigned char>(characters[i]), static_cast<unsigned char>(characters[i + 1]));
+    }
+  }
+
+  void RowCells::put(std::uint32_t bytes, std::uint32_t cells) {
+    m_cells.push_back({.byte = m_bytes, .end = m_bytes + bytes, .column = m_columns, .cells = cells});
+    m_bytes += bytes;
+    m_columns += cells;
+  }
+
+  RowCells RowCells::with(std::size_t byte, std::string_view more) const {
+    const RowCells added(more);
+    RowCells out;
+    out.m_indent = m_indent;
+    out.m_columns = m_indent;
+    out.m_plain = m_plain && added.m_plain;
+    if (out.m_plain) {
+      out.m_bytes = m_bytes + added.m_bytes;
+      out.m_columns += out.m_bytes;
+      return out;
+    }
+    out.m_cells.reserve(count() + added.count());
+    const auto putAll = [&out](const RowCells& from, std::size_t first, std::size_t last) {
+      for (auto i = first; i < last; ++i) {
+        const auto cell = from.cellAt(i);
+        out.put(cell.end - cell.byte, cell.cells);
+      }
+    };
+    std::size_t before = 0;
+    while (before < count() && cellAt(before).byte < byte) {
+      ++before;
+    }
+    putAll(*this, 0, before);
+    putAll(added, 0, added.count());
+    putAll(*this, before, count());
+    return out;
+  }
+
   RowCell RowCells::cellAt(std::size_t index) const {
     const auto at = static_cast<std::uint32_t>(index);
-    return m_plain ? RowCell{.byte = at, .end = at + 1, .column = at, .cells = 1} : m_cells[index];
+    return m_plain ? RowCell{.byte = at, .end = at + 1, .column = m_indent + at, .cells = 1} : m_cells[index];
   }
 
   std::size_t RowCells::indexAt(double column) const {
-    if (!(column >= 0)) {
+    if (!(column >= m_indent)) {
       return 0;
     }
     if (column >= m_columns) {
       return count();
     }
     if (m_plain) {
-      return static_cast<std::size_t>(column);
+      return static_cast<std::size_t>(column) - m_indent;
     }
     const auto after = std::ranges::upper_bound(m_cells, column, {}, [](const RowCell& cell) {
       return static_cast<double>(cell.column);
@@ -106,7 +153,7 @@ namespace luciole::editing {
       return m_columns;
     }
     if (m_plain) {
-      return static_cast<std::uint32_t>(byte);
+      return m_indent + static_cast<std::uint32_t>(byte);
     }
     const auto after = std::ranges::upper_bound(m_cells, byte, {}, &RowCell::byte);
     return std::prev(after)->column;
@@ -118,7 +165,15 @@ namespace luciole::editing {
       return m_bytes;
     }
     const auto cell = cellAt(index);
-    return column - cell.column < cell.cells / 2.0 ? cell.byte : cell.end;
+    if (column - cell.column < cell.cells / 2.0) {
+      return cell.byte;
+    }
+    // Those without a cell of their own belong to the character before them.
+    auto next = index + 1;
+    while (next < count() && cellAt(next).cells == 0) {
+      ++next;
+    }
+    return next < count() ? cellAt(next).byte : m_bytes;
   }
 
   std::uint32_t RowCells::byteUnder(double column) const {
@@ -133,9 +188,13 @@ namespace luciole::editing {
   }
 
   void RowCells::addBetween(std::uint32_t first, std::uint32_t last, std::vector<RowCell>& out) const {
-    for (auto index = indexAt(first); index < count(); ++index) {
+    auto index = indexAt(first);
+    while (index > 0 && cellAt(index - 1).cells == 0) {
+      --index;
+    }
+    for (; index < count(); ++index) {
       const auto cell = cellAt(index);
-      if (cell.column >= last) {
+      if (cell.column >= last && cell.cells > 0) {
         break;
       }
       out.push_back(cell);

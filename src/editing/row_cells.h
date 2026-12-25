@@ -9,7 +9,8 @@
 
 // Where each character of a line stands in a grid of equally wide cells. A character is a cluster as text_motion.h
 // describes it. Wide characters (East Asian wide and full width, pictures, flags) take two cells, a tab goes on to
-// the next stop, and everything else takes one. Characters go left to right in the order they are stored.
+// the next stop, and everything else takes one. Characters go left to right in the order they are stored. A row that
+// the text engine broke has its characters and their cells from there, so that both agree on where it ends.
 namespace luciole::editing {
   inline constexpr std::uint32_t kTabCells = 4;
 
@@ -21,7 +22,7 @@ namespace luciole::editing {
     std::uint32_t byte = 0;
     std::uint32_t end = 0; // byte after the cluster
     std::uint32_t column = 0;
-    std::uint32_t cells = 1;
+    std::uint32_t cells = 1; // 0 for one that is drawn over the character before it
     bool operator==(const RowCell&) const = default;
   };
 
@@ -30,7 +31,14 @@ namespace luciole::editing {
     RowCells() = default;
     // `text` is valid UTF-8 of one line, below 4 GB, without its line ending.
     explicit RowCells(std::string_view text);
+    // `characters` has the bytes and the cells of each character of the text by turns, or nothing when each is one byte
+    // in one cell. The text starts `indent` cells from the left.
+    RowCells(std::string_view text, std::string_view characters, std::uint32_t indent);
 
+    // The same with more text put in at the edge of a character, measured here.
+    RowCells with(std::size_t byte, std::string_view more) const;
+
+    // From the left, the indent included.
     std::uint32_t columns() const noexcept { return m_columns; }
     // Every byte is a character of one cell, so measuring the text again costs next to nothing.
     bool plain() const noexcept { return m_plain; }
@@ -47,11 +55,13 @@ namespace luciole::editing {
 
   private:
     RowCell cellAt(std::size_t index) const;
-    std::size_t count() const noexcept { return m_plain ? m_columns : m_cells.size(); }
-    // Index of the character that covers the column; count() past the end.
+    std::size_t count() const noexcept { return m_plain ? m_bytes : m_cells.size(); }
+    // Index of the character that covers the column; count() past the end, and 0 before the first one.
     std::size_t indexAt(double column) const;
+    void put(std::uint32_t bytes, std::uint32_t cells);
 
     bool m_plain = true; // every byte is a character of one cell, and m_cells is empty
+    std::uint32_t m_indent = 0;
     std::uint32_t m_columns = 0;
     std::uint32_t m_bytes = 0;
     std::vector<RowCell> m_cells;

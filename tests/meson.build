@@ -734,6 +734,8 @@ test_table = [
   {'name': 'edge-scroll', 'suite': 'text-engine', 'deps': [ui_dep]},
   {'name': 'line-anchors', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'incant-layout', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-bracket', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},

@@ -50,6 +50,51 @@ namespace {
     TEST_CHECK(cells.between(2, 3).size() == 1); // half of a wide character counts
   }
 
+  void cellsGivenByTheEngine() {
+    const RowCells plain("let x", {}, 4);
+    TEST_CHECK(plain.plain() && plain.columns() == 9 && plain.columnAt(0) == 4 && plain.columnAt(9) == 9);
+    TEST_CHECK(
+        plain.byteNear(1) == 0 && plain.byteNear(4.6) == 1 && plain.byteNear(20) == 5 && plain.byteNear(-1) == 0
+    );
+    TEST_CHECK(plain.byteUnder(0) == 0 && plain.byteUnder(5.9) == 1 && plain.byteUnder(9) == 5);
+    TEST_CHECK((plain.between(0, 5) == std::vector<RowCell>{{.byte = 0, .end = 1, .column = 4}}));
+    TEST_CHECK(plain.between(8, 20).size() == 1 && plain.between(9, 20).empty());
+    TEST_CHECK(RowCells("", {}, 4).columns() == 4 && RowCells("", {}, 4).byteNear(9) == 0);
+
+    // A tab, a letter with an accent, a wide character of three cells for once, one without a cell and a letter.
+    const std::string_view text = "\te\xCC\x81\xE4\xB8\xAD\xE2\x80\x8Bz";
+    const std::string_view characters("\1\2\3\1\3\3\3\0\1\1", 10);
+    const RowCells cells(text, characters, 2);
+    TEST_CHECK(!cells.plain() && cells.columns() == 9);
+    TEST_CHECK(cells.columnAt(0) == 2 && cells.columnAt(1) == 4 && cells.columnAt(4) == 5 && cells.columnAt(7) == 8);
+    TEST_CHECK(cells.columnAt(10) == 8 && cells.columnAt(11) == 9);
+    // Behind the wide one is also behind the one without a cell.
+    TEST_CHECK(cells.byteNear(6.4) == 4 && cells.byteNear(6.6) == 10 && cells.byteNear(8.4) == 10);
+    TEST_CHECK(cells.byteNear(0) == 0 && cells.byteNear(9) == 11 && cells.byteUnder(7.9) == 4);
+    const auto last = cells.between(8, 9);
+    TEST_CHECK(last.size() == 2 && last[0].cells == 0 && last[0].column == 8 && last[1].byte == 10);
+    // One at the end or the start of a row is drawn as well.
+    const RowCells ends("a\xCC\x81", std::string_view("\1\1\2\0", 4), 0);
+    TEST_CHECK(ends.columns() == 1 && ends.between(0, 1).size() == 2 && ends.byteNear(0.9) == 3);
+    const RowCells starts(
+        "\xCC\x81"
+        "a",
+        std::string_view("\2\0\1\1", 4), 0
+    );
+    TEST_CHECK(starts.between(0, 1).size() == 2 && starts.columnAt(2) == 0 && starts.byteUnder(0.5) == 2);
+  }
+
+  void textPutIn() {
+    const auto plain = RowCells("abc", {}, 2).with(1, "xy");
+    TEST_CHECK(plain.plain() && plain.columns() == 7 && plain.columnAt(3) == 5);
+    const auto wide = RowCells("abc", {}, 2).with(1, "\xE4\xB8\xAD");
+    TEST_CHECK(!wide.plain() && wide.columns() == 7 && wide.columnAt(1) == 3 && wide.columnAt(4) == 5);
+    const auto given = RowCells("\tb", std::string_view("\1\2\1\1", 4), 1);
+    TEST_CHECK(given.with(0, "z").columnAt(1) == 2 && given.with(0, "z").columnAt(2) == 4);
+    TEST_CHECK(given.with(2, "z").columnAt(2) == 4 && given.with(2, "z").columns() == 5);
+    TEST_CHECK(RowCells("", {}, 3).with(0, "z").columns() == 4);
+  }
+
   void nothingIsInvisible() {
     TEST_CHECK(standInFor("a").empty() && standInFor("\xE4\xB8\xAD").empty() && standInFor(" ").empty());
     TEST_CHECK(standInFor("\x1B") == "\xE2\x90\x9B" && standInFor("\x7F") == "\xE2\x90\xA1");
@@ -68,6 +113,8 @@ int main() {
   plainText();
   tabsGoToTheNextStop();
   wideAndJoinedCharacters();
+  cellsGivenByTheEngine();
+  textPutIn();
   nothingIsInvisible();
   runs();
   return 0;

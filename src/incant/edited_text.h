@@ -87,6 +87,22 @@ namespace luciole::incant {
 
     // Asks for these lines; every later answer holds them.
     void look(std::uint32_t firstLine, std::uint32_t lineCount);
+    // The same by the rows of a layout, while rows() is in one.
+    void look(request::LookFrom from, std::uint32_t which, std::uint32_t above, std::uint32_t count);
+    // An answer to look() is on its way.
+    bool looking() const noexcept { return m_looks > 0; }
+
+    // Breaks the lines into rows: rows() is in the layout from the answer on that has its number, which is another one
+    // each time, and first holds those from `above` rows above the one with the position. Until then, or until a later
+    // layout is there, laysOut() is true. onLayoutLost tells that the engine does not have it, or no longer.
+    void layOut(const request::Layout& layout, std::uint32_t position, std::uint32_t above, std::uint32_t count);
+    bool laysOut() const noexcept { return m_layout != 0 && !m_laidOut; }
+    // The number of the one asked for last, 0 after its end.
+    std::uint32_t layoutNumber() const noexcept { return m_layout; }
+    // Not even an answer that says it takes longer is here.
+    bool layoutUnanswered() const noexcept { return m_unanswered > 0; }
+    // Gives each line as one row again, from these on.
+    void endLayout(std::uint32_t firstLine, std::uint32_t lineCount);
     void move(Request request);
     void edit(Request request);
     // A request that changes nothing, such as follow or copy.
@@ -119,6 +135,7 @@ namespace luciole::incant {
     std::function<void()> onSaved;
     // The engine refused an edit or a motion, in its words; nothing changed.
     std::function<void(const std::string& reason)> onRefused;
+    std::function<void()> onLayoutLost;
     // closed() became true; called once.
     std::function<void()> onClosed;
 
@@ -126,6 +143,8 @@ namespace luciole::incant {
     void send(Request request, Cause cause);
     void fetch(bool forFile, ContentHandler handler);
     void take(Rows rows, Cause cause);
+    void sendLook(Request request);
+    void loseLayout();
     // For an edit at the selections in m_rows; one that erases may go on into the lines beside them.
     std::optional<TouchedLines> touchedAtSelections(std::uint32_t lineCount, bool erases) const;
     std::optional<std::uint32_t> lineHolding(std::uint32_t position) const;
@@ -141,6 +160,11 @@ namespace luciole::incant {
     std::uint64_t m_heard = 0;
     std::uint32_t m_first = 0;
     std::uint32_t m_count = 0;
+    std::uint32_t m_looks = 0;      // unanswered
+    std::uint32_t m_layout = 0;     // the number of the one asked for last, 0 when there is to be none
+    bool m_laidOut = false;         // it is there
+    std::uint32_t m_unanswered = 0; // requests for one
+    std::optional<Rows> m_unasked;  // came while an answer was owed that may be a refusal
     std::uint32_t m_owed = 0;
     std::uint32_t m_owedEdits = 0;
     std::uint64_t m_revision = 0;
