@@ -160,6 +160,13 @@ namespace {
     rig.key(XKB_KEY_bracketleft, kCtrlShift);
     rig.settle();
     TEST_CHECK((shown(rig) == Lines{0, 7, 8, 9, 10, 11, 12}) && rig.text->rows().caretLine == 0);
+    // Without Shift as well, for a keyboard that has the brackets on another level.
+    rig.key(XKB_KEY_bracketright, KeyMod::Ctrl);
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 1, 2, 5, 6, 7, 8, 9, 10, 11, 12}));
+    rig.key(XKB_KEY_bracketleft, KeyMod::Ctrl);
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 7, 8, 9, 10, 11, 12}));
     // Of two inside each other the inner one stays as it was.
     rig.key(XKB_KEY_braceright, kCtrlShift);
     rig.settle();

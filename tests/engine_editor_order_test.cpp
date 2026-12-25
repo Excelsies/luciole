@@ -389,6 +389,8 @@ namespace {
     add("Menu", XKB_KEY_Menu);
     add("Ctrl+Alt+-", XKB_KEY_minus, kCtrl | KeyMod::Alt);
     add("Ctrl+Shift+]", XKB_KEY_braceright, kCtrl | kShift);
+    add("Ctrl+[", XKB_KEY_bracketleft, kCtrl);
+    add("Ctrl+]", XKB_KEY_bracketright, kCtrl);
     add("Ctrl+/", XKB_KEY_slash, kCtrl);
     add("Ctrl+Shift+D", XKB_KEY_D, kCtrl | kShift);
     add("Ctrl+Shift+Z", XKB_KEY_Z, kCtrl | kShift);

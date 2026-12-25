@@ -614,8 +614,8 @@ namespace {
     };
     TEST_CHECK(says(XKB_KEY_F12, 0, noName) && says(XKB_KEY_F12, kShift, noName) && says(XKB_KEY_F2, 0, noName));
     TEST_CHECK(says(XKB_KEY_minus, kCtrl | KeyMod::Alt, "There is no place to go back to."));
-    TEST_CHECK(says(XKB_KEY_braceleft, kCtrl | kShift, "There is nothing to fold here."));
-    TEST_CHECK(says(XKB_KEY_braceright, kCtrl | kShift, "Nothing is folded at this line."));
+    TEST_CHECK(says(XKB_KEY_bracketleft, kCtrl, "There is nothing to fold here."));
+    TEST_CHECK(says(XKB_KEY_bracketright, kCtrl, "Nothing is folded at this line."));
     // Of a text whose engine has ended no list is made.
     const auto engine = incant::Engine::shared(program().value()).value();
     TEST_CHECK(::kill(engine->pid(), SIGKILL) == 0);
@@ -628,7 +628,7 @@ namespace {
              {'g', kCtrl},
              {XKB_KEY_space, kCtrl},
              {'f', kCtrl},
-             {XKB_KEY_braceleft, kCtrl | kShift}
+             {XKB_KEY_bracketleft, kCtrl}
          }) {
       said.clear();
       rig.press(sym, modifiers);

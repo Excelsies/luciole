@@ -113,9 +113,10 @@ bool EngineEditorView::commandKey(const Turn& turn, const InputArea::KeyData& ke
     completeName(turn);
   } else if (!ctrl && hooks.menuWanted && (sym == XKB_KEY_Menu || (shift && sym == XKB_KEY_F10))) {
     openMenuAtCaret(turn);
-  } else if (ctrl && shift && (sym == XKB_KEY_bracketleft || sym == XKB_KEY_braceleft)) {
+    // Some keyboards have the brackets on their third level, where Shift gives another character.
+  } else if (ctrl && (sym == XKB_KEY_bracketleft || sym == XKB_KEY_braceleft)) {
     foldAtCaret(turn);
-  } else if (ctrl && shift && (sym == XKB_KEY_bracketright || sym == XKB_KEY_braceright)) {
+  } else if (ctrl && (sym == XKB_KEY_bracketright || sym == XKB_KEY_braceright)) {
     unfoldAtCaret(turn);
   } else {
     return false;
