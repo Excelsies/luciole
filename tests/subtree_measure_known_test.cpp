@@ -5,14 +5,15 @@
 #include "test_check.h"
 
 #include <algorithm>
-#include <cstdint>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <functional>
 #include <glib.h>
+#include <iterator>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -65,9 +66,8 @@ namespace {
     return options;
   }
 
-  std::shared_ptr<const MeasureTable> ancestorWalk(
-      SubtreeMeasureService& service, const Location& folder, std::vector<MeasureAmendment> known
-  ) {
+  std::shared_ptr<const MeasureTable>
+  ancestorWalk(SubtreeMeasureService& service, const Location& folder, std::vector<MeasureAmendment> known) {
     const auto handle = service.request(folder, MeasurePriority::Ancestor, std::move(known));
     pumpUntil([&] { return handle.done(); });
     return handle.table();
@@ -98,7 +98,9 @@ namespace {
     TEST_CHECK(parentTable != nullptr && parentTable->entries == wholeParent.entries);
     const auto wholeGrand = luciole::measureSubtree(grand, {});
     // The root's own listing is not budgeted: the exact fit is the whole count less that listing.
-    const auto rootListing = static_cast<std::uint64_t>(std::distance(fs::directory_iterator(base / "charge" / "grand"), fs::directory_iterator()));
+    const auto rootListing = static_cast<std::uint64_t>(
+        std::distance(fs::directory_iterator(base / "charge" / "grand"), fs::directory_iterator())
+    );
     TEST_CHECK(rootListing > 0 && wholeGrand.entries > rootListing);
     const auto exact = wholeGrand.entries - rootListing;
     for (const auto budget : {exact + 1, exact, exact - 1}) {
@@ -110,7 +112,9 @@ namespace {
       TEST_CHECK(taken != nullptr);
       TEST_CHECK(whole.truncated == (budget < exact));
       TEST_CHECK(taken->truncated == whole.truncated);
-      if (!taken->truncated) TEST_CHECK(taken->records[0].totals == whole.records[0].totals);
+      if (!taken->truncated) {
+        TEST_CHECK(taken->records[0].totals == whole.records[0].totals);
+      }
     }
   }
 
