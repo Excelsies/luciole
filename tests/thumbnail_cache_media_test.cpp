@@ -1,4 +1,6 @@
 #include "thumbnail_cache_rig.h"
+#include "thumbnails/preview_frames.h"
+#include "thumbnails/thumbnail_provider.h"
 #include "thumbnails/thumbnail_service.h"
 #include "thumbnails/thumbnail_worker.h"
 
@@ -77,7 +79,8 @@ namespace {
   struct CountedHelpers {
     fs::path log;
     std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
-    explicit CountedHelpers(const fs::path& root) : log(root / "helper-runs.log") {
+    // With `touched`, each run first changes that file, as a writer would while the preview is being made.
+    explicit CountedHelpers(const fs::path& root, const fs::path& touched = {}) : log(root / "helper-runs.log") {
       const auto bin = root / "bin";
       fs::create_directory(bin);
       for (const std::string name : {"ffmpeg", "ffprobe"}) {
@@ -89,7 +92,9 @@ namespace {
             << name
             << " >> '"
             << log.native()
-            << "'\nexec '"
+            << "'\n"
+            << (touched.empty() ? "" : "touch '" + touched.native() + "'\n")
+            << "exec '"
             << real.get()
             << "' \"$@\"\n";
         fs::permissions(wrapper, fs::perms::owner_all);
@@ -133,6 +138,48 @@ namespace {
     TEST_CHECK(helpers.runs() > made);
   }
 
+  // A file that changed while its frame was made may not match the frame: nothing is kept, the next selection renders.
+  void aFileChangedWhileRenderingIsNotStored() {
+    Folder folder;
+    Pump pump;
+    const auto clip = folder.root / "clip.mp4";
+    makeClip(clip);
+    const CountedHelpers helpers(folder.root, clip);
+    {
+      luciole::ThumbnailService service;
+      const auto poster = service.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
+      TEST_CHECK(poster != nullptr);
+      pump.until([&] { return poster->ready; });
+      TEST_CHECK(luciole::previewFrameBytes() == 0); // before the service is gone, which clears it too
+    }
+    const auto made = helpers.runs();
+    TEST_CHECK(made > 0);
+    luciole::ThumbnailService again;
+    const auto poster = again.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
+    pump.until([&] { return poster->ready; });
+    TEST_CHECK(helpers.runs() > made && luciole::previewFrameBytes() == 0);
+  }
+
+  // A file that grew (same name, new content) is made anew, and clearing the service's cache drops the kept frames.
+  void aGrownFileMissesAndClearingTheCacheDropsFrames() {
+    Folder folder;
+    Pump pump;
+    const auto clip = folder.root / "clip.mp4";
+    makeClip(clip);
+    const CountedHelpers helpers(folder.root);
+    luciole::ThumbnailService service;
+    (void)previewFrame(service, pump, entryNamed(folder, pump, "clip.mp4"));
+    service.endFrame();
+    TEST_CHECK(luciole::previewFrameBytes() > 0 && luciole::previewFrameBytes() <= luciole::PreviewFrames::kBytes);
+    const auto made = helpers.runs();
+    std::ofstream(clip, std::ios::app | std::ios::binary) << '\0';
+    (void)previewFrame(service, pump, entryNamed(folder, pump, "clip.mp4"));
+    service.endFrame();
+    TEST_CHECK(helpers.runs() > made);
+    service.clearCache();
+    TEST_CHECK(luciole::previewFrameBytes() == 0);
+  }
+
   // A picture whose pixels do not fit the helper's memory is told as too large, not as damaged: the helper dies
   // reading it, and how the loader words that is not what the verdict may rest on. WebP's loader says "i/o error",
   // BMP's "out of memory".
@@ -173,6 +220,8 @@ int main(int argc, char** argv) {
   aNamedVideosPosterIsKeptUnderItsRealEntry();
   aReleasedVideoPreviewFrameIsFreedAtOnce();
   aVideoPreviewIsNotMadeAgainForAnUnchangedFile();
+  aFileChangedWhileRenderingIsNotStored();
+  aGrownFileMissesAndClearingTheCacheDropsFrames();
   aPictureThatStarvesTheHelperIsTooLarge("big.webp");
   aPictureThatStarvesTheHelperIsTooLarge("big.bmp");
   std::println("thumbnail-cache-media: all checks passed");

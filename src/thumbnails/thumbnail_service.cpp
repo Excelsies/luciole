@@ -418,6 +418,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
     cache.clear();
     leases.clear();
     videoPreviews.clear();
+    clearPreviewFrames();
     reserved = 0;
     destroySource(idle);
     destroySource(writeTimer);

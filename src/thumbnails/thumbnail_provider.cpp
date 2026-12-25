@@ -7,6 +7,7 @@
 #include "thumbnails/bink2_signature.h"
 #include "thumbnails/font_facts.h"
 #include "thumbnails/font_preview.h"
+#include "thumbnails/preview_frames.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/thumbnail_codec.h"
 #include "thumbnails/thumbnail_store.h"
@@ -22,7 +23,6 @@
 #include <expected>
 #include <fcntl.h>
 #include <filesystem>
-#include <mutex>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -286,68 +286,7 @@ namespace {
     }
     return pixels != 0 && dark * 100 >= pixels * 98;
   }
-  // The most recent video preview frames, as the PNG the helper made: a preview is a clean picture that never enters
-  // the shared disk cache, so selecting the same video again would run the helpers again. A file is the same when its
-  // identity, size and both change times are; the cache is tight and holds the small encoded form, not pixels.
-  class PreviewFrames {
-  public:
-    struct Key {
-      dev_t device;
-      ino_t inode;
-      off_t size;
-      timespec modified, changed;
-      int side;
-      bool operator==(const Key& other) const {
-        return device == other.device
-            && inode == other.inode
-            && size == other.size
-            && modified.tv_sec == other.modified.tv_sec
-            && modified.tv_nsec == other.modified.tv_nsec
-            && changed.tv_sec == other.changed.tv_sec
-            && changed.tv_nsec == other.changed.tv_nsec
-            && side == other.side;
-      }
-    };
-    static constexpr std::size_t kFrames = 3, kBytes = 8U * 1024U * 1024U;
-    static std::optional<Key> keyOf(int fd, int side) {
-      struct stat info{};
-      if (::fstat(fd, &info) < 0) {
-        return std::nullopt;
-      }
-      return Key{info.st_dev, info.st_ino, info.st_size, info.st_mtim, info.st_ctim, side};
-    }
-    std::optional<std::vector<std::uint8_t>> find(const Key& key) {
-      const std::scoped_lock lock(m_mutex);
-      for (auto it = m_frames.begin(); it != m_frames.end(); ++it) {
-        if (it->first == key) {
-          std::rotate(m_frames.begin(), it, it + 1); // most recent first
-          return m_frames.front().second;
-        }
-      }
-      return std::nullopt;
-    }
-    void add(const Key& key, std::vector<std::uint8_t> png) {
-      if (png.empty() || png.size() > kBytes) {
-        return;
-      }
-      const std::scoped_lock lock(m_mutex);
-      std::erase_if(m_frames, [&](const auto& frame) { return frame.first == key; });
-      m_frames.insert(m_frames.begin(), {key, std::move(png)});
-      std::size_t total = 0;
-      for (std::size_t i = 0; i < m_frames.size(); ++i) {
-        total += m_frames[i].second.size();
-        if (i >= kFrames || total > kBytes) {
-          m_frames.resize(i);
-          break;
-        }
-      }
-    }
-
-  private:
-    std::mutex m_mutex;
-    std::vector<std::pair<Key, std::vector<std::uint8_t>>> m_frames;
-  };
-  PreviewFrames previewFrames;
+  luciole::PreviewFrames previewFrames;
 
   std::expected<LoadedImageFile, std::string> renderVideo(
       int source, int side, GCancellable* cancel, const std::filesystem::path& output,
@@ -444,7 +383,7 @@ namespace {
       std::vector<std::uint8_t> unused;
       return renderVideo(source, side, cancel, output, purpose, unused);
     }
-    const auto key = PreviewFrames::keyOf(source, side);
+    const auto key = luciole::PreviewFrames::keyOf(source, side);
     if (key) {
       if (const auto png = previewFrames.find(*key)) {
         auto frame = luciole::readThumbnailPng(*png, side);
@@ -457,7 +396,7 @@ namespace {
     std::vector<std::uint8_t> png;
     auto image = renderVideo(source, side, cancel, output, purpose, png);
     // Only a frame of a file that did not change while it was made is kept.
-    if (image && key && PreviewFrames::keyOf(source, side) == key) {
+    if (image && key && luciole::PreviewFrames::keyOf(source, side) == key) {
       previewFrames.add(*key, std::move(png));
     }
     return image;
@@ -577,3 +516,6 @@ std::expected<LoadedImageFile, std::string> luciole::renderThumbnailProvider(
   }
   return std::move(decoded->image);
 }
+
+void luciole::clearPreviewFrames() { previewFrames.clear(); }
+std::size_t luciole::previewFrameBytes() { return previewFrames.bytes(); }
