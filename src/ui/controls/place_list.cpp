@@ -268,7 +268,11 @@ namespace luciole {
         onEntered(m_filter->value());
       }
     } else if (KeySymbol::isUp(key.sym)) {
-      selectShown(m_selected - std::min<std::size_t>(m_selected, 1), false);
+      if (m_selected == 0 && onAbove) {
+        onAbove();
+      } else {
+        selectShown(m_selected - std::min<std::size_t>(m_selected, 1), false);
+      }
     } else if (KeySymbol::isDown(key.sym)) {
       selectShown(m_selected + 1);
     } else if (KeySymbol::isPageUp(key.sym)) {

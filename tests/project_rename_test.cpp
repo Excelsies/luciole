@@ -387,6 +387,7 @@ namespace {
   struct DialogRig {
     std::optional<RenameChoice> choice;
     int changes = 0;
+    InputArea* focused = nullptr;
     std::unique_ptr<RenameDialog> dialog;
     std::unique_ptr<Flex> root;
 
@@ -397,7 +398,7 @@ namespace {
               .close = [] {},
               .changed = [this] { ++changes; },
               .start = [this](RenameChoice chosen) { choice = std::move(chosen); },
-              .focus = [](InputArea&) {},
+              .focus = [this](InputArea& area) { focused = &area; },
           }
       );
       root = dialog->takeRoot();
@@ -505,6 +506,67 @@ namespace {
     rig.dialog->field().inputArea()->dispatchKey(XKB_KEY_Return, 0, 0, true, false);
     TEST_CHECK(!rig.choice && list.count() == 4 && list.title() == "Changed: 1 · Not changed: 1");
     luciole::test::engine::keep(capture.capture(*rig.root, 600, 630, 1), "rename-dialog-ended", 1);
+  }
+
+  // The list from the field and back, by the keyboard alone, and why Enter does nothing.
+  void isUsedByTheKeyboard() {
+    const Tree tree;
+    tree.write("lib.rs", "total;\n");
+    const auto edited = tree.write("main.rs", "as it was");
+    DialogRig rig(edited, {place(3, 0, "a total"), place(20, 2, "b total")}, program());
+    auto& list = rig.dialog->list();
+    auto& field = *rig.dialog->field().inputArea();
+    const auto press = [&](std::uint32_t sym, std::uint32_t modifiers = 0) {
+      auto& to = rig.focused != nullptr ? *rig.focused : field;
+      to.dispatchKey(sym, 0, modifiers, true, false);
+    };
+    const auto says = [&](const char* key) { return list.title().ends_with(i18n::tr(key)); };
+    press(XKB_KEY_Return);
+    TEST_CHECK(!rig.choice && says("editing.rename.needs-name"));
+    rig.dialog->field().setValue("sum");
+    press(XKB_KEY_Return);
+    TEST_CHECK(!rig.choice && says("editing.rename.wait"));
+    Rig::until([&] { return !rig.dialog->searching(); });
+    TEST_CHECK(!says("editing.rename.wait") && rig.dialog->renameButton().enabled());
+
+    press(XKB_KEY_Down, KeyMod::Shift); // selects in the field
+    TEST_CHECK(rig.focused == nullptr);
+    press(XKB_KEY_Down);
+    TEST_CHECK(rig.focused != nullptr && rig.focused != &field && rig.focused->focusable() && list.selected() == 0);
+    press(XKB_KEY_Down);
+    press(XKB_KEY_space);
+    TEST_CHECK(rig.check(1) == Check::Off && rig.check(0) == Check::Some);
+    press(XKB_KEY_Up);
+    TEST_CHECK(list.selected() == 0 && rig.focused != &field);
+    press(XKB_KEY_Up);
+    TEST_CHECK(rig.focused == &field);
+    press(XKB_KEY_Down);
+    for (const std::size_t file : {0U, 3U}) {
+      list.select(file);
+      while (rig.check(file) != Check::Off) {
+        press(XKB_KEY_space);
+      }
+    }
+    press(XKB_KEY_Return);
+    TEST_CHECK(!rig.choice && says("editing.rename.none-chosen"));
+    press(XKB_KEY_space);
+    TEST_CHECK(!says("editing.rename.none-chosen"));
+    list.select(4);
+    press(XKB_KEY_Return);
+    TEST_CHECK(rig.choice && rig.choice->own.empty() && rig.choice->files.size() == 1);
+
+    // Once, however often it is asked for, and Up stays in the list of what becomes of it.
+    rig.choice.reset();
+    const auto* const inList = rig.focused;
+    rig.dialog->field().setValue("other");
+    rig.dialog->list().onChosen(0);
+    press(XKB_KEY_Up); // in a list that is empty until it ended
+    rig.dialog->tell({.name = "lib.rs", .changed = true, .remark = {}});
+    rig.dialog->ended();
+    press(XKB_KEY_Return);
+    press(XKB_KEY_Up);
+    press(XKB_KEY_Up);
+    TEST_CHECK(!rig.choice && rig.focused == inList);
   }
 
   // The text being edited is one file, by whatever name it was opened.
@@ -721,6 +783,7 @@ int main() {
     return 0;
   }
   asksForThePlaces(*capture);
+  isUsedByTheKeyboard();
   listsTheEditedFileOnce();
   choosesOnlyWhatGitKnows(*capture);
   namesWhatWasNotSearched(*capture);

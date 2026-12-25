@@ -1050,7 +1050,9 @@
       "left-out-files": "Left out, and so not changed",
       "left-out-more": "and {count} more",
       "listed-by-git": "Files that Git ignores, other repositories inside this one and links are not searched.",
+      "needs-name": "enter another name",
       "no-repository": "This file is in no Git repository, so all files below its folder were searched, but for hidden ones, links and those in repositories. Only the file you edit is chosen.",
+      "none-chosen": "no place is chosen",
       "not-reached": "The renaming was stopped before this file.",
       "note": "Names are compared, not what they stand for: leave out the places that mean something else. Files that are not open are changed on disk, and Undo does not bring them back.",
       "running": "Renaming: {done} of {files}",
@@ -1059,7 +1061,8 @@
       "text-changed": "The text has changed since, so nothing was renamed.",
       "title": "Rename {name}",
       "too-many": "It has 10,000 uses or more, too many for this list.",
-      "unsaved": "in the editor, not saved yet"
+      "unsaved": "in the editor, not saved yet",
+      "wait": "wait for the search to end"
     },
     "replace-question": {
       "keep-editing": "Keep Editing",

@@ -2,6 +2,7 @@
 
 #include "app/page/project_files.h"
 #include "app/page/uses_dialog.h"
+#include "core/input/key_symbols.h"
 #include "fs/filename.h"
 #include "i18n/i18n.h"
 #include "ui/builders.h"
@@ -77,6 +78,13 @@ namespace luciole {
     const auto size = list->sizeWithin(PlaceList::kWidth, 1000);
     list->setSize(size.width, size.height);
     list->onToggled = [this](std::size_t index) { toggle(index); };
+    list->onChosen = [this](std::size_t) { start(); };
+    list->onAbove = [this] {
+      if (!m_started) {
+        m_hooks.focus(*m_field->inputArea());
+      }
+    };
+    (void)list->takeKeys(); // Tab reaches it
     m_root = ui::column(
         {.align = FlexAlign::Stretch},
         dialogHeader(i18n::tr("editing.rename.title", "name", own.name), "pencil", m_hooks.close),
@@ -84,7 +92,11 @@ namespace luciole {
             {.out = &m_field,
              .value = own.name,
              .placeholder = i18n::tr("editing.rename.field"),
-             .onChange = [this](const std::string&) { refresh(); },
+             .onChange =
+                 [this](const std::string&) {
+                   m_refused = false;
+                   refresh();
+                 },
              .onSubmit = [this](const std::string&) { start(); }}
         ),
         ui::label(
@@ -107,6 +119,13 @@ namespace luciole {
     );
     applyDialogStyle(*m_root);
     m_field->selectAll();
+    m_field->setOnKeyEvent([this](std::uint32_t sym, std::uint32_t modifiers) {
+      if (!KeySymbol::isDown(sym) || modifiers != 0) {
+        return false;
+      }
+      m_hooks.focus(m_list->takeKeys());
+      return true;
+    });
     const auto native = file.nativePath();
     const std::filesystem::path path = native ? std::filesystem::path(*native) : std::filesystem::path();
     add(native ? path.filename().native() : file.uri(), std::nullopt, own.places, true);
@@ -196,6 +215,7 @@ namespace luciole {
       file.chosen = on ? file.chosen + 1 : file.chosen - 1;
     }
     m_chosen = m_chosen - before + file.chosen;
+    m_refused = false;
     m_list->check(file.first, 1, checkOf(file.chosen, file.places));
     refresh();
     m_hooks.changed();
@@ -203,6 +223,7 @@ namespace luciole {
 
   void RenameDialog::searched(const ProjectUses::End& end) {
     m_search.reset();
+    m_refused = false;
     if (!end.failure.empty()) {
       m_remark = i18n::tr("editing.uses.failed", "reason", end.failure);
     } else if (end.cut) {
@@ -232,15 +253,32 @@ namespace luciole {
     if (!m_remark.empty()) {
       status += std::format(" · {}", m_remark);
     }
+    const auto why = refusal();
+    if (m_refused) {
+      status += std::format(" · {}", why);
+    }
     m_list->setTitle(status);
-    const bool named = namesSomething(m_field->value());
-    m_field->setInvalid(!named && !m_field->value().empty());
-    m_rename->setEnabled(named && m_field->value() != m_name && m_chosen > 0 && !m_search);
+    m_field->setInvalid(!namesSomething(m_field->value()) && !m_field->value().empty());
+    m_rename->setEnabled(why.empty());
+  }
+
+  std::string RenameDialog::refusal() const {
+    const auto& name = m_field->value();
+    if (name == m_name || !namesSomething(name)) {
+      return i18n::tr("editing.rename.needs-name");
+    }
+    if (m_chosen == 0) {
+      return i18n::tr("editing.rename.none-chosen");
+    }
+    return m_search ? i18n::tr("editing.rename.wait") : std::string();
   }
 
   void RenameDialog::start() {
-    if (m_started || !m_rename->enabled()) {
-      return; // the list has not all places yet, or there is nothing to do
+    if (!m_rename->enabled()) { // as once it was started
+      m_refused = true;
+      refresh();
+      m_hooks.changed();
+      return;
     }
     m_started = true;
     RenameChoice choice{.to = m_field->value(), .own = {}, .root = m_folder, .files = {}};

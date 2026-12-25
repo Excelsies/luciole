@@ -77,6 +77,7 @@ namespace luciole {
     std::function<void(std::size_t index)> onChosen;
     std::function<void(const std::string& text)> onEntered; // Enter with nothing to choose, and what is in the field
     std::function<void()> onDismissed;
+    std::function<void()> onAbove;                    // Up on the first item
     std::function<void(std::size_t index)> onToggled; // the check of an item is to change, which its owner does
 
   protected:

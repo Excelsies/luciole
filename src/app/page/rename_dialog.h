@@ -97,6 +97,8 @@ namespace luciole {
     // The count of what is chosen, what the search has to say, and whether Rename can be pressed.
     void refresh();
     void start();
+    // Why Rename cannot be pressed; empty when it can.
+    std::string refusal() const;
 
     Hooks m_hooks;
     std::string m_name;
@@ -114,6 +116,7 @@ namespace luciole {
     std::vector<std::string> m_leftOut; // files that cannot be renamed in, and why
     std::size_t m_leftOutCount = 0;     // more than are named there, maybe
     std::string m_remark;               // of the search
+    bool m_refused = false;             // Enter was pressed before it could be
     bool m_started = false;
     std::size_t m_wanted = 0; // files that are renamed in
     std::vector<ProjectRename::Told> m_told;
