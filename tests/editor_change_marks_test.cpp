@@ -1,5 +1,6 @@
 #include "app/page/editor_change_marks.h"
 #include "engine_editor_rig.h"
+#include "fs/background_job.h"
 #include "git_repository.h"
 #include "i18n/i18n.h"
 #include "preview_edit_rig.h"
@@ -231,6 +232,22 @@ namespace {
     rig.marks.reset();
     last.run();
     TEST_CHECK(rig.content() == now);
+    // The same change, but nobody has compared since: it is not where it was.
+    rig.follow();
+    rig.rest();
+    const auto before = offered(2).value();
+    rig.follow(std::chrono::hours(1));
+    EditorRig::until([&] { return rig.marks->atRest() && rig.text->settled(); });
+    const auto early = offered(2).value();
+    rig.put(0, "newer\n");
+    const auto moved = rig.content();
+    early.run();
+    before.run(); // whose marks are gone
+    rig.settle();
+    TEST_CHECK(rig.content() == moved && !offered(2) && !offered(3));
+    rig.key('z', KeyMod::Ctrl);
+    rig.settle();
+    TEST_CHECK(rig.content() == now);
     // After an edit nobody knows what the lines of a change are, until they are compared again.
     rig.follow(std::chrono::hours(1));
     EditorRig::until([&] { return rig.marks->atRest() && rig.text->settled(); });
@@ -267,6 +284,73 @@ namespace {
     EditorRig::until([&] { return rig.text->stopped(); });
     dead.run();
     rig.frame();
+  }
+
+  // The text is compared with one commit when another one comes: what the engine then tells is of lines that are not
+  // those of the new one.
+  void forgetsWhatWasComparedBefore(::test::SceneCapture& capture, const fs::path& base) {
+    const Repository repo(base / "another");
+    repo.write("a.txt", "one\ntwo\n");
+    repo.commit();
+    repo.write("a.txt", "one\nTWO\n");
+    Marked rig(capture, repo.folder / "a.txt");
+    if (!rig.text->offers(request::kTake)) {
+      return;
+    }
+    rig.follow(std::chrono::milliseconds(300));
+    TEST_CHECK((rig.said() == Said{{1, changed()}}));
+    std::optional<EditorCommand> offered;
+    rig.view->hooks.menuWanted = [&](const auto& groups, LayoutRect) {
+      for (const auto& group : groups) {
+        for (const auto& command : group) {
+          if (command.label == i18n::tr("editing.command.revert")) {
+            offered = command;
+          }
+        }
+      }
+    };
+    // Within the selection a menu opens at once, without a request to the engine.
+    rig.select({{.anchor = 0, .head = 5}});
+    const auto ask = [&] {
+      const auto at = rig.view->cellRect(1, 0).value();
+      const auto y = at.y + (at.height / 2);
+      rig.dispatcher.pointerMotion(8, y, ++rig.serial);
+      (void)rig.dispatcher.pointerButton(8, y, BTN_RIGHT, true, ++rig.serial, 0, false);
+      (void)rig.dispatcher.pointerButton(8, y, BTN_RIGHT, false, ++rig.serial, 0, false);
+    };
+    ask();
+    TEST_CHECK(offered);
+    const auto pumpFor = [](std::chrono::milliseconds time) {
+      for (const auto start = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - start < time;) {
+        EditorRig::pump();
+      }
+    };
+    const auto engine = incant::Engine::shared(program().value()).value()->pid();
+    rig.select({caret(0)});
+    rig.text->edit(request::insert("x"));
+    rig.select({{.anchor = 0, .head = 6}});
+    TEST_CHECK(!rig.marks->atRest() && ::kill(engine, SIGSTOP) == 0);
+    pumpFor(std::chrono::milliseconds(600)); // the comparison is asked for
+    // One that the engine reads for a while, so that there is time between the two answers.
+    std::string large;
+    while (large.size() < luciole::kMarkedChangesByteLimit - 100) {
+      large += "a line that is nowhere in the other text\n";
+    }
+    repo.write("a.txt", large);
+    repo.commit();
+    repo.write("a.txt", "xone\nTWO\n");
+    rig.text->saved(rig.text->revision());
+    luciole::waitForBackgroundJobs(); // git has told the new commit's
+    pumpFor(std::chrono::milliseconds(100));
+    TEST_CHECK(::kill(engine, SIGCONT) == 0);
+    offered.reset();
+    EditorRig::until([&] {
+      ask();
+      return offered.has_value();
+    });
+    offered->run(); // the first there is
+    rig.settle();
+    TEST_CHECK(rig.content() == large);
   }
 
   // It may go while git, the engine or the pause is still at work, and the engine may stop.
@@ -382,6 +466,7 @@ int main() {
   readsOnlyWhenNeeded(*capture, temp.path());
   leavesOthersAlone(*capture, temp.path());
   revertsOneChange(*capture, temp.path());
+  forgetsWhatWasComparedBefore(*capture, temp.path());
   goesAtAnyTime(*capture, temp.path());
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");
