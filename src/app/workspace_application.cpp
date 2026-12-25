@@ -2304,8 +2304,8 @@ void WorkspaceApplication::prepare(Host& host, bool layout) {
   // its pass runs here, and the frame lays out only when the pass left a layout dirty.
   if (!layout && host.root) {
     const auto passes = host.mounted | std::views::transform([this](auto tab) {
-      return [page = m_pages.at(tab).get()] { page->runWorkbenchPass(); };
-    });
+                          return [page = m_pages.at(tab).get()] { page->runWorkbenchPass(); };
+                        });
     if (!runUpdatePasses(*host.root, passes)) {
       syncTooltip(host);
       return;

@@ -376,7 +376,7 @@ namespace {
     const auto hovered = color();
     TEST_CHECK(hovered != colorForRole(ColorRole::OnSurface));
     TEST_CHECK(adapter.restyle(*note));
-    TEST_CHECK(color() == hovered); // the hover it was bound with stays
+    TEST_CHECK(color() == hovered);       // the hover it was bound with stays
     TEST_CHECK(!adapter.restyle(*small)); // no tile holds it
   }
 
