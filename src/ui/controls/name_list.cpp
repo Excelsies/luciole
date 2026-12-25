@@ -1,6 +1,7 @@
 #include "ui/controls/name_list.h"
 
 #include "core/input/key_symbols.h"
+#include "ui/color_mix.h"
 #include "ui/controls/box.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -102,6 +103,7 @@ namespace luciole {
   }
 
   void NameList::fill() {
+    const auto onMarked = markedColors().text;
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
       const auto at = m_first + i;
       const bool shown = i < rowsShown();
@@ -110,9 +112,7 @@ namespace luciole {
       m_rows[i].text->setVisible(shown);
       if (shown) {
         m_rows[i].text->setText(m_items[at].text);
-        m_rows[i].text->setColor(
-            marked ? colorSpecFromRole(ColorRole::OnPrimaryContainer) : fixedColorSpec(m_items[at].color)
-        );
+        m_rows[i].text->setColor(fixedColorSpec(marked ? onMarked : m_items[at].color));
       }
     }
     markLayoutDirty();

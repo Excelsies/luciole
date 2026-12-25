@@ -1,5 +1,7 @@
 #include "ui/color_mix.h"
 
+#include "ui/palette.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -94,6 +96,17 @@ float luciole::contrastRatio(const Color& a, const Color& b) {
   const float la = relativeLuminance(a);
   const float lb = relativeLuminance(b);
   return (std::max(la, lb) + 0.05F) / (std::min(la, lb) + 0.05F);
+}
+
+luciole::MarkedColors luciole::markedColors() {
+  const std::array behind{colorForRole(ColorRole::PrimaryContainer)};
+  const auto text =
+      readableColor(colorForRole(ColorRole::OnPrimaryContainer), readableTextColorForBackground(behind[0]), behind);
+  return {
+      .text = text,
+      .quiet = readableColor(colorForRole(ColorRole::OnSurfaceVariant), text, behind),
+      .accent = readableColor(colorForRole(ColorRole::Primary), text, behind),
+  };
 }
 
 float luciole::oklabDistance(const Color& a, const Color& b) {

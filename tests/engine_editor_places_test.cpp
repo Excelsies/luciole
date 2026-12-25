@@ -140,6 +140,33 @@ namespace {
     TEST_CHECK(rig.view->places() == nullptr && rig.view->inputArea().focused());
   }
 
+  // A list that comes to more room shows as many rows as there is room for, whatever is selected.
+  void fillsItsRoom(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 40; ++i) {
+      text += std::format("fn step{}() {{}}\n", i);
+    }
+    PlacesRig rig(capture, text, "a.rs");
+    const auto rows = [&] {
+      rig.settle();
+      return static_cast<std::size_t>((rig.list().height() - 6 - 24 - 32 - 6) / 24); // see the click in filters()
+    };
+    for (const std::size_t line : {0U, 20U, 38U, 39U}) {
+      rig.select({caret(static_cast<std::uint32_t>(text.find(std::format("step{}(", line))))});
+      rig.height = 100;
+      rig.openOutline();
+      rig.listed(40);
+      const auto few = rows();
+      TEST_CHECK(few < 4 && rig.list().first() <= line && line < rig.list().first() + few);
+      rig.height = 400;
+      const auto many = rows();
+      TEST_CHECK(many == luciole::PlaceList::kMostRows && rig.list().selected() == line);
+      TEST_CHECK(rig.list().first() <= line && rig.list().first() + many <= 40);
+      TEST_CHECK(rig.list().first() + many > line && (line < 10 || rig.list().first() < line));
+      rig.press(XKB_KEY_Escape);
+    }
+  }
+
   void saysWhenThereIsNothing(::test::SceneCapture& capture) {
     PlacesRig rig(capture, "only words\n", "a.txt");
     rig.openOutline();
@@ -474,6 +501,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   listsWhatIsDeclared(*capture);
   filters(*capture);
+  fillsItsRoom(*capture);
   saysWhenThereIsNothing(*capture);
   isInTheMenu(*capture);
   goesToALine(*capture);

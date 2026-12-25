@@ -3,6 +3,7 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "fs/name_matching.h"
+#include "ui/color_mix.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
@@ -91,6 +92,7 @@ namespace luciole {
       fill();
       return true;
     });
+    m_paletteConn = paletteChanged().connect([this] { fill(); });
     fill();
   }
 
@@ -235,6 +237,7 @@ namespace luciole {
     // The heading of the first item under it is shown with it.
     const bool named = rows > 1 && m_selected > 0 && m_items[itemOf(m_selected - 1)].heading;
     m_first = std::clamp(m_first, m_selected >= rows ? m_selected - rows + 1 : 0, m_selected - (named ? 1 : 0));
+    m_first = std::min(m_first, shownCount() - std::min(rows, shownCount())); // no room is left empty at the end
     fill();
   }
 
@@ -282,10 +285,12 @@ namespace luciole {
   }
 
   void PlaceList::fill() {
+    const auto onMarked = markedColors();
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
       const auto at = m_first + i;
       const bool shown = i < rowsShown() && at < shownCount();
-      m_rows[i].back->setVisible(shown && at == m_selected);
+      const bool marked = shown && at == m_selected;
+      m_rows[i].back->setVisible(marked);
       const auto* const item = shown ? &m_items[itemOf(at)] : nullptr;
       const bool heading = shown && item->heading;
       m_rows[i].where->setVisible(shown && !heading);
@@ -295,18 +300,38 @@ namespace luciole {
         m_rows[i].check->setVisible(check != Check::None);
         if (check != Check::None) {
           m_rows[i].check->setGlyph(checkGlyph(check));
+          const bool off = check == Check::Off;
           m_rows[i].check->setColor(
-              colorSpecFromRole(check == Check::Off ? ColorRole::OnSurfaceVariant : ColorRole::Primary)
+              marked ? fixedColorSpec(off ? onMarked.quiet : onMarked.accent)
+                     : colorSpecFromRole(off ? ColorRole::OnSurfaceVariant : ColorRole::Primary)
           );
         }
       }
       if (shown) {
         m_rows[i].where->setText(item->where);
         m_rows[i].text->setText(item->text);
-        m_rows[i].text->setColor(colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface));
+        m_rows[i].where->setColor(
+            marked ? fixedColorSpec(onMarked.quiet) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
+        );
+        m_rows[i].text->setColor(
+            marked ? fixedColorSpec(heading ? onMarked.quiet : onMarked.text)
+                   : colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
+        );
       }
     }
     markLayoutDirty();
+  }
+
+  void PlaceList::fit() {
+    const auto fits =
+        static_cast<std::size_t>(std::max(0.0F, std::floor((height() - rowsTop() - kPadding) / kRowHeight)));
+    if (fits != m_fits) {
+      if (fits > m_fits) {
+        m_first -= std::min(m_first, (fits - m_fits) / 2); // as much above what is selected as below it
+      }
+      m_fits = fits;
+      selectShown(m_selected);
+    }
   }
 
   void PlaceList::doLayout(Renderer& renderer) {
@@ -320,11 +345,7 @@ namespace luciole {
     if (m_filter != nullptr) {
       m_filter->arrange(renderer, {2 * kPadding, kPadding + kRowHeight, inner - (2 * kPadding), kFieldHeight});
     }
-    const auto fits = static_cast<std::size_t>(std::max(0.0F, std::floor((h - rowsTop() - kPadding) / kRowHeight)));
-    if (fits != m_fits) {
-      m_fits = fits;
-      selectShown(m_selected);
-    }
+    fit();
     float column = 0;
     for (const auto& row : m_rows) {
       if (row.where->visible()) {

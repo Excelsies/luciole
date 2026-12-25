@@ -269,6 +269,16 @@ namespace {
         }
         const auto apart = luciole::oklabDistance(painter.selectionColor(), colors.surfaceContainerLow);
         std::println("selected, {}: {:.2f}, apart {:.3f}", name, selected, apart);
+        // The marked row of a list, also on a container as bright as an accent, or as faint as the background.
+        for (const auto& container : {used.primaryContainer, colors.primary, colors.onSurface, colors.surface}) {
+          Palette marked = used;
+          marked.primaryContainer = container;
+          setPalette(marked);
+          const auto on = luciole::markedColors();
+          for (const auto& color : {on.text, on.quiet, on.accent}) {
+            TEST_CHECK(luciole::contrastRatio(color, container) >= 4.5F);
+          }
+        }
         TEST_CHECK(selected >= 4.5F && (apart >= 0.045F || painter.selectionColor() == colors.primaryContainer));
       }
     }

@@ -2,6 +2,7 @@
 
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/signal.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -57,6 +58,8 @@ namespace luciole {
 
     // The size it wants, within the room there is.
     LayoutSize sizeWithin(float width, float height) const;
+    // Shows the rows its height has room for.
+    void fit();
     // Every key is the list's while it is open; those it does not know are the field's, or do nothing.
     void key(const InputArea::KeyData& key);
     // For an owner that gives the list the keyboard itself: the area takes the keys then.
@@ -111,5 +114,6 @@ namespace luciole {
     Input* m_filter = nullptr;
     std::vector<Row> m_rows;
     InputArea* m_area = nullptr;
+    Signal<>::ScopedConnection m_paletteConn;
   };
 } // namespace luciole
