@@ -482,8 +482,9 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
       const auto found = cache.find(*key);
       if (found == cache.end()) {
         key = videoPreviews.erase(key);
-      } else if (auto& item = found->second;
-                 item.stage == Stage::Ready && item.image->pixels && item.image.use_count() == 1) {
+      } else if (
+          auto& item = found->second; item.stage == Stage::Ready && item.image->pixels && item.image.use_count() == 1
+      ) {
         erase(found);
         key = videoPreviews.erase(key);
         erased = true;

@@ -19,13 +19,17 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <expected>
 #include <fcntl.h>
 #include <filesystem>
+#include <mutex>
 #include <optional>
 #include <ranges>
 #include <string_view>
+#include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace {
   LoadedImageFile videoFilmstrip(
@@ -175,7 +179,7 @@ namespace {
   // other packet, so an unselected ffprobe that stops after `packets` packets returns the cover from the header.
   std::optional<LoadedImageFile> embeddedCover(
       int source, int stream, int packets, int side, GCancellable* cancel, const std::filesystem::path& output,
-      std::chrono::steady_clock::time_point deadline
+      std::chrono::steady_clock::time_point deadline, std::vector<std::uint8_t>& chosenPng
   ) {
     constexpr std::size_t kDumpLimit = 64U * 1024U * 1024U; // the hex dump takes about 4.4 bytes per cover byte
     const auto budget = [&] {
@@ -269,6 +273,7 @@ namespace {
       return std::nullopt;
     }
     const auto png = luciole::readThumbnailFile(output, 8U * 1024U * 1024U);
+    chosenPng = png ? *png : std::vector<std::uint8_t>{};
     auto cover = png ? luciole::readThumbnailPng(*png, side)
                      : std::expected<luciole::ThumbnailPng, std::string>(std::unexpected("no cover output"));
     return cover ? std::optional(std::move(cover->image)) : std::nullopt;
@@ -281,15 +286,80 @@ namespace {
     }
     return pixels != 0 && dark * 100 >= pixels * 98;
   }
-  std::expected<LoadedImageFile, std::string> videoThumbnail(
-      int source, int side, GCancellable* cancel, const std::filesystem::path& output, luciole::ThumbnailPurpose purpose
+  // The most recent video preview frames, as the PNG the helper made: a preview is a clean picture that never enters
+  // the shared disk cache, so selecting the same video again would run the helpers again. A file is the same when its
+  // identity, size and both change times are; the cache is tight and holds the small encoded form, not pixels.
+  class PreviewFrames {
+  public:
+    struct Key {
+      dev_t device;
+      ino_t inode;
+      off_t size;
+      timespec modified, changed;
+      int side;
+      bool operator==(const Key& other) const {
+        return device == other.device
+            && inode == other.inode
+            && size == other.size
+            && modified.tv_sec == other.modified.tv_sec
+            && modified.tv_nsec == other.modified.tv_nsec
+            && changed.tv_sec == other.changed.tv_sec
+            && changed.tv_nsec == other.changed.tv_nsec
+            && side == other.side;
+      }
+    };
+    static constexpr std::size_t kFrames = 3, kBytes = 8U * 1024U * 1024U;
+    static std::optional<Key> keyOf(int fd, int side) {
+      struct stat info{};
+      if (::fstat(fd, &info) < 0) {
+        return std::nullopt;
+      }
+      return Key{info.st_dev, info.st_ino, info.st_size, info.st_mtim, info.st_ctim, side};
+    }
+    std::optional<std::vector<std::uint8_t>> find(const Key& key) {
+      const std::scoped_lock lock(m_mutex);
+      for (auto it = m_frames.begin(); it != m_frames.end(); ++it) {
+        if (it->first == key) {
+          std::rotate(m_frames.begin(), it, it + 1); // most recent first
+          return m_frames.front().second;
+        }
+      }
+      return std::nullopt;
+    }
+    void add(const Key& key, std::vector<std::uint8_t> png) {
+      if (png.empty() || png.size() > kBytes) {
+        return;
+      }
+      const std::scoped_lock lock(m_mutex);
+      std::erase_if(m_frames, [&](const auto& frame) { return frame.first == key; });
+      m_frames.insert(m_frames.begin(), {key, std::move(png)});
+      std::size_t total = 0;
+      for (std::size_t i = 0; i < m_frames.size(); ++i) {
+        total += m_frames[i].second.size();
+        if (i >= kFrames || total > kBytes) {
+          m_frames.resize(i);
+          break;
+        }
+      }
+    }
+
+  private:
+    std::mutex m_mutex;
+    std::vector<std::pair<Key, std::vector<std::uint8_t>>> m_frames;
+  };
+  PreviewFrames previewFrames;
+
+  std::expected<LoadedImageFile, std::string> renderVideo(
+      int source, int side, GCancellable* cancel, const std::filesystem::path& output,
+      luciole::ThumbnailPurpose purpose, std::vector<std::uint8_t>& chosenPng
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
     const auto probe = probeVideo(source, output.parent_path(), cancel);
     // An embedded cover (attached picture, e.g. yt-dlp --embed-thumbnail) is the file's intended preview, so prefer
     // it to decoded frames. Files without a usable cover fall through to the frame loop.
     if (probe.cover) {
-      if (auto cover = embeddedCover(source, *probe.cover, probe.coverPacket, side, cancel, output, deadline)) {
+      if (auto cover =
+              embeddedCover(source, *probe.cover, probe.coverPacket, side, cancel, output, deadline, chosenPng)) {
         // Browsing thumbnails decorate covers like sampled frames, so every video in a folder looks alike.
         return purpose == luciole::ThumbnailPurpose::Thumbnail
             ? videoFilmstrip(std::move(*cover), side, cancel, output.parent_path(), deadline)
@@ -300,6 +370,7 @@ namespace {
     const std::vector<double> positions =
         duration && *duration >= 1 ? std::vector{*duration * 0.1, *duration / 3, 0.0} : std::vector{0.0};
     std::optional<LoadedImageFile> dark;
+    std::vector<std::uint8_t> darkPng;
     std::string failure = "no video frame available";
     for (const auto position : positions) {
       if (g_cancellable_is_cancelled(cancel)) {
@@ -346,6 +417,7 @@ namespace {
         continue;
       }
       if (!darkFrame(image->image)) {
+        chosenPng = *bytes;
         return purpose == luciole::ThumbnailPurpose::Thumbnail
             ? videoFilmstrip(std::move(image->image), side, cancel, output.parent_path(), deadline)
             : std::move(image->image);
@@ -354,14 +426,41 @@ namespace {
         break;
       }
       dark = std::move(image->image);
+      darkPng = *bytes;
     }
     // A genuinely dark video is still a valid preview; do not turn it into a missing thumbnail.
     if (!dark) {
       return std::unexpected(failure);
     }
+    chosenPng = std::move(darkPng);
     return purpose == luciole::ThumbnailPurpose::Thumbnail
         ? videoFilmstrip(std::move(*dark), side, cancel, output.parent_path(), deadline)
         : std::move(*dark);
+  }
+  std::expected<LoadedImageFile, std::string> videoThumbnail(
+      int source, int side, GCancellable* cancel, const std::filesystem::path& output, luciole::ThumbnailPurpose purpose
+  ) {
+    if (purpose != luciole::ThumbnailPurpose::Preview) {
+      std::vector<std::uint8_t> unused;
+      return renderVideo(source, side, cancel, output, purpose, unused);
+    }
+    const auto key = PreviewFrames::keyOf(source, side);
+    if (key) {
+      if (const auto png = previewFrames.find(*key)) {
+        auto frame = luciole::readThumbnailPng(*png, side);
+        if (!frame) {
+          return std::unexpected(frame.error());
+        }
+        return std::move(frame->image);
+      }
+    }
+    std::vector<std::uint8_t> png;
+    auto image = renderVideo(source, side, cancel, output, purpose, png);
+    // Only a frame of a file that did not change while it was made is kept.
+    if (image && key && PreviewFrames::keyOf(source, side) == key) {
+      previewFrames.add(*key, std::move(png));
+    }
+    return image;
   }
 } // namespace
 

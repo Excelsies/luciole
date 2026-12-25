@@ -2,6 +2,10 @@
 #include "thumbnails/thumbnail_service.h"
 #include "thumbnails/thumbnail_worker.h"
 
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <iterator>
 #include <print>
 #include <span>
 #include <string_view>
@@ -69,6 +73,66 @@ namespace {
     TEST_CHECK(service.reservedBytes() == 0);
   }
 
+  // Counts the runs of the real ffmpeg and ffprobe: wrappers first on the PATH log each call, then run the program.
+  struct CountedHelpers {
+    fs::path log;
+    std::string path = std::getenv("PATH") ? std::getenv("PATH") : "";
+    explicit CountedHelpers(const fs::path& root) : log(root / "helper-runs.log") {
+      const auto bin = root / "bin";
+      fs::create_directory(bin);
+      for (const std::string name : {"ffmpeg", "ffprobe"}) {
+        const luciole::GString real(g_find_program_in_path(name.c_str()));
+        TEST_CHECK(real != nullptr);
+        const auto wrapper = bin / name;
+        std::ofstream(wrapper)
+            << "#!/bin/sh\necho "
+            << name
+            << " >> '"
+            << log.native()
+            << "'\nexec '"
+            << real.get()
+            << "' \"$@\"\n";
+        fs::permissions(wrapper, fs::perms::owner_all);
+      }
+      ::setenv("PATH", (bin.native() + ":" + path).c_str(), 1);
+    }
+    ~CountedHelpers() { ::setenv("PATH", path.c_str(), 1); }
+    std::size_t runs() const {
+      std::ifstream in(log);
+      return static_cast<std::size_t>(std::count(std::istreambuf_iterator<char>(in), {}, '\n'));
+    }
+  };
+
+  // The frame of a video preview, made once the view has let go of the earlier one.
+  std::vector<std::uint8_t>
+  previewFrame(luciole::ThumbnailService& service, Pump& pump, const luciole::DirectoryEntry& entry) {
+    const auto poster = service.request(entry, 1024, true, luciole::ThumbnailPurpose::Preview);
+    TEST_CHECK(poster != nullptr);
+    pump.until([&] { return poster->ready; });
+    TEST_CHECK(poster->pixels != nullptr);
+    return poster->pixels->rgba;
+  }
+
+  // Selecting the same video again reuses its frame without running the helpers; a changed file makes it anew.
+  void aVideoPreviewIsNotMadeAgainForAnUnchangedFile() {
+    Folder folder;
+    Pump pump;
+    const auto clip = folder.root / "clip.mp4";
+    makeClip(clip);
+    const CountedHelpers helpers(folder.root);
+    luciole::ThumbnailService service;
+    const auto first = previewFrame(service, pump, entryNamed(folder, pump, "clip.mp4"));
+    service.endFrame(); // the view let go: the service freed it
+    const auto made = helpers.runs();
+    TEST_CHECK(made > 0 && service.reservedBytes() == 0);
+    const auto again = previewFrame(service, pump, entryNamed(folder, pump, "clip.mp4"));
+    service.endFrame();
+    TEST_CHECK(helpers.runs() == made && again == first);
+    fs::last_write_time(clip, fs::last_write_time(clip) + 5s);
+    (void)previewFrame(service, pump, entryNamed(folder, pump, "clip.mp4"));
+    TEST_CHECK(helpers.runs() > made);
+  }
+
   // A picture whose pixels do not fit the helper's memory is told as too large, not as damaged: the helper dies
   // reading it, and how the loader words that is not what the verdict may rest on. WebP's loader says "i/o error",
   // BMP's "out of memory".
@@ -108,6 +172,7 @@ int main(int argc, char** argv) {
   }
   aNamedVideosPosterIsKeptUnderItsRealEntry();
   aReleasedVideoPreviewFrameIsFreedAtOnce();
+  aVideoPreviewIsNotMadeAgainForAnUnchangedFile();
   aPictureThatStarvesTheHelperIsTooLarge("big.webp");
   aPictureThatStarvesTheHelperIsTooLarge("big.bmp");
   std::println("thumbnail-cache-media: all checks passed");
