@@ -394,12 +394,15 @@ namespace luciole {
     if (m_state == nullptr) {
       return;
     }
+    const auto serial = m_state->serial();
     if (entry) {
       m_state->hover(pane, *entry);
     } else {
       m_state->unhover(pane);
     }
-    fire(onFrameNeeded);
+    if (m_state->serial() != serial) {
+      fire(onFrameNeeded);
+    }
   }
 
   void WorkbenchView::unhover(WorkbenchPane pane) {

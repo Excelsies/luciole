@@ -187,6 +187,57 @@ namespace {
     TEST_CHECK(nodeOf(placed, missing) == workbench::kNoNode && nodeOf(placed, missing) == workbench::kNoNode);
     TEST_CHECK(nodeOf(placed, rig.fixture.at("big")) != first);
   }
+
+  // A move that changes nothing the Workbench shows or waits for asks for no frame; one that does, asks for it.
+  void quietColumnMoveAsksForAFrameOnlyOnChange() {
+    Rig rig;
+    rig.settle();
+    rig.frame();
+    const auto* row = rig.columnRow(0, "deep");
+    TEST_CHECK(row != nullptr);
+    const auto at = middle(*row);
+    rig.move({.x = 1, .y = 1});
+    rig.move(at);
+    TEST_CHECK(rig.frames > 0); // the hover changed, and a rest began
+    TEST_CHECK(rig.state.deadline().has_value());
+    rig.frames = 0;
+    rig.move({.x = at.x + 1, .y = at.y}); // same row, inside the rest radius: the same wait
+    TEST_CHECK(rig.frames == 0);
+    rig.now += std::chrono::milliseconds(20);
+    rig.move({.x = at.x + 30, .y = at.y}); // beyond the radius: the wait starts again
+    TEST_CHECK(rig.frames > 0);
+  }
+
+  void pieceMoveAsksForAFrameOnlyOnChange() {
+    Rig rig;
+    rig.settle();
+    rig.frame();
+    const auto at = rig.piece(rig.view->instrument(), rig.node("big"));
+    TEST_CHECK(at.has_value());
+    rig.move({.x = 1, .y = 1});
+    rig.move(*at);
+    TEST_CHECK(rig.frames > 0);
+    rig.frames = 0;
+    rig.move({.x = at->x + 1, .y = at->y}); // the same piece
+    TEST_CHECK(rig.frames == 0);
+  }
+
+  // Resting on a column row past kDwell pins it.
+  void dwellOnAColumnRowStillRevealsTheNextColumn() {
+    Rig rig;
+    rig.settle();
+    rig.frame();
+    const auto* row = rig.columnRow(0, "deep");
+    TEST_CHECK(row != nullptr);
+    rig.move({.x = 1, .y = 1});
+    rig.move(middle(*row));
+    TEST_CHECK(rig.frames > 0 && rig.state.deadline().has_value());
+    TEST_CHECK(!rig.state.pinned(0).has_value());
+    rig.now += WorkbenchState::kDwell + std::chrono::milliseconds(10);
+    rig.view->update();
+    TEST_CHECK(rig.state.pinned(0).has_value());
+    TEST_CHECK(rig.state.pinned(0)->location == rig.fixture.at("big/deep"));
+  }
 } // namespace
 
 int main() {
@@ -195,6 +246,9 @@ int main() {
   hoverOverJumpRowsDoesNotLayOut();
   hoverOverColumnRowsDoesNotLayOut();
   hoverOverPartsDoesNotLayOut();
+  quietColumnMoveAsksForAFrameOnlyOnChange();
+  pieceMoveAsksForAFrameOnlyOnChange();
+  dwellOnAColumnRowStillRevealsTheNextColumn();
   std::println("workbench-view-hover: all checks passed");
   return 0;
 }

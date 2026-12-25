@@ -101,6 +101,15 @@ namespace luciole {
         m_callbacks.frameNeeded();
       }
     };
+    // A pointer call asks for a frame only when what the view shows or the rest it waits for changed.
+    const auto changes = [this, frame](const auto& point) {
+      const auto serial = m_state->serial();
+      const auto deadline = m_state->deadline();
+      point();
+      if (m_state->serial() != serial || m_state->deadline() != deadline) {
+        frame();
+      }
+    };
     view.share = [this, slot](EntryId id) -> std::optional<double> {
       if (m_lookahead == nullptr || slot >= m_lookahead->count()) {
         return std::nullopt;
@@ -110,24 +119,26 @@ namespace luciole {
       const auto found = entry != nullptr ? shares.find(entry->name) : shares.end();
       return found != shares.end() ? std::optional(found->second) : std::nullopt;
     };
-    view.onPointerMoved = [this, slot, frame](std::optional<EntryId> row, float sceneX, float sceneY) {
+    view.onPointerMoved = [this, slot, changes](std::optional<EntryId> row, float sceneX, float sceneY) {
       if (m_state == nullptr) {
         return;
       }
       const auto entry = row ? entryAt(slot, *row) : std::nullopt;
-      m_state->pointerInColumn(slot, entry, sceneX, sceneY, m_clock());
-      if (entry) {
-        m_state->hover(paneOf(slot), *entry);
-      } else {
-        m_state->unhover(paneOf(slot));
-      }
-      frame();
+      changes([&] {
+        m_state->pointerInColumn(slot, entry, sceneX, sceneY, m_clock());
+        if (entry) {
+          m_state->hover(paneOf(slot), *entry);
+        } else {
+          m_state->unhover(paneOf(slot));
+        }
+      });
     };
-    view.onPointerLeft = [this, slot, frame] {
+    view.onPointerLeft = [this, slot, changes] {
       if (m_state != nullptr) {
-        m_state->pointerLeft(m_clock());
-        m_state->unhover(paneOf(slot));
-        frame();
+        changes([&] {
+          m_state->pointerLeft(m_clock());
+          m_state->unhover(paneOf(slot));
+        });
       }
     };
     view.onRowClick = [this, slot, frame](const QuietRowEvent& event) {

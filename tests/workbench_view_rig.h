@@ -178,6 +178,7 @@ namespace luciole::test::view {
     std::vector<std::optional<LookaheadPreview>> previews;
     std::vector<std::optional<Location>> listMarks;
     std::vector<InputArea*> focuses;
+    std::size_t frames = 0; // frames the view asked for
 
     Rig() {
       root.setSize(4000, 4000);
@@ -208,6 +209,7 @@ namespace luciole::test::view {
       view->onPreview = [this](const std::optional<LookaheadPreview>& preview) { previews.push_back(preview); };
       view->onListPointed = [this](const std::optional<Location>& at) { listMarks.push_back(at); };
       view->onFocus = [this](InputArea* area) { focuses.push_back(area); };
+      view->onFrameNeeded = [this] { ++frames; };
       view->setModel(&model);
       view->setLookahead(&lookahead);
       view->setState(&state);
