@@ -245,6 +245,8 @@ public:
   void keyboard(const KeyboardEvent& event);
 
 private:
+  // Places the Workbench slot's preview and the page's preview over it after a layout.
+  void placePreviews();
   // The preview preference of this window kind: file picker windows remember theirs separately.
   bool previewEnabled() const;
   void togglePreview();
