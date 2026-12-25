@@ -80,9 +80,11 @@ void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foregrou
   // A catalogue rescan temporarily loses facts, not the identity of the bound row. Keep its last artwork, but
   // wait for fresh facts before requesting a thumbnail again.
   if (entry.metadataPending && sameEntry && !m_thumbnailSource->metadataPending && !m_thumbnailSource->metadataFailed) {
-    if (pendingChanged || foreground != m_foreground) {
+    if (pendingChanged) {
       m_foreground = foreground;
       markLayoutDirty();
+    } else if (foreground != m_foreground) {
+      recolor(foreground);
     }
     return;
   }
@@ -96,7 +98,10 @@ void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foregrou
       || entry.identity() != m_thumbnailSource->identity()
       || entry.contentType != m_thumbnailSource->contentType;
   const bool sameHandle = entry.icon && entry.icon == m_sourceHandle;
-  if (!changed && !pendingChanged && (sameHandle || iconSource(entry.icon) == m_source) && foreground == m_foreground) {
+  if (!changed && !pendingChanged && (sameHandle || iconSource(entry.icon) == m_source)) {
+    if (foreground != m_foreground) {
+      recolor(foreground);
+    }
     return;
   }
   if (changed) {
@@ -111,6 +116,14 @@ void luciole::FileIcon::bindFile(const DirectoryEntry& entry, ColorSpec foregrou
   m_sourceHandle = entry.icon;
   m_foreground = foreground;
   markLayoutDirty();
+}
+// A new foreground only tints the drawn glyph: nothing is measured or placed again, so only a repaint is due.
+void luciole::FileIcon::recolor(ColorSpec foreground) {
+  m_foreground = foreground;
+  if (!m_texture.empty() && m_textureSymbolic) {
+    m_image->setTint(resolveColorSpec(m_foreground));
+  }
+  markPaintDirty();
 }
 void luciole::FileIcon::setEmblems(bool link, bool readOnly) {
   if (m_linkEmblem->visible() != link || m_readOnlyEmblem->visible() != readOnly) {

@@ -88,6 +88,22 @@ public:
     row.bind(rows[index], marks, cursor);
   }
 
+  // Shows the marks of the row bound for `index` again where it stands; false when no shown tile holds that row.
+  bool restyle(std::size_t index) {
+    const auto& rows = m_owner.m_content.list.rows;
+    if (index >= rows.size()) {
+      return false;
+    }
+    auto* tile = findShownTile<JumpRowTile>(*m_owner.m_grid, [&rows, index](const JumpRowTile& row) {
+      return sameRow(row.row(), rows[index]);
+    });
+    if (tile == nullptr) {
+      return false;
+    }
+    bindTile(*tile, index, false, false);
+    return true;
+  }
+
   bool onPointerPress(std::size_t index, float, float, float, float) override {
     const auto& rows = m_owner.m_content.list.rows;
     m_pressed = index < rows.size() ? std::optional(rows[index].path) : std::nullopt;
@@ -219,14 +235,19 @@ void luciole::JumpListView::setContent(JumpListContent content, std::uint64_t se
   m_serial = serial;
   const auto before = std::exchange(m_content, std::move(content));
   const auto& rows = m_content.list.rows;
-  if (rows.size() != before.list.rows.size()) {
+  // A row that only turned linked or unlinked is restyled where it stands, without a layout.
+  bool relayout = rows.size() != before.list.rows.size();
+  if (relayout) {
     m_grid->notifyDataChanged();
   } else {
     for (std::size_t i = 0; i < rows.size(); ++i) {
       const bool linked = rows[i].id == m_content.linked;
       const bool wasLinked = before.list.rows[i].id == before.linked;
-      if (!sameRow(rows[i], before.list.rows[i]) || linked != wasLinked) {
+      if (!sameRow(rows[i], before.list.rows[i])) {
         m_grid->notifyItemChanged(i);
+        relayout = true;
+      } else if (linked != wasLinked) {
+        refresh(i);
       }
     }
   }
@@ -237,11 +258,12 @@ void luciole::JumpListView::setContent(JumpListContent content, std::uint64_t se
       refresh(m_cursor);
     }
   }
+  const auto noticeBefore = m_notice;
   m_notice = !rows.empty()     ? JumpNotice::None
       : m_content.notMeasured  ? JumpNotice::NotMeasured
       : m_content.list.partial ? JumpNotice::Measuring
                                : JumpNotice::Empty;
-  m_noticeLabel->setText(noticeText(m_notice));
+  relayout = m_noticeLabel->setText(noticeText(m_notice)) || m_notice != noticeBefore || relayout;
   if (m_notice == JumpNotice::NotMeasured) {
     m_noticeLabel->setTooltip(i18n::tr("workbench.location.not-local"));
   } else {
@@ -249,7 +271,9 @@ void luciole::JumpListView::setContent(JumpListContent content, std::uint64_t se
   }
   show(*m_noticeBox, m_notice != JumpNotice::None);
   show(*m_grid, m_notice == JumpNotice::None);
-  markLayoutDirty();
+  if (relayout) {
+    markLayoutDirty();
+  }
   if (m_hovered && (*m_hovered >= rows.size() || rows[*m_hovered].path != before.list.rows[*m_hovered].path)) {
     const auto index = *m_hovered;
     m_hovered.reset();
@@ -332,7 +356,7 @@ void luciole::JumpListView::hover(std::optional<std::size_t> index) {
 }
 
 void luciole::JumpListView::refresh(std::optional<std::size_t> index) {
-  if (index) {
+  if (index && !m_adapter->restyle(*index)) {
     m_grid->notifyItemChanged(*index);
   }
 }

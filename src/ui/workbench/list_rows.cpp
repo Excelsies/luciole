@@ -148,7 +148,9 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   m_marks = marks;
   const auto colors = rowColors(marks, m_column == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
   m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant), false);
-  m_name->setText(entry.displayName());
+  // Only a new name or text size moves anything; the marks change colors and fills, which repaint alone.
+  bool relayout = m_name->setText(entry.displayName());
+  relayout = (m_name->fontSize() != textSize) || relayout;
   m_name->setFontSize(textSize);
   m_name->setColor(colors.label);
   m_background->setFill(colors.fill);
@@ -160,7 +162,9 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   show(*m_bar, bar);
   m_bar->setTrack(shareTrack(marks));
   m_bar->setProgress(bar ? fill(*share) : 0.0F);
-  markLayoutDirty();
+  if (relayout) {
+    markLayoutDirty();
+  }
 }
 
 void luciole::QuietRow::setIconSize(float size) {
@@ -242,13 +246,13 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
   m_marks = marks;
   m_cursor = cursor;
   const auto slash = row.path.rfind('/');
-  m_name->setText(slash == std::string::npos ? row.path : row.path.substr(slash + 1));
+  bool relayout = m_name->setText(slash == std::string::npos ? row.path : row.path.substr(slash + 1));
   const auto colors = rowColors(marks, ColorRole::OnSurface);
   const auto quiet = rowColors(marks, ColorRole::OnSurfaceVariant);
   m_name->setColor(colors.label);
-  m_path->setText(row.split.prefix + row.split.leaf);
+  relayout = m_path->setText(row.split.prefix + row.split.leaf) || relayout;
   m_path->setColor(quiet.label);
-  m_value->setText(row.label);
+  relayout = m_value->setText(row.label) || relayout;
   m_value->setColor(quiet.label);
   m_bar->setTrack(shareTrack(marks));
   m_bar->setProgress(fill(std::isfinite(row.share) ? row.share : 0.0));
@@ -259,7 +263,9 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
   } else {
     m_background->clearBorder();
   }
-  markLayoutDirty();
+  if (relayout) {
+    markLayoutDirty();
+  }
 }
 
 float luciole::JumpRowTile::share() const noexcept { return m_bar->progress(); }

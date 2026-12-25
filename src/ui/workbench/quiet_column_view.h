@@ -97,9 +97,22 @@ namespace luciole {
 
     std::optional<EntryId> entryAt(std::size_t index) const;
     void refreshRow(std::optional<EntryId> entry);
+    void refreshIndex(std::size_t index);
     void pointerMoved(std::optional<std::size_t> index, float sceneX, float sceneY);
     void pointerLeft();
     void applyHeader();
+
+    // What the header shows, to tell a change of it from a change of the rows.
+    struct HeaderKey {
+      std::optional<Location> folder;
+      bool pinned = false;
+      QuietNotice notice = QuietNotice::None;
+      std::size_t rows = 0;
+      float textSize = 0;
+      bool blank = true;
+      bool operator==(const HeaderKey&) const = default;
+    };
+    std::optional<HeaderKey> m_headerKey;
 
     std::unique_ptr<Adapter> m_adapter;
     std::size_t m_column;

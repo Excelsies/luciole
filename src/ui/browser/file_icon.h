@@ -33,6 +33,7 @@ namespace luciole {
     void doInvalidateGpuResources(Renderer&) override;
 
   private:
+    void recolor(ColorSpec foreground);
     void clearArtwork();
     void clearCheckerboard();
     void updateCheckerboard();

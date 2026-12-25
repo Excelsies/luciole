@@ -141,6 +141,12 @@ namespace luciole::test::view {
     return out;
   }
 
+  // A scene root that lets a test clear the dirty flags the way the window does after a frame.
+  class SceneRoot : public ::Node {
+  public:
+    void clearAllDirty() { clearDirty(); }
+  };
+
   struct Rig {
     Fixture fixture;
     Pump pump;
@@ -153,7 +159,7 @@ namespace luciole::test::view {
     AnimationManager animations;
     Clock::time_point now = Clock::now();
     FolderTrail trail; // the folders open() entered, as the page records them
-    ::Node root;
+    SceneRoot root;
     WorkbenchView* view = nullptr;
     InputArea* list = nullptr;
     InputDispatcher dispatcher;
