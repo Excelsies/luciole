@@ -411,6 +411,55 @@ namespace {
     TEST_CHECK(rig.content() == text);
   }
 
+  // Ctrl+D takes the word at the caret and then each further place that holds the same, which are edited together.
+  void selectsTheSameText(::test::SceneCapture& capture) {
+    const std::string head = "ab cd ab\nAB abc\n";
+    const std::string text = head + std::string(100, '\n') + "ab\n";
+    const auto last = static_cast<std::uint32_t>(text.size()) - 3;
+    Rig rig(capture, text);
+    if (!rig.text->offers(request::kOccurrence)) {
+      std::println("skipped: this engine does not take request {}", request::kOccurrence);
+      return;
+    }
+    rig.focus();
+    rig.select({caret(1)});
+    const auto places = [&] {
+      auto found = rig.selections();
+      std::ranges::sort(found, {}, &Selection::start);
+      return found;
+    };
+    const Selection first{.anchor = 0, .head = 2};
+    const Selection second{.anchor = 6, .head = 8};
+    const Selection third{.anchor = last, .head = last + 2};
+    rig.key('d', kCtrl);
+    TEST_CHECK(places() == Selections{first});
+    rig.key('d', kCtrl);
+    TEST_CHECK((places() == Selections{first, second}) && rig.view->scrollY() == 0);
+    rig.key('d', kCtrl); // neither AB nor abc
+    TEST_CHECK((places() == Selections{first, second, third}) && rig.view->scrollY() > 0);
+    TEST_CHECK(rig.view->caretPosition() == last + 2);
+    rig.key('d', kCtrl); // none is left
+    TEST_CHECK((places() == Selections{first, second, third}));
+    rig.type("x");
+    TEST_CHECK(rig.content() == "x cd x\nAB abc\n" + std::string(100, '\n') + "x\n");
+    rig.key('z', kCtrl);
+    TEST_CHECK(rig.content() == text && places().size() == 3);
+    rig.key(XKB_KEY_Escape);
+    TEST_CHECK(places().size() == 1 && rig.escapes == 0);
+
+    // One in hidden lines shows them.
+    Rig folded(capture, "fn a() {\n    b();\n}\nfn b() {}\n", "a.rs");
+    folded.focus();
+    folded.settle();
+    folded.view->foldAll();
+    folded.settle();
+    TEST_CHECK(folded.view->lineHidden(1));
+    folded.select({caret(23)});
+    folded.key('d', kCtrl);
+    folded.key('d', kCtrl);
+    TEST_CHECK(folded.selections().size() == 2 && !folded.view->lineHidden(1));
+  }
+
   // Without the hooks of an application, the uses are the view's own list, and there is no menu and no way back.
   void worksWithoutHooks(::test::SceneCapture& capture) {
     Rig rig(capture, "fn alone() {}\nfn main() { alone(); }\n", "a.rs");
@@ -443,7 +492,7 @@ namespace {
     const auto open = [&](std::uint32_t line, std::uint32_t byte) {
       menu.clear();
       const auto [x, y] = rig.placeOf(line, byte);
-      (void)rig.dispatcher.pointerMotion(x, y, ++rig.serial);
+      rig.dispatcher.pointerMotion(x, y, ++rig.serial);
       (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, true, ++rig.serial, 0, false);
       (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, false, ++rig.serial, 0, false);
       Rig::until([&] { return !menu.empty(); });
@@ -577,6 +626,7 @@ int main() {
   takesInputMethods(*capture);
   followsNames(*capture);
   showsLinks(*capture);
+  selectsTheSameText(*capture);
   worksWithoutHooks(*capture);
   opensAMenu(*capture);
   listScrolls(*capture);

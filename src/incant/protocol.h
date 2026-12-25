@@ -342,6 +342,10 @@ namespace luciole::incant {
     inline constexpr std::uint8_t kGo = 38;
     Request go(std::uint32_t line, std::uint32_t character);
     Request pick(std::uint32_t position, PickUnit unit, bool add);
+    // Selects the next place that holds what is selected too, or first the word at a plain cursor. The last selection
+    // made is the caret.
+    inline constexpr std::uint8_t kOccurrence = 37;
+    Request occurrence();
     Request copy();
     Request lines(LineAction action);
     // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.

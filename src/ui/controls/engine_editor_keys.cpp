@@ -150,6 +150,8 @@ bool EngineEditorView::editKey(const InputArea::KeyData& key, bool ctrl, bool sh
     act(request::redo(), true);
   } else if (ctrl && !shift && letter(sym, 'a')) {
     selectAll();
+  } else if (ctrl && !shift && letter(sym, 'd') && selectsNext()) {
+    selectNext();
   } else if (ctrl && !shift && (letter(sym, 'c') || KeySymbol::isInsert(sym))) {
     copy(false);
   } else if ((ctrl && !shift && letter(sym, 'x')) || (!ctrl && shift && KeySymbol::isDelete(sym))) {

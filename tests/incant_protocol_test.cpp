@@ -258,6 +258,9 @@ namespace {
     TEST_CHECK(
         incant::frameHead(incant::request::go(3, 5), 1, 2) == Bytes{}.u32(17).u32(1).u8(38).u32(2).u32(3).u32(5).out
     );
+    TEST_CHECK(
+        incant::frameHead(incant::request::occurrence(), 1, 2) == Bytes{}.u32(10).u32(1).u8(37).u32(2).u8(0).out
+    );
     TEST_CHECK(incant::frameHead(incant::request::outline(), 1, 2) == Bytes{}.u32(9).u32(1).u8(12).u32(2).out);
     TEST_CHECK(incant::frameHead(incant::request::folds(), 1, 2) == Bytes{}.u32(9).u32(1).u8(26).u32(2).out);
   }

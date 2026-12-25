@@ -129,6 +129,9 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
       command(tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
       command(tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
   });
+  if (selectsNext()) {
+    out.back().push_back(command(tr("editing.command.next"), "Ctrl+D", true, &EngineEditorView::selectNext));
+  }
   if (hooks.focusWanted) {
     out.push_back({
         command(tr("editing.command.find"), "Ctrl+F", true, &EngineEditorView::find),

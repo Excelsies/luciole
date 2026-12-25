@@ -223,6 +223,8 @@ private:
   void copySelected() { copy(false); }
   void cutSelected() { copy(true); }
   void selectAll();
+  void selectNext() { act(luciole::incant::request::occurrence(), false); }
+  bool selectsNext() const { return m_text.offers(luciole::incant::request::kOccurrence); }
   void paste();
 
   // engine_editor_pointer.cpp

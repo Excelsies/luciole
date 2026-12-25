@@ -394,7 +394,7 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() == 4);
+    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() >= 4);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
     TEST_CHECK(!command(rig, "Go Back")->enabled);                  // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
@@ -688,7 +688,7 @@ namespace {
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
   }
 
-  // An engine that does not say it can go to a line is not asked to, and the command is not there.
+  // What an engine does not say it can do is not asked of it, and the command is not there.
   void offersWhatTheEngineCan(::test::SceneCapture& capture) {
     const EngineChoice choice;
     const Files files;
@@ -698,6 +698,7 @@ namespace {
     rig.edit("a.txt");
     openMenu(rig, 100, 5);
     TEST_CHECK(command(rig, "Outline") != nullptr && command(rig, "Go to Line") == nullptr);
+    TEST_CHECK(command(rig, "Select Next Occurrence") == nullptr && !rig.key('d', KeyMod::Ctrl));
     TEST_CHECK(!rig.key('g', KeyMod::Ctrl) && view(rig)->places() == nullptr && rig.bar().notice.empty());
   }
 

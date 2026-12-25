@@ -182,6 +182,7 @@
       "fold": "Fold",
       "fold-all": "Fold All",
       "go-to-line": "Go to Line",
+      "next": "Select Next Occurrence",
       "outline": "Outline",
       "replace": "Find and Replace",
       "unfold": "Unfold",

@@ -124,8 +124,9 @@ namespace {
     });
     rig.key(XKB_KEY_D, KeyMod::Ctrl | KeyMod::Shift, 'D');
     TEST_CHECK(runs == 1);
-    rig.key(XKB_KEY_d, KeyMod::Ctrl, 'd');
+    rig.key(XKB_KEY_d, KeyMod::Ctrl, 'd'); // the editor's own
     TEST_CHECK(runs == 1);
+    rig.select({caret(0)});
     may = false;
     rig.key(XKB_KEY_D, KeyMod::Ctrl | KeyMod::Shift, 'D');
     TEST_CHECK(runs == 1);

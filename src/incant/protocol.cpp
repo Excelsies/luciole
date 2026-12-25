@@ -642,6 +642,7 @@ namespace luciole::incant {
       return out;
     }
 
+    Request occurrence() { return made(kOccurrence, {byte(false)}); }
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
