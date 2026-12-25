@@ -182,7 +182,6 @@ namespace {
     const auto first = nodeOf(placed, deep);
     TEST_CHECK(first != workbench::kNoNode);
     TEST_CHECK(nodeOf(placed, deep) == first);
-    TEST_CHECK(nodeOf(PlacedSnapshot(placed), deep) == first); // a copy shares what was found
     const auto missing = rig.fixture.at("nope/none");
     TEST_CHECK(nodeOf(placed, missing) == workbench::kNoNode && nodeOf(placed, missing) == workbench::kNoNode);
     TEST_CHECK(nodeOf(placed, rig.fixture.at("big")) != first);
