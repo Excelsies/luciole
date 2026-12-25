@@ -2298,10 +2298,16 @@ void WorkspaceApplication::prepare(Host& host, bool layout) {
     return;
   }
   UiPhaseScope phase(UiPhase::Layout);
-  // Pointer motion and tooltip timers only resync the tooltip; hover changes that affect layout request it themselves.
+  // Pointer motion and tooltip timers only resync the tooltip. A Workbench hover asks for a frame without a layout:
+  // its pass runs here, and the frame lays out only when the pass left a layout dirty.
   if (!layout && host.root) {
-    syncTooltip(host);
-    return;
+    for (auto tab : host.mounted) {
+      m_pages.at(tab)->runWorkbenchPass();
+    }
+    if (!host.root->layoutDirty()) {
+      syncTooltip(host);
+      return;
+    }
   }
   const auto window = m_model.windows().at(host.id);
   if (!window.active) {

@@ -225,6 +225,10 @@ public:
   void returnSidebar();
   Node* sidebar() const;
   void ensureScene();
+  // The Workbench's frame work for a frame that asked for no layout: runs when the Workbench asked for a frame, and
+  // places its preview, and the page's preview over it, when the pass left the layout clean. The caller lays out
+  // when the root is dirty after.
+  void runWorkbenchPass();
 
   float sidebarWidth() const;
   float sidebarControlWidth() const;

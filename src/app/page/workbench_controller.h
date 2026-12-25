@@ -92,6 +92,9 @@ public:
 
   // Frame slot in BrowserPage::prepareFrame(): mounts or unmounts the view with the mode and feeds it.
   void onFrame();
+  // A frame was asked for since onFrame() last ran. It asks for no layout: the page runs the pass itself, and lays
+  // out only when the pass left a layout dirty.
+  bool framePending() const { return m_framePending; }
   // BrowserPage::prepare(), after layout and before the preview syncs: the column slot that previews a file, and
   // the page's preview laid over it for the kinds the column preview leaves to that preview.
   void placePreview();
@@ -235,4 +238,5 @@ private:
   Timer m_restTimer;
   std::optional<std::chrono::steady_clock::time_point> m_restDeadline;
   bool m_pointerInList = false;
+  bool m_framePending = false;
 };

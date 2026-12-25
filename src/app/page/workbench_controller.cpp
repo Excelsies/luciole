@@ -117,6 +117,7 @@ void WorkbenchController::syncListedSizes(const luciole::Location* entering) {
 }
 
 void WorkbenchController::onFrame() {
+  m_framePending = false;
   if (const auto& folder = m_page.browser().model().snapshot().location; folder && folder != m_visited) {
     m_trail.visit(*folder);
     m_visited = folder;
@@ -437,4 +438,7 @@ void WorkbenchController::openFile(const luciole::Location& location) {
   );
 }
 
-void WorkbenchController::frameNeeded() { m_page.surface().requestUpdate(); }
+void WorkbenchController::frameNeeded() {
+  m_framePending = true;
+  m_page.surface().requestUpdateOnly();
+}

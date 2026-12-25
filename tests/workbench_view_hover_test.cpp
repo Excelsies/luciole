@@ -234,8 +234,40 @@ namespace {
     TEST_CHECK(!rig.state.pinned(0).has_value());
     rig.now += WorkbenchState::kDwell + std::chrono::milliseconds(10);
     rig.view->update();
+    const auto framesBefore = rig.frames;
     TEST_CHECK(rig.state.pinned(0).has_value());
     TEST_CHECK(rig.state.pinned(0)->location == rig.fixture.at("big/deep"));
+    rig.root.clearAllDirty();
+    rig.view->update(); // a second pass over the same state: the page may run the pass twice in one frame
+    TEST_CHECK(!rig.view->layoutDirty() && !rig.view->paintDirty());
+    TEST_CHECK(rig.frames == framesBefore);
+  }
+
+  // The columns ahead listing the pinned folder change what the view holds: an update brings it with the layout
+  // marked, so a frame that asked for no layout still lays out.
+  void columnsFollowingAPinMarkTheLayout() {
+    Rig rig;
+    rig.settle();
+    rig.frame();
+    const auto* row = rig.columnRow(0, "deep");
+    TEST_CHECK(row != nullptr);
+    rig.move({.x = 1, .y = 1});
+    rig.move(middle(*row));
+    rig.now += WorkbenchState::kDwell + std::chrono::milliseconds(10);
+    bool marked = false;
+    const auto deadline = Clock::now() + std::chrono::seconds(20);
+    const auto listed = [&] {
+      return rig.lookahead.count() > 1 && rig.lookahead.model(1).snapshot().status == DirectoryStatus::Ready;
+    };
+    for (int after = 0; after < 3; after += listed() ? 1 : 0) {
+      TEST_CHECK(Clock::now() < deadline);
+      rig.root.clearAllDirty();
+      rig.view->update();
+      marked = marked || rig.view->layoutDirty();
+      rig.view->arrange(rig.renderer, {0, 0, rig.width, rig.height});
+      rig.pump.once();
+    }
+    TEST_CHECK(marked);
   }
 } // namespace
 
@@ -248,6 +280,7 @@ int main() {
   quietColumnMoveAsksForAFrameOnlyOnChange();
   pieceMoveAsksForAFrameOnlyOnChange();
   dwellOnAColumnRowStillRevealsTheNextColumn();
+  columnsFollowingAPinMarkTheLayout();
   std::println("workbench-view-hover: all checks passed");
   return 0;
 }

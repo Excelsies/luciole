@@ -3235,6 +3235,20 @@ void BrowserPage::revealPendingTargets() {
   }
 }
 
+void BrowserPage::runWorkbenchPass() {
+  if (m_root == nullptr || !m_workbench.framePending()) {
+    return;
+  }
+  UiPhaseScope update(UiPhase::Update);
+  m_workbench.onFrame();
+  if (!m_root->layoutDirty()) {
+    // The slot has not moved since the last layout: the same steps as the end of prepare().
+    m_workbench.placePreview();
+    m_previewController.sync();
+    m_previewController.layoutPane(m_active && previewVisible());
+  }
+}
+
 void BrowserPage::prepareFrame(bool, bool layout) {
   if (!m_renderer.makeCurrent(m_surface->renderTarget())) {
     return;
