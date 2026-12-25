@@ -53,6 +53,20 @@ namespace {
     TEST_CHECK(cells.between(2, 3).size() == 1); // half of a wide character counts
   }
 
+  // Marks of other scripts stand on their letter, so the caret has no place between the two.
+  void marksOfEveryScript() {
+    const std::string thai = "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88"; // a letter, a vowel over it and a tone mark
+    const RowCells cells(thai + "x");
+    TEST_CHECK(cells.columns() == 2 && cells.between(0, 1).front().end == 9 && cells.byteNear(0.9) == 9);
+    // A letter of Hebrew with a point, one of Hindi with a virama, and a syllable of Hangul in three parts.
+    TEST_CHECK(RowCells("\xD7\xA0\xD6\xB4").columns() == 1 && RowCells("\xE0\xA4\x95\xE0\xA5\x8D").columns() == 1);
+    TEST_CHECK(RowCells("\xE1\x84\x92\xE1\x85\xA1\xE1\x86\xAB").between(0, 9).size() == 1);
+    // A vowel sign beside its letter has a cell, as has a mark without a letter; one that is unseen joins nothing.
+    TEST_CHECK(RowCells("\xE0\xA4\x95\xE0\xA4\xBE").columns() == 2 && RowCells("\xE0\xB8\xB5").columns() == 1);
+    TEST_CHECK(RowCells("a\xE2\x80\x8B").between(0, 9).size() == 2);
+    TEST_CHECK(RowCells("a\xE2\x80\x8C").between(0, 9).size() == 1);
+  }
+
   void cellsGivenByTheEngine() {
     const RowCells plain("let x", {}, 4);
     TEST_CHECK(plain.plain() && plain.columns() == 9 && plain.columnAt(0) == 4 && plain.columnAt(9) == 9);
@@ -116,6 +130,7 @@ int main() {
   plainText();
   tabsGoToTheNextStop();
   wideAndJoinedCharacters();
+  marksOfEveryScript();
   cellsGivenByTheEngine();
   textPutIn();
   nothingIsInvisible();

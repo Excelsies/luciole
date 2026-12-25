@@ -313,6 +313,71 @@ namespace {
     keep(rig.settle(), "engine-editor-scripts-narrow", 2);
   }
 
+  // Rows measured here have their characters where the engine has them, so the caret of whole lines and of broken ones
+  // stops at the same places.
+  void agreesOnCharacters(::test::SceneCapture& capture) {
+    std::string text;
+    const auto put = [&](std::uint32_t c) {
+      std::array<char, 6> bytes{};
+      text.append(bytes.data(), static_cast<std::size_t>(g_unichar_to_utf8(c, bytes.data())));
+    };
+    // Each mark and each unseen character after a letter, and some of the others; not what the library here does not
+    // know yet.
+    std::size_t inLine = 0;
+    for (std::uint32_t c = 0xA1; c < 0x20000; ++c) {
+      const auto type = g_unichar_type(c);
+      const bool joins = type == G_UNICODE_NON_SPACING_MARK
+          || type == G_UNICODE_ENCLOSING_MARK
+          || type == G_UNICODE_SPACING_MARK
+          || type == G_UNICODE_FORMAT
+          || g_unichar_iszerowidth(c) != FALSE;
+      const bool known = type != G_UNICODE_UNASSIGNED && type != G_UNICODE_SURROGATE && type != G_UNICODE_PRIVATE_USE;
+      if (!known || (!joins && c % 97 != 0)) {
+        continue;
+      }
+      text += 'a';
+      put(c);
+      text += ++inLine % 16 == 0 ? "\n" : "";
+    }
+    WrapRig rig(capture, text);
+    rig.width = 1400;
+    rig.height = 40; // fonts are slow to find for each of these, and rows out of view are known as well
+    rig.settle();
+    std::size_t compared = 0;
+    std::set<std::uint32_t> other;
+    for (std::uint32_t place = 0; place < text.size();) {
+      rig.view->goTo(place);
+      rig.settle();
+      for (const auto& row : rig.rows().rows) {
+        if (row.position < place || row.goneOn || row.goesOn || row.characters.empty()) {
+          continue;
+        }
+        const luciole::editing::RowCells here(row.text);
+        const luciole::editing::RowCells there(row.text, row.characters, 0);
+        const auto ends = [](const luciole::editing::RowCells& cells) {
+          std::set<std::uint32_t> out;
+          for (const auto& cell : cells.between(0, cells.columns() + 1)) {
+            out.insert(cell.end);
+          }
+          return out;
+        };
+        const auto [ours, theirs] = std::pair(ends(here), ends(there));
+        for (std::uint32_t end = 1; end <= row.text.size(); ++end) {
+          if (ours.contains(end) != theirs.contains(end)) {
+            other.insert(g_utf8_get_char(row.text.data() + end));
+          }
+        }
+        ++compared;
+      }
+      const auto& last = rig.rows().rows.back();
+      place = std::max(place + 1, last.position + static_cast<std::uint32_t>(last.text.size()) + 1);
+    }
+    for (const auto c : other) {
+      std::println(stderr, "U+{:04X} ends elsewhere", c);
+    }
+    TEST_CHECK(compared > 200 && other.empty());
+  }
+
   // A mark is drawn with its character and takes no room, and what cannot be seen shows between its neighbors.
   void drawsMarksWithTheirCharacter(::test::SceneCapture& capture) {
     WrapRig rig(capture, "xo\u0302x\nx\u00F4x\na\u200Bb\nab\n\n");
@@ -849,6 +914,7 @@ int main() {
   dragsWordsAndLines(*capture);
   marksRows(*capture);
   drawsEveryScript(*capture);
+  agreesOnCharacters(*capture);
   drawsMarksWithTheirCharacter(*capture);
   framesOverRows(*capture);
   composesOnRows(*capture);

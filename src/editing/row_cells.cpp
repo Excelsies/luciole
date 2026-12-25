@@ -15,6 +15,27 @@ namespace luciole::editing {
 
     gunichar first(std::string_view text) { return g_utf8_get_char(text.data()); }
 
+    // Whether `c` belongs to the character before it: a combining mark of any script, the vowel or the end of a Hangul
+    // syllable in parts, or what keeps two letters from joining.
+    bool marks(gunichar c) {
+      const auto type = g_unichar_type(c);
+      return type == G_UNICODE_NON_SPACING_MARK
+          || type == G_UNICODE_ENCLOSING_MARK
+          || c == 0x200C
+          || (c >= 0x1160 && c <= 0x11FF)
+          || (c >= 0xD7B0 && c <= 0xD7FF);
+    }
+
+    // The end of the character that starts at `at`.
+    std::size_t characterEnd(std::string_view text, std::size_t at) {
+      auto end = std::max(clusterEnd(text, at), at + 1);
+      // Each pass takes a mark and what goes on from it.
+      while (end < text.size() && static_cast<unsigned char>(text[end]) >= 0x80U && marks(first(text.substr(end)))) {
+        end = std::max(clusterEnd(text, end), end + 1);
+      }
+      return end;
+    }
+
     std::uint32_t cellsOf(std::string_view cluster) {
       if (static_cast<unsigned char>(cluster.front()) < 0x80U && cluster.size() == 1) {
         return 1;
@@ -64,9 +85,9 @@ namespace luciole::editing {
       return;
     }
     m_cells.reserve(text.size());
-    // Each pass takes a cluster of at least one byte.
+    // Each pass takes at least one byte.
     for (std::size_t at = 0; at < text.size();) {
-      const auto end = std::max(clusterEnd(text, at), at + 1);
+      const auto end = characterEnd(text, at);
       const auto cluster = text.substr(at, end - at);
       const auto cells = cluster.front() == '\t' ? tab - (m_columns % tab) : cellsOf(cluster);
       m_cells.push_back({

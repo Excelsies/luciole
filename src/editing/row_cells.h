@@ -8,10 +8,10 @@
 #include <vector>
 
 // Where each character of a line stands in a grid of equally wide cells. A character is a cluster as text_motion.h
-// describes it. Wide characters (East Asian wide and full width, pictures, flags) take two cells, a tab goes on to
-// the next stop, which lie as far apart as a text has them, and everything else takes one. Characters go left to right
-// in the order they are stored. A row that the text engine broke has its characters and their cells from there, so that
-// both agree on where it ends.
+// describes it, with the marks of any script that combine with it, as the text engine moves the caret. Wide characters
+// (East Asian wide and full width, pictures, flags) take two cells, a tab goes on to the next stop, which lie as far
+// apart as a text has them, and everything else takes one. Characters go left to right in the order they are stored. A
+// row that the text engine broke has its characters and their cells from there, so that both agree on where it ends.
 namespace luciole::editing {
   inline constexpr std::uint32_t kTabCells = 4; // where a text says nothing else
 
