@@ -62,6 +62,7 @@ test_table = [
     'timeout': 90, 'env': gio_env},
   {'name': 'thumbnail-retention', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90,
     'env': gio_env},
+  {'name': 'preview-frames', 'deps': [thumbnails_dep, event_loop_dep], 'env': gio_env},
   {'name': 'thumbnail-cache-media', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 180, 'env': gio_env},
   {'name': 'thumbnail-helper', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
   {'name': 'thumbnail-cache', 'deps': [thumbnails_dep, imaging_dep, event_loop_dep], 'timeout': 90, 'env': gio_env},
