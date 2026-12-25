@@ -52,6 +52,26 @@ void luciole::PreviewFrames::add(const Key& key, std::vector<std::uint8_t> png) 
 void luciole::PreviewFrames::clear() {
   const std::scoped_lock lock(m_mutex);
   m_frames.clear();
+  m_probes.clear();
+}
+
+std::optional<luciole::VideoProbe> luciole::PreviewFrames::findProbe(const Key& key) {
+  const std::scoped_lock lock(m_mutex);
+  for (const auto& entry : m_probes) {
+    if (entry.first == key) {
+      return entry.second;
+    }
+  }
+  return std::nullopt;
+}
+
+void luciole::PreviewFrames::addProbe(const Key& key, const VideoProbe& probe) {
+  const std::scoped_lock lock(m_mutex);
+  std::erase_if(m_probes, [&](const auto& entry) { return entry.first == key; });
+  m_probes.insert(m_probes.begin(), {key, probe});
+  if (m_probes.size() > kProbes) {
+    m_probes.resize(kProbes);
+  }
 }
 
 std::size_t luciole::PreviewFrames::bytes() const {

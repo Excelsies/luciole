@@ -23,6 +23,7 @@
 #include <expected>
 #include <fcntl.h>
 #include <filesystem>
+#include <limits>
 #include <optional>
 #include <ranges>
 #include <string_view>
@@ -89,18 +90,13 @@ namespace {
     logDebug("[thumbnail] filmstrip unavailable; keeping selected video frame");
     return frame;
   }
-  struct VideoProbe {
-    std::optional<double> duration;
-    std::optional<int> cover; // stream index of the best embedded cover
-    int coverPacket = 0;      // 1-based position of that cover among the attached pictures, in stream order
-    bool av1 = false;         // the first non-cover video stream, the one frame sampling maps
-  };
   template <typename T> std::optional<T> parseNumber(std::string_view text) {
     T value{};
     const auto parsed = std::from_chars(text.data(), text.data() + text.size(), value);
     return parsed.ec == std::errc{} ? std::optional(value) : std::nullopt;
   }
-  VideoProbe probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {
+  // nullopt when ffprobe failed or was cancelled, so an empty answer is never taken for a probe.
+  std::optional<luciole::VideoProbe> probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {
     constexpr std::size_t kLimit = 16U * 1024U;
     const auto path = directory / "probe";
     const luciole::Fd output(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));
@@ -112,15 +108,15 @@ namespace {
              "-of", "compact=p=0", "/proc/self/fd/3"},
             source, cancel, kLimit, 1, output.get(), std::chrono::seconds(2)
         )) {
-      return {};
+      return std::nullopt;
     }
     const auto bytes = luciole::readThumbnailFile(path, kLimit);
     if (!bytes) {
-      return {};
+      return std::nullopt;
     }
     // Rank covers: Matroska cover names first (landscape, then large), then the most pixels.
     constexpr std::array<std::string_view, 4> kCoverNames{"small_cover", "cover", "small_cover_land", "cover_land"};
-    VideoProbe probe;
+    luciole::VideoProbe probe;
     std::pair<std::size_t, std::int64_t> best{0, -1};
     int attachedCount = 0;
     bool sawFrameStream = false;
@@ -293,7 +289,16 @@ namespace {
       luciole::ThumbnailPurpose purpose, std::vector<std::uint8_t>& chosenPng
   ) {
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(8);
-    const auto probe = probeVideo(source, output.parent_path(), cancel);
+    // The probe is kept the moment it succeeds: a preview cancelled later still leaves it for the next attempt.
+    const auto probeKey = luciole::PreviewFrames::keyOf(source, 0);
+    auto known = probeKey ? previewFrames.findProbe(*probeKey) : std::nullopt;
+    if (!known) {
+      known = probeVideo(source, output.parent_path(), cancel);
+      if (known && probeKey && luciole::PreviewFrames::keyOf(source, 0) == probeKey) {
+        previewFrames.addProbe(*probeKey, *known);
+      }
+    }
+    const luciole::VideoProbe probe = known.value_or(luciole::VideoProbe{});
     // An embedded cover (attached picture, e.g. yt-dlp --embed-thumbnail) is the file's intended preview, so prefer
     // it to decoded frames. Files without a usable cover fall through to the frame loop.
     if (probe.cover) {
@@ -311,9 +316,15 @@ namespace {
     std::optional<LoadedImageFile> dark;
     std::vector<std::uint8_t> darkPng;
     std::string failure = "no video frame available";
+    // A keyframe-only seek that wrote nothing means no keyframe follows it; the later (larger) positions cannot
+    // give one either.
+    double noKeyframeFrom = std::numeric_limits<double>::infinity();
     for (const auto position : positions) {
       if (g_cancellable_is_cancelled(cancel)) {
         return std::unexpected("thumbnail request cancelled");
+      }
+      if (position >= noKeyframeFrom) {
+        continue;
       }
       const auto remaining =
           std::chrono::duration_cast<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now());
@@ -353,6 +364,9 @@ namespace {
                          : std::expected<luciole::ThumbnailPng, std::string>(std::unexpected("no video frame output"));
       if (!image) {
         failure = image.error();
+        if (!bytes && position > 0 && !probe.av1) {
+          noKeyframeFrom = position;
+        }
         continue;
       }
       if (!darkFrame(image->image)) {
