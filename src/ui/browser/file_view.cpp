@@ -603,7 +603,7 @@ bool luciole::FileViewAdapter::restyle(EntryId id) {
   const auto& rows = m_browser.model().rows();
   for (const auto& [tile, state] : m_tiles) {
     if (state.entry == id && state.visible && tile->visible() && state.index < rows.size() && rows[state.index] == id) {
-      bindTile(const_cast<Node&>(*tile), state.index, false, state.hovered); // a tile the grid handed to bindTile()
+      bindTile(*tile, state.index, false, state.hovered);
       return true;
     }
   }

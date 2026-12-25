@@ -254,20 +254,20 @@ namespace {
     rig.move({.x = 1, .y = 1});
     rig.move(middle(*row));
     rig.now += WorkbenchState::kDwell + std::chrono::milliseconds(10);
-    bool marked = false;
     const auto deadline = Clock::now() + std::chrono::seconds(20);
     const auto listed = [&] {
       return rig.lookahead.count() > 1 && rig.lookahead.model(1).snapshot().status == DirectoryStatus::Ready;
     };
-    for (int after = 0; after < 3; after += listed() ? 1 : 0) {
+    while (!listed()) {
       TEST_CHECK(Clock::now() < deadline);
       rig.root.clearAllDirty();
       rig.view->update();
-      marked = marked || rig.view->layoutDirty();
       rig.view->arrange(rig.renderer, {0, 0, rig.width, rig.height});
       rig.pump.once();
     }
-    TEST_CHECK(marked);
+    rig.root.clearAllDirty();
+    rig.view->update(); // the first update after the listing is ready
+    TEST_CHECK(rig.view->layoutDirty());
   }
 } // namespace
 

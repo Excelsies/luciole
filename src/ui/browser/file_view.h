@@ -89,7 +89,7 @@ namespace luciole {
       std::string folderSize; // the Size cell text this tile was bound with, for a folder row
     };
     struct CatalogueRow {
-      const Node* tile;
+      Node* tile;
       DirectoryEntry entry;
       std::string typeLabel;
     };
@@ -134,7 +134,7 @@ namespace luciole {
     std::uint64_t m_areaGeneration = 0;
     bool m_areaSelection = false;
     bool m_areaToggle = false;
-    std::unordered_map<const Node*, TileState> m_tiles;
+    std::unordered_map<Node*, TileState> m_tiles;
     std::unordered_map<EntryId, CatalogueRow> m_catalogueRows;
     std::unordered_set<EntryId> m_revealed; // Entries already shown during this visit.
     std::uint64_t m_revealVisit = 0;
