@@ -4,6 +4,7 @@
 #include "fs/location.h"
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
@@ -25,6 +26,9 @@ namespace luciole {
     std::optional<TextPlace> lookup(const Location& file) const;
     // Written at once, unless it is what is known.
     void leave(const Location& file, TextPlace place);
+    // Forgets all places, on or off, and the file goes. `cleared` hears from the main loop once that is done or has
+    // failed, which error() then says.
+    void clear(std::function<void()> cleared);
     // A read or a write runs, or a place waits for one.
     bool busy() const;
     // The problem of the last read or write, or empty.

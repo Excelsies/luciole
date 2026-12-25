@@ -1199,7 +1199,7 @@ luciole::TabId WorkspaceApplication::createPage(
   });
   if (!host.chooser) {
     page->workbench().setVisitRecorder([this](const luciole::Location& visited) { m_visits.record(visited); });
-    page->workbench().editor().setPlaces(&m_textPlaces);
+    page->setTextPlaces(m_textPlaces);
   }
   page->workbench().setServices(m_workbench);
   page->initialize(location ? std::optional(location->uri()) : std::nullopt);

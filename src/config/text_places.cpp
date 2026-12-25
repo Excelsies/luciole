@@ -4,6 +4,7 @@
 #include "fs/background_job.h"
 
 #include <algorithm>
+#include <functional>
 #include <utility>
 #include <vector>
 
@@ -26,6 +27,8 @@ struct luciole::TextPlaceService::State : std::enable_shared_from_this<State> {
   bool loaded = false;
   bool active = false;
   bool dirty = false;
+  bool clearNeeded = false;
+  std::vector<std::function<void()>> cleared; // who asked, until none is needed or runs
 
   void run(std::move_only_function<void()> work) {
     active = true;
@@ -48,18 +51,29 @@ struct luciole::TextPlaceService::State : std::enable_shared_from_this<State> {
       kLog.warn("where edited files were left: {}", error);
     }
     if (!std::exchange(loaded, true)) {
-      if (result) {
+      if (result && !clearNeeded) {
         entries = std::move(result->entries);
       }
       for (auto& entry : std::exchange(waiting, {})) {
         put(std::move(entry));
       }
     }
+    if (!clearNeeded) {
+      for (const auto& callback : std::exchange(cleared, {})) {
+        callback();
+      }
+    }
     pump();
   }
 
   void pump() {
-    if (!active && std::exchange(dirty, false)) {
+    if (active) {
+      return;
+    }
+    if (std::exchange(clearNeeded, false)) {
+      loaded = true; // there is nothing to read any more
+      run([this] { store.clear(); });
+    } else if (std::exchange(dirty, false)) {
       run([this, copy = entries] mutable { (void)store.save(std::move(copy)); });
     }
   }
@@ -113,6 +127,17 @@ void luciole::TextPlaceService::leave(const Location& file, TextPlace place) {
   }
 }
 
-bool luciole::TextPlaceService::busy() const { return m_state->active || m_state->dirty || !m_state->waiting.empty(); }
+void luciole::TextPlaceService::clear(std::function<void()> cleared) {
+  m_state->entries.clear();
+  m_state->waiting.clear();
+  m_state->dirty = false;
+  m_state->clearNeeded = true;
+  m_state->cleared.push_back(std::move(cleared));
+  m_state->pump();
+}
+
+bool luciole::TextPlaceService::busy() const {
+  return m_state->active || m_state->dirty || m_state->clearNeeded || !m_state->waiting.empty();
+}
 
 const std::string& luciole::TextPlaceService::error() const { return m_state->error; }

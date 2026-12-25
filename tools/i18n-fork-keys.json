@@ -909,7 +909,7 @@
       "label": "Incant Editor"
     },
     "record-visits": {
-      "hint": "How often and how recently folders are entered and files opened",
+      "hint": "How often and how recently folders are entered and files opened, and the line and column where each file edited in the Incant editor was left",
       "label": "Record Visits"
     },
     "show-changes": {
@@ -919,7 +919,7 @@
     "visit-history": {
       "busy-status": "Clearing visit history…",
       "button": "Clear Visit History",
-      "hint": "Forgets every saved and unsaved visit count",
+      "hint": "Forgets every saved and unsaved visit count, and where edited files were left",
       "label": "Recorded Visits"
     },
     "workbench": {

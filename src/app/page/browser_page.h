@@ -189,6 +189,8 @@ public:
   void configurationChanged();
   void setHasOther(std::function<bool()> callback);
   WorkbenchController& workbench() { return m_workbench; }
+  // Where edited files were left is kept there. It outlives the page.
+  void setTextPlaces(luciole::TextPlaceService& places);
   void setPopupAvailable(std::function<bool()> callback);
   void setForeignDrop(std::function<std::optional<std::pair<luciole::Location, LayoutRect>>(float, float)> callback);
   bool popupOwns(wl_surface* surface) const;

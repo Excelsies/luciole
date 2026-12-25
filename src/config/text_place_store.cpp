@@ -10,6 +10,7 @@
 #include <limits>
 #include <optional>
 #include <sstream>
+#include <system_error>
 #include <utility>
 
 namespace {
@@ -112,6 +113,16 @@ void luciole::TextPlaceStore::load() {
     }
   }
   m_issues = std::move(decoder.issues);
+}
+
+void luciole::TextPlaceStore::clear() {
+  m_issues.clear();
+  m_entries.clear();
+  std::error_code error;
+  std::filesystem::remove(m_path, error);
+  if (error) {
+    m_issues.push_back({.file = m_path, .line = 0, .column = 0, .key = {}, .message = error.message()});
+  }
 }
 
 luciole::AtomicWriteState luciole::TextPlaceStore::save(std::vector<TextPlaceEntry> entries) {

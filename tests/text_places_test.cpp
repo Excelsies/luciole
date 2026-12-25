@@ -135,6 +135,87 @@ namespace {
     TEST_CHECK(service.error().empty());
   }
 
+  // Everything is forgotten, on or off, read or not, and what is left later is kept again.
+  void forgetsPlaces() {
+    const auto a = Location::fromUri(uri(1));
+    const auto b = Location::fromUri(uri(2));
+    for (const bool enabled : {true, false}) {
+      for (const bool read : {true, false}) {
+        const Fixture fixture;
+        {
+          TextPlaceStore store(fixture.file);
+          TEST_CHECK(
+              store.save({{.uri = a.uri(), .place = {.line = 1, .column = 1}}})
+              != luciole::AtomicWriteState::NotCommitted
+          );
+        }
+        TextPlaceService service(fixture.file);
+        service.setEnabled(enabled);
+        if (read) {
+          until([&] { return !service.busy(); });
+        }
+        TEST_CHECK(service.lookup(a).has_value() == (enabled && read));
+        service.leave(b, {.line = 2, .column = 2}); // and what is being written, waits for that or for the read
+        service.leave(b, {.line = 2, .column = 3});
+        int cleared = 0;
+        const auto ended = [&] {
+          TEST_CHECK(service.error().empty() && !fs::exists(fixture.file));
+          ++cleared;
+        };
+        service.clear(ended);
+        TEST_CHECK(service.busy() && cleared == 0 && !service.lookup(a) && !service.lookup(b));
+        service.clear(ended); // both hear
+        until([&] { return !service.busy(); });
+        TEST_CHECK(cleared == 2 && !service.lookup(a) && !service.lookup(b) && !fs::exists(fixture.file));
+        service.setEnabled(true);
+        until([&] { return !service.busy(); });
+        service.leave(b, {.line = 3, .column = 3});
+        until([&] { return !service.busy(); });
+        TEST_CHECK(cleared == 2 && service.lookup(b) && !service.lookup(a));
+        TEST_CHECK(readFile(fixture.file).contains(b.uri()) && !readFile(fixture.file).contains(a.uri()));
+        // Left while the clear runs, it is kept.
+        service.clear([&] { ++cleared; });
+        service.leave(a, {.line = 4, .column = 4});
+        until([&] { return !service.busy(); });
+        TEST_CHECK(cleared == 3 && service.lookup(a) && !service.lookup(b));
+        TEST_CHECK(readFile(fixture.file).contains(a.uri()) && !readFile(fixture.file).contains(b.uri()));
+      }
+    }
+    // What cannot be removed is told.
+    const Fixture fixture;
+    fs::create_directories(fixture.file / "in the way");
+    TextPlaceService service(fixture.file);
+    std::string error;
+    service.clear([&] { error = service.error(); });
+    until([&] { return !service.busy(); });
+    TEST_CHECK(!error.empty());
+  }
+
+  // A file that cannot be read is told and counts as empty, and what is left meanwhile and later is kept.
+  void startsEmptyWhenItCannotRead() {
+    const Fixture fixture;
+    writeFile(fixture.file, "not toml [");
+    TextPlaceService service(fixture.file);
+    service.setEnabled(true);
+    const auto a = Location::fromUri(uri(1));
+    const auto b = Location::fromUri(uri(2));
+    TEST_CHECK(service.error().empty());
+    luciole::waitForBackgroundJobs();
+    until([&] { return !service.error().empty(); });
+    TEST_CHECK(!service.busy() && !service.lookup(a) && readFile(fixture.file) == "not toml [");
+    service.leave(a, {.line = 1, .column = 1});
+    until([&] { return !service.busy(); });
+    TEST_CHECK(service.error().empty() && service.lookup(a) && readFile(fixture.file).contains(a.uri()));
+    // One that is there but not for this user, with a place left before that is known.
+    writeFile(fixture.file, "schema_version = 1\n");
+    fs::permissions(fixture.file, fs::perms::none);
+    TextPlaceService other(fixture.file);
+    other.setEnabled(true);
+    other.leave(b, {.line = 1, .column = 1});
+    until([&] { return !other.busy(); });
+    TEST_CHECK(other.lookup(b));
+  }
+
   // What cannot be written is told and stays known here.
   void saysWhenItCannotWrite() {
     const Fixture fixture;
@@ -153,6 +234,8 @@ int main() {
   storesPlaces();
   skipsWhatIsWrong();
   keepsPlaces();
+  forgetsPlaces();
+  startsEmptyWhenItCannotRead();
   saysWhenItCannotWrite();
   return 0;
 }

@@ -36,6 +36,8 @@ namespace luciole {
     void load();
     // Keeps the last `limit` entries, or fewer when they don't fit in `maxBytes`.
     AtomicWriteState save(std::vector<TextPlaceEntry> entries);
+    // Forgets all, and the file goes.
+    void clear();
     const std::vector<TextPlaceEntry>& entries() const { return m_entries; }
     const ConfigIssues& issues() const { return m_issues; }
 

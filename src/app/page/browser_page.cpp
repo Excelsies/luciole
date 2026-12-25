@@ -483,6 +483,11 @@ void BrowserPage::thumbnailsChanged() {
   m_surface->requestLayout();
 }
 
+void BrowserPage::setTextPlaces(luciole::TextPlaceService& places) {
+  m_workbench.editor().setPlaces(&places);
+  m_settingsController.setTextPlaces(places);
+}
+
 void BrowserPage::visitsChanged() {
   m_settingsController.visitsChanged();
   m_workbench.visitsChanged();
