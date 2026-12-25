@@ -453,6 +453,7 @@ namespace {
         std::vector{kGoToLine, kDisk} + typed("16") + std::vector{kEnter, x},
         std::vector{kFind} + typed("tal") + std::vector{kDisk, kEnter, kEscape, x},
         {key("Ctrl+d", 'd', kCtrl), key("Ctrl+c", 'c', kCtrl), key("Down", XKB_KEY_Down), key("Ctrl+v", 'v', kCtrl), x},
+        {key("Ctrl+d", 'd', kCtrl), key("Ctrl+c", 'c', kCtrl), key("Ctrl+v", 'v', kCtrl), key("Ctrl+v", 'v', kCtrl), x},
         {key("Ctrl+Home", XKB_KEY_Home, kCtrl), letter(' '), kF12, x}, // no name there
     };
     for (const auto& steps : all) {
