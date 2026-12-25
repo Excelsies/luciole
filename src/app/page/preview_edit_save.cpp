@@ -14,10 +14,10 @@ namespace luciole {
   }
 
   void PreviewEditController::startSave() {
-    m_saveRevision = m_session->revision();
-    m_session->requestFileBytes([this, alive = std::weak_ptr<int>(m_alive)](auto bytes) {
+    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive)](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {
-        saveBytes(std::move(bytes));
+        m_saveRevision = save.revision;
+        saveBytes(std::move(save.bytes));
       }
     });
   }

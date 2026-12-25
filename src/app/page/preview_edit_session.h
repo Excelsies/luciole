@@ -93,6 +93,17 @@ namespace luciole {
     // later from the main loop, and not at all once the session is gone.
     using FileBytes = std::move_only_function<void(std::expected<std::string, std::string> bytes)>;
     virtual void requestFileBytes(FileBytes done) { done(fileBytes()); }
+    // The same for a save, for which the text may be made ready first, as an edit of its own.
+    struct SaveBytes {
+      std::expected<std::string, std::string> bytes;
+      std::uint64_t revision = 0; // the text they are
+    };
+    virtual void requestSave(std::move_only_function<void(SaveBytes save)> done) {
+      requestFileBytes([done = std::move(done),
+                        at = revision()](std::expected<std::string, std::string> bytes) mutable {
+        done({.bytes = std::move(bytes), .revision = at});
+      });
+    }
     // The model failed, and its bytes are a copy that may miss an edit: a save writes them to a new file beside this
     // one, which stays as it is.
     virtual bool savesCopy() const { return false; }

@@ -133,6 +133,20 @@ namespace luciole::incant {
     std::string bytes;
   };
   struct Done {};
+  // An .editorconfig: the path of the document's file below the folder it is in, with a / between folders.
+  struct ConfigFile {
+    std::string path;
+    std::string content;
+  };
+  // What a text is cleaned of: blanks at line ends, and all but one line break at its end, which is added if missing.
+  struct TidyOptions {
+    bool lineEnds = false;
+    bool textEnd = false;
+  };
+  // What the .editorconfig files say of a document. The engine follows what they say of indents and line breaks.
+  struct Style {
+    TidyOptions tidies; // for the application, which asks for it before a save
+  };
   struct Copied {
     bool wholeLines = false;
     std::string text;
@@ -294,7 +308,7 @@ namespace luciole::incant {
 
   using Reply = std::variant<
       Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds, Blocks,
-      Names>;
+      Names, Style>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -344,6 +358,11 @@ namespace luciole::incant {
     Request replace(std::string_view text, FindOptions options, std::string_view replacement, bool selected);
     // The uses of a name in a file that is not open, which is the content.
     Request scan(std::string_view name, std::string_view fileName, std::string content);
+    inline constexpr std::uint8_t kTidy = 44;
+    Request tidy(TidyOptions options);
+    // The files that say how the document is written, the nearest first, in place of those given before.
+    inline constexpr std::uint8_t kConfigure = 45;
+    Request configure(const std::vector<ConfigFile>& files);
     Request save();
     // The text of one that failed, for a copy that is not the file.
     Request rescue();

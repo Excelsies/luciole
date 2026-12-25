@@ -165,6 +165,19 @@ namespace {
     TEST_CHECK(words.newer == (std::vector<incant::Span>{{.start = 7, .end = 7}}));
   }
 
+  void readsStyles() {
+    const auto style = [](std::uint8_t lineEnds, std::uint8_t textEnd) {
+      return incant::readReply(Bytes{}.u32(3).u8(16).u8(2).u32(4).u32(8).u8(1).u8(lineEnds).u8(textEnd).out);
+    };
+    const auto tidies = [&](std::uint8_t lineEnds, std::uint8_t textEnd) {
+      return std::get<incant::Style>(style(lineEnds, textEnd).value().reply).tidies;
+    };
+    TEST_CHECK(tidies(1, 2).lineEnds && !tidies(1, 2).textEnd);
+    TEST_CHECK(!tidies(2, 1).lineEnds && tidies(2, 1).textEnd);
+    TEST_CHECK(!tidies(0, 0).lineEnds && !tidies(0, 0).textEnd);
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(3).u8(16).u8(2).u32(4).u32(8).u8(1).u8(1).out));
+  }
+
   void readsMarks() {
     TEST_CHECK(std::get<incant::Rows>(incant::readReply(twoRows())->reply).marks.empty());
     auto rows = twoRows() + Bytes{}.u32(1).u32(3).u32(41).u32(44).u32(9).u8(1).out;
@@ -398,6 +411,12 @@ namespace {
     const auto rewrite = incant::request::rewrite("a", "bc", {5, 2}, "a file");
     TEST_CHECK(rewrite.operation == 42 && rewrite.content == "a file");
     TEST_CHECK(rewrite.fields == places + Bytes{}.u32(6).out);
+    TEST_CHECK(incant::request::tidy({.lineEnds = true}).fields == Bytes{}.u8(1).out);
+    TEST_CHECK(incant::request::tidy({.textEnd = true}).fields == Bytes{}.u8(2).out);
+    const auto configure =
+        incant::request::configure({{.path = "a/b.rs", .content = "[*]"}, {.path = "b", .content = ""}});
+    TEST_CHECK(configure.operation == 45);
+    TEST_CHECK(configure.fields == Bytes{}.u32(2).text("a/b.rs").text("[*]").text("b").text("").out);
     const auto reload = incant::request::reload("new");
     TEST_CHECK(reload.content == "new");
     TEST_CHECK(incant::frameHead(reload, 1, 2) == Bytes{}.u32(16).u32(1).u8(36).u32(2).u32(3).out);
@@ -421,6 +440,7 @@ int main() {
   readsEveryReply();
   readsWhatComparesTexts();
   readsNames();
+  readsStyles();
   readsMarks();
   readsBrackets();
   readsFolds();

@@ -157,6 +157,9 @@ namespace luciole {
           } else if (!refusedOpening(nullptr)) {
             m_fileMode = mode;
             begin(std::move(session), identity, {});
+            if (const auto path = m_file->nativePath()) {
+              static_cast<EngineEditSession&>(*m_session).followStyle(*path);
+            }
             setMarksChanges(m_marksChanges);
             setCompletesWhileTyping(m_completesWhileTyping);
           }

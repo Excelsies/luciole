@@ -177,8 +177,24 @@ namespace luciole {
     });
   }
 
+  void EngineEditSession::followStyle(std::filesystem::path file) {
+    if (m_text.offers(incant::request::kConfigure)) {
+      m_style = std::make_unique<EditorStyle>(m_text, std::move(file));
+    }
+  }
+
+  void EngineEditSession::requestSave(std::move_only_function<void(SaveBytes save)> done) {
+    if (m_style) {
+      m_style->tidy(); // before the bytes are asked for, so what is typed from now on comes after both
+    }
+    PreviewEditSession::requestSave(std::move(done));
+  }
+
   void EngineEditSession::saved(std::uint64_t revision) {
     m_text.saved(revision);
+    if (m_style) {
+      m_style->read();
+    }
     if (!m_text.modified()) {
       m_copyTimer.stop();
       m_copy.reset();

@@ -2,6 +2,7 @@
 
 #include "app/page/edit_recovery.h"
 #include "app/page/editor_change_marks.h"
+#include "app/page/editor_config.h"
 #include "app/page/preview_edit_session.h"
 #include "core/timer_manager.h"
 #include "fs/cancel_token.h"
@@ -13,6 +14,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <memory>
 #include <optional>
@@ -99,6 +101,7 @@ namespace luciole {
     // The text is not here: requestFileBytes() asks for it.
     std::expected<std::string, std::string> fileBytes() const override;
     void requestFileBytes(FileBytes done) override;
+    void requestSave(std::move_only_function<void(SaveBytes save)> done) override;
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override;
     bool savesCopy() const override { return m_text.closed(); }
@@ -106,6 +109,9 @@ namespace luciole {
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
     void reload(std::string&& bytes) override;
 
+    // Goes by the .editorconfig files above this file, read now and after each save, where the engine can.
+    void followStyle(std::filesystem::path file);
+    const EditorStyle* style() const noexcept { return m_style.get(); }
     // Marks what changed in this file since the last commit while there is a view; none for nothing.
     void markChanges(std::optional<Location> file);
     // Puts a text in the place of another one at these starts, as one undo step, if this still is the text of that
@@ -136,6 +142,7 @@ namespace luciole {
     EngineEditorView* m_view = nullptr;
     Node* m_views = nullptr;                          // holds both views, for a text that can be shown formatted
     MarkdownView* m_formatted = nullptr;              // while the text is shown so, over the hidden editor
+    std::unique_ptr<EditorStyle> m_style;             // none while nothing says how to write
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     std::optional<TextPlace> m_restoring;             // until the caret is there

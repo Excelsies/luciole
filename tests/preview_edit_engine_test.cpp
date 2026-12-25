@@ -1016,6 +1016,21 @@ namespace {
     }
   }
 
+  // The .editorconfig beside the file is followed from when it is opened.
+  void savesByTheEditorConfig(::test::SceneCapture& capture) {
+    const Files files;
+    files.write(".editorconfig", "[*]\ntrim_trailing_whitespace = true\n");
+    files.write("a.rs", "total  \n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    // Read by the time of one of the first saves.
+    for (int i = 0; i < 50 && files.read("a.rs").ends_with(" \n"); ++i) {
+      rig.type("x");
+      rig.saveKeys();
+    }
+    TEST_CHECK(files.read("a.rs").ends_with("xtotal\n") && !rig.editor->unsaved());
+  }
+
   void rescuesBesideTheFile(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
@@ -1349,6 +1364,7 @@ int main(int argc, char** argv) {
   offersNames(*capture);
   renamesInTheProject(*capture);
   renamesUntilTheEnd(*capture);
+  savesByTheEditorConfig(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
   opensAnyName(*capture);

@@ -1,0 +1,54 @@
+#pragma once
+
+#include "fs/cancel_token.h"
+#include "incant/edited_text.h"
+#include "incant/protocol.h"
+
+#include <cstddef>
+#include <cstdint>
+#include <expected>
+#include <filesystem>
+#include <memory>
+#include <string>
+#include <vector>
+
+// What the .editorconfig files of a project say of the file being edited.
+namespace luciole {
+  inline constexpr std::size_t kMostEditorConfigs = 1000;
+  inline constexpr std::size_t kEditorConfigBytes = std::size_t{256} * 1024; // of all of them together
+
+  // Blocking; run on a worker. The .editorconfig in the file's folder and in each one above it up to the root of its
+  // repository, the nearest first; without a repository only the one in its own folder. When one of them cannot be
+  // read, or they are too many or too large, that is the error, as a part of them may say the opposite of all.
+  std::expected<std::vector<incant::ConfigFile>, std::string>
+  readEditorConfigs(const std::filesystem::path& file, const CancelToken& token);
+
+  // Gives them to the engine, which then indents and breaks lines by them, and keeps what is to be done before a save.
+  // The text is the engine's and outlives this. Main thread only.
+  class EditorStyle {
+  public:
+    EditorStyle(incant::EditedText& text, std::filesystem::path file);
+    ~EditorStyle();
+    EditorStyle(const EditorStyle&) = delete;
+    EditorStyle& operator=(const EditorStyle&) = delete;
+    EditorStyle(EditorStyle&&) = delete;
+    EditorStyle& operator=(EditorStyle&&) = delete;
+
+    // Reads the files again. What they said before holds until it is known what they say now.
+    void read();
+    // They are being read, or the engine has not said yet what they mean.
+    bool reading() const noexcept { return m_reading; }
+    // Cleans the text as far as they say so, as one undo step, when it has changes and the engine can.
+    void tidy();
+
+  private:
+    void take(const std::vector<incant::ConfigFile>& files);
+
+    incant::EditedText& m_text;
+    std::filesystem::path m_file;
+    CancelToken m_token;
+    incant::TidyOptions m_tidies;
+    bool m_reading = false;
+    std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
+  };
+} // namespace luciole

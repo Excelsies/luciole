@@ -230,6 +230,18 @@ namespace luciole::incant {
       return out;
     }
 
+    // Of what it says only the host's part is kept.
+    Style readStyle(Fields& fields) {
+      (void)fields.byte();   // tabs or spaces
+      (void)fields.number(); // the size of an indentation
+      (void)fields.number(); // the width of a tab
+      (void)fields.byte();   // the line break
+      Style out;
+      out.tidies.lineEnds = fields.byte() == 1;
+      out.tidies.textEnd = fields.byte() == 1;
+      return out;
+    }
+
     Names readNames(Fields& fields) {
       Names out;
       out.start = fields.number();
@@ -548,6 +560,9 @@ namespace luciole::incant {
     case 15:
       out.reply = readNames(fields);
       break;
+    case 16:
+      out.reply = readStyle(fields);
+      break;
     default:
       fields.fail(std::format("a reply of the unknown kind {}", kind));
     }
@@ -651,6 +666,20 @@ namespace luciole::incant {
       put(out.fields, content.size());
       out.content = std::move(content);
       return out;
+    }
+
+    Request tidy(TidyOptions options) {
+      return made(kTidy, {byte(static_cast<std::uint8_t>((options.lineEnds ? 1U : 0U) | (options.textEnd ? 2U : 0U)))});
+    }
+
+    Request configure(const std::vector<ConfigFile>& files) {
+      std::string fields;
+      put(fields, files.size());
+      for (const auto& file : files) {
+        putName(fields, file.path);
+        putName(fields, file.content);
+      }
+      return made(kConfigure, std::move(fields));
     }
 
     Request save() { return made(13); }
