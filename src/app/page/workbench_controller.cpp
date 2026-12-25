@@ -83,7 +83,7 @@ WorkbenchController::WorkbenchController(
                                                                       },
                                                                   .frameNeeded = [this] { frameNeeded(); }}
                                                              ),
-      m_reach(page.browser()) {}
+      m_reach(page.browser()), m_frame([this] { m_page.surface().requestUpdateOnly(); }) {}
 
 WorkbenchController::~WorkbenchController() = default;
 
@@ -117,6 +117,7 @@ void WorkbenchController::syncListedSizes(const luciole::Location* entering) {
 }
 
 void WorkbenchController::onFrame() {
+  m_frame.clear();
   if (const auto& folder = m_page.browser().model().snapshot().location; folder && folder != m_visited) {
     m_trail.visit(*folder);
     m_visited = folder;
@@ -246,7 +247,6 @@ void WorkbenchController::markList(const std::optional<Location>& location) {
   m_list.setLinkedEntry(id);
   rebindRow(previous);
   rebindRow(id);
-  frameNeeded();
 }
 
 void WorkbenchController::rebindRow(std::optional<luciole::EntryId> id) {
@@ -254,10 +254,7 @@ void WorkbenchController::rebindRow(std::optional<luciole::EntryId> id) {
   if (!id || list == nullptr) {
     return;
   }
-  const auto& rows = m_page.browser().model().rows();
-  if (const auto found = std::ranges::find(rows, *id); found != rows.end()) {
-    list->notifyItemChanged(static_cast<std::size_t>(found - rows.begin()));
-  }
+  m_list.rebindRow(*id, [list](std::size_t index) { list->notifyItemChanged(index); });
 }
 
 void WorkbenchController::pointer(const PointerEvent& event, float x, float y) {
@@ -435,4 +432,4 @@ void WorkbenchController::openFile(const luciole::Location& location) {
   );
 }
 
-void WorkbenchController::frameNeeded() { m_page.surface().requestUpdate(); }
+void WorkbenchController::frameNeeded() { m_frame.request(); }

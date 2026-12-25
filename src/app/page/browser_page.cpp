@@ -1029,9 +1029,7 @@ void BrowserPage::prepare(LayoutRect bounds, bool active, bool roundCorner, bool
   } else if (!active && m_active) {
     deactivate();
   }
-  m_workbench.placePreview();
-  m_previewController.sync();
-  m_previewController.layoutPane(active && previewVisible());
+  placePreviews();
 }
 
 void BrowserPage::deactivate() {
@@ -3233,6 +3231,20 @@ void BrowserPage::revealPendingTargets() {
       });
     }
   }
+}
+
+void BrowserPage::runWorkbenchPass() {
+  if (m_root == nullptr) {
+    return;
+  }
+  UiPhaseScope update(UiPhase::Update);
+  m_workbench.updateFrame().run(*m_root, [this] { m_workbench.onFrame(); }, [this] { placePreviews(); });
+}
+
+void BrowserPage::placePreviews() {
+  m_workbench.placePreview();
+  m_previewController.sync();
+  m_previewController.layoutPane(m_active && previewVisible());
 }
 
 void BrowserPage::prepareFrame(bool, bool layout) {

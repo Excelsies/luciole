@@ -385,8 +385,7 @@ void luciole::QuietColumnView::applyHeader() {
   show(*m_rule, headed);
   m_title->setText(folder ? folder->displayName().value_or(locationEditText(*folder)) : std::string{});
   const bool counted = m_notice == QuietNotice::None && m_rowCount > 0;
-  const std::string count = counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{};
-  m_count->setText(count);
+  m_count->setText(counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{});
   show(*m_count, counted);
   show(*m_pin, folder.has_value());
   m_pin->setGlyph(m_content.columnPinned ? "pinned" : "pin");
@@ -398,8 +397,7 @@ void luciole::QuietColumnView::applyHeader() {
   for (auto* label : {m_title, m_count, m_noticeLabel}) {
     label->setFontSize(m_textSize);
   }
-  const std::string notice = noticeText(m_notice);
-  m_noticeLabel->setText(notice);
+  m_noticeLabel->setText(noticeText(m_notice));
   show(*m_noticeBox, m_notice != QuietNotice::None);
   show(*m_grid, m_notice == QuietNotice::None && !m_blank);
 }

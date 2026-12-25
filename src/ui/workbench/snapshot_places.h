@@ -7,24 +7,14 @@
 
 #include <memory>
 #include <optional>
-#include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace luciole {
   // A Workbench snapshot with the locations of the folders its tree holds above the current folder, so nodes of the
   // tree and entries the page points at can be named for each other.
   struct PlacedSnapshot {
-    // The nodes nodeOf() found by location URI, so the pointer resting on one piece does not walk its path again. It
-    // belongs to this snapshot alone: a new snapshot is placed with an empty one. Held to kMax entries.
-    struct NodeMemo {
-      static constexpr std::size_t kMax = 512;
-      std::unordered_map<std::string, workbench::NodeId> byUri;
-    };
-
     std::shared_ptr<const WorkbenchSnapshot> snapshot;
     std::vector<Location> ancestors; // nearest first, one per node of tree.ancestors while the location has parents
-    std::shared_ptr<NodeMemo> memo;  // shared by the copies of this placement; none for an empty one
   };
 
   // Empty for a null snapshot.

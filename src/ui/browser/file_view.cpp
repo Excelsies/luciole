@@ -599,6 +599,25 @@ void luciole::FileViewAdapter::reveal(Node& tile, EntryId id) {
   apply(0.0F); // The manager only calls the setter from the next tick.
   tile.animationManager()->animate(0.0F, 1.0F, Style::animNormal, Easing::EaseOutCubic, apply, {}, &tile);
 }
+bool luciole::FileViewAdapter::restyle(EntryId id) {
+  const auto& rows = m_browser.model().rows();
+  for (const auto& [tile, state] : m_tiles) {
+    if (state.entry == id && state.visible && tile->visible() && state.index < rows.size() && rows[state.index] == id) {
+      bindTile(*tile, state.index, false, state.hovered);
+      return true;
+    }
+  }
+  return false;
+}
+void luciole::FileViewAdapter::rebindRow(EntryId id, const std::function<void(std::size_t)>& changed) {
+  if (restyle(id)) {
+    return;
+  }
+  const auto& rows = m_browser.model().rows();
+  if (const auto found = std::ranges::find(rows, id); found != rows.end()) {
+    changed(static_cast<std::size_t>(found - rows.begin()));
+  }
+}
 void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, bool hovered) {
   const auto& model = m_browser.model();
   if (index >= model.rows().size()) {
@@ -607,6 +626,7 @@ void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, boo
   const auto id = model.rows()[index];
   auto& state = m_tiles[&tile];
   state.index = index;
+  state.hovered = hovered;
   if (state.entry != id) {
     // A recycled slot may still be fading in its previous entry.
     if (tile.animationManager() != nullptr) {

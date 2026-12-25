@@ -1,6 +1,7 @@
 #include "app/workspace_application.h"
 
 #include "app/file_manager_service.h"
+#include "app/page/update_frame.h"
 #include "app/startup_trace.h"
 #include "app/window_resize_border.h"
 #include "browser/location_presentation.h"
@@ -50,6 +51,7 @@
 #include <linux/input-event-codes.h>
 #include <map>
 #include <memory>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -2298,10 +2300,16 @@ void WorkspaceApplication::prepare(Host& host, bool layout) {
     return;
   }
   UiPhaseScope phase(UiPhase::Layout);
-  // Pointer motion and tooltip timers only resync the tooltip; hover changes that affect layout request it themselves.
+  // Pointer motion and tooltip timers only resync the tooltip. A Workbench hover asks for a frame without a layout:
+  // its pass runs here, and the frame lays out only when the pass left a layout dirty.
   if (!layout && host.root) {
-    syncTooltip(host);
-    return;
+    const auto passes = host.mounted | std::views::transform([this](auto tab) {
+      return [page = m_pages.at(tab).get()] { page->runWorkbenchPass(); };
+    });
+    if (!runUpdatePasses(*host.root, passes)) {
+      syncTooltip(host);
+      return;
+    }
   }
   const auto window = m_model.windows().at(host.id);
   if (!window.active) {

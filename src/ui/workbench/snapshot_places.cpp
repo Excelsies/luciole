@@ -83,11 +83,10 @@ namespace luciole {
   } // namespace
 
   PlacedSnapshot placeSnapshot(std::shared_ptr<const WorkbenchSnapshot> snapshot) {
-    PlacedSnapshot placed{.snapshot = std::move(snapshot), .ancestors = {}, .memo = nullptr};
+    PlacedSnapshot placed{.snapshot = std::move(snapshot), .ancestors = {}};
     if (!placed.snapshot) {
       return placed;
     }
-    placed.memo = std::make_shared<PlacedSnapshot::NodeMemo>();
     const std::size_t count = placed.snapshot->tree.ancestors.size();
     placed.ancestors.reserve(count);
     auto at = placed.snapshot->location.parent();
@@ -130,17 +129,7 @@ namespace luciole {
     if (!placed.snapshot) {
       return wb::kNoNode;
     }
-    if (placed.memo == nullptr) {
-      return findNode(placed, location);
-    }
-    auto& known = placed.memo->byUri;
-    if (const auto found = known.find(location.uri()); found != known.end()) {
-      return found->second;
-    }
-    if (known.size() >= PlacedSnapshot::NodeMemo::kMax) {
-      known.clear();
-    }
-    return known.emplace(location.uri(), findNode(placed, location)).first->second;
+    return findNode(placed, location);
   }
 
   std::optional<Location> jumpLocation(const PlacedSnapshot& placed, wb::NodeId node) {

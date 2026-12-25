@@ -123,3 +123,15 @@ The question is recognized by the colors of its Save and No buttons at 2400x1000
 ```sh
 taskset -c 20-23 python -m unittest discover -s tools/window_check/tests -p test_end_to_end_leaving.py
 ```
+
+`tests/test_end_to_end_workbench_hover.py` checks the Workbench's hover in a real window at 2400x1000, on a fixture with a folder that holds two subfolders. It compares pixel regions between screenshots and checks that:
+
+- the Jump ahead row and a column row under the pointer change their look, and look as before once the pointer leaves;
+- resting on a column row for longer than the dwell time swaps the second column for that row's and drops the third, and leaving restores both;
+- pinning that row keeps the revealed columns after the pointer leaves.
+
+Only the dwell-reveal and pin checks depend on the update-only frame (the dwell timer ends with no input event, so only that path repaints it); the hover-look checks are repainted by the input frames themselves and guard the hover look. The places are logical pixels at that size, so a change to the Workbench's layout needs new values in that file. Run only these cases with:
+
+```sh
+taskset -c 20-23 python -m unittest discover -s tools/window_check/tests -p test_end_to_end_workbench_hover.py
+```

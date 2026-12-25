@@ -31,6 +31,11 @@ namespace luciole {
     void releaseTile(Node& tile, Renderer& renderer) override;
     void destroyTile(Node& tile) override;
     void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override;
+    // Binds the shown tile of `id` again where it stands, with the hover it was bound with; false when no shown tile
+    // holds that entry.
+    bool restyle(EntryId id);
+    // Restyles the shown tile of `id`; when none shows it, calls `changed` with the row's index if the model holds it.
+    void rebindRow(EntryId id, const std::function<void(std::size_t)>& changed);
     // Record the listing presented by this view after all visible tiles have been bound.
     void finishLayout();
     bool onPointerPress(std::size_t index, float, float, float, float) override;
@@ -82,10 +87,11 @@ namespace luciole {
       std::optional<EntryId> entry;
       bool visible = false;
       std::size_t index = 0;  // the row it was bound to
+      bool hovered = false;   // the hover it was bound with
       std::string folderSize; // the Size cell text this tile was bound with, for a folder row
     };
     struct CatalogueRow {
-      const Node* tile;
+      Node* tile;
       DirectoryEntry entry;
       std::string typeLabel;
     };
@@ -130,7 +136,7 @@ namespace luciole {
     std::uint64_t m_areaGeneration = 0;
     bool m_areaSelection = false;
     bool m_areaToggle = false;
-    std::unordered_map<const Node*, TileState> m_tiles;
+    std::unordered_map<Node*, TileState> m_tiles;
     std::unordered_map<EntryId, CatalogueRow> m_catalogueRows;
     std::unordered_set<EntryId> m_revealed; // Entries already shown during this visit.
     std::uint64_t m_revealVisit = 0;
