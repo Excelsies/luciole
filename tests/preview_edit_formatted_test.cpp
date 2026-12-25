@@ -15,18 +15,6 @@ namespace {
   using namespace luciole;
   using namespace luciole::test::edit;
 
-  template <typename View> View* viewIn(Node* node) {
-    if (auto* const found = dynamic_cast<View*>(node); found != nullptr || node == nullptr) {
-      return found;
-    }
-    for (const auto& child : node->children()) {
-      if (auto* const found = viewIn<View>(child.get())) {
-        return found;
-      }
-    }
-    return nullptr;
-  }
-
   std::filesystem::path program() { return incant::findEngine(incant::EnginePlaces::fromProcess()).value(); }
 
   std::string paragraphs(int count) {
@@ -129,6 +117,34 @@ namespace {
     rig.click(rig.slot().stopEditingButton());
     rig.frames([&] { return rig.offered(); });
     TEST_CHECK(!rig.bar().formatted && !rig.slot().formattedButton().visible() && rig.source() == nullptr);
+  }
+
+  // The place goes from one view to the other also where the lines of the text are broken.
+  void keepsThePlaceInWrappedText(::test::SceneCapture& capture) {
+    const Files files;
+    std::string text;
+    for (int i = 0; i < 200; ++i) {
+      text += std::format("## Part {}\n\n", i);
+      for (int word = 0; word < 60; ++word) {
+        text += std::format("word{} ", word);
+      }
+      text += "\n\n";
+    }
+    files.write("long.md", text);
+    FormattedRig rig(files, capture);
+    rig.editor->setWraps(true, false);
+    rig.edit("long.md");
+    TEST_CHECK(rig.source()->wrapped());
+    TEST_CHECK(!rig.source()->mayWrap() || rig.source()->maxScrollX() == 0);
+    for (const std::uint32_t line : {400U, 200U, 640U}) {
+      rig.source()->scrollToLine(line);
+      rig.settle();
+      TEST_CHECK(rig.source()->topLine() == line);
+      rig.press();
+      TEST_CHECK(rig.formatted() != nullptr && rig.formatted()->topLine() == line);
+      rig.press();
+      TEST_CHECK(rig.formatted() == nullptr && rig.source()->topLine() == line);
+    }
   }
 
   // The page makes a location of the address, which throws for one that is none and must not change the others.
@@ -287,6 +303,7 @@ int main() {
     return 0;
   }
   switches(*capture);
+  keepsThePlaceInWrappedText(*capture);
   followsTheFile(*capture);
   staysAwayFromOthers(*capture);
   std::println("formatted view in the preview: all checks passed");

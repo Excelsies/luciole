@@ -941,7 +941,8 @@
       "revert": "Revert Change",
       "unfold": "Unfold",
       "unfold-all": "Unfold All",
-      "uses": "Find All Uses"
+      "uses": "Find All Uses",
+      "wrap": "Wrap Long Lines"
     },
     "declaration": {
       "found": "Found: {count}",
@@ -3290,6 +3291,14 @@
     "workbench-strips": {
       "hint": "Narrow bands beside the list, one per folder above",
       "label": "Ancestor Strips"
+    },
+    "wrap-code": {
+      "hint": "The same in every other file the Incant editor opens",
+      "label": "Wrap Code"
+    },
+    "wrap-text": {
+      "hint": "In Markdown and plain text, the Incant editor breaks a line that is longer than its pane into rows; the file keeps the line whole",
+      "label": "Wrap Text"
     }
   },
   "shortcuts": {

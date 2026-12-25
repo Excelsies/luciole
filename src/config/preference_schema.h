@@ -362,6 +362,8 @@ namespace luciole::preference_schema {
           [](S& s) -> auto& { return s.workbench.completeWhileTyping; }
       ),
       describe(P::WorkbenchFormatters, "workbench_formatters", [](S& s) -> auto& { return s.workbench.formatters; }),
+      describe(P::WorkbenchWrapText, "workbench_wrap_text", [](S& s) -> auto& { return s.workbench.wrapText; }),
+      describe(P::WorkbenchWrapCode, "workbench_wrap_code", [](S& s) -> auto& { return s.workbench.wrapCode; }),
       describe(
           P::WorkbenchShowChanges, "workbench_show_changes", [](S& s) -> auto& { return s.workbench.showChanges; }
       ),

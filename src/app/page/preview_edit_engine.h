@@ -147,6 +147,10 @@ namespace luciole {
     );
     // Offers names while one is typed.
     void completeWhileTyping(bool completes);
+    // Whether long lines are wrapped, in prose and in code.
+    void setWraps(bool prose, bool code);
+    // Markdown and plain text.
+    bool prose() const;
     const EditorChangeMarks* changeMarks() const noexcept { return m_changeMarks.get(); }
 
     const incant::EditedText& text() const noexcept { return m_text; }
@@ -183,6 +187,8 @@ namespace luciole {
     std::optional<TextPlace> m_restoring;             // until the caret is there
     bool m_completes = false;                         // names while typing
     float m_textSize = 0;
+    bool m_wrapsProse = false;
+    bool m_wrapsCode = false;
     bool m_shown = true;
 
     std::chrono::milliseconds m_copyInterval;

@@ -213,6 +213,14 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
       command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldEvery),
       command(tr("editing.command.unfold-all"), {}, folded, &EngineEditorView::unfoldEvery),
   });
+  if (hooks.wrapWanted && mayWrap()) {
+    out.push_back({
+        {.label = tr("editing.command.wrap"),
+         .shortcut = std::nullopt,
+         .run = [wanted = hooks.wrapWanted, on = !wrapped()] { wanted(on); },
+         .on = wrapped()},
+    });
+  }
   addExtensionCommands(out, position);
   return out;
 }

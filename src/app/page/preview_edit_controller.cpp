@@ -455,6 +455,13 @@ namespace luciole {
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
             .line = m_line,
+            .wrapWanted = m_hooks.wrapChosen
+                ? [this, alive = std::weak_ptr<int>(m_alive)](bool prose, bool on) {
+                    if (!alive.expired()) {
+                      chooseWrap(prose, on);
+                    }
+                  }
+                : std::function<void(bool, bool)>(),
             .actions = [this](std::uint32_t) { return moreCommands(); },
             .formattedWanted = [this](bool formatted) { showFormatted(formatted); },
             .linkOpened =

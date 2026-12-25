@@ -181,7 +181,15 @@ void WorkbenchController::applyTextChoices() {
   editor().setCompletesWhileTyping(m_settings.workbench.completeWhileTyping);
   editor().setFormatters(m_settings.workbench.formatters);
   editor().setMarksChanges(m_settings.workbench.showChanges);
+  editor().setWraps(m_settings.workbench.wrapText, m_settings.workbench.wrapCode);
   changes().setOn(m_settings.workbench.showChanges);
+}
+
+void WorkbenchController::chooseWrap(bool prose, bool on) {
+  (prose ? m_settings.workbench.wrapText : m_settings.workbench.wrapCode) = on;
+  m_preferences.submit(
+      {{prose ? luciole::BrowserPreference::WorkbenchWrapText : luciole::BrowserPreference::WorkbenchWrapCode, on}}
+  );
 }
 
 void WorkbenchController::visitsChanged() {

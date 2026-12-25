@@ -35,7 +35,9 @@
 namespace luciole {
   namespace {
     constexpr Logger kLog("text-engine");
-    constexpr std::string_view kMarkdown = "Markdown"; // the engine's name for it
+    // The engine's names.
+    constexpr std::string_view kMarkdown = "Markdown";
+    constexpr std::string_view kPlainText = "Plain Text";
 
     std::string clockTime() {
       const std::time_t now = std::time(nullptr);
@@ -418,7 +420,11 @@ namespace luciole {
         .jumping = m_events.jumping,
         .goBack = m_events.goBack,
         .mayGoBack = m_events.mayGoBack,
+        .wrapWanted = m_events.wrapWanted
+            ? [wanted = m_events.wrapWanted, prose = prose()](bool on) { wanted(prose, on); }
+            : std::function<void(bool)>(),
     };
+    view->setWrapped(prose() ? m_wrapsProse : m_wrapsCode);
     if (m_textSize > 0) {
       view->setTextSize(m_textSize);
     }
@@ -513,6 +519,16 @@ namespace luciole {
     m_completes = completes;
     if (m_view != nullptr) {
       m_view->setCompletesWhileTyping(completes);
+    }
+  }
+
+  bool EngineEditSession::prose() const { return m_text.language() == kMarkdown || m_text.language() == kPlainText; }
+
+  void EngineEditSession::setWraps(bool prose, bool code) {
+    m_wrapsProse = prose;
+    m_wrapsCode = code;
+    if (m_view != nullptr) {
+      m_view->setWrapped(this->prose() ? prose : code);
     }
   }
 

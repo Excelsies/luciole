@@ -128,6 +128,8 @@ namespace luciole {
       // Optional: whether a window of the editor's can open now, which none does in the place of what the user opened
       // since.
       std::function<bool()> mayOpen = nullptr;
+      // Optional: keeps whether long lines are wrapped, in prose or in code. Without it the menu does not offer it.
+      std::function<void(bool prose, bool on)> wrapChosen = nullptr;
     };
 
     // What the column preview does for the editor.
@@ -171,6 +173,8 @@ namespace luciole {
     void setCompletesWhileTyping(bool completes);
     // The user's programs to format texts with.
     void setFormatters(const TextFormatters& formatters);
+    // Whether that editor wraps long lines, in Markdown and plain text and in other files.
+    void setWraps(bool prose, bool code);
     // Keeps where each file was left, and opens it there again. `places` outlives this; none for not.
     void setPlaces(TextPlaceService* places) noexcept { m_places = places; }
     // The edited file is about to go with its page.
@@ -319,6 +323,7 @@ namespace luciole {
     void enableBuiltIn();
     // Of the application, for the editor's menu.
     std::vector<EditorCommand> moreCommands();
+    void chooseWrap(bool prose, bool on);
     // The read that enables editing ended; true when it refused, which the bar then says, or the gate did.
     bool refusedOpening(const std::string* reason);
     void begin(
@@ -396,6 +401,8 @@ namespace luciole {
     bool m_marksChanges = false;
     bool m_completesWhileTyping = false;
     TextFormatters m_formatters;
+    bool m_wrapsProse = false;
+    bool m_wrapsCode = false;
     TextPlaceService* m_places = nullptr;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file

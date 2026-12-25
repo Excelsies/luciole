@@ -18,7 +18,8 @@ struct EditorCommand {
   std::string label;
   std::optional<std::string> shortcut;
   bool enabled = true;
-  std::function<void()> run; // may be called later, when the view may be gone
+  std::function<void()> run;             // may be called later, when the view may be gone
+  std::optional<bool> on = std::nullopt; // whether a command that switches something finds it on
 };
 
 // What an application takes part in of an editor view, which knows nothing of the application itself. Every field may
@@ -52,4 +53,7 @@ struct EditorHooks {
   // Go Back, and whether there is a place to go back to. The command is not there when either is unset.
   std::function<void()> goBack;
   std::function<bool()> mayGoBack;
+  // Wrap Long Lines, to be on or off from now on: the application calls setWrapped(), as it may keep the choice for
+  // other texts. The command is not there when unset, nor with an engine that breaks no lines.
+  std::function<void(bool on)> wrapWanted;
 };

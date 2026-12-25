@@ -56,7 +56,7 @@ namespace {
   using namespace luciole;
   using namespace luciole::test::edit;
 
-  EngineEditorView* view(const Rig& rig) { return dynamic_cast<EngineEditorView*>(rig.slot().content()); }
+  EngineEditorView* view(const Rig& rig) { return viewIn<EngineEditorView>(rig.slot().content()); }
 
   std::filesystem::path program() { return incant::findEngine(incant::EnginePlaces::fromProcess()).value(); }
 
@@ -808,6 +808,58 @@ namespace {
     return nullptr;
   }
 
+  // Prose and code each have a setting of their own, which the menu changes for every file of that kind.
+  void wrapsByTheKindOfText(::test::SceneCapture& capture) {
+    const Files files;
+    const std::string line = std::string(400, 'x') + " " + std::string(400, 'y') + "\n";
+    for (const auto* const name : {"a.txt", "b.md", "c.rs", "d.unknown"}) {
+      files.write(name, line);
+    }
+    const auto offered = [&](EngineRig& rig) {
+      openMenu(rig, 100, 5);
+      return command(rig, "Wrap Long Lines");
+    };
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    if (!view(rig)->mayWrap()) {
+      rig.editor->setWraps(true, true);
+      rig.settle();
+      TEST_CHECK(offered(rig) == nullptr && view(rig)->maxScrollX() > 0);
+      return;
+    }
+    const auto next = [&](std::string_view name) {
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return rig.offered(); });
+      rig.edit(name);
+      rig.settle();
+    };
+    TEST_CHECK(!view(rig)->wrapped()); // not before the settings say so
+    rig.editor->setWraps(true, false);
+    rig.settle();
+    TEST_CHECK(view(rig)->wrapped() && view(rig)->maxScrollX() == 0);
+    TEST_CHECK(offered(rig)->on == true && offered(rig)->enabled && !offered(rig)->shortcut);
+    next("c.rs");
+    TEST_CHECK(!view(rig)->wrapped() && view(rig)->maxScrollX() > 0);
+    offered(rig)->run();
+    rig.settle();
+    TEST_CHECK(view(rig)->wrapped() && rig.wraps == std::vector{std::pair(false, true)});
+    TEST_CHECK(!rig.editor->unsaved());
+    next("b.md");
+    TEST_CHECK(view(rig)->wrapped());
+    offered(rig)->run();
+    rig.settle();
+    TEST_CHECK(!view(rig)->wrapped() && view(rig)->maxScrollX() > 0 && offered(rig)->on == false);
+    TEST_CHECK(rig.wraps.size() == 2 && rig.wraps.back() == std::pair(true, false));
+    const auto stale = offered(rig)->run;
+    next("d.unknown");
+    TEST_CHECK(!view(rig)->wrapped()); // plain text as well
+    next("c.rs");
+    TEST_CHECK(view(rig)->wrapped());
+    stale();
+    rig.settle();
+    TEST_CHECK(rig.wraps.back() == std::pair(true, true) && view(rig)->wrapped());
+  }
+
   // The field of the outline counts as the text for the page, and going to a declaration can be undone like a jump.
   void listsWhatTheFileDeclares(::test::SceneCapture& capture) {
     const Files files;
@@ -842,7 +894,7 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() >= 4);
+    TEST_CHECK(rig.menu.size() == (view(rig)->mayWrap() ? 6 : 5) && rig.menu[0].size() >= 4);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
     TEST_CHECK(!command(rig, "Go Back")->enabled);                  // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
@@ -1924,6 +1976,7 @@ int main(int argc, char** argv) {
   savesExactBytes(*capture);
   drawsInThePane(*capture);
   editsOtherEncodings(*capture);
+  wrapsByTheKindOfText(*capture);
   listsWhatTheFileDeclares(*capture);
   goesToPlaces(*capture);
   asksBeforeReplacing(*capture);

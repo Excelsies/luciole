@@ -85,6 +85,8 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       P::WorkbenchCompleteWhileTyping, i18n::tr("settings.complete-while-typing.label"),
       i18n::tr("settings.complete-while-typing.hint")
   );
+  addBool(P::WorkbenchWrapText, i18n::tr("settings.wrap-text.label"), i18n::tr("settings.wrap-text.hint"));
+  addBool(P::WorkbenchWrapCode, i18n::tr("settings.wrap-code.label"), i18n::tr("settings.wrap-code.hint"));
   addBool(P::WorkbenchShowChanges, i18n::tr("settings.show-changes.label"), i18n::tr("settings.show-changes.hint"));
   addChoice(
       P::WorkbenchDiffView, i18n::tr("settings.diff-view.label"),

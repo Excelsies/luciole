@@ -49,6 +49,8 @@ namespace luciole {
     bool incantEditor = false;        // text files are edited through the text engine
     bool completeWhileTyping = false; // that editor offers names without being asked
     TextFormatters formatters;        // programs that editor can format a text with
+    bool wrapText = true;             // it wraps long lines in Markdown and plain text
+    bool wrapCode = false;            // and in other files
     bool showChanges = true;          // the preview offers what changed in a file since the last commit
     WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
@@ -278,6 +280,8 @@ namespace luciole {
     WorkbenchIncantEditor,
     WorkbenchCompleteWhileTyping,
     WorkbenchFormatters,
+    WorkbenchWrapText,
+    WorkbenchWrapCode,
     WorkbenchShowChanges,
     WorkbenchDiffView,
     WorkbenchPreviewPlace,
@@ -434,6 +438,8 @@ namespace luciole {
     static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
     static constexpr PreferenceKey<bool> WorkbenchCompleteWhileTyping{Id::WorkbenchCompleteWhileTyping};
     static constexpr PreferenceKey<TextFormatters> WorkbenchFormatters{Id::WorkbenchFormatters};
+    static constexpr PreferenceKey<bool> WorkbenchWrapText{Id::WorkbenchWrapText};
+    static constexpr PreferenceKey<bool> WorkbenchWrapCode{Id::WorkbenchWrapCode};
     static constexpr PreferenceKey<bool> WorkbenchShowChanges{Id::WorkbenchShowChanges};
     static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};

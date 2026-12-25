@@ -53,6 +53,8 @@ namespace {
             {.id = static_cast<std::int32_t>(runs.size()),
              .label = command.label,
              .enabled = command.enabled,
+             .checkmark = command.on.has_value(),
+             .toggleState = command.on.value_or(false) ? 1 : 0,
              .shortcut = command.shortcut}
         );
         runs.push_back(command.run);
@@ -174,7 +176,7 @@ namespace {
 std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
     PageContext& page, std::function<std::uint32_t()> modifiers,
     std::function<void(const luciole::Location& file, LayoutRect at)> scripts,
-    std::function<void(const luciole::Location& location)> launch
+    std::function<void(const luciole::Location& location)> launch, std::function<void(bool prose, bool on)> wrapChosen
 ) {
   // The parts of the question while it is open; the dialog owns them.
   auto shown = std::make_shared<luciole::SaveQuestion>();
@@ -267,6 +269,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
             return luciole::NamesLeftOut{.hidden = !filter.showHidden, .backups = !filter.showBackups};
           },
       .mayOpen = [&page] { return page.editorMayOpen(); },
+      .wrapChosen = std::move(wrapChosen),
   });
 }
 

@@ -130,6 +130,19 @@ namespace luciole::test::edit {
     std::println("wrote {}", path.string());
   }
 
+  // The first node of this kind in a node.
+  template <typename View> View* viewIn(Node* node) {
+    if (auto* const found = dynamic_cast<View*>(node); found != nullptr || node == nullptr) {
+      return found;
+    }
+    for (const auto& child : node->children()) {
+      if (auto* const found = viewIn<View>(child.get())) {
+        return found;
+      }
+    }
+    return nullptr;
+  }
+
   struct Rig {
     const Files& files;
     ::test::SceneCapture& capture;
@@ -156,6 +169,7 @@ namespace luciole::test::edit {
     std::vector<Location> opens;                             // files the editor asked the list to show
     std::vector<Location> scripts;                           // files the user's scripts were asked for
     std::vector<std::string> links;                          // addresses of links clicked
+    std::vector<std::pair<bool, bool>> wraps;                // kinds of text to wrap or not
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -239,6 +253,7 @@ namespace luciole::test::edit {
           .lateText = [this](const TextInputEdit& edit) { return lateText(edit); },
           .awaited = [this] { keys.goToEditor(); },
           .rename = [this](auto asked) { renaming = std::move(asked); },
+          .wrapChosen = [this](bool prose, bool on) { wraps.emplace_back(prose, on); },
       });
       mount();
     }

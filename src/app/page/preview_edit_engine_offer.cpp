@@ -59,6 +59,19 @@ namespace luciole {
     }
   }
 
+  void PreviewEditController::setWraps(bool prose, bool code) {
+    m_wrapsProse = prose;
+    m_wrapsCode = code;
+    if (auto* const session = dynamic_cast<EngineEditSession*>(m_session.get())) {
+      session->setWraps(prose, code);
+    }
+  }
+
+  void PreviewEditController::chooseWrap(bool prose, bool on) {
+    setWraps(prose ? on : m_wrapsProse, prose ? m_wrapsCode : on);
+    m_hooks.wrapChosen(prose, on);
+  }
+
   std::vector<EditorCommand> PreviewEditController::moreCommands() {
     if (!m_hooks.scripts || !m_file) {
       return {};
@@ -167,6 +180,7 @@ namespace luciole {
             refusal.ofThisFile ? passOver(refusal.reason) : giveUpEngine(refusal.reason);
           } else if (!refusedOpening(nullptr)) {
             m_fileMode = mode;
+            session->setWraps(m_wrapsProse, m_wrapsCode); // before there is a view
             begin(std::move(session), identity, place, {});
             if (const auto path = m_file->nativePath()) {
               auto& edited = static_cast<EngineEditSession&>(*m_session);

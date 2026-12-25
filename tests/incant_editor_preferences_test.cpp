@@ -145,17 +145,27 @@ int main() {
   const auto issues = luciole::validateConfigFile(paths.base);
   TEST_CHECK(issues.size() == 1 && issues.front().key == "browser.workbench_incant_editor");
 
+  // Its lines are wrapped in text and not in code, unless these say otherwise.
+  const auto& workbench = service.settings().browser.workbench;
+  write("");
+  TEST_CHECK(service.reload() && workbench.wrapText && !workbench.wrapCode);
+  write("[browser]\nworkbench_wrap_text = false\nworkbench_wrap_code = true\n");
+  TEST_CHECK(service.reload() && !workbench.wrapText && workbench.wrapCode);
+
   write("");
   TEST_CHECK(service.reload());
   std::vector<luciole::OverrideEdit> edits;
   edits.emplace_back(P::WorkbenchIncantEditor, true);
   edits.emplace_back(P::WorkbenchCompleteWhileTyping, true);
   edits.emplace_back(P::WorkbenchFormatters, formatters);
+  edits.emplace_back(P::WorkbenchWrapText, false);
+  edits.emplace_back(P::WorkbenchWrapCode, true);
   TEST_CHECK(service.saveOverrides(edits) == luciole::AtomicWriteState::Durable);
   std::ifstream saved(paths.overrides);
   const std::string text((std::istreambuf_iterator<char>(saved)), {});
   TEST_CHECK(text.contains("workbench_incant_editor = true"));
   TEST_CHECK(text.contains("workbench_complete_while_typing = true"));
   TEST_CHECK(service.reload() && service.settings().browser.workbench.formatters == formatters);
+  TEST_CHECK(text.contains("workbench_wrap_text = false") && text.contains("workbench_wrap_code = true"));
   return 0;
 }
