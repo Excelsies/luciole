@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <glib.h>
-#include <ranges>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -24,9 +23,8 @@ namespace luciole {
 
     std::vector<EditorLineMark> marksOf(const std::vector<incant::Change>& changes) {
       std::vector<EditorLineMark> out;
-      const auto count = std::min(changes.size(), incant::kMarkLimit / 2);
-      out.reserve(count);
-      for (const auto& change : changes | std::views::take(count)) {
+      out.reserve(changes.size());
+      for (const auto& change : changes) {
         const bool added = change.olderCount == 0;
         const bool removed = change.newerCount == 0;
         out.push_back({
@@ -54,6 +52,7 @@ namespace luciole {
     m_extension = m_view.extend({
         .changed = [this](std::uint64_t) { changed(); },
         .saved = [this] { read(holdsCommitted()); },
+        .actions = [this](std::uint32_t position) { return actions(position); },
     });
     m_edited = m_text.modified();
     read(m_edited);
@@ -114,10 +113,12 @@ namespace luciole {
     if (same || (!found.committed && !known)) {
       m_older.reset();
       m_object.clear();
+      m_changes.clear();
       m_comparing = false;
       m_view.setLineMarks(m_extension, m_text.revision(), {});
     } else if (found.committed) {
       m_older = std::make_unique<incant::Document>(m_engine);
+      m_changes.clear(); // they were told from another text
       m_object = m_status.object;
       m_comparing = true;
       // No name, so that the engine does not read the text for its colors.
@@ -139,7 +140,8 @@ namespace luciole {
     if (m_reading) {
       m_edited = true;
     } else if (m_older) {
-      m_pause.start(m_interval, [this] { compare(); });
+      const auto pause = std::exchange(m_reverted, false) ? std::chrono::milliseconds(0) : m_interval;
+      m_pause.start(pause, [this] { compare(); });
     } else if (m_status.state == git::FileState::Unchanged && m_status.size <= kMarkedChangesByteLimit) {
       read(true);
     }
@@ -153,18 +155,57 @@ namespace luciole {
     m_text.ask(
         incant::request::compare(m_older->number(), false),
         [this, alive = std::weak_ptr<int>(m_alive), revision = m_text.revision(),
-         object = m_object](const incant::Reply& reply) {
+         object = m_object](incant::Reply reply) {
           if (alive.expired()) {
             return;
           }
           m_comparing = false;
-          if (const auto* changes = std::get_if<incant::Changes>(&reply); changes != nullptr && object == m_object) {
-            m_view.setLineMarks(m_extension, revision, marksOf(changes->changes));
+          if (auto* changes = std::get_if<incant::Changes>(&reply); changes != nullptr && object == m_object) {
+            m_changes = std::move(changes->changes);
+            m_changes.resize(std::min(m_changes.size(), incant::kMarkLimit / 2));
+            m_compared = revision;
+            m_view.setLineMarks(m_extension, revision, marksOf(m_changes));
           }
           if (revision != m_text.revision() && !m_pause.active()) {
             compare(); // the one asked for meanwhile
           }
         }
     );
+  }
+
+  std::vector<EditorCommand> EditorChangeMarks::actions(std::uint32_t position) {
+    const auto line = m_view.lineOf(position);
+    if (!line
+        || !m_older
+        || m_text.closed()
+        || m_compared != m_text.revision()
+        || !m_text.offers(incant::request::kTake)) {
+      return {};
+    }
+    const auto lines = m_view.lineCount();
+    const auto at = std::ranges::find_if(m_changes, [&](const incant::Change& change) {
+      const auto first = change.newerCount > 0 ? change.newerFirst : std::min(change.newerFirst, lines - 1);
+      return *line >= first && *line - first < std::max(change.newerCount, 1U);
+    });
+    if (at == m_changes.end()) {
+      return {};
+    }
+    return {{
+        .label = i18n::tr("editing.command.revert"),
+        .shortcut = std::nullopt,
+        .run = [this, alive = std::weak_ptr<int>(m_alive), change = *at, revision = m_compared] {
+          if (!alive.expired()) {
+            revert(change, revision);
+          }
+        },
+    }};
+  }
+
+  void EditorChangeMarks::revert(const incant::Change& change, std::uint64_t revision) {
+    // The menu may have been open while the file, or its last commit, became another one.
+    if (m_older && revision == m_text.revision() && std::ranges::contains(m_changes, change)) {
+      m_reverted = true;
+      m_text.edit(incant::request::take(m_older->number(), change));
+    }
   }
 } // namespace luciole

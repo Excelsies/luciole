@@ -685,15 +685,24 @@ namespace luciole::incant {
       return out;
     }
 
+    namespace {
+      Request ofChange(std::uint8_t operation, std::uint32_t older, const Change& change) {
+        auto out = numbered(operation, older);
+        put(out.fields, change.olderFirst);
+        put(out.fields, change.olderCount);
+        put(out.fields, change.newerFirst);
+        put(out.fields, change.newerCount);
+        return out;
+      }
+    } // namespace
+
     Request changedWords(std::uint32_t older, const Change& change, bool ignoreBlanks) {
-      auto out = numbered(35, older);
-      put(out.fields, change.olderFirst);
-      put(out.fields, change.olderCount);
-      put(out.fields, change.newerFirst);
-      put(out.fields, change.newerCount);
+      auto out = ofChange(35, older, change);
       out.fields += byte(ignoreBlanks);
       return out;
     }
+
+    Request take(std::uint32_t older, const Change& change) { return ofChange(kTake, older, change); }
   } // namespace request
 
   std::string frameHead(const Request& request, std::uint32_t number, std::uint32_t document) {

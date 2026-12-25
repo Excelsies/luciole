@@ -76,6 +76,11 @@ public:
   void goTo(std::uint32_t position);
   // The position of the caret that moved last; none while its line is not known.
   std::optional<std::uint32_t> caretPosition() const;
+  // The last known line that starts at or before a position.
+  std::optional<std::uint32_t> lineOf(std::uint32_t position) const {
+    const auto row = rowHolding(position);
+    return row ? std::optional(lineOfRow(*row)) : std::nullopt;
+  }
   // Logical pixels, clamped to the content.
   void scrollTo(double x, double y);
   // The line at the top, and putting one there.

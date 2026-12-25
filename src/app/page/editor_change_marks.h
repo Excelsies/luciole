@@ -5,6 +5,7 @@
 #include "fs/location.h"
 #include "git/committed_file.h"
 #include "incant/engine.h"
+#include "incant/protocol.h"
 
 #include <chrono>
 #include <cstddef>
@@ -12,8 +13,10 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 class EngineEditorView;
+struct EditorCommand;
 
 namespace luciole {
   namespace incant {
@@ -28,6 +31,9 @@ namespace luciole {
   // Git is asked on a worker when this is made and after each save. A file that is as the last commit has it costs
   // nothing more until its first edit; then the committed text goes to the engine as well, which compares the two once
   // the typing pauses. A file that is new, in no repository, too large or not text has no marks.
+  //
+  // The context menu on a marked line offers to put back what the last commit has there, one change at a time, with an
+  // engine that can do that.
   //
   // Everything goes with this object. It goes before the view and the text do. Main thread only.
   class EditorChangeMarks {
@@ -60,6 +66,8 @@ namespace luciole {
     void read(bool wanted);
     void found(Found found);
     void compare();
+    std::vector<EditorCommand> actions(std::uint32_t position);
+    void revert(const incant::Change& change, std::uint64_t revision);
 
     EngineEditorView& m_view;
     incant::EditedText& m_text;
@@ -70,11 +78,14 @@ namespace luciole {
 
     git::FileStatus m_status;
     std::unique_ptr<incant::Document> m_older;
-    std::string m_object; // git's name of the text in m_older
+    std::string m_object;                  // git's name of the text in m_older
+    std::vector<incant::Change> m_changes; // those that are marked, in the text of m_compared
+    std::uint64_t m_compared = 0;
     CancelToken m_token;
     Timer m_pause; // since the last edit
     bool m_reading = false;
     bool m_comparing = false;                                // or the engine takes the committed text
+    bool m_reverted = false;                                 // so the next edit is compared without a pause
     bool m_edited = false;                                   // since the committed text was wished for or compared
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers check it is still there
   };

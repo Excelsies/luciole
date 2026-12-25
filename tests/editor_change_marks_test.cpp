@@ -34,9 +34,9 @@ namespace {
       settle();
       follow();
     }
-    void follow() {
+    void follow(std::chrono::milliseconds pause = kPause) {
       marks = std::make_unique<EditorChangeMarks>(
-          *view, *text, *incant::Engine::shared(program().value()), Location::fromPath(file.native()), kPause
+          *view, *text, *incant::Engine::shared(program().value()), Location::fromPath(file.native()), pause
       );
     }
     void rest() {
@@ -163,6 +163,112 @@ namespace {
     }
   }
 
+  // Each change goes back to what the last commit has, alone and in one step.
+  void revertsOneChange(::test::SceneCapture& capture, const fs::path& base) {
+    const Repository repo(base / "reverts");
+    const std::string committed = "one\ntwo\nthree\nfour\nfive\nsix\nseven\n";
+    const std::string edited = "one\nTWO\nTWO\nthree\nfive\nnew\nsix\n";
+    repo.write("a.txt", committed);
+    repo.commit();
+    repo.write("a.txt", edited);
+    Marked rig(capture, repo.folder / "a.txt");
+    std::vector<std::vector<EditorCommand>> menu;
+    rig.view->hooks.menuWanted = [&](auto groups, LayoutRect) { menu = std::move(groups); };
+    rig.rest();
+    // What the menu offers for a line, opened on its number.
+    const auto offered = [&](std::uint32_t line) -> std::optional<EditorCommand> {
+      menu.clear();
+      const auto at = rig.view->cellRect(line, 0).value();
+      const auto y = at.y + (at.height / 2);
+      rig.dispatcher.pointerMotion(8, y, ++rig.serial);
+      (void)rig.dispatcher.pointerButton(8, y, BTN_RIGHT, true, ++rig.serial, 0, false);
+      (void)rig.dispatcher.pointerButton(8, y, BTN_RIGHT, false, ++rig.serial, 0, false);
+      EditorRig::until([&] { return !menu.empty(); });
+      for (const auto& group : menu) {
+        for (const auto& command : group) {
+          if (command.label == i18n::tr("editing.command.revert")) {
+            return command;
+          }
+        }
+      }
+      return std::nullopt;
+    };
+    if (!rig.text->offers(request::kTake)) {
+      TEST_CHECK(!offered(1));
+      std::println("skipped: this engine does not take request {}", request::kTake);
+      return;
+    }
+    const auto reverted = [&](std::uint32_t line) {
+      const auto command = offered(line);
+      TEST_CHECK(command && command->enabled);
+      command->run();
+      rig.rest();
+      return rig.content();
+    };
+    TEST_CHECK((rig.said() == Said{{1, changed()}, {2, changed()}, {4, removed()}, {5, added()}, {7, removed()}}));
+    for (const std::uint32_t line : {0U, 3U, 6U}) {
+      TEST_CHECK(!offered(line));
+    }
+    TEST_CHECK(reverted(2) == "one\ntwo\nthree\nfive\nnew\nsix\n");
+    TEST_CHECK((rig.said() == Said{{3, removed()}, {4, added()}, {6, removed()}}));
+    rig.key('z', KeyMod::Ctrl);
+    TEST_CHECK(rig.content() == edited && rig.said().size() == 5);
+    TEST_CHECK(reverted(4) == "one\nTWO\nTWO\nthree\nfour\nfive\nnew\nsix\n");
+    TEST_CHECK(reverted(6) == "one\nTWO\nTWO\nthree\nfour\nfive\nsix\n");
+    TEST_CHECK(reverted(7) == "one\nTWO\nTWO\nthree\nfour\nfive\nsix\nseven\n");
+    TEST_CHECK(reverted(1) == "one\ntwo\nthree\nfour\nfive\nsix\nseven\n");
+
+    // A menu that stayed open while the text changed, and one whose editor is gone, do nothing.
+    rig.put(1, "x");
+    rig.rest();
+    const auto late = offered(1).value();
+    rig.put(0, "new\n");
+    const auto now = rig.content();
+    late.run();
+    rig.rest();
+    TEST_CHECK(rig.content() == now);
+    const auto last = offered(2).value();
+    rig.marks.reset();
+    last.run();
+    TEST_CHECK(rig.content() == now);
+    // After an edit nobody knows what the lines of a change are, until they are compared again.
+    rig.follow(std::chrono::hours(1));
+    EditorRig::until([&] { return rig.marks->atRest() && rig.text->settled(); });
+    offered(2).value().run();
+    EditorRig::until([&] { return rig.marks->atRest() && rig.text->settled(); }); // this one is compared at once
+    TEST_CHECK(rig.content() != now);
+    rig.key('z', KeyMod::Ctrl);
+    rig.settle();
+    TEST_CHECK(rig.content() == now && !offered(2));
+    rig.follow();
+    rig.rest();
+    TEST_CHECK(offered(2));
+    // Another commit came while the menu was open.
+    const auto older = offered(2).value();
+    repo.write("a.txt", "zero\n" + committed);
+    repo.commit();
+    rig.save();
+    rig.rest();
+    older.run();
+    rig.rest();
+    TEST_CHECK(rig.content() == now);
+    // Asked for and gone at once, and with the engine gone.
+    const auto gone = offered(2).value();
+    gone.run();
+    rig.marks.reset();
+    TEST_CHECK(rig.content() != now);
+    rig.key('z', KeyMod::Ctrl);
+    rig.settle();
+    rig.follow();
+    rig.rest();
+    const auto dead = offered(2).value();
+    ::kill(incant::Engine::shared(program().value()).value()->pid(), SIGKILL);
+    dead.run();
+    EditorRig::until([&] { return rig.text->stopped(); });
+    dead.run();
+    rig.frame();
+  }
+
   // It may go while git, the engine or the pause is still at work, and the engine may stop.
   void goesAtAnyTime(::test::SceneCapture& capture, const fs::path& base) {
     const Repository repo(base / "goes");
@@ -275,6 +381,7 @@ int main() {
   marksWhatDiffers(*capture, temp.path());
   readsOnlyWhenNeeded(*capture, temp.path());
   leavesOthersAlone(*capture, temp.path());
+  revertsOneChange(*capture, temp.path());
   goesAtAnyTime(*capture, temp.path());
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");

@@ -261,6 +261,11 @@ namespace {
     TEST_CHECK(
         incant::frameHead(incant::request::occurrence(), 1, 2) == Bytes{}.u32(10).u32(1).u8(37).u32(2).u8(0).out
     );
+    const incant::Change change{.olderFirst = 4, .olderCount = 5, .newerFirst = 6, .newerCount = 0};
+    TEST_CHECK(
+        incant::frameHead(incant::request::take(3, change), 1, 2)
+        == Bytes{}.u32(29).u32(1).u8(43).u32(2).u32(3).u32(4).u32(5).u32(6).u32(0).out
+    );
     TEST_CHECK(incant::frameHead(incant::request::outline(), 1, 2) == Bytes{}.u32(9).u32(1).u8(12).u32(2).out);
     TEST_CHECK(incant::frameHead(incant::request::folds(), 1, 2) == Bytes{}.u32(9).u32(1).u8(26).u32(2).out);
   }

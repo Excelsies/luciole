@@ -372,6 +372,10 @@ namespace luciole::incant {
     Request marks(std::uint32_t layer);
     // The document it is sent to is the newer one, `older` the number of the other.
     Request compare(std::uint32_t older, bool ignoreBlanks);
+    // The lines of a change as the older document has them, in the place of those here. Selections and marks stay on
+    // their text, line breaks follow this document, and one undo takes it all back.
+    inline constexpr std::uint8_t kTake = 43;
+    Request take(std::uint32_t older, const Change& change);
     Request changedWords(std::uint32_t older, const Change& change, bool ignoreBlanks);
   } // namespace request
   inline constexpr std::uint32_t kReadLimit = 2000;

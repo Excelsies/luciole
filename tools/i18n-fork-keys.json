@@ -184,6 +184,7 @@
       "go-to-line": "Go to Line",
       "next": "Select Next Occurrence",
       "outline": "Outline",
+      "revert": "Revert Change",
       "replace": "Find and Replace",
       "unfold": "Unfold",
       "unfold-all": "Unfold All",

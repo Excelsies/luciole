@@ -932,6 +932,7 @@
       "next": "Select Next Occurrence",
       "outline": "Outline",
       "replace": "Find and Replace",
+      "revert": "Revert Change",
       "unfold": "Unfold",
       "unfold-all": "Unfold All",
       "uses": "Find All Uses"
