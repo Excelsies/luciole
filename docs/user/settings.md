@@ -52,6 +52,7 @@ Setting a control back to the value from `config.toml` or the built-in default r
 | Sidebar layout, last window | `$XDG_STATE_HOME/luciole/state.toml` |
 | Per-folder view and sort | `$XDG_STATE_HOME/luciole/folder_views.toml` |
 | Visit counts | `$XDG_STATE_HOME/luciole/visits/` |
+| Where edited files were left | `$XDG_STATE_HOME/luciole/text_places.toml` |
 | Thumbnails | `$XDG_CACHE_HOME/thumbnails/` |
 | Custom actions | `$XDG_DATA_HOME/luciole/scripts/` |
 

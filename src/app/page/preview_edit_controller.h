@@ -25,7 +25,8 @@ class TextClipboard;
 
 namespace luciole {
   class DirectoryModel;
-}
+  class TextPlaceService;
+} // namespace luciole
 
 namespace luciole {
   struct EditableTable;
@@ -135,6 +136,10 @@ namespace luciole {
     void setUsesEngine(bool uses);
     // Whether that editor marks what changed since the last commit beside the line numbers.
     void setMarksChanges(bool marks);
+    // Keeps where each file was left, and opens it there again. `places` outlives this; none for not.
+    void setPlaces(TextPlaceService* places) noexcept { m_places = places; }
+    // The edited file is about to go with its page.
+    void keepPlace();
     // The file the slot shows as text or as a table now, or none; a new file is checked for editing off the main
     // context. CSV and TSV files are edited as tables, XLSX and ODS files are not edited.
     void offer(const DirectoryEntry* entry);
@@ -293,6 +298,7 @@ namespace luciole {
     };
     std::optional<PassedOver> m_passedOver;
     bool m_marksChanges = false;
+    TextPlaceService* m_places = nullptr;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
     // The file being edited.

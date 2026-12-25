@@ -87,6 +87,8 @@ namespace luciole {
     bool key(const InputArea::KeyData& key) override;
     std::optional<std::uint32_t> caret() const override;
     void goTo(std::uint32_t position) override;
+    std::optional<TextPlace> place() const override;
+    void restore(TextPlace place) override;
     std::optional<bool> formatted() const override;
     void setFormatted(bool formatted) override;
     void setShown(bool shown) override;
@@ -112,6 +114,7 @@ namespace luciole {
     std::uint64_t copiedBytes() const noexcept { return m_copiedBytes; }
 
   private:
+    void seek(TextPlace place);
     std::string closedSentence() const;
     void sayClosed();
     void planCopy();
@@ -126,6 +129,7 @@ namespace luciole {
     MarkdownView* m_formatted = nullptr;              // while the text is shown so, over the hidden editor
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
+    std::optional<TextPlace> m_restoring;             // until the caret is there
     float m_textSize = 0;
     bool m_shown = true;
 

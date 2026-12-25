@@ -85,8 +85,10 @@ WorkspaceApplication::WorkspaceApplication(
       m_preferences(luciole::ConfigPaths::fromEnvironment()), m_pins(luciole::StateStore::pathFromEnvironment()),
       m_visits(luciole::VisitStore::pathFromEnvironment()),
       m_folderViews(luciole::FolderViewStore::pathFromEnvironment(), m_defaults.rememberFolderViews),
+      m_textPlaces(luciole::TextPlaceStore::pathFromEnvironment()),
       m_workbench(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit)) {
   m_visits.setEnabled(m_defaults.recordVisits);
+  m_textPlaces.setEnabled(m_defaults.recordVisits);
   m_hub.setDriveLeaveGate([this](const luciole::Location& root, auto action, auto abandoned) {
     askBeforeDriveLeave(root, std::move(action), std::move(abandoned));
   });
@@ -109,6 +111,7 @@ WorkspaceApplication::WorkspaceApplication(
       (void)m_workbench.setFolderSizeLimit(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit));
     }
     m_visits.setEnabled(m_defaults.recordVisits);
+    m_textPlaces.setEnabled(m_defaults.recordVisits);
     for (auto& [id, page] : m_pages) {
       (void)id;
       page->preferencesChanged(error);
@@ -520,8 +523,11 @@ bool WorkspaceApplication::running() {
     m_visits.flush();
   }
   m_hub.update(m_focused);
-  bool busy =
-      (live ? m_hub.busy() : m_hub.shutdownPending()) || m_thumbnails.clearing() || m_pins.busy() || m_visits.busy();
+  bool busy = (live ? m_hub.busy() : m_hub.shutdownPending())
+      || m_thumbnails.clearing()
+      || m_pins.busy()
+      || m_visits.busy()
+      || m_textPlaces.busy();
   for (const auto& [id, host] : m_hosts) {
     (void)id;
     busy |= host->surface.modalReplyPending();
@@ -1193,6 +1199,7 @@ luciole::TabId WorkspaceApplication::createPage(
   });
   if (!host.chooser) {
     page->workbench().setVisitRecorder([this](const luciole::Location& visited) { m_visits.record(visited); });
+    page->workbench().editor().setPlaces(&m_textPlaces);
   }
   page->workbench().setServices(m_workbench);
   page->initialize(location ? std::optional(location->uri()) : std::nullopt);

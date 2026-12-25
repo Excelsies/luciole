@@ -1,4 +1,5 @@
 #include "app/page/preview_edit_controller.h"
+#include "config/text_places.h"
 
 #include <algorithm>
 #include <chrono>
@@ -80,7 +81,15 @@ namespace luciole {
   void PreviewEditController::arrive() {
     if (awaits(*m_file)) {
       m_session->goTo(m_destination->place.position);
+    } else if (const auto place = m_places != nullptr ? m_places->lookup(*m_file) : std::nullopt) {
+      m_session->restore(*place);
     }
     m_destination.reset(); // another file is edited now
+  }
+
+  void PreviewEditController::keepPlace() {
+    if (const auto place = m_places != nullptr && m_session ? m_session->place() : std::nullopt) {
+      m_places->leave(*m_file, *place);
+    }
   }
 } // namespace luciole

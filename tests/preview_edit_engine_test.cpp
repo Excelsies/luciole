@@ -1,6 +1,7 @@
 #include "app/page/edit_recovery.h"
 #include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_text.h"
+#include "config/text_places.h"
 #include "editing/text_buffer.h"
 #include "fs/xdg_dirs.h"
 #include "incant/engine_path.h"
@@ -719,6 +720,121 @@ namespace {
     TEST_CHECK(!rig.key('g', KeyMod::Ctrl) && view(rig)->places() == nullptr && rig.bar().notice.empty());
   }
 
+  // On its way to where the file was left, a text says that place, not its start.
+  void keepsThePlaceMeanwhile() {
+    EngineEditSession session(incant::Engine::shared(program()).value());
+    bool opened = false;
+    session.open("a.txt", "one\ntwo\nthree\n", [&](const auto& result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    const TextPlace place{.line = 2, .column = 4};
+    session.restore(place);
+    until([&] {
+      TEST_CHECK(session.place() == place);
+      return session.text().rows().caretLine == 2 && session.text().settled();
+    });
+    TEST_CHECK(session.place() == place && !session.modified());
+  }
+
+  // A file opens again where it was left, however it was left.
+  void opensWhereItWasLeft(::test::SceneCapture& capture) {
+    const Files files;
+    std::string text;
+    for (int i = 0; i < 300; ++i) {
+      text += std::format("l\u00EDne {}\n", i);
+    }
+    files.write("a.txt", text);
+    files.write("b.txt", "one\ntwo\n");
+    TextPlaceService places(files.temp.path() / "places.toml");
+    const auto at = [&](std::string_view name) {
+      return places.lookup(Location::fromPath((files.folder / name).native()));
+    };
+    const auto line = [&](int number) {
+      return static_cast<std::uint32_t>(text.find(std::format(" {}\n", number))) + 1;
+    };
+    const auto stop = [](EngineRig& rig) {
+      rig.click(rig.slot().stopEditingButton());
+      rig.frames([&] { return rig.offered(); });
+    };
+    places.setEnabled(true);
+    const auto rest = [&] {
+      while (places.busy()) {
+        Rig::pump();
+      }
+    };
+    rest();
+    {
+      EngineRig rig(files, capture);
+      rig.editor->setPlaces(&places);
+      rig.edit("a.txt");
+      TEST_CHECK(caretOf(rig) == 0);
+      view(rig)->goTo(line(200));
+      rig.settle();
+      TEST_CHECK(!at("a.txt")); // nothing is kept while it is edited
+      stop(rig);
+      TEST_CHECK((at("a.txt") == TextPlace{.line = 200, .column = 6}));
+      rig.edit("a.txt");
+      rig.frames([&] { return rig.settled() && caretOf(rig) == line(200); });
+      TEST_CHECK(view(rig)->scrollY() > 0);
+      TEST_CHECK(!rig.bar().unsaved && command(rig, "Go Back") == nullptr);
+      // Scrolled away from the caret, it is still the caret's place that counts.
+      view(rig)->goTo(line(150));
+      rig.settle();
+      view(rig)->scrollToLine(0);
+      rig.settle();
+      stop(rig);
+      TEST_CHECK((at("a.txt") == TextPlace{.line = 150, .column = 6}));
+      // Left before it is there again, it keeps the place it had.
+      rig.visit("a.txt");
+      rig.click(rig.slot().enableEditingButton());
+      rig.frames([&] { return view(rig) != nullptr; });
+      rig.editor->keepPlace();
+      TEST_CHECK((at("a.txt") == TextPlace{.line = 150, .column = 6}));
+      rig.frames([&] { return rig.settled() && caretOf(rig) == line(150); });
+      stop(rig);
+      // A place that was asked for comes first, also the start.
+      rig.edit("b.txt");
+      rig.editor->goTo(Location::fromPath((files.folder / "a.txt").native()), 0);
+      rig.arrive("a.txt");
+      rig.idle();
+      TEST_CHECK(caretOf(rig) == 0);
+      view(rig)->goTo(line(20));
+      rig.settle();
+      stop(rig);
+      rig.edit("b.txt");
+      rig.editor->goTo(Location::fromPath((files.folder / "a.txt").native()), line(7));
+      rig.arrive("a.txt");
+      TEST_CHECK(caretOf(rig) == line(7));
+      // The page goes with the file, and with what is not saved.
+      rig.type("X");
+      rig.settle();
+    }
+    TEST_CHECK((at("a.txt") == TextPlace{.line = 7, .column = 7}) && !at("b.txt"));
+    {
+      // The file is another one by now: inside a character, past the end of the line, past the end of the text.
+      const auto expect = [&](TextPlace place, std::string_view now, std::uint32_t caret) {
+        places.leave(Location::fromPath((files.folder / "a.txt").native()), place);
+        files.write("a.txt", now);
+        EngineRig rig(files, capture);
+        rig.editor->setPlaces(&places);
+        rig.edit("a.txt");
+        rig.frames([&] { return rig.settled() && caretOf(rig) == caret; });
+        rig.idle();
+        TEST_CHECK(caretOf(rig) == caret && !rig.editor->unsaved());
+      };
+      expect({.line = 1, .column = 2}, "a\nb\u00EDc\n", 3);
+      expect({.line = 0, .column = 9}, "abc\ndef\n", 3);
+      expect({.line = 9, .column = 1}, "abc\ndef", 7);
+      expect({.line = 9, .column = 1}, "", 0);
+    }
+    // Without the places a file opens at its start.
+    files.write("a.txt", text);
+    places.leave(Location::fromPath((files.folder / "a.txt").native()), {.line = 3, .column = 0});
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    TEST_CHECK(caretOf(rig) == 0);
+    rest();
+  }
+
   // Undone, a file taken over again has the line breaks and the byte order mark it had.
   void undoesAReload() {
     const std::string before = "\xEF\xBB\xBFone\r\ntwo\r\n";
@@ -1046,6 +1162,7 @@ int main(int argc, char** argv) {
   keepsAnUnansweredEdit();
   heedsReasons();
   undoesAReload();
+  keepsThePlaceMeanwhile();
   keepsRecoveryCopies();
   namesRescuedCopies();
   savesTheCopyOfADeadEngine();
@@ -1066,6 +1183,7 @@ int main(int argc, char** argv) {
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
   editsLargerFiles(*capture);
+  opensWhereItWasLeft(*capture);
   offersWhatTheEngineCan(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);

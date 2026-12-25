@@ -11,6 +11,7 @@
 #include "browser/tab_workspace.h"
 #include "browser/workbench_services.h"
 #include "config/state_store.h"
+#include "config/text_places.h"
 #include "config/visit_service.h"
 #include "core/timer_manager.h"
 #include "fs/recent_files.h"
@@ -241,6 +242,8 @@ private:
   luciole::VisitService m_visits;
   // Declared before m_pages, which read it.
   luciole::FolderViewService m_folderViews;
+  // Where edited files were left; pages must go before it, as each keeps the place of its file then.
+  luciole::TextPlaceService m_textPlaces;
   // Text drawn for every Workbench column preview; pages must go before it.
   luciole::TextTileService m_textTiles;
   // Folder measures every Workbench page reads; pages must go before it.

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "config/text_place_store.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/editor_hooks.h"
 
@@ -69,6 +70,10 @@ namespace luciole {
     // The caret's position in the file's bytes, and moving it; for a session whose texts are jumped to.
     virtual std::optional<std::uint32_t> caret() const { return std::nullopt; }
     virtual void goTo(std::uint32_t position) { (void)position; }
+    // The caret's line and column, for the next time the file is edited, and going there in a text just opened. What is
+    // past the end of the line or of the text leads to that end.
+    virtual std::optional<TextPlace> place() const { return std::nullopt; }
+    virtual void restore(TextPlace place) { (void)place; }
     // Whether the text is shown as it reads instead of as it is edited; none for a text that has no such view.
     virtual std::optional<bool> formatted() const { return std::nullopt; }
     virtual void setFormatted(bool formatted) { (void)formatted; }

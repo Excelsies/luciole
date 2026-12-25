@@ -415,6 +415,7 @@ void BrowserPage::shutdown() {
   m_transferController.cancelPaste();
   m_transferController.cancelExtraction();
   m_launcher.cancelApplications();
+  m_workbench.editor().keepPlace();
 }
 
 void BrowserPage::jobChanged(OperationJob& job) {

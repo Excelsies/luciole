@@ -13,9 +13,11 @@
 #include "ui/controls/markdown_view.h"
 #include "ui/workbench/text_scale.h"
 
+#include <algorithm>
 #include <ctime>
 #include <format>
 #include <glib.h>
+#include <limits>
 #include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -324,6 +326,50 @@ namespace luciole {
     if (m_formatted != nullptr) {
       m_formatted->textChanged();
     }
+  }
+
+  std::optional<TextPlace> EngineEditSession::place() const {
+    const auto& rows = m_text.rows();
+    return m_restoring ? m_restoring : std::optional(TextPlace{.line = rows.caretLine, .column = rows.caretColumn});
+  }
+
+  void EngineEditSession::restore(TextPlace place) {
+    m_restoring = place;
+    seek(place);
+  }
+
+  void EngineEditSession::seek(TextPlace place) {
+    m_text.ask(
+        incant::request::read({{.firstLine = place.line, .lineCount = 1}}),
+        [this, alive = std::weak_ptr<int>(m_alive), revision = m_text.revision(), place](const incant::Reply& reply) {
+          if (alive.expired() || m_text.closed()) {
+            return; // the place it had stays the one to keep
+          }
+          const auto* const lines = std::get_if<incant::Lines>(&reply);
+          const bool moved = revision != m_text.revision() || m_text.rows().caretLine + m_text.rows().caretColumn > 0;
+          if (moved || lines == nullptr) {
+            m_restoring.reset();
+            return;
+          }
+          if (place.line >= lines->lineCount) {
+            seek({.line = lines->lineCount - 1, .column = std::numeric_limits<std::uint32_t>::max()});
+            return;
+          }
+          if (lines->parts.empty() || lines->parts.front().rows.empty()) {
+            m_restoring.reset();
+            return;
+          }
+          const auto& row = lines->parts.front().rows.front();
+          // The text may be another one by now; a place inside a character counts as the one before it.
+          const auto position = row.position + std::min(place.column, static_cast<std::uint32_t>(row.text.size()));
+          if (m_view != nullptr) {
+            m_view->goTo(position);
+          } else {
+            m_text.move(incant::request::select({{.anchor = position, .head = position}}));
+          }
+          m_text.whenSettled([this] { m_restoring.reset(); });
+        }
+    );
   }
 
   std::optional<std::uint32_t> EngineEditSession::caret() const {

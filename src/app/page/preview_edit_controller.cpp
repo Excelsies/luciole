@@ -42,6 +42,7 @@ namespace luciole {
   }
 
   PreviewEditController::~PreviewEditController() {
+    keepPlace();
     // A leave that waits for the answer goes on without it: the edit goes with the page.
     for (auto& resume : std::exchange(m_resumes, {})) {
       DeferredCall::callLater(std::move(resume));
@@ -355,6 +356,7 @@ namespace luciole {
 
   void PreviewEditController::close() {
     const bool keyboard = m_editorNode != nullptr && m_editorShown && (m_hadKeyboard || textFocused());
+    keepPlace();
     dropView();
     m_table = nullptr;
     cancelReload();
