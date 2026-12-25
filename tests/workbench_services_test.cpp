@@ -386,8 +386,8 @@ namespace {
     TEST_CHECK(found.table != nullptr && found.table->truncated == wholeLimited.truncated);
   }
 
-  // A child that changes while its parent's walk runs is not left as it was in the parent's table: the walk ends
-  // stale and is made again, and the child is read again with it.
+  // A child that changes while its parent's walk runs leaves the walk stale; this test then measures again by hand,
+  // and the child is read again with it.
   void childChangesDuringTheParentWalk(const fs::path& base) {
     const auto child = tree(base / "during" / "parent" / "child", 10, 10);
     const auto parent = *child.parent();

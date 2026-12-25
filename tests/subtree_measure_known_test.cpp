@@ -5,6 +5,7 @@
 #include "test_check.h"
 
 #include <algorithm>
+#include <cstdint>
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
@@ -96,15 +97,20 @@ namespace {
     const auto wholeParent = luciole::measureSubtree(parent, {});
     TEST_CHECK(parentTable != nullptr && parentTable->entries == wholeParent.entries);
     const auto wholeGrand = luciole::measureSubtree(grand, {});
-    for (const auto budget : {parentTable->entries, wholeGrand.entries, wholeGrand.entries - 1}) {
+    // The root's own listing is not budgeted: the exact fit is the whole count less that listing.
+    const auto rootListing = static_cast<std::uint64_t>(std::distance(fs::directory_iterator(base / "charge" / "grand"), fs::directory_iterator()));
+    TEST_CHECK(rootListing > 0 && wholeGrand.entries > rootListing);
+    const auto exact = wholeGrand.entries - rootListing;
+    for (const auto budget : {exact + 1, exact, exact - 1}) {
       luciole::MeasureOptions options;
       options.entryBudget = budget;
       const auto whole = luciole::measureSubtree(grand, options);
       SubtreeMeasureService limited(quick(budget));
       const auto taken = ancestorWalk(limited, grand, {{.name = "parent", .table = parentTable}});
       TEST_CHECK(taken != nullptr);
+      TEST_CHECK(whole.truncated == (budget < exact));
       TEST_CHECK(taken->truncated == whole.truncated);
-      TEST_CHECK(taken->records[0].totals == whole.records[0].totals || taken->truncated);
+      if (!taken->truncated) TEST_CHECK(taken->records[0].totals == whole.records[0].totals);
     }
   }
 

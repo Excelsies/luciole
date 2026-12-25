@@ -18,6 +18,7 @@ namespace {
   luciole::MeasureServiceOptions serviceOptions(std::size_t entryLimit) {
     luciole::MeasureServiceOptions options;
     options.walk.entryBudget = entryLimit;
+    options.amendRecordLimit = luciole::WorkbenchServices::kRecordBudget / 2;
     options.workers = luciole::WorkbenchServices::kWalks;
     return options;
   }
