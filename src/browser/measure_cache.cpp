@@ -135,9 +135,17 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
     const auto now = Clock::now();
     for (const auto& [uri, child] : entries) {
       const auto name = child.location.basename();
-      if (!name || !child.complete || child.stale || child.walk.valid() || !child.table || child.table->partial
-          || child.table->error || child.table->changed != 0 || child.table->records.empty()
-          || now - child.measuredAt >= options.checkAge || child.location.parent() != parent.location) {
+      if (!name
+          || !child.complete
+          || child.stale
+          || child.walk.valid()
+          || !child.table
+          || child.table->partial
+          || child.table->error
+          || child.table->changed != 0
+          || child.table->records.empty()
+          || now - child.measuredAt >= options.checkAge
+          || child.location.parent() != parent.location) {
         continue;
       }
       known.push_back({.name = *name, .table = child.table});

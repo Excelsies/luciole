@@ -328,7 +328,9 @@ namespace {
     std::ofstream(base / "grand" / "other" / "x") << "other";
     tree(base / "grand" / "parent" / "side", 2, 3);
     // A file with a name in the child and one beside it counts once above both.
-    fs::create_hard_link(base / "grand" / "parent" / "child" / "d00" / "f0", base / "grand" / "parent" / "side" / "d00" / "link");
+    fs::create_hard_link(
+        base / "grand" / "parent" / "child" / "d00" / "f0", base / "grand" / "parent" / "side" / "d00" / "link"
+    );
     std::vector<luciole::MeasureTable> wholes;
     for (const auto& folder : {child, parent, grand}) {
       wholes.push_back(luciole::measureSubtree(folder, {}));
@@ -344,7 +346,8 @@ namespace {
     page.walks.planJumps({}, 0);
     page.walks.update();
     pump.until([&] {
-      return page.walks.folderFinished() && idle(service)
+      return page.walks.folderFinished()
+          && idle(service)
           && std::ranges::all_of(page.walks.walks(), [](const auto& walk) { return walk.started && walk.finished; });
     });
     const std::vector<Location> folders{child, parent, grand};
