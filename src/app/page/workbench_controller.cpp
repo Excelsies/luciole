@@ -254,6 +254,9 @@ void WorkbenchController::rebindRow(std::optional<luciole::EntryId> id) {
   if (!id || list == nullptr) {
     return;
   }
+  if (m_list.restyle(*id)) {
+    return; // the shown row changed its marks where it stands
+  }
   const auto& rows = m_page.browser().model().rows();
   if (const auto found = std::ranges::find(rows, *id); found != rows.end()) {
     list->notifyItemChanged(static_cast<std::size_t>(found - rows.begin()));

@@ -338,6 +338,48 @@ namespace {
     TEST_CHECK(bound() == colorForRole(ColorRole::OnSurface));
   }
 
+  // The row another pane points at is restyled where it is bound: no layout, the hover it was bound with kept, and a
+  // row no tile shows is left to the caller.
+  void restyleMarksTheShownRowInPlace() {
+    Rig rig;
+    Palette roles{};
+    roles.onPrimaryContainer = {.r = 1.0F, .g = 0.0F, .b = 0.0F, .a = 1.0F};
+    roles.onSurface = {.r = 0.0F, .g = 0.0F, .b = 1.0F, .a = 1.0F};
+    setPalette(roles);
+    luciole::ThumbnailService thumbnails;
+    luciole::FileViewAdapter adapter(
+        rig.browser, rig.icons, thumbnails, luciole::ViewMode::List, [] { return 0U; }, [] { return false; }
+    );
+    const auto& model = rig.browser.model();
+    const auto note = luciole::rowOf(model, rig.fixture.at("note.txt"));
+    const auto small = luciole::rowOf(model, rig.fixture.at("small"));
+    TEST_CHECK(note.has_value() && small.has_value());
+    const auto index = static_cast<std::size_t>(std::ranges::find(model.rows(), *note) - model.rows().begin());
+    auto tile = adapter.createTile();
+    adapter.bindTile(*tile, index, false, false);
+    adapter.setTileVisible(*tile, true);
+    const auto color = [&] {
+      const auto* label = nameLabel(*tile, "note.txt");
+      TEST_CHECK(label != nullptr);
+      return label->color();
+    };
+    TEST_CHECK(color() == colorForRole(ColorRole::OnSurface));
+    tile->clearDirty();
+    adapter.setLinkedEntry(note);
+    TEST_CHECK(adapter.restyle(*note));
+    TEST_CHECK(color() == colorForRole(ColorRole::OnPrimaryContainer));
+    TEST_CHECK(!tile->layoutDirty());
+    adapter.setLinkedEntry(std::nullopt);
+    TEST_CHECK(adapter.restyle(*note));
+    TEST_CHECK(color() == colorForRole(ColorRole::OnSurface));
+    adapter.bindTile(*tile, index, false, true);
+    const auto hovered = color();
+    TEST_CHECK(hovered != colorForRole(ColorRole::OnSurface));
+    TEST_CHECK(adapter.restyle(*note));
+    TEST_CHECK(color() == hovered); // the hover it was bound with stays
+    TEST_CHECK(!adapter.restyle(*small)); // no tile holds it
+  }
+
   // The list's rows ask for a folder's size in List view; entering Workbench stops that, which measures its folders
   // itself, and leaving it starts it again.
   void folderSizesFollowTheViewMode() {
@@ -485,6 +527,7 @@ int main() {
   previewLeavesTheDividerItsEdge();
   moreMenuListsTheMergedEntries();
   linkedRowIsMarked();
+  restyleMarksTheShownRowInPlace();
   folderSizesFollowTheViewMode();
   controllerWalksFollowTheSetting();
   workbenchFillsFolderSizeCells();

@@ -31,6 +31,9 @@ namespace luciole {
     void releaseTile(Node& tile, Renderer& renderer) override;
     void destroyTile(Node& tile) override;
     void bindTile(Node& tile, std::size_t index, bool selected, bool hovered) override;
+    // Binds the shown tile of `id` again where it stands, with the hover it was bound with; false when no shown tile
+    // holds that entry.
+    bool restyle(EntryId id);
     // Record the listing presented by this view after all visible tiles have been bound.
     void finishLayout();
     bool onPointerPress(std::size_t index, float, float, float, float) override;
@@ -82,6 +85,7 @@ namespace luciole {
       std::optional<EntryId> entry;
       bool visible = false;
       std::size_t index = 0;  // the row it was bound to
+      bool hovered = false;   // the hover it was bound with
       std::string folderSize; // the Size cell text this tile was bound with, for a folder row
     };
     struct CatalogueRow {
