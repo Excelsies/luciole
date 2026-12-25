@@ -160,7 +160,8 @@ namespace {
     const CountedHelpers helpers(folder.root, clip);
     {
       luciole::ThumbnailService service;
-      const auto poster = service.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
+      const auto poster =
+          service.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
       TEST_CHECK(poster != nullptr);
       pump.until([&] { return poster->ready; });
       TEST_CHECK(luciole::previewFrameBytes() == 0); // before the service is gone, which clears it too
@@ -168,7 +169,8 @@ namespace {
     const auto made = helpers.runs();
     TEST_CHECK(made > 0);
     luciole::ThumbnailService again;
-    const auto poster = again.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
+    const auto poster =
+        again.request(entryNamed(folder, pump, "clip.mp4"), 1024, true, luciole::ThumbnailPurpose::Preview);
     pump.until([&] { return poster->ready; });
     TEST_CHECK(helpers.runs() > made && luciole::previewFrameBytes() == 0);
   }
@@ -193,7 +195,6 @@ namespace {
     TEST_CHECK(luciole::previewFrameBytes() == 0);
   }
 
-
   // A 6 s VP8 clip of moving frames; `gop` frames (10 per second) between keyframes.
   void makeVp8(const fs::path& clip, int gop) {
     command(
@@ -202,9 +203,8 @@ namespace {
     );
   }
 
-  std::expected<LoadedImageFile, std::string> renderFile(
-      const fs::path& file, luciole::ThumbnailPurpose purpose, GCancellable* cancel
-  ) {
+  std::expected<LoadedImageFile, std::string>
+  renderFile(const fs::path& file, luciole::ThumbnailPurpose purpose, GCancellable* cancel) {
     const int input = ::open(file.c_str(), O_RDONLY | O_CLOEXEC);
     TEST_CHECK(input >= 0);
     auto result = luciole::renderThumbnailProvider(input, "video/webm", 128, {}, cancel, purpose);
@@ -213,8 +213,13 @@ namespace {
   }
 
   // The first frame at or after `position` (the keyframe seek of the provider), made by ffmpeg directly.
-  std::vector<std::uint8_t> referenceFrame(const fs::path& clip, const fs::path& scratch, const std::string& position) {
-    std::vector<std::string> args{"ffmpeg", "-nostdin", "-v", "error", "-skip_frame:v", "nokey"};
+  std::vector<std::uint8_t> referenceFrame(
+      const fs::path& clip, const fs::path& scratch, const std::string& position, bool keyframesOnly = true
+  ) {
+    std::vector<std::string> args{"ffmpeg", "-nostdin", "-v", "error"};
+    if (keyframesOnly) {
+      args.insert(args.end(), {"-skip_frame:v", "nokey"});
+    }
     if (position != "0") {
       args.insert(args.end(), {"-noaccurate_seek", "-ss", position});
     }
@@ -296,6 +301,47 @@ namespace {
     TEST_CHECK(helpers.runs("ffmpeg") == 2);
   }
 
+  // A single-keyframe AV1 clip; false when no AV1 encoder of this ffmpeg works.
+  bool makeAv1(const fs::path& clip) {
+    for (const std::string encoder : {"libaom-av1", "libsvtav1"}) {
+      const std::vector<std::string> args{"ffmpeg", "-nostdin",   "-v", "error",
+                                          "-f",     "lavfi",      "-i", "testsrc=s=96x48:r=10:d=6",
+                                          "-c:v",   encoder,      "-g", "9999",
+                                          "-y",     clip.native()};
+      std::vector<const char*> argv;
+      for (const auto& arg : args) {
+        argv.push_back(arg.c_str());
+      }
+      argv.push_back(nullptr);
+      const luciole::GioPtr<GSubprocess> process(g_subprocess_newv(
+          argv.data(),
+          static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDOUT_SILENCE | G_SUBPROCESS_FLAGS_STDERR_SILENCE), nullptr
+      ));
+      if (process && g_subprocess_wait_check(process.get(), nullptr, nullptr)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // AV1 is decoded without the keyframe-only skip, so a clip with one keyframe is decoded at its first seek (one run,
+  // not the skip path's two).
+  void anAv1ClipIsNotSkippedAndKeepsItsFrame() {
+    luciole::clearPreviewFrames();
+    Folder folder;
+    const auto clip = folder.root / "one.webm";
+    if (!makeAv1(clip)) {
+      std::println("skipped: no AV1 encoder in ffmpeg");
+      return;
+    }
+    const auto expected = referenceFrame(clip, folder.root / "reference.png", "0.600000", false);
+    const CountedHelpers helpers(folder.root);
+    const luciole::GioPtr<GCancellable> cancel(g_cancellable_new());
+    const auto frame = renderFile(clip, luciole::ThumbnailPurpose::Preview, cancel.get());
+    TEST_CHECK(frame.has_value() && frame->rgba == expected);
+    TEST_CHECK(helpers.runs("ffmpeg") == 1);
+  }
+
   // A clip with keyframes keeps its frame at a tenth of the duration.
   void aClipWithKeyframesStillSamplesATenth() {
     luciole::clearPreviewFrames();
@@ -310,6 +356,44 @@ namespace {
     const auto frame = renderFile(clip, luciole::ThumbnailPurpose::Preview, cancel.get());
     TEST_CHECK(frame.has_value() && frame->rgba == tenth);
     TEST_CHECK(helpers.runs("ffmpeg") == 1);
+  }
+
+  // Clearing the preview cache drops the kept probes: the next render of the file probes again.
+  void clearingThePreviewCacheDropsTheProbes() {
+    luciole::clearPreviewFrames();
+    Folder folder;
+    const auto clip = folder.root / "clip.webm";
+    makeVp8(clip, 5);
+    const CountedHelpers helpers(folder.root);
+    const luciole::GioPtr<GCancellable> cancel(g_cancellable_new());
+    TEST_CHECK(renderFile(clip, luciole::ThumbnailPurpose::Thumbnail, cancel.get()).has_value());
+    TEST_CHECK(helpers.runs("ffprobe") == 1);
+    luciole::clearPreviewFrames();
+    TEST_CHECK(renderFile(clip, luciole::ThumbnailPurpose::Thumbnail, cancel.get()).has_value());
+    TEST_CHECK(helpers.runs("ffprobe") == 2);
+  }
+
+  // Only the last 8 probes are kept: the ninth file pushes out the first, which probes again.
+  void theProbeListKeepsTheLastEight() {
+    luciole::clearPreviewFrames();
+    Folder folder;
+    const auto first = folder.root / "clip0.webm";
+    makeVp8(first, 5);
+    std::vector<fs::path> clips{first};
+    for (int i = 1; i < 9; ++i) {
+      clips.push_back(folder.root / ("clip" + std::to_string(i) + ".webm"));
+      fs::copy_file(first, clips.back());
+    }
+    const CountedHelpers helpers(folder.root);
+    const luciole::GioPtr<GCancellable> cancel(g_cancellable_new());
+    for (const auto& clip : clips) {
+      TEST_CHECK(renderFile(clip, luciole::ThumbnailPurpose::Thumbnail, cancel.get()).has_value());
+    }
+    TEST_CHECK(helpers.runs("ffprobe") == 9);
+    TEST_CHECK(renderFile(clips.back(), luciole::ThumbnailPurpose::Thumbnail, cancel.get()).has_value());
+    TEST_CHECK(helpers.runs("ffprobe") == 9);
+    TEST_CHECK(renderFile(first, luciole::ThumbnailPurpose::Thumbnail, cancel.get()).has_value());
+    TEST_CHECK(helpers.runs("ffprobe") == 10);
   }
 
   // A picture whose pixels do not fit the helper's memory is told as too large, not as damaged: the helper dies
@@ -359,6 +443,9 @@ int main(int argc, char** argv) {
   aFailedProbeIsNotKept();
   aClipWithOneKeyframeSkipsTheLaterSeek();
   aClipWithKeyframesStillSamplesATenth();
+  anAv1ClipIsNotSkippedAndKeepsItsFrame();
+  clearingThePreviewCacheDropsTheProbes();
+  theProbeListKeepsTheLastEight();
   aPictureThatStarvesTheHelperIsTooLarge("big.webp");
   aPictureThatStarvesTheHelperIsTooLarge("big.bmp");
   std::println("thumbnail-cache-media: all checks passed");
