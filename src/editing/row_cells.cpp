@@ -1,6 +1,7 @@
 #include "editing/row_cells.h"
 
 #include "editing/text_motion.h"
+#include "editing/unseen.h"
 
 #include <algorithm>
 #include <cmath>
@@ -28,7 +29,7 @@ namespace luciole::editing {
 
     // The end of the character that starts at `at`.
     std::size_t characterEnd(std::string_view text, std::size_t at) {
-      auto end = std::max(clusterEnd(text, at), at + 1);
+      auto end = std::max({clusterEnd(text, at), flagEnd(text, at), at + 1});
       // Each pass takes a mark and what goes on from it.
       while (end < text.size() && static_cast<unsigned char>(text[end]) >= 0x80U && marks(first(text.substr(end)))) {
         end = std::max(clusterEnd(text, end), end + 1);
@@ -36,12 +37,20 @@ namespace luciole::editing {
       return end;
     }
 
+    // Letters that a joiner puts together still stand side by side.
+    bool joinsLetters(std::string_view cluster) {
+      constexpr std::string_view kJoiner = "\xE2\x80\x8D";
+      const auto at = cluster.find(kJoiner);
+      const auto next = at + kJoiner.size();
+      return at != std::string_view::npos && next < cluster.size() && g_unichar_isalnum(first(cluster.substr(next)));
+    }
+
     std::uint32_t cellsOf(std::string_view cluster) {
       if (static_cast<unsigned char>(cluster.front()) < 0x80U && cluster.size() == 1) {
         return 1;
       }
       const auto c = first(cluster);
-      if (g_unichar_iswide(c) != FALSE || flagHalf(c)) {
+      if (g_unichar_iswide(c) != FALSE || flagHalf(c) || joinsLetters(cluster)) {
         return 2;
       }
       const auto* const last = g_utf8_find_prev_char(cluster.data(), cluster.data() + cluster.size());
@@ -58,25 +67,6 @@ namespace luciole::editing {
       return byte >= 0x80U || c == '_' || g_ascii_isalnum(c) ? Class::Word : Class::Mark;
     }
   } // namespace
-
-  std::string standInFor(std::string_view cluster) {
-    if (cluster.empty()) {
-      return {};
-    }
-    const auto c = first(cluster);
-    if (c < 0x20 || c == 0x7F) {
-      // The pictures of the control characters.
-      std::string out(6, '\0');
-      out.resize(static_cast<std::size_t>(g_unichar_to_utf8(c == 0x7F ? 0x2421 : 0x2400 + c, out.data())));
-      return out;
-    }
-    const auto type = g_unichar_type(c);
-    const bool unseen = type == G_UNICODE_CONTROL
-        || type == G_UNICODE_FORMAT
-        || type == G_UNICODE_LINE_SEPARATOR
-        || type == G_UNICODE_PARAGRAPH_SEPARATOR;
-    return unseen ? "\xEF\xBF\xBD" : std::string(); // U+FFFD
-  }
 
   RowCells::RowCells(std::string_view text, std::uint32_t tab) : m_bytes(static_cast<std::uint32_t>(text.size())) {
     m_plain = std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0x80U || c == '\t'; });

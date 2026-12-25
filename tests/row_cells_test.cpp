@@ -65,6 +65,8 @@ namespace {
     TEST_CHECK(RowCells("\xE0\xA4\x95\xE0\xA4\xBE").columns() == 2 && RowCells("\xE0\xB8\xB5").columns() == 1);
     TEST_CHECK(RowCells("a\xE2\x80\x8B").between(0, 9).size() == 2);
     TEST_CHECK(RowCells("a\xE2\x80\x8C").between(0, 9).size() == 1);
+    // Two letters with a joiner between them have a cell each, and a blank after one has none.
+    TEST_CHECK(RowCells("a\xE2\x80\x8D\x62").columns() == 2 && RowCells("a\xE2\x80\x8D ").columns() == 1);
   }
 
   void cellsGivenByTheEngine() {
@@ -112,12 +114,6 @@ namespace {
     TEST_CHECK(RowCells("", {}, 3).with(0, "z").columns() == 4);
   }
 
-  void nothingIsInvisible() {
-    TEST_CHECK(standInFor("a").empty() && standInFor("\xE4\xB8\xAD").empty() && standInFor(" ").empty());
-    TEST_CHECK(standInFor("\x1B") == "\xE2\x90\x9B" && standInFor("\x7F") == "\xE2\x90\xA1");
-    TEST_CHECK(standInFor("\xE2\x80\xAE") == "\xEF\xBF\xBD"); // the mark that turns the text after it around
-  }
-
   void runs() {
     TEST_CHECK((runAround("let some_name = 1;", 6) == std::pair<std::size_t, std::size_t>{4, 13}));
     TEST_CHECK((runAround("a  b", 1) == std::pair<std::size_t, std::size_t>{1, 3}));
@@ -133,7 +129,6 @@ int main() {
   marksOfEveryScript();
   cellsGivenByTheEngine();
   textPutIn();
-  nothingIsInvisible();
   runs();
   return 0;
 }

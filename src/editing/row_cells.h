@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 #include <utility>
 #include <vector>
@@ -14,10 +13,6 @@
 // row that the text engine broke has its characters and their cells from there, so that both agree on where it ends.
 namespace luciole::editing {
   inline constexpr std::uint32_t kTabCells = 4; // where a text says nothing else
-
-  // What stands in for a character that would show as nothing: a control character, or a mark that only changes the
-  // direction or the joining of its neighbors. Empty for a character that shows as itself.
-  std::string standInFor(std::string_view cluster);
 
   struct RowCell {
     std::uint32_t byte = 0;

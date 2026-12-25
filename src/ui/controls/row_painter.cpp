@@ -1,5 +1,6 @@
 #include "ui/controls/row_painter.h"
 
+#include "editing/unseen.h"
 #include "ui/color_mix.h"
 #include "ui/controls/glyph_atlas.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -145,17 +146,19 @@ namespace luciole {
         ++token;
       }
       const bool covered = token != row.tokens.end() && token->start <= cell.byte;
-      const auto standIn = editing::standInFor(character);
-      if (cell.cells == 0 && !standIn.empty()) {
-        // It has no room of its own, so a line between its neighbors tells of it.
-        batch.addRect(x + (cell.column * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, m_quiet);
+      const auto other = editing::drawnOtherwise(row.text, cell.byte, cell.end);
+      if (other && (other->hides || cell.cells == 0)) {
+        // A line where the next character starts tells of what has no room of its own.
+        const auto end = static_cast<double>(cell.column + cell.cells);
+        batch.addRect(x + (end * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, m_quiet);
+      }
+      const auto shown = other ? std::string_view(other->text) : character;
+      const bool stands = other && other->stands;
+      if (shown == " " || shown == "\t" || (stands && cell.cells == 0)) {
         continue;
       }
-      const auto* slot = glyph(standIn.empty() ? character : std::string_view(standIn), std::max(1U, cell.cells));
-      if (slot != nullptr) {
-        const auto& color = !standIn.empty() ? m_quiet
-            : covered                        ? m_colors.at(static_cast<std::size_t>(token->kind))
-                                             : m_plain;
+      if (const auto* slot = glyph(shown, std::max(1U, cell.cells))) {
+        const auto& color = stands ? m_quiet : covered ? m_colors.at(static_cast<std::size_t>(token->kind)) : m_plain;
         const auto column = cell.cells == 0 && cell.column > 0 ? cell.column - 1 : cell.column;
         batch.addGlyph(*slot, x + (column * cellWide), y, color);
       }
