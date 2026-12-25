@@ -609,6 +609,15 @@ bool luciole::FileViewAdapter::restyle(EntryId id) {
   }
   return false;
 }
+void luciole::FileViewAdapter::rebindRow(EntryId id, const std::function<void(std::size_t)>& changed) {
+  if (restyle(id)) {
+    return;
+  }
+  const auto& rows = m_browser.model().rows();
+  if (const auto found = std::ranges::find(rows, id); found != rows.end()) {
+    changed(static_cast<std::size_t>(found - rows.begin()));
+  }
+}
 void luciole::FileViewAdapter::bindTile(Node& tile, std::size_t index, bool, bool hovered) {
   const auto& model = m_browser.model();
   if (index >= model.rows().size()) {

@@ -43,7 +43,7 @@ namespace {
   void aRequestRunsThePassWithoutALayout() {
     Page page;
     page.frame.request();
-    TEST_CHECK(page.asked == 1 && page.frame.pending());
+    TEST_CHECK(page.asked == 1);
     TEST_CHECK(!lays(page.root, {&page}));
     TEST_CHECK(page.updates == 1);
   }
@@ -72,18 +72,21 @@ namespace {
     Page page;
     page.frame.request();
     page.pass();
-    TEST_CHECK(!page.frame.pending());
     page.pass();
     TEST_CHECK(page.updates == 1);
     page.frame.request();
     page.frame.clear();
-    TEST_CHECK(!page.frame.pending());
+    page.pass();
+    TEST_CHECK(page.updates == 1); // a cleared request runs nothing
+    int ran = 0;
     UpdateFrame again([] {});
-    again.run(page.root, [&] { again.request(); }, [] {});
-    TEST_CHECK(!again.pending()); // nothing was pending, so the pass did not run
+    again.run(page.root, [&] { ++ran; again.request(); }, [] {});
+    TEST_CHECK(ran == 0); // nothing was asked, so the pass did not run
     again.request();
-    again.run(page.root, [&] { again.request(); }, [] {});
-    TEST_CHECK(again.pending());
+    again.run(page.root, [&] { ++ran; again.request(); }, [] {});
+    TEST_CHECK(ran == 1);
+    again.run(page.root, [&] { ++ran; }, [] {});
+    TEST_CHECK(ran == 2); // the request made inside the pass is still pending
   }
 
   // A request on one page runs that page's pass alone.

@@ -395,8 +395,12 @@ namespace luciole {
   }
 
   void WorkbenchColumns::setPreviewPlace(WorkbenchPreviewPlace choice, bool jumpOpen) {
+    if (choice == m_place && jumpOpen == m_jumpOpen) {
+      return;
+    }
     m_place = choice;
     m_jumpOpen = jumpOpen;
+    m_center.markLayoutDirty();
   }
 
   std::optional<EntryId> WorkbenchColumns::idOf(std::size_t slot, const std::optional<WorkbenchEntry>& entry) const {

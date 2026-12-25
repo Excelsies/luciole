@@ -380,6 +380,31 @@ namespace {
     TEST_CHECK(!adapter.restyle(*small)); // no tile holds it
   }
 
+  // A row that no shown tile holds is reported to the caller by its index; a shown row is restyled and not reported.
+  void rebindRowFallsBackToTheIndexWhenNoTileShowsTheRow() {
+    Rig rig;
+    luciole::ThumbnailService thumbnails;
+    luciole::FileViewAdapter adapter(
+        rig.browser, rig.icons, thumbnails, luciole::ViewMode::List, [] { return 0U; }, [] { return false; }
+    );
+    const auto& model = rig.browser.model();
+    const auto note = luciole::rowOf(model, rig.fixture.at("note.txt"));
+    const auto small = luciole::rowOf(model, rig.fixture.at("small"));
+    TEST_CHECK(note.has_value() && small.has_value());
+    const auto indexOf = [&](luciole::EntryId id) {
+      return static_cast<std::size_t>(std::ranges::find(model.rows(), id) - model.rows().begin());
+    };
+    auto tile = adapter.createTile();
+    adapter.bindTile(*tile, indexOf(*note), false, false);
+    adapter.setTileVisible(*tile, true);
+    std::vector<std::size_t> reported;
+    const auto report = [&](std::size_t index) { reported.push_back(index); };
+    adapter.rebindRow(*note, report);
+    TEST_CHECK(reported.empty());
+    adapter.rebindRow(*small, report);
+    TEST_CHECK(reported == std::vector<std::size_t>{indexOf(*small)});
+  }
+
   // The list's rows ask for a folder's size in List view; entering Workbench stops that, which measures its folders
   // itself, and leaving it starts it again.
   void folderSizesFollowTheViewMode() {
@@ -528,6 +553,7 @@ int main() {
   moreMenuListsTheMergedEntries();
   linkedRowIsMarked();
   restyleMarksTheShownRowInPlace();
+  rebindRowFallsBackToTheIndexWhenNoTileShowsTheRow();
   folderSizesFollowTheViewMode();
   controllerWalksFollowTheSetting();
   workbenchFillsFolderSizeCells();

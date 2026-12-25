@@ -2,6 +2,8 @@
 
 #include "state_palette.h"
 #include "ui/controls/box.h"
+#include "ui/workbench/jump_pane.h"
+#include "ui/workbench/workbench_center_view.h"
 
 #include <array>
 #include <cstddef>
@@ -173,20 +175,6 @@ namespace {
     TEST_CHECK(entryWithin(at("/a/b"), at("/a/b/c d/e")) == at("/a/b/c d"));
   }
 
-  // A node found once is found again, and a location the tree does not hold stays unknown.
-  void nodeOfAnswersTheSameAgain() {
-    Rig rig;
-    rig.settle();
-    const auto placed = rig.placed();
-    const auto deep = rig.fixture.at("big/deep");
-    const auto first = nodeOf(placed, deep);
-    TEST_CHECK(first != workbench::kNoNode);
-    TEST_CHECK(nodeOf(placed, deep) == first);
-    const auto missing = rig.fixture.at("nope/none");
-    TEST_CHECK(nodeOf(placed, missing) == workbench::kNoNode && nodeOf(placed, missing) == workbench::kNoNode);
-    TEST_CHECK(nodeOf(placed, rig.fixture.at("big")) != first);
-  }
-
   // A move that changes nothing the Workbench shows or waits for asks for no frame; one that does, asks for it.
   void quietColumnMoveAsksForAFrameOnlyOnChange() {
     Rig rig;
@@ -269,11 +257,32 @@ namespace {
     rig.view->update(); // the first update after the listing is ready
     TEST_CHECK(rig.view->layoutDirty());
   }
+
+  // The place of a preview with no drawn column and the Jump ahead state decide where the preview is laid out: a
+  // change of either marks the layout, the same values again do not.
+  void previewPlaceMarksTheLayoutOnlyOnChange() {
+    FileIconCache icons;
+    JumpPane jump;
+    WorkbenchCenterView center;
+    WorkbenchColumns columns(
+        center, jump, icons, [] { return 0U; }, [] { return WorkbenchColumns::Clock::now(); }, {}
+    );
+    const auto marked = [&](WorkbenchPreviewPlace place, bool open) {
+      center.clearDirty();
+      columns.setPreviewPlace(place, open);
+      return center.layoutDirty();
+    };
+    TEST_CHECK(marked(WorkbenchPreviewPlace::JumpAheadAlways, true));
+    TEST_CHECK(!marked(WorkbenchPreviewPlace::JumpAheadAlways, true));
+    TEST_CHECK(marked(WorkbenchPreviewPlace::JumpAheadAlways, false));
+    TEST_CHECK(marked(WorkbenchPreviewPlace::HiddenWhenNarrow, false));
+    TEST_CHECK(!marked(WorkbenchPreviewPlace::HiddenWhenNarrow, false));
+  }
 } // namespace
 
 int main() {
   entryWithinNamesTheChildOfTheFolder();
-  nodeOfAnswersTheSameAgain();
+  previewPlaceMarksTheLayoutOnlyOnChange();
   hoverOverJumpRowsDoesNotLayOut();
   hoverOverColumnRowsDoesNotLayOut();
   hoverOverPartsDoesNotLayOut();

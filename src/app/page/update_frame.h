@@ -16,7 +16,6 @@ public:
     m_pending = true;
     m_ask();
   }
-  bool pending() const { return m_pending; }
   // A frame that updates the whole page already did the work.
   void clear() { m_pending = false; }
 

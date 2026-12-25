@@ -34,6 +34,8 @@ namespace luciole {
     // Binds the shown tile of `id` again where it stands, with the hover it was bound with; false when no shown tile
     // holds that entry.
     bool restyle(EntryId id);
+    // Restyles the shown tile of `id`; when none shows it, calls `changed` with the row's index if the model holds it.
+    void rebindRow(EntryId id, const std::function<void(std::size_t)>& changed);
     // Record the listing presented by this view after all visible tiles have been bound.
     void finishLayout();
     bool onPointerPress(std::size_t index, float, float, float, float) override;
