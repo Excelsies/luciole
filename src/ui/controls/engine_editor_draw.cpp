@@ -129,7 +129,8 @@ void EngineEditorView::compose() {
   m_composedRow = index;
   // A broken line has no room for more, so its row alone gives way, as far as the caret needs it.
   const double caret = (m_composedCells.columnAt(at + m_composingCursor) + 1.0) * cellWidth();
-  const double room = (m_viewportWidth * m_scale) - gutter() - (2.0 * margin()) - (Style::scrollbarWidth * m_scale);
+  const double view = (m_viewportWidth * m_scale) - gutter() - (Style::scrollbarWidth * m_scale);
+  const double room = std::max(view, widthOfRows()) - (2.0 * margin());
   m_composedShift = laidOut() ? std::max(0.0, std::ceil(caret - room)) : 0;
 }
 

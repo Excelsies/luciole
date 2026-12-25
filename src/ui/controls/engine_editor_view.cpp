@@ -230,9 +230,10 @@ std::pair<double, double> EngineEditorView::overflow() const {
     return {0, 0};
   }
   const double bar = Style::scrollbarWidth * m_scale;
-  // Broken lines have nothing sideways, nor do those that are about to be.
-  const bool broken = laidOut() || (wantsLayout() && m_text.laysOut());
-  const double wide = broken ? 0 : (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
+  // Whole lines that are about to be broken have nothing sideways any more.
+  const double lines =
+      wantsLayout() && m_text.laysOut() ? 0 : (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
+  const double wide = laidOut() ? widthOfRows() : lines;
   const double high = (2.0 * margin()) + textTop(rows().rowCount);
   const double pastX = wide - ((m_viewportWidth * m_scale) - gutter());
   const double pastY = high - (m_viewportHeight * m_scale);
@@ -426,7 +427,7 @@ void EngineEditorView::reveal() {
   if (row) {
     const auto& cells = m_composedRow == row ? m_composedCells : cellsAt(*row);
     const auto column = cells.columnAt(caretByte() + m_composingCursor);
-    const double x = static_cast<double>(column) * cellWidth();
+    const double x = (static_cast<double>(column) * cellWidth()) - (m_composedRow == row ? m_composedShift : 0);
     const double width = (m_viewportWidth * m_scale) - gutter() - (overflow().second > 0 ? bar : 0);
     m_left = std::min(std::max(m_left, x + (2.0 * margin()) + cellWidth() - width), x);
     m_reveal = Reveal::None;

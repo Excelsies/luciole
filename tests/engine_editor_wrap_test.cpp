@@ -290,6 +290,7 @@ namespace {
     TEST_CHECK(!underlined(edge - 5) && underlined(edge - 4) && underlined(edge) && underlined(edge + 2));
     TEST_CHECK(!underlined(edge + 3) && !underlined(rows[1].position));
   }
+
   // Characters whose glyphs are not as wide as their cells, and scripts whose letters join or carry marks.
   void drawsEveryScript(::test::SceneCapture& capture) {
     const std::string text = "circled |①|②|⑳|Ⓐ| arrows |⟶|⟹|→|↔|⇒| signs |…|\u2014|№|™|℃|㏒|½|\n"
@@ -732,7 +733,6 @@ namespace {
     TEST_CHECK(fresh.view->topLine() == 200);
   }
 
-  // A jump leads to rows that were not known, and shows the caret's row.
   // Tab stops, in rows and in whole lines, in those the engine gives because of a fold too.
   void drawsTabs(::test::SceneCapture& capture) {
     std::string source = "one = [\n";
@@ -867,6 +867,83 @@ namespace {
     TEST_CHECK(rig.rowOf(end).position > end - 59 && x >= 0 && x + rig.view->names()->width() <= 400);
   }
 
+  // Where even the shortest rows do not fit, the view goes sideways to their ends, as it does for whole lines.
+  void goesSidewaysWhereRowsDoNotFit(::test::SceneCapture& capture) {
+    WrapRig rig(capture, "abcdefghijklmnopqrstuvwxyz\nshort\n" + prose(4000));
+    rig.view->setTextSize(26);
+    rig.width = 208;
+    rig.focus();
+    rig.settle();
+    TEST_CHECK(rig.rows().rows[1].position == 10 && rig.view->maxScrollX() > 0 && rig.view->scrollX() == 0);
+    const auto inView = [&](const std::optional<LayoutRect>& at) {
+      const float right = 208 - Style::scrollbarWidth;
+      return at && at->x >= 0 && at->x + at->width <= right && at->y >= 0 && at->y + at->height <= 300;
+    };
+    // The caret at the end of a full row and of a line, and back at its start.
+    TEST_CHECK(!inView(rig.cellAt(9)));
+    for (const std::uint32_t at : {9U, 26U, 32U}) {
+      rig.view->goTo(0);
+      rig.settle();
+      TEST_CHECK(rig.view->scrollX() == 0);
+      rig.view->goTo(at);
+      const auto pixels = rig.settle();
+      keep(pixels, std::format("engine-editor-wrap-sideways-{}", at), 1);
+      TEST_CHECK(inView(rig.view->caretRect()));
+    }
+    rig.view->goTo(9);
+    rig.settle();
+    const auto stood = rig.view->scrollX();
+    TEST_CHECK(stood > 0 && stood <= rig.view->maxScrollX());
+    // What is typed, and what is being composed, is in view as well.
+    rig.key(XKB_KEY_Left);
+    rig.type("Z");
+    rig.settle();
+    TEST_CHECK(inView(rig.view->caretRect()) && rig.view->scrollX() > 0);
+    TextInputEdit composing;
+    composing.preeditText = "abcdef";
+    composing.preeditCursorBegin = 6;
+    composing.preeditCursorEnd = 6;
+    composing.hasPreedit = true;
+    rig.view->textInputApplyEdit(composing);
+    rig.settle();
+    TEST_CHECK(inView(rig.view->caretRect()));
+    rig.view->textInputApplyEdit({});
+    rig.settle();
+    // By the wheel, no further than the rows go, and a click there finds its character.
+    rig.wheel(150, 100, false, 50);
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() == rig.view->maxScrollX() && inView(rig.cellAt(8)));
+    rig.clickOn(8);
+    TEST_CHECK(rig.head() == 8);
+    rig.wheel(150, 100, false, -50);
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() == 0);
+    // With room again there is nothing sideways, not even while the layout for it is on its way.
+    rig.view->goTo(9);
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() > 0);
+    rig.width = 400;
+    (void)rig.frame();
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() == 0 && rig.view->maxScrollX() == 0);
+    for (int width = 390; width > 340; width -= 7) {
+      rig.width = width;
+      (void)rig.frame();
+      TEST_CHECK(rig.view->maxScrollX() == 0);
+    }
+    // Whole lines that were scrolled start at their start once they are broken.
+    rig.width = 208;
+    rig.view->setWrapped(false);
+    rig.settle();
+    rig.view->scrollTo(600, 0);
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() == 600);
+    rig.view->setWrapped(true);
+    rig.settle();
+    TEST_CHECK(rig.view->scrollX() == 0 && rig.view->maxScrollX() > 0);
+  }
+
+  // A jump leads to rows that were not known, and shows the caret's row.
   void goesFar(::test::SceneCapture& capture) {
     WrapRig rig(capture, prose(300'000));
     rig.focus();
@@ -925,6 +1002,7 @@ int main() {
   goesOnWithoutAnAnswer(*capture);
   keepsItsPlace(*capture);
   goesFar(*capture);
+  goesSidewaysWhereRowsDoNotFit(*capture);
   drawsTabs(*capture);
   changesWhatIsFolded(*capture);
   offersNamesOnRows(*capture);

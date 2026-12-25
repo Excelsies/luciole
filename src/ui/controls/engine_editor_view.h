@@ -348,6 +348,8 @@ private:
   void startWrap();
   // Called when the view was moved without a scroll: it still is at its place.
   void keepPlace(double before);
+  // Device pixels that rows take with their margins where the shortest there are do not fit; else 0.
+  double widthOfRows() const;
   // Lines are about to go or to come back, in a layout that is on its way.
   bool linesChange() const;
   // They are, or the rows in view are still to come: the picture stays, for kPatience at most.
