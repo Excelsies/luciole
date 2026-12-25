@@ -936,6 +936,11 @@
       "unfold-all": "Unfold All",
       "uses": "Find All Uses"
     },
+    "declaration": {
+      "found": "Found: {count}",
+      "none": "This project does not declare it.",
+      "title": "Declaration of {name}"
+    },
     "engine": {
       "changed-while-edited": "This file changed on disk while it was edited. Saving asks before it replaces it.",
       "copy-failed": "No copy could be written: {reason}.",

@@ -46,6 +46,7 @@ namespace luciole::incant {
       std::string_view fileName, std::string content,
       std::move_only_function<void(std::optional<std::string> refusal)> done
   ) {
+    m_fileName = fileName;
     m_document.engine().greet(); // first, so that an engine that fails on this file is told from a bad program
     m_document.send(request::open(fileName, std::move(content)), [this, done = std::move(done)](Reply reply) mutable {
       const auto* failure = std::get_if<Failure>(&reply);
@@ -235,6 +236,16 @@ namespace luciole::incant {
   }
 
   void EditedText::content(ContentHandler handler) { fetch(true, std::move(handler)); }
+
+  void EditedText::scan(std::string name, Engine::Handler handler) {
+    copy([this, name = std::move(name), handler = std::move(handler)](auto content) mutable {
+      if (content) {
+        ask(request::scan(name, m_fileName, std::move(*content)), std::move(handler));
+      } else {
+        handler(Failure{.message = m_document.engine().reason(), .reason = FailureReason::Stopped});
+      }
+    });
+  }
 
   void EditedText::copy(ContentHandler handler) { fetch(false, std::move(handler)); }
 

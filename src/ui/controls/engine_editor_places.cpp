@@ -47,11 +47,46 @@ namespace {
 void EngineEditorView::followName(std::uint32_t position) {
   const auto revision = m_text.revision();
   m_text.ask(
-      incant::request::follow(position), [this, alive = std::weak_ptr<int>(m_alive), revision](incant::Reply reply) {
+      incant::request::follow(position),
+      [this, alive = std::weak_ptr<int>(m_alive), revision, position](incant::Reply reply) {
         auto* places = std::get_if<incant::Places>(&reply);
         // A place without a name is refused, and places in a text that has changed since lead elsewhere.
         if (!alive.expired() && places != nullptr && visible() && revision == m_text.revision()) {
-          choose(std::move(*places));
+          followed(std::move(*places), position);
+        }
+      }
+  );
+}
+
+void EngineEditorView::followed(incant::Places places, std::uint32_t position) {
+  const auto imports = [](const incant::Place& place) { return place.kind == incant::PlaceKind::Import; };
+  const bool declared = places.of == incant::PlacesOf::Declarations && !std::ranges::all_of(places.places, imports);
+  if (!hooks.declarationWanted || declared || places.places.empty()) {
+    choose(std::move(places));
+    return;
+  }
+  if (places.of == incant::PlacesOf::Declarations) {
+    hooks.declarationWanted(std::move(places.name));
+    return;
+  }
+  // The uses are given for a name that is declared at this place, and for one that is not declared at all. Which of the
+  // two it is, and whether the declaration is only an import, the uses of a scan tell.
+  auto name = places.name;
+  m_text.scan(
+      std::move(name),
+      [this, alive = std::weak_ptr<int>(m_alive), revision = m_text.revision(), position,
+       places = std::move(places)](incant::Reply reply) mutable {
+        if (alive.expired() || !visible() || revision != m_text.revision()) {
+          return;
+        }
+        const auto* const uses = std::get_if<incant::Places>(&reply);
+        const auto here = [&](const incant::Place& use) { return use.start <= position && position <= use.end; };
+        const auto* const own = uses != nullptr ? std::to_address(std::ranges::find_if(uses->places, here)) : nullptr;
+        const bool known = own != nullptr && own != uses->places.data() + uses->places.size();
+        if (known && (own->kind == incant::PlaceKind::Use || own->kind == incant::PlaceKind::Import)) {
+          hooks.declarationWanted(std::move(places.name));
+        } else {
+          choose(std::move(places));
         }
       }
   );

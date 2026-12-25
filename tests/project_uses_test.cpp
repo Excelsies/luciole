@@ -259,6 +259,52 @@ namespace {
     TEST_CHECK(changes == 0);
   }
 
+  // For a name the edited file does not declare: what declares it elsewhere. A single one is gone to by itself.
+  void listsDeclarations(::test::SceneCapture& capture) {
+    const Tree tree;
+    tree.write(".git", "");
+    tree.write("lib.rs", "pub fn total() -> u32 { 1 }\npub fn alone() {}\n");
+    tree.write("more.rs", "use lib::alone;\npub mod inner { pub fn total() {} }\nfn g(alone: u32) { alone; }\n");
+    const auto file = Location::fromPath(tree.write("main.rs", "fn main() { total(); }\n").native());
+    const auto lib = Location::fromPath((tree.root / "lib.rs").native());
+    std::vector<std::pair<Location, std::uint32_t>> chosen;
+    std::unique_ptr<UsesDialog> dialog;
+    std::unique_ptr<Flex> root;
+    const auto open = [&](std::string name, const std::optional<fs::path>& engine) {
+      const UsesDialog::Hooks hooks{
+          .close = [] {},
+          .changed = [] {},
+          .chosen =
+              [&](const Location& to, std::uint32_t at) {
+                chosen.emplace_back(to, at);
+                dialog.reset(); // from inside its own call
+              },
+      };
+      dialog = std::make_unique<UsesDialog>(
+          file, incant::Places{.of = incant::PlacesOf::Declarations, .name = std::move(name), .places = {}}, engine,
+          hooks
+      );
+      root = dialog->takeRoot();
+      root->setSize(600, 0);
+      Rig::until([&] { return !dialog || !dialog->searching(); });
+    };
+    // Neither the import nor the parameter counts.
+    open("alone", program());
+    TEST_CHECK(!dialog && (chosen == std::vector<std::pair<Location, std::uint32_t>>{{lib, 35U}}));
+    open("total", program());
+    TEST_CHECK(dialog && dialog->list().count() == 4 && dialog->list().title() == "Found: 2" && chosen.size() == 1);
+    luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "declarations-dialog", 1);
+    open("nowhere", program());
+    TEST_CHECK(dialog && dialog->list().count() == 0 && dialog->list().title() == "This project does not declare it.");
+    luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "declarations-dialog-none", 1);
+    dialog->list().key({.sym = XKB_KEY_Return, .utf32 = 0, .modifiers = 0, .pressed = true});
+    // A search that did not end well has not seen all, so nothing is gone to by itself.
+    open("total", "/bin/false");
+    TEST_CHECK(dialog && dialog->list().title().starts_with("Found: 0 · the search ended early"));
+    open("total", std::nullopt);
+    TEST_CHECK(dialog && chosen.size() == 1);
+  }
+
   // Dropped while git lists the project, git ends at once and nothing waits for it.
   void stopsListing() {
     const Tree tree;
@@ -325,6 +371,7 @@ int main() {
   if (const auto capture = ::test::SceneCapture::create(reason)) {
     setPalette(luciole::test::tiles::testPalette());
     listsUses(*capture);
+    listsDeclarations(*capture);
   } else {
     std::println("skipped the dialog: {}", reason);
   }

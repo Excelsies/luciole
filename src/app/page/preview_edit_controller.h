@@ -58,7 +58,7 @@ namespace luciole {
       bool missing = false; // with `replaces`: the file is gone, and `save` writes it anew
     };
 
-    // Find All Uses of a name of the edited file.
+    // Find All Uses of a name of the edited file, or its declarations in others when `places` are of these.
     struct Uses {
       Location file;
       incant::Places places;                                                    // in the text being edited

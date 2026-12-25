@@ -288,6 +288,8 @@ private:
 
   // engine_editor_places.cpp
   void followName(std::uint32_t position);
+  // Goes to what was found, or has the application look elsewhere when this text does not declare the name.
+  void followed(luciole::incant::Places places, std::uint32_t position);
   void choose(luciole::incant::Places places);
   // Lists what the text declares, with a field to filter it.
   void openOutline();

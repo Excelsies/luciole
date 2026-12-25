@@ -88,6 +88,9 @@ namespace luciole::incant {
     void edit(Request request);
     // A request that changes nothing, such as follow or copy.
     void ask(Request request, Engine::Handler handler);
+    // The uses of a name in this text, each that declares it with the kind of what it declares. The engine gets a copy
+    // of the text for it and reads that at once, so this is for a command of the user.
+    void scan(std::string name, Engine::Handler handler);
     // Puts these marks in the place of all of the layer's; rows() has those that touch it with the answer.
     void mark(std::uint32_t layer, const std::vector<Mark>& marks);
     // Runs `action` once settled() holds: now, or from the answer that settles it. A closed text drops it.
@@ -127,6 +130,7 @@ namespace luciole::incant {
     void close();
 
     Document m_document;
+    std::string m_fileName;
     std::string m_language;
     Rows m_rows;
     std::uint64_t m_heard = 0;

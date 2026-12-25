@@ -211,6 +211,7 @@ namespace luciole {
               );
             },
         .usesWanted = m_events.usesWanted,
+        .declarationWanted = m_events.declarationWanted,
         .jumping = m_events.jumping,
         .goBack = m_events.goBack,
         .mayGoBack = m_events.mayGoBack,

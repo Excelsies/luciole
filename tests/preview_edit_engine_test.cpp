@@ -426,6 +426,23 @@ namespace {
     TEST_CHECK(rig.uses->file == file && rig.uses->places.name == "alone");
     TEST_CHECK(rig.uses->places.places.size() == 2 && rig.uses->places.places[1].start == call);
 
+    // The declaration of a name this file does not declare is looked for in the others.
+    rig.uses.reset();
+    rig.editor->goTo(file, call);
+    rig.settle();
+    rig.type("not_");
+    rig.settle();
+    TEST_CHECK(rig.key(XKB_KEY_F12));
+    rig.frames([&] { return rig.uses.has_value(); });
+    TEST_CHECK(rig.uses->file == file && rig.uses->places.of == incant::PlacesOf::Declarations);
+    TEST_CHECK(rig.uses->places.places.empty() && rig.uses->places.name == "not_alone");
+    while (rig.editor->unsaved()) {
+      TEST_CHECK(rig.key('z', KeyMod::Ctrl));
+      rig.settle();
+    }
+    rig.editor->goTo(file, 4);
+    rig.settle();
+
     // To another file with unsaved changes: closing the question keeps everything, No goes there.
     const auto other = Location::fromPath((files.folder / "b.rs").native());
     rig.type("X");

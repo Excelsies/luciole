@@ -39,6 +39,9 @@ struct EditorHooks {
   std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted;
   // Find All Uses, with those in this text. When unset the view lists them itself.
   std::function<void(luciole::incant::Places uses)> usesWanted;
+  // Go to Declaration of a name this text does not declare, or only imports. When unset the view goes to the import, or
+  // to the uses here.
+  std::function<void(std::string name)> declarationWanted;
   // The caret is about to jump away from this position. Going back is the application's, which may hold other texts.
   std::function<void(std::uint32_t position)> jumping;
   // Go Back, and whether there is a place to go back to. The command is not there when either is unset.

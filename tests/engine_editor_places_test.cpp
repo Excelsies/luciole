@@ -1,9 +1,12 @@
 #include "engine_editor_rig.h"
 #include "ui/controls/input.h"
 
+#include <chrono>
+#include <cmath>
 #include <csignal>
 #include <format>
 #include <string>
+#include <thread>
 
 // Going to a place in the text by the list of what it declares: what the list has, its field, and an outline that is
 // closed, outdated or cut off while the engine reads.
@@ -215,8 +218,10 @@ namespace {
     TEST_CHECK(go("2:99") && rig.selections() == Selections{caret(16)} && rig.view->scrollY() == 0);
     TEST_CHECK(go("203") && rig.selections() == Selections{caret(end - 4)} && rig.view->scrollY() > 0);
     TEST_CHECK(go("1") && rig.selections() == Selections{caret(0)} && rig.view->scrollY() == 0);
+    TEST_CHECK(go("100") && std::abs(rig.view->caretRect().value().y - (rig.view->height() / 2)) < 30); // in the middle
+    TEST_CHECK(go("1"));
     TEST_CHECK(go("99999999999:99999999999") && rig.selections() == Selections{caret(end)});
-    TEST_CHECK(rig.left.size() == 6 && rig.content() == text);
+    TEST_CHECK(rig.left.size() == 8 && rig.content() == text);
 
     // What is no line is not left, and goes on being edited.
     for (const std::string_view wrong : {"", "0", "2:0", "2:", ":3", "-1", "1x", "1:2:3", "one"}) {
@@ -231,7 +236,7 @@ namespace {
     rig.press('4', 0, '4');
     TEST_CHECK(!rig.field().invalid() && rig.list().title() == "Go to a line from 1 to 203");
     rig.press(XKB_KEY_Return);
-    TEST_CHECK(rig.selections() == Selections{caret(7)} && rig.left.size() == 7);
+    TEST_CHECK(rig.selections() == Selections{caret(7)} && rig.left.size() == 9);
 
     // After an edit on its way, and with the view gone before the answer.
     rig.press('x', 0, 'x');
@@ -264,6 +269,120 @@ namespace {
     rig.press(XKB_KEY_Return);
     rig.settle();
     TEST_CHECK(!rig.view->lineHidden(4) && rig.text->rows().caretLine == 4 && rig.text->rows().caretColumn == 8);
+  }
+
+  // A name the text does not declare, or only imports, is the application's to find; every other one is found here.
+  void looksElsewhere(::test::SceneCapture& capture) {
+    const std::string text = "use shapes::area;\n"
+                             "fn own(size: u32) { area(size); lost(); own(1); }\n"
+                             "struct Kept;\n";
+    PlacesRig rig(capture, text, "a.rs");
+    std::vector<std::string> wanted;
+    const auto hook = [&] {
+      rig.view->hooks.declarationWanted = [&](std::string name) { wanted.push_back(std::move(name)); };
+    };
+    hook();
+    const auto at = [&](std::string_view what) { return static_cast<std::uint32_t>(text.find(what)); };
+    // What was asked is answered, also what was asked because of it: a scan takes its turn after the ones before it,
+    // while other requests pass them.
+    const auto answered = [&] {
+      for (int i = 0; i < 2; ++i) { // the declaration, and then its scan
+        bool done = false;
+        rig.text->scan("own", [&](const incant::Reply&) { done = true; });
+        Rig::until([&] { return done; });
+      }
+    };
+    const auto follow = [&](std::uint32_t position) {
+      rig.select({caret(position)});
+      rig.press(XKB_KEY_F12);
+      rig.settle();
+      answered();
+      rig.settle();
+    };
+    follow(at("area(size)"));
+    follow(at("area;"));
+    follow(at("lost") + 4); // right behind it
+    TEST_CHECK((wanted == std::vector<std::string>{"area", "area", "lost"}) && rig.view->places() == nullptr);
+    TEST_CHECK(rig.selections() == Selections{caret(at("lost") + 4)} && rig.left.empty());
+
+    follow(at("size);"));
+    TEST_CHECK(rig.selections() == Selections{caret(at("size:"))});
+    follow(at("size:")); // declared here, so where it is used
+    TEST_CHECK(rig.view->places() != nullptr && rig.list().count() == 2);
+    rig.press(XKB_KEY_Escape);
+    follow(at("own(size"));
+    TEST_CHECK(rig.view->places() != nullptr && rig.list().count() == 2);
+    rig.press(XKB_KEY_Escape);
+    follow(at("Kept"));
+    follow(at("struct"));
+    TEST_CHECK(rig.view->places() == nullptr && wanted.size() == 3 && rig.refusals.empty());
+
+    // The text changes, or the view goes, before it is known.
+    rig.select({caret(at("lost"))});
+    rig.press(XKB_KEY_F12);
+    rig.press('x', 0, 'x');
+    answered();
+    TEST_CHECK(wanted.size() == 3 && rig.view->places() == nullptr);
+    rig.press('z', kCtrl);
+    rig.settle();
+    // Nobody to ask: the import, and the uses here.
+    rig.view->hooks.declarationWanted = nullptr;
+    follow(at("area(size)"));
+    TEST_CHECK(rig.selections() == Selections{caret(at("area;"))} && wanted.size() == 3);
+  }
+
+  // An edit, the end of the view or that of the engine at any time while it is not known yet whether the text declares
+  // a name: nothing is looked for elsewhere after that.
+  void looksElsewhereUntilItGoes(::test::SceneCapture& capture) {
+    std::string text = "fn main() { lost(); }\n";
+    for (int i = 0; i < 4000; ++i) {
+      text += std::format("fn step{}() {{ step{}(); }}\n", i, i / 2);
+    }
+    const auto lost = static_cast<std::uint32_t>(text.find("lost"));
+    PlacesRig rig(capture, text, "a.rs");
+    int wanted = 0;
+    const auto ask = [&](int turns) {
+      rig.view->hooks.declarationWanted = [&](const std::string& name) { wanted += name == "lost" ? 1 : 100; };
+      rig.select({caret(lost)});
+      wanted = 0;
+      rig.press(XKB_KEY_F12);
+      for (int i = 0; i < turns && wanted == 0; ++i) {
+        (void)g_main_context_iteration(nullptr, FALSE);
+        std::this_thread::sleep_for(std::chrono::microseconds(200));
+      }
+      return wanted;
+    };
+    TEST_CHECK(ask(100'000) == 1);
+    int before = 0; // rounds that ended it before it was known
+    for (int round = 0; round < 60; ++round) {
+      const int known = ask(round);
+      before += known == 0 ? 1 : 0;
+      if (round % 2 == 0) {
+        rig.press('x', 0, 'x');
+      } else {
+        rig.dispatcher.setSceneRoot(nullptr);
+        rig.view.reset();
+      }
+      for (int i = 0; i < 2; ++i) { // the uses, and then the scan, which takes its turn among the requests
+        bool done = false;
+        rig.text->scan("lost", [&](const incant::Reply&) { done = true; });
+        Rig::until([&] { return done; });
+      }
+      TEST_CHECK(wanted == known);
+      if (round % 2 == 0) {
+        rig.press('z', kCtrl);
+      } else {
+        rig.makeView();
+        rig.hook();
+      }
+      rig.settle();
+    }
+    TEST_CHECK(before > 0 && rig.content() == text);
+    (void)ask(3);
+    const auto engine = incant::Engine::shared(program().value()).value();
+    TEST_CHECK(::kill(engine->pid(), SIGKILL) == 0);
+    Rig::until([&] { return rig.text->stopped(); });
+    TEST_CHECK(wanted <= 1);
   }
 
   // The list is closed, the text changes, or the view, the text's engine or all of them go while an answer is owed.
@@ -332,6 +451,8 @@ int main() {
   isInTheMenu(*capture);
   goesToALine(*capture);
   goesIntoAFold(*capture);
+  looksElsewhere(*capture);
+  looksElsewhereUntilItGoes(*capture);
   endsAtAnyTime(*capture);
   return 0;
 }
