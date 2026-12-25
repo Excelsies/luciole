@@ -22,17 +22,17 @@ void EngineEditorView::readPalette() {
 }
 
 void EngineEditorView::buildMeshes() {
-  const auto lines = linesAt(m_shownTop);
+  const auto range = rowsAt(m_shownTop);
   const bool drawn = m_painter.draw(kDrawBudget, m_dirty, [&] {
-    buildText(lines);
-    buildGutter(lines);
+    buildText(range);
+    buildGutter(range);
     addCarets();
   });
   if (!drawn) {
     return; // tried again with the next frame that is asked for
   }
   m_dirty = false;
-  keepPicture(lines);
+  keepPicture(range);
   // A caret that is not in view does not blink.
   if (m_caretBatch->quads() == 0) {
     m_blinkTimer.stop();
@@ -44,7 +44,7 @@ void EngineEditorView::buildMeshes() {
   }
 }
 
-void EngineEditorView::keepPicture(LineRange lines) {
+void EngineEditorView::keepPicture(RowRange range) {
   m_picture.begin({
       .left = gutter() + margin() - m_shownLeft,
       .top = m_shownTop,
@@ -53,23 +53,38 @@ void EngineEditorView::keepPicture(LineRange lines) {
       .cellWidth = std::max(1, cellWidth()),
       .cellHeight = cellHeight(),
       .width = m_viewportWidth * m_scale,
+      .layout = rows().layout,
       .edits = m_text.answeredEdits(),
   });
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const auto index = rowOf(line);
+  std::optional<std::uint32_t> start; // of the line the last row is of
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto index = indexOf(number);
     if (!index) {
-      m_picture.addUnknown(lineTop(line));
+      start.reset();
+      m_picture.addUnknown(rowTop(number));
       continue;
     }
     const auto& row = rowAt(*index);
+    if (!row.goneOn) {
+      start = row.position;
+    } else if (!start) {
+      auto first = *index;
+      while (first > 0 && rowAt(first).goneOn) {
+        --first;
+      }
+      start = rowAt(first).position; // or of the part of it that is known
+    }
+    const auto ended = lineTo(number);
     const bool composed = m_composedRow == index;
     m_picture.add(
         {
-            .top = lineTop(line),
+            .top = rowTop(number),
             .position = row.position,
             .bytes = static_cast<std::uint32_t>(row.text.size()),
-            .closed = m_folds && m_folds->closedAt(line) != nullptr,
-            .composedAt = composed ? std::min(rows().caretColumn, static_cast<std::uint32_t>(row.text.size())) : 0,
+            .line = *start,
+            .starts = !row.goneOn,
+            .closed = m_folds && ended && m_folds->closedAt(*ended) != nullptr,
+            .composedAt = composed ? std::min(caretByte(), static_cast<std::uint32_t>(row.text.size())) : 0,
             .composed = composed ? static_cast<std::uint32_t>(m_composing.size()) : 0,
         },
         shownRow(*index).cells
@@ -86,13 +101,13 @@ luciole::RowPainter::Row EngineEditorView::shownRow(std::size_t index) const {
 }
 
 void EngineEditorView::compose() {
-  const auto index = rowOf(rows().caretLine);
+  const auto index = caretIndex();
   if (m_composing.empty() || !index) {
     m_composedRow.reset();
     return;
   }
   const auto& row = rowAt(*index);
-  const auto at = std::min<std::size_t>(rows().caretColumn, row.text.size());
+  const auto at = std::min<std::size_t>(caretByte(), row.text.size());
   const auto length = static_cast<std::uint32_t>(m_composing.size());
   m_composedText = row.text;
   m_composedText.insert(at, m_composing);
@@ -112,37 +127,37 @@ void EngineEditorView::compose() {
   m_composedRow = index;
 }
 
-void EngineEditorView::buildText(LineRange lines) {
+void EngineEditorView::buildText(RowRange range) {
   m_painter.begin(*m_textBatch);
   const double width = m_viewportWidth * m_scale;
-  const auto caret = rows().caretLine;
+  const auto caret = rows().caretRow;
   const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
-  if (!selecting && caret >= lines.first && caret < lines.last) {
-    m_textBatch->addRect(0, lineTop(caret), width, cellHeight(), m_lineColor);
+  if (!selecting && caret >= range.first && caret < range.last) {
+    m_textBatch->addRect(0, rowTop(caret), width, cellHeight(), m_lineColor);
   }
-  addSelections(lines);
-  addMatches(lines);
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    if (const auto index = rowOf(line)) {
-      m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, lineTop(line), width);
+  addSelections(range);
+  addMatches(range);
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    if (const auto index = indexOf(number)) {
+      m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, rowTop(number), width);
       if (m_composedRow == index) {
-        addComposingLine(lineTop(line));
+        addComposingLine(rowTop(number));
       }
     }
   }
-  addHiddenSigns(lines);
-  addMarks(lines);
-  addBrackets(lines);
+  addHiddenSigns(range);
+  addMarks(range);
+  addBrackets(range);
   addLink();
   m_textBatch->end();
 }
 
-void EngineEditorView::addSelections(LineRange lines) {
+void EngineEditorView::addSelections(RowRange range) {
   const auto& known = rows();
   const double origin = margin() - m_shownLeft;
   const double right = m_viewportWidth * m_scale;
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const auto index = rowOf(line);
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto index = indexOf(number);
     if (!index) {
       continue;
     }
@@ -155,19 +170,19 @@ void EngineEditorView::addSelections(LineRange lines) {
       }
       const auto from = std::max(selection.start(), row.position) - row.position;
       const double x = origin + (static_cast<double>(shown.cells.columnAt(from)) * cellWidth());
-      // A selection that goes on past the line's end takes the rest of the line.
+      // A selection that goes on past the row's end takes the rest of the row.
       const double to = selection.end() > end
           ? right
           : origin + (static_cast<double>(shown.cells.columnAt(selection.end() - row.position)) * cellWidth());
-      m_textBatch->addRect(x, lineTop(line), to - x, cellHeight(), m_painter.selectionColor());
+      m_textBatch->addRect(x, rowTop(number), to - x, cellHeight(), m_painter.selectionColor());
     }
   }
 }
 
 void EngineEditorView::addComposingLine(double y) {
   const double origin = margin() - m_shownLeft;
-  const auto start = m_composedCells.columnAt(rows().caretColumn);
-  const auto end = m_composedCells.columnAt(rows().caretColumn + m_composing.size());
+  const auto start = m_composedCells.columnAt(caretByte());
+  const auto end = m_composedCells.columnAt(caretByte() + m_composing.size());
   const double thick = std::max(1.0, std::round(m_scale));
   m_textBatch->addRect(
       origin + (start * cellWidth()), y + cellHeight() - thick, (end - start) * cellWidth(), thick,
@@ -181,8 +196,8 @@ void EngineEditorView::addCarets() {
   const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(kCaretWidth * m_scale));
   for (const auto& selection : known.selections) {
-    const auto holding = rowHolding(selection.head);
-    if (!holding || m_lineRows.hidden(lineOfRow(*holding))) {
+    const auto holding = indexHolding(selection.head);
+    if (!holding || m_lineRows.hidden(numberOf(*holding))) {
       continue;
     }
     const auto index = *holding;
@@ -191,12 +206,12 @@ void EngineEditorView::addCarets() {
     if (byte > row.text.size()) {
       continue; // below the rows known, or in the part of a line that was cut off
     }
-    if (m_composedRow == index && byte >= known.caretColumn) {
-      byte += static_cast<std::uint32_t>(byte == known.caretColumn ? m_composingCursor : m_composing.size());
+    if (m_composedRow == index && byte >= caretByte()) {
+      byte += static_cast<std::uint32_t>(byte == caretByte() ? m_composingCursor : m_composing.size());
     }
     const auto column = shownRow(index).cells.columnAt(byte);
     const double x = origin + (static_cast<double>(column) * cellWidth());
-    const double y = lineTop(lineOfRow(index));
+    const double y = rowTop(numberOf(index));
     const bool inView = x + thick > 0
         && x < (m_viewportWidth * m_scale) - gutter()
         && y + cellHeight() > 0
@@ -208,15 +223,19 @@ void EngineEditorView::addCarets() {
   m_caretBatch->end();
 }
 
-void EngineEditorView::buildGutter(LineRange lines) {
+void EngineEditorView::buildGutter(RowRange range) {
   m_painter.begin(*m_gutterBatch);
-  addLineMarks(lines);
-  addFoldSigns(lines);
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const auto number = std::format("{}", line + 1);
-    const double x = static_cast<double>(1 + digits() - number.size()) * cellWidth();
-    const auto& color = line == rows().caretLine ? m_painter.plainColor() : m_painter.quietColor();
-    m_painter.addPlain(*m_gutterBatch, number, x, lineTop(line), color);
+  addLineMarks(range);
+  addFoldSigns(range);
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto line = lineFrom(number);
+    if (!line) {
+      continue;
+    }
+    const auto label = std::format("{}", *line + 1);
+    const double x = static_cast<double>(1 + digits() - label.size()) * cellWidth();
+    const auto& color = *line == rows().caretLine ? m_painter.plainColor() : m_painter.quietColor();
+    m_painter.addPlain(*m_gutterBatch, label, x, rowTop(number), color);
   }
   m_gutterBatch->end();
 }

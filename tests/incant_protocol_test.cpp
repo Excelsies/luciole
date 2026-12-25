@@ -51,7 +51,7 @@ namespace {
     TEST_CHECK(view.document == 3 && view.lineCount == 12 && view.modified);
     TEST_CHECK(view.selections.size() == 2 && view.selections[0] == (incant::Selection{.anchor = 1, .head = 4}));
     TEST_CHECK(view.selections[1].start() == 6 && view.selections[1].end() == 9);
-    TEST_CHECK(view.caretLine == 5 && view.caretColumn == 2 && view.firstLine == 4 && view.rows.size() == 2);
+    TEST_CHECK(view.caretLine == 5 && view.caretColumn == 2 && view.firstRow == 4 && view.rows.size() == 2);
     TEST_CHECK(
         view.rows[0].position == 40 && view.rows[0].text == "let x" && view.rows[0].colored && !view.rows[0].cut
     );

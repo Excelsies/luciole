@@ -246,6 +246,7 @@ namespace {
       for (const auto text : {std::string_view("a"), middle, std::string_view("c")}) {
         auto& row = rows.rows.emplace_back();
         row.position = position;
+        row.line = static_cast<std::uint32_t>(rows.rows.size()) - 1;
         row.text = text;
         position += static_cast<std::uint32_t>(text.size()) + 1;
       }
@@ -326,7 +327,7 @@ namespace {
         broken.rig.settle();
       }
       const auto line = last ? broken.rig.text->rows().lineCount - 1 : 10;
-      const auto& row = broken.rig.text->rows().rows[line - broken.rig.text->rows().firstLine];
+      const auto& row = broken.rig.text->rows().rows[line - broken.rig.text->rows().firstRow];
       const auto start = row.position;
       const auto length = static_cast<std::uint32_t>(row.text.size());
       broken.rig.select({caret(start + length)});
@@ -596,11 +597,11 @@ namespace {
       const bool beside = below(2) == 0; // where the edits are
       for (int tries = 0; tries < 50; ++tries) {
         auto index = below(rows.rows.size());
-        const bool atCaret = tries < 10 && beside && rows.caretLine >= rows.firstLine;
-        if (atCaret && rows.caretLine - rows.firstLine < rows.rows.size()) {
-          index = rows.caretLine - rows.firstLine;
+        const bool atCaret = tries < 10 && beside && rows.caretLine >= rows.firstRow;
+        if (atCaret && rows.caretLine - rows.firstRow < rows.rows.size()) {
+          index = rows.caretLine - rows.firstRow;
         }
-        const auto line = rows.firstLine + static_cast<std::uint32_t>(index);
+        const auto line = rows.firstRow + static_cast<std::uint32_t>(index);
         const auto& row = rows.rows[index];
         const auto cells = luciole::editing::RowCells(row.text).between(0, UINT32_MAX);
         auto which = below(cells.size() + 1);

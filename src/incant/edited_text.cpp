@@ -177,7 +177,7 @@ namespace luciole::incant {
     if (after == m_rows.rows.end() && position > row.position + row.text.size()) {
       return std::nullopt; // below the rows, or in what was cut off
     }
-    return m_rows.firstLine + static_cast<std::uint32_t>(std::distance(m_rows.rows.begin(), after)) - 1;
+    return row.line;
   }
 
   void EditedText::take(Rows rows, Cause cause) {

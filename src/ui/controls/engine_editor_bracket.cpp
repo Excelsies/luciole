@@ -29,13 +29,13 @@ void EngineEditorView::seekBracket() {
     m_bracket.reset();
     m_dirty = true;
   }
-  const auto index = plain ? rowOf(known.caretLine) : std::nullopt;
+  const auto index = plain ? caretIndex() : std::nullopt;
   if (!index) {
     return; // asked once the caret's line is known
   }
   m_bracketOf = of;
   const auto& text = rowAt(*index).text;
-  const auto at = known.caretColumn;
+  const auto at = caretByte();
   const auto bracket = [&](std::size_t byte) { return byte < text.size() && kBrackets.contains(text[byte]); };
   if (!bracket(at) && (at == 0 || !bracket(at - 1))) {
     return;
@@ -57,7 +57,7 @@ void EngineEditorView::seekBracket() {
   });
 }
 
-void EngineEditorView::addBrackets(LineRange lines) {
+void EngineEditorView::addBrackets(RowRange range) {
   if (!m_bracket) {
     return;
   }
@@ -65,18 +65,19 @@ void EngineEditorView::addBrackets(LineRange lines) {
   const bool pair = m_bracket->state == incant::BracketState::Pair;
   const auto color = colorForRole(pair ? ColorRole::OnSurfaceVariant : ColorRole::Error);
   const auto frame = [&](std::uint32_t position) {
-    const auto index = rowHolding(position);
+    const auto index = indexHolding(position);
     if (!index) {
       return;
     }
-    const auto line = lineOfRow(*index);
+    const auto number = numberOf(*index);
     const auto byte = position - rowAt(*index).position;
-    if (byte >= rowAt(*index).text.size() || line < lines.first || line >= lines.last || m_lineRows.hidden(line)) {
+    const bool inView = number >= range.first && number < range.last && !m_lineRows.hidden(number);
+    if (byte >= rowAt(*index).text.size() || !inView) {
       return;
     }
     const double x =
         margin() - m_shownLeft + (static_cast<double>(shownRow(*index).cells.columnAt(byte)) * cellWidth());
-    const double y = lineTop(line);
+    const double y = rowTop(number);
     m_textBatch->addRect(x, y, cellWidth(), thick, color);
     m_textBatch->addRect(x, y + cellHeight() - thick, cellWidth(), thick, color);
     m_textBatch->addRect(x, y, thick, cellHeight(), color);

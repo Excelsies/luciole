@@ -345,7 +345,7 @@ namespace {
     // What is at the top of the view stays there when room above it comes or goes.
     rig.view->scrollTo(0, 60 * high);
     rig.settle();
-    const auto shown = rig.text->rows().firstLine + 20;
+    const auto shown = rig.text->rows().firstRow + 20;
     const auto at = top(shown);
     rig.view->removeElement(below.id);
     rig.settle();

@@ -57,7 +57,7 @@ namespace {
 
   std::uint32_t at(const Rig& rig, std::uint32_t line, std::uint32_t byte) {
     const auto& known = rig.text->rows();
-    return known.rows[line - known.firstLine].position + byte;
+    return known.rows[line - known.firstRow].position + byte;
   }
 
   // A place on the sign beside a line.

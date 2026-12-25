@@ -138,7 +138,7 @@ namespace {
     held.caret(static_cast<std::uint32_t>(held.content().find("line30")));
     held.text->look(25, 10);
     held.content();
-    TEST_CHECK(held.text->rows().firstLine == 25 && held.text->rows().marks.empty());
+    TEST_CHECK(held.text->rows().firstRow == 25 && held.text->rows().marks.empty());
   }
 
   // Many edits of every kind, some while others are on their way, with several carets, against the text itself.

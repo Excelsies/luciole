@@ -96,8 +96,8 @@ void EngineEditorView::wirePointer() {
   });
 }
 
-std::uint32_t EngineEditorView::lineAt(float y) const {
-  return m_lineRows.shownAt(std::min(lineUnder((y * m_scale) + m_shownTop - margin()), rows().lineCount - 1));
+std::uint32_t EngineEditorView::rowAtHeight(float y) const {
+  return m_lineRows.shownAt(std::min(rowUnder((y * m_scale) + m_shownTop - margin()), rows().rowCount - 1));
 }
 
 double EngineEditorView::columnAt(float x) const {
@@ -110,12 +110,16 @@ bool EngineEditorView::nearPress(float x, float y) const {
 
 EngineEditorView::Place EngineEditorView::placeAt(float x, float y) {
   const bool outside = x < 0 || y < 0 || x >= m_viewportWidth || y >= m_viewportHeight;
-  const bool still = m_picture.current() && m_text.settled() && m_measured == m_text.heard() && !rows().rows.empty();
+  const bool still = m_picture.current()
+      && m_picture.frame().layout == rows().layout
+      && m_text.settled()
+      && m_measured == m_text.heard()
+      && !rows().rows.empty();
   if (!outside || !still) {
     return m_picture.at(x, y);
   }
-  // A drag may leave what is drawn, and then the lines that are known; the nearest one then stands in.
-  const auto index = rowNear(lineAt(y));
+  // A drag may leave what is drawn, and then the rows that are known; the nearest one then stands in.
+  const auto index = indexNear(rowAtHeight(y));
   const auto& cells = cellsAt(index);
   const auto under = rowAt(index).position + cells.byteUnder(columnAt(x));
   const auto near = rowAt(index).position + cells.byteNear(columnAt(x));
@@ -130,7 +134,7 @@ EngineEditorView::Place EngineEditorView::placeAt(float x, float y) {
 }
 
 std::optional<std::size_t> EngineEditorView::rowWith(std::uint32_t position) const {
-  const auto index = rowHolding(position);
+  const auto index = indexHolding(position);
   return index && position - rowAt(*index).position <= rowAt(*index).text.size() ? index : std::nullopt;
 }
 
@@ -147,8 +151,8 @@ std::optional<std::uint32_t> EngineEditorView::positionOf(const Place& place, bo
 }
 
 std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
-  const auto index = rowOf(rows().caretLine);
-  return index ? std::optional(rowAt(*index).position + rows().caretColumn) : std::nullopt;
+  const auto index = caretIndex();
+  return index ? std::optional(rowAt(*index).position + caretByte()) : std::nullopt;
 }
 
 void EngineEditorView::press(const Turn& turn, const Press& press) {
@@ -255,7 +259,7 @@ void EngineEditorView::extendTo(const Turn& turn, const Place& place) {
       first = row.position + static_cast<std::uint32_t>(run.first);
       last = row.position + static_cast<std::uint32_t>(run.second);
     } else {
-      const auto next = rowOf(lineOfRow(*index) + 1);
+      const auto next = indexOf(numberOf(*index) + 1);
       first = row.position;
       last = next ? rowAt(*next).position : row.position + static_cast<std::uint32_t>(row.text.size());
     }

@@ -18,42 +18,107 @@ namespace luciole::incant {
     constexpr std::string_view kPairs = "()[]{}\"'`";
     constexpr auto kEnd = Moved::Stretch::kEnd;
 
-    std::int64_t endOf(const Row& row) { return static_cast<std::int64_t>(row.position) + std::ssize(row.text); }
+    struct Line {
+      std::int64_t number = 0;
+      std::int64_t position = 0; // of the first byte known
+      std::string_view text;
+      bool late = false; // the line starts before that
+      bool cut = false;  // the line goes on after the text
 
-    const Row* lineOf(const Rows& known, std::int64_t line) {
-      const auto index = line - known.firstLine;
-      return index >= 0 && index < std::ssize(known.rows) ? &known.rows[static_cast<std::size_t>(index)] : nullptr;
-    }
+      std::int64_t end() const { return position + std::ssize(text); }
+    };
 
-    // The known line that has this byte or ends there; none for the part of a long line that is not given.
-    const Row* holding(const Rows& known, std::int64_t byte) {
-      const auto after = std::ranges::upper_bound(known.rows, byte, {}, [](const Row& row) {
-        return static_cast<std::int64_t>(row.position);
-      });
-      return after != known.rows.begin() && byte <= endOf(*std::prev(after)) ? &*std::prev(after) : nullptr;
-    }
+    // The known rows as lines, however a layout broke them. Those it hides are missing between two others.
+    class KnownLines {
+    public:
+      explicit KnownLines(const Rows& known) : m_count(known.lineCount), m_selections(known.selections) {
+        std::size_t bytes = 0;
+        for (const auto& row : known.rows) {
+          bytes += known.layout != 0 ? row.text.size() : 0;
+        }
+        m_text.reserve(bytes); // so that no view into it moves
+        m_lines.reserve(known.rows.size());
+        const Row* before = nullptr;
+        for (const auto& row : known.rows) {
+          std::string_view text = row.text;
+          if (known.layout != 0) {
+            m_text += row.text;
+            text = std::string_view(m_text).substr(m_text.size() - row.text.size());
+          }
+          if (before != nullptr && before->goesOn && row.goneOn && m_lines.back().end() == row.position) {
+            auto& line = m_lines.back();
+            line.text = {line.text.data(), line.text.size() + text.size()};
+            line.cut = row.cut || row.goesOn;
+          } else {
+            m_lines.push_back({
+                .number = row.line,
+                .position = row.position,
+                .text = text,
+                .late = row.goneOn,
+                .cut = row.cut || row.goesOn,
+            });
+          }
+          before = &row;
+        }
+      }
+      KnownLines(const KnownLines&) = delete;
+      KnownLines& operator=(const KnownLines&) = delete;
 
-    std::optional<std::int64_t> sizeOf(const Rows& known) {
-      const bool whole =
-          !known.rows.empty() && known.firstLine + known.rows.size() >= known.lineCount && !known.rows.back().cut;
-      return whole ? std::optional(endOf(known.rows.back())) : std::nullopt;
+      std::uint32_t count() const noexcept { return m_count; }
+      const std::vector<Selection>& selections() const noexcept { return m_selections; }
+      const std::vector<Line>& known() const noexcept { return m_lines; }
+
+      const Line* at(std::int64_t number) const {
+        const auto line = std::ranges::lower_bound(m_lines, number, {}, &Line::number);
+        return line != m_lines.end() && line->number == number ? &*line : nullptr;
+      }
+      // The one right after another, or right before it.
+      const Line* beside(const Line& line, std::int64_t by) const { return at(line.number + by); }
+      // The last one above a line, with others between them that are not known perhaps.
+      const Line* above(std::int64_t number) const {
+        const auto line = std::ranges::lower_bound(m_lines, number, {}, &Line::number);
+        return line != m_lines.begin() ? &*std::prev(line) : nullptr;
+      }
+      // The one that has this byte or ends there; none for a part of a line that is not given.
+      const Line* holding(std::int64_t byte) const {
+        const auto after = std::ranges::upper_bound(m_lines, byte, {}, &Line::position);
+        return after != m_lines.begin() && byte <= std::prev(after)->end() ? &*std::prev(after) : nullptr;
+      }
+      // The bytes of the text, when its end is known.
+      std::optional<std::int64_t> size() const {
+        const bool whole = !m_lines.empty() && m_lines.back().number + 1 >= m_count && !m_lines.back().cut;
+        return whole ? std::optional(m_lines.back().end()) : std::nullopt;
+      }
+
+    private:
+      std::uint32_t m_count = 0;
+      const std::vector<Selection>& m_selections;
+      std::vector<Line> m_lines;
+      std::string m_text; // of the lines, when the rows are not whole ones
+    };
+
+    // Whether two texts are the same as far as both are known.
+    bool alike(const Line& one, const Line& other) {
+      const auto size = std::min(one.cut ? one.text.size() : SIZE_MAX, other.cut ? other.text.size() : SIZE_MAX);
+      return one.text.substr(0, size) == other.text.substr(0, size);
     }
 
     // The bytes from a line on that moved alike, and by how many. The first is kEnd when no line is left there.
-    std::optional<Moved::Stretch> below(const Rows& before, const Rows& after, const TouchedLines& touched) {
-      const auto end = static_cast<std::int64_t>(before.firstLine) + std::ssize(before.rows);
-      for (auto line = std::max<std::int64_t>(touched.lastBefore() + 1, before.firstLine); line < end; ++line) {
-        if (const auto* const now = lineOf(after, line + touched.moved)) {
-          const auto& row = *lineOf(before, line);
-          if (row.text != now->text) {
-            return std::nullopt;
-          }
-          return Moved::Stretch{.first = row.position, .by = static_cast<std::int64_t>(now->position) - row.position};
+    std::optional<Moved::Stretch>
+    below(const KnownLines& before, const KnownLines& after, const TouchedLines& touched) {
+      for (const auto& line : before.known()) {
+        const auto* const now = line.number > touched.lastBefore() ? after.at(line.number + touched.moved) : nullptr;
+        if (now == nullptr || line.late || now->late) {
+          continue;
         }
+        if (!alike(line, *now)) {
+          return std::nullopt;
+        }
+        return Moved::Stretch{.first = static_cast<std::uint32_t>(line.position), .by = now->position - line.position};
       }
-      const auto was = sizeOf(before);
-      const auto is = sizeOf(after);
-      const bool none = touched.lastBefore() + 1 >= before.lineCount;
+      const auto was = before.size();
+      const auto is = after.size();
+      const bool none = touched.lastBefore() + 1 >= before.count();
       return none && was && is ? std::optional(Moved::Stretch{.first = kEnd, .by = *is - *was}) : std::nullopt;
     }
 
@@ -90,29 +155,30 @@ namespace luciole::incant {
     };
 
     // The first byte behind a new line break that surely stayed behind it, or kEnd when there is none.
-    std::optional<std::int64_t> behindBreak(const Rows& before, std::int64_t end, bool blanksGo) {
-      const auto* const row = holding(before, end);
-      if (row == nullptr) {
+    std::optional<std::int64_t> behindBreak(const KnownLines& before, std::int64_t end, bool blanksGo) {
+      const auto* const line = before.holding(end);
+      if (line == nullptr) {
         return std::nullopt;
       }
-      const auto text = std::string_view(row->text).substr(static_cast<std::size_t>(end - row->position));
+      const auto text = line->text.substr(static_cast<std::size_t>(end - line->position));
       // The engine may take blanks away there.
       const auto next = blanksGo ? text.find_first_not_of(kBlanks) : (text.empty() ? std::string_view::npos : 0);
       if (next != std::string_view::npos) {
         return end + static_cast<std::int64_t>(next);
       }
-      if (row->cut) {
+      if (line->cut) {
         return std::nullopt;
       }
       // Whether the end of the line is before the new break or after it is anyone's guess.
-      if (row != &before.rows.back()) {
-        return (row + 1)->position;
+      if (const auto* const following = before.beside(*line, 1)) {
+        return following->position;
       }
-      return sizeOf(before) ? std::optional<std::int64_t>(kEnd) : std::nullopt;
+      return before.size() ? std::optional<std::int64_t>(kEnd) : std::nullopt;
     }
 
     // By how many bytes the text before a selection moved, where the selection after the edit tells.
-    std::optional<std::int64_t> movedTo(const Rows& after, const Selection& was, const Selection& is, EditSent edit) {
+    std::optional<std::int64_t>
+    movedTo(const KnownLines& after, const Selection& was, const Selection& is, EditSent edit) {
       const auto by = static_cast<std::int64_t>(is.start()) - was.start();
       if (edit.kind == EditSent::Kind::EraseForward) {
         return by;
@@ -121,24 +187,28 @@ namespace luciole::incant {
         return by - 1;
       }
       // Between a new line break and the caret after it there is only indentation.
-      const auto* const row = holding(after, is.start());
-      if (row == nullptr || row == &after.rows.front()) {
+      const auto* const line = after.holding(is.start());
+      const auto* const broken = line != nullptr && !line->late ? after.beside(*line, -1) : nullptr;
+      if (broken == nullptr || broken->cut) {
         return std::nullopt;
       }
-      const auto lineBreak = row->position - endOf(*(row - 1));
-      return static_cast<std::int64_t>(row->position) - lineBreak - was.start();
+      return broken->end() - was.start();
     }
 
     // Whether erasing before this caret may have taken the partner behind it as well.
-    bool mayTakePartner(const Rows& before, const Selection& was) {
-      const auto* const row = holding(before, was.end());
-      const auto byte = row != nullptr ? was.end() - row->position : 0;
-      return row == nullptr || (was.empty() && byte < row->text.size() && kPairs.contains(row->text[byte]));
+    bool mayTakePartner(const KnownLines& before, const Selection& was) {
+      const auto* const line = before.holding(was.end());
+      if (line == nullptr || !was.empty()) {
+        return line == nullptr;
+      }
+      const auto behind = line->text.substr(static_cast<std::size_t>(was.end() - line->position));
+      return behind.empty() ? line->cut : kPairs.contains(behind.front());
     }
 
     // One selection and what the edit did there, when the text after it moved by `next`.
     bool around(
-        Around& out, const Rows& before, const Selection& was, const Selection& is, EditSent edit, std::int64_t next
+        Around& out, const KnownLines& before, const Selection& was, const Selection& is, EditSent edit,
+        std::int64_t next
     ) {
       using enum EditSent::Kind;
       const auto start = static_cast<std::int64_t>(was.start());
@@ -169,10 +239,10 @@ namespace luciole::incant {
     }
 
     std::optional<std::vector<Moved::Stretch>>
-    aroundSelections(const Rows& before, const Rows& after, EditSent edit, std::int64_t by) {
+    aroundSelections(const KnownLines& before, const KnownLines& after, EditSent edit, std::int64_t by) {
       using enum EditSent::Kind;
-      const auto& was = before.selections;
-      const auto& is = after.selections;
+      const auto& was = before.selections();
+      const auto& is = after.selections();
       const bool inOrder =
           std::ranges::is_sorted(was, {}, &Selection::start) && std::ranges::is_sorted(is, {}, &Selection::start);
       if (was.empty() || was.size() != is.size() || !inOrder) {
@@ -201,27 +271,27 @@ namespace luciole::incant {
     // Whether the text of the lines touched is where the stretches say. What is not given of a long line is not looked
     // at.
     bool holds(
-        const Rows& before, const Rows& after, const std::vector<Moved::Stretch>& stayed, const TouchedLines& touched
+        const KnownLines& before, const KnownLines& after, const std::vector<Moved::Stretch>& stayed,
+        const TouchedLines& touched
     ) {
-      for (std::int64_t line = touched.first; line <= touched.lastBefore(); ++line) {
-        const auto* const row = lineOf(before, line);
-        if (row == nullptr) {
+      for (std::int64_t number = touched.first; number <= touched.lastBefore(); ++number) {
+        const auto* const line = before.at(number);
+        if (line == nullptr) {
           return false;
         }
         for (const auto& stretch : stayed) {
-          const auto first = std::max<std::int64_t>(stretch.first, row->position);
-          const auto last = std::min<std::int64_t>(stretch.last, endOf(*row));
-          const bool withEnd = !row->cut && first <= endOf(*row) && stretch.last > endOf(*row);
+          const auto first = std::max<std::int64_t>(stretch.first, line->position);
+          const auto last = std::min<std::int64_t>(stretch.last, line->end());
+          const bool withEnd = !line->cut && first <= line->end() && stretch.last > line->end();
           if (first >= last && !withEnd) {
             continue;
           }
-          const auto* const now = holding(after, first + stretch.by);
+          const auto* const now = after.holding(first + stretch.by);
           if (now == nullptr) {
             return false;
           }
-          const auto text = std::string_view(row->text).substr(static_cast<std::size_t>(first - row->position));
-          const auto there =
-              std::string_view(now->text).substr(static_cast<std::size_t>(first + stretch.by - now->position));
+          const auto text = line->text.substr(static_cast<std::size_t>(first - line->position));
+          const auto there = now->text.substr(static_cast<std::size_t>(first + stretch.by - now->position));
           const auto size = static_cast<std::size_t>(last - first);
           const bool same = now->cut ? text.substr(0, size).starts_with(there.substr(0, size))
                                      : there.starts_with(text.substr(0, size));
@@ -257,13 +327,15 @@ namespace luciole::incant {
     }
   }
 
-  Moved movedBy(const Rows& before, const Rows& after, EditSent edit, const std::optional<TouchedLines>& touched) {
-    if (edit.indents && std::ranges::all_of(before.selections, &Selection::empty)) {
+  Moved movedBy(const Rows& was, const Rows& is, EditSent edit, const std::optional<TouchedLines>& touched) {
+    if (edit.indents && std::ranges::all_of(was.selections, &Selection::empty)) {
       edit.kind = EditSent::Kind::Insert;
     }
     if (!touched || edit.kind == EditSent::Kind::Other) {
       return {};
     }
+    const KnownLines before(was);
+    const KnownLines after(is);
     const auto under = below(before, after, *touched);
     if (under) {
       if (auto exact = aroundSelections(before, after, edit, under->by);
@@ -272,10 +344,12 @@ namespace luciole::incant {
       }
     }
     std::vector<Moved::Stretch> stayed;
-    if (const auto* const row = lineOf(before, touched->first); row != nullptr && row->position > 0) {
-      stayed.push_back({.last = row->position});
-    } else if (row == nullptr && !before.rows.empty() && touched->first > before.firstLine && !before.rows.back().cut) {
-      stayed.push_back({.last = static_cast<std::uint32_t>(endOf(before.rows.back()) + 1)}); // of what is known
+    const auto* const first = before.at(touched->first);
+    const auto* const above = before.above(touched->first);
+    if (first != nullptr && !first->late && first->position > 0) {
+      stayed.push_back({.last = static_cast<std::uint32_t>(first->position)});
+    } else if (above != nullptr) {
+      stayed.push_back({.last = static_cast<std::uint32_t>(above->end() + (above->cut ? 0 : 1))}); // of what is known
     }
     if (under && under->first != kEnd) {
       stayed.push_back(*under);

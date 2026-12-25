@@ -20,26 +20,26 @@ namespace luciole {
 
   void EditorPicture::begin(const Frame& frame) {
     m_frame = frame;
-    m_lines.clear();
+    m_rows.clear();
     m_cells.clear();
     m_edits.clear();
   }
 
-  void EditorPicture::add(const Line& line, const editing::RowCells& cells) {
-    Drawn drawn{.line = line, .columns = cells.columns(), .plain = cells.plain(), .cells = m_cells.size()};
+  void EditorPicture::add(const Row& row, const editing::RowCells& cells) {
+    Drawn drawn{.row = row, .columns = cells.columns(), .plain = cells.plain(), .cells = m_cells.size()};
     if (!drawn.plain) {
       const double first = std::max(0.0, -m_frame.left / m_frame.cellWidth);
       const double last = std::max(0.0, (m_frame.width - m_frame.left) / m_frame.cellWidth);
       cells.addBetween(static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(std::ceil(last)) + 1, m_cells);
     }
     drawn.cellsEnd = m_cells.size();
-    m_lines.push_back(drawn);
+    m_rows.push_back(drawn);
   }
 
-  void EditorPicture::addUnknown(double top) { m_lines.push_back({.line = {.top = top}, .known = false}); }
+  void EditorPicture::addUnknown(double top) { m_rows.push_back({.row = {.top = top}, .known = false}); }
 
   void EditorPicture::clear() {
-    m_lines = {};
+    m_rows = {};
     m_cells = {};
     m_edits = {};
   }
@@ -52,15 +52,16 @@ namespace luciole {
       }
       return !place;
     });
-    if (!m_lines.empty() && m_edits.size() <= kMostEdits) {
+    if (!m_rows.empty() && m_edits.size() <= kMostEdits) {
       m_edits.push_back(m_edits.size() < kMostEdits ? moved : incant::Moved());
     }
   }
 
   editing::RowCell EditorPicture::cellAt(const Drawn& drawn, double column) const {
     if (drawn.plain) {
-      const auto at = static_cast<std::uint32_t>(std::max(0.0, column));
-      return {.byte = at, .end = at + 1, .column = at, .cells = 1};
+      const auto indent = drawn.columns - drawn.row.bytes - drawn.row.composed;
+      const auto at = static_cast<std::uint32_t>(std::max(0.0, column - indent));
+      return {.byte = at, .end = at + 1, .column = indent + at, .cells = 1};
     }
     const auto first = m_cells.begin() + static_cast<std::ptrdiff_t>(drawn.cells);
     const auto last = m_cells.begin() + static_cast<std::ptrdiff_t>(drawn.cellsEnd);
@@ -71,35 +72,36 @@ namespace luciole {
   }
 
   EditorPicture::Held EditorPicture::at(float x, float y) {
-    if (m_lines.empty()) {
+    if (m_rows.empty()) {
       return nullptr;
     }
     const double height = y * m_frame.scale;
-    const auto below = std::ranges::upper_bound(m_lines, height, {}, [](const Drawn& drawn) { return drawn.line.top; });
-    const auto& drawn = below == m_lines.begin() ? m_lines.front() : *std::prev(below);
+    const auto below = std::ranges::upper_bound(m_rows, height, {}, [](const Drawn& drawn) { return drawn.row.top; });
+    const auto& drawn = below == m_rows.begin() ? m_rows.front() : *std::prev(below);
     if (!drawn.known) {
       return nullptr;
     }
-    const auto& line = drawn.line;
+    const auto& row = drawn.row;
     const double column = ((x * m_frame.scale) - m_frame.left) / m_frame.cellWidth;
     Place place{
-        .first = line.position + line.bytes,
+        .first = row.position + row.bytes,
         .last = {},
-        .line = line.position,
+        .line = row.line,
         .past = column - drawn.columns,
         .inside = ((x * m_frame.scale) - m_frame.gutter) / m_frame.cellWidth,
-        .level = height >= line.top && height < line.top + m_frame.cellHeight,
-        .closed = line.closed,
+        .level = height >= row.top && height < row.top + m_frame.cellHeight,
+        .starts = row.starts,
+        .closed = row.closed,
     };
     if (column < drawn.columns && (drawn.plain || drawn.cells < drawn.cellsEnd)) {
       auto cell = cellAt(drawn, column);
       place.after = column - cell.column >= cell.cells / 2.0;
-      const auto composedEnd = line.composedAt + line.composed;
-      if (cell.end > line.composedAt && cell.byte < composedEnd) {
+      const auto composedEnd = row.composedAt + row.composed;
+      if (cell.end > row.composedAt && cell.byte < composedEnd) {
         return nullptr; // it goes with the press
       }
-      const auto by = cell.byte >= composedEnd ? line.composed : 0;
-      place.first = line.position + cell.byte - by;
+      const auto by = cell.byte >= composedEnd ? row.composed : 0;
+      place.first = row.position + cell.byte - by;
       place.size = cell.end - cell.byte - 1;
     }
     place.last = *place.first + place.size;

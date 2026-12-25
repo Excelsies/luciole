@@ -330,7 +330,7 @@ template <typename Call> void EngineEditorView::eachMark(Call call) const {
   }
 }
 
-void EngineEditorView::addMarks(LineRange lines) {
+void EngineEditorView::addMarks(RowRange range) {
   if (!m_extras) {
     return;
   }
@@ -341,8 +341,9 @@ void EngineEditorView::addMarks(LineRange lines) {
       return;
     }
     const auto color = colorOf(shown->kind);
-    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; line = nextShown(line)) {
-      const auto index = rowOf(line);
+    auto number = std::max(range.first, rowShownHolding(mark.start));
+    for (; number < range.last; number = nextShown(number)) {
+      const auto index = indexOf(number);
       if (!index) {
         continue;
       }
@@ -356,14 +357,14 @@ void EngineEditorView::addMarks(LineRange lines) {
       // A mark on no text still shows where it is.
       const auto width = mark.start == mark.end ? 1 : to - from;
       m_textBatch->addRect(
-          margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), lineTop(line) + cellHeight() - thick,
+          margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), rowTop(number) + cellHeight() - thick,
           static_cast<double>(width) * cellWidth(), thick, color
       );
     }
   });
 }
 
-void EngineEditorView::addLineMarks(LineRange lines) {
+void EngineEditorView::addLineMarks(RowRange range) {
   if (!m_extras) {
     return;
   }
@@ -376,15 +377,16 @@ void EngineEditorView::addLineMarks(LineRange lines) {
       return;
     }
     const auto color = colorOf(shown->kind);
-    for (auto line = std::max(lines.first, lineHolding(mark.start)); line < lines.last; line = nextShown(line)) {
-      const auto index = rowOf(line);
+    auto number = std::max(range.first, rowShownHolding(mark.start));
+    for (; number < range.last; number = nextShown(number)) {
+      const auto index = indexOf(number);
       if (!index) {
         continue;
       }
       if (rowAt(*index).position > mark.end) {
         break;
       }
-      const double top = lineTop(line);
+      const double top = rowTop(number);
       if (shown->shape == Lines) {
         m_gutterBatch->addRect(0, top, width, cellHeight(), color);
       } else {
@@ -396,10 +398,10 @@ void EngineEditorView::addLineMarks(LineRange lines) {
   });
 }
 
-std::uint32_t EngineEditorView::lineHolding(std::uint32_t position) const {
-  const auto index = rowHolding(position);
-  const auto line = index ? lineOfRow(*index) : rows().firstLine;
-  return m_lineRows.hidden(line) ? nextShown(line) : line;
+std::uint32_t EngineEditorView::rowShownHolding(std::uint32_t position) const {
+  const auto index = indexHolding(position);
+  const auto number = index ? numberOf(*index) : rows().firstRow;
+  return m_lineRows.hidden(number) ? nextShown(number) : number;
 }
 
 void EngineEditorView::seekMark() {
@@ -410,9 +412,9 @@ void EngineEditorView::seekMark() {
   LayoutRect at;
   if (m_pointer && m_places == nullptr && m_measured == m_text.heard()) {
     const auto [x, y] = *m_pointer;
-    const auto line = lineAt(y);
-    const auto index = rowOf(line);
-    const double top = lineTop(line);
+    const auto number = rowAtHeight(y);
+    const auto index = indexOf(number);
+    const double top = rowTop(number);
     const bool gutterSide = x * m_scale < gutter();
     const bool inside = index && y * m_scale >= top && y * m_scale < top + cellHeight();
     const double column = columnAt(x);
@@ -432,7 +434,7 @@ void EngineEditorView::seekMark() {
       }
       found = shown; // the one put there last lies over the others
       at = gutterSide ? LayoutRect{.x = 0, .y = 0, .width = static_cast<float>(gutter() / m_scale), .height = 0}
-                      : cellRect(line, byte - row.position).value_or(LayoutRect{});
+                      : rectAt(*index, byte - row.position).value_or(LayoutRect{});
       at.y = static_cast<float>(top / m_scale);
       at.height = static_cast<float>(cellHeight() / m_scale);
     });
@@ -536,7 +538,7 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     return;
   }
   const auto left = static_cast<float>(gutter() / m_scale);
-  const auto lines = linesAt(m_shownTop);
+  const auto range = rowsAt(m_shownTop);
   // To lay one out runs code of the application, which may take elements away. Those left are in the order of their
   // ids.
   const auto last = m_extras->lastElement; // one it adds comes with the next frame
@@ -548,10 +550,10 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     }
     const auto element = *next;
     done = element.id;
-    const auto index = element.line ? rowOf(*element.line) : std::nullopt;
+    const auto index = element.line ? indexOf(*element.line) : std::nullopt;
     const bool beside = element.place == EditorElement::Place::Beside;
     const bool near =
-        element.line && *element.line >= lines.first && *element.line < lines.last && !m_lineRows.hidden(*element.line);
+        element.line && *element.line >= range.first && *element.line < range.last && !m_lineRows.hidden(*element.line);
     const bool inView = near && (!beside || (index && hasCells(*index)));
     element.slot->setVisible(inView);
     if (!inView) {
@@ -559,7 +561,7 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     }
     LayoutRect at{
         .x = left,
-        .y = static_cast<float>((lineTop(*element.line) + cellHeight()) / m_scale),
+        .y = static_cast<float>((rowTop(*element.line) + cellHeight()) / m_scale),
         .width = std::max(0.0F, m_viewportWidth - left),
         .height = element.height,
     };
@@ -567,7 +569,7 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
       const auto columns = static_cast<double>(cellsAt(*index).columns() + kGapBeside);
       at = {
           .x = static_cast<float>((gutter() + margin() - m_shownLeft + (columns * cellWidth())) / m_scale),
-          .y = static_cast<float>(lineTop(*element.line) / m_scale),
+          .y = static_cast<float>(rowTop(*element.line) / m_scale),
           .width = element.width,
           .height = static_cast<float>(cellHeight() / m_scale),
       };

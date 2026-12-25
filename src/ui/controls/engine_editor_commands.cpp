@@ -231,15 +231,15 @@ bool EngineEditorView::seekLink() {
   std::optional<Link> found;
   // Past a line's end there is nothing under the pointer, though a position is near.
   if (m_seeksLink && m_pointer && m_places == nullptr && m_measured == m_text.heard()) {
-    const auto line = lineAt(m_pointer->second);
+    const auto number = rowAtHeight(m_pointer->second);
     const double column = columnAt(m_pointer->first);
-    const auto index = rowOf(line);
+    const auto index = indexOf(number);
     const bool inside = index
         && column >= 0
         && column < cellsAt(*index).columns()
         && m_pointer->first * m_scale >= gutter()
-        && ((m_pointer->second * m_scale) - lineTop(line)) < cellHeight()
-        && (m_pointer->second * m_scale) >= lineTop(line);
+        && ((m_pointer->second * m_scale) - rowTop(number)) < cellHeight()
+        && (m_pointer->second * m_scale) >= rowTop(number);
     if (inside) {
       const auto& row = rowAt(*index);
       const auto byte = cellsAt(*index).byteUnder(column);
@@ -250,7 +250,7 @@ bool EngineEditorView::seekLink() {
           && startsName(static_cast<unsigned char>(row.text[first]))
           && (token == row.tokens.end() || leads(token->kind))) {
         found =
-            Link{.line = line, .first = static_cast<std::uint32_t>(first), .last = static_cast<std::uint32_t>(last)};
+            Link{.row = number, .first = static_cast<std::uint32_t>(first), .last = static_cast<std::uint32_t>(last)};
       }
     }
   }
@@ -263,7 +263,7 @@ bool EngineEditorView::seekLink() {
 }
 
 void EngineEditorView::addLink() {
-  const auto index = m_link ? rowOf(m_link->line) : std::nullopt;
+  const auto index = m_link ? indexOf(m_link->row) : std::nullopt;
   if (!index) {
     return;
   }
@@ -272,7 +272,7 @@ void EngineEditorView::addLink() {
   const auto to = cells.columnAt(m_link->last);
   const double thick = std::max(1.0, std::round(m_scale));
   m_textBatch->addRect(
-      margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), lineTop(m_link->line) + cellHeight() - thick,
+      margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), rowTop(m_link->row) + cellHeight() - thick,
       static_cast<double>(to - from) * cellWidth(), thick, m_caretColor
   );
 }

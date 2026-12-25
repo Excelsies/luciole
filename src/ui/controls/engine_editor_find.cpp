@@ -68,7 +68,7 @@ void EngineEditorView::openFind(const Turn& turn, bool replace) {
     const auto& selection = selections.front();
     m_find->origin = selection.start();
     m_find->view = {m_left, m_top};
-    const auto row = rowOf(rows().caretLine);
+    const auto row = caretIndex();
     if (m_text.settled() && row && !selection.empty() && selection.end() - selection.start() <= kMostQueryBytes) {
       const auto& line = rowAt(*row);
       if (selection.start() >= line.position && selection.end() <= line.position + line.text.size()) {
@@ -420,14 +420,14 @@ void EngineEditorView::findHeard(Cause cause) {
   }
 }
 
-void EngineEditorView::addMatches(LineRange lines) {
+void EngineEditorView::addMatches(RowRange range) {
   if (!m_find || m_find->matches.empty()) {
     return;
   }
   const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(m_scale));
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const auto index = rowOf(line);
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto index = indexOf(number);
     if (!index) {
       continue;
     }
@@ -441,7 +441,7 @@ void EngineEditorView::addMatches(LineRange lines) {
       const auto to = std::min(match->end, end) - row.position;
       const double x = origin + (static_cast<double>(cells.columnAt(from)) * cellWidth());
       const double w = std::max(thick, static_cast<double>(cells.columnAt(to) - cells.columnAt(from)) * cellWidth());
-      const double y = lineTop(line);
+      const double y = rowTop(number);
       if (x > m_viewportWidth * m_scale) {
         break;
       }

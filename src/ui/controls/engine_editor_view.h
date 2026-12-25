@@ -95,13 +95,13 @@ public:
   std::optional<std::uint32_t> caretPosition() const;
   // The last known line that starts at or before a position.
   std::optional<std::uint32_t> lineOf(std::uint32_t position) const {
-    const auto row = rowHolding(position);
-    return row ? std::optional(lineOfRow(*row)) : std::nullopt;
+    const auto row = indexHolding(position);
+    return row ? std::optional(rowAt(*row).line) : std::nullopt;
   }
   // Logical pixels, clamped to the content.
   void scrollTo(double x, double y);
   // The line at the top, and putting one there.
-  std::uint32_t topLine() const { return lineUnder(m_top - margin()); }
+  std::uint32_t topLine() const { return rowUnder(m_top - margin()); }
   void scrollToLine(std::uint32_t line) { scrollToDevice(m_left, line > 0 ? textTop(line) + margin() : 0); }
 
   double scrollX() const { return m_left / m_scale; }
@@ -180,7 +180,7 @@ private:
   enum class Reveal : std::uint8_t { None, Near, Center };
   enum class Granularity : std::uint8_t { None, Character, Word, Line };
 
-  struct LineRange {
+  struct RowRange {
     std::uint32_t first = 0;
     std::uint32_t last = 0; // exclusive
   };
@@ -206,14 +206,18 @@ private:
   std::uint32_t digits() const;
   // Device pixels the content scrolls each way, in a viewport whose bars lie over the content's edges.
   std::pair<double, double> overflow() const;
-  LineRange linesAt(double top) const;
-  // Device pixels from the first line's top to that of a line, and the shown line at such a height.
-  double textTop(std::uint32_t line) const;
-  std::uint32_t lineUnder(double y) const;
-  bool known(LineRange lines) const;
-  // The index of a line in the rows that are known, or none. Those of rows() come first, and those below hidden lines
+  RowRange rowsAt(double top) const;
+  // Device pixels from the first row's top to that of a row, and the shown row at such a height.
+  double textTop(std::uint32_t row) const;
+  std::uint32_t rowUnder(double y) const;
+  bool known(RowRange range) const;
+  // The index of a row in those that are known, or none. Those of rows() come first, and those below hidden lines
   // after them.
-  std::optional<std::size_t> rowOf(std::uint32_t line) const;
+  std::optional<std::size_t> indexOf(std::uint32_t row) const;
+  // The same for the row of the caret that moved last, and the caret's byte in it.
+  std::optional<std::size_t> caretIndex() const { return indexOf(rows().caretRow); }
+  std::uint32_t caretByte() const { return rows().caretColumn; }
+  std::optional<LayoutRect> rectAt(std::size_t index, std::uint32_t byte) const;
   void scrollToDevice(double left, double top);
   // Changes what stands where, while the line at the top stays there.
   void rearrange(const std::function<void()>& change);
@@ -255,16 +259,16 @@ private:
   void readPalette();
   void buildMeshes();
   // Notes what is drawn for the pointer.
-  void keepPicture(LineRange lines);
-  void buildText(LineRange lines);
-  void buildGutter(LineRange lines);
-  void addSelections(LineRange lines);
+  void keepPicture(RowRange range);
+  void buildText(RowRange range);
+  void buildGutter(RowRange range);
+  void addSelections(RowRange range);
   void addComposingLine(double y);
   void addCarets();
   // A row as it is drawn: the engine's, or with the composing text put in at the caret.
   luciole::RowPainter::Row shownRow(std::size_t index) const;
   void compose();
-  double lineTop(std::uint32_t line) const;
+  double rowTop(std::uint32_t row) const;
 
   // engine_editor_keys.cpp
   bool take(const Turn& turn, const InputArea::KeyData& key);
@@ -283,8 +287,8 @@ private:
 
   // engine_editor_pointer.cpp
   void wirePointer();
-  // The line at a height and the column at a width, both in logical pixels.
-  std::uint32_t lineAt(float y) const;
+  // The row at a height and the column at a width, both in logical pixels.
+  std::uint32_t rowAtHeight(float y) const;
   double columnAt(float x) const;
   using Place = luciole::EditorPicture::Held;
   struct Press {
@@ -312,7 +316,7 @@ private:
   // engine_editor_bracket.cpp
   // Asks for the bracket at the caret, unless it is known already.
   void seekBracket();
-  void addBrackets(LineRange lines);
+  void addBrackets(RowRange range);
 
   // engine_editor_folds.cpp
   Folds& folds();
@@ -343,22 +347,25 @@ private:
   // Whether the press is one on a sign, or may be; `otherwise` runs when it turns out not to be.
   bool pressFold(const Turn& turn, const Place& place, std::move_only_function<void(Turn turn)> otherwise);
   void hoverFolds();
-  void addFoldSigns(LineRange lines);
-  void addHiddenSigns(LineRange lines);
-  // The next line that is not hidden.
-  std::uint32_t nextShown(std::uint32_t line) const;
-  // By the index rowOf() gives.
+  void addFoldSigns(RowRange range);
+  void addHiddenSigns(RowRange range);
+  // The next row that is not hidden.
+  std::uint32_t nextShown(std::uint32_t row) const;
+  // The line that starts in a row, and the one that ends in it.
+  std::optional<std::uint32_t> lineFrom(std::uint32_t row) const;
+  std::optional<std::uint32_t> lineTo(std::uint32_t row) const;
+  // By the index indexOf() gives.
   const luciole::incant::Row& rowAt(std::size_t index) const;
   const luciole::editing::RowCells& cellsAt(std::size_t index) const;
   // False for a row that came after the last frame.
   bool hasCells(std::size_t index) const { return index < m_cells.size() || index >= rows().rows.size(); }
-  std::uint32_t lineOfRow(std::size_t index) const;
-  // The known row nearest to a line, and the last one that starts at or before a position.
-  std::size_t rowNear(std::uint32_t line) const;
-  std::optional<std::size_t> rowHolding(std::uint32_t position) const;
+  std::uint32_t numberOf(std::size_t index) const;
+  // The known row nearest to one, and the last one that starts at or before a position.
+  std::size_t indexNear(std::uint32_t row) const;
+  std::optional<std::size_t> indexHolding(std::uint32_t position) const;
   void dropFarRows();
   void askFarRows(std::vector<luciole::incant::request::LineRange> wanted);
-  void askShownRows(LineRange lines);
+  void askShownRows(RowRange range);
   bool awaitsFarRows();
   template <typename Call> void eachMark(Call call) const;
 
@@ -437,10 +444,10 @@ private:
   bool extensionKey(const InputArea::KeyData& key);
   void addExtensionCommands(std::vector<std::vector<EditorCommand>>& groups, std::uint32_t position) const;
   void sendMarks(std::uint32_t layer, const std::vector<luciole::incant::Mark>& marks);
-  void addMarks(LineRange lines);
-  void addLineMarks(LineRange lines);
-  // The first shown line a mark that starts there is on, as far as the lines are known.
-  std::uint32_t lineHolding(std::uint32_t position) const;
+  void addMarks(RowRange range);
+  void addLineMarks(RowRange range);
+  // The first shown row a mark that starts there is on, as far as the rows are known.
+  std::uint32_t rowShownHolding(std::uint32_t position) const;
   // Shows what the mark under the pointer says.
   void seekMark();
   void placeElements();
@@ -502,7 +509,7 @@ private:
   void replaceMatch(const Turn& turn, bool everywhere);
   // The text or the selection changed.
   void findHeard(Cause cause);
-  void addMatches(LineRange lines);
+  void addMatches(RowRange range);
   bool findKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift);
 
   // engine_editor_input_method.cpp
@@ -558,7 +565,7 @@ private:
   bool m_waitedEnough = false;
   Timer m_linesPatience; // of awaitsLines()
   bool m_linesWaited = false;
-  LineRange m_asked;
+  RowRange m_asked;
   Reveal m_reveal = Reveal::None;
   std::optional<Reveal> m_nextReveal;                    // for the next answer to a motion; Near when unset
   std::optional<std::pair<double, double>> m_revealFrom; // left and top to do that from
@@ -589,9 +596,9 @@ private:
   std::uint32_t m_blinks = 0; // since the last key
   bool m_caretOn = false;
 
-  // The name under the pointer while Ctrl is held: bytes [first, last) of a line.
+  // The name under the pointer while Ctrl is held: bytes [first, last) of a row.
   struct Link {
-    std::uint32_t line = 0;
+    std::uint32_t row = 0;
     std::uint32_t first = 0;
     std::uint32_t last = 0;
     bool operator==(const Link&) const = default;

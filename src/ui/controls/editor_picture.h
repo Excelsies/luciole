@@ -10,12 +10,12 @@
 #include <vector>
 
 namespace luciole {
-  // The lines an editor drew last, and what a pointer over them means. While an answer is on its way, or is here and
+  // The rows an editor drew last, and what a pointer over them means. While an answer is on its way, or is here and
   // not drawn yet, the text is another one than what the user sees and points at. So a place is taken from the picture,
   // and goes along with each edit answered since it was drawn and from then on. A place whose text an edit took away,
   // or of which it is not known where it went, is lost and stays so: it never becomes another one.
   //
-  // The picture is no copy of the text: for a line of plain characters it holds its place and its length, and for any
+  // The picture is no copy of the text: for a row of plain characters it holds its place and its length, and for any
   // other the characters in view as well. Main thread only.
   class EditorPicture {
   public:
@@ -30,21 +30,25 @@ namespace luciole {
       double scale = 1;
       int cellWidth = 1;
       int cellHeight = 1;
-      double width = 0;        // of the view
-      std::uint64_t edits = 0; // of the text, before it
+      double width = 0;         // of the view
+      std::uint32_t layout = 0; // the rows are of
+      std::uint64_t edits = 0;  // of the text, before it
       bool operator==(const Frame&) const = default;
     };
-    struct Line {
+    struct Row {
       double top = 0;
       std::uint32_t position = 0;
       std::uint32_t bytes = 0;
-      bool closed = false; // a fold hides the lines after it
+      std::uint32_t line = 0; // the position its line starts at
+      bool starts = true;     // the line does, in this row
+      bool closed = false;    // it ends in this row, and a fold hides the lines after it
       // Text of an input method that is drawn in it and is not in the text yet.
       std::uint32_t composedAt = 0;
       std::uint32_t composed = 0;
     };
 
-    // A character, or the end of a line, that something points at.
+    // A character, or the end of a row, that something points at. The end of a row its line goes on after is the start
+    // of the next one.
     struct Place {
       // Its first and its last byte, and the first of its line. Each is gone when it is lost.
       std::optional<std::uint32_t> first;
@@ -53,10 +57,11 @@ namespace luciole {
       std::uint32_t size = 0; // from the first byte to the last
       bool after = false;     // nearer to its end than to its start
       // Where in the picture it was.
-      double past = 0;     // columns past the end of the line; negative inside it
+      double past = 0;     // columns past the end of the row; negative inside it
       double inside = 0;   // columns past the line numbers; negative over them
-      bool level = false;  // at the height of the line, and not in the room under it or past the text
-      bool closed = false; // of the line
+      bool level = false;  // at the height of the row, and not in the room under it or past the text
+      bool starts = false; // of the row
+      bool closed = false;
 
       // The place of the character, and of the edge of it that is nearest. None when it is lost.
       std::optional<std::uint32_t> under() const;
@@ -65,21 +70,21 @@ namespace luciole {
     };
     using Held = std::shared_ptr<const Place>;
 
-    // A new picture is drawn: begin(), and every line in view from the top. `cells` are those of the line as drawn.
+    // A new picture is drawn: begin(), and every row in view from the top. `cells` are those of the row as drawn.
     void begin(const Frame& frame);
-    void add(const Line& line, const editing::RowCells& cells);
+    void add(const Row& row, const editing::RowCells& cells);
     // One whose text is not known yet and is not drawn.
     void addUnknown(double top);
     const Frame& frame() const noexcept { return m_frame; }
     // It shows the text as the last edit answered left it.
-    bool current() const noexcept { return !m_lines.empty() && m_edits.empty(); }
+    bool current() const noexcept { return !m_rows.empty() && m_edits.empty(); }
     // Nothing is drawn any more. Places held already still go along with the edits.
     void clear();
 
     // An edit was answered.
     void follow(const incant::Moved& moved);
 
-    // What is at a point, in logical pixels: of the line nearest to it, and in that of the character nearest to it.
+    // What is at a point, in logical pixels: of the row nearest to it, and in that of the character nearest to it.
     // None without a picture, and where no text is drawn yet. The place goes along with edits as long as it is held.
     Held at(float x, float y);
     // The same for a place in the text as it is now, and for an edge of it: before the byte there, or after the one
@@ -89,7 +94,7 @@ namespace luciole {
 
   private:
     struct Drawn {
-      Line line;
+      Row row;
       std::uint32_t columns = 0;
       bool known = true;
       bool plain = true;
@@ -99,7 +104,7 @@ namespace luciole {
     editing::RowCell cellAt(const Drawn& drawn, double column) const;
 
     Frame m_frame;
-    std::vector<Drawn> m_lines;
+    std::vector<Drawn> m_rows;
     std::vector<editing::RowCell> m_cells;
     std::vector<incant::Moved> m_edits; // answered since the picture was drawn
     std::vector<std::weak_ptr<Place>> m_held;

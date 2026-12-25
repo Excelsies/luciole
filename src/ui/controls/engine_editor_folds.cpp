@@ -357,23 +357,25 @@ void EngineEditorView::unfoldEvery(const Turn& turn) {
 }
 
 std::optional<std::uint32_t> EngineEditorView::foldSignAt(float x, float y) const {
-  const auto line = lineAt(y);
-  const double top = lineTop(line);
+  const auto number = rowAtHeight(y);
+  const double top = rowTop(number);
   const double left = x * m_scale;
   if (!m_folds || y * m_scale < top || y * m_scale >= top + cellHeight()) {
     return std::nullopt;
   }
-  const bool closed = m_folds->closedAt(line) != nullptr;
   if (left < gutter()) {
-    const bool sign = closed || (foldsKnown() && m_folds->knownAt(line) != nullptr);
-    return sign && overSigns((left - gutter()) / std::max(1, cellWidth())) ? std::optional(line) : std::nullopt;
+    const auto line = lineFrom(number);
+    const bool sign =
+        line && (m_folds->closedAt(*line) != nullptr || (foldsKnown() && m_folds->knownAt(*line) != nullptr));
+    return sign && overSigns((left - gutter()) / std::max(1, cellWidth())) ? line : std::nullopt;
   }
-  const auto index = closed ? rowOf(line) : std::nullopt;
+  const auto line = lineTo(number);
+  const auto index = line && m_folds->closedAt(*line) != nullptr ? indexOf(number) : std::nullopt;
   if (!index || m_measured != m_text.heard()) {
     return std::nullopt;
   }
   const double past = columnAt(x) - cellsAt(*index).columns();
-  return past >= 0 && past < kHiddenColumns ? std::optional(line) : std::nullopt;
+  return past >= 0 && past < kHiddenColumns ? line : std::nullopt;
 }
 
 bool EngineEditorView::overSigns(double column) { return column < 0 && column >= -kSignCells; }
@@ -381,7 +383,7 @@ bool EngineEditorView::overSigns(double column) { return column < 0 && column >=
 bool EngineEditorView::pressFold(
     const Turn& turn, const Place& place, std::move_only_function<void(Turn turn)> otherwise
 ) {
-  const bool beside = overSigns(place->inside);
+  const bool beside = place->starts && overSigns(place->inside);
   const bool behind = place->closed && place->inside >= 0 && place->past >= 0 && place->past < kHiddenColumns;
   if (!m_folds || !place->level || (!beside && !behind)) {
     return false;
@@ -395,7 +397,7 @@ bool EngineEditorView::pressFold(
     return true;
   }
   const auto row = place->line ? rowWith(*place->line) : std::nullopt;
-  const auto line = row ? std::optional(lineOfRow(*row)) : std::nullopt;
+  const auto line = row ? std::optional(rowAt(*row).line) : std::nullopt;
   if (line && (m_folds->closedAt(*line) != nullptr || (beside && m_folds->knownAt(*line) != nullptr))) {
     toggleFold(turn, *line);
     return true;
@@ -424,37 +426,39 @@ void EngineEditorView::hoverFolds() {
 
 // What shows them.
 
-void EngineEditorView::addFoldSigns(LineRange lines) {
+void EngineEditorView::addFoldSigns(RowRange range) {
   if (!m_folds) {
     return;
   }
   const bool open = m_folds->hover && foldsKnown();
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const bool closed = m_folds->closedAt(line) != nullptr;
-    if (!closed && (!open || m_folds->knownAt(line) == nullptr)) {
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto line = lineFrom(number);
+    const bool closed = line && m_folds->closedAt(*line) != nullptr;
+    if (!closed && (!open || !line || m_folds->knownAt(*line) == nullptr)) {
       continue;
     }
     const auto sign = closed ? kClosedSign : kOpenSign;
     const editing::RowCells cells(sign);
     m_painter.addRow(
         *m_gutterBatch, {.text = sign, .cells = cells, .tokens = std::array{quiet(sign)}}, gutter() - cellWidth(),
-        lineTop(line), gutter()
+        rowTop(number), gutter()
     );
   }
 }
 
-void EngineEditorView::addHiddenSigns(LineRange lines) {
+void EngineEditorView::addHiddenSigns(RowRange range) {
   if (!m_folds || m_folds->closed.empty()) {
     return;
   }
   const editing::RowCells cells(kHiddenSign);
-  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
-    const auto index = m_folds->closedAt(line) != nullptr ? rowOf(line) : std::nullopt;
+  for (auto number = range.first; number < range.last; number = nextShown(number)) {
+    const auto line = lineTo(number);
+    const auto index = line && m_folds->closedAt(*line) != nullptr ? indexOf(number) : std::nullopt;
     if (index) {
       const double x = margin() - m_shownLeft + (static_cast<double>(shownRow(*index).cells.columns()) * cellWidth());
       m_painter.addRow(
           *m_textBatch, {.text = kHiddenSign, .cells = cells, .tokens = std::array{quiet(kHiddenSign)}}, x,
-          lineTop(line), m_viewportWidth * m_scale
+          rowTop(number), m_viewportWidth * m_scale
       );
     }
   }
@@ -462,9 +466,13 @@ void EngineEditorView::addHiddenSigns(LineRange lines) {
 
 // Rows below hidden lines.
 
-std::uint32_t EngineEditorView::nextShown(std::uint32_t line) const {
-  return m_lineRows.hidesAny() ? m_lineRows.step(line, 1) : line + 1;
+std::uint32_t EngineEditorView::nextShown(std::uint32_t row) const {
+  return m_lineRows.hidesAny() ? m_lineRows.step(row, 1) : row + 1;
 }
+
+std::optional<std::uint32_t> EngineEditorView::lineFrom(std::uint32_t row) const { return row; }
+
+std::optional<std::uint32_t> EngineEditorView::lineTo(std::uint32_t row) const { return row; }
 
 const incant::Row& EngineEditorView::rowAt(std::size_t index) const {
   const auto& near = rows().rows;
@@ -476,22 +484,22 @@ const editing::RowCells& EngineEditorView::cellsAt(std::size_t index) const {
   return index < near ? m_cells[index] : m_folds->cells[index - near];
 }
 
-std::uint32_t EngineEditorView::lineOfRow(std::size_t index) const {
+std::uint32_t EngineEditorView::numberOf(std::size_t index) const {
   const auto near = rows().rows.size();
-  return index < near ? rows().firstLine + static_cast<std::uint32_t>(index) : m_folds->lines[index - near];
+  return index < near ? rows().firstRow + static_cast<std::uint32_t>(index) : m_folds->lines[index - near];
 }
 
-std::size_t EngineEditorView::rowNear(std::uint32_t line) const {
+std::size_t EngineEditorView::indexNear(std::uint32_t row) const {
   const auto& near = rows();
-  if (m_folds && !m_folds->lines.empty() && line >= m_folds->lines.front()) {
-    const auto after = std::ranges::upper_bound(m_folds->lines, line);
+  if (m_folds && !m_folds->lines.empty() && row >= m_folds->lines.front()) {
+    const auto after = std::ranges::upper_bound(m_folds->lines, row);
     return near.rows.size() + static_cast<std::size_t>(after - m_folds->lines.begin()) - 1;
   }
-  const auto last = near.firstLine + static_cast<std::uint32_t>(near.rows.size()) - 1;
-  return std::clamp(line, near.firstLine, last) - near.firstLine;
+  const auto last = near.firstRow + static_cast<std::uint32_t>(near.rows.size()) - 1;
+  return std::clamp(row, near.firstRow, last) - near.firstRow;
 }
 
-std::optional<std::size_t> EngineEditorView::rowHolding(std::uint32_t position) const {
+std::optional<std::size_t> EngineEditorView::indexHolding(std::uint32_t position) const {
   const auto& near = rows().rows;
   const bool far = m_folds && !m_folds->rows.empty() && position >= m_folds->rows.front().position;
   const auto& held = far ? m_folds->rows : near;
@@ -538,11 +546,10 @@ void EngineEditorView::askFarRows(std::vector<request::LineRange> wanted) {
         auto& all = *m_folds;
         for (auto& part : given->parts) {
           for (auto& row : part.rows) {
-            const auto line = part.firstLine + static_cast<std::uint32_t>(&row - part.rows.data());
-            if (!all.lines.empty() && line <= all.lines.back()) {
+            if (!all.lines.empty() && row.line <= all.lines.back()) {
               continue; // a part past the end gives the last line again
             }
-            all.lines.push_back(line);
+            all.lines.push_back(row.line);
             all.cells.emplace_back(row.text);
             m_widest = std::max(m_widest, all.cells.back().columns() + (row.cut ? 1 : 0));
             all.rows.push_back(std::move(row));
@@ -556,10 +563,10 @@ void EngineEditorView::askFarRows(std::vector<request::LineRange> wanted) {
   );
 }
 
-void EngineEditorView::askShownRows(LineRange lines) {
+void EngineEditorView::askShownRows(RowRange range) {
   const auto count = rows().lineCount;
-  const auto first = m_lineRows.step(lines.first, -std::int64_t{kLinesBeside});
-  const auto end = std::min(m_lineRows.step(lines.last - 1, kLinesBeside), count - 1) + 1;
+  const auto first = m_lineRows.step(range.first, -std::int64_t{kLinesBeside});
+  const auto end = std::min(m_lineRows.step(range.last - 1, kLinesBeside), count - 1) + 1;
   // Asked again once only a few of the lines beside those in view are left.
   constexpr std::int64_t kSpare = kLinesBeside / 4;
   const auto wanted = [&](std::uint32_t line) {
@@ -569,14 +576,14 @@ void EngineEditorView::askShownRows(LineRange lines) {
            });
   };
   bool all = m_asked.last > 0;
-  const auto last = std::min(m_lineRows.step(lines.last - 1, kSpare), count - 1);
-  for (auto line = m_lineRows.step(lines.first, -kSpare); all && line <= last; line = nextShown(line)) {
+  const auto last = std::min(m_lineRows.step(range.last - 1, kSpare), count - 1);
+  for (auto line = m_lineRows.step(range.first, -kSpare); all && line <= last; line = nextShown(line)) {
     all = wanted(line) || m_lineRows.hidden(line);
   }
   if (all) {
     return;
   }
-  const LineRange window{.first = first, .last = std::min(end, first + Folds::kMostTogether)};
+  const RowRange window{.first = first, .last = std::min(end, first + Folds::kMostTogether)};
   if (window.first != m_asked.first || window.last != m_asked.last) {
     m_asked = window;
     m_text.look(window.first, window.last - window.first);
@@ -599,7 +606,7 @@ bool EngineEditorView::awaitsFarRows() {
     return false;
   }
   auto& all = *m_folds;
-  if (!all.owed || m_text.closed() || known(linesAt(m_shownTop))) {
+  if (!all.owed || m_text.closed() || known(rowsAt(m_shownTop))) {
     all.patience.stop();
     all.waitedEnough = false;
     return false;

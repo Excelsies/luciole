@@ -1,5 +1,6 @@
 #include "incant/protocol.h"
 
+#include <algorithm>
 #include <format>
 #include <glib.h>
 #include <memory>
@@ -120,8 +121,9 @@ namespace luciole::incant {
       return out;
     }
 
-    Row readRow(Fields& fields) {
+    Row readRow(Fields& fields, std::size_t line) {
       Row row;
+      row.line = static_cast<std::uint32_t>(line);
       row.position = fields.number();
       row.text = fields.text();
       const auto flags = fields.byte();
@@ -147,8 +149,7 @@ namespace luciole::incant {
       return out;
     }
 
-    Rows readRows(Fields& fields) {
-      Rows out;
+    void readHead(Fields& fields, Rows& out) {
       out.document = fields.number();
       out.lineCount = fields.number();
       out.modified = fields.byte() != 0;
@@ -157,21 +158,28 @@ namespace luciole::incant {
         selection.anchor = fields.number();
         selection.head = fields.number();
       }
+    }
+
+    Rows readRows(Fields& fields) {
+      Rows out;
+      readHead(fields, out);
       out.caretLine = fields.number();
       out.caretColumn = fields.number();
-      out.firstLine = fields.number();
+      out.rowCount = out.lineCount;
+      out.caretRow = out.caretLine;
+      out.firstRow = fields.number();
       const auto count = fields.count(13);
       if (!fields.failed()
           && (out.lineCount == 0
               || out.selections.empty()
               || out.caretLine >= out.lineCount
-              || out.firstLine > out.lineCount
-              || count > out.lineCount - out.firstLine)) {
+              || out.firstRow > out.lineCount
+              || count > out.lineCount - out.firstRow)) {
         fields.fail("rows outside the text");
       }
       out.rows.reserve(fields.failed() ? 0 : count);
       for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
-        auto row = readRow(fields);
+        auto row = readRow(fields, out.firstRow + i);
         // Positions are looked up by halves, so they have to rise.
         if (!out.rows.empty() && row.position <= out.rows.back().position) {
           fields.fail("rows out of order");
@@ -182,6 +190,93 @@ namespace luciole::incant {
       if (!fields.failed() && fields.left() > 0) {
         out.marks = readMarks(fields);
       }
+      return out;
+    }
+
+    // The cells of the characters of a row: they have to be those of its text, which is then never measured here.
+    std::string readCharacters(Fields& fields, std::string_view text) {
+      const auto count = fields.count(2);
+      std::string out;
+      out.reserve(count * 2);
+      std::size_t reached = 0;
+      for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
+        const auto size = fields.byte();
+        out += static_cast<char>(size);
+        out += static_cast<char>(fields.byte());
+        reached += size;
+        const bool inside = reached < text.size() && (static_cast<std::uint8_t>(text[reached]) & 0xC0U) == 0x80U;
+        if (size == 0 || reached > text.size() || inside) {
+          fields.fail("a character that is none of its row");
+        }
+      }
+      const auto ascii = [](char c) { return static_cast<std::uint8_t>(c) < 0x80U; };
+      const bool all = count > 0 ? reached == text.size() : std::ranges::all_of(text, ascii);
+      if (!fields.failed() && !all) {
+        fields.fail("characters that are not all of their row");
+      }
+      return out;
+    }
+
+    Row readLaidOutRow(Fields& fields) {
+      Row row;
+      row.line = fields.number();
+      row.position = fields.number();
+      row.indent = fields.number();
+      row.text = fields.text();
+      const auto flags = fields.byte();
+      row.colored = (flags & 1U) != 0;
+      row.goesOn = (flags & 2U) != 0;
+      row.goneOn = (flags & 4U) != 0;
+      row.tokens = readTokens(fields, row.text);
+      row.characters = readCharacters(fields, row.text);
+      if (row.indent > request::kMostWidth) {
+        fields.fail("a row that is indented too far");
+      }
+      return row;
+    }
+
+    // Whether a row can stand below another.
+    bool follows(const Row& row, const Row& before) {
+      const bool same = row.line == before.line;
+      return row.position > before.position && row.line >= before.line && same == before.goesOn && same == row.goneOn;
+    }
+
+    Rows readLaidOut(Fields& fields) {
+      Rows out;
+      readHead(fields, out);
+      out.caretPosition = fields.number();
+      out.caretLine = fields.number();
+      out.caretColumn = fields.number();
+      out.layout = fields.number();
+      out.rowCount = fields.number();
+      out.caretRow = fields.number();
+      out.below.resize(fields.count(4));
+      for (auto& row : out.below) {
+        row = fields.number();
+      }
+      out.firstRow = fields.number();
+      const auto count = fields.count(25);
+      if (!fields.failed()
+          && (out.layout == 0
+              || out.lineCount == 0
+              || out.selections.empty()
+              || out.caretLine >= out.lineCount
+              || out.caretRow >= out.rowCount
+              || !std::ranges::is_sorted(out.below)
+              || (!out.below.empty() && (out.below.front() == 0 || out.below.back() > out.rowCount))
+              || out.firstRow > out.rowCount
+              || count > out.rowCount - out.firstRow)) {
+        fields.fail("rows outside the layout");
+      }
+      out.rows.reserve(fields.failed() ? 0 : count);
+      for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
+        auto row = readLaidOutRow(fields);
+        if (row.line >= out.lineCount || (!out.rows.empty() && !follows(row, out.rows.back()))) {
+          fields.fail("laid out rows out of order");
+        }
+        out.rows.push_back(std::move(row));
+      }
+      out.marks = readMarks(fields);
       return out;
     }
 
@@ -269,7 +364,7 @@ namespace luciole::incant {
         }
         part.rows.reserve(fields.failed() ? 0 : count);
         for (std::size_t i = 0; i < count && !fields.failed(); ++i) {
-          auto row = readRow(fields);
+          auto row = readRow(fields, part.firstLine + i);
           if (!part.rows.empty() && row.position <= part.rows.back().position) {
             fields.fail("lines out of order");
           }
@@ -563,6 +658,9 @@ namespace luciole::incant {
     case 16:
       out.reply = readStyle(fields);
       break;
+    case 17:
+      out.reply = readLaidOut(fields);
+      break;
     default:
       fields.fail(std::format("a reply of the unknown kind {}", kind));
     }
@@ -704,6 +802,31 @@ namespace luciole::incant {
       auto out = made(15, {byte(direction), byte(unit)});
       put(out.fields, count);
       out.fields += byte(extend);
+      return out;
+    }
+
+    Request layOut(const Layout& layout, std::uint32_t position, std::uint32_t above, std::uint32_t count) {
+      auto out = numbered(kLayOut, layout.number);
+      for (const auto value : {layout.width, layout.tab, position, above, count}) {
+        put(out.fields, value);
+      }
+      put(out.fields, layout.hidden.size());
+      for (const auto& [first, last] : layout.hidden) {
+        put(out.fields, first);
+        put(out.fields, last);
+      }
+      put(out.fields, layout.listed.size());
+      for (const auto line : layout.listed) {
+        put(out.fields, line);
+      }
+      return out;
+    }
+
+    Request look(LookFrom from, std::uint32_t which, std::uint32_t above, std::uint32_t count) {
+      auto out = made(kLook, {byte(from)});
+      for (const auto value : {which, above, count}) {
+        put(out.fields, value);
+      }
       return out;
     }
 

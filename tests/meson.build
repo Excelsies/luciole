@@ -580,6 +580,7 @@ test_table = [
   {'name': 'settings', 'deps': [config_dep, browser_dep, workbench_dep], 'env': ['G_DEBUG=fatal-warnings']},
   {'name': 'atomic-file', 'deps': [fs_dep]},
   {'name': 'incant-protocol', 'suite': 'text-engine', 'deps': [incant_dep]},
+  {'name': 'incant-layout-protocol', 'suite': 'text-engine', 'deps': [incant_dep]},
   {'name': 'git-committed-file', 'suite': 'text-engine', 'deps': [git_dep], 'timeout': 120},
   {'name': 'incant-engine', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [incant_dep], 'env': gio_env,
     'timeout': 120},

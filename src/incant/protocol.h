@@ -5,6 +5,7 @@
 #include <expected>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <variant>
 #include <vector>
 
@@ -53,10 +54,16 @@ namespace luciole::incant {
 
   struct Row {
     std::uint32_t position = 0; // of the row's first byte
-    std::string text;           // valid UTF-8 without its line ending
-    bool colored = false;       // the tokens are known, not a guess
-    bool cut = false;           // the line goes on after the text
-    std::vector<Token> tokens;  // in order, inside the text
+    std::uint32_t line = 0;     // of the text
+    std::uint32_t indent = 0;   // cells before the text
+    // In a layout, bytes and cells of each character by turns; none when all are one byte in one cell.
+    std::string characters;
+    bool goesOn = false;       // the line does, in the next row
+    bool goneOn = false;       // the row starts inside its line
+    std::string text;          // valid UTF-8 without its line ending
+    bool colored = false;      // the tokens are known, not a guess
+    bool cut = false;          // the line goes on after the text
+    std::vector<Token> tokens; // in order, inside the text
   };
 
   enum class PlaceKind : std::uint8_t {
@@ -118,7 +125,14 @@ namespace luciole::incant {
     // The head of the selection that moved last; the column counts bytes.
     std::uint32_t caretLine = 0;
     std::uint32_t caretColumn = 0;
-    std::uint32_t firstLine = 0;
+    // Of the layout the rows are in; 0 for none, when each line is one row. Rows are numbered from the top of the text,
+    // without those of hidden lines.
+    std::uint32_t layout = 0;
+    std::uint32_t caretPosition = 0;  // only in a layout
+    std::vector<std::uint32_t> below; // for each line listed in the layout, the first row below it
+    std::uint32_t rowCount = 1;
+    std::uint32_t caretRow = 0;
+    std::uint32_t firstRow = 0;
     std::vector<Row> rows;
     std::vector<Mark> marks; // those that touch the rows
   };
@@ -381,6 +395,23 @@ namespace luciole::incant {
     inline constexpr std::uint8_t kGo = 38;
     Request go(std::uint32_t line, std::uint32_t character);
     Request pick(std::uint32_t position, PickUnit unit, bool add);
+    // Breaks the lines at a width into rows, or ends that with a width of 0. Lines are listed to learn where they end.
+    struct Layout {
+      std::uint32_t number = 0;                                    // not 0
+      std::uint32_t width = 0;                                     // cells, from kLeastWidth to kMostWidth
+      std::uint32_t tab = 1;                                       // cells
+      std::vector<std::pair<std::uint32_t, std::uint32_t>> hidden; // first and last lines, in order
+      std::vector<std::uint32_t> listed;                           // in order
+      bool operator==(const Layout&) const = default;
+    };
+    inline constexpr std::uint32_t kLeastWidth = 10;
+    inline constexpr std::uint32_t kMostWidth = 1000;
+    inline constexpr std::uint8_t kLayOut = 46;
+    // Gives `count` rows from `above` rows above the one that holds the position.
+    Request layOut(const Layout& layout, std::uint32_t position, std::uint32_t above, std::uint32_t count);
+    enum class LookFrom : std::uint8_t { Row, Position, Line };
+    inline constexpr std::uint8_t kLook = 47;
+    Request look(LookFrom from, std::uint32_t which, std::uint32_t above, std::uint32_t count);
     // Selects the next place that holds what is selected too, or first the word at a plain cursor. The last selection
     // made is the caret.
     inline constexpr std::uint8_t kOccurrence = 37;
