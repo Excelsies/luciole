@@ -181,6 +181,7 @@
       "find": "Find",
       "fold": "Fold",
       "fold-all": "Fold All",
+      "go-to-line": "Go to Line",
       "outline": "Outline",
       "replace": "Find and Replace",
       "unfold": "Unfold",
@@ -239,6 +240,10 @@
       "show-text": "Show Text",
       "show-text-tooltip": "Show the text to edit it",
       "show-tooltip": "Show the text as it reads"
+    },
+    "go-to-line": {
+      "field": "Line, or line:column",
+      "title": "Go to a line from 1 to {count}"
     },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",

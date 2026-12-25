@@ -36,6 +36,9 @@ namespace luciole {
     // The field, or null.
     InputArea* filterArea() const;
 
+    // Shows that what is in the field leads nowhere, until it is changed.
+    void refuse();
+
     void setTitle(const std::string& title);
     const std::string& title() const;
     void append(std::vector<Item> items);
@@ -57,8 +60,9 @@ namespace luciole {
     // The first one in view.
     std::size_t first() const noexcept { return m_first; }
 
-    // Both are the last thing the list does in a call, so the owner may drop it from inside them.
+    // Each is the last thing the list does in a call, so the owner may drop it from inside it.
     std::function<void(std::size_t index)> onChosen;
+    std::function<void(const std::string& text)> onEntered; // Enter with nothing to choose, and what is in the field
     std::function<void()> onDismissed;
 
   protected:

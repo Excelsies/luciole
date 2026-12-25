@@ -191,6 +191,16 @@ namespace luciole::incant {
     send(document, request::close(), nullptr);
   }
 
+  void Engine::greet() {
+    if (!std::exchange(m_greeted, true)) {
+      send(0, request::hello(), [this](const Reply& reply) {
+        if (const auto* hello = std::get_if<Hello>(&reply)) {
+          m_operations.assign(hello->operations.begin(), hello->operations.end());
+        }
+      });
+    }
+  }
+
   void Engine::send(std::uint32_t document, Request request, Handler handler) {
     if (++m_lastRequest == 0) {
       ++m_lastRequest; // 0 names an answer nobody asked for

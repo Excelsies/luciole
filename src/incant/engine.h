@@ -52,6 +52,9 @@ namespace luciole::incant {
     // It has answered a request, so the program is an engine.
     bool answered() const noexcept { return m_answered; }
     const std::filesystem::path& program() const noexcept { return m_program; }
+    // Asks once what the engine can do, and whether it takes the request of this number: false until that is answered.
+    void greet();
+    bool offers(std::uint8_t operation) const noexcept { return m_operations.contains(static_cast<char>(operation)); }
     // Ends the process at once, whatever it is doing, for a holder that has nothing in it to keep. The answers still
     // owed fail from the main loop.
     void kill();
@@ -104,7 +107,9 @@ namespace luciole::incant {
     std::unordered_map<std::uint32_t, Document*> m_documents;
     bool m_stopped = false;
     bool m_answered = false;
-    bool m_killed = false; // by kill()
+    bool m_greeted = false;
+    std::string m_operations; // their numbers, one a byte
+    bool m_killed = false;    // by kill()
     std::string m_reason;
   };
 
@@ -123,6 +128,7 @@ namespace luciole::incant {
     void send(Request request, Engine::Handler handler);
     bool stopped() const noexcept { return m_engine->stopped(); }
     const Engine& engine() const noexcept { return *m_engine; }
+    Engine& engine() noexcept { return *m_engine; }
     // What a request to another document of the same engine names this one by.
     std::uint32_t number() const noexcept { return m_number; }
 

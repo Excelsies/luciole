@@ -183,6 +183,89 @@ namespace {
     TEST_CHECK(outline() == nullptr);
   }
 
+  // The engine these tests run may be older than the request; what it lacks is not offered.
+  bool offers(const Rig& rig, std::uint8_t operation) {
+    if (!rig.text->offers(operation)) {
+      std::println("skipped: this engine does not take request {}", operation);
+    }
+    return rig.text->offers(operation);
+  }
+
+  void goesToALine(::test::SceneCapture& capture) {
+    std::string text = "one\ntwo ä three\n";
+    for (int i = 0; i < 200; ++i) {
+      text += '\n';
+    }
+    text += "last";
+    PlacesRig rig(capture, text, "a.txt");
+    if (!offers(rig, request::kGo)) {
+      return;
+    }
+    const auto end = static_cast<std::uint32_t>(text.size());
+    const auto go = [&](std::string_view typed) {
+      rig.press('g', kCtrl);
+      TEST_CHECK(&rig.view->keyArea() == rig.list().filterArea() && rig.list().filterArea()->focused());
+      rig.write(typed);
+      rig.press(XKB_KEY_Return);
+      rig.settle();
+      return rig.view->places() == nullptr && rig.view->inputArea().focused();
+    };
+    TEST_CHECK(go("2") && rig.selections() == Selections{caret(4)} && rig.left == std::vector{0U});
+    TEST_CHECK(go(" 2:7 ") && rig.selections() == Selections{caret(11)}); // characters, not bytes
+    TEST_CHECK(go("2:99") && rig.selections() == Selections{caret(16)} && rig.view->scrollY() == 0);
+    TEST_CHECK(go("203") && rig.selections() == Selections{caret(end - 4)} && rig.view->scrollY() > 0);
+    TEST_CHECK(go("1") && rig.selections() == Selections{caret(0)} && rig.view->scrollY() == 0);
+    TEST_CHECK(go("99999999999:99999999999") && rig.selections() == Selections{caret(end)});
+    TEST_CHECK(rig.left.size() == 6 && rig.content() == text);
+
+    // What is no line is not left, and goes on being edited.
+    for (const std::string_view wrong : {"", "0", "2:0", "2:", ":3", "-1", "1x", "1:2:3", "one"}) {
+      TEST_CHECK(!go(wrong) && rig.field().invalid() && rig.selections() == Selections{caret(end)});
+      if (wrong == "one") {
+        keep(rig.settle(), "engine-editor-go-to-line", 1);
+      }
+      rig.press(XKB_KEY_Escape);
+      TEST_CHECK(rig.view->places() == nullptr && rig.view->inputArea().focused());
+    }
+    TEST_CHECK(!go("2:"));
+    rig.press('4', 0, '4');
+    TEST_CHECK(!rig.field().invalid() && rig.list().title() == "Go to a line from 1 to 203");
+    rig.press(XKB_KEY_Return);
+    TEST_CHECK(rig.selections() == Selections{caret(7)} && rig.left.size() == 7);
+
+    // After an edit on its way, and with the view gone before the answer.
+    rig.press('x', 0, 'x');
+    TEST_CHECK(go("1") && rig.selections() == Selections{caret(0)});
+    rig.press('g', kCtrl);
+    rig.write("3");
+    rig.press(XKB_KEY_Return);
+    rig.dispatcher.setSceneRoot(nullptr);
+    rig.view.reset();
+    (void)rig.content();
+    rig.makeView();
+    rig.hook();
+    TEST_CHECK(rig.selections() == Selections{caret(18)});
+    // Without a way to give the field the keyboard there is no such command.
+    rig.view->hooks.focusWanted = nullptr;
+    rig.press('x', 0, 'x');
+    TEST_CHECK(!rig.offer('g', kCtrl) && rig.view->places() == nullptr);
+  }
+
+  void goesIntoAFold(::test::SceneCapture& capture) {
+    PlacesRig rig(capture, kSource, "a.rs");
+    if (!offers(rig, request::kGo)) {
+      return;
+    }
+    rig.view->foldAll();
+    rig.settle();
+    TEST_CHECK(rig.view->lineHidden(4));
+    rig.press('g', kCtrl);
+    rig.write("5:9");
+    rig.press(XKB_KEY_Return);
+    rig.settle();
+    TEST_CHECK(!rig.view->lineHidden(4) && rig.text->rows().caretLine == 4 && rig.text->rows().caretColumn == 8);
+  }
+
   // The list is closed, the text changes, or the view, the text's engine or all of them go while an answer is owed.
   void endsAtAnyTime(::test::SceneCapture& capture) {
     std::string text;
@@ -247,6 +330,8 @@ int main() {
   filters(*capture);
   saysWhenThereIsNothing(*capture);
   isInTheMenu(*capture);
+  goesToALine(*capture);
+  goesIntoAFold(*capture);
   endsAtAnyTime(*capture);
   return 0;
 }

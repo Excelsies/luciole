@@ -110,6 +110,8 @@ namespace luciole {
     return *m_filter->inputArea();
   }
 
+  void PlaceList::refuse() { m_filter->setInvalid(true); }
+
   InputArea* PlaceList::filterArea() const { return m_filter != nullptr ? m_filter->inputArea() : nullptr; }
 
   void PlaceList::applyFilter() {
@@ -205,8 +207,12 @@ namespace luciole {
         onDismissed();
       }
     } else if (KeySymbol::isEnter(key.sym)) {
-      if (onChosen && m_selected < shownCount()) {
-        onChosen(itemOf(m_selected));
+      if (m_selected < shownCount()) {
+        if (onChosen) {
+          onChosen(itemOf(m_selected));
+        }
+      } else if (onEntered) {
+        onEntered(m_filter->value());
       }
     } else if (KeySymbol::isUp(key.sym)) {
       selectShown(m_selected - std::min<std::size_t>(m_selected, 1), false);

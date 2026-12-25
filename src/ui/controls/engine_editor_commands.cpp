@@ -142,6 +142,9 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
   if (hooks.focusWanted) {
     out.back().push_back(command(tr("editing.command.outline"), "Ctrl+Shift+O", true, &EngineEditorView::openOutline));
   }
+  if (goesToLines()) {
+    out.back().push_back(command(tr("editing.command.go-to-line"), "Ctrl+G", true, &EngineEditorView::openGoToLine));
+  }
   if (hooks.goBack && hooks.mayGoBack) {
     out.back().push_back(
         command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)

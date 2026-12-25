@@ -138,7 +138,8 @@ namespace luciole::incant {
     std::string text;
   };
 
-  // What an engine can do, for a host that needs more than the first engines had.
+  // What an engine can do, for a host that needs more than the first engines had. `operations` are the numbers of the
+  // requests it takes.
   struct Language {
     std::string name;
     bool formats = false;  // the engine can format it
@@ -337,6 +338,9 @@ namespace luciole::incant {
     Request type(std::string_view text);
     Request saved(std::uint32_t save);
     Request move(Direction direction, MoveUnit unit, std::uint32_t count, bool extend);
+    // One cursor before a character of a line, the first one 0. What is past the end leads to the end.
+    inline constexpr std::uint8_t kGo = 38;
+    Request go(std::uint32_t line, std::uint32_t character);
     Request pick(std::uint32_t position, PickUnit unit, bool add);
     Request copy();
     Request lines(LineAction action);

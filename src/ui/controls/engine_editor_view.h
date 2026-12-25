@@ -255,8 +255,9 @@ private:
   // No selection starts or ends in hidden lines: one that comes there opens their fold, and one that was there when
   // they were hidden goes to the end of the line that stays.
   void leaveHidden();
-  // Selects a place that has to come into view.
-  void selectShown(luciole::incant::Selection selection);
+  // A motion to a place that has to come into view.
+  void moveShown(luciole::incant::Request request);
+  void selectShown(luciole::incant::Selection selection) { moveShown(luciole::incant::request::select({selection})); }
   void foldsHeard(Cause cause);
   void toggleFold(std::uint32_t line);
   std::optional<std::uint32_t> foldSignAt(float x, float y) const;
@@ -289,6 +290,9 @@ private:
   // Lists what the text declares, with a field to filter it.
   void openOutline();
   void fillOutline(luciole::incant::Places places);
+  // Asks for a line, or a line and a column.
+  void openGoToLine();
+  bool goesToLines() const { return hooks.focusWanted && m_text.offers(luciole::incant::request::kGo); }
   // Puts a list over the text. The number stands for it, for an answer that comes when another one may be open.
   std::uint32_t showList(std::unique_ptr<luciole::PlaceList> list);
   void closePlaces();

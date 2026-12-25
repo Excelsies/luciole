@@ -46,6 +46,7 @@ namespace luciole::incant {
       std::string_view fileName, std::string content,
       std::move_only_function<void(std::optional<std::string> refusal)> done
   ) {
+    m_document.engine().greet(); // first, so that an engine that fails on this file is told from a bad program
     m_document.send(request::open(fileName, std::move(content)), [this, done = std::move(done)](Reply reply) mutable {
       const auto* failure = std::get_if<Failure>(&reply);
       if (auto* opened = std::get_if<Opened>(&reply)) {

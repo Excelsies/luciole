@@ -350,6 +350,16 @@ namespace {
     rig.frames([&] { return !rig.menu.empty(); });
   }
 
+  const EditorCommand* command(const EngineRig& rig, std::string_view label) {
+    for (const auto& group : rig.menu) {
+      const auto found = std::ranges::find(group, label, &EditorCommand::label);
+      if (found != group.end()) {
+        return &*found;
+      }
+    }
+    return nullptr;
+  }
+
   // The field of the outline counts as the text for the page, and going to a declaration can be undone like a jump.
   void listsWhatTheFileDeclares(::test::SceneCapture& capture) {
     const Files files;
@@ -384,9 +394,9 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() == 4 && rig.menu[2].size() == 4);
+    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() == 4);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
-    TEST_CHECK(!rig.menu[2][3].enabled);                            // and nothing is behind
+    TEST_CHECK(!command(rig, "Go Back")->enabled);                  // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
 
     // Within the file: to the declaration and back.
@@ -397,8 +407,8 @@ namespace {
     TEST_CHECK(rig.key(XKB_KEY_F12));
     rig.frames([&] { return rig.settled() && caretOf(rig) == 3; });
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu[2][3].enabled);
-    rig.menu[2][3].run();
+    TEST_CHECK(command(rig, "Go Back")->enabled);
+    command(rig, "Go Back")->run();
     rig.frames([&] { return rig.settled() && caretOf(rig) == call; });
     TEST_CHECK(rig.key(XKB_KEY_minus, kBack));
     rig.settle();
@@ -544,6 +554,7 @@ namespace {
   constexpr int kCopy = 17;
   constexpr int kFind = 18;
   constexpr int kType = 27;
+  constexpr int kGo = incant::request::kGo;
 
   // This program as an engine that answers with a failure for `reason` from the `count`th request of `from` on, and
   // then only gives the text for a copy.
@@ -675,6 +686,19 @@ namespace {
     const auto saves = [&](auto& text) { text.content([&](auto bytes) { error = bytes.error(); }); };
     TEST_CHECK(hear(kSave, Document, saves) == closed && error == incant::EditedText::ContentError::Refused);
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+  }
+
+  // An engine that does not say it can go to a line is not asked to, and the command is not there.
+  void offersWhatTheEngineCan(::test::SceneCapture& capture) {
+    const EngineChoice choice;
+    const Files files;
+    files.write("a.txt", "text");
+    useFailingEngine(files, kGo, 1, incant::FailureReason::Document);
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    openMenu(rig, 100, 5);
+    TEST_CHECK(command(rig, "Outline") != nullptr && command(rig, "Go to Line") == nullptr);
+    TEST_CHECK(!rig.key('g', KeyMod::Ctrl) && view(rig)->places() == nullptr && rig.bar().notice.empty());
   }
 
   // Undone, a file taken over again has the line breaks and the byte order mark it had.
@@ -1024,6 +1048,7 @@ int main(int argc, char** argv) {
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
   editsLargerFiles(*capture);
+  offersWhatTheEngineCan(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
   opensAnyName(*capture);

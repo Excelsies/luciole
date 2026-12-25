@@ -636,6 +636,12 @@ namespace luciole::incant {
       return out;
     }
 
+    Request go(std::uint32_t line, std::uint32_t character) {
+      auto out = numbered(kGo, line);
+      put(out.fields, character);
+      return out;
+    }
+
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 

@@ -183,9 +183,6 @@ namespace luciole {
   }
 
   void EngineEditSession::open(std::string_view name, std::string bytes, Opened done) {
-    if (!m_engine->answered()) {
-      m_text.ask(incant::request::hello(), [](const incant::Reply&) {}); // tells a file it fails on from a bad program
-    }
     m_text.open(name, std::move(bytes), [this, done = std::move(done)](std::optional<std::string> refusal) mutable {
       std::expected<void, Refusal> result;
       if (refusal) {

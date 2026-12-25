@@ -257,13 +257,13 @@ void EngineEditorView::leaveHidden() {
   openFolds([&](const Folds::Closed& fold) { return std::ranges::binary_search(ids, fold.id); });
 }
 
-void EngineEditorView::selectShown(incant::Selection selection) {
+void EngineEditorView::moveShown(incant::Request request) {
   if (m_folds) {
     ++m_folds->jumps;
     m_folds->movesCarets = false;
   }
   m_nextReveal = Reveal::Center;
-  act(request::select({selection}), false);
+  act(std::move(request), false);
 }
 
 void EngineEditorView::foldsHeard(Cause cause) {

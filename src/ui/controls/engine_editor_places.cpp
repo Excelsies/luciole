@@ -4,7 +4,9 @@
 #include "ui/controls/place_list.h"
 
 #include <algorithm>
+#include <charconv>
 #include <format>
+#include <limits>
 #include <memory>
 #include <utility>
 #include <variant>
@@ -16,6 +18,29 @@ namespace {
   std::string trimmed(std::string_view text) {
     const auto start = text.find_first_not_of(" \t");
     return std::string(start == std::string_view::npos ? std::string_view() : text.substr(start));
+  }
+
+  // `12` or `12:5`, both counted from 1; a number too large for a text is as good as its end.
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> lineAndColumn(std::string_view text) {
+    const auto start = text.find_first_not_of(' ');
+    text = start == std::string_view::npos ? std::string_view()
+                                           : text.substr(start, text.find_last_not_of(' ') + 1 - start);
+    const auto number = [](std::string_view digits) -> std::optional<std::uint32_t> {
+      std::uint32_t value = 0;
+      const auto* const end = digits.data() + digits.size();
+      const auto read = std::from_chars(digits.data(), end, value);
+      if (read.ptr != end || read.ec == std::errc::invalid_argument) {
+        return std::nullopt;
+      }
+      if (read.ec == std::errc::result_out_of_range) {
+        return std::numeric_limits<std::uint32_t>::max() - 1;
+      }
+      return value > 0 ? std::optional(value - 1) : std::nullopt;
+    };
+    const auto colon = text.find(':');
+    const auto line = number(text.substr(0, colon));
+    const auto column = colon == std::string_view::npos ? std::optional(0U) : number(text.substr(colon + 1));
+    return line && column ? std::optional(std::pair(*line, *column)) : std::nullopt;
   }
 } // namespace
 
@@ -127,6 +152,29 @@ void EngineEditorView::fillOutline(incant::Places places) {
   m_choices = std::move(places.places);
   m_places->append(std::move(items));
   m_places->select(around);
+}
+
+void EngineEditorView::openGoToLine() {
+  if (!goesToLines()) {
+    return;
+  }
+  closePlaces();
+  auto list = std::make_unique<luciole::PlaceList>(i18n::tr("editing.go-to-line.title", "count", rows().lineCount), 0);
+  auto& field = list->filterBy(i18n::tr("editing.go-to-line.field"));
+  list->onEntered = [this](const std::string& text) {
+    const auto place = lineAndColumn(text);
+    if (!place) {
+      m_places->refuse();
+      return;
+    }
+    closePlaces();
+    if (const auto from = caretPosition(); from && hooks.jumping) {
+      hooks.jumping(*from);
+    }
+    moveShown(incant::request::go(place->first, place->second));
+  };
+  showList(std::move(list));
+  hooks.focusWanted(field);
 }
 
 void EngineEditorView::closePlaces() {

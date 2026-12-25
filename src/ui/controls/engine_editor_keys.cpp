@@ -109,6 +109,10 @@ bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
     openOutline();
     return true;
   }
+  if (ctrl && !shift && letter(key.sym, 'g') && goesToLines()) {
+    openGoToLine();
+    return true;
+  }
   return editKey(key, ctrl, shift) || moveKey(key.sym, ctrl, shift);
 }
 

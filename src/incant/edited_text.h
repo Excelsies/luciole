@@ -77,6 +77,8 @@ namespace luciole::incant {
     bool closed() const noexcept { return m_closed; }
     // The engine is gone, and the text with it.
     bool stopped() const noexcept { return m_document.stopped(); }
+    // Whether the engine takes the request of this number.
+    bool offers(std::uint8_t operation) const noexcept { return m_document.engine().offers(operation); }
     // The engine's program, for work that is better done in another one.
     const std::filesystem::path& program() const noexcept { return m_document.engine().program(); }
 
