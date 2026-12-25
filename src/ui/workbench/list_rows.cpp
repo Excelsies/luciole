@@ -148,6 +148,7 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   m_marks = marks;
   const auto colors = rowColors(marks, m_column == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
   m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant), false);
+  // A new name or text size lays out through the label; the marks recolor, and the pin and bar lay out through show().
   m_name->setText(entry.displayName());
   m_name->setFontSize(textSize);
   m_name->setColor(colors.label);
@@ -160,7 +161,6 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   show(*m_bar, bar);
   m_bar->setTrack(shareTrack(marks));
   m_bar->setProgress(bar ? fill(*share) : 0.0F);
-  markLayoutDirty();
 }
 
 void luciole::QuietRow::setIconSize(float size) {
@@ -259,7 +259,6 @@ void luciole::JumpRowTile::bind(const workbench::JumpRow& row, RowMarks marks, b
   } else {
     m_background->clearBorder();
   }
-  markLayoutDirty();
 }
 
 float luciole::JumpRowTile::share() const noexcept { return m_bar->progress(); }

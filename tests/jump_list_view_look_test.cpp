@@ -73,21 +73,22 @@ namespace {
     TEST_CHECK(row->cursor());
     TEST_CHECK(row->background().style().border == palette.secondary);
     TEST_CHECK(row->background().style().borderWidth == Style::focusRingWidth);
-    // A change of modality asks the view for a new layout by itself: once the frame is clean, only the view's own
-    // subscription can set the flag. A pointer press ends keyboard modality: the ring goes, the cursor stays.
+    // A change of modality repaints the view by itself, in place and without a layout: once the frame is clean, only
+    // the view's own subscription can set the flag. A pointer press ends keyboard modality: the ring goes, the cursor
+    // stays.
     rig.root.clearDirty();
-    TEST_CHECK(!rig.view->layoutDirty());
+    TEST_CHECK(!rig.view->paintDirty());
     InputDispatcher::notePointerPress();
-    TEST_CHECK(rig.view->layoutDirty());
+    TEST_CHECK(rig.view->paintDirty() && !rig.view->layoutDirty());
     rig.layout();
     row = rowAt(*rig.view, "a/x");
     TEST_CHECK(rig.view->cursor() == 0);
     TEST_CHECK(!row->cursor());
     TEST_CHECK(row->background().style().borderWidth == 0.0F);
     rig.root.clearDirty();
-    TEST_CHECK(!rig.view->layoutDirty());
+    TEST_CHECK(!rig.view->paintDirty());
     InputDispatcher::noteKeyPress(XKB_KEY_Down);
-    TEST_CHECK(rig.view->layoutDirty());
+    TEST_CHECK(rig.view->paintDirty() && !rig.view->layoutDirty());
     rig.layout();
     TEST_CHECK(rowAt(*rig.view, "a/x")->background().style().border == palette.secondary);
   }

@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 
 class Box;
 class Button;
@@ -97,6 +98,7 @@ namespace luciole {
 
     std::optional<EntryId> entryAt(std::size_t index) const;
     void refreshRow(std::optional<EntryId> entry);
+    void refreshIndex(std::size_t index);
     void pointerMoved(std::optional<std::size_t> index, float sceneX, float sceneY);
     void pointerLeft();
     void applyHeader();

@@ -98,6 +98,20 @@ public:
     row.bind(*entry, marks, share, m_owner.m_textSize);
   }
 
+  // Shows the marks of the row bound for `index` again where it stands; false when no shown tile holds that entry.
+  bool restyle(std::size_t index) {
+    const auto id = m_owner.entryAt(index);
+    if (!id) {
+      return false;
+    }
+    auto* tile = findShownTile<QuietRow>(*m_owner.m_grid, [&id](const QuietRow& row) { return row.entry() == *id; });
+    if (tile == nullptr) {
+      return false;
+    }
+    bindTile(*tile, index, false, false);
+    return true;
+  }
+
   bool onPointerPress(std::size_t index, float, float, float, float) override {
     m_pressed = m_owner.entryAt(index);
     m_pressModifiers = modifiers();
@@ -318,7 +332,14 @@ void luciole::QuietColumnView::refreshRow(std::optional<EntryId> entry) {
   const auto& rows = m_content.listing->rows();
   const auto end = rows.begin() + static_cast<std::ptrdiff_t>(std::min(m_rowCount, rows.size()));
   if (const auto found = std::find(rows.begin(), end, *entry); found != end) {
-    m_grid->notifyItemChanged(static_cast<std::size_t>(found - rows.begin()));
+    refreshIndex(static_cast<std::size_t>(found - rows.begin()));
+  }
+}
+
+// The marks of a row changed, not its entry: a shown row is restyled where it stands, which repaints without a layout.
+void luciole::QuietColumnView::refreshIndex(std::size_t index) {
+  if (!m_adapter->restyle(index)) {
+    m_grid->notifyItemChanged(index);
   }
 }
 
@@ -328,13 +349,13 @@ void luciole::QuietColumnView::pointerMoved(std::optional<std::size_t> index, fl
   if (entry != m_hovered) {
     const auto previous = std::exchange(m_hovered, entry);
     if (previous && entryAt(m_hoveredIndex) == previous) {
-      m_grid->notifyItemChanged(m_hoveredIndex);
+      refreshIndex(m_hoveredIndex);
     } else {
       refreshRow(previous);
     }
     if (entry) {
       m_hoveredIndex = *index;
-      m_grid->notifyItemChanged(*index);
+      refreshIndex(*index);
     }
   }
   if (onPointerMoved) {
@@ -345,7 +366,7 @@ void luciole::QuietColumnView::pointerMoved(std::optional<std::size_t> index, fl
 void luciole::QuietColumnView::pointerLeft() {
   if (const auto previous = std::exchange(m_hovered, std::nullopt)) {
     if (entryAt(m_hoveredIndex) == previous) {
-      m_grid->notifyItemChanged(m_hoveredIndex);
+      refreshIndex(m_hoveredIndex);
     } else {
       refreshRow(previous);
     }
@@ -364,7 +385,8 @@ void luciole::QuietColumnView::applyHeader() {
   show(*m_rule, headed);
   m_title->setText(folder ? folder->displayName().value_or(locationEditText(*folder)) : std::string{});
   const bool counted = m_notice == QuietNotice::None && m_rowCount > 0;
-  m_count->setText(counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{});
+  const std::string count = counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{};
+  m_count->setText(count);
   show(*m_count, counted);
   show(*m_pin, folder.has_value());
   m_pin->setGlyph(m_content.columnPinned ? "pinned" : "pin");
@@ -376,10 +398,10 @@ void luciole::QuietColumnView::applyHeader() {
   for (auto* label : {m_title, m_count, m_noticeLabel}) {
     label->setFontSize(m_textSize);
   }
-  m_noticeLabel->setText(noticeText(m_notice));
+  const std::string notice = noticeText(m_notice);
+  m_noticeLabel->setText(notice);
   show(*m_noticeBox, m_notice != QuietNotice::None);
   show(*m_grid, m_notice == QuietNotice::None && !m_blank);
-  markLayoutDirty();
 }
 
 // The rows and the header grow past their sizes with the line of text they hold.

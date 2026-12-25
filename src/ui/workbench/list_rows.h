@@ -36,6 +36,23 @@ namespace luciole {
   // The height a Jump ahead row takes beside such a list; the rows hold no icon and move as column A's do.
   float jumpRowHeight(int listIcon);
 
+  // The first shown row tile of type `Tile` under `root` that `wanted` accepts; none when no shown tile does. Tiles
+  // hold no tiles, so the search stops at one.
+  template <typename Tile, typename Wanted> Tile* findShownTile(Node& root, const Wanted& wanted) {
+    if (!root.visible()) {
+      return nullptr;
+    }
+    if (auto* tile = dynamic_cast<Tile*>(&root)) {
+      return wanted(*tile) ? tile : nullptr;
+    }
+    for (const auto& child : root.children()) {
+      if (auto* found = findShownTile<Tile>(*child, wanted)) {
+        return found;
+      }
+    }
+    return nullptr;
+  }
+
   // States a row shows besides its entry.
   struct RowMarks {
     bool followed = false; // the next column lists or previews this entry
