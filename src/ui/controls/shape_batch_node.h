@@ -15,6 +15,8 @@ class ShapeBatchBuffer;
 // shapes are set and uploaded on the first draw after it changes.
 class ShapeBatchNode final : public CustomDrawNode {
 public:
+  ShapeBatchNode() { notePaintChanged(); }
+
   // Builds the mesh of `shapes` with edges antialiased for `pixelScale` buffer pixels per logical pixel, and marks
   // the node for repaint. A scale that is not positive and finite gives an empty mesh.
   void setShapes(std::span<const luciole::workbench::Shape> shapes, float pixelScale);

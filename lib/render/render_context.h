@@ -10,12 +10,29 @@
 #include <string>
 #include <utility>
 
+class CustomDrawNode;
+class FrameRecording;
 class GlSharedContext;
 class Node;
+class PixelRegion;
 class RenderBackend;
 class RenderTarget;
+enum class PresentResult : std::uint8_t;
 enum class RenderGraphicsResetStatus;
+struct CustomDrawContext;
 struct Mat3;
+
+// What became of a frame.
+enum class SceneFrame : std::uint8_t {
+  // Nothing was presented, and the surface may be out of date.
+  Skipped,
+  // The scene is the one presented last, in a buffer of the size asked for. Nothing was drawn or presented, and no
+  // commit was made: pending surface state still needs one.
+  Unchanged,
+  // Presented in a buffer of an earlier size, so the surface shows it cropped or stretched and needs another frame.
+  OldSize,
+  Presented,
+};
 
 class RenderContext {
 public:
@@ -26,16 +43,21 @@ public:
   RenderContext& operator=(const RenderContext&) = delete;
 
   void initialize(GlSharedContext& shared);
+  // Draws with `backend`, already initialized and current. There is no recovery from a graphics reset.
+  void initialize(std::unique_ptr<RenderBackend> backend);
   void cleanup();
   void prepareForGraphicsReset();
   void restoreAfterGraphicsReset(GlSharedContext& shared);
   void finishGraphicsResetRecovery() noexcept { m_graphicsResetPending = false; }
 
   // overlay renders after sceneRoot in surface coordinates, for content that must cover the whole scene.
-  void renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
-  // Returns false if the surface could not be made current (e.g. teardown);
-  // best-effort callers may ignore it, render paths must skip the frame.
-  bool makeCurrent(RenderTarget& target);
+  // Only the pixels that differ from the frame before are drawn; <envPrefix>_FULL_REDRAW=1 draws all of them.
+  SceneFrame renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay = nullptr);
+  void setFullRedraw(bool full) noexcept { m_fullRedraw = full; }
+  // Makes the graphics context current for work on what `target` shows (textures, measuring), without binding its
+  // surface: a surface bound for no frame holds a buffer that misses the next resize. Returns false if there is no
+  // surface or context (e.g. teardown); best-effort callers may ignore it, render paths must skip the frame.
+  bool makeCurrent(const RenderTarget& target);
   void setTextFontFamily(std::string family);
   // Default multiplier for every text size, for targets without their own (RenderTarget::setTextScale).
   // Clamped by clampTextScale(). Bumps the text metrics generation.
@@ -50,7 +72,7 @@ public:
   // re-rasterized. The drop is deferred to the next renderScene so it runs with
   // the context current. Used to recover from GPU memory loss across
   // suspend/resume.
-  void invalidateGlyphTexturesNextFrame() noexcept { m_glyphTexturesDirty = true; }
+  void invalidateGlyphTexturesNextFrame() noexcept;
   void invalidateGpuResourcesNextFrame() noexcept;
 
   RenderBackend& backend() noexcept { return *m_backend; }
@@ -92,6 +114,13 @@ private:
 
   bool makeCurrentNoSurface();
   void handleGraphicsReset(RenderGraphicsResetStatus status);
+  void renderRoots(const RenderTarget& target, const Node* sceneRoot, const Node* overlay);
+  void drawCustom(const CustomDrawNode& node, const CustomDrawContext& context);
+  SceneFrame redrawEverything(RenderTarget& target, const Node* sceneRoot, const Node* overlay);
+  SceneFrame redrawChanges(RenderTarget& target, const Node* sceneRoot, const Node* overlay);
+  void drawRecorded(const PixelRegion& repaint);
+  void stopRecording();
+  static SceneFrame drawnInFull(RenderTarget& target, PresentResult result);
   void renderNode(
       float renderScale, const Node* node, const Mat3& parentTransform, float parentOpacity, float sw, float sh,
       float bw, float bh, float clipLeft, float clipTop, float clipRight, float clipBottom, bool hasClip,
@@ -108,6 +137,13 @@ private:
   bool m_textBaseDirRtl = false;
   std::uint64_t m_textMetricsGeneration = 1;
   std::uint64_t m_gpuResourceGeneration = 0;
+  // Grows whenever the buffers of every target may have lost their pixels.
+  std::uint64_t m_bufferGeneration = 0;
+  bool m_fullRedraw = false;
+  // The frame being drawn. One for all targets, as only its comparison with the target's last frame needs it.
+  std::unique_ptr<FrameRecording> m_frame;
+  // The target whose scene is being walked into m_frame.
+  RenderTarget* m_recordingTarget = nullptr;
   bool m_glyphTexturesDirty = false;
   bool m_graphicsResetPending = false;
   GlSharedContext* m_shared = nullptr;

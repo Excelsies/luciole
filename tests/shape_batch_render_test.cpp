@@ -365,6 +365,20 @@ namespace {
 
   // A node uploads on its first draw after a change. A program that released or lost its objects builds them again
   // and the node uploads again.
+  // A frame leaves the shapes alone while their revision stays, so every change of them must renew it.
+  void newShapesRenewThePaint() {
+    ShapeBatchNode node;
+    ShapeBatchNode other;
+    TEST_CHECK(node.paintRevision() != 0 && node.paintRevision() != other.paintRevision());
+    const std::array<Shape, 1> shapes{filled(rectShape({1, 0}, 5, 5, 20, 20), kRed)};
+    auto before = node.paintRevision();
+    for (const float scale : {1.0F, 2.0F, 2.0F}) {
+      node.setShapes(shapes, scale);
+      TEST_CHECK(node.paintRevision() != before);
+      before = node.paintRevision();
+    }
+  }
+
   void uploadsOnChange(const Fixture& f) {
     auto& program = f.backend.extension<ShapeBatchProgram>();
     const auto drawn = [&](const ShapeBatchNode& node) {
@@ -492,6 +506,7 @@ int main() {
     ribbonCoversBand(f);
     transformMoves(f);
     glStateRestored(f);
+    newShapesRenewThePaint();
     uploadsOnChange(f);
     measureFiveThousand(f);
   }

@@ -1255,8 +1255,14 @@ void Surface::render() {
 
   requestFrame();
   traceSurfaceEvent(*this, "render-begin");
-  const float renderMs =
-      elapsedMs([this] { m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode); });
+  SceneFrame frame = SceneFrame::Skipped;
+  const float renderMs = elapsedMs([this, &frame] {
+    frame = m_renderContext->renderScene(m_renderTarget, m_sceneRoot, m_overlayNode);
+    if (frame == SceneFrame::Unchanged) {
+      // No buffer goes with this frame, but the frame callback and other pending surface state still need a commit.
+      wl_surface_commit(m_surface);
+    }
+  });
   traceSurfaceEvent(*this, "render-end");
   recordSurfaceProfileEvent(*this, SurfaceProfileEvent::Render, renderMs);
   logSlowSurfaceOperation(
@@ -1268,6 +1274,25 @@ void Surface::render() {
     m_sceneRoot->clearDirty();
   }
   m_redrawRequested = false;
+  if (frame == SceneFrame::OldSize) {
+    redrawOldSize();
+  } else if (frame != SceneFrame::Skipped) {
+    m_oldSizeFrames = 0;
+  }
+}
+
+// One more frame is enough where a buffer missed a resize because it was already taken. A driver whose buffers never
+// get the size asked for must not keep the window drawing.
+void Surface::redrawOldSize() {
+  constexpr int kMostInARow = 3;
+  if (++m_oldSizeFrames <= kMostInARow) {
+    requestRedraw();
+  } else if (m_oldSizeFrames == kMostInARow + 1) {
+    kLog.warn(
+        "the window's buffers do not get the size asked for, {}x{}", m_renderTarget.bufferWidth(),
+        m_renderTarget.bufferHeight()
+    );
+  }
 }
 
 namespace {

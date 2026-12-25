@@ -136,15 +136,15 @@ void SpinnerProgram::draw(
       0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
   };
 
-  const float padding = style.thickness * 2.5F + 2.0F;
-  const float quadWidth = width + padding * 2.0F;
-  const float quadHeight = height + padding * 2.0F;
-  const Mat3 quadTransform = transform * Mat3::translation(-padding, -padding);
+  const float pad = padding(style);
+  const float quadWidth = width + pad * 2.0F;
+  const float quadHeight = height + pad * 2.0F;
+  const Mat3 quadTransform = transform * Mat3::translation(-pad, -pad);
 
   glUseProgram(m_program.id());
   glUniform2f(m_surfaceSizeLocation, surfaceWidth, surfaceHeight);
   glUniform2f(m_quadSizeLocation, quadWidth, quadHeight);
-  glUniform2f(m_rectOriginLocation, padding, padding);
+  glUniform2f(m_rectOriginLocation, pad, pad);
   glUniform2f(m_rectSizeLocation, width, height);
   glUniform4f(m_colorLocation, style.color.r, style.color.g, style.color.b, style.color.a);
   glUniform1f(m_thicknessLocation, style.thickness);

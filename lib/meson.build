@@ -139,6 +139,8 @@ _noctalia_ui_sources = files(
   'render/core/shader_program.cpp',
   'render/core/shared_texture_cache.cpp',
   'render/core/stb_image_resize_impl.cpp',
+  'render/core/texture_revisions.cpp',
+  'render/frame_history.cpp',
   'render/gl_shared_context.cpp',
   'render/programs/blur_program.cpp',
   'render/programs/glyph_program.cpp',

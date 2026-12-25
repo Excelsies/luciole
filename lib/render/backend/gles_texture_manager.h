@@ -35,6 +35,8 @@ public:
       TextureHandle& handle, const std::uint8_t* data, int x, int y, int width, int height, TextureDataFormat format
   ) override;
   void unload(TextureHandle& handle) override;
+  void holdUnloads(bool held) override;
+  std::size_t heldBytes() const noexcept override { return m_heldBytes; }
   void cleanup() override;
   void abandonGpuResources() noexcept override;
 
@@ -49,6 +51,9 @@ private:
   TextureHandle uploadBgra(const std::uint8_t* data, int width, int height, bool mipmap = false);
 
   std::vector<TextureId> m_textures;
+  std::vector<TextureId> m_heldUnloads;
+  std::size_t m_heldBytes = 0;
+  bool m_unloadsHeld = false;
   std::uint64_t m_generation = 0;
   bool m_hasBgraExt = false;
 };

@@ -138,6 +138,7 @@ constexpr bool operator==(const RoundedRectStyle& lhs, const RoundedRectStyle& r
 struct SpinnerStyle {
   Color color{};
   float thickness = 2.0F;
+  bool operator==(const SpinnerStyle&) const = default;
 };
 
 // Circular progress gauge: a full track circle with a clockwise fill arc from 12 o'clock. Lengths are logical px.

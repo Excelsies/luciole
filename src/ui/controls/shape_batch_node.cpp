@@ -12,6 +12,7 @@ void ShapeBatchNode::setShapes(std::span<const luciole::workbench::Shape> shapes
   }
   m_meshScale = pixelScale;
   ++m_revision;
+  notePaintChanged();
   markPaintDirty();
 }
 

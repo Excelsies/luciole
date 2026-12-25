@@ -6,6 +6,8 @@
 // Paints RingStyle centred in its bounds. Shell code uses the Ring control instead.
 class RingNode : public CustomDrawNode {
 public:
+  RingNode() { notePaintChanged(); }
+
   void setStyle(const RingStyle& style) {
     if (m_style.fill == style.fill
         && m_style.track == style.track
@@ -14,6 +16,7 @@ public:
       return;
     }
     m_style = style;
+    notePaintChanged();
     markPaintDirty();
   }
 
