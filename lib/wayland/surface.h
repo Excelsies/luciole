@@ -222,8 +222,10 @@ private:
   Timer m_pendingContentTimer;
   bool m_holdFirstFrameForPendingContent = true;
   bool m_firstFrameRendered = false;
-  // Frames in a row that were presented in a buffer of an earlier size.
+  // Frames in a row that were presented in a buffer of another size than this one, which they asked for.
   int m_oldSizeFrames = 0;
+  std::uint32_t m_oldSizeAskedWidth = 0;
+  std::uint32_t m_oldSizeAskedHeight = 0;
   wl_callback* m_frameCallback = nullptr;
   wp_viewport* m_viewport = nullptr;
   // Last wl_fixed_t source size sent on m_viewport; 0 = unset.

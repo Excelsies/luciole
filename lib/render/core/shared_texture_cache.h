@@ -68,7 +68,7 @@ struct PreparedTextureRequest {
 class SharedTextureCache : public PollSource {
 public:
   // A consumer's hold on one texture. Releases its reference when destroyed or reset. texture() stays invalid while
-  // the image decodes, after a decode failure, and between a GPU reset and the re-upload that follows it.
+  // the image decodes, after a decode failure, and from abandonGpuResources() until the texture is uploaded again.
   class Lease {
   public:
     Lease() = default;
@@ -133,7 +133,7 @@ public:
   std::size_t residentBytes() const;
 
   void abandonGpuResources() noexcept;
-  // Queues a fresh decode for every entry that lost its texture in a GPU reset.
+  // Queues a fresh decode for every entry that lost its texture in abandonGpuResources().
   void reloadResidentTextures();
 
   int pollTimeoutMs() const override { return -1; }

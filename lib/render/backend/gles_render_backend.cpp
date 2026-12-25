@@ -350,7 +350,7 @@ bool GlesRenderBackend::makeCurrentNoSurface() {
 
   if (eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context) != EGL_TRUE) {
     // Genuine context loss (e.g. NVIDIA video-memory purge on resume) makes this fail. Skip the
-    // GPU work rather than throwing across the C ABI; graphicsResetStatus() drives the rebuild.
+    // GPU work rather than throwing across the C ABI.
     kLog.warn("eglMakeCurrent(EGL_NO_SURFACE) failed ({}); skipping GPU work", eglErrorDetail(eglGetError()));
     return false;
   }
@@ -371,7 +371,7 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
   if (eglMakeCurrent(m_display, surface.eglSurface(), surface.eglSurface(), m_context) != EGL_TRUE) {
     // Same teardown hazard as endFrame's swap: the surface can be invalidated by
     // the compositor and eglMakeCurrent returns EGL_FALSE. Skip the frame rather
-    // than killing the shell; genuine context loss is caught via graphicsResetStatus().
+    // than killing the shell; genuine context loss is told by graphicsResetStatus().
     kLog.warn("eglMakeCurrent failed ({}); skipping frame", eglErrorDetail(eglGetError()));
     return false;
   }
@@ -443,7 +443,7 @@ PresentResult GlesRenderBackend::endFrame(RenderTarget& target, std::span<const 
     // A failed swap is not fatal: during compositor teardown (session logout,
     // output removal) the wl_egl_window backing buffer can be invalidated and
     // eglSwapBuffers returns EGL_FALSE, sometimes with EGL_SUCCESS. Genuine GPU
-    // context loss is detected separately via graphicsResetStatus(). Clear any
+    // context loss is told by graphicsResetStatus(). Clear any
     // pending present state (e.g. viewport source crop) so a later bufferless
     // commit does not apply it to the old buffer.
     target.presentFailed();

@@ -1282,9 +1282,15 @@ void Surface::render() {
 }
 
 // One more frame is enough where a buffer missed a resize because it was already taken. A driver whose buffers never
-// get the size asked for must not keep the window drawing.
+// get the size asked for must not keep the window drawing, so the frames are counted, for each size asked for: while
+// the window is resized, every frame may be one size behind.
 void Surface::redrawOldSize() {
   constexpr int kMostInARow = 3;
+  if (m_oldSizeAskedWidth != m_renderTarget.bufferWidth() || m_oldSizeAskedHeight != m_renderTarget.bufferHeight()) {
+    m_oldSizeAskedWidth = m_renderTarget.bufferWidth();
+    m_oldSizeAskedHeight = m_renderTarget.bufferHeight();
+    m_oldSizeFrames = 0;
+  }
   if (++m_oldSizeFrames <= kMostInARow) {
     requestRedraw();
   } else if (m_oldSizeFrames == kMostInARow + 1) {
@@ -1484,9 +1490,9 @@ void Surface::processQueuedFrameWork() {
       );
     }
 
-    // Frame-tick callbacks make the surface's render target current and do GL
-    // work. Skip them until the target is ready; on wlroots compositors the
-    // surface can be configured a frame before its EGL surface exists.
+    // Frame-tick callbacks may do GL work for what the surface shows. Skip them
+    // until the render target is ready; on wlroots compositors the surface can
+    // be configured a frame before its EGL surface exists.
     if (m_frameTickCallback && ensureRenderTargetReady()) {
       const float callbackMs = elapsedMs([this, deltaMs] { m_frameTickCallback(deltaMs); });
       recordSurfaceProfileEvent(*this, SurfaceProfileEvent::FrameTick, callbackMs);

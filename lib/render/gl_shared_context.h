@@ -45,6 +45,9 @@ public:
 
   // Single sink for resets seen on any context of this display (root, RenderContext, standalone backends).
   // Drivers report resets per hardware context, so every owner polls its own context and reports here.
+  // Nothing recovers by itself: without a callback that rebuilds the contexts (RenderContext::prepareForGraphicsReset()
+  // and what follows it), a reset is logged and the context that saw it does no more work. Luciole sets none, so
+  // after a reset its windows stay as they are.
   void setGraphicsResetCallback(std::function<void(RenderGraphicsResetStatus)> callback) {
     m_graphicsResetCallback = std::move(callback);
   }

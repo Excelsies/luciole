@@ -18,6 +18,8 @@
 #include "xdg-shell-server-protocol.h"
 
 #include <EGL/egl.h>
+#include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -30,6 +32,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <poll.h>
 #include <print>
 #include <string>
@@ -39,6 +42,7 @@
 #include <utility>
 #include <vector>
 #include <wayland-client.h>
+#include <wayland-egl.h>
 #include <wayland-server.h>
 
 namespace {
@@ -47,6 +51,11 @@ namespace {
   // Makes the next swap fail without presenting anything.
   bool g_failNextSwap = false;
   int g_failedSwaps = 0;
+  // Applies each new size of a window only after the frame that follows it, as a driver does that is one frame late.
+  bool g_lateSizes = false;
+  std::function<void()> g_lateSize;
+  // What the driver tells of the graphics context.
+  GLenum g_resetStatus = GL_NO_ERROR;
   // Makes every buffer appear to be of another size than the one asked for.
   bool g_wrongSizes = false;
 
@@ -60,6 +69,12 @@ namespace {
 
   template <typename F> F nextSymbol(const char* name) { return reinterpret_cast<F>(dlsym(RTLD_NEXT, name)); }
 
+  void applyLateSize() {
+    if (const auto apply = std::exchange(g_lateSize, nullptr)) {
+      apply();
+    }
+  }
+
   using SwapWithDamage = EGLBoolean (*)(EGLDisplay, EGLSurface, const EGLint*, EGLint);
   SwapWithDamage g_swapWithDamage = nullptr;
   int g_partSwaps = 0;
@@ -69,8 +84,12 @@ namespace {
       return EGL_FALSE;
     }
     ++g_partSwaps;
-    return g_swapWithDamage(display, surface, rects, count);
+    const auto swapped = g_swapWithDamage(display, surface, rects, count);
+    applyLateSize();
+    return swapped;
   }
+
+  GLenum GL_APIENTRY resetStatus() { return g_resetStatus; }
 } // namespace
 
 // These take the place of libEGL's for the whole program.
@@ -85,12 +104,29 @@ extern "C" EGLBoolean eglQuerySurface(EGLDisplay dpy, EGLSurface surface, EGLint
 
 extern "C" EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
   static const auto real = nextSymbol<EGLBoolean (*)(EGLDisplay, EGLSurface)>("eglSwapBuffers");
-  return takeSwapFailure() ? EGL_FALSE : real(dpy, surface);
+  if (takeSwapFailure()) {
+    return EGL_FALSE;
+  }
+  const auto swapped = real(dpy, surface);
+  applyLateSize();
+  return swapped;
+}
+
+extern "C" void wl_egl_window_resize(wl_egl_window* egl_window, int width, int height, int dx, int dy) {
+  static const auto real = nextSymbol<void (*)(wl_egl_window*, int, int, int, int)>("wl_egl_window_resize");
+  if (g_lateSizes) {
+    g_lateSize = [=] { real(egl_window, width, height, dx, dy); };
+  } else {
+    real(egl_window, width, height, dx, dy);
+  }
 }
 
 extern "C" __eglMustCastToProperFunctionPointerType eglGetProcAddress(const char* procname) {
   static const auto real = nextSymbol<__eglMustCastToProperFunctionPointerType (*)(const char*)>("eglGetProcAddress");
   const auto found = real(procname);
+  if (std::string_view(procname).starts_with("glGetGraphicsResetStatus")) {
+    return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(resetStatus);
+  }
   if (found != nullptr && std::string_view(procname).starts_with("eglSwapBuffersWithDamage")) {
     g_swapWithDamage = reinterpret_cast<SwapWithDamage>(found);
     return reinterpret_cast<__eglMustCastToProperFunctionPointerType>(swapWithDamage);
@@ -105,10 +141,18 @@ namespace {
     bool operator==(const Size&) const = default;
   };
 
+  // The part of a buffer that is shown, from its top left; no size for all of it.
+  struct Crop {
+    double width = -1.0;
+    double height = -1.0;
+    bool operator==(const Crop&) const = default;
+  };
+
   // What the compositor shows of one surface.
   struct Shown {
     Size buffer;
     Size logical;
+    Crop crop;
     std::vector<std::uint32_t> pixels;
   };
 
@@ -127,6 +171,7 @@ namespace {
       std::vector<std::array<std::int64_t, 4>> pendingDamage;
       std::vector<wl_resource*> pendingCallbacks;
       Size pendingDestination;
+      std::optional<Crop> pendingCrop;
 
       std::vector<wl_resource*> callbacks;
       std::vector<wl_resource*> held; // buffers not given back yet
@@ -302,6 +347,13 @@ namespace {
         configure(window, {}, {});
       }
       window.pendingDamage.clear();
+      // Any commit applies the crop, to the buffer it brings or to the one from before. One that reaches past the
+      // buffer is a protocol error that ends the client.
+      window.shown.crop = std::exchange(window.pendingCrop, std::nullopt).value_or(window.shown.crop);
+      if (window.shown.buffer != Size{}) {
+        TEST_CHECK(window.shown.crop.width <= window.shown.buffer.width);
+        TEST_CHECK(window.shown.crop.height <= window.shown.buffer.height);
+      }
     }
 
     void present(Window& window, wl_resource* resource) {
@@ -404,7 +456,12 @@ namespace {
     static void bindViewporter(wl_client* client, void* data, std::uint32_t version, std::uint32_t id) {
       static const struct wp_viewport_interface viewport{
           .destroy = destroyResource,
-          .set_source = [](wl_client*, wl_resource*, wl_fixed_t, wl_fixed_t, wl_fixed_t, wl_fixed_t) {},
+          .set_source =
+              [](wl_client*, wl_resource* r, wl_fixed_t x, wl_fixed_t y, wl_fixed_t width, wl_fixed_t height) {
+                const Crop crop{wl_fixed_to_double(width), wl_fixed_to_double(height)};
+                TEST_CHECK(crop == Crop{} || (x == 0 && y == 0 && crop.width > 0 && crop.height > 0));
+                windowOf(r).pendingCrop = crop;
+              },
           .set_destination = [](wl_client*, wl_resource* r, std::int32_t width,
                                 std::int32_t height) { windowOf(r).pendingDestination = {width, height}; },
       };
@@ -579,16 +636,29 @@ namespace {
 
       heldBuffer();
       failedSwap();
+      failedSwapOfLargerSize();
       wrongSizes();
+      lateSizes();
+      otherContext();
       hidden();
       child();
 
-      // A window that closes and opens again starts from nothing.
+      // A window that closes and opens again starts from nothing. It was the last one drawn, so it closes while its
+      // surface is bound, which must not stay behind in the context.
+      hover(0, 0);
+      settle();
+      TEST_CHECK(eglGetCurrentSurface(EGL_DRAW) != EGL_NO_SURFACE);
+      const EGLContext context = eglGetCurrentContext();
       m_windows[0].reset();
+      TEST_CHECK(eglGetCurrentSurface(EGL_DRAW) == EGL_NO_SURFACE);
+      TEST_CHECK(eglGetCurrentSurface(EGL_READ) == EGL_NO_SURFACE);
+      TEST_CHECK(context != EGL_NO_CONTEXT && eglGetCurrentContext() == context);
       open(0);
       check("opened again");
       hover(0, 1);
       check("hover after opening again");
+
+      reset();
     }
 
   private:
@@ -661,6 +731,8 @@ namespace {
           }
           return window.shown;
         });
+        const auto exact = [&](int length) { return static_cast<double>(length) * m_scale[i] / 120.0; };
+        TEST_CHECK((now.crop == Crop{exact(m_logical[i].width), exact(m_logical[i].height)}));
         if (now.buffer != expected || now.logical != m_logical[i]) {
           std::println(
               stderr, "{}: window {} shows a buffer of {}x{} where {}x{} was asked for", step, i, now.buffer.width,
@@ -733,6 +805,87 @@ namespace {
       TEST_CHECK(!g_failNextSwap);
       m_compositor.with(id(0), [&](Compositor::Window& window) { Compositor::configure(window, m_logical[0], {}); });
       check("a frame after a failed one");
+    }
+
+    // The crop for a larger buffer that was never presented must not reach the one that is still shown.
+    void failedSwapOfLargerSize() {
+      const auto resize = [&](Size size) {
+        m_logical[0] = size;
+        m_compositor.with(id(0), [&](Compositor::Window& window) { Compositor::configure(window, size, {}); });
+      };
+      g_failNextSwap = true;
+      resize({500, 400});
+      settle();
+      TEST_CHECK(!g_failNextSwap);
+      wl_surface_commit(surface(0).wlSurface());
+      settle();
+      // The failed frame's buffer is still taken, so it brings this size late.
+      const int before = oldSizes;
+      resize({510, 390});
+      check("a size after a failed frame of another");
+      TEST_CHECK(oldSizes == before + 1);
+      oldSizes = before;
+    }
+
+    // A driver whose buffers are one size behind while the window is resized: no frame callback comes between the
+    // sizes, so each of them gets one frame. The last size gets the frame it still needs.
+    void lateSizes() {
+      const auto resizeAll = [&](std::string_view what, int count) {
+        g_lateSizes = true;
+        m_compositor.with(id(0), [](Compositor::Window& window) { window.hidden = true; });
+        for (int i = 0; i < count; ++i) {
+          m_logical[0] = {400 + i * 10, 300 + i * 6 + count};
+          m_compositor.with(id(0), [&](Compositor::Window& window) {
+            Compositor::configure(window, m_logical[0], {});
+          });
+          settle();
+          TEST_CHECK(m_compositor.with(id(0), [&](Compositor::Window& window) {
+            return window.presentedSizes.size() == 1 && window.presentedSizes[0] != m_logical[0];
+          }));
+        }
+        m_compositor.with(id(0), [](Compositor::Window& window) {
+          window.presentedSizes.clear();
+          window.hidden = false;
+        });
+        check(what);
+        g_lateSizes = false;
+        g_lateSize = nullptr;
+      };
+      resizeAll("two sizes on a late driver", 2);
+      resizeAll("eight sizes on a late driver", 8);
+      hover(0, 2);
+      check("hover after late sizes");
+    }
+
+    // Other work left its own context current, as decoding images does.
+    void otherContext() {
+      TEST_CHECK(m_shared.makeCurrentSurfaceless());
+      TEST_CHECK(eglGetCurrentContext() == m_shared.rootContext());
+      TEST_CHECK(m_renderer.makeCurrent(surface(0).renderTarget()));
+      TEST_CHECK(eglGetCurrentContext() != m_shared.rootContext());
+      TEST_CHECK(m_shared.makeCurrentSurfaceless());
+      hover(0, 3);
+      check("a frame after work in another context");
+    }
+
+    // A reset is noticed with the next frame, also with one that changes nothing, and nothing is drawn afterwards.
+    void reset() {
+      int resets = 0;
+      m_shared.setGraphicsResetCallback([&resets](RenderGraphicsResetStatus) { ++resets; });
+      hover(0, 2);
+      settle();
+      TEST_CHECK(resets == 0);
+      g_resetStatus = GL_INNOCENT_CONTEXT_RESET_KHR;
+      surface(0).requestRedraw();
+      settle();
+      TEST_CHECK(resets == 1);
+      const int before = presents(0);
+      hover(0, 3);
+      settle();
+      TEST_CHECK(presents(0) == before);
+      TEST_CHECK(resets == 1);
+      g_resetStatus = GL_NO_ERROR;
+      m_shared.setGraphicsResetCallback(nullptr);
     }
 
     // A driver whose buffers never get the size asked for does not keep the window drawing.
@@ -824,7 +977,7 @@ namespace {
     g_failedSwaps = 0;
     Run steps(fullRedraw);
     steps.steps();
-    TEST_CHECK(g_failedSwaps == 1);
+    TEST_CHECK(g_failedSwaps == 2);
     TEST_CHECK(fullRedraw ? g_partSwaps == 0 : g_partSwaps > 20);
     std::println("{} pictures, {} partial frames, {} old sizes", steps.shown.size(), g_partSwaps, steps.oldSizes);
     TEST_CHECK(steps.oldSizes == 0);

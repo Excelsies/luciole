@@ -176,6 +176,10 @@ namespace {
     bool failPresent = false;
     // Whether the next present shows a buffer of an earlier size, which leaves nothing right on the screen.
     bool oldSize = false;
+    // How many of the next frames cannot begin, as when the compositor took the window's surface away.
+    int failBegins = 0;
+    // Whether the context is lost, so that nothing makes it current.
+    bool lost = false;
     int clippedFrames = 0;
 
     void initialize(GlSharedContext& /*shared*/) override {}
@@ -184,8 +188,12 @@ namespace {
       m_gles->cleanup();
     }
     bool makeCurrent(RenderTarget& /*target*/) override { return true; }
-    bool makeCurrentNoSurface() override { return true; }
+    bool makeCurrentNoSurface() override { return !lost; }
     bool beginFrame(RenderTarget& target) override {
+      if (failBegins > 0) {
+        --failBegins;
+        return false;
+      }
       window(target).acquire(*m_gles, m_random);
       m_gles->setViewport(target.bufferWidth(), target.bufferHeight());
       m_gles->setBlendMode(RenderBlendMode::PremultipliedAlpha);
@@ -677,12 +685,14 @@ namespace {
           backend.failPresent = true;
         } else if (event == 4) {
           backend.oldSize = true;
+        } else if (event == 5) {
+          backend.failBegins = 1;
         }
         for (auto changes = random() % 4; changes > 0; --changes) {
           scene.change();
         }
 
-        const bool fails = backend.failPresent;
+        const bool fails = backend.failPresent || backend.failBegins > 0;
         const bool old = backend.oldSize;
         const int clippedBefore = backend.clippedFrames;
         const auto presentsBefore = WindowlessBackend::window(target).presents();
@@ -691,6 +701,7 @@ namespace {
         counts.clipped += backend.clippedFrames - clippedBefore;
         backend.failPresent = false;
         backend.oldSize = false;
+        backend.failBegins = 0;
         if (frame == SceneFrame::Skipped || frame == SceneFrame::OldSize) {
           TEST_CHECK(frame == SceneFrame::Skipped ? fails : old);
           continue;
@@ -1010,6 +1021,23 @@ namespace {
       }
       TEST_CHECK(stage.backend->clippedFrames == 0);
       // What such a frame showed after it stopped recording is not known to the next one.
+      // The surface cannot be bound when the limit is reached, nor for some of the nodes after it, the last time for
+      // all five of them. What they draw meanwhile is still recorded.
+      for (int fails = 1; fails <= 5; ++fails) {
+        last.setPosition(150.0F, 64.0F + static_cast<float>(fails));
+        stage.backend->failBegins = fails;
+        TEST_CHECK(stage.check("many dropped textures, bound late", fails) == SceneFrame::Presented);
+        TEST_CHECK(stage.backend->failBegins == 0);
+      }
+      last.setPosition(150.0F, 75.0F);
+      names.clear();
+      stage.backend->failBegins = 1000;
+      TEST_CHECK(stage.render() == SceneFrame::Skipped);
+      TEST_CHECK(stage.backend->failBegins < 999); // tried at the limit and at the end
+      noneLeft();
+      stage.backend->failBegins = 0;
+      TEST_CHECK(stage.check("many dropped textures after a frame without them") == SceneFrame::Presented);
+      names.clear();
       while (stage.root.children().size() > 1) {
         stage.root.removeChild(stage.root.children().back().get());
       }
@@ -1069,6 +1097,34 @@ namespace {
     stage.target.create(nullptr, stage.context);
     setSize(stage.target, 100, 100, 2.0F);
     TEST_CHECK(stage.check("a new window surface of the same size") == SceneFrame::Presented);
+  }
+
+  // A frame that could not be drawn is no reason to believe that the screen shows the scene, nor to walk it.
+  void framesThatCannotBeDrawnAreSkipped() {
+    Stage stage(100, 100, 1.0F);
+    auto& rect = stage.addRect(20.0F, 20.0F, 30.0F, 30.0F, kRed);
+    int walks = 0;
+    stage.root.addChild(std::make_unique<Painter>([&walks](RenderBackend&, const CustomDrawContext&) { ++walks; }));
+    stage.settle("the scene");
+
+    rect.setStyle(filled(kBlue));
+    stage.backend->failBegins = 1;
+    TEST_CHECK(stage.render() == SceneFrame::Skipped);
+    TEST_CHECK(stage.check("a frame after one that could not begin") == SceneFrame::Presented);
+
+    rect.setStyle(filled(kRed));
+    TEST_CHECK(stage.context.makeCurrent(stage.target));
+    stage.backend->lost = true;
+    TEST_CHECK(!stage.context.makeCurrent(stage.target));
+    walks = 0;
+    TEST_CHECK(stage.render() == SceneFrame::Skipped);
+    TEST_CHECK(walks == 0);
+    stage.backend->lost = false;
+    TEST_CHECK(stage.check("a frame after one without a context") == SceneFrame::Presented);
+    TEST_CHECK(walks > 0);
+
+    const RenderTarget none;
+    TEST_CHECK(!stage.context.makeCurrent(none));
   }
 
   // A frame drawn in part leaves no clip behind for what is drawn elsewhere.
@@ -1229,6 +1285,7 @@ int main(int argc, char** argv) {
   changedTexturesAreDrawnAgain();
   droppedTexturesAreDeleted();
   forgottenBuffersAreDrawnWhole();
+  framesThatCannotBeDrawnAreSkipped();
   partsLeaveNoClip();
   cornersThatAreNoNumbersCoverTheClip();
   partsAreJoinedWhenThatIsLessWork();

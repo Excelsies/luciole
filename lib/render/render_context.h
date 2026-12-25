@@ -46,6 +46,8 @@ public:
   // Draws with `backend`, already initialized and current. There is no recovery from a graphics reset.
   void initialize(std::unique_ptr<RenderBackend> backend);
   void cleanup();
+  // Once renderScene() has met a graphics reset it draws nothing until the owner has called these three in order,
+  // around rebuilding the shared context. See GlSharedContext::setGraphicsResetCallback().
   void prepareForGraphicsReset();
   void restoreAfterGraphicsReset(GlSharedContext& shared);
   void finishGraphicsResetRecovery() noexcept { m_graphicsResetPending = false; }
@@ -70,8 +72,8 @@ public:
 
   // Request that uploaded text- and icon-glyph textures be dropped and
   // re-rasterized. The drop is deferred to the next renderScene so it runs with
-  // the context current. Used to recover from GPU memory loss across
-  // suspend/resume.
+  // the context current. For an owner that learns that GPU memory was lost,
+  // for example across suspend/resume; nothing here detects that.
   void invalidateGlyphTexturesNextFrame() noexcept;
   void invalidateGpuResourcesNextFrame() noexcept;
 

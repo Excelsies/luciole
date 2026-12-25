@@ -62,9 +62,8 @@ public:
   void notifyFontConfigChanged();
 
   // Drops the uploaded glyph textures (keeping CPU-side metrics) so they are
-  // re-rasterized on the next draw. Used to recover from GPU memory loss across
-  // suspend/resume on drivers that do not preserve VRAM. Requires the render
-  // context to be current.
+  // re-rasterized on the next draw, for when GPU memory was lost. Requires the
+  // render context to be current.
   void invalidateGlyphTextures();
   void abandonGlyphTextures() noexcept;
 
