@@ -187,7 +187,67 @@ namespace luciole {
     if (m_style) {
       m_style->tidy(); // before the bytes are asked for, so what is typed from now on comes after both
     }
-    PreviewEditSession::requestSave(std::move(done));
+    if (m_formatting && m_formatting->onSave() && m_text.modified() && !m_text.closed()) {
+      formatThenSave(std::move(done));
+    } else {
+      PreviewEditSession::requestSave(std::move(done));
+    }
+  }
+
+  void EngineEditSession::formatThenSave(std::move_only_function<void(SaveBytes save)> done) {
+    PreviewEditSession::requestSave([this, done = std::move(done)](SaveBytes save) mutable {
+      if (!save.bytes || !m_formatting->onSave()) { // the settings may have changed meanwhile
+        done(std::move(save));
+        return;
+      }
+      // These bytes are what is saved when no better ones come of it.
+      auto bytes = *save.bytes;
+      const auto revision = save.revision;
+      m_formatting->formatForSave(
+          std::move(bytes), revision,
+          [this, save = std::move(save), done = std::move(done)](std::optional<std::string> failure) mutable {
+            if (failure) {
+              save.remark = i18n::tr("editing.format.saved-unformatted", "reason", *failure);
+              done(std::move(save));
+              return;
+            }
+            PreviewEditSession::requestSave([save = std::move(save),
+                                             done = std::move(done)](SaveBytes laidOut) mutable {
+              done(std::move(laidOut.bytes ? laidOut : save));
+            });
+          }
+      );
+    });
+  }
+
+  void EngineEditSession::formatWith(std::filesystem::path file, const TextFormatters& formatters) {
+    m_formatting = std::make_unique<EditorFormatting>(m_text, std::move(file));
+    setFormatters(formatters);
+  }
+
+  void EngineEditSession::setFormatters(const TextFormatters& formatters) {
+    if (m_formatting) {
+      m_formatting->setFormatters(formatters);
+      offerFormatting();
+    }
+  }
+
+  void EngineEditSession::offerFormatting() {
+    const bool wanted = m_view != nullptr && m_formatting && m_formatting->available();
+    if (!wanted && m_formatCommand != 0 && m_view != nullptr) {
+      m_view->retract(std::exchange(m_formatCommand, 0));
+    } else if (wanted && m_formatCommand == 0) {
+      m_formatCommand = m_view->extend({
+          .commands = {{
+              .command =
+                  {.label = i18n::tr("editing.command.format"),
+                   .shortcut = std::nullopt,
+                   .run = [this] { m_formatting->format(m_events.refused); }},
+              .key = {.sym = XKB_KEY_f, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
+              .mayRun = [this] { return m_formatting->available(); },
+          }},
+      });
+    }
   }
 
   void EngineEditSession::saved(std::uint64_t revision) {
@@ -274,6 +334,8 @@ namespace luciole {
       (void)view->extend({.actions = m_events.actions});
     }
     m_view = view.get();
+    m_formatCommand = 0;
+    offerFormatting();
     m_shown = true;
     followChanges();
     if (m_text.closed()) {

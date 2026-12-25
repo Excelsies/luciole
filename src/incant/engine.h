@@ -2,6 +2,7 @@
 
 #include "incant/protocol.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
@@ -55,6 +56,8 @@ namespace luciole::incant {
     // Asks once what the engine can do, and whether it takes the request of this number: false until that is answered.
     void greet();
     bool offers(std::uint8_t operation) const noexcept { return m_operations.contains(static_cast<char>(operation)); }
+    // Whether it has rules of its own to lay out a text in this language, by its name for it.
+    bool formats(std::string_view language) const { return std::ranges::contains(m_formatted, language); }
     // Ends the process at once, whatever it is doing, for a holder that has nothing in it to keep. The answers still
     // owed fail from the main loop.
     void kill();
@@ -108,8 +111,9 @@ namespace luciole::incant {
     bool m_stopped = false;
     bool m_answered = false;
     bool m_greeted = false;
-    std::string m_operations; // their numbers, one a byte
-    bool m_killed = false;    // by kill()
+    std::string m_operations;             // their numbers, one a byte
+    std::vector<std::string> m_formatted; // the names of the languages it can lay out
+    bool m_killed = false;                // by kill()
     std::string m_reason;
   };
 

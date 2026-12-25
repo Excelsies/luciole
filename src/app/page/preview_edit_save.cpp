@@ -17,6 +17,7 @@ namespace luciole {
     m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive)](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {
         m_saveRevision = save.revision;
+        m_saveRemark = std::move(save.remark);
         saveBytes(std::move(save.bytes));
       }
     });
@@ -72,6 +73,9 @@ namespace luciole {
     m_savedShape = m_savingShape;
     m_hooks.saved(*m_file);
     m_notice = saveSentence(result);
+    if (m_notice.empty()) {
+      m_notice = std::exchange(m_saveRemark, {});
+    }
     apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
   }
 

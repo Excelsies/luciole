@@ -3,6 +3,7 @@
 #include "app/page/preview_edit_listing.h"
 #include "app/page/preview_edit_rename.h"
 #include "app/page/preview_edit_session.h"
+#include "config/text_formatters.h"
 #include "editing/edit_gate.h"
 #include "fs/cancel_token.h"
 #include "fs/directory_entries.h"
@@ -150,6 +151,8 @@ namespace luciole {
     void setMarksChanges(bool marks);
     // Whether that editor offers names while one is typed.
     void setCompletesWhileTyping(bool completes);
+    // The user's programs to format texts with.
+    void setFormatters(const TextFormatters& formatters);
     // Keeps where each file was left, and opens it there again. `places` outlives this; none for not.
     void setPlaces(TextPlaceService* places) noexcept { m_places = places; }
     // The edited file is about to go with its page.
@@ -318,6 +321,7 @@ namespace luciole {
     std::optional<PassedOver> m_passedOver;
     bool m_marksChanges = false;
     bool m_completesWhileTyping = false;
+    TextFormatters m_formatters;
     TextPlaceService* m_places = nullptr;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
@@ -345,6 +349,7 @@ namespace luciole {
     CancelToken m_saveToken;
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
+    std::string m_saveRemark;
     bool m_replaces = false;         // the next save may replace a file that changed on disk, or write one that is gone
     bool m_missing = false;          // it is gone
     std::uint32_t m_fileMode = 0600; // the permissions it had when it was read, for writing it anew

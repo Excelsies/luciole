@@ -269,6 +269,8 @@ luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchPreviewPlace>)
 template luciole::WorkbenchDiffView& luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchDiffView>);
 template luciole::ColorScheme& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ColorScheme>);
 template luciole::ArchiveContainerSet& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ArchiveContainerSet>);
+template luciole::TextFormatters& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TextFormatters>);
+template const luciole::TextFormatters& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<TextFormatters>);
 template luciole::OperationsButton& luciole::preferenceValue(BrowserSettings&, PreferenceKey<OperationsButton>);
 template const bool& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<bool>);
 template const int& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<int>);

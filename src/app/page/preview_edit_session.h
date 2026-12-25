@@ -97,6 +97,7 @@ namespace luciole {
     struct SaveBytes {
       std::expected<std::string, std::string> bytes;
       std::uint64_t revision = 0; // the text they are
+      std::string remark = {};    // NOLINT(readability-redundant-member-init) for the user, once they are saved
     };
     virtual void requestSave(std::move_only_function<void(SaveBytes save)> done) {
       requestFileBytes([done = std::move(done),

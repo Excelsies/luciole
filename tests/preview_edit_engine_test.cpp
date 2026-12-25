@@ -1031,6 +1031,33 @@ namespace {
     TEST_CHECK(files.read("a.rs").ends_with("xtotal\n") && !rig.editor->unsaved());
   }
 
+  // A formatter of the user's runs on its key and with a save. What went wrong is in the bar, and the save is made.
+  void formatsWithTheUsersPrograms(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "text\n");
+    EngineRig rig(files, capture);
+    const auto formatter = [](const std::string& script, bool onSave) {
+      return TextFormatters{{.files = {"*.txt"}, .command = {"sh", "-c", script}, .onSave = onSave}};
+    };
+    rig.edit("a.txt");
+    const auto press = [&] { return rig.key(XKB_KEY_F, KeyMod::Ctrl | KeyMod::Shift); };
+    TEST_CHECK(!press());
+    rig.editor->setFormatters(formatter("tr a-z A-Z", false));
+    TEST_CHECK(press());
+    rig.frames([&] { return rig.editor->unsaved(); });
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "TEXT\n" && rig.bar().notice.empty());
+    rig.editor->setFormatters(formatter("tr A-Z a-z", true));
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "xtext\n" && !rig.editor->unsaved() && rig.bar().notice.empty());
+    rig.editor->setFormatters(formatter("cat; echo wrong >&2; exit 1", true));
+    rig.type("X");
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt").contains('X') && !rig.editor->unsaved());
+    TEST_CHECK(rig.bar().notice.starts_with("Saved as it was") && rig.bar().notice.contains("wrong"));
+  }
+
   void rescuesBesideTheFile(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
@@ -1365,6 +1392,7 @@ int main(int argc, char** argv) {
   renamesInTheProject(*capture);
   renamesUntilTheEnd(*capture);
   savesByTheEditorConfig(*capture);
+  formatsWithTheUsersPrograms(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
   opensAnyName(*capture);

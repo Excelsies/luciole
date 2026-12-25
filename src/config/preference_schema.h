@@ -361,6 +361,7 @@ namespace luciole::preference_schema {
           P::WorkbenchCompleteWhileTyping, "workbench_complete_while_typing",
           [](S& s) -> auto& { return s.workbench.completeWhileTyping; }
       ),
+      describe(P::WorkbenchFormatters, "workbench_formatters", [](S& s) -> auto& { return s.workbench.formatters; }),
       describe(
           P::WorkbenchShowChanges, "workbench_show_changes", [](S& s) -> auto& { return s.workbench.showChanges; }
       ),

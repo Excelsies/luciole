@@ -929,6 +929,7 @@
       "find": "Find",
       "fold": "Fold",
       "fold-all": "Fold All",
+      "format": "Format",
       "go-to-line": "Go to Line",
       "next": "Select Next Occurrence",
       "outline": "Outline",
@@ -980,6 +981,20 @@
       "replacement": "Replace with",
       "too-many": "Too many matches to replace them all.",
       "whole-words": "Whole words"
+    },
+    "format": {
+      "complained": "{program}: {complaint}",
+      "empty": "{program} gave an empty text.",
+      "failed": "{program} ended with {status}.",
+      "killed": "{program} was ended by a signal.",
+      "not-found": "{program} is not in PATH.",
+      "not-started": "{program} did not start: {reason}",
+      "not-text": "{program} gave something that is not UTF-8 text.",
+      "saved-unformatted": "Saved as it was, not formatted. {reason}",
+      "text-changed": "The text changed while {program} ran.",
+      "too-long": "{program} took longer than {seconds} seconds.",
+      "too-much": "{program} wrote more than 32 MiB.",
+      "unchanged": "Not formatted. {reason}"
     },
     "formatted": {
       "column": "Column {number} of {count}",

@@ -79,6 +79,8 @@ namespace luciole::incant {
     bool stopped() const noexcept { return m_document.stopped(); }
     // Whether the engine takes the request of this number.
     bool offers(std::uint8_t operation) const noexcept { return m_document.engine().offers(operation); }
+    // Whether the engine has rules to lay this text out by.
+    bool formats() const { return offers(request::kFormat) && m_document.engine().formats(m_language); }
     // The engine's program, for work that is better done in another one.
     const std::filesystem::path& program() const noexcept { return m_document.engine().program(); }
 

@@ -49,6 +49,16 @@ namespace luciole {
     }
   }
 
+  void PreviewEditController::setFormatters(const TextFormatters& formatters) {
+    if (formatters == m_formatters) {
+      return;
+    }
+    m_formatters = formatters;
+    if (auto* const session = dynamic_cast<EngineEditSession*>(m_session.get())) {
+      session->setFormatters(m_formatters);
+    }
+  }
+
   std::vector<EditorCommand> PreviewEditController::moreCommands() {
     if (!m_hooks.scripts || !m_file) {
       return {};
@@ -158,7 +168,9 @@ namespace luciole {
             m_fileMode = mode;
             begin(std::move(session), identity, {});
             if (const auto path = m_file->nativePath()) {
-              static_cast<EngineEditSession&>(*m_session).followStyle(*path);
+              auto& edited = static_cast<EngineEditSession&>(*m_session);
+              edited.followStyle(*path);
+              edited.formatWith(*path, m_formatters);
             }
             setMarksChanges(m_marksChanges);
             setCompletesWhileTyping(m_completesWhileTyping);

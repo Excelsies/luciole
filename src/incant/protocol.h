@@ -358,6 +358,12 @@ namespace luciole::incant {
     Request replace(std::string_view text, FindOptions options, std::string_view replacement, bool selected);
     // The uses of a name in a file that is not open, which is the content.
     Request scan(std::string_view name, std::string_view fileName, std::string content);
+    // Lays the text out by the engine's rules for its language, or refuses when there are none or it is wrong.
+    inline constexpr std::uint8_t kFormat = 22;
+    Request format();
+    // Makes the text this one with as few changes as it takes, in one undo step.
+    inline constexpr std::uint8_t kReplaceAll = 23;
+    Request replaceAll(std::string_view text);
     inline constexpr std::uint8_t kTidy = 44;
     Request tidy(TidyOptions options);
     // The files that say how the document is written, the nearest first, in place of those given before.

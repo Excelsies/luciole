@@ -411,6 +411,9 @@ namespace {
     const auto rewrite = incant::request::rewrite("a", "bc", {5, 2}, "a file");
     TEST_CHECK(rewrite.operation == 42 && rewrite.content == "a file");
     TEST_CHECK(rewrite.fields == places + Bytes{}.u32(6).out);
+    TEST_CHECK(incant::request::format().operation == 22 && incant::request::format().fields.empty());
+    TEST_CHECK(incant::request::replaceAll("ab").operation == 23);
+    TEST_CHECK(incant::request::replaceAll("ab").fields == Bytes{}.text("ab").out);
     TEST_CHECK(incant::request::tidy({.lineEnds = true}).fields == Bytes{}.u8(1).out);
     TEST_CHECK(incant::request::tidy({.textEnd = true}).fields == Bytes{}.u8(2).out);
     const auto configure =

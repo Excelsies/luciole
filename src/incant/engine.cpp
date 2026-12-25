@@ -196,6 +196,11 @@ namespace luciole::incant {
       send(0, request::hello(), [this](const Reply& reply) {
         if (const auto* hello = std::get_if<Hello>(&reply)) {
           m_operations.assign(hello->operations.begin(), hello->operations.end());
+          for (const auto& language : hello->languages) {
+            if (language.formats) {
+              m_formatted.push_back(language.name);
+            }
+          }
         }
       });
     }

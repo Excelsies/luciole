@@ -178,10 +178,28 @@ Name accepts `0` for automatic sizing or an integer from `160` through `16384`. 
 | `workbench_audio_visual` | `"cosmic-peanut"` | `"cosmic-peanut"`, `"pulsar"`, `"bars"`, `"orbit"`, `"halo"`, `"radar"`, `"eclipse"`, `"dark-sun"`, `"stargate"`: the visual it shows |
 | `workbench_incant_editor` | `false` | Text files are edited in the Incant editor, whose engine is the separate program `incant-engine`. Luciole looks for it at the path in the environment variable `INCANT_ENGINE`, then beside its own executable, then in its `libexec/luciole` folder. Without it, or when it does not start, text files open in the built-in editor and the log says why. The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file. Off, every file opens in the built-in editor, and Luciole neither looks for the engine nor starts it for editing |
 | `workbench_complete_while_typing` | `false` | The Incant editor offers names after a pause in typing one, without Ctrl+Space. Off, nothing is asked of the engine for it and no timer runs |
+| `workbench_formatters` | `[]` | Programs of yours that format texts in the Incant editor; see [Formatters](#formatters) |
 | `workbench_show_changes` | `true` | The preview offers what changed in a file of a git repository since the last commit, and the Incant editor marks the changed lines. For each text file it shows, it asks `git` once; the engine runs only while changes are shown or a file is edited, with about 2 to 4 MB of memory for a normal file. Off, there is no button and no mark, and neither program is looked for or started for it |
 | `workbench_diff_view` | `"inline"` | `"inline"`, `"side-by-side"`: how the preview shows what changed in a file since the last commit |
 
-Settings → Views → Workbench sets these keys as Instrument, Ribbon, Ancestor Strips, Size by, Color by, Emphasis, Preview Placement (Jump Ahead if narrow, Always Jump Ahead, or Hide if narrow), Audio Visualizer, Incant Editor, Names While Typing, Show Changes, Changes View and Visual, and `record_visits` as Record Visits. Its Clear Visit History button forgets every saved and unsaved visit count; a visit file that cannot be rewritten keeps its counts. When clearing ends, a problem the clear met, if there is one, is shown at the top of Settings; a clear that succeeds shows none.
+Settings → Views → Workbench sets these keys as Instrument, Ribbon, Ancestor Strips, Size by, Color by, Emphasis, Preview Placement (Jump Ahead if narrow, Always Jump Ahead, or Hide if narrow), Audio Visualizer, Incant Editor, Names While Typing, Show Changes, Changes View and Visual, and `record_visits` as Record Visits. Its Clear Visit History button forgets every saved and unsaved visit count; a visit file that cannot be rewritten keeps its counts. When clearing ends, a problem the clear met, if there is one, is shown at the top of Settings; a clear that succeeds shows none. `workbench_formatters` is set in the file only.
+
+#### Formatters
+
+```toml
+[[browser.workbench_formatters]]
+files = ["*.py", "SConstruct"]
+command = ["black", "-q", "--stdin-filename", "{file}", "-"]
+
+[[browser.workbench_formatters]]
+files = ["*.ts", "*.tsx"]
+command = ["prettier", "--stdin-filepath", "{file}"]
+on_save = true
+```
+
+The first entry with a fitting name in `files` counts; `*` stands for any text and `?` for one character. `command` is the program and its arguments, in which `{file}` stands for the file's path. The program is a name that is looked for in `PATH`, or an absolute path. It reads the text on its standard input and writes the formatted text to its standard output. It is started directly, without a shell, in the file's folder, only by the Format command and, with `on_save`, by a save. It may take 10 seconds and write 32 MiB; it and what it started are ended with it, and with the editor.
+
+Luciole never takes a command from a file of a project. Many formatters read a configuration in the project, though, and some of them run code from there: use `on_save` for those only in projects you trust.
 
 Pane sizes are logical pixels including the pane header. A size of `0` follows the window; a saved size that does not fit the window is reduced when the panes are laid out, and the saved value is kept.
 

@@ -2,6 +2,7 @@
 
 #include "config/diagnostic.h"
 #include "config/keybinds.h"
+#include "config/text_formatters.h"
 #include "fs/archive_container_types.h"
 #include "fs/atomic_file.h"
 #include "model/audio_visual_kind.h"
@@ -47,6 +48,7 @@ namespace luciole {
     bool mediaLoop = false;           // a video or sound file plays again from the start when it ends
     bool incantEditor = false;        // text files are edited through the text engine
     bool completeWhileTyping = false; // that editor offers names without being asked
+    TextFormatters formatters;        // programs that editor can format a text with
     bool showChanges = true;          // the preview offers what changed in a file since the last commit
     WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
@@ -275,6 +277,7 @@ namespace luciole {
     WorkbenchMediaLoop,
     WorkbenchIncantEditor,
     WorkbenchCompleteWhileTyping,
+    WorkbenchFormatters,
     WorkbenchShowChanges,
     WorkbenchDiffView,
     WorkbenchPreviewPlace,
@@ -430,6 +433,7 @@ namespace luciole {
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
     static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
     static constexpr PreferenceKey<bool> WorkbenchCompleteWhileTyping{Id::WorkbenchCompleteWhileTyping};
+    static constexpr PreferenceKey<TextFormatters> WorkbenchFormatters{Id::WorkbenchFormatters};
     static constexpr PreferenceKey<bool> WorkbenchShowChanges{Id::WorkbenchShowChanges};
     static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};
@@ -463,7 +467,7 @@ namespace luciole {
         TimeFormat, DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy,
         ChooserStartFolder, WorkbenchInstrument, WorkbenchRibbon, WorkbenchMeasure, WorkbenchColor, AudioVisualKind,
         WorkbenchPreviewPlace, WorkbenchDiffView, ColorScheme, OperationsButton, std::string, ArchiveContainerSet,
-        KeybindConfig>
+        TextFormatters, KeybindConfig>
         m_value;
   };
 

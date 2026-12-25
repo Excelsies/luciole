@@ -3,6 +3,7 @@
 #include "app/page/edit_recovery.h"
 #include "app/page/editor_change_marks.h"
 #include "app/page/editor_config.h"
+#include "app/page/editor_formatting.h"
 #include "app/page/preview_edit_session.h"
 #include "core/timer_manager.h"
 #include "fs/cancel_token.h"
@@ -112,6 +113,10 @@ namespace luciole {
     // Goes by the .editorconfig files above this file, read now and after each save, where the engine can.
     void followStyle(std::filesystem::path file);
     const EditorStyle* style() const noexcept { return m_style.get(); }
+    // Offers to format the text, with these programs of the user's for a file at this path, or as the engine does.
+    void formatWith(std::filesystem::path file, const TextFormatters& formatters);
+    void setFormatters(const TextFormatters& formatters);
+    const EditorFormatting* formatting() const noexcept { return m_formatting.get(); }
     // Marks what changed in this file since the last commit while there is a view; none for nothing.
     void markChanges(std::optional<Location> file);
     // Puts a text in the place of another one at these starts, as one undo step, if this still is the text of that
@@ -125,11 +130,15 @@ namespace luciole {
     const EditorChangeMarks* changeMarks() const noexcept { return m_changeMarks.get(); }
 
     const incant::EditedText& text() const noexcept { return m_text; }
+    int enginePid() const { return m_engine->pid(); }
     // Bytes written to recovery copies.
     std::uint64_t copiedBytes() const noexcept { return m_copiedBytes; }
 
   private:
     void seek(TextPlace place);
+    // The view's command for it, which is there only while there is something to format with.
+    void offerFormatting();
+    void formatThenSave(std::move_only_function<void(SaveBytes save)> done);
     std::string closedSentence() const;
     void sayClosed();
     void planCopy();
@@ -143,6 +152,8 @@ namespace luciole {
     Node* m_views = nullptr;                          // holds both views, for a text that can be shown formatted
     MarkdownView* m_formatted = nullptr;              // while the text is shown so, over the hidden editor
     std::unique_ptr<EditorStyle> m_style;             // none while nothing says how to write
+    std::unique_ptr<EditorFormatting> m_formatting;   // none for a text without a file
+    std::uint32_t m_formatCommand = 0;                // the number of the view's extension; 0 while there is none
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     std::optional<TextPlace> m_restoring;             // until the caret is there

@@ -668,6 +668,14 @@ namespace luciole::incant {
       return out;
     }
 
+    Request format() { return made(kFormat); }
+
+    Request replaceAll(std::string_view text) {
+      std::string fields;
+      putText(fields, text);
+      return made(kReplaceAll, std::move(fields));
+    }
+
     Request tidy(TidyOptions options) {
       return made(kTidy, {byte(static_cast<std::uint8_t>((options.lineEnds ? 1U : 0U) | (options.textEnd ? 2U : 0U)))});
     }

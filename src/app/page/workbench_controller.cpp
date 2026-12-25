@@ -179,6 +179,7 @@ void WorkbenchController::applySettings(
 void WorkbenchController::applyTextChoices() {
   editor().setUsesEngine(m_settings.workbench.incantEditor);
   editor().setCompletesWhileTyping(m_settings.workbench.completeWhileTyping);
+  editor().setFormatters(m_settings.workbench.formatters);
   editor().setMarksChanges(m_settings.workbench.showChanges);
   changes().setOn(m_settings.workbench.showChanges);
 }
