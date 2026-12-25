@@ -6,6 +6,7 @@
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
+#include "ui/controls/place_list.h"
 
 #include <algorithm>
 #include <cmath>
@@ -94,7 +95,11 @@ void EngineEditorView::closeFind() {
 
 InputArea& EngineEditorView::keyArea() const {
   auto* const field = m_find ? m_find->bar->focused() : nullptr;
-  return field != nullptr ? *field : *m_area;
+  if (field != nullptr) {
+    return *field;
+  }
+  auto* const filter = m_places != nullptr ? m_places->filterArea() : nullptr;
+  return filter != nullptr && filter->focused() ? *filter : *m_area;
 }
 
 float EngineEditorView::findHeight(Renderer& renderer) {

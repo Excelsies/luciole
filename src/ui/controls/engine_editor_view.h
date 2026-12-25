@@ -114,7 +114,7 @@ public:
   const luciole::PlaceList* places() const noexcept { return m_places; }
 
   InputArea& inputArea() const noexcept { return *m_area; }
-  // The area the keyboard belongs to: a field of the find bar while it has it, else the text.
+  // The area the keyboard belongs to: a field of the find bar or of the outline while it has it, else the text.
   InputArea& keyArea() const;
   // The bar to find and replace with, while it is open.
   luciole::FindBar* findBar() const noexcept { return m_find ? m_find->bar : nullptr; }
@@ -286,6 +286,11 @@ private:
   // engine_editor_places.cpp
   void followName(std::uint32_t position);
   void choose(luciole::incant::Places places);
+  // Lists what the text declares, with a field to filter it.
+  void openOutline();
+  void fillOutline(luciole::incant::Places places);
+  // Puts a list over the text. The number stands for it, for an answer that comes when another one may be open.
+  std::uint32_t showList(std::unique_ptr<luciole::PlaceList> list);
   void closePlaces();
 
   // engine_editor_commands.cpp
@@ -383,6 +388,7 @@ private:
   Scrollbar* m_verticalBar = nullptr;
   Scrollbar* m_horizontalBar = nullptr;
   luciole::PlaceList* m_places = nullptr;
+  std::uint32_t m_listed = 0; // counts the lists
   std::vector<luciole::incant::Place> m_choices;
   std::unique_ptr<Find> m_find;     // while the bar is open
   std::unique_ptr<Extras> m_extras; // from the first extension on

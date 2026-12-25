@@ -105,6 +105,10 @@ bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
     shift ? findUses() : followCaret();
     return true;
   }
+  if (ctrl && shift && letter(key.sym, 'o')) {
+    openOutline();
+    return true;
+  }
   return editKey(key, ctrl, shift) || moveKey(key.sym, ctrl, shift);
 }
 

@@ -181,6 +181,7 @@
       "find": "Find",
       "fold": "Fold",
       "fold-all": "Fold All",
+      "outline": "Outline",
       "replace": "Find and Replace",
       "unfold": "Unfold",
       "unfold-all": "Unfold All",
@@ -242,6 +243,12 @@
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
+    },
+    "outline": {
+      "count": "Declarations: {count}",
+      "filter": "Filter",
+      "none": "Nothing is declared in this file.",
+      "reading": "Reading the file…"
     },
     "places": {
       "declarations": "{count} declarations of {name}",

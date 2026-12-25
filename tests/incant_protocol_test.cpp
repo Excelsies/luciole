@@ -255,6 +255,7 @@ namespace {
     );
     TEST_CHECK(!folds(2, 8, 2) && !folds(2, 1, 3));
     TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(9).u32(0xFFFFFFFF).out));
+    TEST_CHECK(incant::frameHead(incant::request::outline(), 1, 2) == Bytes{}.u32(9).u32(1).u8(12).u32(2).out);
     TEST_CHECK(incant::frameHead(incant::request::folds(), 1, 2) == Bytes{}.u32(9).u32(1).u8(26).u32(2).out);
   }
 

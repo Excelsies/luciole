@@ -555,6 +555,12 @@ void EngineEditorView::doLayout(Renderer& renderer) {
 void EngineEditorView::placeList() {
   constexpr float kEdge = 4;
   const auto size = m_places->sizeWithin(m_viewportWidth - (2 * kEdge), m_viewportHeight - (2 * kEdge));
+  if (m_places->filterArea() != nullptr) {
+    // It is about the whole text.
+    m_places->setPosition(std::max(kEdge, std::round((m_viewportWidth - size.width) / 2)), kEdge);
+    m_places->setFrameSize(size.width, size.height);
+    return;
+  }
   const auto caret = caretRect().value_or(LayoutRect{});
   const float x = std::clamp(caret.x, kEdge, std::max(kEdge, m_viewportWidth - size.width - kEdge));
   float y = caret.y + caret.height + kEdge;

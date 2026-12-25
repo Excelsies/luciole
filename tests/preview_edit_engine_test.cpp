@@ -7,6 +7,7 @@
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/find_bar.h"
+#include "ui/controls/place_list.h"
 
 #include <csignal>
 #include <cstring>
@@ -349,6 +350,29 @@ namespace {
     rig.frames([&] { return !rig.menu.empty(); });
   }
 
+  // The field of the outline counts as the text for the page, and going to a declaration can be undone like a jump.
+  void listsWhatTheFileDeclares(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "fn first() {}\nfn second() {}\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    rig.settle();
+    TEST_CHECK(rig.key('O', KeyMod::Ctrl | KeyMod::Shift));
+    rig.type("sec");
+    rig.frames([&] { return rig.settled() && view(rig)->places() != nullptr && view(rig)->places()->count() == 2; });
+    TEST_CHECK(rig.editor->textFocused() && !rig.editor->unsaved() && view(rig)->places()->shownCount() == 1);
+    TEST_CHECK(rig.key(XKB_KEY_Return));
+    rig.frames([&] { return rig.settled() && caretOf(rig) == 17; });
+    TEST_CHECK(view(rig)->places() == nullptr && rig.editor->textFocused() && rig.editor->file());
+    TEST_CHECK(rig.key(XKB_KEY_minus, KeyMod::Ctrl | KeyMod::Alt));
+    rig.frames([&] { return rig.settled() && caretOf(rig) == 0; });
+    // It goes with the file that is edited.
+    TEST_CHECK(rig.key('O', KeyMod::Ctrl | KeyMod::Shift));
+    rig.click(rig.slot().stopEditingButton());
+    rig.idle();
+    TEST_CHECK(!rig.editor->file());
+  }
+
   // From one place in the texts to another and back, over the question when there are unsaved changes.
   void goesToPlaces(::test::SceneCapture& capture) {
     constexpr auto kBack = KeyMod::Ctrl | KeyMod::Alt;
@@ -360,9 +384,9 @@ namespace {
     EngineRig rig(files, capture);
     rig.edit("a.rs");
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() == 4 && rig.menu[2].size() == 3);
+    TEST_CHECK(rig.menu.size() == 5 && rig.menu[0].size() == 4 && rig.menu[2].size() == 4);
     TEST_CHECK(!rig.menu[0][0].enabled && !rig.menu[0][1].enabled); // nothing is selected
-    TEST_CHECK(!rig.menu[2][2].enabled);                            // and nothing is behind
+    TEST_CHECK(!rig.menu[2][3].enabled);                            // and nothing is behind
     const auto stale = rig.menu[0][3].run;                          // runs after its view is gone, below
 
     // Within the file: to the declaration and back.
@@ -373,8 +397,8 @@ namespace {
     TEST_CHECK(rig.key(XKB_KEY_F12));
     rig.frames([&] { return rig.settled() && caretOf(rig) == 3; });
     openMenu(rig, 100, 5);
-    TEST_CHECK(rig.menu[2][2].enabled);
-    rig.menu[2][2].run();
+    TEST_CHECK(rig.menu[2][3].enabled);
+    rig.menu[2][3].run();
     rig.frames([&] { return rig.settled() && caretOf(rig) == call; });
     TEST_CHECK(rig.key(XKB_KEY_minus, kBack));
     rig.settle();
@@ -991,6 +1015,7 @@ int main(int argc, char** argv) {
   savesExactBytes(*capture);
   drawsInThePane(*capture);
   editsOtherEncodings(*capture);
+  listsWhatTheFileDeclares(*capture);
   goesToPlaces(*capture);
   asksBeforeReplacing(*capture);
   takesWhatTheFileHolds(*capture);

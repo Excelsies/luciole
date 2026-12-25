@@ -1,7 +1,10 @@
 #include "ui/controls/place_list.h"
 
+#include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
+#include "fs/name_matching.h"
 #include "ui/controls/box.h"
+#include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -10,12 +13,14 @@
 #include <cmath>
 #include <iterator>
 #include <memory>
+#include <numeric>
 #include <utility>
 
 namespace luciole {
   namespace {
     constexpr float kPadding = 6;
     constexpr float kRowHeight = 24;
+    constexpr float kFieldHeight = 26;
     constexpr float kFontSize = 12;
     constexpr float kRadius = 8;
     constexpr float kGap = 10;
@@ -59,18 +64,18 @@ namespace luciole {
     }
     m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
     m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
-      if (const auto item = itemAt(pointer.localY); item < m_items.size() && !m_items[item].heading) {
-        select(item);
+      if (const auto at = shownAt(pointer.localY); at < shownCount() && !m_items[itemOf(at)].heading) {
+        selectShown(at);
       }
     });
     m_area->setOnClick([this](const InputArea::PointerData& pointer) {
-      if (const auto item = itemAt(pointer.localY); item < m_items.size() && !m_items[item].heading && onChosen) {
-        onChosen(item);
+      if (const auto at = shownAt(pointer.localY); at < shownCount() && !m_items[itemOf(at)].heading && onChosen) {
+        onChosen(itemOf(at));
       }
     });
     m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
       const float steps = pointer.scrollSteps();
-      const auto most = m_items.size() - std::min(rowsShown(), m_items.size());
+      const auto most = shownCount() - std::min(rowsShown(), shownCount());
       const auto wanted = static_cast<double>(m_first) + std::round(steps);
       m_first = static_cast<std::size_t>(std::clamp(wanted, 0.0, static_cast<double>(most)));
       fill();
@@ -86,11 +91,45 @@ namespace luciole {
     markLayoutDirty();
   }
 
+  InputArea& PlaceList::filterBy(const std::string& placeholder) {
+    m_filter = static_cast<Input*>(addChild(std::make_unique<Input>()));
+    m_filter->setPlaceholder(placeholder);
+    m_filter->setFontSize(kFontSize);
+    m_filter->setControlHeight(kFieldHeight);
+    m_filter->setOnChange([this](const std::string&) {
+      applyFilter();
+      selectShown(0);
+    });
+    m_filter->setOnFocusLoss([this] {
+      if (onDismissed) {
+        onDismissed();
+      }
+    });
+    applyFilter();
+    selectShown(0);
+    return *m_filter->inputArea();
+  }
+
+  InputArea* PlaceList::filterArea() const { return m_filter != nullptr ? m_filter->inputArea() : nullptr; }
+
+  void PlaceList::applyFilter() {
+    const auto wanted = foldedDisplayText(m_filter->value());
+    m_shown.resize(m_items.size());
+    std::ranges::iota(m_shown, std::size_t{0});
+    if (!wanted.empty()) {
+      std::erase_if(m_shown, [&](std::size_t item) { return !foldedDisplayText(m_items[item].text).contains(wanted); });
+    }
+    m_filter->setInvalid(m_shown.empty() && !m_items.empty());
+  }
+
   void PlaceList::append(std::vector<Item> items) {
     const bool first = m_items.empty();
     m_items.insert(m_items.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
+    if (m_filter != nullptr) {
+      applyFilter();
+    }
     if (first) {
-      select(0);
+      selectShown(0);
     } else {
       fill();
     }
@@ -99,6 +138,14 @@ namespace luciole {
   void PlaceList::rename(std::size_t index, std::string text) {
     m_items.at(index).text = std::move(text);
     fill();
+  }
+
+  void PlaceList::select(std::size_t index) {
+    if (m_filter == nullptr) {
+      selectShown(index);
+    } else if (const auto at = std::ranges::lower_bound(m_shown, index); at != m_shown.end() && *at == index) {
+      selectShown(static_cast<std::size_t>(at - m_shown.begin()));
+    }
   }
 
   InputArea& PlaceList::takeKeys() {
@@ -111,69 +158,85 @@ namespace luciole {
   std::size_t PlaceList::rowsShown() const noexcept { return std::min(m_rows.size(), m_fits); }
 
   LayoutSize PlaceList::sizeWithin(float width, float height) const {
-    const float rows = static_cast<float>(m_rows.size()) * kRowHeight;
+    // It keeps its height while the field leaves fewer items.
+    const auto rows = m_filter != nullptr ? std::min(m_rows.size(), m_items.size()) : m_rows.size();
     return {
         .width = std::min(kWidth, width),
-        .height = std::min((2 * kPadding) + kRowHeight + rows, height),
+        .height = std::min(rowsTop() + (static_cast<float>(rows) * kRowHeight) + kPadding, height),
     };
   }
 
-  std::size_t PlaceList::itemAt(float y) const {
-    const float row = std::floor((y - kPadding - kRowHeight) / kRowHeight);
+  float PlaceList::rowsTop() const {
+    return kPadding + kRowHeight + (m_filter != nullptr ? kFieldHeight + kPadding : 0);
+  }
+
+  std::size_t PlaceList::shownAt(float y) const {
+    const float row = std::floor((y - rowsTop()) / kRowHeight);
     if (!(row >= 0) || row >= static_cast<float>(rowsShown())) {
-      return m_items.size();
+      return shownCount();
     }
     return m_first + static_cast<std::size_t>(row);
   }
 
-  void PlaceList::select(std::size_t index, bool down) {
-    m_selected = std::min(index, m_items.empty() ? 0 : m_items.size() - 1);
-    if (!m_items.empty() && m_items[m_selected].heading) {
+  void PlaceList::selectShown(std::size_t shown, bool down) {
+    m_selected = std::min(shown, shownCount() == 0 ? 0 : shownCount() - 1);
+    if (shownCount() > 0 && m_items[itemOf(m_selected)].heading) {
       m_selected = down || m_selected == 0 ? m_selected + 1 : m_selected - 1;
     }
     const auto rows = std::max<std::size_t>(rowsShown(), 1);
     // The heading of the first item under it is shown with it.
-    const bool named = rows > 1 && m_selected > 0 && m_items[m_selected - 1].heading;
+    const bool named = rows > 1 && m_selected > 0 && m_items[itemOf(m_selected - 1)].heading;
     m_first = std::clamp(m_first, m_selected >= rows ? m_selected - rows + 1 : 0, m_selected - (named ? 1 : 0));
     fill();
   }
 
   void PlaceList::key(const InputArea::KeyData& key) {
     const auto page = std::max<std::size_t>(rowsShown(), 2) - 1;
-    if (KeySymbol::isEscape(key.sym)) {
+    const bool written = m_filter != nullptr
+        && (key.preedit
+            || m_filter->composing()
+            || (key.modifiers & ~KeyMod::Shift) != 0
+            || KeySymbol::isHome(key.sym)
+            || KeySymbol::isEnd(key.sym));
+    if (written) {
+      m_filter->inputArea()->dispatchKey(key.sym, key.utf32, key.modifiers, key.pressed, key.preedit);
+    } else if (KeySymbol::isEscape(key.sym)) {
       if (onDismissed) {
         onDismissed();
       }
     } else if (KeySymbol::isEnter(key.sym)) {
-      if (onChosen && m_selected < m_items.size()) {
-        onChosen(m_selected);
+      if (onChosen && m_selected < shownCount()) {
+        onChosen(itemOf(m_selected));
       }
     } else if (KeySymbol::isUp(key.sym)) {
-      select(m_selected - std::min<std::size_t>(m_selected, 1), false);
+      selectShown(m_selected - std::min<std::size_t>(m_selected, 1), false);
     } else if (KeySymbol::isDown(key.sym)) {
-      select(m_selected + 1);
+      selectShown(m_selected + 1);
     } else if (KeySymbol::isPageUp(key.sym)) {
-      select(m_selected - std::min(m_selected, page), false);
+      selectShown(m_selected - std::min(m_selected, page), false);
     } else if (KeySymbol::isPageDown(key.sym)) {
-      select(m_selected + page);
+      selectShown(m_selected + page);
     } else if (KeySymbol::isHome(key.sym)) {
-      select(0);
+      selectShown(0);
     } else if (KeySymbol::isEnd(key.sym)) {
-      select(m_items.size());
+      selectShown(shownCount());
+    } else if (m_filter != nullptr) {
+      m_filter->inputArea()->dispatchKey(key.sym, key.utf32, key.modifiers, key.pressed, key.preedit);
     }
   }
 
   void PlaceList::fill() {
     for (std::size_t i = 0; i < m_rows.size(); ++i) {
       const auto at = m_first + i;
-      const bool shown = i < rowsShown() && at < m_items.size();
+      const bool shown = i < rowsShown() && at < shownCount();
       m_rows[i].back->setVisible(shown && at == m_selected);
-      const bool heading = shown && m_items[at].heading;
+      const auto* const item = shown ? &m_items[itemOf(at)] : nullptr;
+      const bool heading = shown && item->heading;
       m_rows[i].where->setVisible(shown && !heading);
       m_rows[i].text->setVisible(shown);
       if (shown) {
-        m_rows[i].where->setText(m_items[at].where);
-        m_rows[i].text->setText(m_items[at].text);
+        m_rows[i].where->setText(item->where);
+        m_rows[i].text->setText(item->text);
         m_rows[i].text->setColor(colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface));
       }
     }
@@ -188,10 +251,13 @@ namespace luciole {
     m_area->setFrameSize(w, h);
     const float inner = w - (2 * kPadding);
     placeIn(*m_title, renderer, 2 * kPadding, kPadding, inner - (2 * kPadding));
-    const auto fits = static_cast<std::size_t>(std::max(0.0F, std::floor((h - (2 * kPadding)) / kRowHeight - 1)));
+    if (m_filter != nullptr) {
+      m_filter->arrange(renderer, {2 * kPadding, kPadding + kRowHeight, inner - (2 * kPadding), kFieldHeight});
+    }
+    const auto fits = static_cast<std::size_t>(std::max(0.0F, std::floor((h - rowsTop() - kPadding) / kRowHeight)));
     if (fits != m_fits) {
       m_fits = fits;
-      select(m_selected);
+      selectShown(m_selected);
     }
     float column = 0;
     for (const auto& row : m_rows) {
@@ -201,7 +267,7 @@ namespace luciole {
         column = std::max(column, row.where->width());
       }
     }
-    float y = kPadding + kRowHeight;
+    float y = rowsTop();
     for (const auto& row : m_rows) {
       row.back->setPosition(kPadding, y);
       row.back->setFrameSize(inner, kRowHeight);

@@ -323,6 +323,8 @@ namespace luciole::incant {
     Request redo();
     Request follow(std::uint32_t position);
     Request uses(std::uint32_t position);
+    // Everything the text declares, in its order, without parameters and imports.
+    Request outline();
     Request find(std::string_view text, FindOptions options);
     // Puts `replacement` in the place of every match, or of those selected, in one undo step.
     Request replace(std::string_view text, FindOptions options, std::string_view replacement, bool selected);

@@ -588,6 +588,7 @@ namespace luciole::incant {
     Request redo() { return made(9); }
     Request follow(std::uint32_t position) { return numbered(10, position); }
     Request uses(std::uint32_t position) { return numbered(11, position); }
+    Request outline() { return made(12); }
     Request find(std::string_view text, FindOptions options) {
       std::string fields;
       putText(fields, text);

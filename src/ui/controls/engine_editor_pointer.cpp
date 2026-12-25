@@ -1,6 +1,7 @@
 #include "core/input/key_modifiers.h"
 #include "cursor-shape-v1-client-protocol.h"
 #include "ui/controls/engine_editor_view.h"
+#include "ui/controls/place_list.h"
 #include "ui/style.h"
 
 #include <algorithm>
@@ -72,7 +73,9 @@ void EngineEditorView::wirePointer() {
     ++m_focusLosses;
     stopBlink();
     setComposing({}, 0);
-    closePlaces();
+    if (m_places == nullptr || m_places->filterArea() == nullptr) { // whose field may be what has the keyboard now
+      closePlaces();
+    }
   });
 }
 

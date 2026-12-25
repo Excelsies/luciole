@@ -9,6 +9,7 @@
 #include <vector>
 
 class Box;
+class Input;
 class Label;
 
 namespace luciole {
@@ -29,22 +30,31 @@ namespace luciole {
     // A list of `rows` rows that append() fills.
     PlaceList(const std::string& title, std::size_t rows);
 
+    // Puts a field over the items, which then shows only those with its text in theirs, however it is written. The
+    // keyboard belongs to the field, and key() still wants the keys. A field that loses it dismisses the list.
+    InputArea& filterBy(const std::string& placeholder);
+    // The field, or null.
+    InputArea* filterArea() const;
+
     void setTitle(const std::string& title);
     const std::string& title() const;
     void append(std::vector<Item> items);
     void rename(std::size_t index, std::string text);
+    void select(std::size_t index);
 
     // The size it wants, within the room there is.
     LayoutSize sizeWithin(float width, float height) const;
-    // Every key is the list's while it is open; those it does not know do nothing.
+    // Every key is the list's while it is open; those it does not know are the field's, or do nothing.
     void key(const InputArea::KeyData& key);
     // For an owner that gives the list the keyboard itself: the area takes the keys then.
     InputArea& takeKeys();
 
+    // Counted among the items that are shown, as first() is.
     std::size_t selected() const noexcept { return m_selected; }
     std::size_t count() const noexcept { return m_items.size(); }
+    std::size_t shownCount() const noexcept { return m_filter != nullptr ? m_shown.size() : m_items.size(); }
     const Item& item(std::size_t index) const { return m_items.at(index); }
-    // The first item in view.
+    // The first one in view.
     std::size_t first() const noexcept { return m_first; }
 
     // Both are the last thing the list does in a call, so the owner may drop it from inside them.
@@ -62,18 +72,24 @@ namespace luciole {
     };
 
     std::size_t rowsShown() const noexcept;
-    // The item, or the next one in the direction when it is a heading.
-    void select(std::size_t index, bool down = true);
-    // The item at a height in the list, or count().
-    std::size_t itemAt(float y) const;
+    // Of the items shown: this one, or the next one in the direction when it is a heading.
+    void selectShown(std::size_t shown, bool down = true);
+    // The one at a height in the list, or shownCount().
+    std::size_t shownAt(float y) const;
+    std::size_t itemOf(std::size_t shown) const { return m_filter != nullptr ? m_shown[shown] : shown; }
+    void applyFilter();
+    // The height of the rows' top.
+    float rowsTop() const;
     void fill();
 
     std::vector<Item> m_items;
+    std::vector<std::size_t> m_shown; // indexes of the items the field leaves, while there is one
     std::size_t m_selected = 0;
     std::size_t m_first = 0;
     std::size_t m_fits = kMostRows;
     Box* m_background = nullptr;
     Label* m_title = nullptr;
+    Input* m_filter = nullptr;
     std::vector<Row> m_rows;
     InputArea* m_area = nullptr;
   };

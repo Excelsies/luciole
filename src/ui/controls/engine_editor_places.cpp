@@ -3,6 +3,7 @@
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/place_list.h"
 
+#include <algorithm>
 #include <format>
 #include <memory>
 #include <utility>
@@ -51,6 +52,10 @@ void EngineEditorView::choose(incant::Places places) {
       : i18n::tr("editing.places.uses", "count", count, "name", places.name);
   m_choices = std::move(places.places);
   auto list = std::make_unique<luciole::PlaceList>(std::move(title), std::move(items));
+  showList(std::move(list));
+}
+
+std::uint32_t EngineEditorView::showList(std::unique_ptr<luciole::PlaceList> list) {
   list->onChosen = [this, revision = m_text.revision()](std::size_t index) {
     const auto place = m_choices.at(index).start;
     closePlaces();
@@ -62,6 +67,66 @@ void EngineEditorView::choose(incant::Places places) {
   m_places = static_cast<luciole::PlaceList*>(addChild(std::move(list)));
   markLayoutDirty();
   needFrame();
+  return ++m_listed;
+}
+
+void EngineEditorView::openOutline() {
+  if (!hooks.focusWanted) {
+    return; // the field could not be typed into
+  }
+  closePlaces();
+  // Open before the answer, so that what is typed next goes to the field.
+  auto list = std::make_unique<luciole::PlaceList>(i18n::tr("editing.outline.reading"), luciole::PlaceList::kMostRows);
+  auto& field = list->filterBy(i18n::tr("editing.outline.filter"));
+  const auto number = showList(std::move(list));
+  hooks.focusWanted(field);
+  // Every edit was sent, so the answer is for the text as it is now, or a failure once that changes.
+  m_text.ask(incant::request::outline(), [this, alive = std::weak_ptr<int>(m_alive), number](incant::Reply reply) {
+    if (alive.expired() || m_places == nullptr || m_listed != number) {
+      return;
+    }
+    if (auto* places = std::get_if<incant::Places>(&reply)) {
+      fillOutline(std::move(*places));
+    } else if (
+        const auto* failure = std::get_if<incant::Failure>(&reply);
+        failure != nullptr && failure->reason == incant::FailureReason::Refused
+    ) {
+      m_places->setTitle(failure->message);
+    } else {
+      closePlaces();
+    }
+    needFrame();
+  });
+}
+
+void EngineEditorView::fillOutline(incant::Places places) {
+  constexpr std::size_t kMostPlaces = 10'000; // the engine stops there
+  constexpr std::uint32_t kDeepest = 8;       // that is drawn deeper than the one around it
+  const bool all = places.places.size() < kMostPlaces;
+  // Several in one line have the same text, so the first one stands for them.
+  const auto same = std::ranges::unique(places.places, {}, &incant::Place::line);
+  places.places.erase(same.begin(), same.end());
+  const auto count = places.places.size();
+  m_places->setTitle(
+      count == 0 ? i18n::tr("editing.outline.none")
+                 : i18n::tr("editing.outline.count", "count", std::format("{}{}", count, all ? "" : "+"))
+  );
+  std::vector<luciole::PlaceList::Item> items;
+  items.reserve(count);
+  std::size_t around = 0;
+  for (auto& place : places.places) {
+    if (place.line <= rows().caretLine) {
+      around = items.size();
+    }
+    items.push_back(
+        {.where = std::format("{}", place.line + 1),
+         .text = std::string(std::size_t{2} * std::min(place.depth, kDeepest), ' ') + trimmed(place.text)}
+    );
+    place.text = {};
+  }
+  m_choices = std::move(places.places);
+  m_places->append(std::move(items));
+  m_places->select(around);
 }
 
 void EngineEditorView::closePlaces() {
@@ -69,9 +134,14 @@ void EngineEditorView::closePlaces() {
     return;
   }
   // The list may be what is calling, so it goes once it has returned.
+  const auto* const field = m_places->filterArea();
+  const bool typing = field != nullptr && field->focused();
   auto list = removeChild(std::exchange(m_places, nullptr));
   m_choices.clear();
   DeferredCall::callLater([list = std::shared_ptr<Node>(std::move(list))] {});
+  if (typing && hooks.focusWanted) {
+    hooks.focusWanted(*m_area);
+  }
   markLayoutDirty();
   needFrame();
 }
