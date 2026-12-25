@@ -12,8 +12,10 @@
 #include <mutex>
 #include <pthread.h>
 #include <string>
+#include <string_view>
 #include <thread>
 #include <unordered_map>
+#include <unordered_set>
 #include <utility>
 #include <vector>
 
@@ -105,13 +107,18 @@ namespace {
     }
     std::vector<luciole::MeasureAmendment> taken;
     for (auto& child : job.known) {
-      const auto cost = child.table ? child.table->entries + 1 : 0;
-      if (cost > 0 && cost <= options.entryBudget && options.detailDepth >= 1) {
+      if (!child.table || options.detailDepth < 1) {
+        continue;
+      }
+      // The folder's own entry is one of the root's, which no budget counts; the entries in its table are below it.
+      const auto cost = child.table->entries;
+      if (cost <= options.entryBudget) {
         options.entryBudget -= cost;
         options.skip.push_back(child.name);
         taken.push_back(child);
       }
     }
+    const std::unordered_set<std::string_view> skipped(options.skip.begin(), options.skip.end());
     const auto store = [&job, priority](luciole::MeasureTable table, bool finished) {
       auto shared = std::make_shared<const luciole::MeasureTable>(std::move(table));
       const std::scoped_lock lock(job.mutex);
@@ -123,8 +130,19 @@ namespace {
     const auto began = std::chrono::steady_clock::now();
     try {
       result = luciole::measureSubtreeStable(job.location, options, [&](luciole::MeasureTable table) {
-        if (const auto amended = luciole::amendedTable(table, taken)) {
-          table = *amended; // sizes shown while it runs already hold the tables left out
+        // Sizes shown while it runs already hold the tables left out, as totals only: their records are copied once,
+        // into the final table, not on every partial one. The walk marks a folder it left out as read only when it
+        // ends, so the partial table is told which records they are.
+        if (!taken.empty() && !table.records.empty()) {
+          const auto& root = table.records[0];
+          for (auto c = root.firstChild; c < root.firstChild + root.childCount && c < table.records.size(); ++c) {
+            if (skipped.contains(table.records[c].name)) {
+              table.records[c].flags.notEntered = true;
+            }
+          }
+        }
+        if (const auto amended = luciole::amendedTable(table, taken, 0)) {
+          table = *amended;
         }
         store(std::move(table), false);
         if (service.afterPartial) {
@@ -135,7 +153,7 @@ namespace {
       result = failedTable(i18n::tr("folder-size.error.failed"));
     }
     if (!taken.empty() && !result.error && !result.cancelled) {
-      if (const auto amended = luciole::amendedTable(result, taken)) {
+      if (const auto amended = luciole::amendedTable(result, taken, service.amendRecordLimit)) {
         result = *amended;
       }
     }

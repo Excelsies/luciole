@@ -525,6 +525,7 @@ test_table = [
   {'name': 'measure-amend-mount', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'subtree-measure-publish', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'subtree-measure-known', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache-amend', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'measure-cache-recorded', 'deps': [browser_dep], 'timeout': 60, 'env': gio_env},

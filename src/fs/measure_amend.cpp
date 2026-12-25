@@ -186,6 +186,7 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       }
       root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
       never.erase(found);
+      out->entries += amendments[at].table ? amendments[at].table->entries : 0;
       changed = true;
     } else if (root.folded) {
       list = list ? list : std::make_shared<FoldedChildren>(*root.folded);
@@ -227,6 +228,7 @@ std::shared_ptr<const luciole::MeasureTable> luciole::amendedTable(
       flags.otherFilesystemBelow = amendment.flags.otherFilesystemBelow;
       entry.flags = foldedFlagsOf(flags);
       root.flags.otherFilesystemBelow = root.flags.otherFilesystemBelow || amendment.flags.otherFilesystemBelow;
+      out->entries += amendments[at].table ? amendments[at].table->entries : 0;
       changed = true;
     }
   }

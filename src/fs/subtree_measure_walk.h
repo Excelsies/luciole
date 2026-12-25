@@ -132,7 +132,8 @@ namespace luciole {
   struct MeasureTable {
     std::vector<MeasureRecord> records; // records[0] is the root; parents precede children
     std::uint32_t detailDepth = 0;      // the walk's detail depth: records go this many levels below the root
-    std::uint64_t entries = 0;          // entries examined: the root's own and those below it up to the budget
+    // Entries examined: the root's own and those below it up to the budget, with those of the tables amended in.
+    std::uint64_t entries = 0;
     std::uint64_t unreadable = 0;       // directories at any depth that could not be read
     // Entries whose fstatat failed in a folder the walk could not name, so far. The records of a table handed out while
     // the walk runs are not marked for them: that happens when the walk ends.
