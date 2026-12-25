@@ -358,6 +358,10 @@ namespace luciole::preference_schema {
           P::WorkbenchIncantEditor, "workbench_incant_editor", [](S& s) -> auto& { return s.workbench.incantEditor; }
       ),
       describe(
+          P::WorkbenchCompleteWhileTyping, "workbench_complete_while_typing",
+          [](S& s) -> auto& { return s.workbench.completeWhileTyping; }
+      ),
+      describe(
           P::WorkbenchShowChanges, "workbench_show_changes", [](S& s) -> auto& { return s.workbench.showChanges; }
       ),
       describe(

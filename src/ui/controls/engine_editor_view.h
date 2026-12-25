@@ -34,6 +34,7 @@ class TextureManager;
 
 namespace luciole {
   class FindBar;
+  class NameList;
   class PlaceList;
 } // namespace luciole
 
@@ -118,6 +119,11 @@ public:
   // The list of places to choose from, while it is open.
   const luciole::PlaceList* places() const noexcept { return m_places; }
 
+  // Offers names after a pause in typing one. Off, nothing is asked for and no timer runs before the user does.
+  void setCompletesWhileTyping(bool completes);
+  // The names offered at the caret, while there are any.
+  const luciole::NameList* names() const noexcept;
+
   InputArea& inputArea() const noexcept { return *m_area; }
   // The area the keyboard belongs to: a field of the find bar or of the outline while it has it, else the text.
   InputArea& keyArea() const;
@@ -160,8 +166,9 @@ private:
     std::uint32_t first = 0;
     std::uint32_t last = 0; // exclusive
   };
-  struct Extras; // engine_editor_extras.h
-  struct Folds;  // engine_editor_folds.h
+  struct Extras;     // engine_editor_extras.h
+  struct Folds;      // engine_editor_folds.h
+  struct Completion; // engine_editor_completion.h
 
   // engine_editor_view.cpp
   const luciole::incant::Rows& rows() const { return m_text.rows(); }
@@ -306,6 +313,25 @@ private:
   std::uint32_t showList(std::unique_ptr<luciole::PlaceList> list);
   void closePlaces();
 
+  // engine_editor_completion.cpp
+  Completion& completion();
+  bool completes() const;
+  // Offers the names that may be meant at the caret.
+  void completeName();
+  // Asks for them; with nothing before the caret every name of the text is one, which only the user may ask for.
+  void askNames(bool withoutPart);
+  // Shows those of the known names that start with what is before the caret.
+  void narrowNames();
+  void takeName(std::size_t index);
+  void dropNameList();
+  void closeNames();
+  bool completionKey(const InputArea::KeyData& key);
+  // A request is about to be sent, and was.
+  void completionSends(const luciole::incant::Request& request, bool edits);
+  void completionSent();
+  void completionHeard();
+  void layoutNames(Renderer& renderer);
+
   // engine_editor_commands.cpp
   // The same as goTo(), as a jump the user may want to come back from.
   void jump(std::uint32_t position);
@@ -403,9 +429,10 @@ private:
   luciole::PlaceList* m_places = nullptr;
   std::uint32_t m_listed = 0; // counts the lists
   std::vector<luciole::incant::Place> m_choices;
-  std::unique_ptr<Find> m_find;     // while the bar is open
-  std::unique_ptr<Extras> m_extras; // from the first extension on
-  std::unique_ptr<Folds> m_folds;   // from the first time they are asked for
+  std::unique_ptr<Find> m_find;             // while the bar is open
+  std::unique_ptr<Extras> m_extras;         // from the first extension on
+  std::unique_ptr<Folds> m_folds;           // from the first time they are asked for
+  std::unique_ptr<Completion> m_completion; // from the first time names are
   luciole::editing::LineRows m_lineRows;
   bool m_escaping = false;      // Escape waits for the motions before it, and the keys after it wait as well
   std::uint32_t m_heldKeys = 0; // that wait for the motions before them

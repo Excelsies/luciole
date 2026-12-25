@@ -65,6 +65,9 @@ bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
     m_places->key(key);
     return true;
   }
+  if (completionKey(key)) {
+    return true;
+  }
   if (!key.preedit && extensionKey(key)) {
     return true;
   }

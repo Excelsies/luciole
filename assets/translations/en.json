@@ -924,6 +924,7 @@
     },
     "command": {
       "back": "Go Back",
+      "complete": "Complete Name",
       "declaration": "Go to Declaration",
       "find": "Find",
       "fold": "Fold",
@@ -2759,6 +2760,10 @@
     "compact-menus": {
       "hint": "Shorter rows and smaller text",
       "label": "Compact Context Menus"
+    },
+    "complete-while-typing": {
+      "hint": "The Incant editor offers names that start with what you type after a short pause; off, it does so only on Ctrl+Space",
+      "label": "Names While Typing"
     },
     "confirm-deletion": {
       "hint": "Ask before permanent deletion; unavailable Trash and Empty Trash always ask",

@@ -280,9 +280,21 @@ namespace luciole::incant {
     std::vector<Fold> folds;
   };
 
+  // Names of a text that start with what is before a position, bytes [start, end), nearest first.
+  struct Names {
+    struct Name {
+      std::string text;
+      TokenKind kind = TokenKind::Name; // what it is at its nearest place
+      bool operator==(const Name&) const = default;
+    };
+    std::uint32_t start = 0;
+    std::uint32_t end = 0;
+    std::vector<Name> names;
+  };
+
   using Reply = std::variant<
-      Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds,
-      Blocks>;
+      Failure, Opened, Rows, Places, Content, Done, Copied, Hello, Lines, Changes, Words, Marks, Bracket, Folds, Blocks,
+      Names>;
 
   struct NumberedReply {
     std::uint32_t request = 0; // 0 for one that was not asked for
@@ -319,6 +331,7 @@ namespace luciole::incant {
     Request select(const std::vector<Selection>& selections);
     // Text as it is, such as a pasted one.
     Request insert(std::string_view text);
+    inline constexpr std::uint8_t kErase = 7;
     Request erase(Direction direction, EraseUnit unit);
     Request undo();
     Request redo();
@@ -335,6 +348,7 @@ namespace luciole::incant {
     // The text of one that failed, for a copy that is not the file.
     Request rescue();
     // What one keystroke types, a line break for Enter: brackets and quotes come in pairs and lines are indented.
+    inline constexpr std::uint8_t kType = 27;
     Request type(std::string_view text);
     Request saved(std::uint32_t save);
     Request move(Direction direction, MoveUnit unit, std::uint32_t count, bool extend);
@@ -346,6 +360,12 @@ namespace luciole::incant {
     // made is the caret.
     inline constexpr std::uint8_t kOccurrence = 37;
     Request occurrence();
+    // The names that may be meant at the position, 50 at most.
+    inline constexpr std::uint8_t kComplete = 39;
+    Request complete(std::uint32_t position);
+    // Puts a name in the place of the part of one before every cursor, and of what is selected.
+    inline constexpr std::uint8_t kPutName = 40;
+    Request putChosen(std::string_view name);
     Request copy();
     Request lines(LineAction action);
     // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.

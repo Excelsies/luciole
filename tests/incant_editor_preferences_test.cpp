@@ -7,7 +7,7 @@
 #include <string>
 #include <vector>
 
-// The preference for the Incant editor: off unless it is turned on, checked like every other value, and saved.
+// The preferences for the Incant editor: off unless turned on, checked like every other value, and saved.
 int main() {
   using P = luciole::BrowserPreference;
   const luciole::test::TempFolder folder("luciole-incant-preferences");
@@ -20,8 +20,11 @@ int main() {
   write("");
   luciole::ConfigService service(paths);
   TEST_CHECK(service.reload() && !service.settings().browser.workbench.incantEditor);
+  TEST_CHECK(!service.settings().browser.workbench.completeWhileTyping);
   write("[browser]\nworkbench_incant_editor = true\n");
   TEST_CHECK(service.reload() && service.settings().browser.workbench.incantEditor);
+  write("[browser]\nworkbench_complete_while_typing = true\n");
+  TEST_CHECK(service.reload() && service.settings().browser.workbench.completeWhileTyping);
 
   write("[browser]\nworkbench_incant_editor = 'yes'\n");
   const auto issues = luciole::validateConfigFile(paths.base);
@@ -31,9 +34,11 @@ int main() {
   TEST_CHECK(service.reload());
   std::vector<luciole::OverrideEdit> edits;
   edits.emplace_back(P::WorkbenchIncantEditor, true);
+  edits.emplace_back(P::WorkbenchCompleteWhileTyping, true);
   TEST_CHECK(service.saveOverrides(edits) == luciole::AtomicWriteState::Durable);
   std::ifstream saved(paths.overrides);
   const std::string text((std::istreambuf_iterator<char>(saved)), {});
   TEST_CHECK(text.contains("workbench_incant_editor = true"));
+  TEST_CHECK(text.contains("workbench_complete_while_typing = true"));
   return 0;
 }

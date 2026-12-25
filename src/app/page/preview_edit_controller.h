@@ -136,6 +136,8 @@ namespace luciole {
     void setUsesEngine(bool uses);
     // Whether that editor marks what changed since the last commit beside the line numbers.
     void setMarksChanges(bool marks);
+    // Whether that editor offers names while one is typed.
+    void setCompletesWhileTyping(bool completes);
     // Keeps where each file was left, and opens it there again. `places` outlives this; none for not.
     void setPlaces(TextPlaceService* places) noexcept { m_places = places; }
     // The edited file is about to go with its page.
@@ -298,6 +300,7 @@ namespace luciole {
     };
     std::optional<PassedOver> m_passedOver;
     bool m_marksChanges = false;
+    bool m_completesWhileTyping = false;
     TextPlaceService* m_places = nullptr;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file

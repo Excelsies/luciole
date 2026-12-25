@@ -8,6 +8,7 @@
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/find_bar.h"
+#include "ui/controls/name_list.h"
 #include "ui/controls/place_list.h"
 
 #include <csignal>
@@ -855,6 +856,35 @@ namespace {
   }
 
   // The text of a failed engine goes to a new file, and the edited one stays as it is.
+  // The setting reaches a file that is edited already, and one that is opened later.
+  void offersNames(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "let total = 1;\n");
+    files.write("b.rs", "let other = 1;\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    TEST_CHECK(rig.key(XKB_KEY_space, KeyMod::Ctrl)); // which marks a file while the list has the keyboard
+    rig.frames([&] { return view(rig)->names() != nullptr; });
+    TEST_CHECK(rig.key(XKB_KEY_Escape) && view(rig)->names() == nullptr && rig.bar().editing);
+    rig.editor->setCompletesWhileTyping(true);
+    rig.type("t");
+    rig.frames([&] { return view(rig)->names() != nullptr; });
+    TEST_CHECK(!view(rig)->names()->marked());
+    rig.editor->setCompletesWhileTyping(false);
+    TEST_CHECK(view(rig)->names() == nullptr);
+    rig.type("o");
+    rig.idle();
+    TEST_CHECK(view(rig)->names() == nullptr);
+    rig.saveKeys();
+    rig.editor->setCompletesWhileTyping(true);
+    rig.click(rig.slot().stopEditingButton());
+    rig.frames([&] { return rig.offered(); });
+    rig.edit("b.rs");
+    rig.type("o");
+    rig.frames([&] { return view(rig)->names() != nullptr; });
+    TEST_CHECK(view(rig)->names()->item(0).text == "other");
+  }
+
   void rescuesBesideTheFile(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
@@ -1185,6 +1215,7 @@ int main(int argc, char** argv) {
   editsLargerFiles(*capture);
   opensWhereItWasLeft(*capture);
   offersWhatTheEngineCan(*capture);
+  offersNames(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
   opensAnyName(*capture);

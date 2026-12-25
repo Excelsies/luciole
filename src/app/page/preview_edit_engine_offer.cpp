@@ -42,6 +42,13 @@ namespace luciole {
     }
   }
 
+  void PreviewEditController::setCompletesWhileTyping(bool completes) {
+    m_completesWhileTyping = completes;
+    if (auto* const session = dynamic_cast<EngineEditSession*>(m_session.get())) {
+      session->completeWhileTyping(completes);
+    }
+  }
+
   std::vector<EditorCommand> PreviewEditController::moreCommands() {
     if (!m_hooks.scripts || !m_file) {
       return {};
@@ -151,6 +158,7 @@ namespace luciole {
             m_fileMode = mode;
             begin(std::move(session), identity, {});
             setMarksChanges(m_marksChanges);
+            setCompletesWhileTyping(m_completesWhileTyping);
           }
         }
     );

@@ -113,6 +113,21 @@ namespace {
 
   std::string wordsReply() { return Bytes{}.u32(1).u8(14).u32(2).u32(3).u32(5).u32(5).u32(9).u32(1).u32(7).u32(7).out; }
 
+  std::string namesReply() {
+    return Bytes{}.u32(1).u8(15).u32(4).u32(6).u32(2).text("total").u8(8).text("tos").u8(99).out;
+  }
+
+  void readsNames() {
+    const auto read = incant::readReply(namesReply());
+    TEST_CHECK(read.has_value());
+    const auto& names = std::get<incant::Names>(read->reply);
+    TEST_CHECK(names.start == 4 && names.end == 6 && names.names.size() == 2);
+    TEST_CHECK(names.names[0] == (incant::Names::Name{.text = "total", .kind = incant::TokenKind::Name}));
+    TEST_CHECK(names.names[1] == (incant::Names::Name{.text = "tos", .kind = incant::TokenKind::Name})); // a later kind
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(15).u32(6).u32(4).u32(0).out));
+    TEST_CHECK(!incant::readReply(Bytes{}.u32(1).u8(15).u32(4).u32(6).u32(0xFFFFFFFF).out));
+  }
+
   void readsWhatComparesTexts() {
     const auto greeting = incant::readReply(helloReply());
     TEST_CHECK(greeting.has_value());
@@ -321,7 +336,7 @@ namespace {
   }
 
   void refusesComparisonsThatAreWrong() {
-    for (const auto& whole : {helloReply(), linesReply(), changesReply(), wordsReply()}) {
+    for (const auto& whole : {helloReply(), linesReply(), changesReply(), wordsReply(), namesReply()}) {
       for (std::size_t length = 0; length < whole.size(); ++length) {
         refuses(whole.substr(0, length), "a frame that ends early");
       }
@@ -372,6 +387,11 @@ namespace {
     TEST_CHECK(incant::frameHead(erase, 1, 1) == Bytes{}.u32(11).u32(1).u8(7).u32(1).u8(0).u8(1).out);
     const auto select = incant::request::select({{.anchor = 1, .head = 2}});
     TEST_CHECK(incant::frameHead(select, 1, 1) == Bytes{}.u32(21).u32(1).u8(4).u32(1).u32(1).u32(1).u32(2).out);
+    TEST_CHECK(
+        incant::frameHead(incant::request::complete(7), 1, 2) == Bytes{}.u32(13).u32(1).u8(39).u32(2).u32(7).out
+    );
+    const auto put = incant::request::putChosen("ab");
+    TEST_CHECK(incant::frameHead(put, 1, 2) == Bytes{}.u32(15).u32(1).u8(40).u32(2).text("ab").out);
     const auto reload = incant::request::reload("new");
     TEST_CHECK(reload.content == "new");
     TEST_CHECK(incant::frameHead(reload, 1, 2) == Bytes{}.u32(16).u32(1).u8(36).u32(2).u32(3).out);
@@ -394,6 +414,7 @@ namespace {
 int main() {
   readsEveryReply();
   readsWhatComparesTexts();
+  readsNames();
   readsMarks();
   readsBrackets();
   readsFolds();

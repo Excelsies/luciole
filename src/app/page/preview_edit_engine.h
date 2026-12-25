@@ -107,6 +107,8 @@ namespace luciole {
 
     // Marks what changed in this file since the last commit while there is a view; none for nothing.
     void markChanges(std::optional<Location> file);
+    // Offers names while one is typed.
+    void completeWhileTyping(bool completes);
     const EditorChangeMarks* changeMarks() const noexcept { return m_changeMarks.get(); }
 
     const incant::EditedText& text() const noexcept { return m_text; }
@@ -130,6 +132,7 @@ namespace luciole {
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     std::optional<TextPlace> m_restoring;             // until the caret is there
+    bool m_completes = false;                         // names while typing
     float m_textSize = 0;
     bool m_shown = true;
 

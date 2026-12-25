@@ -124,6 +124,7 @@ std::uint32_t EngineEditorView::showList(std::unique_ptr<luciole::PlaceList> lis
     }
   };
   list->onDismissed = [this] { closePlaces(); };
+  closeNames();
   m_places = static_cast<luciole::PlaceList*>(addChild(std::move(list)));
   markLayoutDirty();
   needFrame();

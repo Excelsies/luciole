@@ -25,6 +25,7 @@ void EngineEditorView::wirePointer() {
     if (!pointer.pressed || !visible()) {
       return;
     }
+    closeNames();
     if (m_places != nullptr) {
       closePlaces(); // a press beside the list only closes it
       m_granularity = Granularity::None;
@@ -73,6 +74,7 @@ void EngineEditorView::wirePointer() {
     ++m_focusLosses;
     stopBlink();
     setComposing({}, 0);
+    closeNames();
     if (m_places == nullptr || m_places->filterArea() == nullptr) { // whose field may be what has the keyboard now
       closePlaces();
     }

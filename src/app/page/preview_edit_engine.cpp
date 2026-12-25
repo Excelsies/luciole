@@ -221,6 +221,7 @@ namespace luciole {
     if (m_textSize > 0) {
       view->setTextSize(m_textSize);
     }
+    view->setCompletesWhileTyping(m_completes);
     if (m_events.actions) {
       (void)view->extend({.actions = m_events.actions});
     }
@@ -303,6 +304,13 @@ namespace luciole {
     if (file != m_marked) {
       m_marked = std::move(file);
       followChanges();
+    }
+  }
+
+  void EngineEditSession::completeWhileTyping(bool completes) {
+    m_completes = completes;
+    if (m_view != nullptr) {
+      m_view->setCompletesWhileTyping(completes);
     }
   }
 

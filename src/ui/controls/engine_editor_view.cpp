@@ -3,6 +3,7 @@
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
+#include "ui/controls/engine_editor_completion.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/find_bar.h"
@@ -59,6 +60,9 @@ EngineEditorView::EngineEditorView(incant::EditedText& text, TextClipboard& clip
   readPalette();
   m_paletteConn = paletteChanged().connect([this] {
     readPalette();
+    if (names() != nullptr) {
+      narrowNames();
+    }
     m_dirty = true;
     needFrame();
   });
@@ -107,6 +111,7 @@ void EngineEditorView::setShown(bool shown) {
     m_patience.stop();
     setComposing({}, 0);
     closePlaces();
+    closeNames();
     point(std::nullopt, false);
     if (m_find) {
       m_find->search.reset();
@@ -135,11 +140,13 @@ void EngineEditorView::needFrame() {
 
 void EngineEditorView::act(incant::Request request, bool edits) {
   m_inputMethodAnswers += m_inputMethodEdit ? 1 : 0;
+  completionSends(request, edits);
   if (edits) {
     m_text.edit(std::move(request));
   } else {
     m_text.move(std::move(request));
   }
+  completionSent();
 }
 
 void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
@@ -159,6 +166,7 @@ void EngineEditorView::heard(Cause cause) {
     notifyInputMethod();
   }
   foldsHeard(cause);
+  completionHeard();
   seekBracket();
   needFrame();
   tellHeard(cause);
@@ -550,6 +558,7 @@ void EngineEditorView::doLayout(Renderer& renderer) {
     placeList();
     m_places->layout(renderer);
   }
+  layoutNames(renderer);
 }
 
 void EngineEditorView::placeList() {

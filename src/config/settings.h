@@ -44,9 +44,10 @@ namespace luciole {
     int previewSize = kDefaultPreviewSize; // one of kPreviewSizes, for every preview
     bool audioVisualizer = true;           // a sound file shows a visual while it plays
     AudioVisualKind audioVisual = AudioVisualKind::CosmicPeanut;
-    bool mediaLoop = false;    // a video or sound file plays again from the start when it ends
-    bool incantEditor = false; // text files are edited through the text engine
-    bool showChanges = true;   // the preview offers what changed in a file since the last commit
+    bool mediaLoop = false;           // a video or sound file plays again from the start when it ends
+    bool incantEditor = false;        // text files are edited through the text engine
+    bool completeWhileTyping = false; // that editor offers names without being asked
+    bool showChanges = true;          // the preview offers what changed in a file since the last commit
     WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
         WorkbenchPreviewPlace::JumpAheadWhenNarrow; // where a preview goes with no room
@@ -273,6 +274,7 @@ namespace luciole {
     WorkbenchAudioVisual,
     WorkbenchMediaLoop,
     WorkbenchIncantEditor,
+    WorkbenchCompleteWhileTyping,
     WorkbenchShowChanges,
     WorkbenchDiffView,
     WorkbenchPreviewPlace,
@@ -427,6 +429,7 @@ namespace luciole {
     static constexpr PreferenceKey<luciole::AudioVisualKind> WorkbenchAudioVisual{Id::WorkbenchAudioVisual};
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
     static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
+    static constexpr PreferenceKey<bool> WorkbenchCompleteWhileTyping{Id::WorkbenchCompleteWhileTyping};
     static constexpr PreferenceKey<bool> WorkbenchShowChanges{Id::WorkbenchShowChanges};
     static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};

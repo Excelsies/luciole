@@ -132,6 +132,9 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
   if (selectsNext()) {
     out.back().push_back(command(tr("editing.command.next"), "Ctrl+D", true, &EngineEditorView::selectNext));
   }
+  if (completes()) {
+    out.back().push_back(command(tr("editing.command.complete"), "Ctrl+Space", true, &EngineEditorView::completeName));
+  }
   if (hooks.focusWanted) {
     out.push_back({
         command(tr("editing.command.find"), "Ctrl+F", true, &EngineEditorView::find),

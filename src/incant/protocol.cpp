@@ -99,6 +99,10 @@ namespace luciole::incant {
       std::string m_error;
     };
 
+    TokenKind tokenKind(std::uint8_t kind) {
+      return kind <= static_cast<std::uint8_t>(TokenKind::Punctuation) ? static_cast<TokenKind>(kind) : TokenKind::Name;
+    }
+
     // Tokens that must lie in their text, in order.
     std::vector<Token> readTokens(Fields& fields, std::string_view text) {
       std::vector<Token> out(fields.count(9));
@@ -106,9 +110,7 @@ namespace luciole::incant {
       for (auto& token : out) {
         token.start = fields.number();
         token.end = fields.number();
-        const auto kind = fields.byte();
-        token.kind =
-            kind <= static_cast<std::uint8_t>(TokenKind::Punctuation) ? static_cast<TokenKind>(kind) : TokenKind::Name;
+        token.kind = tokenKind(fields.byte());
         if (token.start < reached || token.end < token.start || token.end > text.size()) {
           fields.fail("a token outside its row");
           break;
@@ -224,6 +226,21 @@ namespace luciole::incant {
         const auto abilities = fields.byte();
         language.formats = (abilities & kFormats) != 0;
         language.comments = (abilities & kComments) != 0;
+      }
+      return out;
+    }
+
+    Names readNames(Fields& fields) {
+      Names out;
+      out.start = fields.number();
+      out.end = fields.number();
+      if (out.end < out.start) {
+        fields.fail("a part of a name that ends before it starts");
+      }
+      out.names.resize(fields.count(5));
+      for (auto& name : out.names) {
+        name.text = fields.text();
+        name.kind = tokenKind(fields.byte());
       }
       return out;
     }
@@ -528,6 +545,9 @@ namespace luciole::incant {
       out.reply = std::move(words);
       break;
     }
+    case 15:
+      out.reply = readNames(fields);
+      break;
     default:
       fields.fail(std::format("a reply of the unknown kind {}", kind));
     }
@@ -579,10 +599,10 @@ namespace luciole::incant {
     Request type(std::string_view text) {
       std::string fields;
       putText(fields, text);
-      return made(27, std::move(fields));
+      return made(kType, std::move(fields));
     }
 
-    Request erase(Direction direction, EraseUnit unit) { return made(7, {byte(direction), byte(unit)}); }
+    Request erase(Direction direction, EraseUnit unit) { return made(kErase, {byte(direction), byte(unit)}); }
 
     Request undo() { return made(8); }
     Request redo() { return made(9); }
@@ -643,6 +663,14 @@ namespace luciole::incant {
     }
 
     Request occurrence() { return made(kOccurrence, {byte(false)}); }
+    Request complete(std::uint32_t position) { return numbered(kComplete, position); }
+
+    Request putChosen(std::string_view name) {
+      std::string fields;
+      putText(fields, name);
+      return made(kPutName, std::move(fields));
+    }
+
     Request copy() { return made(17); }
     Request lines(LineAction action) { return made(19, {byte(action)}); }
 
