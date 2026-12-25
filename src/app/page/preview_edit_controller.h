@@ -271,6 +271,7 @@ namespace luciole {
     void save();
     // Writes the session's bytes; a text that cannot be written as the file is ends the save with its sentence.
     void startSave();
+    void requestSave();
     void saveBytes(std::expected<std::string, std::string> bytes);
     void stop();
     void saved(UserFileSaveResult result);
@@ -280,7 +281,7 @@ namespace luciole {
     void replaceChanged();
     void write(std::string bytes);
     void writeCopy(std::string bytes);
-    void writeOver(std::string bytes);
+    void writeOver(const std::expected<UserFileContent, FileError>& replaced, std::string bytes);
     void questionClosed();
     // The question was closed: true when that was no choice and the pending leaves give up (see leave()).
     bool dismissCancelsLeave();
@@ -350,7 +351,9 @@ namespace luciole {
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
     std::string m_saveRemark;
-    bool m_replaces = false;         // the next save may replace a file that changed on disk, or write one that is gone
+    bool m_replaces = false; // the next save may replace a file that changed on disk, or write one that is gone
+    // The file as it was when the user said so, or why that is not known.
+    std::optional<std::expected<UserFileContent, FileError>> m_replaced;
     bool m_missing = false;          // it is gone
     std::uint32_t m_fileMode = 0600; // the permissions it had when it was read, for writing it anew
     QuestionState m_replaceQuestion = QuestionState::None;

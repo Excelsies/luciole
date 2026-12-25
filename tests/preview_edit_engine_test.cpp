@@ -135,6 +135,67 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "theirs again\n" && rig.editor->unsaved());
   }
 
+  // The answer is for the file as it was then: one that becomes another, goes or comes back while the text is made
+  // ready is asked about again.
+  void asksAgainAboutAThirdVersion(::test::SceneCapture& capture) {
+    const std::string none; // no such file
+    for (const bool leaves : {false, true}) {
+      for (const auto& [second, third] :
+           {std::pair{std::string("theirs, version two\n"), std::string("version three\n")},
+            std::pair{std::string("theirs, version two\n"), none}, std::pair{none, std::string("version three\n")}}) {
+        const Files files;
+        const auto put = [&](const std::string& bytes) {
+          if (bytes.empty()) {
+            std::filesystem::remove(files.folder / "a.txt");
+          } else {
+            files.write("a.txt", bytes);
+          }
+        };
+        const auto started = files.temp.path() / "started";
+        const auto goOn = files.temp.path() / "go-on";
+        files.write("a.txt", "mine\n");
+        EngineRig rig(files, capture);
+        rig.edit("a.txt");
+        rig.editor->setFormatters(
+            {{.files = {"*.txt"},
+              .command =
+                  {"sh", "-c",
+                   std::format(
+                       "echo > '{}'; while [ ! -e '{}' ]; do sleep 0.01; done; cat", started.native(), goOn.native()
+                   )},
+              .onSave = true}}
+        );
+        rig.type("1");
+        put(second);
+        std::ofstream{goOn};
+        if (leaves) {
+          rig.click(rig.slot().stopEditingButton());
+          rig.frames([&] { return rig.question.has_value(); });
+          rig.answerSave(); // which says that the file changed
+          rig.frames([&] { return rig.question.has_value() && !rig.question->sentence.empty(); });
+        } else {
+          rig.saveKeys();
+          rig.frames([&] { return rig.question.has_value(); });
+          TEST_CHECK(rig.question->missing == second.empty());
+        }
+        std::filesystem::remove(goOn);
+        std::filesystem::remove(started);
+        const auto asks = rig.asks;
+        const auto told = rig.told.size();
+        rig.question->save();
+        rig.frames([&] { return std::filesystem::exists(started); });
+        put(third);
+        std::ofstream{goOn};
+        rig.frames([&] { return !rig.editor->saving(); });
+        rig.frames([&] { return leaves ? rig.told.size() > told : rig.asks > asks; });
+        TEST_CHECK(files.read("a.txt") == third && rig.editor->unsaved());
+        // Answered once more, it is replaced.
+        rig.answerSave();
+        TEST_CHECK(files.read("a.txt") == "1mine\n");
+      }
+    }
+  }
+
   // The question about leaving says that the file changed, and its Save then replaces it. Closed instead, it allows
   // nothing: the next save asks.
   // A file that changes on disk is taken over when nothing would be lost, line breaks and byte order mark with it.
@@ -1380,6 +1441,7 @@ int main(int argc, char** argv) {
   listsWhatTheFileDeclares(*capture);
   goesToPlaces(*capture);
   asksBeforeReplacing(*capture);
+  asksAgainAboutAThirdVersion(*capture);
   takesWhatTheFileHolds(*capture);
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);

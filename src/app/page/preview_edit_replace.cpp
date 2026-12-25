@@ -90,32 +90,24 @@ namespace luciole {
     );
   }
 
-  // The revision on disk now is the one replaced, and a file that is gone is written anew. One that changes again, or
-  // is back, before the bytes are in place is asked about again.
-  void PreviewEditController::writeOver(std::string bytes) {
-    startUserFileRead(
-        *m_file, 0, m_saveToken,
-        [this, alive = std::weak_ptr<int>(m_alive), bytes = std::move(bytes)](auto read) mutable {
-          if (alive.expired()) {
-            return;
+  // The revision that was there is the one replaced, and a file that was gone is written anew. One that changed again,
+  // or is back, before the bytes are in place is asked about again.
+  void PreviewEditController::writeOver(const std::expected<UserFileContent, FileError>& replaced, std::string bytes) {
+    if (replaced) {
+      m_identity = replaced->identity;
+      m_fileMode = replaced->mode;
+      write(std::move(bytes));
+    } else if (replaced.error().kind == FileErrorKind::Missing) {
+      startUserFileCreate(
+          *m_file, std::move(bytes), m_fileMode, m_saveToken, [this, alive = std::weak_ptr<int>(m_alive)](auto result) {
+            if (!alive.expired()) {
+              saved(std::move(result));
+            }
           }
-          if (!read && read.error().kind == FileErrorKind::Missing) {
-            startUserFileCreate(*m_file, std::move(bytes), m_fileMode, m_saveToken, [this, alive](auto result) {
-              if (!alive.expired()) {
-                saved(std::move(result));
-              }
-            });
-            return;
-          }
-          if (!read) {
-            saved({.status = UserFileSaveStatus::Failed, .identity = {}, .message = read.error().message});
-            return;
-          }
-          m_identity = read->identity;
-          m_fileMode = read->mode;
-          write(std::move(bytes));
-        }
-    );
+      );
+    } else {
+      saved({.status = UserFileSaveStatus::Failed, .identity = {}, .message = replaced.error().message});
+    }
   }
 
   void PreviewEditController::writeCopy(std::string bytes) {

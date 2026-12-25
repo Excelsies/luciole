@@ -14,6 +14,22 @@ namespace luciole {
   }
 
   void PreviewEditController::startSave() {
+    m_replaced.reset();
+    if (!std::exchange(m_replaces, false)) {
+      requestSave();
+      return;
+    }
+    // What is on disk as the user answers is what the answer is for, and not what it may be once the bytes are there.
+    m_saveToken = CancelToken{};
+    startUserFileRead(*m_file, 0, m_saveToken, [this, alive = std::weak_ptr<int>(m_alive)](auto read) {
+      if (!alive.expired()) {
+        m_replaced = std::move(read);
+        requestSave();
+      }
+    });
+  }
+
+  void PreviewEditController::requestSave() {
     m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive)](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {
         m_saveRevision = save.revision;
@@ -24,7 +40,7 @@ namespace luciole {
   }
 
   void PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes) {
-    const bool replaces = std::exchange(m_replaces, false);
+    const auto replaced = std::exchange(m_replaced, std::nullopt);
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
       apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
@@ -37,8 +53,8 @@ namespace luciole {
     m_listed.value().saveStarted();
     m_saveToken = CancelToken{};
     m_savingShape = m_session->shape(*bytes);
-    if (replaces) {
-      writeOver(std::move(*bytes));
+    if (replaced) {
+      writeOver(*replaced, std::move(*bytes));
     } else {
       write(std::move(*bytes));
     }
