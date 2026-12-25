@@ -10,9 +10,9 @@
 namespace {
   struct Page {
     Node root;
-    int asked = 0;    // update-only frames asked of the window
-    int updates = 0;  // passes run
-    int placed = 0;   // previews placed after a clean pass
+    int asked = 0;   // update-only frames asked of the window
+    int updates = 0; // passes run
+    int placed = 0;  // previews placed after a clean pass
     bool dirties = false;
     UpdateFrame frame{[this] { ++asked; }};
 
@@ -31,8 +31,9 @@ namespace {
     }
   };
 
-  bool lays(Node& root, std::vector<Page*> pages) {
+  bool lays(Node& root, const std::vector<Page*>& pages) {
     std::vector<std::function<void()>> passes;
+    passes.reserve(pages.size());
     for (auto* page : pages) {
       passes.emplace_back([page] { page->pass(); });
     }
@@ -80,10 +81,24 @@ namespace {
     TEST_CHECK(page.updates == 1); // a cleared request runs nothing
     int ran = 0;
     UpdateFrame again([] {});
-    again.run(page.root, [&] { ++ran; again.request(); }, [] {});
+    again.run(
+        page.root,
+        [&] {
+          ++ran;
+          again.request();
+        },
+        [] {}
+    );
     TEST_CHECK(ran == 0); // nothing was asked, so the pass did not run
     again.request();
-    again.run(page.root, [&] { ++ran; again.request(); }, [] {});
+    again.run(
+        page.root,
+        [&] {
+          ++ran;
+          again.request();
+        },
+        [] {}
+    );
     TEST_CHECK(ran == 1);
     again.run(page.root, [&] { ++ran; }, [] {});
     TEST_CHECK(ran == 2); // the request made inside the pass is still pending

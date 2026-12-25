@@ -31,7 +31,7 @@ namespace luciole {
     // Records one table may hold once the tables of known child folders are amended in; a folder over it stays one
     // record with its totals. The measure cache's own amend takes half its record budget.
     std::size_t amendRecordLimit = 125'000;
-    std::size_t workers = 2;                        // walks at once, clamped to 1..2
+    std::size_t workers = 2; // walks at once, clamped to 1..2
     // For tests: runs on the worker thread after each partial table of a walk is stored; the walk waits for it.
     std::function<void()> afterPartial;
   };
