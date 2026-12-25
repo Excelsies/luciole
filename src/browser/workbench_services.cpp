@@ -18,6 +18,7 @@ namespace {
   luciole::MeasureServiceOptions serviceOptions(std::size_t entryLimit) {
     luciole::MeasureServiceOptions options;
     options.walk.entryBudget = entryLimit;
+    options.amendRecordLimit = luciole::WorkbenchServices::kRecordBudget / 2;
     options.workers = luciole::WorkbenchServices::kWalks;
     return options;
   }
@@ -385,6 +386,17 @@ luciole::WorkbenchWalks::Walk* luciole::WorkbenchWalks::next(Clock::time_point n
       || (best->want == Want::Jump && !folderFinished())
       || (best->want == Want::Ancestor && (!folderFinished() || !m_jumpsPlanned))) {
     return nullptr;
+  }
+  // An ancestor walk waits for the nearer ones, whose tables it takes in instead of reading those folders again.
+  if (best->want == Want::Ancestor) {
+    for (const auto& walk : m_walks) {
+      if (&walk == best) {
+        break;
+      }
+      if (walk.want == Want::Ancestor && !(walk.started && walk.finished)) {
+        return nullptr;
+      }
+    }
   }
   return best;
 }

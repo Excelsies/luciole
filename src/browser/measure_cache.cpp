@@ -128,10 +128,30 @@ struct luciole::MeasureCache::State : std::enable_shared_from_this<State> {
     };
   }
 
+  // The tables of the folder's child folders that are as fresh as the cache serves without a check: an ancestor walk
+  // takes them in instead of reading those folders again. Bounded by the entries.
+  std::vector<luciole::MeasureAmendment> knownChildren(const Entry& parent) const {
+    std::vector<luciole::MeasureAmendment> known;
+    const auto now = Clock::now();
+    for (const auto& [uri, child] : entries) {
+      const auto name = child.location.basename();
+      if (!name || !child.complete || child.stale || child.walk.valid() || !child.table || child.table->partial
+          || child.table->error || child.table->changed != 0 || child.table->records.empty()
+          || now - child.measuredAt >= options.checkAge || child.location.parent() != parent.location) {
+        continue;
+      }
+      known.push_back({.name = *name, .table = child.table});
+    }
+    return known;
+  }
+
   void startWalk(Entry& entry, MeasurePriority priority) {
     entry.priority = priority;
     entry.stale = entry.stale || entry.complete;
-    entry.walk = service.request(entry.location, priority);
+    entry.walk = service.request(
+        entry.location, priority,
+        priority == MeasurePriority::Ancestor ? knownChildren(entry) : std::vector<luciole::MeasureAmendment>{}
+    );
     walking.insert(entry.location.uri());
     touched();
   }

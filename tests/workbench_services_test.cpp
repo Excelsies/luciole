@@ -309,6 +309,118 @@ namespace {
     TEST_CHECK(tables.complete() == 1);
   }
 
+  // Options of a cache that never checks a table's stamp by age: what a test sets up stays as it is.
+  luciole::MeasureCacheOptions neverChecked() {
+    luciole::MeasureCacheOptions options;
+    options.checkAge = std::chrono::hours(1);
+    options.maxAge = std::chrono::hours(2);
+    return options;
+  }
+
+  // Opening a folder reads each folder once: the walks of its ancestors take the tables of the folders below them in
+  // instead of listing those again, and still end with the totals, records and examined entries of a walk of the whole
+  // tree. A folder emptied after its table was made still counts in the tables above, which proves it was not read.
+  void ancestorsTakeTheFolderIn(const fs::path& base) {
+    const auto child = tree(base / "grand" / "parent" / "child", 30, 30);
+    const auto parent = *child.parent();
+    const auto grand = *parent.parent();
+    fs::create_directories(base / "grand" / "other");
+    std::ofstream(base / "grand" / "other" / "x") << "other";
+    tree(base / "grand" / "parent" / "side", 2, 3);
+    // A file with a name in the child and one beside it counts once above both.
+    fs::create_hard_link(base / "grand" / "parent" / "child" / "d00" / "f0", base / "grand" / "parent" / "side" / "d00" / "link");
+    std::vector<luciole::MeasureTable> wholes;
+    for (const auto& folder : {child, parent, grand}) {
+      wholes.push_back(luciole::measureSubtree(folder, {}));
+    }
+    SubtreeMeasureService service(quickPublication());
+    MeasureCache cache(service, neverChecked());
+    Driven page(cache);
+    Pump pump;
+    const std::vector<Location> ancestors{parent, grand};
+    page.enter(child, ancestors);
+    pump.until([&] { return page.walks.folderFinished(); });
+    fs::remove_all(base / "grand" / "parent" / "child" / "d29");
+    page.walks.planJumps({}, 0);
+    page.walks.update();
+    pump.until([&] {
+      return page.walks.folderFinished() && idle(service)
+          && std::ranges::all_of(page.walks.walks(), [](const auto& walk) { return walk.started && walk.finished; });
+    });
+    const std::vector<Location> folders{child, parent, grand};
+    for (std::size_t i = 0; i < folders.size(); ++i) {
+      const auto found = cache.find(folders[i]);
+      TEST_CHECK(found.entry() != nullptr && !found.table->truncated);
+      TEST_CHECK(found.entry()->totals == wholes[i].records[0].totals);
+      TEST_CHECK(found.entry()->kinds == wholes[i].records[0].kinds);
+      TEST_CHECK(found.table->records.size() == wholes[i].records.size());
+      TEST_CHECK(found.table->entries == wholes[i].entries);
+    }
+  }
+
+  // A table made small enough for the budget is taken in; one that does not fit what is left is read, and the walk ends
+  // truncated exactly where a walk of the whole tree with that budget does.
+  void aTableThatDoesNotFitIsRead(const fs::path& base) {
+    const auto child = tree(base / "fit" / "parent" / "child", 20, 20);
+    const auto parent = *child.parent();
+    tree(base / "fit" / "parent" / "side", 4, 4);
+    const auto whole = luciole::measureSubtree(parent, {});
+    const auto budget = whole.entries / 2;
+    luciole::MeasureOptions limited;
+    limited.entryBudget = budget;
+    const auto wholeLimited = luciole::measureSubtree(parent, limited);
+    TEST_CHECK(wholeLimited.truncated);
+    auto options = quickPublication(1);
+    options.ancestorBudget = budget;
+    SubtreeMeasureService service(options);
+    MeasureCache cache(service, neverChecked());
+    Driven page(cache);
+    Pump pump;
+    const std::vector<Location> ancestors{parent};
+    page.enter(child, ancestors);
+    pump.until([&] { return page.walks.folderFinished(); });
+    page.walks.planJumps({}, 0);
+    page.walks.update();
+    pump.until([&] { return idle(service) && page.walks.walks()[1].finished; });
+    const auto found = cache.find(parent);
+    TEST_CHECK(found.table != nullptr && found.table->truncated == wholeLimited.truncated);
+  }
+
+  // A child that changes while its parent's walk runs leaves the walk stale; this test then measures again by hand,
+  // and the child is read again with it.
+  void childChangesDuringTheParentWalk(const fs::path& base) {
+    const auto child = tree(base / "during" / "parent" / "child", 10, 10);
+    const auto parent = *child.parent();
+    tree(base / "during" / "parent" / "wide", 40, 40);
+    Gate gate;
+    auto options = quickPublication(1);
+    options.afterPartial = [&] { gate.hold(); };
+    SubtreeMeasureService service(options);
+    MeasureCache cache(service, neverChecked());
+    Driven page(cache);
+    Pump pump;
+    const std::vector<Location> ancestors{parent};
+    page.enter(child, ancestors);
+    pump.until([&] { return page.walks.folderFinished(); });
+    gate.armed = true;
+    page.walks.planJumps({}, 0);
+    page.walks.update();
+    pump.until([&] { return gate.heldNow() > 0; });
+    std::ofstream(base / "during" / "parent" / "child" / "d00" / "late") << "late";
+    cache.invalidate(child);
+    gate.release();
+    pump.until([&] { return idle(service) && page.walks.walks()[1].finished; });
+    // The table the walk made is flagged stale, and the folder measured again reads the changed child.
+    TEST_CHECK(cache.find(parent).stale && cache.find(child).stale);
+    const auto whole = luciole::measureSubtree(parent, {});
+    (void)cache.measure(parent, MeasurePriority::Current);
+    pump.until([&] {
+      const auto found = cache.find(parent);
+      return idle(service) && !found.stale && !found.measuring;
+    });
+    TEST_CHECK(cache.find(parent).entry()->totals == whole.records[0].totals);
+  }
+
   // A child changed again while its walk runs is walked again once that walk ends.
   void walkedAgain(const fs::path& base) {
     const auto folder = tree(base / "again", 2, 1);
@@ -411,6 +523,9 @@ int main() {
   sharedWalkEndsWithItsLastPage(fixture.path);
   ancestorKeepsTheWalk(fixture.path);
   walkedAgain(fixture.path);
+  ancestorsTakeTheFolderIn(fixture.path);
+  aTableThatDoesNotFitIsRead(fixture.path);
+  childChangesDuringTheParentWalk(fixture.path);
   manyRefreshes(fixture.path);
   upIntoTheAncestorWalk(fixture.path);
   changeKeptWhenCarried(fixture.path);

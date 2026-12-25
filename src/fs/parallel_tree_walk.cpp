@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <dirent.h>
 #include <fcntl.h>
+#include <sched.h>
 #include <sys/syscall.h>
 #include <system_error>
 #include <unistd.h>
@@ -24,8 +25,18 @@ namespace {
   // With 64-bit file offsets, both supported libcs use the Linux getdents64 record layout.
   static_assert(offsetof(dirent, d_reclen) == 16 && offsetof(dirent, d_name) == 19);
 
+  // The CPUs this process may run on, which is fewer than the machine's when it is pinned or limited.
+  unsigned usableCpus() {
+    cpu_set_t set;
+    CPU_ZERO(&set);
+    if (::sched_getaffinity(0, sizeof(set), &set) == 0 && CPU_COUNT(&set) > 0) {
+      return static_cast<unsigned>(CPU_COUNT(&set));
+    }
+    return std::max(std::thread::hardware_concurrency(), 1U);
+  }
+
   unsigned walkThreads(luciole::WalkThreads threads) {
-    const auto logical = std::max(std::thread::hardware_concurrency(), 1U);
+    const auto logical = usableCpus();
     switch (threads) {
     case luciole::WalkThreads::One:
       return 1;

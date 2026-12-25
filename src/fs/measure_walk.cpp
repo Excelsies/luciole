@@ -310,6 +310,9 @@ namespace {
             add(acc.below.allocatedBytes, blockBytes(static_cast<std::uint64_t>(value.st_blocks)));
         acc.below.newest = std::max<std::int64_t>(acc.below.newest, value.st_mtim.tv_sec);
       }
+      if (child.state != nullptr && listed.depth == 0 && std::ranges::contains(m_options.skip, name)) {
+        return std::nullopt; // left as a never-entered record
+      }
       if (tooDeep) {
         acc.cut = true;
         m_tooDeep.store(true, std::memory_order_relaxed);

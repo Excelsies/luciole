@@ -1,5 +1,6 @@
 #pragma once
 
+#include "fs/measure_amend.h"
 #include "fs/subtree_measure_walk.h"
 
 #include <chrono>
@@ -7,6 +8,7 @@
 #include <cstdint>
 #include <functional>
 #include <memory>
+#include <vector>
 
 namespace luciole {
   // Lower values run first; equal priorities run in request order. Held is a folder the open folder's walk left
@@ -26,6 +28,9 @@ namespace luciole {
     std::uint64_t ancestorBudget = 200'000;         // entry budget of an Ancestor walk
     std::chrono::milliseconds ancestorTime{2000};   // time budget of an Ancestor walk
     std::chrono::milliseconds publishInterval{100}; // partial tables of walks still running
+    // Records one table may hold once the tables of known child folders are amended in; a folder over it stays one
+    // record with its totals. The measure cache's own amend takes half its record budget.
+    std::size_t amendRecordLimit = 125'000;
     std::size_t workers = 2;                        // walks at once, clamped to 1..2
     // For tests: runs on the worker thread after each partial table of a walk is stored; the walk waits for it.
     std::function<void()> afterPartial;
@@ -78,8 +83,11 @@ namespace luciole {
     SubtreeMeasureService& operator=(const SubtreeMeasureService&) = delete;
 
     // Shares a queued or running walk of the same location, raising its priority when this one is more urgent.
-    // A finished walk is never shared: a later request walks again.
-    MeasureHandle request(const Location& root, MeasurePriority priority);
+    // A finished walk is never shared: a later request walks again. `known` are tables of child folders of the root
+    // that are current: a new walk leaves them out and amends them in, charging their examined entries to its budget,
+    // so the table is the one a walk of the whole tree gives. A table whose entries do not fit the budget is walked.
+    // Ignored when the request joins a walk that exists.
+    MeasureHandle request(const Location& root, MeasurePriority priority, std::vector<MeasureAmendment> known = {});
     // The entry budget of every walk that starts from now on, in place of the one in the options; a walk already
     // running keeps its own. An Ancestor walk still runs under the smaller of this and its own budget. Any thread.
     void setEntryBudget(std::uint64_t budget);
