@@ -175,6 +175,7 @@ namespace {
     TEST_CHECK(tidies(1, 2).lineEnds && !tidies(1, 2).textEnd);
     TEST_CHECK(!tidies(2, 1).lineEnds && tidies(2, 1).textEnd);
     TEST_CHECK(!tidies(0, 0).lineEnds && !tidies(0, 0).textEnd);
+    TEST_CHECK(std::get<incant::Style>(style(0, 0).value().reply).tabWidth == 8);
     TEST_CHECK(!incant::readReply(Bytes{}.u32(3).u8(16).u8(2).u32(4).u32(8).u8(1).u8(1).out));
   }
 

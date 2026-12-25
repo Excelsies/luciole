@@ -9,10 +9,11 @@
 
 // Where each character of a line stands in a grid of equally wide cells. A character is a cluster as text_motion.h
 // describes it. Wide characters (East Asian wide and full width, pictures, flags) take two cells, a tab goes on to
-// the next stop, and everything else takes one. Characters go left to right in the order they are stored. A row that
-// the text engine broke has its characters and their cells from there, so that both agree on where it ends.
+// the next stop, which lie as far apart as a text has them, and everything else takes one. Characters go left to right
+// in the order they are stored. A row that the text engine broke has its characters and their cells from there, so that
+// both agree on where it ends.
 namespace luciole::editing {
-  inline constexpr std::uint32_t kTabCells = 4;
+  inline constexpr std::uint32_t kTabCells = 4; // where a text says nothing else
 
   // What stands in for a character that would show as nothing: a control character, or a mark that only changes the
   // direction or the joining of its neighbors. Empty for a character that shows as itself.
@@ -29,8 +30,8 @@ namespace luciole::editing {
   class RowCells {
   public:
     RowCells() = default;
-    // `text` is valid UTF-8 of one line, below 4 GB, without its line ending.
-    explicit RowCells(std::string_view text);
+    // `text` is valid UTF-8 of one line, below 4 GB, without its line ending. `tab` is at least 1.
+    explicit RowCells(std::string_view text, std::uint32_t tab = kTabCells);
     // `characters` has the bytes and the cells of each character of the text by turns, or nothing when each is one byte
     // in one cell. The text starts `indent` cells from the left.
     RowCells(std::string_view text, std::string_view characters, std::uint32_t indent);

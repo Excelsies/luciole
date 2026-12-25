@@ -170,6 +170,7 @@ namespace luciole {
     void sayClosed();
     void planCopy();
     void followChanges();
+    void followTabs();
     void takeCopy();
 
     std::shared_ptr<incant::Engine> m_engine;

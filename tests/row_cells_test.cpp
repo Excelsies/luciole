@@ -28,6 +28,9 @@ namespace {
     TEST_CHECK(!cells.plain() && cells.columns() == 9);
     TEST_CHECK(cells.columnAt(1) == 4 && cells.columnAt(2) == 5 && cells.columnAt(3) == 8);
     TEST_CHECK(cells.byteNear(1.9) == 0 && cells.byteNear(2.1) == 1 && cells.byteUnder(3.9) == 0);
+    const RowCells far("\ta\tb", 8);
+    TEST_CHECK(far.columns() == 17 && far.columnAt(1) == 8 && far.columnAt(3) == 16);
+    TEST_CHECK(RowCells("a\tb", 1).columns() == 3);
   }
 
   void wideAndJoinedCharacters() {

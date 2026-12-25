@@ -75,7 +75,7 @@ EngineEditorView::Wrap::LaidOut EngineEditorView::Wrap::wanted(const EngineEdito
       .layout =
           {.number = asked.layout.number,
            .width = static_cast<std::uint32_t>(std::clamp<double>(cells, request::kLeastWidth, request::kMostWidth)),
-           .tab = editing::kTabCells,
+           .tab = view.m_tab,
            .hidden = {},
            .listed = {}},
       .listedFor = {},

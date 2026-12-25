@@ -35,8 +35,11 @@ namespace {
     rig.settle();
     rig.width = 300;
     rig.settle();
-    const auto asked = listener.asked();
+    auto asked = listener.asked();
     TEST_CHECK(!asked.contains(kLayOut) && !asked.contains(kLook) && asked.contains(kView));
+    rig.view->setTabWidth(8); // the engine counts no cells for them
+    rig.settle();
+    TEST_CHECK(all(listener.asked()) == 0);
   }
 
   void asksSparingly(::test::SceneCapture& capture, Listener& listener) {
@@ -45,6 +48,12 @@ namespace {
     rig.settle();
     auto asked = listener.asked();
     TEST_CHECK(asked[kLayOut] >= 1 && asked[kLayOut] <= 2); // the second when the numbers need more room
+    for (const std::uint32_t width : {8U, 8U, 4U, 0U}) {    // the last is the same as 4
+      rig.view->setTabWidth(width);
+      rig.settle();
+    }
+    asked = listener.asked();
+    TEST_CHECK(asked[kLayOut] == 2 && all(asked) == 2);
     // At rest there is no frame and no request.
     const auto frames = rig.framesAsked;
     const auto rests = std::chrono::steady_clock::now() + std::chrono::milliseconds(300);

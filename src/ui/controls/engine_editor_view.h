@@ -82,6 +82,8 @@ public:
 
   // Logical pixels of prose; code is a little smaller. Clamped to [kMinTextSize, kMaxTextSize].
   void setTextSize(float size);
+  // Cells from one tab stop to the next, at most 16; 0 for as many as when nobody says.
+  void setTabWidth(std::uint32_t cells);
   void setShown(bool shown);
   void update();
   // Puts the caret there and shows it in the middle, unless it is in view already. It belongs to what is being done now
@@ -414,6 +416,7 @@ private:
   std::size_t indexNear(std::uint32_t row) const;
   std::optional<std::size_t> indexHolding(std::uint32_t position) const;
   void dropFarRows();
+  void measureFarRows();
   void askFarRows(std::vector<luciole::incant::request::LineRange> wanted);
   void askShownRows(RowRange range);
   bool awaitsFarRows();
@@ -624,6 +627,7 @@ private:
 
   std::uint64_t m_measured = 0; // the answer m_cells belongs to
   std::uint32_t m_cellsFirst = 0;
+  std::uint32_t m_tab = luciole::editing::kTabCells;
   std::vector<std::string> m_cellTexts; // what m_cells was measured from
   std::vector<luciole::editing::RowCells> m_cells;
   std::uint32_t m_widest = 0; // cells of the widest row seen

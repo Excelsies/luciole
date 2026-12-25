@@ -63,6 +63,9 @@ namespace {
   struct EngineRig : Rig {
     EngineRig(const Files& files, ::test::SceneCapture& capture) : Rig(files, capture, files.folder) {
       editor->setUsesEngine(true);
+      if (std::getenv("LUCIOLE_TEST_WRAPPED") != nullptr) {
+        editor->setWraps(true, true);
+      }
     }
 
     void edit(std::string_view name) {
@@ -820,6 +823,7 @@ namespace {
       return command(rig, "Wrap Long Lines");
     };
     EngineRig rig(files, capture);
+    rig.editor->setWraps(false, false);
     rig.edit("a.txt");
     if (!view(rig)->mayWrap()) {
       rig.editor->setWraps(true, true);
@@ -1604,6 +1608,28 @@ namespace {
     TEST_CHECK(files.read("a.rs") == "xtotal\n" && !rig.editor->unsaved());
   }
 
+  // The width of a tab they give is the one drawn, wrapped or not.
+  void drawsTabsByTheEditorConfig(::test::SceneCapture& capture) {
+    for (const bool wraps : {false, true}) {
+      const Files files;
+      files.write(".editorconfig", "[*]\ntab_width = 7\n");
+      files.write("a.rs", "first\n\ttotal\n");
+      EngineRig rig(files, capture);
+      rig.editor->setWraps(wraps, wraps);
+      rig.edit("a.rs");
+      const auto cells = [&] {
+        const auto from = view(rig)->cellRect(1, 0);
+        const auto to = view(rig)->cellRect(1, 1);
+        return from && to ? (to->x - from->x) / from->width : 0;
+      };
+      rig.frames([&] { return std::abs(cells() - 7) < 0.01F; });
+      rig.type("x"); // so that the text outlives its view
+      rig.unmount();
+      rig.mount();
+      rig.frames([&] { return view(rig) != nullptr && std::abs(cells() - 7) < 0.01F; });
+    }
+  }
+
   // A formatter of the user's runs on its key and with a save. What went wrong is in the bar, and the save is made.
   void formatsWithTheUsersPrograms(::test::SceneCapture& capture) {
     const Files files;
@@ -2000,6 +2026,7 @@ int main(int argc, char** argv) {
   renamesOnlyInTheFileAskedFor(*capture);
   renamesUntilTheEnd(*capture);
   savesByTheEditorConfig(*capture);
+  drawsTabsByTheEditorConfig(*capture);
   formatsWithTheUsersPrograms(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);

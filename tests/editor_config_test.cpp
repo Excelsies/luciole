@@ -261,6 +261,30 @@ namespace {
     TEST_CHECK(session.save() == "   \tx\n\ty\nz\n");
   }
 
+  // Told once each time it is another one, and not at all while they say nothing of it.
+  void tellsTheWidthOfTabs() {
+    const Tree tree;
+    const auto file = tree.write("a.rs", "");
+    const Session session(file, "\tx\n");
+    const auto width = [&] { return session.edited->style()->tabWidth(); };
+    TEST_CHECK(width() == 0);
+    const auto save = [&](const char* config) {
+      tree.write(".editorconfig", config);
+      session.edit(incant::request::insert("x"));
+      (void)session.save();
+      return width();
+    };
+    TEST_CHECK(save("[*]\nindent_style = tab\ntab_width = 8\n") == 8);
+    TEST_CHECK(save("[*]\nindent_style = tab\nindent_size = 2\n") == 2); // as wide as a step
+    TEST_CHECK(save("[*.py]\ntab_width = 8\n") == 0);
+    TEST_CHECK(save("[*]\ntab_width = 3\n") == 3);
+    fs::remove(tree.root / ".editorconfig");
+    fs::create_directory(tree.root / ".editorconfig"); // cannot be read
+    session.edit(incant::request::insert("x"));
+    (void)session.save();
+    TEST_CHECK(width() == 0);
+  }
+
   // They are read again with every save, and while one cannot be read the text is saved as it is.
   void followsTheFiles() {
     const Tree tree;
@@ -375,6 +399,7 @@ int main() {
   tidiesAsTheySay();
   waitsForTheFirstRead();
   indentsAsTheySay();
+  tellsTheWidthOfTabs();
   followsTheFiles();
   countsNoneWhenTheEngineRefuses();
   forgetsWhatWasReadBefore();

@@ -113,7 +113,7 @@ void EngineEditorView::compose() {
   const auto length = static_cast<std::uint32_t>(m_composing.size());
   m_composedText = row.text;
   m_composedText.insert(at, m_composing);
-  m_composedCells = laidOut() ? cellsAt(*index).with(at, m_composing) : editing::RowCells(m_composedText);
+  m_composedCells = laidOut() ? cellsAt(*index).with(at, m_composing) : editing::RowCells(m_composedText, m_tab);
   m_composedTokens.clear();
   for (auto token : row.tokens) {
     if (token.start < at && token.end > at) {

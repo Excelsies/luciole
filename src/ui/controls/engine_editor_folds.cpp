@@ -529,6 +529,15 @@ void EngineEditorView::dropFarRows() {
   all.marks = {};
 }
 
+void EngineEditorView::measureFarRows() {
+  m_folds->cells.clear();
+  m_folds->cells.reserve(m_folds->rows.size());
+  for (const auto& row : m_folds->rows) {
+    m_folds->cells.emplace_back(row.text, m_tab);
+    m_widest = std::max(m_widest, m_folds->cells.back().columns() + (row.cut ? 1 : 0));
+  }
+}
+
 void EngineEditorView::askFarRows(std::vector<request::LineRange> wanted) {
   auto& all = *m_folds;
   if (wanted == all.wanted) {
@@ -559,12 +568,11 @@ void EngineEditorView::askFarRows(std::vector<request::LineRange> wanted) {
               continue; // a part past the end gives the last line again
             }
             all.lines.push_back(row.line);
-            all.cells.emplace_back(row.text);
-            m_widest = std::max(m_widest, all.cells.back().columns() + (row.cut ? 1 : 0));
             all.rows.push_back(std::move(row));
           }
           all.marks.insert(all.marks.end(), part.marks.begin(), part.marks.end());
         }
+        measureFarRows();
         seekBracket();
         m_dirty = true;
         needFrame();

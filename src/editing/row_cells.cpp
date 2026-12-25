@@ -57,7 +57,7 @@ namespace luciole::editing {
     return unseen ? "\xEF\xBF\xBD" : std::string(); // U+FFFD
   }
 
-  RowCells::RowCells(std::string_view text) : m_bytes(static_cast<std::uint32_t>(text.size())) {
+  RowCells::RowCells(std::string_view text, std::uint32_t tab) : m_bytes(static_cast<std::uint32_t>(text.size())) {
     m_plain = std::ranges::none_of(text, [](char c) { return static_cast<unsigned char>(c) >= 0x80U || c == '\t'; });
     if (m_plain) {
       m_columns = m_bytes;
@@ -68,7 +68,7 @@ namespace luciole::editing {
     for (std::size_t at = 0; at < text.size();) {
       const auto end = std::max(clusterEnd(text, at), at + 1);
       const auto cluster = text.substr(at, end - at);
-      const auto cells = cluster.front() == '\t' ? kTabCells - (m_columns % kTabCells) : cellsOf(cluster);
+      const auto cells = cluster.front() == '\t' ? tab - (m_columns % tab) : cellsOf(cluster);
       m_cells.push_back({
           .byte = static_cast<std::uint32_t>(at),
           .end = static_cast<std::uint32_t>(end),

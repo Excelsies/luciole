@@ -122,6 +122,24 @@ void EngineEditorView::setTextSize(float size) {
   }
 }
 
+void EngineEditorView::setTabWidth(std::uint32_t cells) {
+  const auto tab = cells == 0 ? editing::kTabCells : std::min(cells, request::kMostTab);
+  if (tab == m_tab) {
+    return;
+  }
+  m_tab = tab;
+  // Every row is measured again. Broken lines keep their cells until the engine has laid them out anew.
+  m_measured = 0;
+  std::ranges::fill(m_cellTexts, std::string());
+  m_widest = 0;
+  if (m_folds) {
+    measureFarRows();
+  }
+  m_dirty = true;
+  markLayoutDirty();
+  needFrame();
+}
+
 void EngineEditorView::setShown(bool shown) {
   if (shown == visible()) {
     return;
@@ -372,7 +390,7 @@ void EngineEditorView::measureRows() {
       m_cells.push_back(std::move(oldCells[static_cast<std::size_t>(old)]));
       m_cellTexts[i] = std::move(oldTexts[static_cast<std::size_t>(old)]);
     } else {
-      m_cells.emplace_back(text);
+      m_cells.emplace_back(text, m_tab);
       if (!m_cells.back().plain()) {
         m_cellTexts[i] = text;
       }

@@ -46,17 +46,23 @@ namespace luciole {
     void whenKnown(std::move_only_function<void()> then);
     // They are being read, or the engine has not said yet what they mean.
     bool reading() const noexcept { return m_reading; }
+    // Cells from one tab stop to the next, 0 when they do not say.
+    std::uint32_t tabWidth() const noexcept { return m_tabWidth; }
     // Cleans the text as far as they say so, as one undo step, when it has changes and the engine can.
     void tidy();
+
+    std::function<void()> onTabWidth; // tabWidth() is another one
 
   private:
     void take(const std::vector<incant::ConfigFile>& files);
     void known();
+    void follow(const incant::Style& style);
 
     incant::EditedText& m_text;
     std::filesystem::path m_file;
     CancelToken m_token;
     incant::TidyOptions m_tidies;
+    std::uint32_t m_tabWidth = 0;
     bool m_reading = false;
     bool m_known = false; // or waited for long enough
     std::vector<std::move_only_function<void()>> m_waiting;

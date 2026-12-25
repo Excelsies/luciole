@@ -248,6 +248,13 @@ namespace luciole {
   void EngineEditSession::followStyle(std::filesystem::path file) {
     if (m_text.offers(incant::request::kConfigure)) {
       m_style = std::make_unique<EditorStyle>(m_text, std::move(file));
+      m_style->onTabWidth = [this] { followTabs(); };
+    }
+  }
+
+  void EngineEditSession::followTabs() {
+    if (m_view != nullptr) {
+      m_view->setTabWidth(m_style ? m_style->tabWidth() : 0);
     }
   }
 
@@ -433,6 +440,7 @@ namespace luciole {
       (void)view->extend({.actions = m_events.actions});
     }
     m_view = view.get();
+    followTabs();
     m_formatCommand = 0;
     offerFormatting();
     m_shown = true;

@@ -4,6 +4,7 @@
 #include "engine_editor_wrap_rig.h"
 #include "ui/controls/box.h"
 #include "ui/controls/find_bar.h"
+#include "ui/controls/name_list.h"
 #include "ui/controls/row_painter.h"
 #include "ui/text_input_client.h"
 
@@ -585,7 +586,7 @@ namespace {
     const auto id = rig.view->extend({});
     (void)add(rig, id, rig.rowOf(at).line, EditorElement::Place::Below, 0, 20);
     rig.view->scrollTo(0, rig.view->scrollY() + 30);
-    Rig::until([&] { return rig.text->settled(); });
+    (void)rig.content(); // answered after the element's line is known
     TEST_CHECK(::kill(pid, SIGSTOP) == 0);
     Rig::until([&] {
       (void)rig.frame();
@@ -666,6 +667,140 @@ namespace {
   }
 
   // A jump leads to rows that were not known, and shows the caret's row.
+  // Tab stops, in rows and in whole lines, in those the engine gives because of a fold too.
+  void drawsTabs(::test::SceneCapture& capture) {
+    std::string source = "one = [\n";
+    for (int i = 0; i < 1200; ++i) {
+      source += "  1,\n";
+    }
+    source += "]\n" + std::string("k\tx\ty = ") + kWords + "\n";
+    for (const bool wrapped : {true, false}) {
+      WrapRig rig(capture, source, "a.py");
+      rig.view->setWrapped(wrapped);
+      rig.settle();
+      rig.view->fold();
+      rig.settle();
+      const auto cellsTo = [&](std::uint32_t byte, std::source_location caller = std::source_location::current()) {
+        const auto from = rig.view->cellRect(1202, 0);
+        const auto to = rig.view->cellRect(1202, byte);
+        luciole::test::check(from && to, "the tabs are in view", caller);
+        return std::lround((to->x - from->x) / from->width);
+      };
+      TEST_CHECK(cellsTo(2) == 4 && cellsTo(4) == 8);
+      rig.view->setTabWidth(8);
+      TEST_CHECK(!rig.view->settled());
+      const auto pixels = rig.settle();
+      keep(pixels, wrapped ? "engine-editor-wrap-tabs" : "engine-editor-whole-tabs", 1);
+      TEST_CHECK(cellsTo(2) == 8 && cellsTo(4) == 16);
+      rig.view->setTabWidth(8);
+      TEST_CHECK(rig.view->settled());
+      rig.view->setTabWidth(400);
+      rig.settle();
+      TEST_CHECK(cellsTo(2) == 16);
+      rig.view->setTabWidth(0);
+      TEST_CHECK(rig.settle().rgba != pixels.rgba && cellsTo(2) == 4);
+    }
+    // What is at the top stays there.
+    WrapRig rig(capture, "\ta\tb\tc\td\n" + prose(20'000));
+    rig.settle();
+    rig.view->scrollTo(0, 3000);
+    const auto top = rig.top();
+    rig.view->setTabWidth(8);
+    TEST_CHECK(rig.top() == top);
+  }
+
+  // Edits of the whole text and going to a place, which speak of lines and not of rows, do the same as in whole lines.
+  void changesWhatIsFolded(::test::SceneCapture& capture) {
+    const std::string total = "total = \"" + kWords + "\"  \n";
+    const std::string source =
+        "one = [\n  total,\n  total,  \n]\n" + total + "two = [\n  total,\n  2,\n]\nprint(total)\n";
+    const auto last = static_cast<std::uint32_t>(source.rfind("total"));
+    std::vector<std::uint32_t> places;
+    for (auto at = source.find("total"); at != std::string::npos; at = source.find("total", at + 1)) {
+      places.push_back(static_cast<std::uint32_t>(at));
+    }
+    std::string laidOut = source;
+    laidOut.replace(laidOut.find("  total,\n"), 2, "      ");
+    laidOut.insert(laidOut.find("two"), "\n");
+    struct Told {
+      std::string text;
+      std::vector<bool> hidden;
+      std::uint32_t caret = 0;
+      std::uint32_t line = 0;
+      std::size_t places = 0;
+      bool operator==(const Told&) const = default;
+    };
+    const std::vector<std::function<void(Rig&)>> changes{
+        [&](Rig& rig) { rig.text->edit(request::changePlaces("total", "a_much_longer_name_than_that", places)); },
+        [&](Rig& rig) { rig.text->edit(request::replaceAll(laidOut)); },
+        [&](Rig& rig) { rig.text->edit(request::tidy({.lineEnds = true, .textEnd = true})); },
+        [&](Rig& rig) { rig.text->reload(laidOut); },
+        [&](Rig& rig) { rig.view->goTo(places[1]); },
+        [&](Rig& rig) {
+          rig.text->edit(request::changePlaces("total", "sum", places));
+          rig.text->edit(request::undo());
+        },
+    };
+    for (const auto& change : changes) {
+      std::vector<Told> told;
+      for (const bool wrapped : {false, true}) {
+        WrapRig rig(capture, source, "a.py");
+        rig.view->setWrapped(wrapped);
+        rig.focus();
+        rig.settle();
+        rig.view->foldAll();
+        rig.settle();
+        TEST_CHECK(rig.view->lineHidden(1) && rig.view->lineHidden(6));
+        rig.select({caret(last)});
+        change(rig);
+        rig.settle();
+        Told out;
+        out.text = rig.content();
+        for (std::uint32_t line = 0; line < rig.view->lineCount(); ++line) {
+          out.hidden.push_back(rig.view->lineHidden(line));
+        }
+        out.caret = rig.head();
+        out.line = rig.rows().caretLine;
+        TEST_CHECK(rig.view->caretRect().has_value());
+        rig.view->hooks.usesWanted = [&](const incant::Places& uses) { out.places = uses.places.size(); };
+        rig.key(XKB_KEY_F12, KeyMod::Shift);
+        rig.settle();
+        Rig::until([&] { return out.places > 0; });
+        told.push_back(std::move(out));
+      }
+      TEST_CHECK(told[0] == told[1]);
+    }
+  }
+
+  // The names offered in a row that goes on are under it, where the name starts, and in view when it starts before it.
+  void offersNamesOnRows(::test::SceneCapture& capture) {
+    const std::string wide(60, 'w');
+    const std::string source = "let twelve_months = 1;\nlet " + wide + " = 2;\nlet all = \"" + kWords + "\"; twe\n";
+    WrapRig rig(capture, source, "a.rs");
+    rig.focus();
+    rig.settle();
+    const auto offered = [&](std::uint32_t at) {
+      rig.select({caret(at)});
+      rig.key(XKB_KEY_space, KeyMod::Ctrl);
+      Rig::until([&] { return rig.view->names() != nullptr; });
+      const auto pixels = rig.settle();
+      const auto caretAt = rig.view->caretRect();
+      TEST_CHECK(rig.rowOf(at).goneOn && caretAt && rig.view->names()->visible());
+      TEST_CHECK(rig.view->names()->y() >= caretAt->y + caretAt->height);
+      keep(pixels, std::format("engine-editor-wrap-names-{}", at), 1);
+      return rig.view->names()->x();
+    };
+    const auto last = static_cast<std::uint32_t>(source.size()) - 1;
+    TEST_CHECK(offered(last) == rig.cellAt(last - 3)->x);
+    rig.key(XKB_KEY_Return);
+    TEST_CHECK(rig.content().ends_with("; twelve_months\n"));
+    rig.key(XKB_KEY_End, KeyMod::Ctrl);
+    rig.type("\n" + wide.substr(1));
+    const auto end = rig.head();
+    const float x = offered(end);
+    TEST_CHECK(rig.rowOf(end).position > end - 59 && x >= 0 && x + rig.view->names()->width() <= 400);
+  }
+
   void goesFar(::test::SceneCapture& capture) {
     WrapRig rig(capture, prose(300'000));
     rig.focus();
@@ -723,5 +858,8 @@ int main() {
   goesOnWithoutAnAnswer(*capture);
   keepsItsPlace(*capture);
   goesFar(*capture);
+  drawsTabs(*capture);
+  changesWhatIsFolded(*capture);
+  offersNamesOnRows(*capture);
   return 0;
 }

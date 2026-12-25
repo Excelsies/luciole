@@ -159,7 +159,8 @@ namespace luciole::incant {
   };
   // What the .editorconfig files say of a document. The engine follows what they say of indents and line breaks.
   struct Style {
-    TidyOptions tidies; // for the application, which asks for it before a save
+    TidyOptions tidies;         // for the application, which asks for it before a save
+    std::uint32_t tabWidth = 0; // cells; 0 when they do not say
   };
   struct Copied {
     bool wholeLines = false;
@@ -399,13 +400,14 @@ namespace luciole::incant {
     struct Layout {
       std::uint32_t number = 0;                                    // not 0
       std::uint32_t width = 0;                                     // cells, from kLeastWidth to kMostWidth
-      std::uint32_t tab = 1;                                       // cells
+      std::uint32_t tab = 1;                                       // cells, at most kMostTab
       std::vector<std::pair<std::uint32_t, std::uint32_t>> hidden; // first and last lines, in order
       std::vector<std::uint32_t> listed;                           // in order
       bool operator==(const Layout&) const = default;
     };
     inline constexpr std::uint32_t kLeastWidth = 10;
     inline constexpr std::uint32_t kMostWidth = 1000;
+    inline constexpr std::uint32_t kMostTab = 16;
     inline constexpr std::uint8_t kLayOut = 46;
     // Gives `count` rows from `above` rows above the one that holds the position.
     Request layOut(const Layout& layout, std::uint32_t position, std::uint32_t above, std::uint32_t count);

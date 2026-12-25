@@ -329,9 +329,9 @@ namespace luciole::incant {
     Style readStyle(Fields& fields) {
       (void)fields.byte();   // tabs or spaces
       (void)fields.number(); // the size of an indentation
-      (void)fields.number(); // the width of a tab
-      (void)fields.byte();   // the line break
       Style out;
+      out.tabWidth = fields.number();
+      (void)fields.byte(); // the line break
       out.tidies.lineEnds = fields.byte() == 1;
       out.tidies.textEnd = fields.byte() == 1;
       return out;

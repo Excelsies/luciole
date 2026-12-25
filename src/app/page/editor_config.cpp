@@ -117,8 +117,8 @@ namespace luciole {
             return;
           }
           if (const auto* style = std::get_if<incant::Style>(&reply)) {
-            m_tidies = style->tidies;
             m_reading = false;
+            follow(*style);
             known();
             return;
           }
@@ -158,6 +158,13 @@ namespace luciole {
       if (!alive.expired()) {
         then();
       }
+    }
+  }
+
+  void EditorStyle::follow(const incant::Style& style) {
+    m_tidies = style.tidies;
+    if (std::exchange(m_tabWidth, style.tabWidth) != style.tabWidth && onTabWidth) {
+      onTabWidth();
     }
   }
 
