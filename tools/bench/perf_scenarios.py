@@ -28,6 +28,8 @@ RIBBONS = {"flame": (1804, 106), "flow": (1829, 106), "ladder": (1854, 106)}
 PREVIEW_PICTURE = (1620, 740)
 PREVIEW_SCROLL = (1620, 700)
 ENABLE_EDITING = (1381, 431)
+# Log files show an Encoding row above the button, which moves it down.
+LOG_ENABLE_EDITING = (1381, 461)
 ROW_ONE = (850, 411)
 ROW_TWO = (850, 453)
 ROW_THREE = (850, 495)
@@ -215,10 +217,10 @@ def text_big() -> dict:
                           *scroll, ("cp", "csv-100k-scrolled", {}), *click(ENABLE_EDITING),
                           ("cp", "csv-100k-edit-refused", {}), *click(ROW_TWO),
                           ("cp", "log-20mb-preview", {"settle_timeout": 60}), *scroll, ("cp", "log-20mb-scrolled", {}),
-                          *click(ENABLE_EDITING), ("cp", "log-20mb-edit-refused", {}), *click(ROW_THREE),
+                          *click(LOG_ENABLE_EDITING), ("cp", "log-20mb-edit-refused", {}), *click(ROW_THREE),
                           ("cp", "csv-small-preview", {"settle_timeout": 60}), *click(ENABLE_EDITING),
                           ("cp", "csv-small-editing", {"settle_timeout": 60}), *click(ROW_FOUR),
-                          ("cp", "log-small-preview", {"settle_timeout": 60}), *click(ENABLE_EDITING),
+                          ("cp", "log-small-preview", {"settle_timeout": 60}), *click(LOG_ENABLE_EDITING),
                           ("cp", "log-small-editing", {"settle_timeout": 60}), ("cp", "quiet", {"quiet": QUIET})]
     return step("text-big", "text-big", "workbench", steps, time_limit=600)
 
