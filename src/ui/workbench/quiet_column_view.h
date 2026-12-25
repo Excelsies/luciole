@@ -10,6 +10,7 @@
 #include <functional>
 #include <memory>
 #include <optional>
+#include <string>
 
 class Box;
 class Button;
@@ -107,7 +108,8 @@ namespace luciole {
       std::optional<Location> folder;
       bool pinned = false;
       QuietNotice notice = QuietNotice::None;
-      std::size_t rows = 0;
+      std::string count; // the shown texts, which a locale changes
+      std::string noticeText;
       float textSize = 0;
       bool blank = true;
       bool operator==(const HeaderKey&) const = default;

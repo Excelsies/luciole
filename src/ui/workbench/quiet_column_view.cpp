@@ -385,7 +385,8 @@ void luciole::QuietColumnView::applyHeader() {
   show(*m_rule, headed);
   m_title->setText(folder ? folder->displayName().value_or(locationEditText(*folder)) : std::string{});
   const bool counted = m_notice == QuietNotice::None && m_rowCount > 0;
-  m_count->setText(counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{});
+  const std::string count = counted ? workbench::countText(static_cast<double>(m_rowCount)) : std::string{};
+  m_count->setText(count);
   show(*m_count, counted);
   show(*m_pin, folder.has_value());
   m_pin->setGlyph(m_content.columnPinned ? "pinned" : "pin");
@@ -397,11 +398,12 @@ void luciole::QuietColumnView::applyHeader() {
   for (auto* label : {m_title, m_count, m_noticeLabel}) {
     label->setFontSize(m_textSize);
   }
-  m_noticeLabel->setText(noticeText(m_notice));
+  const std::string notice = noticeText(m_notice);
+  m_noticeLabel->setText(notice);
   show(*m_noticeBox, m_notice != QuietNotice::None);
   show(*m_grid, m_notice == QuietNotice::None && !m_blank);
   // The header moves only with what it shows; a mark on a row repaints that row alone.
-  HeaderKey key{folder, m_content.columnPinned, m_notice, m_rowCount, m_textSize, m_blank};
+  HeaderKey key{folder, m_content.columnPinned, m_notice, count, notice, m_textSize, m_blank};
   if (!(m_headerKey == key)) {
     m_headerKey = std::move(key);
     markLayoutDirty();

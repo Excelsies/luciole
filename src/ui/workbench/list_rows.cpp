@@ -148,7 +148,7 @@ void luciole::QuietRow::bind(const DirectoryEntry& entry, RowMarks marks, std::o
   m_marks = marks;
   const auto colors = rowColors(marks, m_column == 0 ? ColorRole::OnSurface : ColorRole::OnSurfaceVariant);
   m_icon->bindFile(entry, filled(marks) ? colors.label : colorSpecFromRole(ColorRole::OnSurfaceVariant), false);
-  // Only a new name or text size moves anything; the marks change colors and fills, which repaint alone.
+  // A new name or text size lays out here; the marks recolor, and the pin and bar lay out through their own show().
   bool relayout = m_name->setText(entry.displayName());
   relayout = (m_name->fontSize() != textSize) || relayout;
   m_name->setFontSize(textSize);

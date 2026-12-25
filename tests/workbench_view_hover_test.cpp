@@ -1,5 +1,8 @@
 #include "workbench_view_rig.h"
 
+#include "state_palette.h"
+#include "ui/controls/box.h"
+
 #include <array>
 #include <cstddef>
 #include <print>
@@ -36,15 +39,20 @@ namespace {
     }
   }
 
-  // Moves to `at`, runs the view's update and reports whether the layout was left dirty for the next arrange.
-  bool layoutDirtyAfterMove(Rig& rig, Point at) {
+  struct Moved {
+    bool layout = false; // the layout was left dirty for the next arrange
+    bool paint = false;  // the view will draw again
+  };
+
+  // Moves to `at` and runs the view's update.
+  Moved moveTo(Rig& rig, Point at) {
     rig.root.clearAllDirty();
     std::set<const Node*> known;
     collectDirty(*rig.view, known);
     rig.move(at);
     rig.view->update();
-    const bool dirty = rig.view->layoutDirty();
-    if (dirty) {
+    const Moved moved{.layout = rig.view->layoutDirty(), .paint = rig.view->paintDirty()};
+    if (moved.layout) {
       std::vector<std::string> sources;
       newSources(*rig.view, known, sources);
       for (const auto& name : sources) {
@@ -53,50 +61,87 @@ namespace {
     }
     rig.view->arrange(rig.renderer, {0, 0, rig.width, rig.height});
     rig.root.clearAllDirty();
-    return dirty;
+    return moved;
   }
 
-  // Moves over every target three times and counts the moves that left the layout dirty.
-  std::size_t dirtyMoves(Rig& rig, const std::vector<Point>& targets) {
+  struct Counts {
+    std::size_t layout = 0; // moves that left the layout dirty
+    std::size_t still = 0;  // moves after which nothing was marked to draw
+  };
+
+  // Moves over every target three times; the targets must differ from their neighbors, so each move changes a look.
+  Counts countMoves(Rig& rig, const std::vector<Point>& targets) {
     TEST_CHECK(targets.size() >= 2);
-    layoutDirtyAfterMove(rig, targets.front()); // the first move settles what a hover starts
-    std::size_t dirty = 0;
+    moveTo(rig, targets.back()); // the first move settles what a hover starts
+    Counts counts;
     for (std::size_t round = 0; round < 3; ++round) {
       for (const auto& at : targets) {
-        dirty += layoutDirtyAfterMove(rig, at) ? 1 : 0;
+        const auto moved = moveTo(rig, at);
+        counts.layout += moved.layout ? 1 : 0;
+        counts.still += moved.paint ? 0 : 1;
       }
     }
-    return dirty;
+    return counts;
+  }
+
+  // Hovering target i changes the look of row i from its look at rest and leaves the other rows as they were.
+  template <typename Look> void checkHoverLooks(Rig& rig, const std::vector<Point>& targets, std::size_t rows, Look look) {
+    moveTo(rig, {.x = 1, .y = 1}); // the pointer enters the scene over no row
+    moveTo(rig, {.x = 2, .y = 2});
+    std::vector<Color> rest;
+    for (std::size_t i = 0; i < rows; ++i) {
+      rest.push_back(look(i));
+    }
+    for (std::size_t i = 0; i < rows; ++i) {
+      TEST_CHECK(moveTo(rig, targets[i]).paint);
+      for (std::size_t j = 0; j < rows; ++j) {
+        if ((look(j) != rest[j]) != (i == j)) {
+          std::println("hover {} look of {} changed={}", i, j, look(j) != rest[j]);
+        }
+        TEST_CHECK((look(j) != rest[j]) == (i == j));
+        TEST_CHECK(i != j || look(j) == palette.hover);
+      }
+    }
   }
 
   void hoverOverJumpRowsDoesNotLayOut() {
+    const luciole::test::StatePalette colors; // hover and rest get fills of their own
     Rig rig;
     rig.settle();
     rig.frame();
+    const std::vector<std::string> paths{"mid/sub", "big/deep", "big/deep/inner"};
     std::vector<Point> targets;
-    for (const char* path : {"mid/sub", "big/deep", "big/deep/inner"}) {
+    for (const auto& path : paths) {
       const auto* row = rig.jumpRow(path);
       TEST_CHECK(row != nullptr);
       targets.push_back(middle(*row));
     }
-    const auto dirty = dirtyMoves(rig, targets);
-    std::println("jump rows: {} dirty moves", dirty);
-    TEST_CHECK(dirty == 0);
+    checkHoverLooks(rig, targets, paths.size(), [&](std::size_t i) {
+      return rig.jumpRow(paths[i])->background().style().fill;
+    });
+    const auto counts = countMoves(rig, targets);
+    std::println("jump rows: {} dirty moves, {} moves without a repaint", counts.layout, counts.still);
+    TEST_CHECK(counts.layout == 0 && counts.still == 0);
   }
 
   void hoverOverColumnRowsDoesNotLayOut() {
+    const luciole::test::StatePalette colors; // hover and rest get fills of their own
     Rig rig;
     rig.settle();
     rig.frame();
+    const std::vector<std::string> names{"deep", "b.bin"};
     std::vector<Point> targets;
-    for (const char* name : {"deep", "b.bin"}) {
+    for (const auto& name : names) {
       const auto* row = rig.columnRow(0, name);
       TEST_CHECK(row != nullptr);
       targets.push_back(middle(*row));
     }
-    const auto dirty = dirtyMoves(rig, targets);
-    std::println("column rows: {} dirty moves", dirty);
-    TEST_CHECK(dirty == 0);
+    checkHoverLooks(rig, targets, names.size(), [&](std::size_t i) {
+      return rig.columnRow(0, names[i])->background().style().fill;
+    });
+    const auto counts = countMoves(rig, targets);
+    std::println("column rows: {} dirty moves, {} moves without a repaint", counts.layout, counts.still);
+    TEST_CHECK(counts.layout == 0 && counts.still == 0);
   }
 
   void hoverOverPartsDoesNotLayOut() {
@@ -111,9 +156,9 @@ namespace {
         }
       }
     }
-    const auto dirty = dirtyMoves(rig, targets);
-    std::println("part pieces: {} dirty moves of {}", dirty, 3 * targets.size());
-    TEST_CHECK(dirty == 0);
+    const auto counts = countMoves(rig, targets);
+    std::println("part pieces: {} dirty moves, {} moves without a repaint of {}", counts.layout, counts.still, 3 * targets.size());
+    TEST_CHECK(counts.layout == 0 && counts.still == 0);
   }
 
   // The entry of a folder that holds a location, named without a GFile for canonical file: locations.

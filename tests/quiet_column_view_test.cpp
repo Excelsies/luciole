@@ -243,6 +243,83 @@ namespace {
     TEST_CHECK(below || above);
     presenter.dismiss();
   }
+  // A change that moves something lays out; a mark that only recolors does not (workbench-view-hover).
+  void testPinToggleLaysOut() {
+    Listed listed;
+    Rig rig;
+    auto content = listed.content();
+    rig.show(content);
+    rig.root.clearDirty();
+    content.pinned = listed.id("other");
+    rig.view->setContent(content, ++rig.contentSerial);
+    TEST_CHECK(rig.view->layoutDirty());
+    rig.layout();
+    rig.root.clearDirty();
+    content.pinned = std::nullopt;
+    rig.view->setContent(content, ++rig.contentSerial);
+    TEST_CHECK(rig.view->layoutDirty());
+  }
+
+  void testShareBarAppearingLaysOut() {
+    Listed listed;
+    Rig rig;
+    rig.show(listed.content(1));
+    rig.root.clearDirty();
+    rig.shares[listed.id("nested")] = 0.5;
+    rig.view->setContent(listed.content(2), ++rig.contentSerial);
+    TEST_CHECK(rig.view->layoutDirty());
+    rig.layout();
+    TEST_CHECK(rowNamed(*rig.view, "nested")->share().has_value());
+  }
+
+  void testRowTextChangeLaysOut() {
+    Listed listed;
+    Rig rig;
+    const auto& model = listed.columns.model(0);
+    luciole::QuietRow row(rig.icons, 0);
+    row.bind(*model.entry(listed.id("nested")), {}, std::nullopt, 13);
+    row.arrange(rig.renderer, {0, 0, 200, 24});
+    row.clearDirty();
+    row.bind(*model.entry(listed.id("nested")), {.hovered = true}, std::nullopt, 13);
+    TEST_CHECK(!row.layoutDirty()); // the same name and size: colors only
+    row.bind(*model.entry(listed.id("other")), {}, std::nullopt, 13);
+    TEST_CHECK(row.layoutDirty());
+    row.arrange(rig.renderer, {0, 0, 200, 24});
+    row.clearDirty();
+    row.bind(*model.entry(listed.id("other")), {}, std::nullopt, 12);
+    TEST_CHECK(row.layoutDirty());
+  }
+
+  void testHeaderCountAndNoticeChangesLayOut() {
+    Listed listed("a", 7);
+    Rig rig;
+    rig.show(listed.content(1));
+    const auto folder = listed.columns.location(0);
+    listed.follow("big");
+    auto counted = listed.content(2);
+    counted.folder = folder; // the same title; only the count differs
+    rig.root.clearDirty();
+    rig.view->setContent(counted, ++rig.contentSerial);
+    TEST_CHECK(rig.view->layoutDirty());
+    rig.layout();
+    TEST_CHECK(hasText(*rig.view, "7"));
+    rig.root.clearDirty();
+    rig.view->setContent(counted, ++rig.contentSerial);
+    TEST_CHECK(!rig.view->layoutDirty()); // nothing the header shows changed
+
+    Listed noticed("empty", 0);
+    Rig other;
+    auto empty = noticed.content(1);
+    other.show(empty);
+    TEST_CHECK(other.view->notice() == QuietNotice::Empty);
+    noticed.follow("locked");
+    auto locked = noticed.content(2);
+    locked.folder = empty.folder; // the same title; only the notice differs
+    other.root.clearDirty();
+    other.view->setContent(locked, ++other.contentSerial);
+    TEST_CHECK(other.view->notice() == QuietNotice::Unreadable);
+    TEST_CHECK(other.view->layoutDirty());
+  }
 
 } // namespace
 
@@ -256,5 +333,9 @@ int main() {
   testNewListingDropsAHeldPress();
   testWheelMovesTheHover();
   testTooltipSitsByItsRow();
+  testPinToggleLaysOut();
+  testShareBarAppearingLaysOut();
+  testRowTextChangeLaysOut();
+  testHeaderCountAndNoticeChangesLayOut();
   std::println("quiet column view checks passed");
 }
