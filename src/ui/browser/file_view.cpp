@@ -601,13 +601,19 @@ void luciole::FileViewAdapter::reveal(Node& tile, EntryId id) {
 }
 bool luciole::FileViewAdapter::restyle(EntryId id) {
   const auto& rows = m_browser.model().rows();
-  for (const auto& [tile, state] : m_tiles) {
-    if (state.entry == id && state.visible && tile->visible() && state.index < rows.size() && rows[state.index] == id) {
-      bindTile(*tile, state.index, false, state.hovered);
-      return true;
-    }
+  const auto shown = std::ranges::find_if(m_tiles, [&](const auto& held) {
+    const auto& [tile, state] = held;
+    return state.entry == id
+        && state.visible
+        && tile->visible()
+        && state.index < rows.size()
+        && rows[state.index] == id;
+  });
+  if (shown == m_tiles.end()) {
+    return false;
   }
-  return false;
+  bindTile(*shown->first, shown->second.index, false, shown->second.hovered);
+  return true;
 }
 void luciole::FileViewAdapter::rebindRow(EntryId id, const std::function<void(std::size_t)>& changed) {
   if (restyle(id)) {

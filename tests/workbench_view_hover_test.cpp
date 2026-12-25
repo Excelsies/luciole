@@ -1,9 +1,8 @@
-#include "workbench_view_rig.h"
-
 #include "state_palette.h"
 #include "ui/controls/box.h"
 #include "ui/workbench/jump_pane.h"
 #include "ui/workbench/workbench_center_view.h"
+#include "workbench_view_rig.h"
 
 #include <array>
 #include <cstddef>
@@ -87,10 +86,12 @@ namespace {
   }
 
   // Hovering target i changes the look of row i from its look at rest and leaves the other rows as they were.
-  template <typename Look> void checkHoverLooks(Rig& rig, const std::vector<Point>& targets, std::size_t rows, Look look) {
+  template <typename Look>
+  void checkHoverLooks(Rig& rig, const std::vector<Point>& targets, std::size_t rows, Look look) {
     moveTo(rig, {.x = 1, .y = 1}); // the pointer enters the scene over no row
     moveTo(rig, {.x = 2, .y = 2});
     std::vector<Color> rest;
+    rest.reserve(rows);
     for (std::size_t i = 0; i < rows; ++i) {
       rest.push_back(look(i));
     }
@@ -159,7 +160,9 @@ namespace {
       }
     }
     const auto counts = countMoves(rig, targets);
-    std::println("part pieces: {} dirty moves, {} moves without a repaint of {}", counts.layout, counts.still, 3 * targets.size());
+    std::println(
+        "part pieces: {} dirty moves, {} moves without a repaint of {}", counts.layout, counts.still, 3 * targets.size()
+    );
     TEST_CHECK(counts.layout == 0 && counts.still == 0);
   }
 
@@ -264,9 +267,7 @@ namespace {
     FileIconCache icons;
     JumpPane jump;
     WorkbenchCenterView center;
-    WorkbenchColumns columns(
-        center, jump, icons, [] { return 0U; }, [] { return WorkbenchColumns::Clock::now(); }, {}
-    );
+    WorkbenchColumns columns(center, jump, icons, [] { return 0U; }, [] { return WorkbenchColumns::Clock::now(); }, {});
     const auto marked = [&](WorkbenchPreviewPlace place, bool open) {
       center.clearDirty();
       columns.setPreviewPlace(place, open);
