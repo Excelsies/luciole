@@ -42,6 +42,33 @@ namespace {
     TEST_CHECK(service.prepared(*entry) == poster);
   }
 
+  void makeClip(const fs::path& clip) {
+    command(
+        {"ffmpeg", "-nostdin", "-v", "error", "-f", "lavfi", "-i", "color=c=red:s=96x48:d=0.2", "-threads", "1", "-c:v",
+         "mpeg4", clip.native()}
+    );
+  }
+
+  // A video preview frame is a clean, uncached picture: once the view lets go of it, the service frees it at the next
+  // frame instead of keeping it for the idle period.
+  void aReleasedVideoPreviewFrameIsFreedAtOnce() {
+    Folder folder;
+    Pump pump;
+    makeClip(folder.root / "clip.mp4");
+    const auto entry = entryNamed(folder, pump, "clip.mp4");
+    luciole::ThumbnailService service;
+    {
+      const auto poster = service.request(entry, 1024, true, luciole::ThumbnailPurpose::Preview);
+      TEST_CHECK(poster != nullptr);
+      pump.until([&] { return poster->ready; });
+      TEST_CHECK(poster->pixels != nullptr);
+      service.endFrame();
+      TEST_CHECK(service.reservedBytes() > 0); // still shown: still held
+    }
+    service.endFrame();
+    TEST_CHECK(service.reservedBytes() == 0);
+  }
+
   // A picture whose pixels do not fit the helper's memory is told as too large, not as damaged: the helper dies
   // reading it, and how the loader words that is not what the verdict may rest on. WebP's loader says "i/o error",
   // BMP's "out of memory".
@@ -80,6 +107,7 @@ int main(int argc, char** argv) {
     return kSkipExitCode;
   }
   aNamedVideosPosterIsKeptUnderItsRealEntry();
+  aReleasedVideoPreviewFrameIsFreedAtOnce();
   aPictureThatStarvesTheHelperIsTooLarge("big.webp");
   aPictureThatStarvesTheHelperIsTooLarge("big.bmp");
   std::println("thumbnail-cache-media: all checks passed");

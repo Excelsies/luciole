@@ -342,6 +342,8 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
   NetworkFilesystemCheck networkFilesystem;
   std::unordered_map<std::string, Item> cache;
   std::unordered_map<const FileIconImage*, Item*> leases;
+  // Cache keys of video preview items: their frames are freed as soon as the view lets go.
+  std::unordered_set<std::string> videoPreviews;
   std::function<void()> changed;
   std::uint64_t epoch = 0, clock = 0, serial = 0;
   std::size_t active = 0, probes = 0, reserved = 0, writeBytes = 0;
@@ -415,6 +417,7 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
     }
     cache.clear();
     leases.clear();
+    videoPreviews.clear();
     reserved = 0;
     destroySource(idle);
     destroySource(writeTimer);
@@ -471,6 +474,26 @@ struct luciole::ThumbnailService::State : std::enable_shared_from_this<State> {
         this, nullptr
     );
     g_source_attach(sweepTimer, g_main_context_default());
+  }
+  // A video preview is a clean frame made for one selection; nobody holding it means it is not shown any more.
+  void releaseVideoPreviews() {
+    bool erased = false;
+    for (auto key = videoPreviews.begin(); key != videoPreviews.end();) {
+      const auto found = cache.find(*key);
+      if (found == cache.end()) {
+        key = videoPreviews.erase(key);
+      } else if (auto& item = found->second;
+                 item.stage == Stage::Ready && item.image->pixels && item.image.use_count() == 1) {
+        erase(found);
+        key = videoPreviews.erase(key);
+        erased = true;
+      } else {
+        ++key;
+      }
+    }
+    if (erased) {
+      scheduleHeapTrim();
+    }
   }
   bool sweep() {
     const auto now = std::chrono::steady_clock::now();
@@ -827,6 +850,9 @@ std::shared_ptr<const luciole::FileIconImage> luciole::ThumbnailService::request
     item.timeouts = timeouts;
     found = state.cache.emplace(key, std::move(item)).first;
     state.leases.emplace(found->second.image.get(), &found->second);
+    if (purpose == ThumbnailPurpose::Preview && mime->starts_with("video/")) {
+      state.videoPreviews.insert(key);
+    }
     state.armSweep();
   }
   found->second.visible = visible;
@@ -981,7 +1007,10 @@ bool luciole::ThumbnailService::readingLocation(const Location& root) const {
   });
 }
 
-void luciole::ThumbnailService::endFrame() { m_state->schedule(); }
+void luciole::ThumbnailService::endFrame() {
+  m_state->releaseVideoPreviews();
+  m_state->schedule();
+}
 void luciole::ThumbnailService::setChangedCallback(std::function<void()> callback) {
   m_state->changed = std::move(callback);
 }
