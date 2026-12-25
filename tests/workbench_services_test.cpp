@@ -309,6 +309,44 @@ namespace {
     TEST_CHECK(tables.complete() == 1);
   }
 
+  // Opening a folder reads each folder once: the walks of its ancestors take the tables of the folders below them in
+  // instead of listing those again, and still end with the totals and records of a walk of the whole tree.
+  void ancestorsTakeTheFolderIn(const fs::path& base) {
+    const auto child = tree(base / "grand" / "parent" / "child", 30, 30);
+    const auto parent = *child.parent();
+    const auto grand = *parent.parent();
+    fs::create_directories(base / "grand" / "other");
+    std::ofstream(base / "grand" / "other" / "x") << "other";
+    tree(base / "grand" / "parent" / "side", 2, 3);
+    // A file with a name in the child and one beside it counts once above both.
+    fs::create_hard_link(base / "grand" / "parent" / "child" / "d00" / "f0", base / "grand" / "parent" / "side" / "d00" / "link");
+    SubtreeMeasureService service(quickPublication());
+    MeasureCache cache(service);
+    Driven page(cache);
+    Pump pump;
+    const std::vector<Location> ancestors{parent, grand};
+    page.enter(child, ancestors);
+    pump.until([&] { return page.walks.folderFinished(); });
+    page.walks.planJumps({}, 0);
+    page.walks.update();
+    pump.until([&] {
+      return page.walks.folderFinished() && idle(service)
+          && std::ranges::all_of(page.walks.walks(), [](const auto& walk) { return walk.started && walk.finished; });
+    });
+    std::uint64_t examined = 0;
+    for (const auto& folder : {child, parent, grand}) {
+      const auto found = cache.find(folder);
+      TEST_CHECK(found.entry() != nullptr && !found.table->truncated);
+      examined += found.table->entries;
+      const auto whole = luciole::measureSubtree(folder, {});
+      TEST_CHECK(found.entry()->totals == whole.records[0].totals);
+      TEST_CHECK(found.entry()->kinds == whole.records[0].kinds);
+      TEST_CHECK(found.table->records.size() == whole.records.size());
+    }
+    // The child has 930 entries; read again by each ancestor it would be counted three times.
+    TEST_CHECK(examined < 1100);
+  }
+
   // A child changed again while its walk runs is walked again once that walk ends.
   void walkedAgain(const fs::path& base) {
     const auto folder = tree(base / "again", 2, 1);
@@ -411,6 +449,7 @@ int main() {
   sharedWalkEndsWithItsLastPage(fixture.path);
   ancestorKeepsTheWalk(fixture.path);
   walkedAgain(fixture.path);
+  ancestorsTakeTheFolderIn(fixture.path);
   manyRefreshes(fixture.path);
   upIntoTheAncestorWalk(fixture.path);
   changeKeptWhenCarried(fixture.path);

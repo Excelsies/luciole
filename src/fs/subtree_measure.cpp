@@ -23,6 +23,7 @@ struct luciole::detail::MeasureJob {
   CancelToken cancel;
   std::uint64_t sequence = 0;
   MeasurePriority priority = MeasurePriority::Current; // guarded by Queue::mutex
+  std::vector<luciole::MeasureAmendment> known;        // set before the job is queued
   // Written by the worker, taken by the main context.
   std::mutex mutex;
   std::shared_ptr<const MeasureTable> latest;
@@ -102,6 +103,15 @@ namespace {
       options.entryBudget = std::min(options.entryBudget, service.ancestorBudget);
       options.deadline = std::chrono::steady_clock::now() + service.ancestorTime;
     }
+    std::vector<luciole::MeasureAmendment> taken;
+    for (auto& child : job.known) {
+      const auto cost = child.table ? child.table->entries + 1 : 0;
+      if (cost > 0 && cost <= options.entryBudget && options.detailDepth >= 1) {
+        options.entryBudget -= cost;
+        options.skip.push_back(child.name);
+        taken.push_back(child);
+      }
+    }
     const auto store = [&job, priority](luciole::MeasureTable table, bool finished) {
       auto shared = std::make_shared<const luciole::MeasureTable>(std::move(table));
       const std::scoped_lock lock(job.mutex);
@@ -113,6 +123,9 @@ namespace {
     const auto began = std::chrono::steady_clock::now();
     try {
       result = luciole::measureSubtreeStable(job.location, options, [&](luciole::MeasureTable table) {
+        if (const auto amended = luciole::amendedTable(table, taken)) {
+          table = *amended; // sizes shown while it runs already hold the tables left out
+        }
         store(std::move(table), false);
         if (service.afterPartial) {
           service.afterPartial();
@@ -120,6 +133,11 @@ namespace {
       });
     } catch (const std::exception&) {
       result = failedTable(i18n::tr("folder-size.error.failed"));
+    }
+    if (!taken.empty() && !result.error && !result.cancelled) {
+      if (const auto amended = luciole::amendedTable(result, taken)) {
+        result = *amended;
+      }
     }
     result.took = std::chrono::steady_clock::now() - began;
     {
@@ -363,7 +381,9 @@ luciole::SubtreeMeasureService::SubtreeMeasureService(MeasureServiceOptions opti
 
 luciole::SubtreeMeasureService::~SubtreeMeasureService() { m_state->shutdown(); }
 
-luciole::MeasureHandle luciole::SubtreeMeasureService::request(const Location& root, MeasurePriority priority) {
+luciole::MeasureHandle luciole::SubtreeMeasureService::request(
+    const Location& root, MeasurePriority priority, std::vector<MeasureAmendment> known
+) {
   auto& state = *m_state;
   auto& job = state.pending[root.uri()];
   if (job) {
@@ -373,6 +393,7 @@ luciole::MeasureHandle luciole::SubtreeMeasureService::request(const Location& r
     job = std::make_shared<detail::MeasureJob>(root);
     job->sequence = ++state.sequence;
     job->priority = priority;
+    job->known = std::move(known);
     {
       const std::scoped_lock lock(state.queue->mutex);
       state.queue->jobs.push_back(job);

@@ -174,6 +174,9 @@ namespace luciole {
     // many. The walker clamps it to its own ceiling, which no tree reaches.
     std::uint64_t entryBudget = std::numeric_limits<std::uint64_t>::max();
     std::uint32_t maxDepth = 128; // deeper directories are counted as items but not entered
+    // Names of the root's child folders to leave never entered, for a caller that has their tables and amends them in.
+    // Needs a detail depth of at least 1, which gives each a record.
+    std::vector<std::string> skip;
     std::chrono::steady_clock::time_point deadline = std::chrono::steady_clock::time_point::max();
     std::chrono::milliseconds progressInterval{100};
     // A partial table costs time proportional to the records. The next one is handed out no sooner than this many times
