@@ -309,6 +309,7 @@ namespace {
                                           "-c:v",   encoder,      "-g", "9999",
                                           "-y",     clip.native()};
       std::vector<const char*> argv;
+      argv.reserve(args.size() + 1);
       for (const auto& arg : args) {
         argv.push_back(arg.c_str());
       }

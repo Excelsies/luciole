@@ -96,7 +96,8 @@ namespace {
     return parsed.ec == std::errc{} ? std::optional(value) : std::nullopt;
   }
   // nullopt when ffprobe failed or was cancelled, so an empty answer is never taken for a probe.
-  std::optional<luciole::VideoProbe> probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {
+  std::optional<luciole::VideoProbe>
+  probeVideo(int source, const std::filesystem::path& directory, GCancellable* cancel) {
     constexpr std::size_t kLimit = 16U * 1024U;
     const auto path = directory / "probe";
     const luciole::Fd output(::open(path.c_str(), O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600));

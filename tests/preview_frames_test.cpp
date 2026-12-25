@@ -16,7 +16,9 @@ namespace {
   PreviewFrames::Key keyN(int n) {
     return PreviewFrames::Key{1, static_cast<ino_t>(n), 100, timespec{10, 0}, timespec{10, 0}, 1024};
   }
-  std::vector<std::uint8_t> bytesOf(std::size_t size, std::uint8_t fill = 7) { return std::vector<std::uint8_t>(size, fill); }
+  std::vector<std::uint8_t> bytesOf(std::size_t size, std::uint8_t fill = 7) {
+    return std::vector<std::uint8_t>(size, fill);
+  }
 
   void onlyTheNewestThreeFramesAreKept() {
     PreviewFrames frames;
