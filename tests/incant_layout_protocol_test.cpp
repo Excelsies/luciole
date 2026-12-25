@@ -144,6 +144,10 @@ namespace {
     const auto characters = text + kLastText + 1 + 4 + 9 + 4;
     TEST_CHECK(text != std::string::npos && whole[characters] == 3 && whole[characters + 1] == 2);
     refuses(with(characters, 2), "a character that ends inside another");
+    auto shifted = with(characters, 2); // and the next one as much longer, so that all of them are the text's
+    TEST_CHECK(shifted[characters + 2] == 3);
+    shifted[characters + 2] = 4;
+    refuses(std::move(shifted), "characters that end inside others and fill the text");
     refuses(with(characters, 0), "a character of no bytes");
     refuses(with(characters + 4, 2), "characters past the text");
     refuses(with(text + kLastText - 1, '\xC3'), "text that is not UTF-8");

@@ -202,7 +202,7 @@ namespace luciole::editing {
       std::optional<Drawn> read() {
         Drawn out;
         bool shows = false;
-        std::size_t left = 0; // unseen characters that belong nowhere
+        bool hides = false; // an unseen character that does not belong where it stands
         const auto begin = m_at;
         // Each pass takes at least one byte.
         while (m_at < m_end) {
@@ -211,10 +211,7 @@ namespace luciole::editing {
           const bool hidden = unseen(c);
           const auto to = !hidden ? from + lengthAt(from) : belongsTo(c);
           if (hidden && to == from) {
-            ++left;
-            m_before = 0;
-            m_bearer = 0;
-            m_letter.reset();
+            hides = true;
           } else {
             shows = shows || !hidden;
             // A blank that a joiner has put to a letter has no room, which the line tells of as well.
@@ -225,7 +222,7 @@ namespace luciole::editing {
           }
           m_at = std::max(to, from + lengthAt(from));
         }
-        if (left == 0 && shows) {
+        if (shows && !hides) {
           return std::nullopt;
         }
         if (!shows) {
@@ -256,11 +253,11 @@ namespace luciole::editing {
       std::size_t belongsTo(gunichar c) const {
         const auto after = m_at + lengthAt(m_at);
         const auto next = codeAt(after);
-        if (c == kJoiner && in(kEmoji, m_bearer) && m_before != kJoiner && in(kEmoji, next)) {
+        if (c == kJoiner && in(kEmoji, m_bearer) && in(kEmoji, next)) {
           return after;
         }
         if (c == kJoiner || c == kNonJoiner) {
-          return m_letter && !unseen(m_before) && joinedScript(next) == m_letter ? after : m_at;
+          return m_letter && joinedScript(next) == m_letter ? after : m_at;
         }
         if (selects(c)) {
           const bool key = c == kEmojiSelector && next == kKeySign && takesKey(m_before);
@@ -287,7 +284,7 @@ namespace luciole::editing {
       std::string_view m_text;
       std::size_t m_at;
       std::size_t m_end;
-      gunichar m_before = 0;                  // the code point before; 0 when it does not belong there
+      gunichar m_before = 0;                  // the code point before, of those that belong there
       gunichar m_bearer = 0;                  // the one before without its selector and its color of skin
       std::optional<GUnicodeScript> m_letter; // of the letter before, whatever marks are on it
     };

@@ -103,11 +103,7 @@ EngineEditorView::Wrap::LaidOut EngineEditorView::Wrap::wanted(const EngineEdito
   return out;
 }
 
-double EngineEditorView::widthOfRows() const {
-  // Rows of any other width were made to fit, or are about to be replaced by some that do.
-  const bool least = m_wrap && m_wrap->shown.layout.width == request::kLeastWidth;
-  return least ? (2.0 * margin()) + ((request::kLeastWidth + 1.0) * cellWidth()) : 0;
-}
+double EngineEditorView::leastWidth() const { return (2.0 * margin()) + ((request::kLeastWidth + 1.0) * cellWidth()); }
 
 void EngineEditorView::askForLayout() {
   auto& wrap = *m_wrap;
@@ -146,7 +142,6 @@ void EngineEditorView::rowsHeard() {
   auto& wrap = *m_wrap;
   const bool other = rows().layout != wrap.shown.layout.number;
   if (other) {
-    const bool breaks = laidOut() && wrap.shown.layout.number == 0;
     // Nothing that is known by the rows from before holds for these.
     wrap.shown = laidOut() && rows().layout == wrap.asked.layout.number ? wrap.asked : Wrap::LaidOut{};
     wrap.shown.layout.number = rows().layout;
@@ -163,9 +158,6 @@ void EngineEditorView::rowsHeard() {
       m_lineRows.setHidden(m_folds->hiddenLines());
     }
     m_lineRows.setGaps(gaps());
-    if (breaks) {
-      m_left = 0; // not where whole lines were
-    }
   } else if (!wrap.shown.listedFor.empty()) {
     rearrange([this] { m_lineRows.setGaps(gaps()); }); // an edit may have moved them
   }

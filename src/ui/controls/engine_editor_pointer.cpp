@@ -265,10 +265,9 @@ void EngineEditorView::extendTo(const Turn& turn, const Place& place) {
 void EngineEditorView::dragToLine(const Turn& turn, std::uint32_t line) {
   m_text.ask(
       request::read({{.firstLine = line, .lineCount = 2}}),
-      [this, alive = std::weak_ptr<int>(m_alive), turn, revision = m_text.revision()](const incant::Reply& reply) {
+      [this, alive = std::weak_ptr<int>(m_alive), turn](const incant::Reply& reply) {
         const auto* const given = std::get_if<incant::Lines>(&reply);
-        const bool same = !alive.expired() && m_text.settled() && m_text.revision() == revision;
-        if (given == nullptr || !same || !m_pivot || m_granularity != Granularity::Line) {
+        if (given == nullptr || alive.expired() || !turn.valid()) {
           return;
         }
         if (given->parts.empty() || given->parts.front().rows.empty()) {

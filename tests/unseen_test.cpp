@@ -84,12 +84,20 @@ namespace {
     return !told(bytes, 0, bytes.size());
   }
 
+  Drawn drawn(std::u32string_view text) {
+    const auto bytes = utf8(text);
+    const auto out = drawnOtherwise(bytes, 0, bytes.size());
+    TEST_CHECK(out.has_value());
+    return *out;
+  }
+
   void whatBelongsIsNoNews() {
     // Persian and Hindi with a joiner or its opposite, Sinhala, Syriac, N'Ko and Mongolian with one of its forms.
     TEST_CHECK(silent(U"\u0645\u06CC\u200C\u062E\u0648\u0627\u0647\u0645"));
     TEST_CHECK(silent(U"\u0628\u064E\u200C\u0628") && silent(U"\u0915\u094D\u200D\u0937\u093E\u200C\u0915"));
     TEST_CHECK(silent(U"\u0DC1\u0DCA\u200D\u0DBB\u0DD3") && silent(U"\u0710\u200C\u0712\u200D\u0713"));
     TEST_CHECK(silent(U"\u07CA\u200D\u07CB") && silent(U"\u182D\u180B\u1820"));
+    TEST_CHECK(silent(U"\u182D\u180B\u200D\u1820") && silent(U"\u0628\u064E\u200D\u0628"));
     // A family, a heart, a flag of colors, a key, a region's flag, and a hand with a color of skin.
     TEST_CHECK(silent(U"\U0001F468\u200D\U0001F469\U0001F3FD\u200D\U0001F467") && silent(U"\u2764\uFE0F \u263A\uFE0E"));
     TEST_CHECK(
@@ -112,6 +120,7 @@ namespace {
         !silent(U"1\uFE0F") && !silent(U"a\uFE0F\u20E3") && !silent(U"\u4E2D\uFE0F") && !silent(U"\u1820\uFE00")
     );
     TEST_CHECK(!silent(U"\u4E2D\U000E0100\U000E0101") && !silent(U"\u182D\u180B\u180B") && !silent(U"\u0628\uFE00"));
+    TEST_CHECK(!silent(U"\u4E2D\uFE05") && !silent(U"\u4E2D\u180B") && !silent(U"\u0966\u200D\u0915"));
     TEST_CHECK(!silent(U"\u2764\u200D\u200D\U0001F525") && !silent(U"\u2764\u200D"));
     // A sentence in tags, also with a flag before it, and without its end.
     const std::u32string says = U"\U000E0068\U000E0069\U000E0064\U000E0065\U000E006E\U000E0021\U000E007F";
@@ -119,9 +128,11 @@ namespace {
     TEST_CHECK(!silent(U"\U0001F3F4\U000E0067\U000E0062\U000E0073"));
     TEST_CHECK(!silent(U"\U0001F3F4\U000E0067\U000E0062\U000E007F"));
     TEST_CHECK(!silent(U"\U0001F3F4\U000E0061\U000E0061\U000E0061\U000E0061\U000E0061\U000E0061\U000E0061\U000E007F"));
+    TEST_CHECK(drawn(U"\U0001F44D\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F").hides);
     TEST_CHECK(!silent(U"\U0001F44D\U000E0067\U000E0062\U000E0073\U000E0063\U000E0074\U000E007F"));
     // Fillers alone, together and with half of a syllable.
     TEST_CHECK(!silent(U"\u115F\u1160") && !silent(U"\u1161\u1160") && !silent(U"\u115F") && !silent(U"\uAC00\u1160"));
+    TEST_CHECK(drawn(U"\u115F\u1100\u1161").hides);
   }
 
   // In whole lines a flag is one character, and each tag that is none of a flag has a cell with a sign.
@@ -133,13 +144,6 @@ namespace {
     TEST_CHECK(RowCells(utf8(U"a\U000E0068\U000E0069")).columns() == 3);
   }
 
-  Drawn drawn(std::u32string_view text) {
-    const auto bytes = utf8(text);
-    const auto out = drawnOtherwise(bytes, 0, bytes.size());
-    TEST_CHECK(out.has_value());
-    return *out;
-  }
-
   void isDrawnWithoutThem() {
     TEST_CHECK(drawn(U"n\u200C").text == "n" && drawn(U"n\u1160").text == "n" && drawn(U" \uFE0F").text == " ");
     TEST_CHECK(
@@ -147,7 +151,7 @@ namespace {
         && drawn(U"a\u200D ").text == "a"
         && drawn(U"n\u200C\u0303").text == utf8(U"n\u0303")
     );
-    TEST_CHECK(drawn(U"\u2764\uFE0F\uFE0F").text == utf8(U"\u2764\uFE0F"));
+    TEST_CHECK(drawn(U"\u2764\uFE0F\uFE0F").text == utf8(U"\u2764\uFE0F") && drawn(U"n\u200C\uFE0F").text == "n");
     TEST_CHECK(drawn(U"n\u200C").hides && !drawn(U"n\u200C").stands);
     TEST_CHECK(drawn(U"\x1B").text == utf8(U"\u241B") && drawn(U"\x7F").text == utf8(U"\u2421"));
     TEST_CHECK(drawn(U"\u202E").text == utf8(U"\uFFFD") && drawn(U"\uFE0F").text == utf8(U"\uFFFD"));

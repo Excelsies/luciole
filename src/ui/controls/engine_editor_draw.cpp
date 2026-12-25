@@ -130,7 +130,7 @@ void EngineEditorView::compose() {
   // A broken line has no room for more, so its row alone gives way, as far as the caret needs it.
   const double caret = (m_composedCells.columnAt(at + m_composingCursor) + 1.0) * cellWidth();
   const double view = (m_viewportWidth * m_scale) - gutter() - (Style::scrollbarWidth * m_scale);
-  const double room = std::max(view, widthOfRows()) - (2.0 * margin());
+  const double room = std::max(view, leastWidth()) - (2.0 * margin());
   m_composedShift = laidOut() ? std::max(0.0, std::ceil(caret - room)) : 0;
 }
 
@@ -178,8 +178,7 @@ void EngineEditorView::addSelections(RowRange range) {
     for (const auto& selection : known.selections) {
       // The end of a row that goes on is the start of the next one.
       const bool after = row.goesOn ? selection.start() >= end : selection.start() > end;
-      const bool before = row.goneOn ? selection.end() <= row.position : selection.end() < row.position;
-      if (selection.empty() || after || before) {
+      if (selection.empty() || after || selection.end() < row.position) {
         continue;
       }
       const auto from = std::max(selection.start(), row.position) - row.position;

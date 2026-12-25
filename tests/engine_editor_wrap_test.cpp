@@ -170,6 +170,7 @@ namespace {
     rig.select({{.anchor = rows[2].position, .head = rows[2].position + 3}});
     pixels = rig.settle();
     TEST_CHECK(selected(pixels, 1) == 0 && selected(pixels, 2) > 0);
+    TEST_CHECK(pixelsOf(pixels, across(edge, 10), 1, selectionColor(), 6) == 0);
     setPalette(luciole::test::tiles::testPalette());
 
     // A drag past the bottom scrolls, and what it selects goes on.
@@ -909,6 +910,15 @@ namespace {
     TEST_CHECK(inView(rig.view->caretRect()));
     rig.view->textInputApplyEdit({});
     rig.settle();
+    // Its row moves only for what the rows have no room for.
+    composing.preeditText = "a";
+    composing.preeditCursorBegin = 1;
+    composing.preeditCursorEnd = 1;
+    rig.view->textInputApplyEdit(composing);
+    rig.settle();
+    TEST_CHECK(rig.rows().caretPosition == 9 && rig.cellAt(0)->x == rig.cellAt(10)->x);
+    rig.view->textInputApplyEdit({});
+    rig.settle();
     // By the wheel, no further than the rows go, and a click there finds its character.
     rig.wheel(150, 100, false, 50);
     rig.settle();
@@ -926,10 +936,11 @@ namespace {
     (void)rig.frame();
     rig.settle();
     TEST_CHECK(rig.view->scrollX() == 0 && rig.view->maxScrollX() == 0);
-    for (int width = 390; width > 340; width -= 7) {
+    for (const int width : {600, 350, 300}) {
       rig.width = width;
       (void)rig.frame();
-      TEST_CHECK(rig.view->maxScrollX() == 0);
+      TEST_CHECK(rig.text->laysOut() && rig.view->maxScrollX() == 0);
+      rig.settle();
     }
     // Whole lines that were scrolled start at their start once they are broken.
     rig.width = 208;
@@ -941,6 +952,16 @@ namespace {
     rig.view->setWrapped(true);
     rig.settle();
     TEST_CHECK(rig.view->scrollX() == 0 && rig.view->maxScrollX() > 0);
+    // As far as whole lines of that length.
+    const std::string full = "0123456789\n";
+    WrapRig broken(capture, full);
+    Rig whole(capture, full);
+    for (Rig* const one : {static_cast<Rig*>(&broken), &whole}) {
+      one->view->setTextSize(26);
+      one->width = 208;
+      one->settle();
+    }
+    TEST_CHECK(broken.view->maxScrollX() > 0 && broken.view->maxScrollX() == whole.view->maxScrollX());
   }
 
   // A jump leads to rows that were not known, and shows the caret's row.

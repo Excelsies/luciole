@@ -41,6 +41,8 @@ namespace {
       says += utf8(0xE0000U + static_cast<unsigned char>(c));
     }
     out.push_back(says + " = 1;");
+    // At the start of a line there is no letter it could be with.
+    out.push_back(utf8(0x200B) + std::string(kPlain));
     return out;
   }
 
@@ -53,7 +55,9 @@ namespace {
   }
 
   // `placeOf` gives the place of the first character of one of the lines, with the width of a cell.
-  void tellsOfEach(const ::test::GlPixels& pixels, const std::function<LayoutRect(std::uint32_t)>& placeOf) {
+  void tellsOfEach(
+      const ::test::GlPixels& pixels, const std::function<LayoutRect(std::uint32_t)>& placeOf, bool wrapped = false
+  ) {
     const auto plain = placeOf(0);
     const auto count = lines().size();
     // Whether a stretch of cells is drawn as in the plain line.
@@ -77,6 +81,8 @@ namespace {
       TEST_CHECK(!same(line, 0, 12));
       TEST_CHECK(line > kJoined.size() || same(line, 0, 6.9F)); // the letters are as they are without it
     }
+    // Nothing but the line is drawn where there is no cell.
+    TEST_CHECK(!wrapped || same(static_cast<std::uint32_t>(count) - 1, 1.0F / plain.width, 12));
   }
 
   void inTheEditor(::test::SceneCapture& capture) {
@@ -88,7 +94,11 @@ namespace {
       rig.select({caret(static_cast<std::uint32_t>(source().size()))});
       const auto pixels = rig.settle();
       keep(pixels, wrapped ? "unseen-editor-wrapped" : "unseen-editor", 1);
-      tellsOfEach(pixels, [&](std::uint32_t line) { return *rig.view->cellRect(line, 0); });
+      tellsOfEach(pixels, [&](std::uint32_t line) { return *rig.view->cellRect(line, 0); }, wrapped);
+      // One without a letter before it has a cell in whole lines only.
+      const auto last = static_cast<std::uint32_t>(lines().size()) - 1;
+      const auto start = *rig.view->cellRect(last, 0);
+      TEST_CHECK(rig.view->cellRect(last, 3)->x == start.x + (wrapped ? 0 : start.width));
     }
   }
 
