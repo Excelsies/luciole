@@ -1,6 +1,7 @@
 #pragma once
 
 #include "fs/cancel_token.h"
+#include "fs/user_file_save.h"
 
 #include <cstddef>
 #include <filesystem>
@@ -31,9 +32,13 @@ namespace luciole {
   // folders, without the hidden ones and without following links.
   ProjectFiles listProject(const Project& project, const CancelToken& token);
 
+  // The regular file with this name below `root` now, reached through no link; none when there is no such file.
+  std::optional<UserFileIdentity> projectFileIdentity(const std::filesystem::path& root, const std::string& name);
+
   struct Candidate {
     std::string name;
     std::string bytes; // UTF-8 without a NUL byte
+    UserFileIdentity identity;
   };
   struct Candidates {
     std::vector<Candidate> files;
@@ -41,7 +46,8 @@ namespace luciole {
     std::size_t tooLarge = 0; // files passed over for their size
   };
   // Reads on from `next` and gives the regular text files that hold `name`: a few at once, and none when it has read
-  // for a while without finding one. Links and what is not a file are passed over, and `except` is too.
+  // for a while without finding one. What is not a file or is behind a link is passed over, and so is `except`, also
+  // under another name.
   Candidates readCandidates(
       const std::filesystem::path& root, const std::vector<std::string>& names, std::size_t next, std::string_view name,
       const std::filesystem::path& except, const CancelToken& token

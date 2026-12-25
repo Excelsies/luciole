@@ -19,6 +19,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 class EngineEditorView;
 class MarkdownView;
@@ -107,6 +108,12 @@ namespace luciole {
 
     // Marks what changed in this file since the last commit while there is a view; none for nothing.
     void markChanges(std::optional<Location> file);
+    // Puts a text in the place of another one at these starts, as one undo step, if this still is the text of that
+    // revision. `done` hears whether it did, later and in any case.
+    void changePlaces(
+        std::uint64_t revision, const std::string& from, const std::string& to,
+        const std::vector<std::uint32_t>& starts, std::move_only_function<void(bool changed)> done
+    );
     // Offers names while one is typed.
     void completeWhileTyping(bool completes);
     const EditorChangeMarks* changeMarks() const noexcept { return m_changeMarks.get(); }

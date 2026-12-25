@@ -40,6 +40,8 @@ public:
     SeparatorHeading,
     // Find All Uses in the editor.
     Uses,
+    // Rename in the files of a project in the editor.
+    RenameUses,
   };
 
   // Takes the popup scene. `content` is the menu or dialog inside it: the scene itself for menus, the dialog

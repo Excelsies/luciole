@@ -4,6 +4,7 @@
 #include "core/input/key_symbols.h"
 #include "fs/name_matching.h"
 #include "ui/controls/box.h"
+#include "ui/controls/glyph.h"
 #include "ui/controls/input.h"
 #include "ui/controls/label.h"
 #include "ui/palette.h"
@@ -14,6 +15,8 @@
 #include <iterator>
 #include <memory>
 #include <numeric>
+#include <span>
+#include <string_view>
 #include <utility>
 
 namespace luciole {
@@ -24,6 +27,12 @@ namespace luciole {
     constexpr float kFontSize = 12;
     constexpr float kRadius = 8;
     constexpr float kGap = 10;
+    constexpr float kCheckSize = 16;
+
+    std::string_view checkGlyph(PlaceList::Check check) {
+      using enum PlaceList::Check;
+      return check == On ? "square-check" : check == Some ? "square-minus" : "square";
+    }
 
     Label* labelIn(Node& parent, ColorRole color) {
       auto* label = static_cast<Label*>(parent.addChild(std::make_unique<Label>()));
@@ -64,12 +73,13 @@ namespace luciole {
     }
     m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
     m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
-      if (const auto at = shownAt(pointer.localY); at < shownCount() && !m_items[itemOf(at)].heading) {
+      if (const auto at = shownAt(pointer.localY); at < shownCount() && selectable(at)) {
         selectShown(at);
       }
     });
     m_area->setOnClick([this](const InputArea::PointerData& pointer) {
-      if (const auto at = shownAt(pointer.localY); at < shownCount() && !m_items[itemOf(at)].heading && onChosen) {
+      const auto at = shownAt(pointer.localY);
+      if (at < shownCount() && !toggle(at) && selectable(at) && onChosen) {
         onChosen(itemOf(at));
       }
     });
@@ -124,7 +134,43 @@ namespace luciole {
     m_filter->setInvalid(m_shown.empty() && !m_items.empty());
   }
 
+  bool PlaceList::selectable(std::size_t shown) const {
+    const auto& item = m_items[itemOf(shown)];
+    return !item.heading || item.check != Check::None;
+  }
+
+  bool PlaceList::toggle(std::size_t shown) {
+    if (m_items[itemOf(shown)].check == Check::None) {
+      return false;
+    }
+    if (onToggled) {
+      onToggled(itemOf(shown));
+    }
+    return true;
+  }
+
+  void PlaceList::check(std::size_t index, std::size_t count, Check check) {
+    for (auto& item : std::span(m_items).subspan(index, count)) {
+      item.check = check;
+    }
+    fill();
+  }
+
+  void PlaceList::clear() {
+    m_items.clear();
+    m_shown.clear();
+    m_selected = 0;
+    m_first = 0;
+    fill();
+  }
+
   void PlaceList::append(std::vector<Item> items) {
+    if (m_rows.front().check == nullptr && !items.empty() && items.front().check != Check::None) {
+      for (auto& row : m_rows) {
+        row.check = static_cast<Glyph*>(addChild(std::make_unique<Glyph>()));
+        row.check->setGlyphSize(kCheckSize);
+      }
+    }
     const bool first = m_items.empty();
     m_items.insert(m_items.end(), std::make_move_iterator(items.begin()), std::make_move_iterator(items.end()));
     if (m_filter != nullptr) {
@@ -182,7 +228,7 @@ namespace luciole {
 
   void PlaceList::selectShown(std::size_t shown, bool down) {
     m_selected = std::min(shown, shownCount() == 0 ? 0 : shownCount() - 1);
-    if (shownCount() > 0 && m_items[itemOf(m_selected)].heading) {
+    if (shownCount() > 0 && !selectable(m_selected)) {
       m_selected = down || m_selected == 0 ? m_selected + 1 : m_selected - 1;
     }
     const auto rows = std::max<std::size_t>(rowsShown(), 1);
@@ -206,12 +252,16 @@ namespace luciole {
       if (onDismissed) {
         onDismissed();
       }
+    } else if (key.sym == XKB_KEY_space && m_filter == nullptr) {
+      if (m_selected < shownCount()) {
+        (void)toggle(m_selected);
+      }
     } else if (KeySymbol::isEnter(key.sym)) {
       if (m_selected < shownCount()) {
         if (onChosen) {
           onChosen(itemOf(m_selected));
         }
-      } else if (onEntered) {
+      } else if (onEntered && m_filter != nullptr) {
         onEntered(m_filter->value());
       }
     } else if (KeySymbol::isUp(key.sym)) {
@@ -240,6 +290,16 @@ namespace luciole {
       const bool heading = shown && item->heading;
       m_rows[i].where->setVisible(shown && !heading);
       m_rows[i].text->setVisible(shown);
+      if (m_rows[i].check != nullptr) {
+        const auto check = shown ? item->check : Check::None;
+        m_rows[i].check->setVisible(check != Check::None);
+        if (check != Check::None) {
+          m_rows[i].check->setGlyph(checkGlyph(check));
+          m_rows[i].check->setColor(
+              colorSpecFromRole(check == Check::Off ? ColorRole::OnSurfaceVariant : ColorRole::Primary)
+          );
+        }
+      }
       if (shown) {
         m_rows[i].where->setText(item->where);
         m_rows[i].text->setText(item->text);
@@ -278,6 +338,11 @@ namespace luciole {
       row.back->setPosition(kPadding, y);
       row.back->setFrameSize(inner, kRowHeight);
       float left = 2 * kPadding;
+      if (row.check != nullptr && row.check->visible()) {
+        row.check->measure(renderer);
+        row.check->setPosition(left, std::round(y + ((kRowHeight - row.check->height()) / 2)));
+        left += kCheckSize + kGap;
+      }
       if (row.where->visible()) {
         placeIn(*row.where, renderer, left, y, column);
         left += column + kGap;

@@ -392,6 +392,12 @@ namespace {
     );
     const auto put = incant::request::putChosen("ab");
     TEST_CHECK(incant::frameHead(put, 1, 2) == Bytes{}.u32(15).u32(1).u8(40).u32(2).text("ab").out);
+    const auto change = incant::request::changePlaces("a", "bc", {5, 2});
+    const auto places = Bytes{}.text("a").text("bc").u32(2).u32(5).u32(2).out;
+    TEST_CHECK(change.operation == 41 && change.fields == places && change.content.empty());
+    const auto rewrite = incant::request::rewrite("a", "bc", {5, 2}, "a file");
+    TEST_CHECK(rewrite.operation == 42 && rewrite.content == "a file");
+    TEST_CHECK(rewrite.fields == places + Bytes{}.u32(6).out);
     const auto reload = incant::request::reload("new");
     TEST_CHECK(reload.content == "new");
     TEST_CHECK(incant::frameHead(reload, 1, 2) == Bytes{}.u32(16).u32(1).u8(36).u32(2).u32(3).out);

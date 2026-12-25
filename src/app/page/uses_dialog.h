@@ -19,6 +19,9 @@ class InputArea;
 namespace luciole {
   class PlaceList;
 
+  // Of a line, as much as a row can show.
+  std::string shortened(std::string text);
+
   // The uses of a name in the files of a project, listed as they are found, to choose one from; or the places that
   // declare it, of which a single one is chosen by itself once all files were searched. Destroying it ends the
   // search; the widgets belong to whoever took the root and must go no sooner.

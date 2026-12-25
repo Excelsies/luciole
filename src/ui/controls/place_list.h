@@ -4,11 +4,13 @@
 #include "render/scene/node.h"
 
 #include <cstddef>
+#include <cstdint>
 #include <functional>
 #include <string>
 #include <vector>
 
 class Box;
+class Glyph;
 class Input;
 class Label;
 
@@ -18,10 +20,14 @@ namespace luciole {
   // However many places there are, only the rows in view are nodes.
   class PlaceList final : public Node {
   public:
+    // Whether an item is wanted; Some is for a heading that has both kinds. An item with a check can be selected, a
+    // heading as well, and Space or a click on it asks for the other one.
+    enum class Check : std::uint8_t { None, Off, On, Some };
     struct Item {
       std::string where;    // such as a line number
       std::string text;     // what is there
       bool heading = false; // names the items after it and cannot be chosen itself; never the last one
+      Check check = Check::None;
     };
     static constexpr std::size_t kMostRows = 10;
     static constexpr float kWidth = 420;
@@ -43,6 +49,10 @@ namespace luciole {
     const std::string& title() const;
     void append(std::vector<Item> items);
     void rename(std::size_t index, std::string text);
+    // Sets the check of `count` items from `index` on.
+    void check(std::size_t index, std::size_t count, Check check);
+    // Takes all items away.
+    void clear();
     void select(std::size_t index);
 
     // The size it wants, within the room there is.
@@ -64,6 +74,7 @@ namespace luciole {
     std::function<void(std::size_t index)> onChosen;
     std::function<void(const std::string& text)> onEntered; // Enter with nothing to choose, and what is in the field
     std::function<void()> onDismissed;
+    std::function<void(std::size_t index)> onToggled; // the check of an item is to change, which its owner does
 
   protected:
     void doLayout(Renderer& renderer) override;
@@ -71,6 +82,7 @@ namespace luciole {
   private:
     struct Row {
       Box* back = nullptr;
+      Glyph* check = nullptr; // once an item has one
       Label* where = nullptr;
       Label* text = nullptr;
     };
@@ -80,6 +92,9 @@ namespace luciole {
     void selectShown(std::size_t shown, bool down = true);
     // The one at a height in the list, or shownCount().
     std::size_t shownAt(float y) const;
+    bool selectable(std::size_t shown) const;
+    // A click or a key on it; true when that was for its check.
+    bool toggle(std::size_t shown);
     std::size_t itemOf(std::size_t shown) const { return m_filter != nullptr ? m_shown[shown] : shown; }
     void applyFilter();
     // The height of the rows' top.

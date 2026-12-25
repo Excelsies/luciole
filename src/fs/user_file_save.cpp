@@ -29,6 +29,7 @@ namespace {
   using luciole::UserFileSaveResult;
   using Status = luciole::UserFileSaveStatus;
   using luciole::copyUserFileAttributes;
+  using luciole::identityOf;
   using luciole::user_file_save::failure;
   using luciole::user_file_save::refusal;
   using luciole::user_file_save::refuse;
@@ -40,18 +41,6 @@ namespace {
   // Retries of one call interrupted by a signal.
   constexpr int kMaxRetries = 64;
   constexpr int kMaxNameAttempts = 32;
-
-  UserFileIdentity identityOf(const struct stat& info) {
-    return {
-        .device = static_cast<std::uint64_t>(info.st_dev),
-        .inode = static_cast<std::uint64_t>(info.st_ino),
-        .size = static_cast<std::uint64_t>(info.st_size),
-        .modifiedSeconds = info.st_mtim.tv_sec,
-        .modifiedNanoseconds = info.st_mtim.tv_nsec,
-        .changedSeconds = info.st_ctim.tv_sec,
-        .changedNanoseconds = info.st_ctim.tv_nsec,
-    };
-  }
 
   ssize_t retryInterrupted(const std::function<ssize_t()>& call) {
     auto result = call();
@@ -315,6 +304,18 @@ namespace {
     return {.kind = kind, .message = std::move(message)};
   }
 } // namespace
+
+UserFileIdentity luciole::identityOf(const struct stat& info) {
+  return {
+      .device = static_cast<std::uint64_t>(info.st_dev),
+      .inode = static_cast<std::uint64_t>(info.st_ino),
+      .size = static_cast<std::uint64_t>(info.st_size),
+      .modifiedSeconds = info.st_mtim.tv_sec,
+      .modifiedNanoseconds = info.st_mtim.tv_nsec,
+      .changedSeconds = info.st_ctim.tv_sec,
+      .changedNanoseconds = info.st_ctim.tv_nsec,
+  };
+}
 
 std::expected<luciole::UserFileContent, luciole::FileError>
 luciole::readUserFile(const Location& location, std::size_t limit, const CancelToken& token) {

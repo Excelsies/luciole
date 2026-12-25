@@ -23,6 +23,7 @@ namespace luciole {
       std::filesystem::path file;
       std::string name; // below the project's root
       std::vector<incant::Place> places;
+      UserFileIdentity identity; // the revision that was searched
     };
     struct End {
       std::size_t files = 0;    // looked at
@@ -46,6 +47,8 @@ namespace luciole {
     // The engine's process; 0 while there is none.
     int pid() const { return m_document ? m_document->engine().pid() : 0; }
 
+    // The project's folder, once there is a result.
+    const std::filesystem::path& root() const { return m_listing->root; }
     // How the results name the file the search is for, once there is one.
     std::string ownName() const { return m_edited.lexically_relative(m_listing->root).native(); }
 
@@ -57,7 +60,7 @@ namespace luciole {
 
     void readOn();
     void scan(Candidates read);
-    void answered(const std::string& name, incant::Reply reply);
+    void answered(const std::string& name, const UserFileIdentity& identity, incant::Reply reply);
     void end(std::string failure);
 
     std::filesystem::path m_program;

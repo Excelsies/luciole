@@ -1,6 +1,7 @@
 #include "app/page/edit_recovery.h"
 #include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_text.h"
+#include "app/page/project_files.h"
 #include "config/text_places.h"
 #include "editing/text_buffer.h"
 #include "fs/xdg_dirs.h"
@@ -885,6 +886,136 @@ namespace {
     TEST_CHECK(view(rig)->names()->item(0).text == "other");
   }
 
+  // F2 in the text, and the chosen places renamed in: the edited text first, unsaved, then the other files on disk.
+  struct Renames {
+    std::vector<ProjectRename::Told> told;
+    int ends = 0;
+
+    // At the name under the caret, in the text and in these files, each of which begins with it.
+    void start(EngineRig& rig, std::vector<std::uint32_t> own, const std::vector<std::string>& others) {
+      RenameChoice choice{.to = "sum", .own = std::move(own), .root = rig.files.folder, .files = {}};
+      for (const auto& name : others) {
+        const auto identity = projectFileIdentity(rig.files.folder, name);
+        TEST_CHECK(identity.has_value());
+        choice.files.push_back({.name = name, .identity = *identity, .starts = {0}});
+      }
+      rig.renaming->start(
+          rig.renaming->places.name, std::move(choice),
+          {.told = [this](const auto& file) { told.push_back(file); }, .ended = [this] { ++ends; }}
+      );
+    }
+  };
+
+  void renamesInTheProject(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "total + total;\n");
+    files.write("b.rs", "total;\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    const auto ask = [&] {
+      rig.renaming.reset();
+      TEST_CHECK(rig.key(XKB_KEY_F2)); // which renames the file while the list has the keyboard
+      rig.frames([&] { return rig.renaming.has_value(); });
+      TEST_CHECK(rig.renaming->places.name == "total" && rig.renaming->places.places.size() == 2);
+    };
+    ask();
+    {
+      Renames renames;
+      renames.start(rig, {8, 0}, {"b.rs"});
+      TEST_CHECK(rig.editor->renaming() && rig.editor->savingIn(Location::fromPath(files.folder.native())));
+      rig.renaming.reset();
+      (void)rig.key(XKB_KEY_F2); // one after the other
+      rig.frames([&] { return renames.ends > 0 && !rig.editor->renaming(); });
+      TEST_CHECK(!rig.renaming);
+      TEST_CHECK(renames.told.size() == 2 && renames.told[0].name == "a.rs" && renames.told[0].changed);
+      TEST_CHECK(renames.told[1].name == "b.rs" && renames.told[1].changed);
+      TEST_CHECK(files.read("a.rs") == "total + total;\n" && files.read("b.rs") == "sum;\n" && rig.editor->unsaved());
+      (void)rig.key('z', KeyMod::Ctrl); // both places in one step
+      rig.settle();
+      TEST_CHECK(!rig.editor->unsaved());
+      (void)rig.key('z', KeyMod::Ctrl | KeyMod::Shift);
+      rig.saveKeys();
+      TEST_CHECK(files.read("a.rs") == "sum + sum;\n");
+      (void)rig.key('z', KeyMod::Ctrl);
+      rig.saveKeys();
+    }
+    // The text changed after its places were listed: nothing changes, there or in the other file.
+    files.write("b.rs", "total;\n");
+    ask();
+    {
+      rig.type(" ");
+      Renames renames;
+      renames.start(rig, {8, 0}, {"b.rs"});
+      rig.frames([&] { return renames.ends > 0; });
+      TEST_CHECK(renames.told.size() == 2 && !renames.told[0].changed && !renames.told[1].changed);
+      rig.saveKeys();
+      TEST_CHECK(files.read("a.rs") == " total + total;\n" && files.read("b.rs") == "total;\n");
+      (void)rig.key('z', KeyMod::Ctrl);
+      rig.saveKeys();
+    }
+    // Places that do not hold the name are refused by the engine, and nothing changes.
+    (void)rig.key(XKB_KEY_Home, KeyMod::Ctrl);
+    ask();
+    {
+      Renames renames;
+      renames.start(rig, {1}, {"b.rs"});
+      rig.frames([&] { return renames.ends > 0; });
+      TEST_CHECK(!renames.told[0].changed && !renames.told[1].changed && files.read("b.rs") == "total;\n");
+      TEST_CHECK(!rig.editor->unsaved());
+    }
+    // Nobody listens any more: the bar says what became of it.
+    ask();
+    {
+      Renames renames;
+      renames.start(rig, {0}, {"b.rs"});
+      rig.renaming->stop();
+      rig.frames([&] { return !rig.editor->renaming(); });
+      TEST_CHECK(renames.told.empty() && renames.ends == 0 && files.read("b.rs") == "total;\n");
+      TEST_CHECK(rig.bar().notice.starts_with("Changed: 1") && rig.bar().notice.contains("b.rs"));
+    }
+  }
+
+  // The page or the engine goes while files are renamed in: each is the old one or the new one.
+  void renamesUntilTheEnd(::test::SceneCapture& capture) {
+    for (const bool kills : {false, true}) {
+      for (const std::size_t after : {0, 2}) {
+        const Files files;
+        files.write("a.rs", "total\n");
+        std::vector<std::string> others;
+        for (int i = 0; i < 12; ++i) {
+          others.push_back(std::format("f{}.rs", i));
+          files.write(others.back(), "total;\n");
+        }
+        Renames renames;
+        {
+          EngineRig rig(files, capture);
+          rig.edit("a.rs");
+          TEST_CHECK(rig.key(XKB_KEY_F2));
+          rig.frames([&] { return rig.renaming.has_value(); });
+          renames.start(rig, {0}, others);
+          rig.until([&] { return renames.told.size() >= after; });
+          if (kills) {
+            // The editor's own engine: before its answer nothing else changes, after it the others have theirs.
+            TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+            rig.until([&] { return renames.ends > 0; });
+            TEST_CHECK(renames.told.size() == 13);
+          }
+        }
+        waitForBackgroundJobs();
+        const auto told = renames.told.size();
+        Rig::pump();
+        TEST_CHECK(renames.told.size() == told);
+        for (const auto& name : others) {
+          TEST_CHECK(files.read(name) == "total;\n" || files.read(name) == "sum;\n");
+        }
+        for (const auto& file : renames.told) {
+          TEST_CHECK(file.name == "a.rs" || files.read(file.name) == (file.changed ? "sum;\n" : "total;\n"));
+        }
+        TEST_CHECK(files.read("a.rs") == "total\n");
+      }
+    }
+  }
+
   void rescuesBesideTheFile(::test::SceneCapture& capture) {
     const std::string real = program();
     const Files files;
@@ -1216,6 +1347,8 @@ int main(int argc, char** argv) {
   opensWhereItWasLeft(*capture);
   offersWhatTheEngineCan(*capture);
   offersNames(*capture);
+  renamesInTheProject(*capture);
+  renamesUntilTheEnd(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
   opensAnyName(*capture);

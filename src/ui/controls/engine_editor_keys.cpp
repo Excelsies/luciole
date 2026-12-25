@@ -108,6 +108,10 @@ bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
     shift ? findUses() : followCaret();
     return true;
   }
+  if (!ctrl && !shift && key.sym == XKB_KEY_F2 && renames()) {
+    renameName();
+    return true;
+  }
   if (ctrl && shift && letter(key.sym, 'o')) {
     openOutline();
     return true;

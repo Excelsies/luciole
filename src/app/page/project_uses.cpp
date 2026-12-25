@@ -81,12 +81,14 @@ namespace luciole {
     for (auto& file : read.files) {
       m_document->send(
           incant::request::scan(m_name, std::filesystem::path(file.name).filename().native(), std::move(file.bytes)),
-          [this, name = file.name](incant::Reply reply) { answered(name, std::move(reply)); }
+          [this, name = file.name, identity = file.identity](incant::Reply reply) {
+            answered(name, identity, std::move(reply));
+          }
       );
     }
   }
 
-  void ProjectUses::answered(const std::string& name, incant::Reply reply) {
+  void ProjectUses::answered(const std::string& name, const UserFileIdentity& identity, incant::Reply reply) {
     --m_owed;
     if (m_document->stopped()) {
       if (m_owed == 0) {
@@ -99,7 +101,7 @@ namespace luciole {
       m_places += uses->places.size();
       const std::weak_ptr<int> alive = m_alive;
       const auto found = m_found; // which may drop this search
-      found({.file = m_listing->root / name, .name = name, .places = std::move(uses->places)});
+      found({.file = m_listing->root / name, .name = name, .places = std::move(uses->places), .identity = identity});
       if (alive.expired()) {
         return;
       }

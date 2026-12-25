@@ -17,24 +17,24 @@ namespace luciole {
     constexpr std::size_t kRows = 16;
     constexpr std::size_t kMostTextBytes = 300; // of a line, which the row cuts at its width anyway
 
-    std::string shortened(std::string text) {
-      if (text.size() > kMostTextBytes) {
-        auto end = kMostTextBytes;
-        while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
-          --end;
-        }
-        text.resize(end);
-        text.shrink_to_fit();
-      }
-      return text;
-    }
-
     // Whether a use in another file declares the name for this one: no plain use, no import and no parameter.
     bool declares(const incant::Place& place) {
       using enum incant::PlaceKind;
       return place.kind != Use && place.kind != Import && place.kind != Parameter;
     }
   } // namespace
+
+  std::string shortened(std::string text) {
+    if (text.size() > kMostTextBytes) {
+      auto end = kMostTextBytes;
+      while (end > 0 && (static_cast<unsigned char>(text[end]) & 0xC0U) == 0x80U) {
+        --end;
+      }
+      text.resize(end);
+      text.shrink_to_fit();
+    }
+    return text;
+  }
 
   UsesDialog::UsesDialog(
       const Location& file, incant::Places own, std::optional<std::filesystem::path> program, Hooks hooks

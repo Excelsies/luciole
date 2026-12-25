@@ -185,6 +185,7 @@
       "go-to-line": "Go to Line",
       "next": "Select Next Occurrence",
       "outline": "Outline",
+      "rename": "Rename in Project",
       "revert": "Revert Change",
       "replace": "Find and Replace",
       "unfold": "Unfold",
@@ -272,6 +273,24 @@
       "not-local": "Only local files are read.",
       "not-regular": "Only regular files are read.",
       "replaced": "The file was replaced while opening."
+    },
+    "rename": {
+      "changed": "It changed on disk since it was searched, or a link leads there now.",
+      "changed-files": "Changed",
+      "chosen": "Chosen: {chosen} of {places} · Files: {files}",
+      "ended": "Changed: {changed} · Not changed: {unchanged}",
+      "engine-failed": "The text engine stopped: {reason}.",
+      "field": "New name",
+      "left-out": "left out, 10,000 uses or more: {count}",
+      "not-reached": "The renaming was stopped before this file.",
+      "note": "Every place with this name is listed, as names are compared and not what they stand for: leave out those that mean something else. Files that are not open are changed on disk, and Undo does not bring them back.",
+      "running": "Renaming: {done} of {files}",
+      "start": "Rename",
+      "stop": "Stop",
+      "text-changed": "The text has changed since, so nothing was renamed.",
+      "title": "Rename {name}",
+      "too-many": "It has 10,000 uses or more, too many for this list.",
+      "unsaved": "in the editor, not saved yet"
     },
     "replace-question": {
       "keep-editing": "Keep Editing",

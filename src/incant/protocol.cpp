@@ -632,6 +632,27 @@ namespace luciole::incant {
       put(fields, content.size());
       return {.operation = 20, .fields = std::move(fields), .content = std::move(content)};
     }
+
+    Request changePlaces(std::string_view from, std::string_view to, const std::vector<std::uint32_t>& starts) {
+      std::string fields;
+      putText(fields, from);
+      putText(fields, to);
+      put(fields, starts.size());
+      for (const auto start : starts) {
+        put(fields, start);
+      }
+      return made(kChangePlaces, std::move(fields));
+    }
+
+    Request
+    rewrite(std::string_view from, std::string_view to, const std::vector<std::uint32_t>& starts, std::string content) {
+      auto out = changePlaces(from, to, starts);
+      out.operation = kRewrite;
+      put(out.fields, content.size());
+      out.content = std::move(content);
+      return out;
+    }
+
     Request save() { return made(13); }
     Request rescue() { return made(21); }
     Request saved(std::uint32_t save) { return numbered(14, save); }

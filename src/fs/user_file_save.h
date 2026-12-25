@@ -12,6 +12,8 @@
 #include <string>
 #include <string_view>
 
+struct stat;
+
 namespace luciole {
   // One revision of a user's file, taken from the open descriptor that read or wrote it.
   struct UserFileIdentity {
@@ -24,6 +26,7 @@ namespace luciole {
     std::int64_t changedNanoseconds = 0;
     bool operator==(const UserFileIdentity&) const = default;
   };
+  UserFileIdentity identityOf(const struct stat& info);
 
   struct UserFileContent {
     std::string bytes;

@@ -31,6 +31,7 @@ namespace luciole {
     // The view's own commands, for a menu at a place in the scene.
     std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted = nullptr;
     std::function<void(incant::Places uses)> usesWanted = nullptr;     // of a name everywhere, with those in this text
+    std::function<void(incant::Places uses)> renameWanted = nullptr;   // the same places, for another name
     std::function<void(std::string name)> declarationWanted = nullptr; // of a name this text does not declare
     std::function<void(std::uint32_t position)> jumping = nullptr;     // away from this position
     std::function<void()> goBack = nullptr;

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/page/preview_edit_listing.h"
+#include "app/page/preview_edit_rename.h"
 #include "app/page/preview_edit_session.h"
 #include "editing/edit_gate.h"
 #include "fs/cancel_token.h"
@@ -66,6 +67,15 @@ namespace luciole {
       std::function<void(const Location& file, std::uint32_t position)> choose; // goes there; may be called later
     };
 
+    // Rename the name of the places, in the text being edited and in other files.
+    struct Renaming {
+      Location file;
+      incant::Places places;
+      std::filesystem::path program; // the engine's
+      std::function<void(std::string from, RenameChoice choice, NameChange::Listener listener)> start;
+      std::function<void()> stop; // the listener goes, whether anything was started or not
+    };
+
     // All are required.
     struct Hooks {
       std::function<void()> frameNeeded;
@@ -97,6 +107,8 @@ namespace luciole {
       std::function<void(const Location& file)> scripts = nullptr;
       // Optional: opens the address of a link the user clicked, a web page or a mail address.
       std::function<void(const Location& address)> link = nullptr;
+      // Optional: asks for a new name and for the places to put it in.
+      std::function<void(Renaming renaming)> rename = nullptr;
     };
 
     // What the column preview does for the editor.
@@ -178,6 +190,8 @@ namespace luciole {
     // Changes to a file of the drive at `root` are not saved yet, or a save of one is running.
     bool unsavedIn(const Location& root);
     bool savingIn(const Location& root) const;
+    // Files are being changed for a new name; the page waits for it as for a save.
+    bool renaming() const noexcept { return m_nameChange != nullptr; }
     // True when the page may go now; otherwise the question opens and `resume` runs once it is answered No, or
     // Save and the save succeeded.
     // With `dismissCancels`, closing the question without choosing No keeps the changes and the editor, and `resume`
@@ -211,6 +225,9 @@ namespace luciole {
     void travel(TextPlace to, bool back);
     void left(std::optional<TextPlace> from, bool back);
     void findUses(incant::Places places);
+    // preview_edit_rename.cpp
+    void renameName(incant::Places places);
+    bool renamingIn(const Location& root) const;
     void goBack();
     bool awaits(const Location& file) const;
     void arrive();
@@ -336,6 +353,7 @@ namespace luciole {
     QuestionState m_question = QuestionState::None;
     std::string m_questionSentence;
     std::vector<std::function<void()>> m_resumes;
+    std::unique_ptr<NameChange> m_nameChange;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers from workers check it is still there
   };
 } // namespace luciole

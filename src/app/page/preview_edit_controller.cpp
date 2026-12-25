@@ -181,7 +181,7 @@ namespace luciole {
   }
 
   bool PreviewEditController::savingIn(const Location& root) const {
-    return m_file && locationWithin(*m_file, root) && saving();
+    return (m_file && locationWithin(*m_file, root) && saving()) || renamingIn(root);
   }
 
   void PreviewEditController::keepQuestion() {
@@ -403,6 +403,8 @@ namespace luciole {
             .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
             .menuWanted = [this](auto groups, LayoutRect at) { m_hooks.menu(std::move(groups), at); },
             .usesWanted = [this](incant::Places uses) { findUses(std::move(uses)); },
+            .renameWanted =
+                m_hooks.rename ? std::function([this](incant::Places uses) { renameName(std::move(uses)); }) : nullptr,
             .declarationWanted =
                 [this](std::string name) {
                   findUses({.of = incant::PlacesOf::Declarations, .name = std::move(name), .places = {}});

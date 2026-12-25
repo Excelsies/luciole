@@ -144,12 +144,13 @@ namespace luciole::test::edit {
     Node parent;
     Node* pane = nullptr;
     InputArea* listFocus = nullptr;
-    std::optional<Question> question;                // the question shown now
-    std::vector<std::vector<EditorCommand>> menu;    // the commands of the menu asked for last
-    std::optional<PreviewEditController::Uses> uses; // a search asked for
-    std::vector<Location> opens;                     // files the editor asked the list to show
-    std::vector<Location> scripts;                   // files the user's scripts were asked for
-    std::vector<std::string> links;                  // addresses of links clicked
+    std::optional<Question> question;                        // the question shown now
+    std::vector<std::vector<EditorCommand>> menu;            // the commands of the menu asked for last
+    std::optional<PreviewEditController::Uses> uses;         // a search asked for
+    std::optional<PreviewEditController::Renaming> renaming; // another name asked for
+    std::vector<Location> opens;                             // files the editor asked the list to show
+    std::vector<Location> scripts;                           // files the user's scripts were asked for
+    std::vector<std::string> links;                          // addresses of links clicked
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -221,6 +222,7 @@ namespace luciole::test::edit {
           .open = [this](const Location& file) { opens.push_back(file); },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
           .link = [this](const Location& address) { links.push_back(address.uri()); },
+          .rename = [this](auto asked) { renaming = std::move(asked); },
       });
       mount();
     }

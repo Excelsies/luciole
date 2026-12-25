@@ -1,6 +1,7 @@
 #include "app/page/preview_edit_engine.h"
 
 #include "app/page/preview_edit_text.h"
+#include "core/deferred_call.h"
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/background_job.h"
@@ -194,6 +195,36 @@ namespace luciole {
     });
   }
 
+  void EngineEditSession::changePlaces(
+      std::uint64_t revision, const std::string& from, const std::string& to, const std::vector<std::uint32_t>& starts,
+      std::move_only_function<void(bool changed)> done
+  ) {
+    // Answers in any case: whoever drops it unanswered, as an engine that stops does, makes that a no.
+    struct Answer {
+      explicit Answer(std::move_only_function<void(bool changed)> to)
+          : done(std::make_shared<std::move_only_function<void(bool changed)>>(std::move(to))) {}
+      Answer(const Answer&) = delete;
+      Answer& operator=(const Answer&) = delete;
+      Answer(Answer&&) = delete;
+      Answer& operator=(Answer&&) = delete;
+      ~Answer() {
+        DeferredCall::callLater([done = std::move(done), changed = changed] { (*done)(changed); });
+      }
+      std::shared_ptr<std::move_only_function<void(bool changed)>> done;
+      bool changed = false;
+    };
+    auto answer = std::make_shared<Answer>(std::move(done));
+    if (m_text.closed() || m_text.revision() != revision) {
+      return;
+    }
+    m_text.edit(incant::request::changePlaces(from, to, starts));
+    // Any request does: its answer comes after the edit's, which counts only when it was made.
+    const auto before = m_text.answeredEdits();
+    m_text.ask(incant::request::bracket(0), [this, before, answer = std::move(answer)](const incant::Reply&) {
+      answer->changed = m_text.answeredEdits() != before;
+    });
+  }
+
   std::unique_ptr<Node> EngineEditSession::makeView(TextClipboard& clipboard, PreviewEditEvents events) {
     m_events = std::move(events);
     auto view = std::make_unique<EngineEditorView>(m_text, clipboard);
@@ -213,6 +244,7 @@ namespace luciole {
               );
             },
         .usesWanted = m_events.usesWanted,
+        .renameWanted = m_events.renameWanted,
         .declarationWanted = m_events.declarationWanted,
         .jumping = m_events.jumping,
         .goBack = m_events.goBack,

@@ -366,6 +366,13 @@ namespace luciole::incant {
     // Puts a name in the place of the part of one before every cursor, and of what is selected.
     inline constexpr std::uint8_t kPutName = 40;
     Request putChosen(std::string_view name);
+    // Puts one text in the place of another at every start, in one undo step, or refuses when one does not hold it.
+    inline constexpr std::uint8_t kChangePlaces = 41;
+    Request changePlaces(std::string_view from, std::string_view to, const std::vector<std::uint32_t>& starts);
+    // The same in a file that is not open, which is the content; the answer is all of its new content.
+    inline constexpr std::uint8_t kRewrite = 42;
+    Request
+    rewrite(std::string_view from, std::string_view to, const std::vector<std::uint32_t>& starts, std::string content);
     Request copy();
     Request lines(LineAction action);
     // What the file holds now, byte for byte. Marks and selections stay on their text; it counts as saved.

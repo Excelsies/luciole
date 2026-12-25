@@ -338,6 +338,11 @@ private:
   void goBack();
   void followCaret();
   void findUses();
+  // The uses of the name at the caret, when there is one and the text stays as it is until they are known.
+  void askUses(std::move_only_function<void(luciole::incant::Places uses)> use);
+  // engine_editor_rename.cpp
+  bool renames() const;
+  void renameName();
   void openMenu(float x, float y);
   std::vector<std::vector<EditorCommand>> commands(std::uint32_t position);
   // Where the pointer is, and whether a name under it is to be shown as a link.

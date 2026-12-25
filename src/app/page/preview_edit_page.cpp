@@ -2,6 +2,7 @@
 
 #include "app/page/active_popup.h"
 #include "app/page/preview_edit_question.h"
+#include "app/page/rename_dialog.h"
 #include "app/page/uses_dialog.h"
 #include "app/page/workbench_session.h"
 #include "browser/browser_controller.h"
@@ -13,6 +14,7 @@
 #include "ui/controls/button.h"
 #include "ui/controls/context_menu.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/input.h"
 #include "wayland/popup_surface.h"
 #include "wayland/wayland_seat.h"
 
@@ -79,6 +81,56 @@ namespace {
     }
     page.activePopup().bind(ActivePopup::Kind::Uses, [dialog] mutable { dialog.reset(); });
     page.popupDispatcher().setFocus(&dialog->focusArea());
+  }
+
+  void showRename(PageContext& page, luciole::PreviewEditController::Renaming renaming) {
+    // Set once the dialog is there; its hooks are called later only.
+    auto dialog = std::make_shared<std::unique_ptr<luciole::RenameDialog>>();
+    const std::weak_ptr open = dialog;
+    auto from = renaming.places.name;
+    *dialog = std::make_unique<luciole::RenameDialog>(
+        renaming.file, std::move(renaming.places), renaming.program,
+        luciole::RenameDialog::Hooks{
+            .close = [&page] { page.dismissPopup(); },
+            .changed =
+                [&page] {
+                  if (page.activePopup().kind() == ActivePopup::Kind::RenameUses) {
+                    page.popupSurface()->requestLayout();
+                  }
+                },
+            .start =
+                [open, from = std::move(from), start = std::move(renaming.start)](luciole::RenameChoice choice) {
+                  start(
+                      from, std::move(choice),
+                      {
+                          .told =
+                              [open](const luciole::ProjectRename::Told& told) {
+                                if (const auto dialog = open.lock(); dialog && *dialog) {
+                                  (*dialog)->tell(told);
+                                }
+                              },
+                          .ended =
+                              [open] {
+                                if (const auto dialog = open.lock(); dialog && *dialog) {
+                                  (*dialog)->ended();
+                                }
+                              },
+                      }
+                  );
+                },
+            .focus = [&page](InputArea& area) { page.popupDispatcher().setFocus(&area); },
+        }
+    );
+    page.showDialog((*dialog)->takeRoot(), DialogWidth::Medium);
+    if (page.popupSurface() == nullptr) {
+      return;
+    }
+    // The popup's close, whatever closes it, ends the search, and the renaming after the file it is at.
+    page.activePopup().bind(ActivePopup::Kind::RenameUses, [dialog, stop = std::move(renaming.stop)] mutable {
+      stop();
+      dialog.reset();
+    });
+    page.popupDispatcher().setFocus((*dialog)->field().inputArea());
   }
 
   void showFile(PageContext& page, const luciole::Location& file) {
@@ -177,6 +229,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
       .link = std::move(launch),
+      .rename = [&page](auto renaming) { showRename(page, std::move(renaming)); },
   });
 }
 
@@ -194,7 +247,7 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
             );
           },
       .unsaved = [&editor] { return editor.unsaved(); },
-      .saving = [&editor] { return editor.saving(); },
+      .saving = [&editor] { return editor.saving() || editor.renaming(); },
       .leave = [&editor](
                    std::function<void()> resume, bool dismissCancels
                ) { return editor.leave(std::move(resume), dismissCancels); },

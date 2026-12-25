@@ -9,7 +9,9 @@
 #include <chrono>
 #include <fcntl.h>
 #include <glib.h>
+#include <linux/openat2.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -72,8 +74,36 @@ namespace luciole {
       return out;
     }
 
+    // Opens a file below a folder for reading, unless a part of its name is a link, which may lead out of there. A pipe
+    // does not make this wait.
+    Fd openBelow(int folder, const std::string& name) {
+      constexpr int kFlags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
+      struct open_how how{};
+      how.flags = kFlags;
+      how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
+      Fd file(static_cast<int>(::syscall(SYS_openat2, folder, name.c_str(), &how, sizeof(how))));
+      if (file.valid() || (errno != ENOSYS && errno != EPERM)) {
+        return file;
+      }
+      // Where that call is not there or not allowed, step by step.
+      Fd at;
+      std::size_t start = 0;
+      for (auto end = name.find('/'); end != std::string::npos; start = end + 1, end = name.find('/', start)) {
+        const auto part = name.substr(start, end - start);
+        if (part.empty() || part == "..") {
+          return Fd();
+        }
+        at = Fd(::openat(at.valid() ? at.get() : folder, part.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
+        if (!at.valid()) {
+          return Fd();
+        }
+      }
+      return Fd(::openat(at.valid() ? at.get() : folder, name.c_str() + start, kFlags));
+    }
+
     struct Text {
       std::string bytes;
+      UserFileIdentity identity;
       std::size_t read = 0;
       bool tooLarge = false;
     };
@@ -81,12 +111,12 @@ namespace luciole {
     // The file's bytes when it is text; no bytes otherwise.
     Text readText(int root, const std::string& name) {
       Text out;
-      // A pipe must not make this wait, and a link may lead out of the project.
-      const Fd file(::openat(root, name.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY));
+      const auto file = openBelow(root, name);
       struct stat facts{};
       if (!file.valid() || ::fstat(file.get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
         return out;
       }
+      out.identity = identityOf(facts);
       if (static_cast<std::uint64_t>(facts.st_size) > kProjectFileLimit) {
         out.tooLarge = true;
         return out;
@@ -132,6 +162,19 @@ namespace luciole {
     return walkFolder(project.root, token);
   }
 
+  std::optional<UserFileIdentity> projectFileIdentity(const fs::path& root, const std::string& name) {
+    const Fd folder(::open(root.c_str(), O_PATH | O_DIRECTORY | O_CLOEXEC));
+    if (!folder.valid()) {
+      return std::nullopt;
+    }
+    const auto file = openBelow(folder.get(), name);
+    struct stat facts{};
+    if (!file.valid() || ::fstat(file.get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
+      return std::nullopt;
+    }
+    return identityOf(facts);
+  }
+
   Candidates readCandidates(
       const fs::path& root, const std::vector<std::string>& names, std::size_t next, std::string_view name,
       const fs::path& except, const CancelToken& token
@@ -142,6 +185,8 @@ namespace luciole {
       return out;
     }
     const auto skipped = except.lexically_relative(root).native();
+    struct stat excepted{};
+    const bool exists = ::stat(except.c_str(), &excepted) == 0;
     std::size_t read = 0;
     std::size_t found = 0;
     std::size_t at = next;
@@ -157,6 +202,9 @@ namespace luciole {
         continue;
       }
       auto text = readText(folder.get(), names[at]);
+      if (exists && text.identity.device == excepted.st_dev && text.identity.inode == excepted.st_ino) {
+        continue;
+      }
       read += text.read;
       out.tooLarge += text.tooLarge ? 1 : 0;
       if (!text.bytes.contains(name)
@@ -164,7 +212,7 @@ namespace luciole {
         continue;
       }
       found += text.bytes.size();
-      out.files.push_back({.name = names[at], .bytes = std::move(text.bytes)});
+      out.files.push_back({.name = names[at], .bytes = std::move(text.bytes), .identity = text.identity});
     }
     out.next = at;
     return out;

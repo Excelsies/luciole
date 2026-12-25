@@ -65,23 +65,32 @@ void EngineEditorView::followCaret() {
 }
 
 void EngineEditorView::findUses() {
-  whenSettled([this] {
+  askUses([this](incant::Places uses) {
+    if (hooks.usesWanted) {
+      hooks.usesWanted(std::move(uses));
+    } else {
+      choose(std::move(uses));
+    }
+  });
+}
+
+void EngineEditorView::askUses(std::move_only_function<void(incant::Places uses)> use) {
+  whenSettled([this, use = std::move(use)] mutable {
     const auto at = caretPosition();
     if (!at) {
       return;
     }
     const auto revision = m_text.revision();
-    m_text.ask(request::uses(*at), [this, alive = std::weak_ptr<int>(m_alive), revision](incant::Reply reply) {
-      auto* uses = std::get_if<incant::Places>(&reply);
-      if (alive.expired() || uses == nullptr || !visible() || revision != m_text.revision()) {
-        return; // no name is at the caret, or the text has changed since
-      }
-      if (hooks.usesWanted) {
-        hooks.usesWanted(std::move(*uses));
-      } else {
-        choose(std::move(*uses));
-      }
-    });
+    m_text.ask(
+        request::uses(*at),
+        [this, alive = std::weak_ptr<int>(m_alive), revision, use = std::move(use)](incant::Reply reply) mutable {
+          auto* uses = std::get_if<incant::Places>(&reply);
+          if (alive.expired() || uses == nullptr || !visible() || revision != m_text.revision()) {
+            return; // no name is at the caret, or the text has changed since
+          }
+          use(std::move(*uses));
+        }
+    );
   });
 }
 
@@ -145,6 +154,9 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
       command(tr("editing.command.declaration"), "F12", true, &EngineEditorView::followCaret),
       command(tr("editing.command.uses"), "Shift+F12", true, &EngineEditorView::findUses),
   });
+  if (renames()) {
+    out.back().push_back(command(tr("editing.command.rename"), "F2", true, &EngineEditorView::renameName));
+  }
   if (hooks.focusWanted) {
     out.back().push_back(command(tr("editing.command.outline"), "Ctrl+Shift+O", true, &EngineEditorView::openOutline));
   }
