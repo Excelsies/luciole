@@ -19,6 +19,6 @@ namespace luciole {
 
   // Whether it can be used at all.
   bool validTextFormatter(const TextFormatter& formatter);
-  // The first one for a file of this name; null when there is none.
+  // The first one for a file of this name, which can be any bytes; null when there is none.
   const TextFormatter* textFormatterFor(const TextFormatters& formatters, std::string_view fileName);
 } // namespace luciole

@@ -3,12 +3,60 @@
 #include "test_check.h"
 
 #include <fstream>
+#include <glib.h>
 #include <iterator>
+#include <print>
 #include <string>
 #include <vector>
 
+namespace {
+  // Whether a formatter for this pattern is one for a file of this name.
+  bool fits(const std::string& pattern, const std::string& name) {
+    const luciole::TextFormatters formatters{{.files = {pattern}, .command = {"cat"}, .onSave = false}};
+    const std::vector<char> exact(name.begin(), name.end()); // so that a read past its end is seen
+    return luciole::textFormatterFor(formatters, {exact.data(), exact.size()}) != nullptr;
+  }
+
+  // Every text of up to `length` of these characters.
+  std::vector<std::string> texts(const std::vector<std::string>& characters, int length) {
+    std::vector<std::string> out{""};
+    for (std::size_t at = 0; length > 0; --length) {
+      for (const auto end = out.size(); at < end; ++at) {
+        for (const auto& character : characters) {
+          out.push_back(out[at] + character);
+        }
+      }
+    }
+    return out;
+  }
+
+  // * is any text and ? one character, as GLib has it for names that are UTF-8. A name can be any bytes, and one that
+  // belongs to no character counts as one.
+  void matchesNames() {
+    int fitting = 0;
+    for (const auto& pattern : texts({"a", "é", "*", "?"}, 4)) {
+      for (const auto& name : texts({"a", "é", "b"}, 4)) {
+        const bool expected = g_pattern_match_simple(pattern.c_str(), name.c_str()) != FALSE;
+        fitting += expected ? 1 : 0;
+        if (fits(pattern, name) != expected) {
+          std::println("{} and {}: {} expected", pattern, name, expected);
+          TEST_CHECK(false);
+        }
+      }
+    }
+    TEST_CHECK(fitting > 1000);
+    TEST_CHECK(fits("*.?s", "caf\xE9.rs") && fits("caf?.rs", "caf\xE9.rs") && !fits("caf??.rs", "caf\xE9.rs"));
+    TEST_CHECK(!fits("*.?s", "caf\xE9") && fits("*.?", "a.\xF0") && fits("?", "\xF0") && !fits("??", "\xF0"));
+    TEST_CHECK(fits("??", "\xF0\x9F") && fits("*?*.txt", "\xFC\xFC.txt") && !fits("*a?", "aa\xE9\xE9"));
+    TEST_CHECK(!fits("a*b*c", std::string(200, 'a') + "\xFF"));
+    // It takes no longer than the two are long, whatever is in them.
+    TEST_CHECK(!fits(std::string(50, '*') + "a*a*a*a*a*a*a*a*b", std::string(4000, 'a')));
+  }
+} // namespace
+
 // The preferences for the Incant editor: off unless turned on, checked like every other value, and saved.
 int main() {
+  matchesNames();
   using P = luciole::BrowserPreference;
   const luciole::test::TempFolder folder("luciole-incant-preferences");
   const luciole::ConfigPaths paths{
