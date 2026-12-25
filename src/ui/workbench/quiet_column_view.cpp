@@ -402,12 +402,6 @@ void luciole::QuietColumnView::applyHeader() {
   m_noticeLabel->setText(notice);
   show(*m_noticeBox, m_notice != QuietNotice::None);
   show(*m_grid, m_notice == QuietNotice::None && !m_blank);
-  // The header moves only with what it shows; a mark on a row repaints that row alone.
-  HeaderKey key{folder, m_content.columnPinned, m_notice, count, notice, m_textSize, m_blank};
-  if (!(m_headerKey == key)) {
-    m_headerKey = std::move(key);
-    markLayoutDirty();
-  }
 }
 
 // The rows and the header grow past their sizes with the line of text they hold.

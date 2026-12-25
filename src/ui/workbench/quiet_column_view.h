@@ -103,19 +103,6 @@ namespace luciole {
     void pointerLeft();
     void applyHeader();
 
-    // What the header shows, to tell a change of it from a change of the rows.
-    struct HeaderKey {
-      std::optional<Location> folder;
-      bool pinned = false;
-      QuietNotice notice = QuietNotice::None;
-      std::string count; // the shown texts, which a locale changes
-      std::string noticeText;
-      float textSize = 0;
-      bool blank = true;
-      bool operator==(const HeaderKey&) const = default;
-    };
-    std::optional<HeaderKey> m_headerKey;
-
     std::unique_ptr<Adapter> m_adapter;
     std::size_t m_column;
     QuietColumnContent m_content;
