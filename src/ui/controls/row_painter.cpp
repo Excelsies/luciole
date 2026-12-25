@@ -12,15 +12,7 @@
 
 namespace luciole {
   namespace {
-    constexpr std::string_view kMore = "…";   // after a line that was cut
-    constexpr std::uint32_t kMostOfOne = 255; // bytes of a character and its marks
-
-    // Whether `mark` is one without a cell that is drawn with the character before it.
-    bool joins(std::string_view text, const editing::RowCell& character, const editing::RowCell& mark) {
-      return mark.cells == 0
-          && mark.end - character.byte <= kMostOfOne
-          && editing::standInFor(text.substr(mark.byte, mark.end - mark.byte)).empty();
-    }
+    constexpr std::string_view kMore = "…"; // after a line that was cut
   } // namespace
 
   bool RowPainter::setFont(TextureManager& textures, double textSize, double scale) {
@@ -144,10 +136,8 @@ namespace luciole {
     const auto first = columnOf(std::floor(-x) - cellWide);
     const auto last = columnOf(-x + width + (2 * cellWide));
     auto token = row.tokens.begin();
-    const auto cells = row.cells.between(first, last);
-    for (std::size_t i = 0; i < cells.size(); ++i) {
-      auto cell = cells[i];
-      auto character = row.text.substr(cell.byte, cell.end - cell.byte);
+    for (const auto& cell : row.cells.between(first, last)) {
+      const auto character = row.text.substr(cell.byte, cell.end - cell.byte);
       if (character == " " || character == "\t") {
         continue;
       }
@@ -160,11 +150,6 @@ namespace luciole {
         // It has no room of its own, so a line between its neighbors tells of it.
         batch.addRect(x + (cell.column * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, m_quiet);
         continue;
-      }
-      // Marks without a cell are drawn as one with the character they belong to, so that the font sets them.
-      while (standIn.empty() && i + 1 < cells.size() && joins(row.text, cell, cells[i + 1])) {
-        cell.end = cells[++i].end;
-        character = row.text.substr(cell.byte, cell.end - cell.byte);
       }
       const auto* slot = glyph(standIn.empty() ? character : std::string_view(standIn), std::max(1U, cell.cells));
       if (slot != nullptr) {

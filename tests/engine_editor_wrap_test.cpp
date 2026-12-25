@@ -7,6 +7,7 @@
 #include "ui/controls/row_painter.h"
 #include "ui/text_input_client.h"
 
+#include <csignal>
 #include <linux/input-event-codes.h>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -233,6 +234,21 @@ namespace {
     });
     large.release(top.x + 1, top.y + 60);
     TEST_CHECK((large.selections().front() == Selection{.anchor = 0, .head = 100'003}));
+
+    // A click before that end is known ends the drag.
+    large.view->scrollTo(0, 0);
+    large.settle();
+    large.click(top.x + 200, top.y + 2);
+    large.settle();
+    large.click(top.x + 1, top.y + 2);
+    large.click(top.x + 1, top.y + 2);
+    large.press(top.x + 1, top.y + 2);
+    large.settle();
+    large.dispatcher.pointerMotion(top.x + 1, top.y + 60, ++large.serial);
+    large.release(top.x + 1, top.y + 60);
+    large.click(top.x + 200, top.y + 2);
+    large.settle();
+    TEST_CHECK(large.selections().front() == caret(1));
   }
 
   // Marks, matches, brackets, the link under the pointer and the names' numbers on rows that go on.
@@ -423,6 +439,7 @@ namespace {
 
     // Of a line that is larger than an input method is told, a part around the caret.
     WrapRig large(capture, std::string(100'000, 'y') + "\n");
+    large.width = 1600;
     large.focus();
     large.settle();
     large.select({caret(50'000)});
@@ -512,6 +529,92 @@ namespace {
     rig.view->setWrapped(true);
     rig.settle();
     TEST_CHECK(rig.view->lineHidden(1) && rig.view->lineHidden(6) && rig.rows().layout != 0);
+  }
+
+  // A drag by whole lines that ends before hidden ones takes what it takes where lines are whole, and opens nothing
+  // more.
+  void dragsLinesBesideHiddenOnes(::test::SceneCapture& capture) {
+    std::vector<Selection> taken;
+    std::vector<bool> closed;
+    for (const bool wrapped : {false, true}) {
+      WrapRig rig(capture, "before\none = [\n  1,\n  2,\n]\nafter\n", "a.py");
+      rig.view->setWrapped(wrapped);
+      rig.focus();
+      rig.settle();
+      rig.select({caret(9)});
+      rig.view->fold();
+      rig.settle();
+      TEST_CHECK(rig.view->lineHidden(2));
+      const auto from = *rig.view->cellRect(0, 0);
+      const auto to = *rig.view->cellRect(1, 0);
+      rig.click(from.x + 1, from.y + 2);
+      rig.click(from.x + 1, from.y + 2);
+      rig.press(from.x + 1, from.y + 2);
+      rig.dispatcher.pointerMotion(to.x + 1, to.y + 2, ++rig.serial);
+      rig.settle();
+      rig.release(to.x + 1, to.y + 2);
+      rig.settle();
+      taken.push_back(rig.selections().front());
+      closed.push_back(rig.view->lineHidden(2));
+    }
+    TEST_CHECK(taken[0] == taken[1] && closed[0] == closed[1] && !taken[0].empty());
+  }
+
+  // An engine that is busy holds the picture for a moment only, and what it has then is shown.
+  void goesOnWithoutAnAnswer(::test::SceneCapture& capture) {
+    WrapRig rig(capture, prose(300'000));
+    rig.settle();
+    const auto pid = incant::Engine::shared(program().value()).value()->pid();
+    const auto first = rig.cellAt(0)->y;
+    TEST_CHECK(::kill(pid, SIGSTOP) == 0);
+    rig.view->scrollTo(0, 20'000);
+    (void)rig.frame();
+    const bool held = rig.cellAt(0)->y == first;
+    Rig::until([&] {
+      (void)rig.frame();
+      return rig.cellAt(0)->y < first - 19'000;
+    });
+    TEST_CHECK(::kill(pid, SIGCONT) == 0);
+    TEST_CHECK(held);
+    rig.settle();
+    TEST_CHECK(rig.top() > 1000);
+
+    // Also when it is a layout with other room between the lines that does not come.
+    const auto at = rig.rows().rows[20].position;
+    const auto stood = rig.cellAt(at)->y;
+    const auto id = rig.view->extend({});
+    (void)add(rig, id, rig.rowOf(at).line, EditorElement::Place::Below, 0, 20);
+    rig.view->scrollTo(0, rig.view->scrollY() + 30);
+    Rig::until([&] { return rig.text->settled(); });
+    TEST_CHECK(::kill(pid, SIGSTOP) == 0);
+    Rig::until([&] {
+      (void)rig.frame();
+      return rig.cellAt(at)->y == stood - 30;
+    });
+    TEST_CHECK(::kill(pid, SIGCONT) == 0);
+    rig.settle();
+  }
+
+  // More elements below lines than a layout follows: those have no room and do not cover the text.
+  void leavesOutTooManyElements(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 1010; ++i) {
+      text += kWords + "\n";
+    }
+    WrapRig rig(capture, text);
+    rig.settle();
+    const auto id = rig.view->extend({});
+    std::vector<Placed> all;
+    all.reserve(1003);
+    for (std::uint32_t line = 0; line < 1003; ++line) {
+      all.push_back(add(rig, id, line, EditorElement::Place::Below, 0, 20));
+    }
+    rig.settle();
+    rig.view->scrollToLine(998);
+    rig.settle();
+    TEST_CHECK(rig.rows().layout != 0 && rig.view->maxScrollX() == 0);
+    TEST_CHECK(all[998].box->parent()->visible() && all[999].box->parent()->visible());
+    TEST_CHECK(!all[1000].box->parent()->visible() && !all[1002].box->parent()->visible());
   }
 
   // What is at the top stays there: through any width and back again, wrapped or not, and through edits elsewhere.
@@ -615,6 +718,9 @@ int main() {
   framesOverRows(*capture);
   composesOnRows(*capture);
   hidesAndMakesRoom(*capture);
+  dragsLinesBesideHiddenOnes(*capture);
+  leavesOutTooManyElements(*capture);
+  goesOnWithoutAnAnswer(*capture);
   keepsItsPlace(*capture);
   goesFar(*capture);
   return 0;

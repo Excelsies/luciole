@@ -362,8 +362,8 @@ With long lines wrapped (`EngineEditorView::setWrapped`), the engine breaks them
 - The view remembers a place in the text for its top: a position, and how far below that row's top it stands. Only a scroll or an edit takes a new one, so a width that changes and changes back leads to the same row.
 - Rows are asked for as lines are, before a scroll comes to them. A line to go to (`scrollToLine`) and a place whose row is not known are looked up by the engine.
 - The width leaves out the room of the scroll bar, whether there is one or not, and one cell for the blank or the caret after a full row. There is no sideways scrolling. Text that is being composed has no room in a full row, so that row alone moves left as far as its caret needs.
-- Marks without a cell are drawn as one with their character. A character that cannot be seen and has no cell is a line between its neighbors.
-- The engine leaves out hidden lines itself, so no lines below them are read apart. The room for an element is under the last row of its line, which the engine tells for the lines the layout lists, at most 1,000.
+- The engine says how many cells a character takes, marks included, and it is drawn in them: a wider one is made smaller, a narrower one stands in their middle. One that cannot be seen and has no cell is a line between its neighbors.
+- The engine leaves out hidden lines itself, so no lines below them are read apart. The room for an element is under the last row of its line, which the engine tells for the lines the layout lists, at most 1,000; elements below other lines are not shown.
 - A drag by whole lines reads the end of a line that is not known, and an input method gets at most about 4,000 bytes around the caret.
 - A text over 32 MiB has whole lines, also when it grows to that while it is edited, until wrapping is turned on anew. A view that closes leaves the text as it is, and the next one lays it out as it wants or ends that.
 

@@ -4,6 +4,7 @@
 #include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/engine_editor_folds.h"
+#include "ui/controls/engine_editor_wrap.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "wayland/wayland_seat.h"
 
@@ -552,7 +553,12 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     const auto index = row ? indexOf(*row) : std::nullopt;
     const bool beside = element.place == EditorElement::Place::Beside;
     const bool near = row && *row >= range.first && *row < range.last;
-    const bool inView = near && (!beside || (index && hasCells(*index)));
+    // A layout makes room for only so many. The others are not shown, as they would cover the rows below.
+    const auto fits = [&] {
+      return beside ? index && hasCells(*index)
+                    : !laidOut() || std::ranges::contains(m_wrap->shown.listedFor, element.id);
+    };
+    const bool inView = near && fits();
     element.slot->setVisible(inView);
     if (!inView) {
       continue;
