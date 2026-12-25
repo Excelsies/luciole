@@ -102,7 +102,9 @@ namespace luciole {
     // The text is not here: requestFileBytes() asks for it.
     std::expected<std::string, std::string> fileBytes() const override;
     void requestFileBytes(FileBytes done) override;
+    // Waits for what an .editorconfig says when that is not known yet, but not for long.
     void requestSave(std::move_only_function<void(SaveBytes save)> done) override;
+    bool working() const override { return m_formatting && m_formatting->running(); }
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override;
     bool savesCopy() const override { return m_text.closed(); }
@@ -138,6 +140,7 @@ namespace luciole {
     void seek(TextPlace place);
     // The view's command for it, which is there only while there is something to format with.
     void offerFormatting();
+    void tidyThenSave(std::move_only_function<void(SaveBytes save)> done);
     void formatThenSave(std::move_only_function<void(SaveBytes save)> done);
     std::string closedSentence() const;
     void sayClosed();
@@ -154,6 +157,7 @@ namespace luciole {
     std::unique_ptr<EditorStyle> m_style;             // none while nothing says how to write
     std::unique_ptr<EditorFormatting> m_formatting;   // none for a text without a file
     std::uint32_t m_formatCommand = 0;                // the number of the view's extension; 0 while there is none
+    int m_saves = 0;                                  // that wait for their bytes; no command formats meanwhile
     std::optional<Location> m_marked;                 // whose changes are to be marked
     std::unique_ptr<EditorChangeMarks> m_changeMarks; // while there is a view, and gone before it
     std::optional<TextPlace> m_restoring;             // until the caret is there

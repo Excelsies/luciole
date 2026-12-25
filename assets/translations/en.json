@@ -983,6 +983,7 @@
       "whole-words": "Whole words"
     },
     "format": {
+      "another-text": "{program} gave a text with next to none of the words of this one.",
       "complained": "{program}: {complaint}",
       "empty": "{program} gave an empty text.",
       "failed": "{program} ended with {status}.",
@@ -990,6 +991,7 @@
       "not-found": "{program} is not in PATH.",
       "not-started": "{program} did not start: {reason}",
       "not-text": "{program} gave something that is not UTF-8 text.",
+      "overtaken": "{program} was started again for a newer text.",
       "saved-unformatted": "Saved as it was, not formatted. {reason}",
       "text-changed": "The text changed while {program} ran.",
       "too-long": "{program} took longer than {seconds} seconds.",

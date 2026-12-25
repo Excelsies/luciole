@@ -342,7 +342,7 @@ test_table = [
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'preview-edit-engine', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
-    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'preview-edit-formatted', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,

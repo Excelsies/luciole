@@ -36,19 +36,21 @@ namespace luciole {
     bool running() const noexcept { return m_running; }
     bool onSave() const noexcept { return m_formatter && m_formatter->onSave; }
 
-    // Formats the text on the user's command, unless that or a save's is still going on. `failed` hears why nothing
-    // came of a program, in one sentence; what the engine refuses the text tells itself.
+    // Formats the text on the user's command, unless a program is at work. `failed` hears why nothing came of a
+    // program, in one sentence, but not when a save's took its place; what the engine refuses the text tells itself.
     void format(std::function<void(const std::string& reason)> failed);
-    // Formats these bytes, the text of `revision`, with the program. `done` gets nothing once the text is laid out, or
-    // else why it is as it was.
-    void formatForSave(
-        std::string bytes, std::uint64_t revision,
-        std::move_only_function<void(std::optional<std::string> failure)> done
-    );
+    struct Failure {
+      std::string reason;     // one sentence
+      bool overtaken = false; // as another run took the place of this one
+    };
+    using Done = std::move_only_function<void(std::optional<Failure> failure)>;
+    // Formats these bytes, the text of `revision`, with the program, which goes before a command's. A text that has
+    // next to nothing of these bytes counts as none. `done` always hears, unless this is gone: nothing once the text
+    // is laid out, or else why it is as it was.
+    void formatForSave(std::string bytes, std::uint64_t revision, Done done);
 
   private:
-    using Done = std::move_only_function<void(std::optional<std::string> failure)>;
-    void run(std::string bytes, std::uint64_t revision, Done done);
+    void run(std::string bytes, std::uint64_t revision, bool saves, Done done);
 
     incant::EditedText& m_text;
     std::filesystem::path m_file;

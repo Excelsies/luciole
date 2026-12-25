@@ -1,13 +1,16 @@
 #pragma once
 
+#include "core/timer_manager.h"
 #include "fs/cancel_token.h"
 #include "incant/edited_text.h"
 #include "incant/protocol.h"
 
+#include <chrono>
 #include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -27,6 +30,8 @@ namespace luciole {
   // The text is the engine's and outlives this. Main thread only.
   class EditorStyle {
   public:
+    static constexpr std::chrono::milliseconds kPatience{1000};
+
     EditorStyle(incant::EditedText& text, std::filesystem::path file);
     ~EditorStyle();
     EditorStyle(const EditorStyle&) = delete;
@@ -36,6 +41,9 @@ namespace luciole {
 
     // Reads the files again. What they said before holds until it is known what they say now.
     void read();
+    // Calls back once it is first known what they say, at once when that was before, and after kPatience at the latest;
+    // not at all once this is gone.
+    void whenKnown(std::move_only_function<void()> then);
     // They are being read, or the engine has not said yet what they mean.
     bool reading() const noexcept { return m_reading; }
     // Cleans the text as far as they say so, as one undo step, when it has changes and the engine can.
@@ -43,12 +51,16 @@ namespace luciole {
 
   private:
     void take(const std::vector<incant::ConfigFile>& files);
+    void known();
 
     incant::EditedText& m_text;
     std::filesystem::path m_file;
     CancelToken m_token;
     incant::TidyOptions m_tidies;
     bool m_reading = false;
+    bool m_known = false; // or waited for long enough
+    std::vector<std::move_only_function<void()>> m_waiting;
+    Timer m_patience;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };
 } // namespace luciole

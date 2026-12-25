@@ -1,3 +1,4 @@
+#include "app/page/formatter_check.h"
 #include "app/page/formatter_program.h"
 #include "temp_folder.h"
 #include "test_check.h"
@@ -5,7 +6,9 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <fcntl.h>
 #include <filesystem>
+#include <format>
 #include <fstream>
 #include <functional>
 #include <glib.h>
@@ -13,8 +16,11 @@
 #include <print>
 #include <source_location>
 #include <string>
+#include <string_view>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 
 // The user's formatters: how they are found and started, what they are given, which answers count, and that nothing of
 // one is left.
@@ -97,6 +103,9 @@ namespace {
     g_setenv("XDG_ACTIVATION_TOKEN", "token", TRUE);
     TEST_CHECK(run(folder, "cat >/dev/null; echo \"[$XDG_ACTIVATION_TOKEN]\"") == "[]\n");
     g_unsetenv("XDG_ACTIVATION_TOKEN");
+    g_setenv("DESKTOP_STARTUP_ID", "id", TRUE);
+    TEST_CHECK(run(folder, "cat >/dev/null; echo \"[$DESKTOP_STARTUP_ID]\"") == "[]\n");
+    g_unsetenv("DESKTOP_STARTUP_ID");
   }
 
   void refusesBadAnswers() {
@@ -125,6 +134,17 @@ namespace {
     refuses(formats("ours"), "not in PATH");
     g_setenv("PATH", ("/nowhere:" + ours.parent_path().native() + ":" + path).c_str(), TRUE);
     TEST_CHECK(formats("ours") == "ours\n");
+    // A folder of that name and a file that is no program do not hide it.
+    fs::create_directories(folder.temp.path() / "folder/ours");
+    folder.script("plain/ours", "echo plain");
+    TEST_CHECK(::chmod((folder.temp.path() / "plain/ours").c_str(), 0600) == 0);
+    for (const char* first : {"folder", "plain"}) {
+      const auto before = (folder.temp.path() / first).native() + ":";
+      g_setenv("PATH", std::format("{}{}:{}", before, ours.parent_path().native(), path).c_str(), TRUE);
+      TEST_CHECK(formats("ours") == "ours\n");
+      g_setenv("PATH", (before + path).c_str(), TRUE);
+      refuses(formats("ours"), "not in PATH");
+    }
     // Nothing of the project's is found, also when PATH has a folder that would be looked for in it.
     const auto before = fs::current_path();
     fs::current_path(folder.project);
@@ -135,6 +155,47 @@ namespace {
     fs::current_path(before);
     g_setenv("PATH", path.c_str(), TRUE);
     refuses(formats("/nowhere/at/all"), "did not start");
+  }
+
+  std::string words(int first, int count) {
+    std::string out;
+    for (int i = first; i < first + count; ++i) {
+      out += std::format("Word{} ", i);
+    }
+    return out;
+  }
+
+  void knowsAnotherText() {
+    // One word in ten is enough, and fewer than 20 are none to judge by.
+    TEST_CHECK(nearlyAllGone(words(0, 20), words(19, 1)) && !nearlyAllGone(words(0, 20), words(18, 2)));
+    TEST_CHECK(nearlyAllGone(words(0, 21), words(19, 2)) && !nearlyAllGone(words(0, 21), words(18, 3)));
+    TEST_CHECK(nearlyAllGone(words(0, 20), "All done!") && !nearlyAllGone(words(0, 19), "All done!"));
+    TEST_CHECK(nearlyAllGone(words(0, 20), "") && nearlyAllGone(words(0, 20), "word1 word1 word1"));
+    // Words of the text many times over are not many words.
+    TEST_CHECK(!nearlyAllGone(words(0, 5) + words(0, 5) + words(0, 5) + words(0, 5) + words(0, 5), "done"));
+    // Blanks, case, quotes and order are the formatter's.
+    TEST_CHECK(!nearlyAllGone(
+        "SELECT a1,b2,c3,d4,e5,f6,g7,h8,i9,j10,k11,l12,m13,n14,o15,p16,q17,r18,s19,t20",
+        "select\n  \"A1\",\n  \"B2\"\n  \"C3\""
+    ));
+    // A language without blanks, also when its letters are written as numbers.
+    const std::string many = "一丁七万丈三上下不与丐丑专且世丘丙业丛东丝丢两严";
+    TEST_CHECK(
+        nearlyAllGone(many, "done") && !nearlyAllGone(many, "丝丢两") && !nearlyAllGone(many, "\\u4e1d\\u4e22\\u4E24")
+    );
+    TEST_CHECK(nearlyAllGone(many, "\\u4e1") && nearlyAllGone(many, "\\u00zz \\"));
+    // Only its start and so many words are looked for, also when that ends within a character.
+    TEST_CHECK(!nearlyAllGone(std::string((1024 * 1024) - 1, ' ') + many, "done"));
+    TEST_CHECK(nearlyAllGone(words(0, 100'000), words(50'000, 50'000)));
+    // A large one takes no time worth to speak of.
+    std::string large = words(0, 100);
+    while (large.size() < 4'000'000) {
+      large += "a line of some length, of which there are many\n";
+    }
+    const auto start = std::chrono::steady_clock::now();
+    TEST_CHECK(nearlyAllGone(words(0, 100), large.substr(1000)));
+    std::println("{}", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start));
+    TEST_CHECK(std::chrono::steady_clock::now() - start < 20s);
   }
 
   // The time limit and a cancelled run end the program and all it started.
@@ -170,12 +231,102 @@ namespace {
     TEST_CHECK(ended());
     TEST_CHECK(std::chrono::steady_clock::now() - start < 15s);
   }
+
+  std::string leftInThePipe() { return std::string(std::size_t{900} * 1024, 'x') + "end"; }
+
+  // This program as a formatter that has ended long before all it wrote is read.
+  int writesAndEnds() {
+    const auto text = leftInThePipe();
+    const bool fits = ::fcntl(STDOUT_FILENO, F_SETPIPE_SZ, 1024 * 1024) >= 0;
+    return fits && ::write(STDOUT_FILENO, text.data(), text.size()) == std::ssize(text) ? 0 : 1;
+  }
+
+  void readsWhatIsLeft() {
+    const Folder folder;
+    const auto self = fs::read_symlink("/proc/self/exe").native();
+    const FormatterLimits limits{.output = 1024 * 1024, .time = 20s};
+    for (int i = 0; i < 20; ++i) {
+      TEST_CHECK(runFormatter({self, "--writes-and-ends"}, folder.file, "", limits, {}) == leftInThePipe());
+    }
+  }
+
+  // What left the program's group is not ended with it. It holds the output open, which the text does not wait for.
+  void waitsForNobodyElse() {
+    const Folder folder;
+    const auto pid = folder.temp.path() / "pid";
+    // It runs on, but for one that wrote where nobody reads any more.
+    const auto stops = [&](bool writes = false) {
+      int left = 0;
+      std::ifstream(pid) >> left;
+      fs::remove(pid);
+      TEST_CHECK(left > 0 && (writes || ::kill(left, 0) == 0));
+      (void)::kill(left, SIGKILL);
+    };
+    const std::string leaves = "setsid sh -c 'echo $$ > "
+        + pid.native()
+        + "; BODY' & "
+          "while [ ! -s "
+        + pid.native()
+        + " ]; do sleep 0.01; done";
+    const auto script = [&](const std::string& body) {
+      auto out = leaves;
+      return out.replace(out.find("BODY"), 4, body);
+    };
+    std::string much;
+    while (much.size() < 900'000) {
+      much += "a line of some length, of which there are many\n";
+    }
+    const auto start = std::chrono::steady_clock::now();
+    TEST_CHECK(run(folder, script("exec sleep 100") + "; cat", much) == much);
+    stops();
+    refuses(run(folder, script("exec sleep 100") + "; cat; echo wrong >&2; exit 2"), "wrong");
+    stops();
+    // It writes on and on, a little or as much as it can.
+    const auto little = run(folder, script("while :; do echo x; echo y >&2; sleep 0.01; done") + "; cat");
+    TEST_CHECK(little && little->contains("text\n"));
+    stops(true);
+    refuses(run(folder, script("exec yes") + "; cat"), "more than");
+    stops(true);
+    TEST_CHECK(run(folder, script("exec yes >&2") + "; cat") == "text\n");
+    stops(true);
+    TEST_CHECK(std::chrono::steady_clock::now() - start < 15s);
+    // The time is the program's: what it wrote before its end counts, also when its end comes with the limit's.
+    TEST_CHECK(run(folder, script("exec sleep 100") + "; cat; sleep 0.9", "x", {.output = 100, .time = 1500ms}) == "x");
+    stops();
+  }
+
+  // Luciole is killed while a program runs, which has no one left to end it.
+  void endsWithLuciole() {
+    const Folder folder;
+    const auto pid = folder.temp.path() / "pid";
+    const auto luciole = ::fork();
+    TEST_CHECK(luciole >= 0);
+    if (luciole == 0) {
+      (void)run(folder, "echo $$ > '" + pid.native() + "'; exec sleep 100");
+      ::_exit(0);
+    }
+    int program = 0;
+    for (int i = 0; i < 5000 && program == 0; ++i) {
+      std::ifstream(pid) >> program;
+      std::this_thread::sleep_for(1ms);
+    }
+    TEST_CHECK(program > 0 && ::kill(program, 0) == 0);
+    TEST_CHECK(::kill(luciole, SIGKILL) == 0 && ::waitpid(luciole, nullptr, 0) == luciole);
+    TEST_CHECK(gone(program));
+  }
 } // namespace
 
-int main() {
+int main(int argc, char** argv) {
+  if (argc > 1 && std::string_view(argv[1]) == "--writes-and-ends") {
+    return writesAndEnds();
+  }
   givesTheText();
   refusesBadAnswers();
   findsPrograms();
+  knowsAnotherText();
   leavesNothing();
+  readsWhatIsLeft();
+  waitsForNobodyElse();
+  endsWithLuciole();
   return 0;
 }

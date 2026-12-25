@@ -21,7 +21,9 @@ namespace luciole {
   // program, by an absolute path or by a name that is looked for in the absolute folders of PATH, and its arguments,
   // in which {file} stands for the path of `file`. No shell takes part. It works in the file's folder, in a process
   // group of its own, and nothing of that group is left when this returns: it is killed when the program ends, goes
-  // past a limit or is cancelled.
+  // past a limit or is cancelled. A process that left the group, as one in a session of its own, runs on; what the
+  // program wrote before its end counts all the same. When this process is killed, so is the program, but not what the
+  // program started.
   std::expected<std::string, std::string> runFormatter(
       const std::vector<std::string>& command, const std::filesystem::path& file, std::string_view text,
       const FormatterLimits& limits, const CancelToken& token

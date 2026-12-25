@@ -4,11 +4,15 @@
 #include "fs/background_job.h"
 #include "temp_folder.h"
 
+#include <atomic>
+#include <chrono>
+#include <csignal>
 #include <filesystem>
 #include <format>
 #include <fstream>
 #include <string>
 #include <sys/stat.h>
+#include <vector>
 
 // The .editorconfig files of a project: which are read, what keeps all of them from counting, and what a save does to
 // the text because of them.
@@ -75,6 +79,16 @@ namespace {
     TEST_CHECK(paths(file).size() == 2);
     tree.write(".editorconfig", std::string(kEditorConfigBytes - 2, '#'));
     TEST_CHECK(!readEditorConfigs(file, CancelToken{}));
+    // And there may be so many.
+    fs::path deep;
+    for (std::size_t i = 1; i < kMostEditorConfigs; ++i) {
+      deep /= "d";
+      tree.write(deep / ".editorconfig", "#");
+    }
+    tree.write(".editorconfig", "#");
+    TEST_CHECK(paths(tree.write(deep / "f.rs", "")).size() == kMostEditorConfigs);
+    tree.write(deep / "d/.editorconfig", "#");
+    TEST_CHECK(!readEditorConfigs(tree.write(deep / "d/f.rs", ""), CancelToken{}));
     if (::geteuid() != 0) {
       tree.write(".editorconfig", "top");
       TEST_CHECK(::chmod(top.c_str(), 0) == 0);
@@ -164,6 +178,65 @@ namespace {
     }
   }
 
+  // A save before they are read waits for them, but not for long.
+  void waitsForTheFirstRead() {
+    const Tree tree;
+    tree.write(".editorconfig", kTidies);
+    const auto file = tree.write("a.rs", "");
+    for (const bool stuck : {false, true}) {
+      std::atomic<bool> done = !stuck;
+      auto engine = incant::Engine::start(*program());
+      TEST_CHECK(engine.has_value());
+      EngineEditSession session(std::move(*engine));
+      bool open = false;
+      session.open("a.rs", "a  \nb", [&](auto result) { open = result.has_value(); });
+      Rig::until([&] { return open; });
+      for (int i = 0; stuck && i < 100; ++i) { // so there is no worker for the files
+        runJob<int>(
+            [&done] {
+              done.wait(false);
+              return 0;
+            },
+            [](const auto&) {}
+        );
+      }
+      const_cast<incant::EditedText&>(session.text()).edit(incant::request::insert("x"));
+      session.followStyle(file);
+      std::vector<std::string> given;
+      const auto start = std::chrono::steady_clock::now();
+      for (int i = 0; i < 2; ++i) {
+        session.requestSave([&](const PreviewEditSession::SaveBytes& save) {
+          given.push_back(save.bytes.value_or("none"));
+        });
+      }
+      TEST_CHECK(given.empty() && session.style()->reading());
+      Rig::until([&] { return given.size() == 2; });
+      TEST_CHECK(session.style()->reading() == stuck);
+      TEST_CHECK(given == std::vector<std::string>(2, stuck ? "xa  \nb" : "xa\nb\n"));
+      TEST_CHECK(!stuck || std::chrono::steady_clock::now() - start >= EditorStyle::kPatience);
+      done = true;
+      done.notify_all();
+      // It waits that long once only, and what they say counts as soon as it is known.
+      Rig::until([&] { return !session.style()->reading(); });
+      session.requestSave([&](const PreviewEditSession::SaveBytes& save) {
+        given.push_back(save.bytes.value_or("none"));
+      });
+      Rig::until([&] { return given.size() == 3; });
+      TEST_CHECK(given.back() == "xa\nb\n");
+      waitForBackgroundJobs();
+      Rig::pump();
+    }
+    // Dropped while a save waits.
+    auto engine = incant::Engine::start(*program());
+    TEST_CHECK(engine.has_value());
+    auto session = std::make_unique<EngineEditSession>(std::move(*engine));
+    session->followStyle(file);
+    session->requestSave([](const auto&) { TEST_CHECK(false); });
+    session.reset();
+    waitForBackgroundJobs();
+    Rig::pump();
+  }
+
   void indentsAsTheySay() {
     const Tree tree;
     tree.write(".editorconfig", "[*]\nindent_style = space\nindent_size = 3\n");
@@ -190,6 +263,66 @@ namespace {
     TEST_CHECK(session.save() == "xxx\na\n");
     session.edit(incant::request::insert(" \n"));
     TEST_CHECK(session.save() == "xxx\n \na\n");
+  }
+
+  // When the engine refuses them, what the ones before said no longer holds.
+  void countsNoneWhenTheEngineRefuses() {
+    const Tree tree;
+    tree.write(".editorconfig", kTidies);
+    const Session session(tree.write("a.rs", ""), "a \n");
+    session.edit(incant::request::insert("x"));
+    // Luciole reads it, but it gets too large with what stands for bytes that are no text.
+    tree.write(".editorconfig", std::string(kTidies) + "#" + std::string(kEditorConfigBytes / 2, '\xE9') + "\n");
+    TEST_CHECK(session.save() == "xa\n"); // as they were when it was opened
+    session.edit(incant::request::insert(" \n"));
+    TEST_CHECK(session.save() == "x \na\n");
+  }
+
+  // Only the last read counts, however late what came of the one before is there.
+  void forgetsWhatWasReadBefore() {
+    for (const bool asked : {false, true}) {
+      const Tree tree;
+      const Session session(tree.write("a.rs", ""), "a \n");
+      const auto revision = session.edited->revision();
+      std::atomic<bool> done = false;
+      const auto pumpFor = [](std::chrono::milliseconds time) {
+        for (const auto start = std::chrono::steady_clock::now(); std::chrono::steady_clock::now() - start < time;) {
+          Rig::pump();
+        }
+      };
+      if (asked) {
+        TEST_CHECK(::kill(session.engine->pid(), SIGSTOP) == 0); // so that its answer is late
+      }
+      tree.write(".editorconfig", kTidies);
+      session.edited->saved(revision);
+      waitForBackgroundJobs();
+      if (asked) {
+        pumpFor(std::chrono::milliseconds(100));
+      }
+      for (int i = 0; i < 100; ++i) { // and no worker is there for the next one
+        runJob<int>(
+            [&done] {
+              done.wait(false);
+              return 0;
+            },
+            [](const auto&) {}
+        );
+      }
+      fs::remove(tree.root / ".editorconfig");
+      session.edited->saved(revision);
+      if (asked) {
+        TEST_CHECK(::kill(session.engine->pid(), SIGCONT) == 0);
+      }
+      pumpFor(std::chrono::milliseconds(300));
+      TEST_CHECK(session.edited->style()->reading());
+      done = true;
+      done.notify_all();
+      session.settle();
+      session.edit(incant::request::insert("x"));
+      TEST_CHECK(session.save() == "xa \n");
+      waitForBackgroundJobs();
+      Rig::pump();
+    }
   }
 
   // Dropped while they are read, or while the engine is asked.
@@ -224,8 +357,11 @@ int main() {
     return 77;
   }
   tidiesAsTheySay();
+  waitsForTheFirstRead();
   indentsAsTheySay();
   followsTheFiles();
+  countsNoneWhenTheEngineRefuses();
+  forgetsWhatWasReadBefore();
   endsAtAnyTime();
   return 0;
 }

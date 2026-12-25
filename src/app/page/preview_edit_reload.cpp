@@ -26,6 +26,9 @@ namespace luciole {
             return;
           }
           m_reload.reset();
+          if (file && file->identity == m_identity) {
+            return; // a listing from before the last save: the text is what the file holds
+          }
           // Typing may have begun meanwhile, and the file may be one the editor does not take.
           if (!file || !m_session->mayReload() || m_gate.saving()) {
             apply(m_gate.changedOnDisk());

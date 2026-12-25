@@ -29,6 +29,7 @@ namespace luciole {
     constexpr Logger kLog("text-engine");
     constexpr std::chrono::milliseconds kCheck{50}; // of the token and of a program that closed nothing
     constexpr std::chrono::milliseconds kExitCheck{1};
+    constexpr std::chrono::milliseconds kAfterEnd{200}; // for those it started to end their output as well
     constexpr std::size_t kStep = std::size_t{64} * 1024;
     constexpr std::size_t kComplaintBytes = 2000;
     constexpr std::size_t kShownComplaint = 200;
@@ -249,12 +250,13 @@ namespace luciole {
     std::string output;
     std::string complaint;
     std::optional<siginfo_t> end;
+    Clock::time_point enough = deadline; // once it has ended
     while (!end || pipes->output.valid() || pipes->complaints.valid()) {
       if (token.cancelled()) {
         return std::unexpected(i18n::tr("common.cancelled-message"));
       }
       const auto now = Clock::now();
-      if (now >= deadline) {
+      if (now >= deadline && !end) {
         const auto seconds = std::chrono::ceil<std::chrono::seconds>(limits.time).count();
         return std::unexpected(i18n::tr("editing.format.too-long", "program", name, "seconds", seconds));
       }
@@ -263,6 +265,7 @@ namespace luciole {
         if (end) {
           (void)::kill(-child.pid, SIGKILL); // what it left behind may hold its output open
           pipes->input = Fd();
+          enough = now + kAfterEnd;
         }
       }
       std::array<pollfd, 3> ends{
@@ -271,10 +274,16 @@ namespace luciole {
           pollfd{.fd = pipes->complaints.get(), .events = POLLIN, .revents = 0},
       };
       const bool open = pipes->output.valid() || pipes->complaints.valid();
-      const auto left = std::chrono::ceil<std::chrono::milliseconds>(deadline - now);
+      const auto left = std::max(
+          std::chrono::milliseconds(0), std::chrono::ceil<std::chrono::milliseconds>((end ? enough : deadline) - now)
+      );
       const auto wait = std::min(left, open ? kCheck : kExitCheck);
       if (::poll(ends.data(), ends.size(), static_cast<int>(wait.count())) < 0) {
         continue; // interrupted
+      }
+      // All it wrote was in the pipe when it ended. Whoever still holds that is a process that left the group.
+      if (end && now >= enough && ends[1].revents == 0) {
+        break;
       }
       if (ends[0].revents != 0 && !give(pipes->input.get(), text)) {
         pipes->input = Fd();

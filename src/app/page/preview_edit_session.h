@@ -105,6 +105,8 @@ namespace luciole {
         done({.bytes = std::move(bytes), .revision = at});
       });
     }
+    // A program is at work on the text, in the file's folder.
+    virtual bool working() const { return false; }
     // The model failed, and its bytes are a copy that may miss an edit: a save writes them to a new file beside this
     // one, which stays as it is.
     virtual bool savesCopy() const { return false; }

@@ -197,7 +197,11 @@ command = ["prettier", "--stdin-filepath", "{file}"]
 on_save = true
 ```
 
-The first entry with a fitting name in `files` counts; `*` stands for any text and `?` for one character. `command` is the program and its arguments, in which `{file}` stands for the file's path. The program is a name that is looked for in `PATH`, or an absolute path. It reads the text on its standard input and writes the formatted text to its standard output. It is started directly, without a shell, in the file's folder, only by the Format command and, with `on_save`, by a save. It may take 10 seconds and write 32 MiB; it and what it started are ended with it, and with the editor.
+The first entry with a fitting name in `files` counts; `*` stands for any text and `?` for one character, or for one byte where a name is not UTF-8. `command` is the program and its arguments, in which `{file}` stands for the file's path. The program is a name that is looked for in `PATH`, or an absolute path. It reads the text on its standard input and writes the formatted text to its standard output, and must not write the file itself: Luciole does that, with its checks. Many formatters change the file unless an argument says otherwise. The program is started directly, without a shell, in the file's folder, only by the Format command and, with `on_save`, by a save.
+
+It may take 10 seconds and write 32 MiB. When it ends or goes past a limit, or the editor closes, it and what it started are ended. A process that it put into a session or process group of its own (`setsid`, a daemon) runs on; the text counts without waiting for that one. When Luciole is killed or crashes, the program ends with it, but what the program started may run on.
+
+What a program prints with success is taken for the formatted text. A save therefore leaves the formatter out, and the edit bar says so, when under 10% of the different words of the text are still in the output and the text has at least 20 of them, as with a program that prints only a message. In a shorter text that is not noticed. The Format command takes such an output, as Ctrl+Z brings the text back.
 
 Luciole never takes a command from a file of a project. Many formatters read a configuration in the project, though, and some of them run code from there: use `on_save` for those only in projects you trust.
 

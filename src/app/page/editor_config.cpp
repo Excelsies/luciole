@@ -119,20 +119,46 @@ namespace luciole {
           if (const auto* style = std::get_if<incant::Style>(&reply)) {
             m_tidies = style->tidies;
             m_reading = false;
+            known();
             return;
           }
-          m_tidies = {};
           const auto* const failure = std::get_if<incant::Failure>(&reply);
           kLog.warn(
               "no .editorconfig counts for {}: {}", m_file.native(), failure != nullptr ? failure->message : "no answer"
           );
           if (!none) {
-            take({}); // the engine still goes by the ones before
+            take({}); // until that is answered the engine, and so this, goes by the ones before
           } else {
             m_reading = false;
+            known();
           }
         }
     );
+  }
+
+  void EditorStyle::whenKnown(std::move_only_function<void()> then) {
+    if (m_known) {
+      then();
+      return;
+    }
+    m_waiting.push_back(std::move(then));
+    if (!m_patience.active()) {
+      m_patience.start(kPatience, [this] {
+        kLog.warn("{} is saved before its .editorconfig files are read", m_file.native());
+        known();
+      });
+    }
+  }
+
+  void EditorStyle::known() {
+    m_known = true;
+    m_patience.stop();
+    const std::weak_ptr<int> alive = m_alive;
+    for (auto& then : std::exchange(m_waiting, {})) {
+      if (!alive.expired()) {
+        then();
+      }
+    }
   }
 
   void EditorStyle::tidy() {

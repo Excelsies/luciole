@@ -7,9 +7,12 @@
 #include <chrono>
 #include <csignal>
 #include <filesystem>
+#include <format>
 #include <fstream>
+#include <optional>
 #include <string>
 #include <sys/stat.h>
+#include <vector>
 
 // Formatting the edited text by the engine's rules and with a program of the user's, on a command and with a save: what
 // is put in is one step to undo, an answer to a text that has changed is not, and a failure changes nothing.
@@ -194,6 +197,73 @@ namespace {
     TEST_CHECK(edited.said.empty());
   }
 
+  // A command that comes with a save, at once or a little later: the save ends, laid out, and the command does nothing.
+  void savesWhateverIsPressed() {
+    for (const bool onSave : {true, false}) {
+      for (const int turns : {0, 1, 2, 3, 5, 10, 30}) {
+        Edited edited("a.txt", "text\n", shell("sleep 0.05; tr a-z A-Z", onSave));
+        edited.text().edit(incant::request::insert("x"));
+        const auto saved = edited.save([&] {
+          for (int turn = 0; turn < turns; ++turn) {
+            Rig::pump();
+          }
+          TEST_CHECK(edited.press());
+        });
+        TEST_CHECK(saved.bytes == (onSave ? "XTEXT\n" : "xtext\n") && saved.remark.empty());
+        TEST_CHECK(edited.said.empty());
+      }
+    }
+    // Whatever takes the program's place, who asked before hears of it.
+    Edited edited("a.txt", "text\n", shell("sleep 0.3; tr a-z A-Z", true));
+    edited.text().edit(incant::request::insert("x"));
+    std::vector<PreviewEditSession::SaveBytes> given;
+    const auto ask = [&] {
+      edited.session->requestSave([&](PreviewEditSession::SaveBytes bytes) { given.push_back(std::move(bytes)); });
+    };
+    ask();
+    Rig::until([&] { return edited.session->formatting()->running(); });
+    ask();
+    Rig::until([&] { return given.size() == 2; });
+    TEST_CHECK(given[0].bytes == "xtext\n" && !given[0].remark.empty());
+    TEST_CHECK(given[1].bytes == "XTEXT\n" && given[1].remark.empty());
+    edited.settle();
+    TEST_CHECK(edited.press()); // and the key works again
+    edited.settle();
+    TEST_CHECK(edited.said.empty());
+  }
+
+  // Some programs print what they did and end with 0, which must not become the file. The command puts it in, as the
+  // text comes back with one key.
+  void savesNoStatusLine() {
+    std::string text;
+    for (int i = 0; i < 30; ++i) {
+      text += std::format("word{} of line\n", i);
+    }
+    Edited edited("a.txt", text, shell("cat >/dev/null; echo 'All done! 1 file reformatted.'", true));
+    edited.text().edit(incant::request::insert("x"));
+    const auto saved = edited.save();
+    TEST_CHECK(saved.bytes == "x" + text && saved.remark.contains("sh gave"));
+    TEST_CHECK(edited.press());
+    edited.settle();
+    TEST_CHECK(edited.content() == "All done! 1 file reformatted.\n" && edited.said.empty());
+    edited.text().edit(incant::request::undo());
+    TEST_CHECK(edited.content() == "x" + text);
+  }
+
+  // The mark is the document's: no program is given it, and one that writes it adds none.
+  void keepsTheByteOrderMark() {
+    const std::string script =
+        "t=$(cat; echo .); m=$(printf '\\357\\273\\277'); "
+        "case \"$t\" in \"$m\"*) echo given;; *) printf '%s%s' \"$m\" \"${t%.}\"; echo end;; esac";
+    for (const bool marked : {true, false}) {
+      const std::string mark = marked ? "\xEF\xBB\xBF" : "";
+      Edited edited("a.txt", mark + "text\n", shell(script));
+      TEST_CHECK(edited.press());
+      edited.settle();
+      TEST_CHECK(edited.content() == mark + "text\nend\n" && edited.said.empty());
+    }
+  }
+
   // The editor goes while the program runs, which goes with it.
   void endsAtAnyTime() {
     for (const bool saves : {false, true}) {
@@ -227,6 +297,21 @@ namespace {
       }
     }
     // The engine is killed meanwhile: a save still has the bytes it had.
+    {
+      Edited edited("a.txt", "text\n");
+      // The engine takes nothing more by the time the laid out text comes, and is killed when that is asked back.
+      edited.session->setFormatters(shell(std::format("kill -STOP {}; tr a-z A-Z", edited.session->enginePid()), true));
+      edited.text().edit(incant::request::insert("x"));
+      (void)edited.content();
+      std::optional<PreviewEditSession::SaveBytes> given;
+      edited.session->requestSave([&](PreviewEditSession::SaveBytes bytes) { given = std::move(bytes); });
+      Rig::until([&] { return edited.session->formatting()->running(); });
+      Rig::until([&] { return !edited.session->formatting()->running(); });
+      TEST_CHECK(!given && edited.text().revision() > 1);
+      TEST_CHECK(::kill(edited.session->enginePid(), SIGKILL) == 0);
+      Rig::until([&] { return given.has_value(); });
+      TEST_CHECK(given->bytes == "xtext\n");
+    }
     Edited edited("a.txt", "text\n", shell("sleep 0.3; tr a-z A-Z", true));
     edited.text().edit(incant::request::insert("x"));
     std::optional<PreviewEditSession::SaveBytes> given;
@@ -264,6 +349,9 @@ int main() {
   formatsWithAProgram();
   changesNothingOnFailure();
   formatsWithASave();
+  savesWhateverIsPressed();
+  savesNoStatusLine();
+  keepsTheByteOrderMark();
   endsAtAnyTime();
   growsWithTheText();
   return 0;

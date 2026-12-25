@@ -181,7 +181,8 @@ namespace luciole {
   }
 
   bool PreviewEditController::savingIn(const Location& root) const {
-    return (m_file && locationWithin(*m_file, root) && saving()) || renamingIn(root);
+    const bool busy = m_gate.saving() || (m_session && m_session->working());
+    return (busy && m_file && locationWithin(*m_file, root)) || renamingIn(root);
   }
 
   void PreviewEditController::keepQuestion() {

@@ -1084,12 +1084,9 @@ namespace {
     files.write("a.rs", "total  \n");
     EngineRig rig(files, capture);
     rig.edit("a.rs");
-    // Read by the time of one of the first saves.
-    for (int i = 0; i < 50 && files.read("a.rs").ends_with(" \n"); ++i) {
-      rig.type("x");
-      rig.saveKeys();
-    }
-    TEST_CHECK(files.read("a.rs").ends_with("xtotal\n") && !rig.editor->unsaved());
+    rig.type("x");
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.rs") == "xtotal\n" && !rig.editor->unsaved());
   }
 
   // A formatter of the user's runs on its key and with a save. What went wrong is in the bar, and the save is made.
@@ -1117,6 +1114,32 @@ namespace {
     rig.saveKeys();
     TEST_CHECK(files.read("a.txt").contains('X') && !rig.editor->unsaved());
     TEST_CHECK(rig.bar().notice.starts_with("Saved as it was") && rig.bar().notice.contains("wrong"));
+    // The first of two saves may be listed after the second. That is no change from elsewhere, for which what the bar
+    // says would go.
+    for (int i = 0; i < 8; ++i) {
+      rig.type("X");
+      rig.saveKeys();
+      rig.type("X");
+      rig.saveKeys();
+      rig.idle();
+      TEST_CHECK(rig.bar().notice.starts_with("Saved as it was"));
+    }
+    // The two keys at once: the save ends, and the file can be left.
+    rig.editor->setFormatters(formatter("tr a-z A-Z", true));
+    rig.type("y");
+    const auto offer = [&](std::uint32_t sym, std::uint32_t modifiers) {
+      return rig.editor->key({.sym = sym, .utf32 = 0, .modifiers = modifiers, .pressed = true, .preedit = false});
+    };
+    TEST_CHECK(offer('s', KeyMod::Ctrl) && offer(XKB_KEY_F, KeyMod::Ctrl | KeyMod::Shift));
+    rig.frames([&] { return !rig.editor->saving(); });
+    TEST_CHECK(files.read("a.txt").contains('Y') && !rig.editor->unsaved());
+    // A drive waits for the program, which is in a folder of it.
+    const auto here = Location::fromPath(files.folder.native());
+    rig.editor->setFormatters(formatter("sleep 0.2; tr A-Z a-z", false));
+    TEST_CHECK(!rig.editor->savingIn(here) && press() && rig.editor->savingIn(here));
+    TEST_CHECK(!rig.editor->savingIn(Location::fromPath(files.home.native())) && !rig.editor->saving());
+    rig.frames([&] { return !rig.editor->savingIn(here); });
+    rig.frames([&] { return rig.editor->unsaved(); });
   }
 
   void rescuesBesideTheFile(::test::SceneCapture& capture) {

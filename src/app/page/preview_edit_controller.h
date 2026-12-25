@@ -190,7 +190,8 @@ namespace luciole {
     bool reloading() const noexcept { return m_reload.has_value(); }
     // The file being edited, or none.
     const std::optional<Location>& file() const noexcept { return m_file; }
-    // Changes to a file of the drive at `root` are not saved yet, or a save of one is running.
+    // Changes to a file of the drive at `root` are not saved yet, or a save of one or a program that formats one is
+    // running.
     bool unsavedIn(const Location& root);
     bool savingIn(const Location& root) const;
     // Files are being changed for a new name; the page waits for it as for a save.

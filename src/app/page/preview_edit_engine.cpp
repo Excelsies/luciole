@@ -184,6 +184,19 @@ namespace luciole {
   }
 
   void EngineEditSession::requestSave(std::move_only_function<void(SaveBytes save)> done) {
+    ++m_saves;
+    auto answer = [this, done = std::move(done)](SaveBytes save) mutable {
+      --m_saves;
+      done(std::move(save));
+    };
+    if (m_style) {
+      m_style->whenKnown([this, answer = std::move(answer)] mutable { tidyThenSave(std::move(answer)); });
+    } else {
+      tidyThenSave(std::move(answer));
+    }
+  }
+
+  void EngineEditSession::tidyThenSave(std::move_only_function<void(SaveBytes save)> done) {
     if (m_style) {
       m_style->tidy(); // before the bytes are asked for, so what is typed from now on comes after both
     }
@@ -205,9 +218,10 @@ namespace luciole {
       const auto revision = save.revision;
       m_formatting->formatForSave(
           std::move(bytes), revision,
-          [this, save = std::move(save), done = std::move(done)](std::optional<std::string> failure) mutable {
+          [this, save = std::move(save),
+           done = std::move(done)](const std::optional<EditorFormatting::Failure>& failure) mutable {
             if (failure) {
-              save.remark = i18n::tr("editing.format.saved-unformatted", "reason", *failure);
+              save.remark = i18n::tr("editing.format.saved-unformatted", "reason", failure->reason);
               done(std::move(save));
               return;
             }
@@ -242,7 +256,12 @@ namespace luciole {
               .command =
                   {.label = i18n::tr("editing.command.format"),
                    .shortcut = std::nullopt,
-                   .run = [this] { m_formatting->format(m_events.refused); }},
+                   .run =
+                       [this] {
+                         if (m_saves == 0) { // a save lays the text out itself, or takes it as it is
+                           m_formatting->format(m_events.refused);
+                         }
+                       }},
               .key = {.sym = XKB_KEY_f, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
               .mayRun = [this] { return m_formatting->available(); },
           }},
