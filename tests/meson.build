@@ -726,6 +726,7 @@ test_table = [
   {'name': 'editing-table-session-edits', 'deps': [editing_dep]},
   {'name': 'editing-edit-gate', 'deps': [editing_dep]},
   {'name': 'row-cells', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'glyph-raster', 'suite': 'text-engine', 'deps': [ui_dep]},
   {'name': 'unseen', 'suite': 'text-engine', 'deps': [editing_dep]},
   {'name': 'engine-editor-find', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,

@@ -15,6 +15,25 @@ namespace luciole {
       void operator()(cairo_t* cr) const { cairo_destroy(cr); }
     };
 
+    // A character that one font has whole is not to be put together from two, as when the first one found for its
+    // letter lacks its mark. The name of the language leads to a font for all of its script.
+    void inOneFont(PangoLayout* layout, std::string_view character) {
+      const auto* line = pango_layout_get_line_readonly(layout, 0);
+      if (line == nullptr || line->runs == nullptr || line->runs->next == nullptr) {
+        return;
+      }
+      auto* const language = pango_script_get_sample_language(
+          static_cast<PangoScript>(g_unichar_get_script(g_utf8_get_char(character.data())))
+      );
+      if (language == nullptr) {
+        return;
+      }
+      auto* const attributes = pango_attr_list_new();
+      pango_attr_list_insert(attributes, pango_attr_language_new(language));
+      pango_layout_set_attributes(layout, attributes);
+      pango_attr_list_unref(attributes);
+    }
+
     double points(int units) { return static_cast<double>(units) / PANGO_SCALE; }
   } // namespace
 
@@ -33,6 +52,7 @@ namespace luciole {
 
   GlyphImage GlyphRaster::draw(std::string_view character, std::uint32_t cells) const {
     const auto layout = text_tiles::plainLayout(m_context.get(), m_font.get(), character);
+    inOneFont(layout.get(), character);
     PangoRectangle ink{};
     PangoRectangle box{};
     pango_layout_get_extents(layout.get(), &ink, &box);
