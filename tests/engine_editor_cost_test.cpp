@@ -1,7 +1,7 @@
 #include "app/page/preview_edit_engine.h"
 #include "app/page/project_uses.h"
 #include "cpu_budget.h"
-#include "engine_editor_rig.h"
+#include "engine_editor_wrap_rig.h"
 #include "fs/background_job.h"
 #include "temp_folder.h"
 #include "ui/controls/find_bar.h"
@@ -80,21 +80,25 @@ namespace {
     EngineEditSession session;
     std::unique_ptr<Node> node;
     EngineEditorView* view = nullptr;
+    int width = 1000;
 
-    Editor(::test::SceneCapture& rig, std::string text)
+    Editor(::test::SceneCapture& rig, std::string text, std::string_view name = "a.rs")
         : capture(rig), engine(incant::Engine::shared(program().value()).value()), session(engine) {
       bool opened = false;
-      session.open("a.rs", std::move(text), [&](auto result) { opened = result.has_value(); });
+      session.open(name, std::move(text), [&](auto result) { opened = result.has_value(); });
       Rig::until([&] { return opened; });
       node = session.makeView(clipboard, {});
       view = static_cast<EngineEditorView*>(node.get());
       draw();
     }
 
+    void frame() {
+      view->update();
+      (void)capture.capture(*view, width, 800, 1);
+    }
     void draw() {
       Rig::until([&] {
-        view->update();
-        (void)capture.capture(*view, 1000, 800, 1);
+        frame();
         return view->settled() && std::ranges::all_of(session.text().rows().rows, &incant::Row::colored);
       });
     }
@@ -266,6 +270,72 @@ namespace {
     return times[static_cast<std::size_t>(keys / 2)];
   }
 
+  // Wrapped lines against whole ones, in a megabyte of prose: a key, a page and a width, each to the frame that shows
+  // it, and a pane that gets narrower with every frame.
+  void wrapsCheaply(::test::SceneCapture& capture) {
+    const int steps = std::getenv("LUCIOLE_MEASURE") != nullptr ? 60 : 12;
+    Editor editor(capture, prose(1'000'000), "a.txt");
+    const bool wraps = editor.view->mayWrap();
+    const int pid = editor.engine->pid();
+    struct Cost {
+      double middle = 0; // milliseconds
+      double here = 0;   // of the processor for each step
+      double engine = 0;
+    };
+    const auto measure = [&](const std::function<void(int step)>& act, bool waits = true) {
+      std::vector<double> times;
+      const auto here = processorTime();
+      const auto there = processorTime(pid);
+      for (int i = 0; i < steps; ++i) {
+        const auto start = Clock::now();
+        act(i);
+        waits ? editor.draw() : editor.frame();
+        times.push_back(std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+      }
+      editor.draw();
+      std::ranges::nth_element(times, times.begin() + (steps / 2));
+      return Cost{
+          .middle = times[static_cast<std::size_t>(steps / 2)],
+          .here = (processorTime() - here) * 1000 / steps,
+          .engine = (processorTime(pid) - there) * 1000 / steps,
+      };
+    };
+    const auto press = [&](std::uint32_t sym) {
+      TEST_CHECK(editor.view->key({.sym = sym, .utf32 = 0, .modifiers = 0, .pressed = true}));
+    };
+    std::vector<std::vector<Cost>> costs;
+    std::vector<std::pair<std::size_t, std::size_t>> held;
+    for (const bool wrapped : wraps ? std::vector{false, true} : std::vector{false}) {
+      editor.view->setWrapped(wrapped);
+      editor.width = 1000;
+      editor.view->goTo(500'000);
+      editor.draw();
+      auto& of = costs.emplace_back();
+      of.push_back(measure([&](int step) { editor.type(step % 6 == 5 ? ' ' : 'x'); }));
+      of.push_back(measure([&](int step) { press(step < steps / 2 ? XKB_KEY_Page_Down : XKB_KEY_Page_Up); }));
+      of.push_back(measure([&](int step) { editor.width = 1000 - (step * 600 / steps); }));
+      of.push_back(measure([&](int step) { editor.width = 400 + (step * 600 / steps); }, false));
+      settleMemory();
+      held.emplace_back(memory(), memory(std::to_string(pid)));
+      for (std::size_t i = 0; i < of.size(); ++i) {
+        constexpr std::array<std::string_view, 4> kNames{"a key", "a page", "a width", "a width in each frame"};
+        std::println(
+            "{:<22} {}: {:6.2f} ms to its frame, processor {:.2f} ms here and {:.2f} in the engine", kNames.at(i),
+            wrapped ? "wrapped" : "whole  ", of[i].middle, of[i].here, of[i].engine
+        );
+      }
+      std::println("{} kB here, {} kB in the engine", held.back().first, held.back().second);
+    }
+    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    if (::test::budgetEnforced() && wraps) {
+      for (std::size_t i = 0; i < 2; ++i) {
+        TEST_CHECK(costs[1][i].middle < costs[0][i].middle + 5);
+      }
+      TEST_CHECK(costs[1][2].middle < costs[0][2].middle + 30 && costs[1][3].middle < costs[0][3].middle + 5);
+      TEST_CHECK(held[1].first < held[0].first + 1000 && held[1].second < held[0].second + 2000);
+    }
+  }
+
   // What an application adds: a mark on every line of a megabyte and an element under every hundredth.
   void extendsCheaply(::test::SceneCapture& capture) {
     Editor editor(capture, source(1'000'000));
@@ -338,7 +408,7 @@ namespace {
     const auto split = keyTime(editor, 41, '\n'); // moves every fold
     TEST_CHECK(editor.view->lineHidden(lines - 4) || editor.view->lineHidden(lines - 5));
     // One of them opens, as a line is put between its first one and the rest.
-    editor.session.goTo(static_cast<std::uint32_t>(144 + text.find("{") + 1));
+    editor.session.goTo(static_cast<std::uint32_t>(144 + text.find('{') + 1));
     editor.draw();
     const auto opening = Clock::now();
     editor.type('\n');
@@ -433,6 +503,7 @@ int main() {
   findsCheaply(*capture);
   extendsCheaply(*capture);
   foldsCheaply(*capture);
+  wrapsCheaply(*capture);
   searchesCheaply();
   return 0;
 }
