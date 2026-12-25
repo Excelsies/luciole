@@ -228,6 +228,9 @@ private:
   std::uint32_t caretByte() const;
   std::optional<LayoutRect> rectAt(std::size_t index, std::uint32_t byte) const;
   void scrollToDevice(double left, double top);
+  // The view stays where the user has put it, whatever was asked of the engine so far; what is asked next shows the
+  // caret again.
+  void leaveCaret();
   // Changes what stands where, while the line at the top stays there.
   void rearrange(const std::function<void()>& change);
   // An edit may have moved lines, and where those with something under them or hidden after them are now is not known:
@@ -622,6 +625,7 @@ private:
   bool m_linesWaited = false;
   RowRange m_asked;
   Reveal m_reveal = Reveal::None;
+  std::uint64_t m_leftAfter = 0;                         // motions and edits; where those lead is not shown
   std::optional<Reveal> m_nextReveal;                    // for the next answer to a motion; Near when unset
   std::optional<std::pair<double, double>> m_revealFrom; // left and top to do that from
 

@@ -380,7 +380,7 @@ void EngineEditorView::scrollToLine(std::uint32_t line) {
     return;
   }
   m_wrap->goal = line;
-  m_reveal = Reveal::None;
+  leaveCaret();
   needFrame();
 }
 

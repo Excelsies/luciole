@@ -63,6 +63,9 @@ namespace luciole::incant {
     std::uint64_t heard() const noexcept { return m_heard; }
     // No edit and no motion is unanswered, so positions in rows() are the engine's.
     bool settled() const noexcept { return m_owed == 0; }
+    // How many edits and motions were sent, and how many of them the engine has answered, in the same order.
+    std::uint64_t sent() const noexcept { return m_sent; }
+    std::uint64_t answered() const noexcept { return m_sent - m_owed; }
     // The text differs from the file, or an unanswered edit may make it so.
     bool modified() const noexcept { return m_owedEdits > 0 || m_rows.modified; }
     // Grows with every edit sent.
@@ -165,6 +168,7 @@ namespace luciole::incant {
     bool m_laidOut = false;         // it is there
     std::uint32_t m_unanswered = 0; // requests for one
     std::optional<Rows> m_unasked;  // came while an answer was owed that may be a refusal
+    std::uint64_t m_sent = 0;
     std::uint32_t m_owed = 0;
     std::uint32_t m_owedEdits = 0;
     std::uint64_t m_revision = 0;

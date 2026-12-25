@@ -37,6 +37,7 @@ void EngineEditorView::wirePointer() {
     }
     if (pointer.button == BTN_RIGHT) {
       setComposing({}, 0);
+      leaveCaret();
       m_granularity = Granularity::None;
       inLine([this, place = placeAt(pointer.localX, pointer.localY), x = pointer.localX,
               y = pointer.localY](const Turn& turn) { openMenu(turn, place, x, y); });
@@ -57,6 +58,7 @@ void EngineEditorView::wirePointer() {
     m_lastPressX = pointer.localX;
     m_lastPressY = pointer.localY;
     setComposing({}, 0);
+    leaveCaret(); // the press is meant for the picture the user sees
     m_granularity = Granularity::None;
     m_pivot.reset();
     m_pivotOwed = false;

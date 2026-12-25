@@ -150,6 +150,7 @@ namespace luciole::incant {
       return;
     }
     ++m_owed;
+    ++m_sent;
     const bool keepsLines = cause == Cause::Motion || addsNoLine(request);
     const bool atSelections = editsSelections(request);
     const bool erases = request.operation == kErase;

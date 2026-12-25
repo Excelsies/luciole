@@ -1,5 +1,8 @@
 #include "engine_editor_rig.h"
 
+#include <csignal>
+#include <format>
+
 using namespace luciole::test::engine;
 namespace incant = luciole::incant;
 
@@ -311,6 +314,80 @@ namespace {
     replace.commitText = "x";
     rig.view->textInputApplyEdit(replace);
     TEST_CHECK(rig.content() == "axb\n");
+  }
+
+  // Pictures while the engine has not answered yet, and one after each answer.
+  template <typename Check> void untilItAnswers(Rig& rig, const Check& check) {
+    const auto pid = luciole::incant::Engine::shared(program().value()).value()->pid();
+    TEST_CHECK(::kill(pid, SIGSTOP) == 0);
+    check();
+    auto heard = rig.text->onRows;
+    rig.text->onRows = [&](incant::EditedText::Cause cause) {
+      heard(cause);
+      rig.view->update();
+      (void)rig.capture.capture(*rig.view, rig.width, rig.height, rig.scale);
+    };
+    TEST_CHECK(::kill(pid, SIGCONT) == 0);
+    rig.settle();
+    rig.text->onRows = std::move(heard);
+  }
+
+  // The caret was scrolled out of view, and a press puts it where the user sees the text: the picture stays, whatever
+  // was asked before it.
+  void staysWhereItIsPressed(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 400; ++i) {
+      text += std::format("line {}\n", i);
+    }
+    Rig rig(capture, text);
+    rig.focus();
+    TextInputEdit composing;
+    composing.preeditText = "x";
+    composing.hasPreedit = true;
+    for (const int before : {0, 1, 2}) { // nothing, a composition, or a motion that is not answered yet
+      rig.select({caret(0)});
+      rig.settle();
+      if (before == 1) {
+        rig.view->textInputApplyEdit(composing);
+      }
+      rig.settle();
+      rig.view->scrollTo(0, 4000);
+      rig.settle();
+      const auto press = [&] {
+        if (before == 2) {
+          rig.key(XKB_KEY_Down);
+          rig.view->scrollTo(0, 4000);
+        }
+        rig.click(100 + (20.0F * static_cast<float>(before)), 150); // no double click
+        for (int i = 0; i < 3; ++i) {
+          (void)rig.frame();
+          TEST_CHECK(rig.view->scrollY() == 4000);
+        }
+      };
+      untilItAnswers(rig, press);
+      const auto at = rig.view->caretRect();
+      TEST_CHECK(rig.view->scrollY() == 4000 && at && at->y <= 150 && at->y + at->height >= 150);
+    }
+    // Two pages asked for at once are two pages, and what is typed after a scroll shows the caret again.
+    rig.select({caret(0)});
+    rig.settle();
+    TEST_CHECK(rig.view->scrollY() == 0);
+    untilItAnswers(rig, [&] { rig.key(XKB_KEY_Page_Down); });
+    const auto page = rig.view->scrollY();
+    rig.select({caret(0)});
+    rig.settle();
+    untilItAnswers(rig, [&] {
+      rig.key(XKB_KEY_Page_Down);
+      rig.key(XKB_KEY_Page_Down);
+    });
+    TEST_CHECK(page > 100 && rig.view->scrollY() == 2 * page);
+    untilItAnswers(rig, [&] {
+      rig.key(XKB_KEY_Down);
+      rig.view->scrollTo(0, 0);
+      rig.key('x', 0, 'x');
+    });
+    const auto at = rig.view->caretRect();
+    TEST_CHECK(at && at->y >= 0 && at->y + at->height <= 300 && rig.view->scrollY() > 0);
   }
 
   // One declaration is gone to at once; two open the list, which takes the keys until it closes.
@@ -630,6 +707,7 @@ int main() {
   usesTheClipboard(*capture);
   changesLines(*capture);
   takesInputMethods(*capture);
+  staysWhereItIsPressed(*capture);
   followsNames(*capture);
   showsLinks(*capture);
   selectsTheSameText(*capture);

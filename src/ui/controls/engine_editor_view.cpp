@@ -198,7 +198,8 @@ void EngineEditorView::heard(Cause cause) {
   }
   findHeard(cause);
   if (cause != Cause::Look) {
-    m_reveal = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
+    const auto wanted = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
+    m_reveal = m_text.answered() > m_leftAfter ? wanted : m_reveal;
     restartBlink();
     notifyInputMethod();
   }
@@ -282,11 +283,16 @@ bool EngineEditorView::known(RowRange range) const {
   return true;
 }
 
+void EngineEditorView::leaveCaret() {
+  m_reveal = Reveal::None;
+  m_leftAfter = m_text.sent();
+}
+
 void EngineEditorView::scrollTo(double x, double y) { scrollToDevice(x * m_scale, y * m_scale); }
 
 void EngineEditorView::scrollToDevice(double left, double top) {
   const auto most = overflow();
-  m_reveal = Reveal::None;
+  leaveCaret();
   if (m_wrap) {
     m_wrap->goal.reset();
   }
