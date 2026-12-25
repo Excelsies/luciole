@@ -246,7 +246,6 @@ void WorkbenchController::markList(const std::optional<Location>& location) {
   m_list.setLinkedEntry(id);
   rebindRow(previous);
   rebindRow(id);
-  frameNeeded();
 }
 
 void WorkbenchController::rebindRow(std::optional<luciole::EntryId> id) {
