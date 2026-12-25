@@ -28,8 +28,9 @@ namespace luciole {
   void EditorPicture::add(const Row& row, const editing::RowCells& cells) {
     Drawn drawn{.row = row, .columns = cells.columns(), .plain = cells.plain(), .cells = m_cells.size()};
     if (!drawn.plain) {
-      const double first = std::max(0.0, -m_frame.left / m_frame.cellWidth);
-      const double last = std::max(0.0, (m_frame.width - m_frame.left) / m_frame.cellWidth);
+      const double left = m_frame.left - row.shift;
+      const double first = std::max(0.0, -left / m_frame.cellWidth);
+      const double last = std::max(0.0, (m_frame.width - left) / m_frame.cellWidth);
       cells.addBetween(static_cast<std::uint32_t>(first), static_cast<std::uint32_t>(std::ceil(last)) + 1, m_cells);
     }
     drawn.cellsEnd = m_cells.size();
@@ -82,7 +83,7 @@ namespace luciole {
       return nullptr;
     }
     const auto& row = drawn.row;
-    const double column = ((x * m_frame.scale) - m_frame.left) / m_frame.cellWidth;
+    const double column = ((x * m_frame.scale) - m_frame.left + row.shift) / m_frame.cellWidth;
     Place place{
         .first = row.position + row.bytes,
         .last = {},

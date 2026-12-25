@@ -70,7 +70,7 @@ void EngineEditorView::openFind(const Turn& turn, bool replace) {
     m_find->view = {m_left, m_top};
     const auto row = caretIndex();
     if (m_text.settled() && row && !selection.empty() && selection.end() - selection.start() <= kMostQueryBytes) {
-      const auto& line = rowAt(*row);
+      const auto line = lineAround(*row);
       if (selection.start() >= line.position && selection.end() <= line.position + line.text.size()) {
         query = line.text.substr(selection.start() - line.position, selection.end() - selection.start());
       }
@@ -424,7 +424,6 @@ void EngineEditorView::addMatches(RowRange range) {
   if (!m_find || m_find->matches.empty()) {
     return;
   }
-  const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(m_scale));
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
     const auto index = indexOf(number);
@@ -437,9 +436,16 @@ void EngineEditorView::addMatches(RowRange range) {
     // Matches do not overlap, so their ends are in order as well.
     auto match = std::ranges::lower_bound(m_find->matches, row.position, {}, &Find::Match::end);
     for (; match != m_find->matches.end() && match->start <= end; ++match) {
+      // The end of a row that goes on is the start of the next one.
+      if (row.goneOn && match->end == row.position && match->start < match->end) {
+        continue;
+      }
+      if (row.goesOn && match->start == end) {
+        break;
+      }
       const auto from = std::max(match->start, row.position) - row.position;
       const auto to = std::min(match->end, end) - row.position;
-      const double x = origin + (static_cast<double>(cells.columnAt(from)) * cellWidth());
+      const double x = originOf(*index) + (static_cast<double>(cells.columnAt(from)) * cellWidth());
       const double w = std::max(thick, static_cast<double>(cells.columnAt(to) - cells.columnAt(from)) * cellWidth());
       const double y = rowTop(number);
       if (x > m_viewportWidth * m_scale) {

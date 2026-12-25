@@ -31,6 +31,19 @@ namespace {
   }
 } // namespace
 
+std::vector<editing::LineRows::Range> EngineEditorView::Folds::hiddenLines() const {
+  std::vector<editing::LineRows::Range> out;
+  out.reserve(closed.size());
+  for (const auto& fold : closed) {
+    out.push_back({.first = fold.header + 1, .last = fold.last});
+  }
+  return out;
+}
+
+bool EngineEditorView::Folds::hides(std::uint32_t line) const {
+  return std::ranges::any_of(closed, [line](const Closed& fold) { return fold.header < line && line <= fold.last; });
+}
+
 const EngineEditorView::Folds::Closed* EngineEditorView::Folds::closedAt(std::uint32_t line) const {
   const auto at = std::ranges::lower_bound(closed, line, {}, &Closed::header);
   return at != closed.end() && at->header == line ? &*at : nullptr;
@@ -193,13 +206,13 @@ void EngineEditorView::foldsMoved() {
 }
 
 void EngineEditorView::hideLines() {
-  std::vector<editing::LineRows::Range> hidden;
-  hidden.reserve(m_folds->closed.size());
-  for (const auto& fold : m_folds->closed) {
-    hidden.push_back({.first = fold.header + 1, .last = fold.last});
-  }
-  rearrange([&] { m_lineRows.setHidden(std::move(hidden)); });
   m_measured = 0; // the caret's row and the widest line are looked for again
+  if (laidOut()) {
+    m_dirty = true; // the engine leaves the lines out, in the next layout
+    needFrame();
+    return;
+  }
+  rearrange([this] { m_lineRows.setHidden(m_folds->hiddenLines()); });
 }
 
 void EngineEditorView::leaveHidden() {
@@ -455,7 +468,7 @@ void EngineEditorView::addHiddenSigns(RowRange range) {
     const auto line = lineTo(number);
     const auto index = line && m_folds->closedAt(*line) != nullptr ? indexOf(number) : std::nullopt;
     if (index) {
-      const double x = margin() - m_shownLeft + (static_cast<double>(shownRow(*index).cells.columns()) * cellWidth());
+      const double x = originOf(*index) + (static_cast<double>(shownRow(*index).cells.columns()) * cellWidth());
       m_painter.addRow(
           *m_textBatch, {.text = kHiddenSign, .cells = cells, .tokens = std::array{quiet(kHiddenSign)}}, x,
           rowTop(number), m_viewportWidth * m_scale
@@ -469,10 +482,6 @@ void EngineEditorView::addHiddenSigns(RowRange range) {
 std::uint32_t EngineEditorView::nextShown(std::uint32_t row) const {
   return m_lineRows.hidesAny() ? m_lineRows.step(row, 1) : row + 1;
 }
-
-std::optional<std::uint32_t> EngineEditorView::lineFrom(std::uint32_t row) const { return row; }
-
-std::optional<std::uint32_t> EngineEditorView::lineTo(std::uint32_t row) const { return row; }
 
 const incant::Row& EngineEditorView::rowAt(std::size_t index) const {
   const auto& near = rows().rows;

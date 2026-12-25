@@ -7,6 +7,7 @@
 #include "ui/controls/engine_editor_completion.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/engine_editor_folds.h"
+#include "ui/controls/engine_editor_wrap.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/place_list.h"
@@ -23,6 +24,7 @@
 namespace {
   namespace editing = luciole::editing;
   namespace incant = luciole::incant;
+  namespace request = luciole::incant::request;
 
   constexpr double kCodeScale = 0.95; // code is a little smaller than prose, as in the preview
   constexpr double kMargin = 8;       // logical pixels around the text
@@ -71,6 +73,9 @@ EngineEditorView::EngineEditorView(
   m_text.onRows = [this](Cause cause) { heard(cause); };
   m_text.onMoved = [this](const incant::Moved& moved) { m_picture.follow(moved); };
   m_text.onSaved = [this] { tellSaved(); };
+  if (m_text.layoutNumber() != 0 || laidOut()) {
+    startWrap();
+  }
   readPalette();
   m_paletteConn = paletteChanged().connect([this] {
     readPalette();
@@ -88,6 +93,7 @@ EngineEditorView::~EngineEditorView() {
   m_text.onRows = nullptr;
   m_text.onMoved = nullptr;
   m_text.onSaved = nullptr;
+  m_text.onLayoutLost = nullptr;
   // The input method service resets the composition as it lets go, which must not reach the owner.
   hooks = {};
   m_composing.clear();
@@ -125,6 +131,9 @@ void EngineEditorView::setShown(bool shown) {
   if (!shown) {
     stopBlink();
     m_patience.stop();
+    if (m_wrap) {
+      m_wrap->patience.stop();
+    }
     setComposing({}, 0);
     closePlaces();
     closeNames();
@@ -165,6 +174,7 @@ void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
 
 void EngineEditorView::heard(Cause cause) {
   m_dirty = true;
+  rowsHeard();
   if (std::exchange(m_pivotOwed, m_pivotOwed && cause == Cause::Look) && cause == Cause::Motion) {
     takePivot();
   }
@@ -201,7 +211,9 @@ std::pair<double, double> EngineEditorView::overflow() const {
     return {0, 0};
   }
   const double bar = Style::scrollbarWidth * m_scale;
-  const double wide = (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
+  // Broken lines have nothing sideways, nor do those that are about to be.
+  const bool broken = laidOut() || (wantsLayout() && m_text.laysOut());
+  const double wide = broken ? 0 : (2.0 * margin()) + (static_cast<double>(m_widest + 1) * cellWidth());
   const double high = (2.0 * margin()) + textTop(rows().rowCount);
   const double pastX = wide - ((m_viewportWidth * m_scale) - gutter());
   const double pastY = high - (m_viewportHeight * m_scale);
@@ -257,6 +269,9 @@ void EngineEditorView::scrollTo(double x, double y) { scrollToDevice(x * m_scale
 void EngineEditorView::scrollToDevice(double left, double top) {
   const auto most = overflow();
   m_reveal = Reveal::None;
+  if (m_wrap) {
+    m_wrap->goal.reset();
+  }
   left = std::isnan(left) ? 0 : std::clamp(std::round(left), 0.0, most.first);
   top = std::isnan(top) ? 0 : std::clamp(std::round(top), 0.0, most.second);
   if (left == m_left && top == m_top) {
@@ -272,12 +287,14 @@ void EngineEditorView::scrollToDevice(double left, double top) {
 void EngineEditorView::rearrange(const std::function<void()>& change) {
   const auto top = rowUnder(m_top - margin());
   const double before = textTop(top);
+  const double stood = m_top;
   change();
   if (cellHeight() > 0) {
     const double by = textTop(m_lineRows.shownAt(top)) - before;
     m_top += by;
     m_shownTop += by;
   }
+  keepPlace(stood);
   m_dirty = true;
   markLayoutDirty();
   needFrame();
@@ -312,9 +329,14 @@ void EngineEditorView::ensureFont() {
   }
   m_dirty = true;
   if (before > 0 && before != cellHeight()) {
+    const double stood = m_top;
     m_top =
         std::max(0.0, std::round(textTop(line) + (into * cellHeight()) + margin())); // the line at the top stays there
     m_shownTop = m_top;
+    if (m_wrap) {
+      m_wrap->place.into = m_top - margin() - textTop(line);
+    }
+    keepPlace(stood);
   }
 }
 
@@ -324,6 +346,15 @@ void EngineEditorView::measureRows() {
   }
   m_measured = m_text.heard();
   const auto& known = rows();
+  if (laidOut()) {
+    // The engine has measured them.
+    m_cells.clear();
+    m_cells.reserve(known.rows.size());
+    for (const auto& row : known.rows) {
+      m_cells.emplace_back(row.text, row.characters, row.indent);
+    }
+    return;
+  }
   const auto oldFirst = std::exchange(m_cellsFirst, known.firstRow);
   auto oldTexts = std::exchange(m_cellTexts, {});
   auto oldCells = std::exchange(m_cells, {});
@@ -351,7 +382,7 @@ void EngineEditorView::measureRows() {
 }
 
 void EngineEditorView::reveal() {
-  if (m_reveal == Reveal::None) {
+  if (m_reveal == Reveal::None || linesChange()) {
     return;
   }
   if (const auto from = std::exchange(m_revealFrom, std::nullopt)) {
@@ -379,6 +410,16 @@ void EngineEditorView::reveal() {
 }
 
 void EngineEditorView::askForRows() {
+  if (!mayAskForRows()) {
+    return;
+  }
+  if (laidOut() && (m_wrap->goal || m_wrap->seeks)) {
+    if (!m_text.looking()) {
+      const auto from = m_wrap->goal ? request::LookFrom::Line : request::LookFrom::Position;
+      m_text.look(from, m_wrap->goal.value_or(m_wrap->place.position), kLinesBeside, rowsWanted());
+    }
+    return;
+  }
   const auto range = rowsAt(m_top);
   if (m_lineRows.hidesAny()) {
     askShownRows(range);
@@ -397,7 +438,11 @@ void EngineEditorView::askForRows() {
   }
   m_asked.first = range.first - std::min(range.first, kLinesBeside);
   m_asked.last = std::min(range.last + kLinesBeside, m_asked.first + kMostRows);
-  m_text.look(m_asked.first, m_asked.last - m_asked.first);
+  if (laidOut()) {
+    m_text.look(request::LookFrom::Row, m_asked.first, 0, m_asked.last - m_asked.first);
+  } else {
+    m_text.look(m_asked.first, m_asked.last - m_asked.first);
+  }
 }
 
 void EngineEditorView::follow() {
@@ -434,13 +479,19 @@ void EngineEditorView::refresh() {
   }
   measureRows();
   compose();
+  if (m_wrap) {
+    takePlace();
+    askForLayout();
+  }
   reveal();
   const auto most = overflow();
+  const double stood = m_top;
   m_left = std::clamp(m_left, 0.0, most.first);
   m_top = std::clamp(m_top, 0.0, most.second);
   m_shownTop = std::min(m_shownTop, most.second);
+  keepPlace(stood);
   askForRows();
-  if (awaitsFarRows()) {
+  if (awaitsFarRows() || awaitsLayout()) {
     return;
   }
   follow();
@@ -464,6 +515,7 @@ bool EngineEditorView::settled() const {
           && m_text.settled()
           && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
           && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed))
+          && wrapSettled()
           && !m_seeksBracket
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
@@ -479,8 +531,21 @@ std::size_t EngineEditorView::quads() const {
 double EngineEditorView::rowTop(std::uint32_t row) const { return margin() - m_shownTop + textTop(row); }
 
 std::optional<LayoutRect> EngineEditorView::cellRect(std::uint32_t line, std::uint32_t byte) const {
-  const auto index = indexOf(line);
-  return index ? rectAt(*index, byte) : std::nullopt;
+  if (!laidOut()) {
+    const auto index = indexOf(line);
+    return index ? rectAt(*index, byte) : std::nullopt;
+  }
+  // Where the line starts is known by its first row, and of the caret's line in any case.
+  const auto& known = rows();
+  const auto first = std::ranges::lower_bound(known.rows, line, {}, &incant::Row::line);
+  const bool starts = first != known.rows.end() && first->line == line && !first->goneOn;
+  if (!starts && line != known.caretLine) {
+    return std::nullopt;
+  }
+  const auto position = (starts ? first->position : known.caretPosition - known.caretColumn) + byte;
+  const auto index = indexHolding(position);
+  const bool here = index && rowAt(*index).line == line;
+  return here ? rectAt(*index, position - rowAt(*index).position) : std::nullopt;
 }
 
 std::optional<LayoutRect> EngineEditorView::rectAt(std::size_t index, std::uint32_t byte) const {
@@ -488,8 +553,7 @@ std::optional<LayoutRect> EngineEditorView::rectAt(std::size_t index, std::uint3
   if (!hasCells(index) || cellHeight() == 0 || m_lineRows.hidden(row)) {
     return std::nullopt;
   }
-  const double x =
-      gutter() + margin() - m_shownLeft + (static_cast<double>(cellsAt(index).columnAt(byte)) * cellWidth());
+  const double x = gutter() + originOf(index) + (static_cast<double>(cellsAt(index).columnAt(byte)) * cellWidth());
   return LayoutRect{
       .x = static_cast<float>(x / m_scale),
       .y = static_cast<float>(rowTop(row) / m_scale),
@@ -557,7 +621,8 @@ void EngineEditorView::doLayout(Renderer& renderer) {
     const auto row = rows().caretRow;
     const double top = rowTop(row);
     const bool shown = m_viewportWidth > 0 && cellHeight() > 0 && !m_lineRows.hidden(row);
-    if (shown && top >= 0 && top + cellHeight() <= m_viewportHeight * m_scale) {
+    const bool breaks = w != m_viewportWidth && wantsLayout(); // the lines anew, and what is at the top stays there
+    if (shown && !breaks && top >= 0 && top + cellHeight() <= m_viewportHeight * m_scale) {
       m_reveal = Reveal::Near;
     }
     m_viewportWidth = w;

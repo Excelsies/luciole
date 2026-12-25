@@ -303,12 +303,12 @@ void EngineEditorView::layoutNames(Renderer& renderer) {
   }
   const auto size = list.sizeWithin(renderer, m_viewportWidth - (2 * kEdge), m_viewportHeight - (2 * kEdge));
   // It starts where the name does.
-  const auto line = rows().caretLine;
-  const auto from = rowAt(*indexOf(line)).position;
-  const float x = m_completion->start < from ? caret->x : cellRect(line, m_completion->start - from).value_or(*caret).x;
+  const auto row = *caretIndex();
+  const auto from = rowAt(row).position;
+  const float x = m_completion->start < from ? caret->x : rectAt(row, m_completion->start - from).value_or(*caret).x;
   float y = caret->y + caret->height + (kEdge / 2);
   if (y + size.height > m_viewportHeight - kEdge && caret->y - size.height - (kEdge / 2) >= kEdge) {
-    y = caret->y - size.height - (kEdge / 2); // over the caret's line when there is no room under it
+    y = caret->y - size.height - (kEdge / 2); // over the caret's row when there is no room under it
   }
   list.setPosition(
       std::clamp(x, kEdge, std::max(kEdge, m_viewportWidth - size.width - kEdge)),

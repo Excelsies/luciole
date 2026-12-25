@@ -151,6 +151,9 @@ std::optional<std::uint32_t> EngineEditorView::positionOf(const Place& place, bo
 }
 
 std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
+  if (laidOut()) {
+    return rows().caretPosition;
+  }
   const auto index = caretIndex();
   return index ? std::optional(rowAt(*index).position + caretByte()) : std::nullopt;
 }
@@ -236,38 +239,59 @@ void EngineEditorView::drag(float x, float y) {
 
 void EngineEditorView::extendTo(const Turn& turn, const Place& place) {
   measureRows();
-  const auto start = m_pivot ? positionOf(m_pivot->start, false) : std::nullopt;
-  const auto end = m_pivot ? positionOf(m_pivot->end, false) : std::nullopt;
-  if (!start || !end) {
+  const auto at = positionOf(place, m_granularity != Granularity::Character);
+  const auto index = at ? rowWith(*at) : std::nullopt;
+  if (!at || (!index && m_granularity != Granularity::Character)) {
+    return;
+  }
+  if (m_granularity == Granularity::Character) {
+    dragTo(turn, *at, *at);
+  } else if (m_granularity == Granularity::Word) {
+    const auto line = lineAround(*index);
+    const auto run = luciole::editing::runAround(line.text, *at - line.position);
+    dragTo(
+        turn, line.position + static_cast<std::uint32_t>(run.first),
+        line.position + static_cast<std::uint32_t>(run.second)
+    );
+  } else if (const auto line = wholeLine(*index)) {
+    dragTo(turn, line->first, line->second);
+  } else {
+    dragToLine(turn, rowAt(*index).line);
+  }
+}
+
+void EngineEditorView::dragToLine(const Turn& turn, std::uint32_t line) {
+  m_text.ask(
+      request::read({{.firstLine = line, .lineCount = 2}}),
+      [this, alive = std::weak_ptr<int>(m_alive), turn, revision = m_text.revision()](const incant::Reply& reply) {
+        const auto* const given = std::get_if<incant::Lines>(&reply);
+        const bool same = !alive.expired() && m_text.settled() && m_text.revision() == revision;
+        if (given == nullptr || !same || !m_pivot || m_granularity != Granularity::Line) {
+          return;
+        }
+        if (given->parts.empty() || given->parts.front().rows.empty()) {
+          return;
+        }
+        const auto& rows = given->parts.front().rows;
+        const auto& last = rows.back();
+        dragTo(
+            turn, rows.front().position,
+            rows.size() > 1 ? last.position : last.position + static_cast<std::uint32_t>(last.text.size())
+        );
+      }
+  );
+}
+
+void EngineEditorView::dragTo(const Turn& turn, std::uint32_t from, std::uint32_t end) {
+  const auto first = m_pivot ? positionOf(m_pivot->start, false) : std::nullopt;
+  const auto last = m_pivot ? positionOf(m_pivot->end, false) : std::nullopt;
+  if (!first || !last) {
     m_granularity = Granularity::None; // what was pressed is gone, and with it the drag
     return;
   }
-  const auto at = positionOf(place, m_granularity != Granularity::Character);
-  if (!at) {
-    return;
-  }
-  auto first = *at;
-  auto last = *at;
-  if (m_granularity != Granularity::Character) {
-    const auto index = rowWith(*at);
-    if (!index) {
-      return;
-    }
-    const auto& row = rowAt(*index);
-    if (m_granularity == Granularity::Word) {
-      const auto run = luciole::editing::runAround(row.text, *at - row.position);
-      first = row.position + static_cast<std::uint32_t>(run.first);
-      last = row.position + static_cast<std::uint32_t>(run.second);
-    } else {
-      const auto next = indexOf(numberOf(*index) + 1);
-      first = row.position;
-      last = next ? rowAt(*next).position : row.position + static_cast<std::uint32_t>(row.text.size());
-    }
-  }
-  const auto wanted = first < *start ? incant::Selection{.anchor = *end, .head = first}
-                                     : incant::Selection{.anchor = *start, .head = std::max(last, *end)};
-  const auto& selections = rows().selections;
-  if (selections.size() != 1 || selections.front() != wanted) {
+  const auto wanted = from < *first ? incant::Selection{.anchor = *last, .head = from}
+                                    : incant::Selection{.anchor = *first, .head = std::max(end, *last)};
+  if (rows().selections.size() != 1 || rows().selections.front() != wanted) {
     act(turn, request::select({wanted}), false);
   }
 }

@@ -30,17 +30,17 @@ namespace {
 TextInputState EngineEditorView::textInputState() const {
   TextInputState out;
   if (const auto index = caretIndex()) {
-    const auto& row = rowAt(*index);
-    const auto caret = caretByte();
-    out.surroundingText = row.text;
-    out.cursor = protocolInt(std::min<std::size_t>(caret, row.text.size()));
+    auto line = lineAround(*index);
+    const auto caret = rowAt(*index).position + caretByte() - line.position;
+    out.cursor = protocolInt(std::min<std::size_t>(caret, line.text.size()));
     out.anchor = out.cursor;
     for (const auto& selection : rows().selections) {
-      const bool here = selection.anchor >= row.position && selection.anchor - row.position <= row.text.size();
-      if (selection.head == row.position + caret && here) {
-        out.anchor = protocolInt(selection.anchor - row.position);
+      const bool here = selection.anchor >= line.position && selection.anchor - line.position <= line.text.size();
+      if (selection.head == line.position + caret && here) {
+        out.anchor = protocolInt(selection.anchor - line.position);
       }
     }
+    out.surroundingText = std::move(line.text);
   }
   float x = 0;
   float y = 0;
@@ -74,14 +74,14 @@ void EngineEditorView::applyInputMethod(const Turn& turn, const TextInputEdit& e
   setComposing({}, 0);
   const auto index = caretIndex();
   if (edit.hasDelete && index && (edit.deleteBeforeLength > 0 || edit.deleteAfterLength > 0)) {
-    const auto& row = rowAt(*index);
-    const auto caret = std::min<std::size_t>(caretByte(), row.text.size());
-    const auto before = codePointStart(row.text, caret - std::min<std::size_t>(edit.deleteBeforeLength, caret));
-    const auto after = codePointStart(row.text, caret + edit.deleteAfterLength);
+    const auto line = lineAround(*index); // what the input method was told
+    const auto caret = std::min<std::size_t>(rowAt(*index).position + caretByte() - line.position, line.text.size());
+    const auto before = codePointStart(line.text, caret - std::min<std::size_t>(edit.deleteBeforeLength, caret));
+    const auto after = codePointStart(line.text, caret + edit.deleteAfterLength);
     act(turn,
         request::select({{
-            .anchor = row.position + static_cast<std::uint32_t>(before),
-            .head = row.position + static_cast<std::uint32_t>(after),
+            .anchor = line.position + static_cast<std::uint32_t>(before),
+            .head = line.position + static_cast<std::uint32_t>(after),
         }}),
         false);
     act(turn, request::insert({}), true);

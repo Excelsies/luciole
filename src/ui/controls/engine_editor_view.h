@@ -41,7 +41,8 @@ namespace luciole {
 } // namespace luciole
 
 // Edits a text held by the text engine: its rows in cells of one width with line numbers beside them, in the colors
-// the engine gives, with any number of selections. Nothing wraps; long lines scroll sideways.
+// the engine gives, with any number of selections. Long lines scroll sideways, or are broken at the view's width into
+// rows, which the engine counts and numbers.
 //
 // Keys and presses become requests; what is drawn is always what the engine answered last. The view asks for the
 // lines in view and kLinesBeside more on each side, and a scroll to lines it does not have waits for them for at most
@@ -101,8 +102,8 @@ public:
   // Logical pixels, clamped to the content.
   void scrollTo(double x, double y);
   // The line at the top, and putting one there.
-  std::uint32_t topLine() const { return rowUnder(m_top - margin()); }
-  void scrollToLine(std::uint32_t line) { scrollToDevice(m_left, line > 0 ? textTop(line) + margin() : 0); }
+  std::uint32_t topLine() const;
+  void scrollToLine(std::uint32_t line);
 
   double scrollX() const { return m_left / m_scale; }
   double scrollY() const { return m_top / m_scale; }
@@ -120,10 +121,15 @@ public:
   std::size_t textureBytes() const { return m_painter.textureBytes(); }
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
+  // Whether long lines are broken at the view's width. An engine that cannot do it leaves them whole, and so does one
+  // that finds the text too large.
+  bool mayWrap() const { return m_text.offers(luciole::incant::request::kLayOut); }
+  void setWrapped(bool wrapped);
+  bool wrapped() const;
   // The bracket at the caret, while it is shown.
   const std::optional<luciole::incant::Bracket>& bracket() const noexcept { return m_bracket; }
   // Lines a fold hides have no place in the view.
-  bool lineHidden(std::uint32_t line) const { return m_lineRows.hidden(line); }
+  bool lineHidden(std::uint32_t line) const;
 
   // Folds the innermost part of the text around the caret that is open, or every part there is, and unfolds the one
   // that starts at the caret's line, or all.
@@ -187,6 +193,7 @@ private:
   struct Extras;     // engine_editor_extras.h
   struct Folds;      // engine_editor_folds.h
   struct Completion; // engine_editor_completion.h
+  struct Wrap;       // engine_editor_wrap.h
 
   // engine_editor_view.cpp
   const luciole::incant::Rows& rows() const { return m_text.rows(); }
@@ -216,7 +223,7 @@ private:
   std::optional<std::size_t> indexOf(std::uint32_t row) const;
   // The same for the row of the caret that moved last, and the caret's byte in it.
   std::optional<std::size_t> caretIndex() const { return indexOf(rows().caretRow); }
-  std::uint32_t caretByte() const { return rows().caretColumn; }
+  std::uint32_t caretByte() const;
   std::optional<LayoutRect> rectAt(std::size_t index, std::uint32_t byte) const;
   void scrollToDevice(double left, double top);
   // Changes what stands where, while the line at the top stays there.
@@ -263,11 +270,13 @@ private:
   void buildText(RowRange range);
   void buildGutter(RowRange range);
   void addSelections(RowRange range);
-  void addComposingLine(double y);
+  void addComposingLine(double origin, double y);
   void addCarets();
   // A row as it is drawn: the engine's, or with the composing text put in at the caret.
   luciole::RowPainter::Row shownRow(std::size_t index) const;
   void compose();
+  // Where the text of a known row starts, from the text's left edge.
+  double originOf(std::size_t index) const;
   double rowTop(std::uint32_t row) const;
 
   // engine_editor_keys.cpp
@@ -309,9 +318,50 @@ private:
   void drag(float x, float y);
   void extendTo(const Turn& turn, const Place& place);
   void takePivot();
+  // Selects from what the press selected to these places, whichever way they are.
+  void dragTo(const Turn& turn, std::uint32_t from, std::uint32_t end);
+  void dragToLine(const Turn& turn, std::uint32_t line); // whose ends are not among the rows known
   bool wheel(const InputArea::PointerData& pointer);
   // Goes on scrolling while a drag is past the edge.
   void dragPast(float x, float y);
+
+  // engine_editor_wrap.cpp
+  // The rows known are those of a layout, and the view wants them to be.
+  bool laidOut() const { return rows().layout != 0; }
+  bool wantsLayout() const;
+  // Whether what is asked for by row or line now is understood that way.
+  bool mayAskForRows() const;
+
+  // Rows asked for at once.
+  std::uint32_t rowsWanted() const;
+  void askForLayout();
+  // Called with every answer, before anything else of the view looks at its rows.
+  void rowsHeard();
+  void takePlace();
+  void standAtPlace();
+  void standAtGoal();
+  void startWrap();
+  // Called when the view was moved without a scroll: it still is at its place.
+  void keepPlace(double before);
+  // Lines are about to go or to come back, in a layout that is on its way.
+  bool linesChange() const;
+  // They are, or the rows in view are still to come: the picture stays, for kPatience at most.
+  bool awaitsLayout();
+  bool wrapSettled() const;
+  // The room below the rows for the elements between lines.
+  std::vector<luciole::editing::LineRows::Gap> gaps() const;
+  // The row a line ends in, as far as it is known; none for a hidden one.
+  std::optional<std::uint32_t> lastRowOf(std::uint32_t line) const;
+  // The text around a row that belongs to its line, as far as its rows are known and to about kMostAround bytes: that
+  // of the row alone while each line is one.
+  struct Around {
+    std::uint32_t position = 0;
+    std::string text;
+  };
+  static constexpr std::size_t kMostAround = 4000;
+  Around lineAround(std::size_t index) const;
+  // From the first byte of a row's line to that of the next line; none while they are not known.
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> wholeLine(std::size_t index) const;
 
   // engine_editor_bracket.cpp
   // Asks for the bracket at the caret, unless it is known already.
@@ -547,6 +597,8 @@ private:
   std::unique_ptr<Extras> m_extras;         // from the first extension on
   std::unique_ptr<Folds> m_folds;           // from the first time they are asked for
   std::unique_ptr<Completion> m_completion; // from the first time names are
+  std::unique_ptr<Wrap> m_wrap;             // from the first time lines are to be broken
+  // By the rows known: hidden lines are none in a layout, and what is between two lines stands under a row.
   luciole::editing::LineRows m_lineRows;
 
   TextureManager* m_textures = nullptr;
@@ -587,6 +639,7 @@ private:
   luciole::editing::RowCells m_composedCells;
   std::vector<luciole::incant::Token> m_composedTokens;
   std::optional<std::size_t> m_composedRow;
+  double m_composedShift = 0; // device pixels it is drawn further to the left
   TextInputService* m_textInput = nullptr;
   bool m_inputMethodEdit = false; // an input method's edit is being sent
   int m_inputMethodAnswers = 0;   // of an input method's edits, still to come
@@ -596,9 +649,8 @@ private:
   std::uint32_t m_blinks = 0; // since the last key
   bool m_caretOn = false;
 
-  // The name under the pointer while Ctrl is held: bytes [first, last) of a row.
+  // The name under the pointer while Ctrl is held, by its positions.
   struct Link {
-    std::uint32_t row = 0;
     std::uint32_t first = 0;
     std::uint32_t last = 0;
     bool operator==(const Link&) const = default;

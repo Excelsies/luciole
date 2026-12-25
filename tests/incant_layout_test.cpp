@@ -131,6 +131,8 @@ namespace {
     held.text->look(0, 5);
     held.next();
     const auto at = held.rows().rows[3].position + 25;
+    // Two more letters here give the line no other row, so nothing below moves whichever of the two comes first.
+    held.caret(static_cast<std::uint32_t>(held.rows().rows[0].text.find("over") + 4));
     auto number = held.layOutSlowly(0, at);
     TEST_CHECK(held.rows().layout == number - 1);
     held.text->edit(request::insert("ab"));

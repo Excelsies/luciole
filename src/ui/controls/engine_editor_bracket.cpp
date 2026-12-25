@@ -37,7 +37,11 @@ void EngineEditorView::seekBracket() {
   const auto& text = rowAt(*index).text;
   const auto at = caretByte();
   const auto bracket = [&](std::size_t byte) { return byte < text.size() && kBrackets.contains(text[byte]); };
-  if (!bracket(at) && (at == 0 || !bracket(at - 1))) {
+  const auto endsRowBefore = [&] { // or may do so
+    const auto before = *index > 0 ? std::string_view(rowAt(*index - 1).text) : std::string_view();
+    return rowAt(*index).goneOn && (before.empty() || kBrackets.contains(before.back()));
+  };
+  if (!bracket(at) && (at == 0 ? !endsRowBefore() : !bracket(at - 1))) {
     return;
   }
   m_seeksBracket = true;
@@ -75,8 +79,7 @@ void EngineEditorView::addBrackets(RowRange range) {
     if (byte >= rowAt(*index).text.size() || !inView) {
       return;
     }
-    const double x =
-        margin() - m_shownLeft + (static_cast<double>(shownRow(*index).cells.columnAt(byte)) * cellWidth());
+    const double x = originOf(*index) + (static_cast<double>(shownRow(*index).cells.columnAt(byte)) * cellWidth());
     const double y = rowTop(number);
     m_textBatch->addRect(x, y, cellWidth(), thick, color);
     m_textBatch->addRect(x, y + cellHeight() - thick, cellWidth(), thick, color);

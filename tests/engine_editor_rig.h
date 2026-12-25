@@ -8,6 +8,7 @@
 #include "ui/controls/place_list.h"
 
 #include <algorithm>
+#include <cstdlib>
 #include <expected>
 #include <filesystem>
 #include <print>
@@ -33,6 +34,9 @@ namespace luciole::test::engine {
   }
 
   inline Selection caret(std::uint32_t at) { return {.anchor = at, .head = at}; }
+
+  // Whether this run is the one that breaks lines in every editor, with a program that tests them whole otherwise.
+  inline bool wrapsAll() { return std::getenv("LUCIOLE_TEST_WRAPPED") != nullptr; }
 
   struct Rig {
     ::test::SceneCapture& capture;
@@ -71,6 +75,7 @@ namespace luciole::test::engine {
       view->hooks.escape = [this] { ++escapes; };
       view->hooks.frameNeeded = [this] { ++framesAsked; };
       view->hooks.modifiers = [this] { return held; };
+      view->setWrapped(wrapsAll());
       dispatcher.setSceneRoot(view.get());
     }
 

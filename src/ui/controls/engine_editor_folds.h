@@ -66,6 +66,8 @@ struct EngineEditorView::Folds {
   Hidden hiddenBy(std::size_t anchor) const; // the lines hidden, by their index in `anchors`
   std::vector<Hidden> hidden() const;        // those not in another one, in order
 
+  std::vector<luciole::editing::LineRows::Range> hiddenLines() const;
+  bool hides(std::uint32_t line) const;
   const Closed* closedAt(std::uint32_t line) const;
   const luciole::incant::Fold* knownAt(std::uint32_t line) const;
 };

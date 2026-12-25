@@ -348,7 +348,7 @@ void EngineEditorView::addMarks(RowRange range) {
         continue;
       }
       const auto& row = rowAt(*index);
-      if (row.position > mark.end) {
+      if (row.position > mark.end || (row.goneOn && row.position == mark.end && mark.start < mark.end)) {
         break;
       }
       const auto cells = shownRow(*index).cells;
@@ -357,7 +357,7 @@ void EngineEditorView::addMarks(RowRange range) {
       // A mark on no text still shows where it is.
       const auto width = mark.start == mark.end ? 1 : to - from;
       m_textBatch->addRect(
-          margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), rowTop(number) + cellHeight() - thick,
+          originOf(*index) + (static_cast<double>(from) * cellWidth()), rowTop(number) + cellHeight() - thick,
           static_cast<double>(width) * cellWidth(), thick, color
       );
     }
@@ -383,13 +383,14 @@ void EngineEditorView::addLineMarks(RowRange range) {
       if (!index) {
         continue;
       }
-      if (rowAt(*index).position > mark.end) {
+      const auto& row = rowAt(*index);
+      if (row.position > mark.end || (shown->shape == Before && row.goneOn)) {
         break;
       }
       const double top = rowTop(number);
       if (shown->shape == Lines) {
         m_gutterBatch->addRect(0, top, width, cellHeight(), color);
-      } else {
+      } else if (shown->shape == Before || !row.goesOn) {
         const double y = shown->shape == Before ? top - std::floor(high / 2) : top + cellHeight() - high;
         m_gutterBatch->addRect(0, y, std::round(kMissingWidth * m_scale), high, color);
         break;
@@ -401,7 +402,9 @@ void EngineEditorView::addLineMarks(RowRange range) {
 std::uint32_t EngineEditorView::rowShownHolding(std::uint32_t position) const {
   const auto index = indexHolding(position);
   const auto number = index ? numberOf(*index) : rows().firstRow;
-  return m_lineRows.hidden(number) ? nextShown(number) : number;
+  // Hidden lines are after the row of the line that stays, or rows themselves.
+  const bool past = m_lineRows.hidden(number) || (laidOut() && index && position > endOf(rowAt(*index)));
+  return past ? nextShown(number) : number;
 }
 
 void EngineEditorView::seekMark() {
@@ -523,14 +526,8 @@ void EngineEditorView::placeElements() {
 }
 
 void EngineEditorView::makeRoom() {
-  std::vector<luciole::editing::LineRows::Gap> gaps;
-  for (const auto& element : m_extras->elements) {
-    if (element.line && element.place == EditorElement::Place::Below) {
-      gaps.push_back({.line = *element.line, .height = std::round(element.height * m_scale)});
-    }
-  }
   m_extras->rowsScale = m_scale;
-  rearrange([&] { m_lineRows.setGaps(std::move(gaps)); });
+  rearrange([this] { m_lineRows.setGaps(gaps()); });
 }
 
 void EngineEditorView::layoutElements(Renderer& renderer) {
@@ -550,10 +547,11 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     }
     const auto element = *next;
     done = element.id;
-    const auto index = element.line ? indexOf(*element.line) : std::nullopt;
+    // The row its line ends in.
+    const auto row = element.line ? lastRowOf(*element.line) : std::nullopt;
+    const auto index = row ? indexOf(*row) : std::nullopt;
     const bool beside = element.place == EditorElement::Place::Beside;
-    const bool near =
-        element.line && *element.line >= range.first && *element.line < range.last && !m_lineRows.hidden(*element.line);
+    const bool near = row && *row >= range.first && *row < range.last;
     const bool inView = near && (!beside || (index && hasCells(*index)));
     element.slot->setVisible(inView);
     if (!inView) {
@@ -561,15 +559,15 @@ void EngineEditorView::layoutElements(Renderer& renderer) {
     }
     LayoutRect at{
         .x = left,
-        .y = static_cast<float>((rowTop(*element.line) + cellHeight()) / m_scale),
+        .y = static_cast<float>((rowTop(*row) + cellHeight()) / m_scale),
         .width = std::max(0.0F, m_viewportWidth - left),
         .height = element.height,
     };
     if (beside) {
       const auto columns = static_cast<double>(cellsAt(*index).columns() + kGapBeside);
       at = {
-          .x = static_cast<float>((gutter() + margin() - m_shownLeft + (columns * cellWidth())) / m_scale),
-          .y = static_cast<float>(rowTop(*element.line) / m_scale),
+          .x = static_cast<float>((gutter() + originOf(*index) + (columns * cellWidth())) / m_scale),
+          .y = static_cast<float>(rowTop(*row) / m_scale),
           .width = element.width,
           .height = static_cast<float>(cellHeight() / m_scale),
       };

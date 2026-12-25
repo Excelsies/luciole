@@ -55,9 +55,19 @@ namespace {
   }
   using Lines = std::vector<std::uint32_t>;
 
-  std::uint32_t at(const Rig& rig, std::uint32_t line, std::uint32_t byte) {
-    const auto& known = rig.text->rows();
-    return known.rows[line - known.firstRow].position + byte;
+  std::uint32_t at(Rig& rig, std::uint32_t line, std::uint32_t byte) {
+    const auto& known = rig.text->rows().rows;
+    const auto row = std::ranges::lower_bound(known, line, {}, &incant::Row::line);
+    if (row != known.end() && row->line == line && !row->goneOn) {
+      return row->position + byte;
+    }
+    // Rows of broken lines leave out the hidden ones.
+    const auto content = rig.content();
+    std::size_t start = 0;
+    for (std::uint32_t i = 0; i < line; ++i) {
+      start = content.find('\n', start) + 1;
+    }
+    return static_cast<std::uint32_t>(start) + byte;
   }
 
   // A place on the sign beside a line.
@@ -277,6 +287,88 @@ namespace {
     TEST_CHECK(rig.text->rows().caretLine == 3);
     TEST_CHECK((shown(rig) == Lines{0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12}));
     TEST_CHECK(rig.view->caretRect().has_value());
+  }
+
+  // Whatever way the caret goes into hidden lines, they are shown.
+  void opensForEveryWay(::test::SceneCapture& capture) {
+    using incant::Direction;
+    using incant::MoveUnit;
+    const auto move = [](Direction to, MoveUnit unit, bool extend = false) {
+      return request::move(to, unit, 1, extend);
+    };
+    struct Way {
+      std::string_view name;
+      Selection from;
+      incant::Request request;
+      std::uint32_t line; // where it leads
+      std::uint8_t needs = 0;
+    };
+    constexpr std::uint32_t kEnd = 11; // of the first line, with the hidden ones after it
+    const auto after = static_cast<std::uint32_t>(kSource.find("}\nint two"));
+    const std::vector<Way> ways{
+        {.name = "right", .from = caret(kEnd), .request = move(Direction::Forward, MoveUnit::Character), .line = 1},
+        {.name = "right, selecting",
+         .from = caret(kEnd),
+         .request = move(Direction::Forward, MoveUnit::Character, true),
+         .line = 1},
+        {.name = "left", .from = caret(after), .request = move(Direction::Backward, MoveUnit::Character), .line = 6},
+        {.name = "word right", .from = caret(kEnd), .request = move(Direction::Forward, MoveUnit::Word), .line = 1},
+        {.name = "word left", .from = caret(after), .request = move(Direction::Backward, MoveUnit::Word), .line = 6},
+        {.name = "go", .from = caret(0), .request = request::go(3, 2), .line = 3, .needs = request::kGo},
+        {.name = "occurrence",
+         .from = {.anchor = 0, .head = 3},
+         .request = request::occurrence(),
+         .line = 1,
+         .needs = request::kOccurrence},
+        {.name = "select", .from = caret(0), .request = request::select({caret(0), caret(40)}), .line = 3},
+        {.name = "select from there",
+         .from = caret(0),
+         .request = request::select({{.anchor = 40, .head = 0}}),
+         .line = 0},
+        {.name = "word", .from = caret(0), .request = request::pick(40, incant::PickUnit::Word, false), .line = 3},
+        {.name = "line", .from = caret(0), .request = request::pick(40, incant::PickUnit::Line, false), .line = 4},
+        {.name = "one more", .from = caret(0), .request = request::pick(40, incant::PickUnit::Cursor, true), .line = 3},
+    };
+    for (const auto& way : ways) {
+      Rig rig(capture, kSource, "a.cpp");
+      rig.settle();
+      if (way.needs != 0 && !rig.text->offers(way.needs)) {
+        continue;
+      }
+      rig.view->foldAll();
+      rig.settle();
+      rig.select({way.from});
+      TEST_CHECK(rig.view->lineHidden(1) && rig.view->lineHidden(6));
+      rig.text->move(way.request);
+      rig.settle();
+      const auto shows = rig.view->caretRect();
+      const bool right = !rig.view->lineHidden(1)
+          && !rig.view->lineHidden(way.line)
+          && rig.text->rows().caretLine == way.line
+          && shows
+          && shows->y >= 0
+          && shows->y == rig.view->cellRect(way.line, 0)->y;
+      if (!right) {
+        std::println(stderr, "wrong: {}", way.name);
+      }
+      TEST_CHECK(right);
+    }
+    // To the end of a text whose end is hidden, and all of a text whose folds stay.
+    Rig ends(capture, "a:\n  b: 1\n  c: 2", "a.yaml");
+    ends.settle();
+    ends.view->foldAll();
+    ends.settle();
+    TEST_CHECK(ends.view->lineHidden(2));
+    ends.text->move(move(Direction::Forward, MoveUnit::Document));
+    ends.settle();
+    TEST_CHECK(!ends.view->lineHidden(2) && ends.text->rows().caretLine == 2 && ends.view->caretRect().has_value());
+    Rig all(capture, kSource, "a.cpp");
+    all.settle();
+    all.view->foldAll();
+    all.settle();
+    all.text->move(request::pick(40, incant::PickUnit::Document, false));
+    all.settle();
+    TEST_CHECK(all.view->lineHidden(1) && all.text->rows().caretLine == 12);
   }
 
   void staysOnItsTextThroughEdits(::test::SceneCapture& capture) {
@@ -844,6 +936,7 @@ int main() {
   keysPassHiddenLines(*capture);
   endsHidden(*capture);
   opensForTheCaret(*capture);
+  opensForEveryWay(*capture);
   staysOnItsTextThroughEdits(*capture);
   showsLinesFarBelow(*capture);
   hidesWhatIsUnderHiddenLines(*capture);

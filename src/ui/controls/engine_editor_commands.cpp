@@ -205,12 +205,13 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
         command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
     );
   }
-  const bool closed = m_folds && m_folds->closedAt(rows().caretLine) != nullptr;
+  const bool folded = m_folds && !m_folds->closed.empty();
+  const bool closed = folded && m_folds->closedAt(rows().caretLine) != nullptr;
   out.push_back({
       closed ? command(tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfoldAtCaret)
              : command(tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::foldAtCaret),
       command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldEvery),
-      command(tr("editing.command.unfold-all"), {}, m_lineRows.hidesAny(), &EngineEditorView::unfoldEvery),
+      command(tr("editing.command.unfold-all"), {}, folded, &EngineEditorView::unfoldEvery),
   });
   addExtensionCommands(out, position);
   return out;
@@ -243,14 +244,17 @@ bool EngineEditorView::seekLink() {
     if (inside) {
       const auto& row = rowAt(*index);
       const auto byte = cellsAt(*index).byteUnder(column);
-      const auto [first, last] = luciole::editing::runAround(row.text, byte);
+      const auto line = lineAround(*index);
+      const auto [first, last] = luciole::editing::runAround(line.text, row.position - line.position + byte);
       const auto token =
           std::ranges::find_if(row.tokens, [&](const auto& t) { return t.start <= byte && byte < t.end; });
       if (first < last
-          && startsName(static_cast<unsigned char>(row.text[first]))
+          && startsName(static_cast<unsigned char>(line.text[first]))
           && (token == row.tokens.end() || leads(token->kind))) {
-        found =
-            Link{.row = number, .first = static_cast<std::uint32_t>(first), .last = static_cast<std::uint32_t>(last)};
+        found = Link{
+            .first = line.position + static_cast<std::uint32_t>(first),
+            .last = line.position + static_cast<std::uint32_t>(last),
+        };
       }
     }
   }
@@ -263,16 +267,19 @@ bool EngineEditorView::seekLink() {
 }
 
 void EngineEditorView::addLink() {
-  const auto index = m_link ? indexOf(m_link->row) : std::nullopt;
-  if (!index) {
+  const auto first = m_link ? indexHolding(m_link->first) : std::nullopt;
+  if (!first) {
     return;
   }
-  const auto& cells = cellsAt(*index);
-  const auto from = cells.columnAt(m_link->first);
-  const auto to = cells.columnAt(m_link->last);
   const double thick = std::max(1.0, std::round(m_scale));
-  m_textBatch->addRect(
-      margin() - m_shownLeft + (static_cast<double>(from) * cellWidth()), rowTop(m_link->row) + cellHeight() - thick,
-      static_cast<double>(to - from) * cellWidth(), thick, m_caretColor
-  );
+  for (auto index = *first; index < rows().rows.size() && rowAt(index).position < m_link->last; ++index) {
+    const auto& row = rowAt(index);
+    const auto& cells = cellsAt(index);
+    const auto from = cells.columnAt(std::max(m_link->first, row.position) - row.position);
+    const auto to = cells.columnAt(m_link->last - row.position);
+    m_textBatch->addRect(
+        originOf(index) + (static_cast<double>(from) * cellWidth()), rowTop(numberOf(index)) + cellHeight() - thick,
+        static_cast<double>(to - from) * cellWidth(), thick, m_caretColor
+    );
+  }
 }

@@ -86,6 +86,7 @@ void EngineEditorView::keepPicture(RowRange range) {
             .closed = m_folds && ended && m_folds->closedAt(*ended) != nullptr,
             .composedAt = composed ? std::min(caretByte(), static_cast<std::uint32_t>(row.text.size())) : 0,
             .composed = composed ? static_cast<std::uint32_t>(m_composing.size()) : 0,
+            .shift = composed ? m_composedShift : 0,
         },
         shownRow(*index).cells
     );
@@ -104,6 +105,7 @@ void EngineEditorView::compose() {
   const auto index = caretIndex();
   if (m_composing.empty() || !index) {
     m_composedRow.reset();
+    m_composedShift = 0;
     return;
   }
   const auto& row = rowAt(*index);
@@ -111,7 +113,7 @@ void EngineEditorView::compose() {
   const auto length = static_cast<std::uint32_t>(m_composing.size());
   m_composedText = row.text;
   m_composedText.insert(at, m_composing);
-  m_composedCells = editing::RowCells(m_composedText);
+  m_composedCells = laidOut() ? cellsAt(*index).with(at, m_composing) : editing::RowCells(m_composedText);
   m_composedTokens.clear();
   for (auto token : row.tokens) {
     if (token.start < at && token.end > at) {
@@ -125,6 +127,14 @@ void EngineEditorView::compose() {
     m_composedTokens.push_back(token);
   }
   m_composedRow = index;
+  // A broken line has no room for more, so its row alone gives way, as far as the caret needs it.
+  const double caret = (m_composedCells.columnAt(at + m_composingCursor) + 1.0) * cellWidth();
+  const double room = (m_viewportWidth * m_scale) - gutter() - (2.0 * margin()) - (Style::scrollbarWidth * m_scale);
+  m_composedShift = laidOut() ? std::max(0.0, std::ceil(caret - room)) : 0;
+}
+
+double EngineEditorView::originOf(std::size_t index) const {
+  return margin() - m_shownLeft - (m_composedRow == index ? m_composedShift : 0);
 }
 
 void EngineEditorView::buildText(RowRange range) {
@@ -139,9 +149,9 @@ void EngineEditorView::buildText(RowRange range) {
   addMatches(range);
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
     if (const auto index = indexOf(number)) {
-      m_painter.addRow(*m_textBatch, shownRow(*index), margin() - m_shownLeft, rowTop(number), width);
+      m_painter.addRow(*m_textBatch, shownRow(*index), originOf(*index), rowTop(number), width);
       if (m_composedRow == index) {
-        addComposingLine(rowTop(number));
+        addComposingLine(originOf(*index), rowTop(number));
       }
     }
   }
@@ -154,7 +164,6 @@ void EngineEditorView::buildText(RowRange range) {
 
 void EngineEditorView::addSelections(RowRange range) {
   const auto& known = rows();
-  const double origin = margin() - m_shownLeft;
   const double right = m_viewportWidth * m_scale;
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
     const auto index = indexOf(number);
@@ -164,8 +173,12 @@ void EngineEditorView::addSelections(RowRange range) {
     const auto& row = rowAt(*index);
     const auto shown = shownRow(*index);
     const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
+    const double origin = originOf(*index);
     for (const auto& selection : known.selections) {
-      if (selection.empty() || selection.start() > end || selection.end() < row.position) {
+      // The end of a row that goes on is the start of the next one.
+      const bool after = row.goesOn ? selection.start() >= end : selection.start() > end;
+      const bool before = row.goneOn ? selection.end() <= row.position : selection.end() < row.position;
+      if (selection.empty() || after || before) {
         continue;
       }
       const auto from = std::max(selection.start(), row.position) - row.position;
@@ -179,8 +192,7 @@ void EngineEditorView::addSelections(RowRange range) {
   }
 }
 
-void EngineEditorView::addComposingLine(double y) {
-  const double origin = margin() - m_shownLeft;
+void EngineEditorView::addComposingLine(double origin, double y) {
   const auto start = m_composedCells.columnAt(caretByte());
   const auto end = m_composedCells.columnAt(caretByte() + m_composing.size());
   const double thick = std::max(1.0, std::round(m_scale));
@@ -193,7 +205,6 @@ void EngineEditorView::addComposingLine(double y) {
 void EngineEditorView::addCarets() {
   m_painter.begin(*m_caretBatch);
   const auto& known = rows();
-  const double origin = margin() - m_shownLeft;
   const double thick = std::max(1.0, std::round(kCaretWidth * m_scale));
   for (const auto& selection : known.selections) {
     const auto holding = indexHolding(selection.head);
@@ -210,7 +221,7 @@ void EngineEditorView::addCarets() {
       byte += static_cast<std::uint32_t>(byte == caretByte() ? m_composingCursor : m_composing.size());
     }
     const auto column = shownRow(index).cells.columnAt(byte);
-    const double x = origin + (static_cast<double>(column) * cellWidth());
+    const double x = originOf(index) + (static_cast<double>(column) * cellWidth());
     const double y = rowTop(numberOf(index));
     const bool inView = x + thick > 0
         && x < (m_viewportWidth * m_scale) - gutter()

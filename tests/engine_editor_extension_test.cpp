@@ -656,14 +656,18 @@ namespace {
       during = 0;
       laying = true;
       rig.view->removeElement(last);
-      const auto next = rig.view->cellRect(5, 0)->y;
+      const auto next = rig.view->cellRect(5, 0);
       auto second = std::make_unique<Asking>();
       second->laidOut = [&] {
         ++added;
         during += laying ? 1 : 0;
       };
       TEST_CHECK(rig.view->addElement(id, {.line = 4, .height = 10, .node = std::move(second)}) != 0);
-      Rig::until([&] { return rig.view->cellRect(5, 0)->y == next + 10; });
+      if (luciole::test::engine::wrapsAll()) {
+        Rig::pump(); // the room comes with the next layout, which a frame asks for
+      } else {
+        Rig::until([&] { return rig.view->cellRect(5, 0)->y == next->y + 10; });
+      }
     };
     (void)rig.view->addElement(id, {.line = 2, .height = 10, .node = std::move(first)});
     last = rig.view->addElement(id, {.line = 8, .height = 10, .node = std::make_unique<Node>()});

@@ -736,6 +736,15 @@ test_table = [
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'incant-layout', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap-requests', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap-talk', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-bracket', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
@@ -922,6 +931,9 @@ rename_flags_unsupported = shared_module('rename-flags-unsupported',
 without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename-service', 'batch-rename-service',
   'provider-move-history', 'provider-transfer', 'transfer-service']
 
+# Suites that run again with every line broken at the view's width.
+with_lines_broken = ['engine-editor-input', 'engine-editor-folds', 'engine-editor-extension', 'engine-editor-bracket',
+  'engine-editor-find', 'engine-editor-places']
 # Stands between a test and the text engine and answers late.
 late_engine = executable('late-engine', 'late_engine.cpp')
 
@@ -957,6 +969,13 @@ foreach entry : test_table
   else
     test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true),
       suite: entry.get('suite', []), depends: entry.get('late_engine', false) ? [late_engine] : [])
+  endif
+  if name in with_lines_broken
+    test(name + '-wrapped', exe,
+      timeout: entry.get('timeout', 30),
+      env: test_env + ['LUCIOLE_TEST_WRAPPED=1'],
+      suite: entry.get('suite', []),
+    )
   endif
   if name in without_rename_flags
     test(name + '-without-rename-flags', exe,

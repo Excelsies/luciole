@@ -45,6 +45,7 @@ namespace luciole {
       // Text of an input method that is drawn in it and is not in the text yet.
       std::uint32_t composedAt = 0;
       std::uint32_t composed = 0;
+      double shift = 0; // device pixels it is drawn further to the left for that text
     };
 
     // A character, or the end of a row, that something points at. The end of a row its line goes on after is the start
