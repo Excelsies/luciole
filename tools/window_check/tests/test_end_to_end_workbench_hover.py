@@ -1,6 +1,7 @@
-"""A real run of the Workbench's update-only frames: hover looks that follow the pointer, the column that a rest on a
-row reveals, and the pin that keeps it. Each runs through a frame that asks for no layout, which no test without a
-window reaches; without it the pointer would change nothing until the next full frame."""
+"""A real run of the Workbench's hover: the hover looks that follow the pointer, the column that a rest on a row
+reveals, and the pin that keeps it. The dwell-reveal and pin checks depend on the update-only frame (a frame that asks
+for no layout, which no test without a window reaches): the dwell timer ends with no input event, so only that path
+repaints it. The hover-look checks are repainted by the input frames themselves and guard the hover look."""
 
 import shutil
 import subprocess
@@ -38,6 +39,7 @@ class WorkbenchHoverEndToEnd(unittest.TestCase):
         cls.name = "hover"
         steps = ["settle", IDLE, "wait:600", "settle", "shot:rest",
                  JUMP_ROW, "wait:600", "settle", "shot:jump", IDLE, "wait:600", "settle", "shot:jumpoff",
+                 # Taken after the rest time: matches the rest shot apart from hover, as this row is the resting target.
                  COLUMN_ROW, "wait:600", "settle", "shot:column", IDLE, "wait:600", "settle", "shot:columnoff",
                  DEEP_ROW, "wait:800", "settle", "shot:dwell", IDLE, "wait:800", "settle", "shot:dwelloff",
                  DEEP_ROW, "wait:800", "settle", DEEP_PIN, "wait:300", "click:left", "wait:600", "settle", IDLE,
