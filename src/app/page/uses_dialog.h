@@ -1,8 +1,10 @@
 #pragma once
 
 #include "app/page/project_uses.h"
+#include "app/page/text_target.h"
 #include "fs/location.h"
 #include "incant/protocol.h"
+#include "ui/controls/editor_line.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -23,19 +25,25 @@ namespace luciole {
   std::string shortened(std::string text);
 
   // The uses of a name in the files of a project, listed as they are found, to choose one from; or the places that
-  // declare it, of which a single one is chosen by itself once all files were searched. Destroying it ends the
-  // search; the widgets belong to whoever took the root and must go no sooner.
+  // declare it, of which a single one is chosen by itself once all files were searched; what is typed waits for that in
+  // the editor's line. Destroying it ends the search; the widgets belong to whoever took the root and must go no
+  // sooner.
   class UsesDialog {
   public:
     struct Hooks {
       std::function<void()> close;   // the close button
       std::function<void()> changed; // the list has something new to draw
-      std::function<void(const Location& file, std::uint32_t position)> chosen;
+      std::function<void(const TextTarget& target)> chosen;
+      std::function<void()> listed = nullptr; // there is a first place to choose
     };
 
     // `own` are the uses in the text being edited, or no places of declarations to look for these. Without an engine
     // `program`, or for a file that is not local, they are all there is.
-    UsesDialog(const Location& file, incant::Places own, std::optional<std::filesystem::path> program, Hooks hooks);
+    // `turn` is that of a search for declarations, and ends with it.
+    UsesDialog(
+        const Location& file, incant::Places own, std::optional<std::filesystem::path> program, Hooks hooks,
+        std::optional<EditorLine::Turn> turn = std::nullopt
+    );
     ~UsesDialog();
     UsesDialog(const UsesDialog&) = delete;
     UsesDialog& operator=(const UsesDialog&) = delete;
@@ -48,12 +56,9 @@ namespace luciole {
     bool searching() const { return m_search != nullptr; }
 
   private:
-    struct Target {
-      Location file;
-      std::uint32_t position = 0;
-    };
-
-    void add(const Location& file, const std::string& name, std::vector<incant::Place> places);
+    void
+    add(const Location& file, const std::string& name, const std::optional<UserFileIdentity>& identity,
+        std::vector<incant::Place> places);
     // The count so far, and a remark when there is one.
     void say(const std::string& remark);
     void ended(const ProjectUses::End& end);
@@ -61,7 +66,9 @@ namespace luciole {
     Hooks m_hooks;
     std::unique_ptr<Flex> m_root;
     PlaceList* m_list = nullptr;
-    std::vector<Target> m_targets; // one for each item of the list
+    std::string m_name;
+    std::vector<TextTarget> m_targets; // one for each item of the list
+    std::optional<EditorLine::Turn> m_turn;
     std::size_t m_uses = 0;
     std::size_t m_files = 0;
     bool m_declares = false; // looks for declarations

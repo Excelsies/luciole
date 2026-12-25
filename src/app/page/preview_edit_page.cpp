@@ -24,6 +24,22 @@
 namespace {
   constexpr Logger kLog("text-engine");
 
+  InputArea::KeyData keyData(const KeyboardEvent& event) {
+    return {
+        .sym = event.sym,
+        .utf32 = event.utf32,
+        .modifiers = event.modifiers,
+        .pressed = event.pressed,
+        .preedit = event.preedit
+    };
+  }
+
+  KeyboardEvent keyboardEvent(const InputArea::KeyData& key) {
+    return {
+        .sym = key.sym, .utf32 = key.utf32, .modifiers = key.modifiers, .pressed = key.pressed, .preedit = key.preedit
+    };
+  }
+
   void showCommands(PageContext& page, const std::vector<std::vector<EditorCommand>>& groups, LayoutRect at) {
     std::vector<ContextMenuControlEntry> entries;
     std::vector<std::function<void()>> runs;
@@ -69,11 +85,13 @@ namespace {
                   }
                 },
             .chosen =
-                [&page, choose = std::move(uses.choose)](const luciole::Location& file, std::uint32_t position) {
+                [&page, choose = std::move(uses.choose)](const luciole::TextTarget& target) {
                   page.dismissPopup();
-                  choose(file, position);
+                  choose(target);
                 },
-        }
+            .listed = std::move(uses.listed),
+        },
+        std::move(uses.turn)
     );
     page.showDialog(dialog->takeRoot(), DialogWidth::Medium);
     if (page.popupSurface() == nullptr) {
@@ -229,6 +247,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
       .link = std::move(launch),
+      .lateKey = [&page](const InputArea::KeyData& key) { return page.lateKey(keyboardEvent(key)); },
       .rename = [&page](auto renaming) { showRename(page, std::move(renaming)); },
   });
 }
@@ -236,16 +255,9 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
 PageEditing pageEditing(luciole::PreviewEditController& editor) {
   return {
       .textFocused = [&editor] { return editor.textFocused(); },
-      .key =
-          [&editor](const KeyboardEvent& event) {
-            return editor.key(
-                {.sym = event.sym,
-                 .utf32 = event.utf32,
-                 .modifiers = event.modifiers,
-                 .pressed = event.pressed,
-                 .preedit = event.preedit}
-            );
-          },
+      .key = [&editor](const KeyboardEvent& event) { return editor.key(keyData(event)); },
+      .keeps = [&editor](const KeyboardEvent& event, bool popup) { return editor.keeps(keyData(event), popup); },
+      .pressed = [&editor] { editor.pressed(); },
       .unsaved = [&editor] { return editor.unsaved(); },
       .saving = [&editor] { return editor.saving(); },
       .leave = [&editor](

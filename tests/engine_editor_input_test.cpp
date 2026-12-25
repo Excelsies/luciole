@@ -229,20 +229,25 @@ namespace {
     rig.clipboard.text = std::string("a\0b\nc", 5);
     rig.key('v', kCtrl);
     TEST_CHECK(rig.content() == " twoab\nc\n");
-    // An answer after the text changed, or without the keyboard, is dropped.
+    // What is typed meanwhile comes after it. Without the keyboard an answer is dropped, which is said.
+    int said = 0;
+    rig.view->hooks.said = [&](const std::string&) { ++said; };
     rig.clipboard.hold = true;
     rig.key('v', kCtrl);
     rig.type("!");
     rig.clipboard.answer();
+    TEST_CHECK(rig.content() == " twoab\ncab\nc!\n" && said == 0);
     rig.key('v', kCtrl);
     rig.dispatcher.setFocus(nullptr);
     rig.clipboard.answer();
+    TEST_CHECK(said == 1);
     rig.focus();
+    TEST_CHECK(rig.view->line().idle());
     rig.key('v', kCtrl);
     rig.dispatcher.setFocus(nullptr); // left and come back
     rig.focus();
     rig.clipboard.answer();
-    TEST_CHECK(rig.content() == " twoab\nc!\n");
+    TEST_CHECK(rig.content() == " twoab\ncab\nc!\n" && said == 2);
   }
 
   void changesLines(::test::SceneCapture& capture) {
@@ -347,23 +352,24 @@ namespace {
     Rig::until([&] { return rig.view->places() != nullptr; });
     rig.key(XKB_KEY_Escape);
     TEST_CHECK(rig.view->places() == nullptr && rig.escapes == 0 && rig.selections() == Selections{caret(last + 23)});
-    // Neither do the places of a list once the file was taken over again under it.
+    // The file taken over again under a list: it goes on with the places there are now.
     rig.key(XKB_KEY_F12);
     Rig::until([&] { return rig.view->places() != nullptr; });
     rig.text->reload("// new\n" + rig.content());
-    const auto moved = rig.selections();
     rig.key(XKB_KEY_Down);
     rig.key(XKB_KEY_Return);
-    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == moved);
+    rig.settle();
+    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == Selections{caret(second + 7)});
     rig.key('z', kCtrl);
     rig.settle();
     rig.select({caret(last + 23)});
-    // Where a name leads no longer counts once the text has changed.
+    // What is typed after F12 is for the list, also before that is there.
     rig.key(XKB_KEY_F12);
     rig.key(XKB_KEY_BackSpace);
+    rig.key(XKB_KEY_Down);
     rig.settle();
-    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == Selections{caret(last + 22)});
-    rig.key('z', kCtrl);
+    TEST_CHECK(rig.view->places() != nullptr && rig.view->places()->selected() == 1 && rig.content() == text);
+    rig.key(XKB_KEY_Escape);
     // A place without a name does nothing.
     rig.select({caret(13)});
     rig.key(XKB_KEY_F12);

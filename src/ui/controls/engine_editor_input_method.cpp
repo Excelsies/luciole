@@ -55,11 +55,15 @@ TextInputState EngineEditorView::textInputState() const {
 
 void EngineEditorView::textInputApplyEdit(const TextInputEdit& edit) {
   if (visible()) {
-    whenSettled([this, edit] { applyInputMethod(edit); });
+    m_line->run([this, alive = std::weak_ptr<int>(m_alive), edit](Turn turn) {
+      if (!alive.expired()) {
+        whenCalm(std::move(turn), [this, edit](const Turn& turn) { applyInputMethod(turn, edit); });
+      }
+    });
   }
 }
 
-void EngineEditorView::applyInputMethod(const TextInputEdit& edit) {
+void EngineEditorView::applyInputMethod(const Turn& turn, const TextInputEdit& edit) {
   m_inputMethodEdit = true;
   setComposing({}, 0);
   const auto index = rowOf(rows().caretLine);
@@ -68,17 +72,18 @@ void EngineEditorView::applyInputMethod(const TextInputEdit& edit) {
     const auto caret = std::min<std::size_t>(rows().caretColumn, row.text.size());
     const auto before = codePointStart(row.text, caret - std::min<std::size_t>(edit.deleteBeforeLength, caret));
     const auto after = codePointStart(row.text, caret + edit.deleteAfterLength);
-    act(request::select({{
+    act(turn,
+        request::select({{
             .anchor = row.position + static_cast<std::uint32_t>(before),
             .head = row.position + static_cast<std::uint32_t>(after),
         }}),
         false);
-    act(request::insert({}), true);
+    act(turn, request::insert({}), true);
   }
   if (edit.hasCommitText && !edit.commitText.empty()) {
     // An input method passes plain keys on as commits of one character.
     const bool key = !edit.hasDelete && g_utf8_strlen(edit.commitText.data(), std::ssize(edit.commitText)) == 1;
-    act(key ? request::type(edit.commitText) : request::insert(edit.commitText), true);
+    act(turn, key ? request::type(edit.commitText) : request::insert(edit.commitText), true);
   }
   if (edit.hasPreedit && !edit.preeditText.empty()) {
     const auto size = edit.preeditText.size();

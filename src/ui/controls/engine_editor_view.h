@@ -11,6 +11,7 @@
 #include "ui/controls/edge_scroll.h"
 #include "ui/controls/editor_extension.h"
 #include "ui/controls/editor_hooks.h"
+#include "ui/controls/editor_line.h"
 #include "ui/controls/row_painter.h"
 #include "ui/signal.h"
 #include "ui/text_input_client.h"
@@ -48,6 +49,10 @@ namespace luciole {
 // holds no texture and no mesh and runs no timer; an idle one runs only the caret's blink, while it has the
 // keyboard and the caret is in view, for about ten seconds after the last key.
 //
+// Every key and command stands in one line, an EditorLine: whatever moves a caret, edits or opens a list or a field
+// needs the Turn that only the line gives. A key that types goes to the engine at once, whose answers come in order.
+// One whose meaning hangs on an answer still to come waits for it, and all after it wait as well.
+//
 // The owner calls update() once per frame before layout; onFrameNeeded asks for that frame.
 class EngineEditorView final : public Node, public TextInputClient {
 public:
@@ -59,22 +64,32 @@ public:
   static constexpr float kMinTextSize = 6.0F;
   static constexpr float kMaxTextSize = 48.0F;
 
-  // Both belong to the caller and outlive the view; the text is open. The view takes the text's onRows and onSaved.
-  EngineEditorView(luciole::incant::EditedText& text, TextClipboard& clipboard);
+  // Both belong to the caller and outlive the view; the text is open. The view takes the text's onRows and onSaved. The
+  // line is the caller's when keys are to wait longer than the view lives, and its keys then go where the caller says.
+  EngineEditorView(
+      luciole::incant::EditedText& text, TextClipboard& clipboard, std::shared_ptr<luciole::EditorLine> line = nullptr
+  );
   ~EngineEditorView() override;
   EngineEditorView(const EngineEditorView&) = delete;
   EngineEditorView& operator=(const EngineEditorView&) = delete;
 
   // Handles a pressed key the editor knows; true when it was consumed. Other keys, releases and chords with Alt or
-  // Super are left to the caller, and so is every key while the view is hidden.
+  // Super are left to the caller, and so is every key while the view is hidden. A key that has to wait counts as
+  // handled; when its turn has come the line gives it to its onKey.
   bool key(const InputArea::KeyData& key);
 
   // Logical pixels of prose; code is a little smaller. Clamped to [kMinTextSize, kMaxTextSize].
   void setTextSize(float size);
   void setShown(bool shown);
   void update();
-  // Puts the caret there and shows it in the middle, unless it is in view already.
+  // Puts the caret there and shows it in the middle, unless it is in view already. It belongs to what is being done now
+  // and comes before all that waits in the line.
   void goTo(std::uint32_t position);
+  void goToLine(const luciole::EditorLine::Turn& turn, std::uint32_t line);
+  luciole::EditorLine& line() const noexcept { return *m_line; }
+  // Does this after the keys before it and with their answers here, as every command; for what changes the text from
+  // outside. A key after it waits until the last copy of the turn is gone.
+  void inLine(std::move_only_function<void(luciole::EditorLine::Turn turn)> step);
   // The position of the caret that moved last; none while its line is not known.
   std::optional<std::uint32_t> caretPosition() const;
   // The last known line that starts at or before a position.
@@ -111,10 +126,10 @@ public:
 
   // Folds the innermost part of the text around the caret that is open, or every part there is, and unfolds the one
   // that starts at the caret's line, or all.
-  void fold();
-  void unfold();
-  void foldAll();
-  void unfoldAll();
+  void fold() { inLine(&EngineEditorView::foldAtCaret); }
+  void unfold() { inLine(&EngineEditorView::unfoldAtCaret); }
+  void foldAll() { inLine(&EngineEditorView::foldEvery); }
+  void unfoldAll() { inLine(&EngineEditorView::unfoldEvery); }
 
   // The list of places to choose from, while it is open.
   const luciole::PlaceList* places() const noexcept { return m_places; }
@@ -159,6 +174,8 @@ protected:
 
 private:
   using Cause = luciole::incant::EditedText::Cause;
+  using Turn = luciole::EditorLine::Turn;
+  using Command = void (EngineEditorView::*)(const Turn& turn);
   enum class Reveal : std::uint8_t { None, Near, Center };
   enum class Granularity : std::uint8_t { None, Character, Word, Line };
 
@@ -207,9 +224,31 @@ private:
   void needFrame();
   void layoutBars(Renderer& renderer);
   void placeList();
-  void act(luciole::incant::Request request, bool edits);
   // Runs `action` once the positions are the engine's, if the view is still there.
   void whenSettled(std::move_only_function<void()> action);
+
+  // engine_editor_order.cpp
+  // The only way of a key or a command to move the carets or to change the text. Nothing is done for a turn that was
+  // given up, or for a text that is closed.
+  void act(const Turn& turn, luciole::incant::Request request, bool edits);
+  // The same for what follows from an answer, such as carets that leave hidden lines.
+  void send(luciole::incant::Request request, bool edits);
+  void inLine(Command command);
+  // Nothing is owed that decides what a key does: where the carets are, what is hidden, found or listed.
+  bool calm() const;
+  bool findOwes() const;
+  bool namesOwed() const;
+  // Runs `step` once calm() holds and those before it are done, now or later, unless the turn was given up by then.
+  void whenCalm(Turn turn, std::move_only_function<void(Turn turn)> step);
+  // An answer came, and calm() may hold.
+  void calmer();
+  // Whether what this key does hangs on answers to come. All do but those named there, which the engine can take in
+  // their order without them.
+  bool hangsOnAnswers(const InputArea::KeyData& key) const;
+  // Tells the user why a command came to nothing.
+  void say(const std::string& sentence) const;
+  // The same for a command that needs the engine, when it takes nothing more; true when so.
+  bool sayClosed() const;
 
   // engine_editor_draw.cpp
   void readPalette();
@@ -225,19 +264,19 @@ private:
   double lineTop(std::uint32_t line) const;
 
   // engine_editor_keys.cpp
-  bool heldKey(const InputArea::KeyData& key);
-  // Keeps the key, and those after it, until every motion is answered.
-  void hold(const InputArea::KeyData& key);
-  bool editKey(const InputArea::KeyData& key, bool ctrl, bool shift);
-  bool moveKey(std::uint32_t sym, bool ctrl, bool shift);
-  bool escape();
-  void copy(bool cut);
-  void copySelected() { copy(false); }
-  void cutSelected() { copy(true); }
-  void selectAll();
-  void selectNext() { act(luciole::incant::request::occurrence(), false); }
+  bool take(const Turn& turn, const InputArea::KeyData& key);
+  bool commandKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift);
+  bool editKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift);
+  bool moveKey(const Turn& turn, std::uint32_t sym, bool ctrl, bool shift);
+  void escape(const Turn& turn);
+  void copy(const Turn& turn);
+  void cut(const Turn& turn);
+  // Gives the clipboard what is selected. `done` is called once it has it, and not at all when it gets nothing.
+  void copyThen(Turn turn, std::move_only_function<void()> done);
+  void selectAll(const Turn& turn);
+  void selectNext(const Turn& turn) { act(turn, luciole::incant::request::occurrence(), false); }
   bool selectsNext() const { return m_text.offers(luciole::incant::request::kOccurrence); }
-  void paste();
+  void paste(const Turn& turn);
 
   // engine_editor_pointer.cpp
   void wirePointer();
@@ -246,7 +285,7 @@ private:
   double columnAt(float x) const;
   // The position nearest to a point, or of the character under it; none while its line is not known.
   std::optional<std::uint32_t> positionAt(float x, float y, bool under) const;
-  void press(float x, float y, std::uint32_t held, int clicks);
+  void press(const Turn& turn, float x, float y, std::uint32_t held, int clicks);
   void drag(float x, float y);
   bool wheel(const InputArea::PointerData& pointer);
   // Goes on scrolling while a drag is past the edge.
@@ -260,7 +299,7 @@ private:
   // engine_editor_folds.cpp
   Folds& folds();
   bool foldsKnown() const; // for the text as it is now
-  void withFolds(std::move_only_function<void()> action);
+  void withFolds(Turn turn, std::move_only_function<void(Turn turn)> action);
   void askFolds();
   void closeFolds(std::vector<luciole::incant::Fold> wanted, bool movesCarets);
   template <typename Which> void openFolds(Which which);
@@ -270,14 +309,20 @@ private:
   // they were hidden goes to the end of the line that stays.
   void leaveHidden();
   // A motion to a place that has to come into view.
-  void moveShown(luciole::incant::Request request);
-  void selectShown(luciole::incant::Selection selection) { moveShown(luciole::incant::request::select({selection})); }
+  void moveShown(const Turn& turn, luciole::incant::Request request);
+  void selectShown(const Turn& turn, luciole::incant::Selection selection) {
+    moveShown(turn, luciole::incant::request::select({selection}));
+  }
   void foldsHeard(Cause cause);
-  void toggleFold(std::uint32_t line);
+  void foldAtCaret(const Turn& turn);
+  void unfoldAtCaret(const Turn& turn);
+  void foldEvery(const Turn& turn);
+  void unfoldEvery(const Turn& turn);
+  void toggleFold(const Turn& turn, std::uint32_t line);
   std::optional<std::uint32_t> foldSignAt(float x, float y) const;
   bool overSigns(float x) const;
   // Whether the press is one on a sign, or may be; `otherwise` runs when it turns out not to be.
-  bool pressFold(float x, float y, std::move_only_function<void()> otherwise);
+  bool pressFold(const Turn& turn, float x, float y, std::move_only_function<void(Turn turn)> otherwise);
   void hoverFolds();
   void addFoldSigns(LineRange lines);
   void addHiddenSigns(LineRange lines);
@@ -299,33 +344,40 @@ private:
   template <typename Call> void eachMark(Call call) const;
 
   // engine_editor_places.cpp
-  void followName(std::uint32_t position);
+  void followName(Turn turn, std::uint32_t position);
   // Goes to what was found, or has the application look elsewhere when this text does not declare the name.
-  void followed(luciole::incant::Places places, std::uint32_t position);
-  void choose(luciole::incant::Places places);
+  void followed(const Turn& turn, luciole::incant::Places places, std::uint32_t position);
+  void choose(const Turn& turn, luciole::incant::Places places);
   // Lists what the text declares, with a field to filter it.
-  void openOutline();
+  void openOutline(const Turn& turn);
+  void askOutline();
   void fillOutline(luciole::incant::Places places);
   // Asks for a line, or a line and a column.
-  void openGoToLine();
+  void openGoToLine(const Turn& turn);
+  // The text is another one than when the list was made, which shows it as it is now.
+  void placesHeard();
+  void askPlaces();
+  // The places as the list shows them.
+  void listPlaces(luciole::incant::Places places);
   bool goesToLines() const { return hooks.focusWanted && m_text.offers(luciole::incant::request::kGo); }
-  // Puts a list over the text. The number stands for it, for an answer that comes when another one may be open.
-  std::uint32_t showList(std::unique_ptr<luciole::PlaceList> list);
+  // Puts a list over the text.
+  void showList(const Turn& turn, std::unique_ptr<luciole::PlaceList> list);
   void closePlaces();
 
   // engine_editor_completion.cpp
   Completion& completion();
   bool completes() const;
   // Offers the names that may be meant at the caret.
-  void completeName();
+  void completeName(const Turn& turn);
   // Asks for them; with nothing before the caret every name of the text is one, which only the user may ask for.
   void askNames(bool withoutPart);
   // Shows those of the known names that start with what is before the caret.
   void narrowNames();
-  void takeName(std::size_t index);
+  void takeName(const Turn& turn, std::size_t index);
   void dropNameList();
   void closeNames();
-  bool completionKey(const InputArea::KeyData& key);
+  // Whether the list of names took the key.
+  bool namesKey(const InputArea::KeyData& key);
   // A request is about to be sent, and was.
   void completionSends(const luciole::incant::Request& request, bool edits);
   void completionSent();
@@ -334,16 +386,21 @@ private:
 
   // engine_editor_commands.cpp
   // The same as goTo(), as a jump the user may want to come back from.
-  void jump(std::uint32_t position);
-  void goBack();
-  void followCaret();
-  void findUses();
-  // The uses of the name at the caret, when there is one and the text stays as it is until they are known.
-  void askUses(std::move_only_function<void(luciole::incant::Places uses)> use);
+  void goTo(const Turn& turn, std::uint32_t position);
+  void jump(const Turn& turn, std::uint32_t position);
+  // The position of the caret that moved last, also when its line is not known.
+  std::uint32_t caretAnywhere() const;
+  void goBack(const Turn& turn);
+  void followCaret(const Turn& turn);
+  void findUses(const Turn& turn);
+  // The uses of the name at the caret. Says so when there is none.
+  void askUses(Turn turn, std::move_only_function<void(const Turn& turn, luciole::incant::Places uses)> use);
   // engine_editor_rename.cpp
   bool renames() const;
-  void renameName();
-  void openMenu(float x, float y);
+  void renameName(const Turn& turn);
+  void openMenu(const Turn& turn, float x, float y);
+  void openMenuAtCaret(const Turn& turn);
+  void offerMenu(std::uint32_t position, LayoutRect at);
   std::vector<std::vector<EditorCommand>> commands(std::uint32_t position);
   // Where the pointer is, and whether a name under it is to be shown as a link.
   void point(std::optional<std::pair<float, float>> at, bool ctrl);
@@ -387,15 +444,26 @@ private:
     std::unique_ptr<luciole::incant::PatternSearch> search; // for a pattern, while it is looked for
     bool replaces = false;                                  // every match, once they are known
     std::optional<bool> step;                               // go on, forward or back, once the matches are known
+    std::optional<Turn> turn;                               // of what is to be done then
     std::uint32_t origin = 0;                               // where the caret was when the query was begun
+    std::pair<double, double> view;                         // the left and top the text had then
+    std::uint32_t caret = 0;                                // where it is now, after
+    std::uint64_t edits = 0;                                // that many of the text
     bool towardOrigin = false;                              // show the first match from there once they are known
-    std::uint64_t wished = 0;                               // the text's revision when one of these two was asked for
-    std::shared_ptr<int> alive = std::make_shared<int>(0);  // an answer checks it is still there
+    struct Opened {
+      std::uint32_t header = 0; // its first line
+      std::uint32_t last = 0;
+      Match hidden;
+    };
+    std::vector<Opened> opened; // folds a match was in that was shown while the query was typed
+    bool opens = false;         // such a match is shown
+    std::uint64_t wished = 0;   // the text's revision when one of these two was asked for
+    std::shared_ptr<int> alive = std::make_shared<int>(0); // an answer checks it is still there
     Timer rest;
   };
-  void openFind(bool replace);
-  void find() { openFind(false); }
-  void findAndReplace() { openFind(true); }
+  void openFind(const Turn& turn, bool replace);
+  void find(const Turn& turn) { openFind(turn, false); }
+  void findAndReplace(const Turn& turn) { openFind(turn, true); }
   void closeFind();
   // Logical pixels the bar takes under the text.
   float findHeight(Renderer& renderer);
@@ -403,25 +471,35 @@ private:
   void seekMatches();
   void askMatches();
   void askPattern();
+  bool askedAnew();
   void foundMatches(luciole::incant::Reply reply);
-  void showMatch(std::size_t index);
+  void showMatch(const Turn& turn, std::size_t index);
+  void showOrigin(const Turn& turn);
+  void closePassed(const Find::Match& shown);
   std::optional<std::size_t> matchSelected() const;
   void countMatches();
-  void stepMatch(bool forward);
-  void wishStep(bool forward);
-  void replaceMatch(bool everywhere);
+  void stepMatch(const Turn& turn, bool forward);
+  void wishStep(const Turn& turn, bool forward);
+  void replaceMatch(const Turn& turn, bool everywhere);
   // The text or the selection changed.
   void findHeard(Cause cause);
   void addMatches(LineRange lines);
-  bool findKey(const InputArea::KeyData& key, bool ctrl, bool shift);
+  bool findKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift);
 
   // engine_editor_input_method.cpp
   void setComposing(std::string text, std::size_t cursor);
-  void applyInputMethod(const TextInputEdit& edit);
+  void applyInputMethod(const Turn& turn, const TextInputEdit& edit);
   void notifyInputMethod();
 
   luciole::incant::EditedText& m_text;
   TextClipboard& m_clipboard;
+  std::shared_ptr<luciole::EditorLine> m_line;
+  struct Waiting {
+    Turn turn;
+    std::move_only_function<void(Turn turn)> step;
+  };
+  std::vector<Waiting> m_waiting; // for calm()
+  bool m_looksForCalm = false;
 
   Box* m_background = nullptr;
   Node* m_layer = nullptr;
@@ -432,15 +510,18 @@ private:
   Scrollbar* m_verticalBar = nullptr;
   Scrollbar* m_horizontalBar = nullptr;
   luciole::PlaceList* m_places = nullptr;
-  std::uint32_t m_listed = 0; // counts the lists
+  std::uint32_t m_listed = 0; // counts the lists, for an answer that comes when another one may be open
   std::vector<luciole::incant::Place> m_choices;
+  enum class Listed : std::uint8_t { Declarations, Uses, Outline, Lines };
+  Listed m_lists = Listed::Lines;
+  std::string m_listName;                   // whose places they are; none for an outline
+  bool m_listOwed = false;                  // what it lists is on its way
+  std::uint64_t m_listFrom = 0;             // the answered edits of the text it lists places of
   std::unique_ptr<Find> m_find;             // while the bar is open
   std::unique_ptr<Extras> m_extras;         // from the first extension on
   std::unique_ptr<Folds> m_folds;           // from the first time they are asked for
   std::unique_ptr<Completion> m_completion; // from the first time names are
   luciole::editing::LineRows m_lineRows;
-  bool m_escaping = false;      // Escape waits for the motions before it, and the keys after it wait as well
-  std::uint32_t m_heldKeys = 0; // that wait for the motions before them
 
   TextureManager* m_textures = nullptr;
   luciole::RowPainter m_painter; // holds glyphs only while the view is shown
@@ -460,7 +541,8 @@ private:
   bool m_linesWaited = false;
   LineRange m_asked;
   Reveal m_reveal = Reveal::None;
-  std::optional<Reveal> m_nextReveal; // for the next answer to a motion; Near when unset
+  std::optional<Reveal> m_nextReveal;                    // for the next answer to a motion; Near when unset
+  std::optional<std::pair<double, double>> m_revealFrom; // left and top to do that from
 
   std::uint64_t m_measured = 0; // the answer m_cells belongs to
   std::uint32_t m_cellsFirst = 0;

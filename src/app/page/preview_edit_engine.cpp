@@ -322,7 +322,7 @@ namespace luciole {
 
   std::unique_ptr<Node> EngineEditSession::makeView(TextClipboard& clipboard, PreviewEditEvents events) {
     m_events = std::move(events);
-    auto view = std::make_unique<EngineEditorView>(m_text, clipboard);
+    auto view = std::make_unique<EngineEditorView>(m_text, clipboard, m_events.line);
     view->hooks = {
         .saveRequested = m_events.saveRequested,
         .escape = m_events.escape,
@@ -339,6 +339,12 @@ namespace luciole {
               );
             },
         .usesWanted = m_events.usesWanted,
+        .said =
+            [this](const std::string& sentence) {
+              if (m_events.refused) {
+                m_events.refused(m_text.closed() ? closedSentence() : sentence);
+              }
+            },
         .renameWanted = m_events.renameWanted,
         .declarationWanted = m_events.declarationWanted,
         .jumping = m_events.jumping,
@@ -459,6 +465,9 @@ namespace luciole {
 
   void EngineEditSession::reload(std::string&& bytes) {
     m_text.reload(std::move(bytes));
+    if (m_view != nullptr) {
+      m_text.whenSettled([turn = m_view->line().turn()] {}); // a key after it is for the text there is then
+    }
     if (m_formatted != nullptr) {
       m_formatted->textChanged();
     }
@@ -471,24 +480,29 @@ namespace luciole {
 
   void EngineEditSession::restore(TextPlace place) {
     m_restoring = place;
-    seek(place);
+    seek(place, m_view != nullptr ? std::optional(m_view->line().turn()) : std::nullopt);
   }
 
-  void EngineEditSession::seek(TextPlace place) {
+  void EngineEditSession::seek(TextPlace place, std::optional<EditorLine::Turn> turn) {
     m_text.ask(
         incant::request::read({{.firstLine = place.line, .lineCount = 1}}),
-        [this, alive = std::weak_ptr<int>(m_alive), revision = m_text.revision(), place](const incant::Reply& reply) {
-          if (alive.expired() || m_text.closed()) {
-            return; // the place it had stays the one to keep
+        [this, alive = std::weak_ptr<int>(m_alive), revision = m_text.revision(), place,
+         turn = std::move(turn)](const incant::Reply& reply) mutable {
+          if (alive.expired() || m_text.closed() || !m_restoring) {
+            return; // the place it had stays the one to keep, or another one was gone to
+          }
+          if (revision != m_text.revision()) {
+            seek(place, std::move(turn)); // in the text as it is now
+            return;
           }
           const auto* const lines = std::get_if<incant::Lines>(&reply);
-          const bool moved = revision != m_text.revision() || m_text.rows().caretLine + m_text.rows().caretColumn > 0;
-          if (moved || lines == nullptr) {
+          const bool moved = m_text.rows().caretLine + m_text.rows().caretColumn > 0;
+          if (moved || lines == nullptr || (turn && !turn->valid())) {
             m_restoring.reset();
             return;
           }
           if (place.line >= lines->lineCount) {
-            seek({.line = lines->lineCount - 1, .column = std::numeric_limits<std::uint32_t>::max()});
+            seek({.line = lines->lineCount - 1, .column = std::numeric_limits<std::uint32_t>::max()}, std::move(turn));
             return;
           }
           if (lines->parts.empty() || lines->parts.front().rows.empty()) {
@@ -503,7 +517,7 @@ namespace luciole {
           } else {
             m_text.move(incant::request::select({{.anchor = position, .head = position}}));
           }
-          m_text.whenSettled([this] { m_restoring.reset(); });
+          m_text.whenSettled([this, turn = std::move(turn)] { m_restoring.reset(); });
         }
     );
   }
@@ -512,13 +526,44 @@ namespace luciole {
     return m_view != nullptr ? m_view->caretPosition() : std::nullopt;
   }
 
-  void EngineEditSession::goTo(std::uint32_t position) {
+  void EngineEditSession::showEditor() {
+    m_restoring.reset(); // this is where to go now
     if (m_formatted != nullptr) {
       m_events.formattedWanted(false); // a place in the text is seen in the editor
     }
+  }
+
+  void EngineEditSession::goTo(std::uint32_t position) {
+    showEditor();
     if (m_view != nullptr) {
       m_view->goTo(position);
     }
+  }
+
+  void EngineEditSession::goToName(const std::string& name, std::uint32_t line) {
+    showEditor();
+    if (m_view == nullptr) {
+      return;
+    }
+    m_text.scan(
+        std::string(name),
+        [this, alive = std::weak_ptr<int>(m_alive), turn = m_view->line().turn(), name,
+         line](const incant::Reply& reply) {
+          if (alive.expired() || m_text.closed() || m_view == nullptr || !turn.valid()) {
+            return;
+          }
+          const auto* const found = std::get_if<incant::Places>(&reply);
+          if (found == nullptr || found->places.empty()) {
+            m_view->goToLine(turn, line);
+            m_events.refused(i18n::tr("editing.places.name-gone", "name", name));
+            return;
+          }
+          const auto away = [line](const incant::Place& place) {
+            return place.line < line ? line - place.line : place.line - line;
+          };
+          m_view->goTo(std::ranges::min_element(found->places, {}, away)->start);
+        }
+    );
   }
 
   void EngineEditSession::setShown(bool shown) {

@@ -400,6 +400,8 @@ bool BrowserPage::leave(std::function<void()> resume, bool dismissCancels) {
 void BrowserPage::setEditing(PageEditing editing) {
   if (!editing.textFocused
       || !editing.key
+      || !editing.keeps
+      || !editing.pressed
       || !editing.unsaved
       || !editing.saving
       || !editing.leave
@@ -1165,6 +1167,9 @@ void BrowserPage::outputChanged(wl_output* output) {
 }
 
 void BrowserPage::pointer(const PointerEvent& event) {
+  if (m_editing && event.type == PointerEvent::Type::Button && event.pressed) {
+    m_editing->pressed();
+  }
   if (m_dialogDropdown.pointer(event)) {
     return;
   }
@@ -1526,6 +1531,26 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
 }
 
 void BrowserPage::keyboard(const KeyboardEvent& event) {
+  if (m_dismissed == m_activePopup.generation()) {
+    closePopup(); // keys that come together with the one that dismissed it are not for it any more
+  }
+  if (!m_editing || !m_editing->keeps(event, m_popupSurface != nullptr)) {
+    routeKey(event);
+  }
+}
+
+bool BrowserPage::lateKey(const KeyboardEvent& event) {
+  using enum ActivePopup::Kind;
+  const auto kind = m_activePopup.kind();
+  const bool popup = m_popupSurface != nullptr;
+  if (popup ? kind != Uses && kind != RenameUses && kind != Menu : !editorFocused()) {
+    return false; // never the file list
+  }
+  routeKey(event);
+  return true;
+}
+
+void BrowserPage::routeKey(const KeyboardEvent& event) {
   // An open dropdown has the keys, whether it belongs to a dialog or to the window.
   if (m_dialogDropdown.key(event)) {
     return;
@@ -3841,6 +3866,7 @@ std::unique_ptr<Flex> BrowserPage::buildFilePane() {
 
 void BrowserPage::dismissPopup() {
   const auto generation = m_activePopup.generation();
+  m_dismissed = generation;
   const std::weak_ptr<int> lifetime = m_lifetime;
   DeferredCall::callLater([this, generation, lifetime] {
     if (!lifetime.expired() && generation == m_activePopup.generation()) {
@@ -3850,6 +3876,7 @@ void BrowserPage::dismissPopup() {
 }
 
 void BrowserPage::closePopup() {
+  m_dismissed.reset();
   m_submenus.menuClosed();
   m_launcher.cancelApplications();
   if (!m_previewController.bounds() || !previewVisible()) {

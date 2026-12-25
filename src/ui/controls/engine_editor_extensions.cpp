@@ -240,6 +240,13 @@ void EngineEditorView::addExtensionCommands(
       return;
     }
     for (auto* const offered : {&actions, &group}) {
+      for (auto& command : *offered) {
+        command.run = [this, alive = std::weak_ptr<int>(m_alive), run = std::move(command.run)] {
+          if (!alive.expired() && run) {
+            m_line->run([run](const Turn& /*turn*/) { run(); }); // which may ask line() for its turn
+          }
+        };
+      }
       if (!offered->empty()) {
         groups.push_back(std::move(*offered));
       }

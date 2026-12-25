@@ -39,6 +39,13 @@ namespace luciole {
         || !m_hooks.open) {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
+    m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
+    m_line->onGivenUp = [this](std::size_t) {
+      remark(
+          m_remark.empty() ? i18n::tr("editing.keys.given-up")
+                           : std::format("{} {}", m_remark, i18n::tr("editing.keys.dropped"))
+      );
+    };
   }
 
   PreviewEditController::~PreviewEditController() {
@@ -173,6 +180,9 @@ namespace luciole {
   }
 
   bool PreviewEditController::key(const InputArea::KeyData& key) {
+    if (key.pressed && !std::exchange(m_remark, {}).empty()) {
+      refresh();
+    }
     return m_editorNode != nullptr && !leavesEditedFile(key.sym, key.modifiers) && m_session->key(key);
   }
 
@@ -243,9 +253,11 @@ namespace luciole {
   bool PreviewEditController::refusedOpening(const std::string* reason) {
     m_opening.reset();
     if (!m_offer) {
+      stopWaiting();
       return true;
     }
     if (reason != nullptr) {
+      stopWaiting();
       m_offer->reason = *reason;
       refresh();
       m_hooks.frameNeeded();
@@ -266,6 +278,7 @@ namespace luciole {
     m_savedShape.reset();
     m_leaving = false;
     m_notice = std::move(notice);
+    m_remark.clear();
     m_session = std::move(session);
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(true);
@@ -394,11 +407,7 @@ namespace luciole {
             .edited = [this] { apply(m_gate.setDirty(m_session->modified())); },
             .saveRequested = [this] { save(); },
             .escape = [this] { stop(); },
-            .refused =
-                [this](const std::string& sentence) {
-                  m_notice = sentence;
-                  refresh();
-                },
+            .refused = [this](const std::string& sentence) { remark(sentence); },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .modifiers = [this] { return m_hooks.modifiers(); },
             .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
@@ -410,10 +419,12 @@ namespace luciole {
                 [this](std::string name) {
                   findUses({.of = incant::PlacesOf::Declarations, .name = std::move(name), .places = {}});
                 },
-            .jumping =
-                [this](std::uint32_t position) { left(TextPlace{.file = *m_file, .position = position}, false); },
+            .jumping = [this](
+                           std::uint32_t position
+                       ) { left(TextTarget{.file = *m_file, .position = position, .name = {}}, false); },
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
+            .line = m_line,
             .actions = [this](std::uint32_t) { return moreCommands(); },
             .formattedWanted = [this](bool formatted) { showFormatted(formatted); },
             .linkOpened =

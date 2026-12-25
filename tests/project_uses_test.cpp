@@ -347,7 +347,7 @@ namespace {
       return UsesDialog::Hooks{
           .close = [] {},
           .changed = [&] { ++changes; },
-          .chosen = [&](const Location& to, std::uint32_t at) { chosen.emplace_back(to, at); },
+          .chosen = [&](const TextTarget& to) { chosen.emplace_back(to.file, to.position); },
       };
     };
     const auto key = [](UsesDialog& dialog, std::uint32_t sym) {
@@ -409,8 +409,9 @@ namespace {
           .close = [] {},
           .changed = [] {},
           .chosen =
-              [&](const Location& to, std::uint32_t at) {
-                chosen.emplace_back(to, at);
+              [&](const TextTarget& to) {
+                chosen.emplace_back(to.file, to.position);
+                TEST_CHECK(to.name == "alone" && to.line == 1 && to.identity.has_value());
                 dialog.reset(); // from inside its own call
               },
       };
@@ -447,6 +448,12 @@ namespace {
     TEST_CHECK(dialog && dialog->list().title().starts_with("Found: 0 · the search ended early"));
     open("total", std::nullopt);
     TEST_CHECK(dialog && chosen.size() == 1);
+    // Neither has one that left out a file that is too large.
+    tree.write("large.rs", std::string(kProjectFileLimit + 1, '\n'));
+    open("alone", program());
+    TEST_CHECK(dialog && dialog->list().count() == 2 && chosen.size() == 1);
+    dialog->list().key({.sym = XKB_KEY_Return, .utf32 = 0, .modifiers = 0, .pressed = true});
+    TEST_CHECK(!dialog && chosen.size() == 2);
   }
 
   // Dropped while git lists the project, git ends at once and nothing waits for it.

@@ -108,9 +108,9 @@ namespace luciole {
     m_filter->setPlaceholder(placeholder);
     m_filter->setFontSize(kFontSize);
     m_filter->setControlHeight(kFieldHeight);
-    m_filter->setOnChange([this](const std::string&) {
+    m_filter->setOnChange([this](const std::string& text) {
       applyFilter();
-      selectShown(0);
+      selectShown(text.empty() ? m_start : 0);
     });
     m_filter->setOnFocusLoss([this] {
       if (onDismissed) {
@@ -166,6 +166,29 @@ namespace luciole {
     fill();
   }
 
+  void PlaceList::replace(std::vector<Item> items) {
+    const bool any = m_selected < shownCount();
+    const auto before = any ? itemOf(m_selected) : 0;
+    const auto text = any ? std::move(m_items[before].text) : std::string();
+    const auto first = m_first;
+    clear();
+    append(std::move(items));
+    std::optional<std::size_t> nearest;
+    const auto away = [&](std::size_t shown) {
+      const auto at = itemOf(shown);
+      return at < before ? before - at : at - before;
+    };
+    for (std::size_t i = 0; any && i < shownCount(); ++i) {
+      if (m_items[itemOf(i)].text == text && (!nearest || away(i) < away(*nearest))) {
+        nearest = i;
+      }
+    }
+    if (nearest) {
+      m_first = first;
+      selectShown(*nearest);
+    }
+  }
+
   void PlaceList::append(std::vector<Item> items) {
     if (m_rows.front().check == nullptr && !items.empty() && items.front().check != Check::None) {
       for (auto& row : m_rows) {
@@ -195,6 +218,13 @@ namespace luciole {
       selectShown(index);
     } else if (const auto at = std::ranges::lower_bound(m_shown, index); at != m_shown.end() && *at == index) {
       selectShown(static_cast<std::size_t>(at - m_shown.begin()));
+    }
+  }
+
+  void PlaceList::startAt(std::size_t index, bool now) {
+    m_start = index;
+    if (now && (m_filter == nullptr || m_filter->value().empty())) {
+      select(index);
     }
   }
 

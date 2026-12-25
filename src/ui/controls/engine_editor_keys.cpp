@@ -1,7 +1,9 @@
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/text_clipboard.h"
+#include "i18n/i18n.h"
 #include "ui/controls/engine_editor_view.h"
+#include "ui/controls/find_bar.h"
 #include "ui/controls/place_list.h"
 
 #include <algorithm>
@@ -40,49 +42,42 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   if (!key.pressed || KeySymbol::isModifier(key.sym)) {
     return false;
   }
-  // Folded lines are passed over from where the caret is, which is known once the motions before are answered.
-  const bool vertical = KeySymbol::isUp(key.sym)
-      || KeySymbol::isDown(key.sym)
-      || KeySymbol::isPageUp(key.sym)
-      || KeySymbol::isPageDown(key.sym);
-  if (!m_text.settled() && (m_escaping || m_heldKeys > 0 || (vertical && m_lineRows.hidesAny()))) {
-    hold(key);
+  if (m_line->keeps(key)) {
     return true;
   }
-  return heldKey(key);
+  const auto turn = m_line->turn();
+  if (hangsOnAnswers(key) && !calm()) {
+    whenCalm(turn, [this, key](const Turn& /*turn*/) { m_line->give(key); });
+    return true;
+  }
+  return take(turn, key);
 }
 
-void EngineEditorView::hold(const InputArea::KeyData& key) {
-  ++m_heldKeys;
-  whenSettled([this, key] {
-    --m_heldKeys;
-    (void)heldKey(key);
-  });
-}
-
-bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
+bool EngineEditorView::take(const Turn& turn, const InputArea::KeyData& key) {
   if (m_places != nullptr) {
     m_places->key(key);
     return true;
   }
-  if (completionKey(key)) {
-    return true;
-  }
-  if (!key.preedit && extensionKey(key)) {
-    return true;
-  }
-  constexpr auto kChord = KeyMod::Ctrl | KeyMod::Alt;
-  if (key.sym == XKB_KEY_minus && (key.modifiers & (kChord | KeyMod::Super | KeyMod::Shift)) == kChord) {
-    goBack();
-    return true;
-  }
-  if ((key.modifiers & (KeyMod::Alt | KeyMod::Super)) != 0) {
-    return false;
-  }
   const bool ctrl = (key.modifiers & KeyMod::Ctrl) != 0;
   const bool shift = (key.modifiers & KeyMod::Shift) != 0;
-  const bool saves = ctrl && !shift && letter(key.sym, 's');
-  if (!saves && findKey(key, ctrl, shift)) {
+  const bool chord = (key.modifiers & (KeyMod::Alt | KeyMod::Super)) != 0;
+  const bool saves = !chord && ctrl && !shift && letter(key.sym, 's');
+  // A field of the find bar has all keys but these two while it has the keyboard.
+  const bool inField = m_find && m_find->bar->focused() != nullptr;
+  if (inField && !saves && !chord) {
+    return findKey(turn, key, ctrl, shift);
+  }
+  if (!inField && !key.preedit && (namesKey(key) || extensionKey(key))) {
+    return true;
+  }
+  if (key.sym == XKB_KEY_minus && ctrl && !shift && (key.modifiers & KeyMod::Super) == 0 && chord) {
+    goBack(turn);
+    return true;
+  }
+  if (chord) {
+    return false;
+  }
+  if (!saves && findKey(turn, key, ctrl, shift)) {
     return true;
   }
   if (key.preedit) {
@@ -95,106 +90,93 @@ bool EngineEditorView::heldKey(const InputArea::KeyData& key) {
     return true;
   }
   setComposing({}, 0);
-  if (ctrl && !shift && letter(key.sym, 's')) {
+  return commandKey(turn, key, ctrl, shift) || editKey(turn, key, ctrl, shift) || moveKey(turn, key.sym, ctrl, shift);
+}
+
+bool EngineEditorView::commandKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift) {
+  const auto sym = key.sym;
+  if (ctrl && !shift && letter(sym, 's')) {
     if (hooks.saveRequested) {
       hooks.saveRequested();
     }
-    return true;
-  }
-  if (!ctrl && !shift && KeySymbol::isEscape(key.sym)) {
-    return escape();
-  }
-  if (!ctrl && key.sym == XKB_KEY_F12) {
-    shift ? findUses() : followCaret();
-    return true;
-  }
-  if (!ctrl && !shift && key.sym == XKB_KEY_F2 && renames()) {
-    renameName();
-    return true;
-  }
-  if (ctrl && shift && letter(key.sym, 'o')) {
-    openOutline();
-    return true;
-  }
-  if (ctrl && !shift && letter(key.sym, 'g') && goesToLines()) {
-    openGoToLine();
-    return true;
-  }
-  return editKey(key, ctrl, shift) || moveKey(key.sym, ctrl, shift);
-}
-
-bool EngineEditorView::escape() {
-  // How many carets there are, and where, is known once every motion is answered.
-  m_escaping = !m_text.settled();
-  if (m_escaping) {
-    whenSettled([this] {
-      m_escaping = false;
-      (void)escape();
-    });
-    return true;
-  }
-  if (rows().selections.size() > 1) {
-    // The one that moved last stays, as a plain caret.
-    const auto at = caretPosition().value_or(rows().selections.front().head);
-    act(request::select({{.anchor = at, .head = at}}), false);
-    return true;
-  }
-  if (m_find) {
-    closeFind();
-    return true;
-  }
-  if (hooks.escape) {
-    hooks.escape();
-  }
-  return true;
-}
-
-bool EngineEditorView::editKey(const InputArea::KeyData& key, bool ctrl, bool shift) {
-  const auto sym = key.sym;
-  if (ctrl && letter(sym, 'z')) {
-    act(shift ? request::redo() : request::undo(), true);
-  } else if (ctrl && !shift && letter(sym, 'y')) {
-    act(request::redo(), true);
-  } else if (ctrl && !shift && letter(sym, 'a')) {
-    selectAll();
-  } else if (ctrl && !shift && letter(sym, 'd') && selectsNext()) {
-    selectNext();
-  } else if (ctrl && !shift && (letter(sym, 'c') || KeySymbol::isInsert(sym))) {
-    copy(false);
-  } else if ((ctrl && !shift && letter(sym, 'x')) || (!ctrl && shift && KeySymbol::isDelete(sym))) {
-    copy(true);
-  } else if ((ctrl && !shift && letter(sym, 'v')) || (!ctrl && shift && KeySymbol::isInsert(sym))) {
-    paste();
+  } else if (!ctrl && !shift && KeySymbol::isEscape(sym)) {
+    escape(turn);
+  } else if (!ctrl && sym == XKB_KEY_F12) {
+    shift ? findUses(turn) : followCaret(turn);
+  } else if (!ctrl && !shift && sym == XKB_KEY_F2 && renames()) {
+    renameName(turn);
+  } else if (ctrl && shift && letter(sym, 'o')) {
+    openOutline(turn);
+  } else if (ctrl && !shift && letter(sym, 'g') && goesToLines()) {
+    openGoToLine(turn);
+  } else if (ctrl && !shift && sym == XKB_KEY_space && completes()) {
+    completeName(turn);
+  } else if (!ctrl && hooks.menuWanted && (sym == XKB_KEY_Menu || (shift && sym == XKB_KEY_F10))) {
+    openMenuAtCaret(turn);
   } else if (ctrl && shift && (sym == XKB_KEY_bracketleft || sym == XKB_KEY_braceleft)) {
-    fold();
+    foldAtCaret(turn);
   } else if (ctrl && shift && (sym == XKB_KEY_bracketright || sym == XKB_KEY_braceright)) {
-    unfold();
-  } else if (ctrl && (sym == XKB_KEY_slash || sym == XKB_KEY_KP_Divide)) {
-    act(request::lines(incant::LineAction::ToggleComment), true);
-  } else if (KeySymbol::isBackspace(sym) || KeySymbol::isDelete(sym)) {
-    const auto direction = KeySymbol::isBackspace(sym) ? Direction::Backward : Direction::Forward;
-    act(request::erase(direction, ctrl ? incant::EraseUnit::Word : incant::EraseUnit::Character), true);
-  } else if (!ctrl && KeySymbol::isEnter(sym)) {
-    act(request::type("\n"), true);
-  } else if (!ctrl && KeySymbol::isTab(sym)) {
-    const bool outward = shift || sym != XKB_KEY_Tab;
-    act(request::lines(outward ? incant::LineAction::Outdent : incant::LineAction::Indent), true);
-  } else if (!ctrl && typed(key.utf32)) {
-    act(request::type(utf8(key.utf32)), true);
+    unfoldAtCaret(turn);
   } else {
     return false;
   }
   return true;
 }
 
-void EngineEditorView::selectAll() {
-  m_nextReveal = Reveal::None; // the view stays where it is
-  act(request::pick(0, incant::PickUnit::Document, false), false);
+void EngineEditorView::escape(const Turn& turn) {
+  if (rows().selections.size() > 1) {
+    // The one that moved last stays, as a plain caret.
+    const auto at = caretAnywhere();
+    act(turn, request::select({{.anchor = at, .head = at}}), false);
+  } else if (m_find) {
+    closeFind();
+  } else if (hooks.escape) {
+    hooks.escape();
+  }
 }
 
-bool EngineEditorView::moveKey(std::uint32_t sym, bool ctrl, bool shift) {
+bool EngineEditorView::editKey(const Turn& turn, const InputArea::KeyData& key, bool ctrl, bool shift) {
+  const auto sym = key.sym;
+  if (ctrl && letter(sym, 'z')) {
+    act(turn, shift ? request::redo() : request::undo(), true);
+  } else if (ctrl && !shift && letter(sym, 'y')) {
+    act(turn, request::redo(), true);
+  } else if (ctrl && !shift && letter(sym, 'a')) {
+    selectAll(turn);
+  } else if (ctrl && !shift && letter(sym, 'd') && selectsNext()) {
+    selectNext(turn);
+  } else if (ctrl && !shift && (letter(sym, 'c') || KeySymbol::isInsert(sym))) {
+    copy(turn);
+  } else if ((ctrl && !shift && letter(sym, 'x')) || (!ctrl && shift && KeySymbol::isDelete(sym))) {
+    cut(turn);
+  } else if ((ctrl && !shift && letter(sym, 'v')) || (!ctrl && shift && KeySymbol::isInsert(sym))) {
+    paste(turn);
+  } else if (ctrl && (sym == XKB_KEY_slash || sym == XKB_KEY_KP_Divide)) {
+    act(turn, request::lines(incant::LineAction::ToggleComment), true);
+  } else if (KeySymbol::isBackspace(sym) || KeySymbol::isDelete(sym)) {
+    const auto direction = KeySymbol::isBackspace(sym) ? Direction::Backward : Direction::Forward;
+    act(turn, request::erase(direction, ctrl ? incant::EraseUnit::Word : incant::EraseUnit::Character), true);
+  } else if (!ctrl && KeySymbol::isEnter(sym)) {
+    act(turn, request::type("\n"), true);
+  } else if (!ctrl && KeySymbol::isTab(sym)) {
+    const bool outward = shift || sym != XKB_KEY_Tab;
+    act(turn, request::lines(outward ? incant::LineAction::Outdent : incant::LineAction::Indent), true);
+  } else if (!ctrl && typed(key.utf32)) {
+    act(turn, request::type(utf8(key.utf32)), true);
+  } else {
+    return false;
+  }
+  return true;
+}
+
+void EngineEditorView::selectAll(const Turn& turn) {
+  m_nextReveal = Reveal::None; // the view stays where it is
+  act(turn, request::pick(0, incant::PickUnit::Document, false), false);
+}
+
+bool EngineEditorView::moveKey(const Turn& turn, std::uint32_t sym, bool ctrl, bool shift) {
   const auto go = [&](bool backward, MoveUnit unit, std::uint32_t count = 1) {
-    act(request::move(backward ? Direction::Backward : Direction::Forward, unit, count, shift), false);
+    act(turn, request::move(backward ? Direction::Backward : Direction::Forward, unit, count, shift), false);
     return true;
   };
   if (KeySymbol::isLeft(sym) || KeySymbol::isRight(sym)) {
@@ -233,35 +215,48 @@ bool EngineEditorView::moveKey(std::uint32_t sym, bool ctrl, bool shift) {
   return false;
 }
 
-void EngineEditorView::copy(bool cut) {
-  const bool plain = std::ranges::all_of(rows().selections, &incant::Selection::empty);
-  if (m_text.settled() && plain) {
+void EngineEditorView::copyThen(Turn turn, std::move_only_function<void()> done) {
+  if (std::ranges::all_of(rows().selections, &incant::Selection::empty) || sayClosed()) {
     return;
   }
-  m_text.ask(request::copy(), [this, alive = std::weak_ptr<int>(m_alive)](incant::Reply reply) {
-    auto* copied = std::get_if<incant::Copied>(&reply);
-    if (!alive.expired() && copied != nullptr && !copied->wholeLines) {
-      m_clipboard.setClipboardText(std::move(copied->text));
-    }
-  });
-  if (cut) {
-    act(request::insert({}), true); // takes away what is selected, and nothing at a plain caret
-  }
+  // The turn lasts until the clipboard has it, so that a paste right after this gets it.
+  m_text.ask(
+      request::copy(),
+      [this, alive = std::weak_ptr<int>(m_alive), turn = std::move(turn),
+       done = std::move(done)](incant::Reply reply) mutable {
+        auto* copied = std::get_if<incant::Copied>(&reply);
+        if (!alive.expired() && copied != nullptr && !copied->wholeLines) {
+          m_clipboard.setClipboardText(std::move(copied->text));
+          done();
+        }
+      }
+  );
 }
 
-void EngineEditorView::paste() {
-  const auto revision = m_text.revision();
+void EngineEditorView::copy(const Turn& turn) {
+  copyThen(turn, [] {});
+}
+
+void EngineEditorView::cut(const Turn& turn) {
+  copyThen(turn, [this, turn] { act(turn, request::insert({}), true); });
+}
+
+void EngineEditorView::paste(const Turn& turn) {
   const auto losses = m_focusLosses;
-  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), revision,
+  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn,
                                     losses](std::optional<std::string> text) {
     if (alive.expired() || !text) {
       return;
     }
     std::erase(*text, '\0'); // no text has one
-    if (text->empty() || revision != m_text.revision() || losses != m_focusLosses || !m_area->focused() || !visible()) {
-      return; // the text or the focus changed while the clipboard answered
+    if (text->empty()) {
+      return;
+    }
+    if (losses != m_focusLosses || !m_area->focused() || !visible()) {
+      say(i18n::tr("editing.keys.given-up")); // the keyboard went elsewhere while the clipboard answered
+      return;
     }
     setComposing({}, 0);
-    act(request::insert(*text), true);
+    act(turn, request::insert(*text), true);
   });
 }

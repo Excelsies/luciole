@@ -34,7 +34,11 @@ void EngineEditorView::wirePointer() {
     if (pointer.button == BTN_RIGHT) {
       setComposing({}, 0);
       m_granularity = Granularity::None;
-      whenSettled([this, x = pointer.localX, y = pointer.localY] { openMenu(x, y); });
+      m_line->run([this, alive = std::weak_ptr<int>(m_alive), x = pointer.localX, y = pointer.localY](Turn turn) {
+        if (!alive.expired()) {
+          whenCalm(std::move(turn), [this, x, y](const Turn& turn) { openMenu(turn, x, y); });
+        }
+      });
       return;
     }
     const auto now = std::chrono::steady_clock::now();
@@ -49,8 +53,12 @@ void EngineEditorView::wirePointer() {
     setComposing({}, 0);
     m_granularity = Granularity::None;
     m_dragTo.reset();
-    whenSettled([this, x = pointer.localX, y = pointer.localY, held = hooks.modifiers ? hooks.modifiers() : 0U,
-                 clicks = m_clicks] { press(x, y, held, clicks); });
+    m_line->run([this, alive = std::weak_ptr<int>(m_alive), x = pointer.localX, y = pointer.localY,
+                 held = hooks.modifiers ? hooks.modifiers() : 0U, clicks = m_clicks](Turn turn) {
+      if (!alive.expired()) {
+        whenCalm(std::move(turn), [this, x, y, held, clicks](const Turn& turn) { press(turn, x, y, held, clicks); });
+      }
+    });
   });
   m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
   const auto moved = [this](const InputArea::PointerData& pointer) {
@@ -105,9 +113,9 @@ std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
   return index ? std::optional(rowAt(*index).position + rows().caretColumn) : std::nullopt;
 }
 
-void EngineEditorView::press(float x, float y, std::uint32_t held, int clicks) {
+void EngineEditorView::press(const Turn& turn, float x, float y, std::uint32_t held, int clicks) {
   measureRows();
-  if (pressFold(x, y, [this, x, y, held, clicks] { press(x, y, held, clicks); })) {
+  if (pressFold(turn, x, y, [this, x, y, held, clicks](const Turn& turn) { press(turn, x, y, held, clicks); })) {
     return;
   }
   const auto at = positionAt(x, y, false);
@@ -117,21 +125,21 @@ void EngineEditorView::press(float x, float y, std::uint32_t held, int clicks) {
   }
   m_pivot.reset();
   if ((held & KeyMod::Ctrl) != 0) {
-    followName(*under);
+    followName(turn, *under);
   } else if ((held & KeyMod::Alt) != 0) {
-    act(request::pick(*at, incant::PickUnit::Cursor, true), false);
+    act(turn, request::pick(*at, incant::PickUnit::Cursor, true), false);
   } else if (clicks == 2) {
     m_granularity = Granularity::Word;
-    act(request::pick(*under, incant::PickUnit::Word, false), false);
+    act(turn, request::pick(*under, incant::PickUnit::Word, false), false);
   } else if (clicks == 3) {
     m_granularity = Granularity::Line;
-    act(request::pick(*under, incant::PickUnit::Line, false), false);
+    act(turn, request::pick(*under, incant::PickUnit::Line, false), false);
   } else {
     m_granularity = Granularity::Character;
     const bool extend = (held & KeyMod::Shift) != 0;
     const auto anchor = extend ? rows().selections.front().anchor : *at;
     m_pivot = incant::Selection{.anchor = anchor, .head = anchor};
-    act(request::select({{.anchor = anchor, .head = *at}}), false);
+    act(turn, request::select({{.anchor = anchor, .head = *at}}), false);
   }
 }
 
@@ -160,7 +168,7 @@ void EngineEditorView::drag(float x, float y) {
   if (waiting) {
     return; // the drag on its way takes the latest place
   }
-  whenSettled([this] {
+  const auto extend = [this](const Turn& turn) {
     const auto to = std::exchange(m_dragTo, std::nullopt);
     if (!to || m_granularity == Granularity::None || !visible()) {
       return;
@@ -191,7 +199,12 @@ void EngineEditorView::drag(float x, float y) {
         ? incant::Selection{.anchor = m_pivot->end(), .head = from}
         : incant::Selection{.anchor = m_pivot->start(), .head = std::max(end, m_pivot->end())};
     if (known.selections.size() != 1 || known.selections.front() != wanted) {
-      act(request::select({wanted}), false);
+      act(turn, request::select({wanted}), false);
+    }
+  };
+  m_line->run([this, alive = std::weak_ptr<int>(m_alive), extend](Turn turn) {
+    if (!alive.expired()) {
+      whenCalm(std::move(turn), extend);
     }
   });
 }

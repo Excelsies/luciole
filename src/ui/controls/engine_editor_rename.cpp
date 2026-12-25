@@ -12,6 +12,6 @@ bool EngineEditorView::renames() const {
   return hooks.renameWanted && m_text.offers(request::kChangePlaces) && m_text.offers(request::kRewrite);
 }
 
-void EngineEditorView::renameName() {
-  askUses([this](luciole::incant::Places uses) { hooks.renameWanted(std::move(uses)); });
+void EngineEditorView::renameName(const Turn& turn) {
+  askUses(turn, [this](const Turn& /*turn*/, luciole::incant::Places uses) { hooks.renameWanted(std::move(uses)); });
 }

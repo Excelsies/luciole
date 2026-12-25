@@ -35,10 +35,13 @@ struct EditorHooks {
   std::function<std::uint32_t()> modifiers;
   // An area inside the view wants the keyboard. Without it there is no find bar, whose fields need it.
   std::function<void(InputArea& area)> focusWanted;
-  // The secondary button at a place of the view: the commands there, in groups. No menu opens when unset.
+  // The secondary button or the menu key at a place of the view: the commands there, in groups. No menu opens when
+  // unset.
   std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted;
   // Find All Uses, with those in this text. When unset the view lists them itself.
   std::function<void(luciole::incant::Places uses)> usesWanted;
+  // Why a command came to nothing, as a sentence for the user. Nobody hears it when unset.
+  std::function<void(const std::string& sentence)> said;
   // Rename the name of these places in this text and wherever else it is used. The command is not there when unset.
   std::function<void(luciole::incant::Places uses)> renameWanted;
   // Go to Declaration of a name this text does not declare, or only imports. When unset the view goes to the import, or

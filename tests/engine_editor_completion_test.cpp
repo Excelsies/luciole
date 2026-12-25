@@ -170,6 +170,29 @@ namespace {
     TEST_CHECK(rig.view->names() == nullptr);
     rig.rest();
     TEST_CHECK(rig.view->names() == nullptr && rig.line() == "    to");
+    // Not while a character is composed: its keys are the input method's.
+    rig.complete();
+    Rig::until([&] { return rig.view->names() != nullptr; });
+    TextInputEdit composed;
+    composed.hasPreedit = true;
+    composed.preeditText = "\u00b4";
+    rig.view->textInputApplyEdit(composed);
+    if (rig.view->names() != nullptr) {
+      const auto marked = rig.marked();
+      (void)rig.offer(XKB_KEY_Down);
+      TEST_CHECK(rig.view->names() == nullptr || rig.marked() == marked);
+    }
+    composed.preeditText.clear();
+    rig.view->textInputApplyEdit(composed);
+    rig.press(XKB_KEY_Escape);
+    rig.settle();
+    // What is selected goes with the first letter, and the names for it as well.
+    rig.select({{.anchor = kInMain, .head = kInMain + 2}});
+    rig.complete();
+    Rig::until([&] { return rig.view->names() != nullptr; });
+    rig.write("t");
+    TEST_CHECK(rig.view->names() == nullptr && rig.line() == "    t");
+    rig.press('z', kCtrl);
     // One that is typed whole is left as it is, though a longer one starts with it.
     NamesRig whole(capture, "let tot = 1;\nlet total = 2;\nfn main() {\n    \n}\n", 44);
     whole.write("to");
@@ -300,15 +323,27 @@ namespace {
       rig.text->move(request::select({caret(kInMain + 3)}));
       rig.settle();
     };
+    // Nothing is marked, so the arrows are the text's. Asked for, the list has them.
+    for (const auto sym : {XKB_KEY_Down, XKB_KEY_Up, XKB_KEY_Page_Down, XKB_KEY_Page_Up}) {
+      back();
+      rig.press(XKB_KEY_BackSpace);
+      rig.write("t");
+      rig.offered({"total"});
+      const auto line = rig.text->rows().caretLine;
+      rig.press(sym);
+      rig.settle();
+      TEST_CHECK(rig.view->names() == nullptr && rig.text->rows().caretLine != line);
+    }
     back();
     rig.press(XKB_KEY_BackSpace);
     rig.write("t");
     rig.offered({"total"});
-    rig.press(XKB_KEY_Down);
-    TEST_CHECK(rig.marked() == 0U);
+    rig.complete();
+    Rig::until([&] { return rig.view->names() != nullptr && rig.marked().has_value(); });
+    TEST_CHECK(rig.names() == std::vector<std::string>{"total"} && rig.marked() == 0U);
     rig.press(XKB_KEY_Tab);
     TEST_CHECK(rig.line() == "    total");
-    // Tab is still an indent, and Up marks the last one.
+    // Tab is still an indent.
     rig.write(" to");
     rig.offered({"total", "token"});
     rig.press(XKB_KEY_Tab);
@@ -319,17 +354,42 @@ namespace {
     rig.offered({"token"});
     rig.press(XKB_KEY_BackSpace);
     rig.offered({"total", "token"});
-    rig.press(XKB_KEY_Up);
+    rig.complete();
+    Rig::until([&] { return rig.view->names() != nullptr && rig.marked().has_value(); });
+    rig.press(XKB_KEY_Down);
     TEST_CHECK(rig.marked() == 1U);
     rig.press(XKB_KEY_Up);
-    // The one marked stays marked while others go, and none is once it goes itself.
+    // The one marked stays marked while others go.
     rig.write("t");
     TEST_CHECK(rig.names() == std::vector<std::string>{"total"} && rig.marked() == 0U);
     rig.press(XKB_KEY_BackSpace);
     rig.offered({"total", "token"});
     TEST_CHECK(rig.marked() == 0U);
     rig.write("k");
-    TEST_CHECK(rig.names() == std::vector<std::string>{"token"} && !rig.marked());
+    TEST_CHECK(rig.names() == std::vector<std::string>{"token"} && rig.marked() == 0U); // it was asked for
+    rig.press(XKB_KEY_Escape);
+    rig.press(XKB_KEY_BackSpace);
+    rig.write("k");
+    (void)rig.content(); // Escape waited for the names
+    rig.offered({"token"});
+    TEST_CHECK(!rig.marked().has_value());
+    // Escape closes it and does nothing else, but of several carets it leaves one all the same.
+    TEST_CHECK(rig.view->names() != nullptr && rig.escapes == 0);
+    rig.press(XKB_KEY_Escape);
+    TEST_CHECK(rig.view->names() == nullptr && rig.escapes == 0);
+    rig.press(XKB_KEY_BackSpace);
+    rig.settle();
+    rig.select({caret(1), caret(rig.selections().front().head)});
+    rig.write("t");
+    Rig::until([&] { return rig.view->names() != nullptr; });
+    rig.press(XKB_KEY_Escape);
+    rig.settle();
+    TEST_CHECK(rig.view->names() == nullptr && rig.escapes == 0 && rig.selections().size() == 1);
+    rig.press('z', kCtrl);
+    rig.settle();
+    rig.select({caret(kInMain + 8)});
+    rig.write("k");
+    rig.offered({"token"});
     // Turned off, it is gone, and so is a question that waits for its pause.
     rig.view->setCompletesWhileTyping(false);
     TEST_CHECK(rig.view->names() == nullptr);
@@ -407,6 +467,25 @@ namespace {
   }
 
   void endsAtAnyTime(::test::SceneCapture& capture) {
+    {
+      NamesRig rig(capture); // hidden while a command from the menu waits for the letters before it, and shown again
+      std::function<void()> complete;
+      rig.view->hooks.menuWanted = [&](const auto& groups, LayoutRect) {
+        for (const auto& group : groups) {
+          for (const auto& command : group) {
+            complete = command.label == "Complete Name" ? command.run : complete;
+          }
+        }
+      };
+      rig.press(XKB_KEY_Menu);
+      rig.write("to");
+      complete();
+      rig.view->setShown(false);
+      TEST_CHECK(rig.content().contains("    to\n"));
+      rig.view->setShown(true);
+      rig.settle();
+      TEST_CHECK(rig.view->names() == nullptr && rig.seen.empty());
+    }
     {
       NamesRig rig(capture); // with a question on its way
       rig.write("to");

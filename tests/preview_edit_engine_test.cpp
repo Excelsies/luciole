@@ -500,6 +500,7 @@ namespace {
     rig.frames([&] { return rig.uses.has_value(); });
     TEST_CHECK(rig.uses->file == file && rig.uses->places.of == incant::PlacesOf::Declarations);
     TEST_CHECK(rig.uses->places.places.empty() && rig.uses->places.name == "not_alone");
+    rig.uses->turn.reset(); // the search has ended
     while (rig.editor->unsaved()) {
       TEST_CHECK(rig.key('z', KeyMod::Ctrl));
       rig.settle();
@@ -510,12 +511,12 @@ namespace {
     // To another file with unsaved changes: closing the question keeps everything, No goes there.
     const auto other = Location::fromPath((files.folder / "b.rs").native());
     rig.type("X");
-    rig.uses->choose(other, 11);
+    rig.uses->choose({.file = other, .position = 11, .name = {}});
     rig.frames([&] { return rig.question.has_value(); });
     std::exchange(rig.question, std::nullopt)->closed();
     rig.settle();
     TEST_CHECK(rig.opens.empty() && rig.editor->unsaved());
-    rig.uses->choose(other, 11);
+    rig.uses->choose({.file = other, .position = 11, .name = {}});
     rig.frames([&] { return rig.question.has_value(); });
     const auto question = *std::exchange(rig.question, std::nullopt);
     question.no();
@@ -796,6 +797,41 @@ namespace {
       return session.text().rows().caretLine == 2 && session.text().settled();
     });
     TEST_CHECK(session.place() == place && !session.modified());
+
+    // The text is taken over again meanwhile: it is a place in the one there is now.
+    session.restore({.line = 0, .column = 1});
+    session.goTo(0); // without a view there is nowhere to go, but the place counts no more
+    TEST_CHECK((session.place() == place));
+    EngineEditSession other(incant::Engine::shared(program()).value());
+    opened = false;
+    other.open("a.txt", "one\ntwo\nthree\n", [&](const auto& result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    other.restore(place);
+    other.reload("one\n\u00E4\u00E4\nlonger than before\n");
+    until([&] { return other.text().rows().caretLine == 2 && other.text().settled(); });
+    TEST_CHECK(other.place() == place);
+
+    // Where the caret was put before counts, and one that cannot be found is given up.
+    EngineEditSession moved(incant::Engine::shared(program()).value());
+    opened = false;
+    moved.open("a.txt", "one\ntwo\nthree\n", [&](const auto& result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    moved.restore({.line = 1, .column = 1});
+    until([&] { return moved.text().rows().caretLine == 1 && moved.text().settled(); });
+    moved.restore(place);
+    until([&] { return moved.place() != place && moved.text().settled(); });
+    TEST_CHECK((moved.place() == TextPlace{.line = 1, .column = 1}));
+    const EngineChoice choice;
+    const Files files;
+    constexpr int kRead = 33;
+    useFailingEngine(files, kRead, 1, incant::FailureReason::Refused);
+    EngineEditSession failing(incant::Engine::shared(program()).value());
+    opened = false;
+    failing.open("a.txt", "text", [&](const auto& result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    failing.restore(place);
+    until([&] { return failing.place() != place; });
+    TEST_CHECK((failing.place() == TextPlace{}));
   }
 
   // A file opens again where it was left, however it was left.

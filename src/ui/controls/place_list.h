@@ -54,11 +54,16 @@ namespace luciole {
     void check(std::size_t index, std::size_t count, Check check);
     // Takes all items away.
     void clear();
+    // Puts these in the place of all items. What the field has stays, and so does the selection on an item with the
+    // same text, the nearest one to where it was.
+    void replace(std::vector<Item> items);
     void select(std::size_t index);
+    // What is selected when the field becomes empty; at once with `now`, if it is.
+    void startAt(std::size_t index, bool now);
 
     // The size it wants, within the room there is.
     LayoutSize sizeWithin(float width, float height) const;
-    // Shows the rows its height has room for.
+    // Shows the rows its height has room for, before the layout does: a key may come first.
     void fit();
     // Every key is the list's while it is open; those it does not know are the field's, or do nothing.
     void key(const InputArea::KeyData& key);
@@ -109,6 +114,7 @@ namespace luciole {
     std::vector<std::size_t> m_shown; // indexes of the items the field leaves, while there is one
     std::size_t m_selected = 0;
     std::size_t m_first = 0;
+    std::size_t m_start = 0;
     std::size_t m_fits = kMostRows;
     Box* m_background = nullptr;
     Label* m_title = nullptr;

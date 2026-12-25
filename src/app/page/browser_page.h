@@ -238,6 +238,8 @@ public:
   void outputChanged(wl_output* output);
   void pointer(const PointerEvent& event);
   void keyboard(const KeyboardEvent& event);
+  // To what has the keyboard, or to the page's shortcuts.
+  void routeKey(const KeyboardEvent& event);
 
 private:
   // The preview preference of this window kind: file picker windows remember theirs separately.
@@ -330,6 +332,7 @@ private:
       const luciole::Location& source, std::optional<luciole::Location> revealDestination = std::nullopt
   ) override;
   void notifyTextInputChanged(TextInputClient& client) override;
+  bool lateKey(const KeyboardEvent& event) override;
 
   void operationProgressTick();
   void showContaining(const luciole::Location& location);
@@ -591,6 +594,7 @@ private:
   std::unique_ptr<PopupSurface> m_popupSurface;
   PopupDismiss m_popupDismiss = PopupDismiss::OutsideClick;
   ActivePopup m_activePopup;
+  std::optional<std::uint64_t> m_dismissed; // the generation of a popup that closes from the main loop
   InputDispatcher m_popupDispatcher;
   // Destroyed after m_viewChange, whose hooks call into it.
   std::optional<PageEditing> m_editing;

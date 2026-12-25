@@ -50,6 +50,11 @@ struct PageEditing {
   std::function<bool()> textFocused;
   // A key offered to the editor before the page handles it; true when consumed.
   std::function<bool(const KeyboardEvent&)> key;
+  // Offered every key before anything else: true when it is kept until what the editor is doing is done, and then given
+  // back through PageContext::lateKey(). `popup` tells whether a popup has the keyboard.
+  std::function<bool(const KeyboardEvent&, bool popup)> keeps;
+  // A pointer button went down.
+  std::function<void()> pressed;
   // Changes not written to their file yet.
   std::function<bool()> unsaved;
   // A save is running; the process waits for it.
@@ -202,6 +207,9 @@ public:
   ) = 0;
   // Notifies Wayland text-input of an immediate surrounding-text or preedit-reset change on `client`.
   virtual void notifyTextInputChanged(TextInputClient& client) = 0;
+  // A key the editor kept goes to what has the keyboard now, if that is the editor or its menu or dialog; false
+  // otherwise.
+  virtual bool lateKey(const KeyboardEvent& event) = 0;
   // Keeps the first visible item in view across the next layout change.
   virtual void captureViewAnchor() = 0;
   // Shows `mode` without saving it anywhere.

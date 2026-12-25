@@ -1,6 +1,7 @@
 #include "ui/controls/engine_editor_folds.h"
 
 #include "cursor-shape-v1-client-protocol.h"
+#include "i18n/i18n.h"
 #include "incant/line_places.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -68,20 +69,28 @@ EngineEditorView::Folds& EngineEditorView::folds() {
   if (!m_folds) {
     m_folds = std::make_unique<Folds>(m_text);
     m_folds->anchors.onMoved = [this] { foldsMoved(); };
-    m_folds->anchors.onSettled = [this] { leaveHidden(); };
+    m_folds->anchors.onSettled = [this] {
+      leaveHidden();
+      calmer();
+    };
   }
   return *m_folds;
 }
 
 bool EngineEditorView::foldsKnown() const { return m_folds && m_folds->revision == m_text.revision(); }
 
-void EngineEditorView::withFolds(std::move_only_function<void()> action) {
-  auto& all = folds();
-  if (foldsKnown() && m_text.settled()) {
-    action();
+void EngineEditorView::withFolds(Turn turn, std::move_only_function<void(Turn turn)> action) {
+  if (!turn.valid() || sayClosed()) {
     return;
   }
-  all.waiting.push_back(std::move(action));
+  auto& all = folds();
+  if (foldsKnown() && m_text.settled()) {
+    action(std::move(turn));
+    return;
+  }
+  all.waiting.emplace_back([this, turn = std::move(turn), action = std::move(action)] mutable {
+    withFolds(std::move(turn), std::move(action)); // asks again when the text has changed since
+  });
   askFolds();
 }
 
@@ -103,8 +112,9 @@ void EngineEditorView::askFolds() {
       m_dirty = true;
       needFrame();
       for (auto& action : std::exchange(all.waiting, {})) {
-        withFolds(std::move(action)); // asks again when the text has changed since
+        action();
       }
+      calmer();
     });
   });
 }
@@ -169,6 +179,7 @@ void EngineEditorView::foldsMoved() {
   }
   std::ranges::sort(all.closed, {}, &Folds::Closed::header);
   hideLines();
+  calmer();
   if (broken) {
     all.anchors.change([this](auto& held) {
       std::vector<std::uint32_t> whole;
@@ -240,7 +251,7 @@ void EngineEditorView::leaveHidden() {
     if (last) {
       std::swap(wanted[*last], wanted.back()); // the caret in view stays the one it was
     }
-    act(request::select(wanted), false);
+    send(request::select(wanted), false);
     return;
   }
   std::ranges::sort(inside);
@@ -251,19 +262,24 @@ void EngineEditorView::leaveHidden() {
     const auto next = std::ranges::upper_bound(inside, range.start);
     if (anchors[i].joined && next != inside.end() && range.holds(*next)) {
       ids.push_back(anchors[i].id / 2);
+      if (m_find && m_find->opens) {
+        m_find->opened.push_back(
+            {.header = anchors[i].first - 1,
+             .last = anchors[i].last,
+             .hidden = {.start = range.start, .end = range.end}}
+        );
+      }
     }
   }
   std::ranges::sort(ids);
   openFolds([&](const Folds::Closed& fold) { return std::ranges::binary_search(ids, fold.id); });
 }
 
-void EngineEditorView::moveShown(incant::Request request) {
-  if (m_folds) {
-    ++m_folds->jumps;
-    m_folds->movesCarets = false;
+void EngineEditorView::moveShown(const Turn& turn, incant::Request request) {
+  if (turn.valid() && !m_text.closed()) {
+    m_nextReveal = Reveal::Center;
   }
-  m_nextReveal = Reveal::Center;
-  act(std::move(request), false);
+  act(turn, std::move(request), false);
 }
 
 void EngineEditorView::foldsHeard(Cause cause) {
@@ -285,16 +301,17 @@ void EngineEditorView::foldsHeard(Cause cause) {
 
 // What the commands and the pointer do.
 
-void EngineEditorView::toggleFold(std::uint32_t line) {
+void EngineEditorView::toggleFold(const Turn& turn, std::uint32_t line) {
   if (folds().closedAt(line) != nullptr) {
     openFolds([line](const Folds::Closed& fold) { return fold.header == line; });
   } else if (const auto* const fold = m_folds->knownAt(line)) {
     closeFolds({*fold}, true);
   }
+  whenCalm(turn, [](const Turn& /*turn*/) {}); // the carets have left the hidden lines before anything else is done
 }
 
-void EngineEditorView::fold() {
-  withFolds([this, jumps = folds().jumps] {
+void EngineEditorView::foldAtCaret(const Turn& turn) {
+  withFolds(turn, [this](const Turn& turn) {
     const auto line = rows().caretLine;
     // The innermost one around the caret that is open: the last that starts at or before it and reaches it.
     const auto& known = m_folds->known;
@@ -302,36 +319,41 @@ void EngineEditorView::fold() {
     while (at != known.begin()) {
       --at;
       if (at->lastLine >= line && m_folds->closedAt(at->firstLine) == nullptr) {
-        closeFolds({*at}, jumps == m_folds->jumps);
+        toggleFold(turn, at->firstLine);
         m_reveal = Reveal::Near;
         return;
       }
     }
+    say(i18n::tr("editing.fold.none"));
   });
 }
 
-void EngineEditorView::unfold() {
-  whenSettled([this] {
-    if (m_folds) {
-      openFolds([line = rows().caretLine](const Folds::Closed& fold) { return fold.header == line; });
+void EngineEditorView::unfoldAtCaret(const Turn& turn) {
+  const auto line = rows().caretLine;
+  if (m_folds && m_folds->closedAt(line) != nullptr) {
+    toggleFold(turn, line);
+  } else {
+    say(i18n::tr("editing.fold.none-hidden"));
+  }
+}
+
+void EngineEditorView::foldEvery(const Turn& turn) {
+  withFolds(turn, [this](const Turn& turn) {
+    if (m_folds->known.empty()) {
+      say(i18n::tr("editing.fold.none"));
     }
-  });
-}
-
-void EngineEditorView::foldAll() {
-  withFolds([this, jumps = folds().jumps] {
-    closeFolds(m_folds->known, jumps == m_folds->jumps);
+    closeFolds(m_folds->known, true);
     m_reveal = Reveal::Near;
+    whenCalm(turn, [](const Turn& /*turn*/) {});
   });
 }
 
-void EngineEditorView::unfoldAll() {
-  whenSettled([this] {
-    if (m_folds) {
-      openFolds([](const Folds::Closed&) { return true; });
-      m_reveal = Reveal::Near;
-    }
-  });
+void EngineEditorView::unfoldEvery(const Turn& turn) {
+  if (m_folds) {
+    openFolds([](const Folds::Closed&) { return true; });
+    m_reveal = Reveal::Near;
+    whenCalm(turn, [](const Turn& /*turn*/) {});
+  }
 }
 
 std::optional<std::uint32_t> EngineEditorView::foldSignAt(float x, float y) const {
@@ -359,20 +381,22 @@ bool EngineEditorView::overSigns(float x) const {
   return left < gutter() && left >= gutter() - (kSignCells * cellWidth());
 }
 
-bool EngineEditorView::pressFold(float x, float y, std::move_only_function<void()> otherwise) {
+bool EngineEditorView::pressFold(
+    const Turn& turn, float x, float y, std::move_only_function<void(Turn turn)> otherwise
+) {
   if (!m_folds) {
     return false;
   }
   if (overSigns(x) && !foldsKnown()) {
-    withFolds([this, x, y, otherwise = std::move(otherwise)] mutable {
-      if (!pressFold(x, y, {})) {
-        otherwise();
+    withFolds(turn, [this, x, y, otherwise = std::move(otherwise)](Turn turn) mutable {
+      if (!pressFold(turn, x, y, {})) {
+        otherwise(std::move(turn));
       }
     });
     return true;
   }
   if (const auto line = foldSignAt(x, y)) {
-    toggleFold(*line);
+    toggleFold(turn, *line);
     return true;
   }
   return false;

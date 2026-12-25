@@ -169,8 +169,11 @@ namespace luciole::test::engine {
       settle();
     }
 
-    // The file's bytes as a save would write them.
+    // The file's bytes as a save would write them, once every key is done.
     std::string content() {
+      if (view != nullptr && !text->closed()) {
+        until([&] { return view->line().idle(); });
+      }
       std::optional<std::string> bytes;
       text->content([&](auto given) {
         TEST_CHECK(given.has_value());

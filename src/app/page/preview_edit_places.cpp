@@ -15,18 +15,29 @@ namespace luciole {
   } // namespace
 
   void PreviewEditController::goTo(const Location& file, std::uint32_t position) {
-    travel({.file = file, .position = position}, false);
+    travel({.file = file, .position = position, .name = {}}, false);
   }
 
   void PreviewEditController::findUses(incant::Places places) {
+    const bool declarations = places.of == incant::PlacesOf::Declarations;
+    auto listed = std::make_shared<bool>(false);
+    m_declarationListed = listed;
+    const std::weak_ptr<int> alive = m_alive;
     m_hooks.uses({
         .file = *m_file,
         .places = std::move(places),
-        .choose = [this, alive = std::weak_ptr<int>(m_alive)](const Location& file, std::uint32_t position) {
-          if (!alive.expired()) {
-            goTo(file, position);
-          }
-        },
+        .choose =
+            [this, alive, file = *m_file, revision = m_session->revision()](TextTarget target) {
+              if (alive.expired()) {
+                return;
+              }
+              if (!target.identity && target.file == file) {
+                target.editedRevision = revision;
+              }
+              travel(std::move(target), false);
+            },
+        .turn = declarations ? std::optional(m_line->turn()) : std::nullopt,
+        .listed = [listed = std::move(listed)] { *listed = true; },
     });
   }
 
@@ -36,19 +47,30 @@ namespace luciole {
     }
   }
 
-  void PreviewEditController::travel(TextPlace to, bool back) {
-    std::optional<TextPlace> from;
+  void PreviewEditController::travel(TextTarget to, bool back) {
+    std::optional<TextTarget> from;
     if (const auto caret = m_session ? m_session->caret() : std::nullopt) {
-      from = TextPlace{.file = *m_file, .position = *caret};
+      from = TextTarget{.file = *m_file, .position = *caret, .name = {}};
     }
     if (m_session && m_file == to.file) {
       left(std::move(from), back);
-      m_session->goTo(to.position);
+      const bool same =
+          to.editedRevision ? *to.editedRevision == m_session->revision() : !to.identity || *to.identity == m_identity;
+      if (same || to.name.empty()) {
+        m_session->goTo(to.position);
+      } else {
+        m_session->goToName(to.name, to.line);
+      }
       return;
     }
+    waitForEditor();
     auto away = [this, alive = std::weak_ptr<int>(m_alive), to = std::move(to), from = std::move(from), back] {
-      if (alive.expired() || m_session) {
-        return; // the page went, or the question was closed without an answer: the changes stay, and so does the user
+      if (alive.expired()) {
+        return; // the page went
+      }
+      if (m_session) {
+        m_editorComes.reset(); // the question was closed without an answer: the changes stay, and so does the user
+        return;
       }
       left(from, back);
       m_destination = Destination{.place = to, .until = std::chrono::steady_clock::now() + kPatience};
@@ -59,7 +81,7 @@ namespace luciole {
     }
   }
 
-  void PreviewEditController::left(std::optional<TextPlace> from, bool back) {
+  void PreviewEditController::left(std::optional<TextTarget> from, bool back) {
     if (back) {
       if (!m_history.empty()) {
         m_history.pop_back();
@@ -80,11 +102,17 @@ namespace luciole {
 
   void PreviewEditController::arrive() {
     if (awaits(*m_file)) {
-      m_session->goTo(m_destination->place.position);
+      const auto& to = m_destination->place;
+      if (to.name.empty() || (to.identity && *to.identity == m_identity)) {
+        m_session->goTo(to.position);
+      } else {
+        m_session->goToName(to.name, to.line); // the file changed since it was searched
+      }
     } else if (const auto place = m_places != nullptr ? m_places->lookup(*m_file) : std::nullopt) {
       m_session->restore(*place);
     }
     m_destination.reset(); // another file is edited now
+    m_editorComes.reset();
   }
 
   void PreviewEditController::keepPlace() {

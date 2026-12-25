@@ -54,6 +54,9 @@ namespace luciole {
       m_opening->cancel();
       m_opening.reset();
       m_engineOpening.reset();
+      if (entry == nullptr || !awaits(entry->location())) {
+        stopWaiting(); // another file was chosen
+      }
     }
     m_offer.reset();
     if (entry != nullptr && !m_session) {
@@ -71,6 +74,9 @@ namespace luciole {
       } else {
         m_offer->probes = true;
         startProbe();
+      }
+      if (m_offer->checked && awaits(entry->location())) {
+        stopWaiting(); // it cannot be edited, and the bar says why
       }
     }
     refresh();
@@ -90,6 +96,9 @@ namespace luciole {
           m_offer->reason = read ? std::string() : std::move(read.error());
           if (awaits(m_offer->entry.location())) {
             enable();
+            if (!m_opening) {
+              stopWaiting(); // it cannot be edited, and the bar says why
+            }
           }
           refresh();
           m_hooks.frameNeeded();
@@ -105,6 +114,9 @@ namespace luciole {
         m_opening->cancel();
         m_opening.reset();
         m_engineOpening.reset();
+        if (!awaits(m_offer->entry.location())) {
+          stopWaiting();
+        }
       }
       m_offer->checked = false;
       m_offer->reason.clear();
@@ -118,6 +130,7 @@ namespace luciole {
       return;
     }
     m_opening = CancelToken{};
+    waitForEditor();
     startEditableRead(
         m_offer->entry, *m_opening, m_shownEncoding, engineFor(m_offer->entry) ? EngineRead::Whole : EngineRead::None,
         [this, alive = std::weak_ptr<int>(m_alive), token = *m_opening](auto read) {

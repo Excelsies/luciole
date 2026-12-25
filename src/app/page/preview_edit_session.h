@@ -3,6 +3,7 @@
 #include "config/text_place_store.h"
 #include "render/scene/input_area.h"
 #include "ui/controls/editor_hooks.h"
+#include "ui/controls/editor_line.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -36,6 +37,8 @@ namespace luciole {
     std::function<void(std::uint32_t position)> jumping = nullptr;     // away from this position
     std::function<void()> goBack = nullptr;
     std::function<bool()> mayGoBack = nullptr;
+    // The line the view's keys and commands stand in; one of its own when unset.
+    std::shared_ptr<EditorLine> line = nullptr;
     // More commands for the menu at this position; asked each time it opens.
     std::function<std::vector<EditorCommand>(std::uint32_t position)> actions = nullptr;
     std::function<void(bool formatted)> formattedWanted = nullptr;        // the view's key for the switch
@@ -71,6 +74,8 @@ namespace luciole {
     // The caret's position in the file's bytes, and moving it; for a session whose texts are jumped to.
     virtual std::optional<std::uint32_t> caret() const { return std::nullopt; }
     virtual void goTo(std::uint32_t position) { (void)position; }
+    // Goes to the name nearest to this line, or to the line when the text does not have the name any more.
+    virtual void goToName(const std::string& name, std::uint32_t line) { (void)name, (void)line; }
     // The caret's line and column, for the next time the file is edited, and going there in a text just opened. What is
     // past the end of the line or of the text leads to that end.
     virtual std::optional<TextPlace> place() const { return std::nullopt; }

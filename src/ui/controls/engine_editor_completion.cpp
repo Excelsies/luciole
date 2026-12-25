@@ -75,8 +75,8 @@ void EngineEditorView::setCompletesWhileTyping(bool completes) {
   }
 }
 
-void EngineEditorView::completeName() {
-  if (completes()) {
+void EngineEditorView::completeName(const Turn& turn) {
+  if (turn.valid() && !sayClosed()) {
     closeNames();
     completion().byItself = false;
     askNames(true);
@@ -92,13 +92,14 @@ void EngineEditorView::askNames(bool withoutPart) {
     if (!m_completion || m_completion->question != question) {
       return;
     }
-    const auto at = caretPosition().value_or(rows().selections.front().head);
+    const auto at = caretAnywhere();
     m_text.ask(
         request::complete(at), [this, alive = std::weak_ptr<int>(m_alive), question, withoutPart](incant::Reply reply) {
           if (alive.expired() || !m_completion || m_completion->question != question) {
             return; // the text has moved on, or the names are not wanted any more
           }
           m_completion->waiting = false;
+          calmer();
           auto* names = std::get_if<incant::Names>(&reply);
           const bool current = m_completion->revision == m_text.revision() && visible();
           if (names == nullptr || !current || (names->start == names->end && !withoutPart)) {
@@ -151,7 +152,7 @@ void EngineEditorView::narrowNames() {
   }
   if (c.list == nullptr) {
     auto list = std::make_unique<luciole::NameList>();
-    list->onChosen = [this](std::size_t index) { takeName(index); };
+    list->onChosen = [this](std::size_t index) { takeName(m_line->turn(), index); };
     list->onDismissed = [this] { closeNames(); };
     c.list = static_cast<luciole::NameList*>(addChild(std::move(list)));
     if (m_reveal == Reveal::None) {
@@ -164,12 +165,12 @@ void EngineEditorView::narrowNames() {
   needFrame();
 }
 
-void EngineEditorView::takeName(std::size_t index) {
+void EngineEditorView::takeName(const Turn& turn, std::size_t index) {
   const auto name = m_completion->names.at(m_completion->shown.at(index)).text;
   const bool typed = name == m_completion->part;
   closeNames();
   if (!typed) {
-    act(request::putChosen(name), true);
+    act(turn, request::putChosen(name), true);
   }
 }
 
@@ -190,6 +191,7 @@ void EngineEditorView::closeNames() {
   auto& c = *m_completion;
   c.pause.stop();
   c.waiting = false;
+  calmer();
   ++c.question;
   c.part.clear();
   c.names = {};
@@ -197,11 +199,7 @@ void EngineEditorView::closeNames() {
   dropNameList();
 }
 
-bool EngineEditorView::completionKey(const InputArea::KeyData& key) {
-  if (key.sym == XKB_KEY_space && key.modifiers == KeyMod::Ctrl && !key.preedit && completes()) {
-    completeName();
-    return true;
-  }
+bool EngineEditorView::namesKey(const InputArea::KeyData& key) {
   if (names() == nullptr) {
     return false;
   }
@@ -209,8 +207,14 @@ bool EngineEditorView::completionKey(const InputArea::KeyData& key) {
     closeNames();
     return false;
   }
+  const bool marked = m_completion->list->marked().has_value();
   if (!m_composing.empty() || !m_completion->list->key(key)) {
     return false;
+  }
+  if (!marked) {
+    // Escape closed a list that came by itself. Of several carets it leaves one all the same, as it does without the
+    // list; what it does with one caret, such as to end editing, is not meant with the list in view.
+    return rows().selections.size() == 1;
   }
   if (m_completion && m_completion->list != nullptr) {
     m_completion->moved = true;

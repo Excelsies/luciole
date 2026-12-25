@@ -344,6 +344,9 @@ test_table = [
   {'name': 'preview-edit-engine', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-edit-order', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180, 'late_engine': true,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'preview-edit-formatted', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
@@ -728,6 +731,10 @@ test_table = [
   {'name': 'engine-editor-places', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'editor-line', 'suite': 'text-engine', 'deps': [ui_dep]},
+  {'name': 'engine-editor-order', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300, 'late_engine': true,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-completion', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
@@ -892,6 +899,9 @@ rename_flags_unsupported = shared_module('rename-flags-unsupported',
 without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename-service', 'batch-rename-service',
   'provider-move-history', 'provider-transfer', 'transfer-service']
 
+# Stands between a test and the text engine and answers late.
+late_engine = executable('late-engine', 'late_engine.cpp')
+
 foreach entry : test_table
   name = entry['name']
   test_env = entry.get('env', [])
@@ -910,7 +920,8 @@ foreach entry : test_table
     name.replace('-', '_') + '_test.cpp',
     entry.get('sources', []),
     dependencies: entry['deps'] + [noctalia_ui_dep] + (local_gio ? [gio] : []),
-    cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : []),
+    cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : [])
+      + (entry.get('late_engine', false) ? ['-DLATE_ENGINE="' + late_engine.full_path() + '"'] : []),
     override_options: ['b_ndebug=false'],
   )
   if entry.get('cpu_budget', false)
@@ -922,7 +933,7 @@ foreach entry : test_table
       is_parallel: entry.get('parallel', true))
   else
     test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true),
-      suite: entry.get('suite', []))
+      suite: entry.get('suite', []), depends: entry.get('late_engine', false) ? [late_engine] : [])
   endif
   if name in without_rename_flags
     test(name + '-without-rename-flags', exe,

@@ -65,16 +65,21 @@ namespace luciole {
     if (key.modifiers != 0 || key.preedit) {
       return false;
     }
+    if (KeySymbol::isEscape(key.sym)) {
+      if (onDismissed) {
+        onDismissed();
+      }
+      return true;
+    }
+    if (!m_marked) {
+      return false;
+    }
     const auto page = std::max<std::size_t>(rowsShown(), 2) - 1;
     if (KeySymbol::isUp(key.sym) || KeySymbol::isDown(key.sym)) {
       step(KeySymbol::isDown(key.sym), 1);
     } else if (KeySymbol::isPageUp(key.sym) || KeySymbol::isPageDown(key.sym)) {
       step(KeySymbol::isPageDown(key.sym), page);
-    } else if (KeySymbol::isEscape(key.sym)) {
-      if (onDismissed) {
-        onDismissed();
-      }
-    } else if (m_marked && (KeySymbol::isEnter(key.sym) || KeySymbol::isTab(key.sym))) {
+    } else if (KeySymbol::isEnter(key.sym) || KeySymbol::isTab(key.sym)) {
       if (onChosen) {
         onChosen(*m_marked);
       }
@@ -85,12 +90,7 @@ namespace luciole {
   }
 
   void NameList::step(bool down, std::size_t rows) {
-    const auto last = m_items.size() - 1;
-    if (!m_marked) {
-      m_marked = down ? 0 : last;
-    } else {
-      m_marked = down ? std::min(*m_marked + rows, last) : *m_marked - std::min(rows, *m_marked);
-    }
+    m_marked = down ? std::min(*m_marked + rows, m_items.size() - 1) : *m_marked - std::min(rows, *m_marked);
     showMarked();
   }
 

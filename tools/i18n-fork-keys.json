@@ -164,6 +164,9 @@
     }
   },
   "editing": {
+    "back": {
+      "none": "There is no place to go back to."
+    },
     "bar": {
       "enable": "Enable Editing",
       "enable-tooltip": "Edit this file here",
@@ -187,8 +190,8 @@
       "next": "Select Next Occurrence",
       "outline": "Outline",
       "rename": "Rename in Project",
-      "revert": "Revert Change",
       "replace": "Find and Replace",
+      "revert": "Revert Change",
       "unfold": "Unfold",
       "unfold-all": "Unfold All",
       "uses": "Find All Uses"
@@ -235,6 +238,10 @@
       "too-many": "Too many matches to replace them all.",
       "whole-words": "Whole words"
     },
+    "fold": {
+      "none": "There is nothing to fold here.",
+      "none-hidden": "Nothing is folded at this line."
+    },
     "format": {
       "another-text": "{program} gave a text with next to none of the words of this one.",
       "complained": "{program}: {complaint}",
@@ -271,6 +278,13 @@
       "field": "Line, or line:column",
       "title": "Go to a line from 1 to {count}"
     },
+    "keys": {
+      "dropped": "What was typed after it was dropped.",
+      "given-up": "The editor was busy, so what was typed last was dropped."
+    },
+    "name": {
+      "none": "There is no name at the caret."
+    },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
@@ -283,6 +297,8 @@
     },
     "places": {
       "declarations": "{count} declarations of {name}",
+      "gone": "The file changed on disk, and these places with it.",
+      "name-gone": "{name} is no longer in this file.",
       "uses": "{count} uses of {name}"
     },
     "read": {
@@ -310,6 +326,7 @@
       "note": "Names are compared, not what they stand for: leave out the places that mean something else. Files that are not open are changed on disk, and Undo does not bring them back.",
       "running": "Renaming: {done} of {files}",
       "start": "Rename",
+      "still-running": "The renaming before this one still runs.",
       "stop": "Stop",
       "text-changed": "The text has changed since, so nothing was renamed.",
       "title": "Rename {name}",

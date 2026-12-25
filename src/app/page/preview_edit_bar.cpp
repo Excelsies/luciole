@@ -21,12 +21,16 @@ namespace luciole {
           .reason = {},
           .saveAvailable = m_gate.saveEnabled(),
           .unsaved = m_gate.dirty(),
-          .notice = m_notice,
+          .notice = m_remark.empty() ? m_notice : m_remark,
           .formatted = m_session->formatted(),
       };
     }
     if (!m_offer) {
-      return {};
+      // What was typed for a file that is no text or never came was dropped.
+      ColumnPreviewEditBar bar;
+      bar.shown = !m_remark.empty();
+      bar.notice = m_remark;
+      return bar;
     }
     const auto& reason = m_offer->reason;
     return {
@@ -36,7 +40,7 @@ namespace luciole {
         .reason = reason,
         .saveAvailable = false,
         .unsaved = false,
-        .notice = reason,
+        .notice = reason.empty() ? m_remark : reason,
     };
   }
 } // namespace luciole

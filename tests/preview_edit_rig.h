@@ -148,6 +148,9 @@ namespace luciole::test::edit {
     std::vector<std::vector<EditorCommand>> menu;            // the commands of the menu asked for last
     std::optional<PreviewEditController::Uses> uses;         // a search asked for
     std::optional<PreviewEditController::Renaming> renaming; // another name asked for
+    bool popup = false;                                      // a menu or dialog of the editor has the keyboard
+    std::string popupKeys;                                   // what that got
+    std::string listKeys;                                    // what the file list got
     std::vector<Location> opens;                             // files the editor asked the list to show
     std::vector<Location> scripts;                           // files the user's scripts were asked for
     std::vector<std::string> links;                          // addresses of links clicked
@@ -222,6 +225,8 @@ namespace luciole::test::edit {
           .open = [this](const Location& file) { opens.push_back(file); },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
           .link = [this](const Location& address) { links.push_back(address.uri()); },
+          .lateKey =
+              [this](const InputArea::KeyData& key) { return (popup || editor->textFocused()) && (route(key), true); },
           .rename = [this](auto asked) { renaming = std::move(asked); },
       });
       mount();
@@ -411,10 +416,24 @@ namespace luciole::test::edit {
       TEST_CHECK(bar().editing && !bar().unsaved && !bar().saveAvailable);
     }
 
-    // A key offered as the page offers it: to the editor first while it has the keyboard.
+    // As BrowserPage::routeKey(): to a popup, or to the editor while it has the keyboard, or to the list.
+    bool route(const InputArea::KeyData& key) {
+      if (popup) {
+        popupKeys += static_cast<char>(key.sym);
+        return true;
+      }
+      if (editor->textFocused()) {
+        return editor->key(key);
+      }
+      listKeys += static_cast<char>(key.sym);
+      return false;
+    }
+    // A key offered as the page offers it: kept while the editor has it wait.
     bool key(std::uint32_t sym, std::uint32_t modifiers = 0, std::uint32_t utf32 = 0) {
-      const bool taken = editor->textFocused()
-          && editor->key({.sym = sym, .utf32 = utf32, .modifiers = modifiers, .pressed = true, .preedit = false});
+      const InputArea::KeyData key{
+          .sym = sym, .utf32 = utf32, .modifiers = modifiers, .pressed = true, .preedit = false
+      };
+      const bool taken = editor->keeps(key, popup || question.has_value()) || route(key);
       frame();
       return taken;
     }

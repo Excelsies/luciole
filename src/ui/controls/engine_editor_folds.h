@@ -41,7 +41,6 @@ struct EngineEditorView::Folds {
   std::vector<Closed> closed; // by the header
   bool movesCarets = false;   // out of the lines that are being hidden
   bool looksAgain = false;    // for hidden carets, once the text is settled
-  std::uint32_t jumps = 0;    // to a place that is wanted in view, even if lines are being hidden there
 
   bool hover = false;  // the pointer is over the line numbers
   bool onSign = false; // and over a sign that folds

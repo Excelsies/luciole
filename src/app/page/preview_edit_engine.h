@@ -90,7 +90,9 @@ namespace luciole {
     InputArea* focusArea() const override;
     bool key(const InputArea::KeyData& key) override;
     std::optional<std::uint32_t> caret() const override;
+    EngineEditorView* view() const noexcept { return m_view; }
     void goTo(std::uint32_t position) override;
+    void goToName(const std::string& name, std::uint32_t line) override;
     std::optional<TextPlace> place() const override;
     void restore(TextPlace place) override;
     std::optional<bool> formatted() const override;
@@ -137,7 +139,9 @@ namespace luciole {
     std::uint64_t copiedBytes() const noexcept { return m_copiedBytes; }
 
   private:
-    void seek(TextPlace place);
+    // What is typed waits until the place is found.
+    void seek(TextPlace place, std::optional<EditorLine::Turn> turn);
+    void showEditor();
     // The view's command for it, which is there only while there is something to format with.
     void offerFormatting();
     void tidyThenSave(std::move_only_function<void(SaveBytes save)> done);

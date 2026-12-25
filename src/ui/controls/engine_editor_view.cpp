@@ -1,5 +1,6 @@
 #include "ui/controls/engine_editor_view.h"
 
+#include "i18n/i18n.h"
 #include "render/core/renderer.h"
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
@@ -16,6 +17,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <tuple>
 #include <utility>
 
 namespace {
@@ -32,8 +34,15 @@ namespace {
   constexpr double kBarExtent = 1e6; // the bars count in floats, so a longer content is told to them made smaller
 } // namespace
 
-EngineEditorView::EngineEditorView(incant::EditedText& text, TextClipboard& clipboard)
-    : m_text(text), m_clipboard(clipboard) {
+EngineEditorView::EngineEditorView(
+    incant::EditedText& text, TextClipboard& clipboard, std::shared_ptr<luciole::EditorLine> line
+)
+    : m_text(text), m_clipboard(clipboard), m_line(std::move(line)) {
+  if (!m_line) {
+    m_line = std::make_shared<luciole::EditorLine>();
+    m_line->onKey = [this](const InputArea::KeyData& pressed) { return visible() && (key(pressed), true); };
+    m_line->onGivenUp = [this](std::size_t) { say(i18n::tr("editing.keys.given-up")); };
+  }
   setClipChildren(true);
   m_background = static_cast<Box*>(addChild(std::make_unique<Box>()));
   m_background->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
@@ -116,6 +125,7 @@ void EngineEditorView::setShown(bool shown) {
     if (m_find) {
       m_find->search.reset();
       m_find->replaces = false;
+      m_find->turn.reset();
     }
     releaseGraphics();
     return;
@@ -138,17 +148,6 @@ void EngineEditorView::needFrame() {
   }
 }
 
-void EngineEditorView::act(incant::Request request, bool edits) {
-  m_inputMethodAnswers += m_inputMethodEdit ? 1 : 0;
-  completionSends(request, edits);
-  if (edits) {
-    m_text.edit(std::move(request));
-  } else {
-    m_text.move(std::move(request));
-  }
-  completionSent();
-}
-
 void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
   m_text.whenSettled([alive = std::weak_ptr<int>(m_alive), action = std::move(action)] mutable {
     if (!alive.expired()) {
@@ -167,7 +166,9 @@ void EngineEditorView::heard(Cause cause) {
   }
   foldsHeard(cause);
   completionHeard();
+  placesHeard();
   seekBracket();
+  calmer();
   needFrame();
   tellHeard(cause);
 }
@@ -343,6 +344,9 @@ void EngineEditorView::reveal() {
   if (m_reveal == Reveal::None) {
     return;
   }
+  if (const auto from = std::exchange(m_revealFrom, std::nullopt)) {
+    std::tie(m_left, m_top) = *from;
+  }
   const auto& known = rows();
   const double height = m_viewportHeight * m_scale;
   const double bar = Style::scrollbarWidth * m_scale;
@@ -445,6 +449,9 @@ bool EngineEditorView::settled() const {
   return !visible()
       || (!m_dirty
           && !m_painter.missing()
+          && m_line->idle()
+          && calm()
+          && (!m_find || !m_find->rest.active())
           && m_text.settled()
           && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
           && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed))
@@ -531,9 +538,11 @@ void EngineEditorView::doLayout(Renderer& renderer) {
     m_find->bar->arrange(renderer, {0, h, w, find});
   }
   if (w != m_viewportWidth || h != m_viewportHeight || pixelScale != m_scale) {
-    // A caret that was in view stays in view when the room for the text changes.
-    const auto caret = m_viewportWidth > 0 ? caretRect() : std::nullopt;
-    if (caret && caret->y >= 0 && caret->y + caret->height <= m_viewportHeight) {
+    // A caret that was in view stays in view when the room for the text changes, also while its row is on its way.
+    const auto line = rows().caretLine;
+    const double top = lineTop(line);
+    const bool shown = m_viewportWidth > 0 && cellHeight() > 0 && !m_lineRows.hidden(line);
+    if (shown && top >= 0 && top + cellHeight() <= m_viewportHeight * m_scale) {
       m_reveal = Reveal::Near;
     }
     m_viewportWidth = w;
@@ -568,6 +577,7 @@ void EngineEditorView::placeList() {
     // It is about the whole text.
     m_places->setPosition(std::max(kEdge, std::round((m_viewportWidth - size.width) / 2)), kEdge);
     m_places->setFrameSize(size.width, size.height);
+    m_places->fit();
     return;
   }
   const auto caret = caretRect().value_or(LayoutRect{});
@@ -578,6 +588,7 @@ void EngineEditorView::placeList() {
   }
   m_places->setPosition(x, std::clamp(y, kEdge, std::max(kEdge, m_viewportHeight - size.height - kEdge)));
   m_places->setFrameSize(size.width, size.height);
+  m_places->fit();
 }
 
 void EngineEditorView::layoutBars(Renderer& renderer) {

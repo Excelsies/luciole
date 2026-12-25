@@ -256,9 +256,9 @@ namespace {
     later.focus();
     later.write("y");
     later.press(XKB_KEY_F3);
-    later.write("z"); // typed on: the caret stays with it
-    later.says("Found: 1");
-    TEST_CHECK(later.content() == "aa bx yz\n");
+    later.write("z"); // over the match that F3 goes to, which is not known yet
+    later.says("No matches");
+    TEST_CHECK(later.content() == "z bx y\n");
     // Closed and opened again with a question on its way: its answer is not for the new query.
     FindRig again(capture, "ab\n");
     again.press('f', kCtrl);
@@ -289,6 +289,55 @@ namespace {
 
   // A pattern is looked for beside the text's engine, which goes on answering, for a few seconds at most, and by one
   // engine whatever is typed meanwhile. The first engine of this script works; while `slow` is there, others hang.
+  // Where the field was opened goes along with its text when the file is taken over again.
+  void keepsTheOrigin(::test::SceneCapture& capture) {
+    FindRig rig(capture, "one a\none b\none c\n");
+    rig.select({caret(6)});
+    rig.press('f', kCtrl);
+    rig.write("one");
+    rig.says("2 of 3");
+    rig.text->reload("one z\none a\none b\none c\n");
+    rig.says("3 of 4");
+    rig.press(XKB_KEY_BackSpace);
+    rig.says("3 of 4");
+    TEST_CHECK(rig.selections() == Selections{range(12, 14)});
+  }
+
+  // The caret's line is not under the bar, also when it is a new one that is not here yet.
+  void keepsTheCaretInView(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 16; ++i) {
+      text += "one\n";
+    }
+    FindRig rig(capture, text);
+    rig.height = 260;
+    rig.select({caret(static_cast<std::uint32_t>(text.size()))});
+    (void)rig.settle();
+    rig.text->reload("one\n" + text);
+    Rig::until([&] { return rig.text->settled(); });
+    rig.press('f', kCtrl);
+    (void)rig.settle();
+    const auto at = rig.view->caretRect();
+    TEST_CHECK(at && at->y >= 0 && at->y + at->height <= rig.bar().y());
+  }
+
+  // Read as a pattern right after it was typed: the answer for the plain text is not for this question.
+  void changesTheQuestion(::test::SceneCapture& capture) {
+    FindRig rig(capture, "none\none one. one\n");
+    rig.select({caret(5)});
+    rig.press('f', kCtrl);
+    (void)rig.settle();
+    const auto& pattern = *rig.bar().children()[2]->children()[2];
+    float x = 0;
+    float y = 0;
+    Node::absolutePosition(&pattern, x, y);
+    rig.dispatcher.pointerEnter(x + (pattern.width() / 2), y + (pattern.height() / 2), ++rig.serial);
+    rig.write("."); // one letter, so that the only answer on its way is the one for the text
+    rig.click(x + (pattern.width() / 2), y + (pattern.height() / 2));
+    rig.says("5 of 16");
+    TEST_CHECK(rig.selections() == Selections{range(5, 6)});
+  }
+
   void waitsForNoPattern(::test::SceneCapture& capture) {
     const std::string real = program().value();
     const luciole::test::TempFolder folder("luciole-find-test");
@@ -530,6 +579,9 @@ int main() {
   followsTheText(*capture);
   asksOneAtATime(*capture);
   waitsForNoPattern(*capture);
+  changesTheQuestion(*capture);
+  keepsTheOrigin(*capture);
+  keepsTheCaretInView(*capture);
   replacesAllOfAPatternOnlyWhenAllAreFound(*capture);
   findsPatternsInAnyFile(*capture);
   restsWhileHidden(*capture);

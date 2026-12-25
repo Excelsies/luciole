@@ -38,63 +38,94 @@ namespace {
   }
 } // namespace
 
-void EngineEditorView::goTo(std::uint32_t position) {
+void EngineEditorView::goTo(const Turn& turn, std::uint32_t position) {
   closePlaces();
-  selectShown({.anchor = position, .head = position});
+  selectShown(turn, {.anchor = position, .head = position});
 }
 
-void EngineEditorView::jump(std::uint32_t position) {
-  if (const auto from = caretPosition(); from && hooks.jumping) {
-    hooks.jumping(*from);
+void EngineEditorView::goToLine(const Turn& turn, std::uint32_t line) {
+  closePlaces();
+  moveShown(turn, incant::request::go(line, 0));
+}
+
+std::uint32_t EngineEditorView::caretAnywhere() const {
+  // Of several, the engine gives the one that moved last at the end.
+  return caretPosition().value_or(rows().selections.back().head);
+}
+
+void EngineEditorView::goTo(std::uint32_t position) {
+  if (m_waiting.empty() && (!m_folds || m_folds->waiting.empty())) {
+    goTo(m_line->turn(), position);
+  } else { // after the command that waits
+    whenCalm(m_line->turn(), [this, position](const Turn& turn) { goTo(turn, position); });
   }
-  goTo(position);
 }
 
-void EngineEditorView::goBack() {
-  if (hooks.goBack && hooks.mayGoBack && hooks.mayGoBack()) {
+void EngineEditorView::jump(const Turn& turn, std::uint32_t position) {
+  if (hooks.jumping) {
+    hooks.jumping(caretAnywhere());
+  }
+  goTo(turn, position);
+}
+
+void EngineEditorView::goBack(const Turn& /*turn*/) {
+  if (!hooks.goBack || !hooks.mayGoBack) {
+    return;
+  }
+  if (hooks.mayGoBack()) {
     hooks.goBack();
+  } else {
+    say(tr("editing.back.none"));
   }
 }
 
-void EngineEditorView::followCaret() {
-  whenSettled([this] {
-    if (const auto at = caretPosition()) {
-      followName(*at);
-    }
-  });
-}
+void EngineEditorView::followCaret(const Turn& turn) { followName(turn, caretAnywhere()); }
 
-void EngineEditorView::findUses() {
-  askUses([this](incant::Places uses) {
+void EngineEditorView::findUses(const Turn& turn) {
+  askUses(turn, [this](const Turn& turn, incant::Places uses) {
     if (hooks.usesWanted) {
       hooks.usesWanted(std::move(uses));
     } else {
-      choose(std::move(uses));
+      choose(turn, std::move(uses));
     }
   });
 }
 
-void EngineEditorView::askUses(std::move_only_function<void(incant::Places uses)> use) {
-  whenSettled([this, use = std::move(use)] mutable {
-    const auto at = caretPosition();
-    if (!at) {
-      return;
-    }
-    const auto revision = m_text.revision();
-    m_text.ask(
-        request::uses(*at),
-        [this, alive = std::weak_ptr<int>(m_alive), revision, use = std::move(use)](incant::Reply reply) mutable {
-          auto* uses = std::get_if<incant::Places>(&reply);
-          if (alive.expired() || uses == nullptr || !visible() || revision != m_text.revision()) {
-            return; // no name is at the caret, or the text has changed since
-          }
-          use(std::move(*uses));
+void EngineEditorView::askUses(Turn turn, std::move_only_function<void(const Turn& turn, incant::Places uses)> use) {
+  if (!turn.valid() || sayClosed()) {
+    return;
+  }
+  const auto revision = m_text.revision();
+  m_text.ask(
+      request::uses(caretAnywhere()),
+      [this, alive = std::weak_ptr<int>(m_alive), turn = std::move(turn), revision,
+       use = std::move(use)](incant::Reply reply) mutable {
+        if (alive.expired() || !visible()) {
+          return;
         }
-    );
-  });
+        if (revision != m_text.revision()) { // the file was taken over again, and the caret stayed on its text
+          whenCalm(std::move(turn), [this, use = std::move(use)](Turn turn) mutable {
+            askUses(std::move(turn), std::move(use));
+          });
+        } else if (auto* uses = std::get_if<incant::Places>(&reply); uses != nullptr && !uses->places.empty()) {
+          use(turn, std::move(*uses));
+        } else if (!sayClosed()) {
+          say(tr("editing.name.none"));
+          turn.giveUp(); // what was typed is for the window, and not for the text
+        }
+      }
+  );
 }
 
-void EngineEditorView::openMenu(float x, float y) {
+void EngineEditorView::offerMenu(std::uint32_t position, LayoutRect at) {
+  const std::weak_ptr<int> alive = m_alive;
+  auto offered = commands(position);
+  if (!alive.expired()) { // an extension that was asked may have closed the view
+    hooks.menuWanted(std::move(offered), at);
+  }
+}
+
+void EngineEditorView::openMenu(const Turn& turn, float x, float y) {
   if (!hooks.menuWanted) {
     return;
   }
@@ -105,36 +136,40 @@ void EngineEditorView::openMenu(float x, float y) {
   }
   const auto selected = [&](const incant::Selection& s) { return !s.empty() && *at >= s.start() && *at <= s.end(); };
   if (std::ranges::none_of(rows().selections, selected)) {
-    act(request::pick(*at, incant::PickUnit::Cursor, false), false);
+    act(turn, request::pick(*at, incant::PickUnit::Cursor, false), false);
   }
-  whenSettled([this, x, y, at = *at] {
-    const std::weak_ptr<int> alive = m_alive;
-    auto offered = commands(at);
-    if (!alive.expired()) { // an extension that was asked may have closed the view
-      hooks.menuWanted(std::move(offered), {.x = x, .y = y, .width = 1, .height = 1});
-    }
+  whenCalm(turn, [this, x, y, at = *at](const Turn& /*turn*/) {
+    offerMenu(at, {.x = x, .y = y, .width = 1, .height = 1});
   });
 }
 
+void EngineEditorView::openMenuAtCaret(const Turn& /*turn*/) {
+  closePlaces();
+  auto at = caretRect().value_or(LayoutRect{});
+  // At the edge of the view when the caret is scrolled away.
+  at.x = std::clamp(at.x, 0.0F, std::max(0.0F, m_viewportWidth - 1));
+  at.y = std::clamp(at.y, 0.0F, std::max(0.0F, m_viewportHeight - at.height - 1));
+  offerMenu(caretAnywhere(), at);
+}
+
 std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t position) {
-  const auto command =
-      [this](std::string label, std::optional<std::string> shortcut, bool enabled, void (EngineEditorView::*run)()) {
-        return EditorCommand{
-            .label = std::move(label),
-            .shortcut = std::move(shortcut),
-            .enabled = enabled,
-            .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
-              if (!alive.expired()) {
-                (this->*run)();
-              }
-            },
-        };
-      };
+  const auto command = [this](std::string label, std::optional<std::string> shortcut, bool enabled, Command run) {
+    return EditorCommand{
+        .label = std::move(label),
+        .shortcut = std::move(shortcut),
+        .enabled = enabled,
+        .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
+          if (!alive.expired()) {
+            inLine(run);
+          }
+        },
+    };
+  };
   const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
   std::vector<std::vector<EditorCommand>> out;
   out.push_back({
-      command(tr("actions.clipboard.cut"), "Ctrl+X", selecting, &EngineEditorView::cutSelected),
-      command(tr("actions.clipboard.copy"), "Ctrl+C", selecting, &EngineEditorView::copySelected),
+      command(tr("actions.clipboard.cut"), "Ctrl+X", selecting, &EngineEditorView::cut),
+      command(tr("actions.clipboard.copy"), "Ctrl+C", selecting, &EngineEditorView::copy),
       command(tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
       command(tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
   });
@@ -170,10 +205,10 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
   }
   const bool closed = m_folds && m_folds->closedAt(rows().caretLine) != nullptr;
   out.push_back({
-      closed ? command(tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfold)
-             : command(tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::fold),
-      command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldAll),
-      command(tr("editing.command.unfold-all"), {}, m_lineRows.hidesAny(), &EngineEditorView::unfoldAll),
+      closed ? command(tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfoldAtCaret)
+             : command(tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::foldAtCaret),
+      command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldEvery),
+      command(tr("editing.command.unfold-all"), {}, m_lineRows.hidesAny(), &EngineEditorView::unfoldEvery),
   });
   addExtensionCommands(out, position);
   return out;

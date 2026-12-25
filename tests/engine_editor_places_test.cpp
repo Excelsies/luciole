@@ -163,8 +163,53 @@ namespace {
       TEST_CHECK(many == luciole::PlaceList::kMostRows && rig.list().selected() == line);
       TEST_CHECK(rig.list().first() <= line && rig.list().first() + many <= 40);
       TEST_CHECK(rig.list().first() + many > line && (line < 10 || rig.list().first() < line));
+      // A page is what is seen, also when the key comes before the first frame.
+      rig.press(XKB_KEY_Escape);
+      rig.select({caret(0)});
+      rig.openOutline();
+      Rig::until([&] { return rig.list().count() == 40; });
+      rig.press(XKB_KEY_Page_Down);
+      Rig::until([&] { return rig.list().selected() > 0; });
+      TEST_CHECK(rig.list().selected() == many - 1);
       rig.press(XKB_KEY_Escape);
     }
+  }
+
+  // What has another modifier than Shift is the field's: it does not choose, move or close.
+  void leavesChordsToTheField(::test::SceneCapture& capture) {
+    PlacesRig rig(capture, kSource, "a.rs");
+    rig.openOutline();
+    rig.write("a");
+    rig.listed(4);
+    const auto selected = rig.list().selected();
+    const auto shown = rig.list().shownCount();
+    TEST_CHECK(shown > 1);
+    for (const auto modifiers : {std::uint32_t{kCtrl}, std::uint32_t{KeyMod::Alt}}) {
+      for (const auto sym : {XKB_KEY_Return, XKB_KEY_Escape, XKB_KEY_Down, XKB_KEY_Page_Down}) {
+        rig.press(sym, modifiers);
+        rig.settle();
+        TEST_CHECK(rig.view->places() != nullptr && rig.list().selected() == selected);
+      }
+    }
+    rig.press('a', kCtrl);
+    rig.press(XKB_KEY_BackSpace);
+    rig.settle();
+    TEST_CHECK(rig.field().value().empty() && rig.list().shownCount() == 4 && rig.content() == kSource);
+  }
+
+  // A list closed while its field has not the keyboard leaves that where it is.
+  void leavesTheKeyboardElsewhere(::test::SceneCapture& capture) {
+    PlacesRig rig(capture, kSource, "a.rs");
+    int wanted = 0;
+    rig.openOutline();
+    rig.listed(4);
+    rig.view->hooks.focusWanted = [&](InputArea&) { ++wanted; };
+    rig.view->foldAll(); // nothing of the list
+    rig.settle();
+    TEST_CHECK(wanted == 0);
+    rig.dispatcher.setFocus(nullptr); // which dismisses it
+    rig.settle();
+    TEST_CHECK(rig.view->places() == nullptr && wanted == 0 && !rig.view->inputArea().focused());
   }
 
   void saysWhenThereIsNothing(::test::SceneCapture& capture) {
@@ -187,7 +232,11 @@ namespace {
   void isInTheMenu(::test::SceneCapture& capture) {
     PlacesRig rig(capture, kSource, "a.rs");
     std::vector<std::vector<EditorCommand>> menu;
-    rig.view->hooks.menuWanted = [&](auto groups, LayoutRect) { menu = std::move(groups); };
+    LayoutRect place;
+    rig.view->hooks.menuWanted = [&](auto groups, LayoutRect at) {
+      menu = std::move(groups);
+      place = at;
+    };
     const auto open = [&] {
       menu.clear();
       const auto [x, y] = rig.placeOf(1, 3);
@@ -195,6 +244,14 @@ namespace {
       (void)rig.dispatcher.pointerButton(x, y, BTN_RIGHT, false, ++rig.serial, 0, false);
       Rig::until([&] { return !menu.empty(); });
     };
+    // By the keyboard it is at the caret, also when that is scrolled away.
+    rig.select({caret(static_cast<std::uint32_t>(kSource.find("area")))});
+    for (const auto& [sym, modifiers] : {std::pair(XKB_KEY_Menu, 0U), std::pair(XKB_KEY_F10, kShift)}) {
+      menu.clear();
+      rig.press(sym, modifiers);
+      const auto cell = rig.view->caretRect();
+      TEST_CHECK(!menu.empty() && cell && place.x == cell->x && place.y == cell->y && place.height == cell->height);
+    }
     const auto outline = [&] -> const EditorCommand* {
       for (const auto& group : menu) {
         for (const auto& command : group) {
@@ -235,8 +292,9 @@ namespace {
     }
     const auto end = static_cast<std::uint32_t>(text.size());
     const auto go = [&](std::string_view typed) {
+      const bool waits = !rig.view->settled(); // then all of it does, in its order
       rig.press('g', kCtrl);
-      TEST_CHECK(&rig.view->keyArea() == rig.list().filterArea() && rig.list().filterArea()->focused());
+      TEST_CHECK(waits || (&rig.view->keyArea() == rig.list().filterArea() && rig.list().filterArea()->focused()));
       rig.write(typed);
       rig.press(XKB_KEY_Return);
       rig.settle();
@@ -282,6 +340,7 @@ namespace {
     // Without a way to give the field the keyboard there is no such command.
     rig.view->hooks.focusWanted = nullptr;
     rig.press('x', 0, 'x');
+    rig.settle();
     TEST_CHECK(!rig.offer('g', kCtrl) && rig.view->places() == nullptr);
   }
 
@@ -346,22 +405,23 @@ namespace {
     follow(at("struct"));
     TEST_CHECK(rig.view->places() == nullptr && wanted.size() == 3 && rig.refusals.empty());
 
-    // The text changes, or the view goes, before it is known.
+    // What is typed before it is known comes after it.
     rig.select({caret(at("lost"))});
     rig.press(XKB_KEY_F12);
     rig.press('x', 0, 'x');
-    answered();
-    TEST_CHECK(wanted.size() == 3 && rig.view->places() == nullptr);
+    rig.settle();
+    TEST_CHECK(wanted.size() == 4 && wanted.back() == "lost" && rig.view->places() == nullptr);
+    TEST_CHECK(rig.content().contains(" xlost()"));
     rig.press('z', kCtrl);
     rig.settle();
     // Nobody to ask: the import, and the uses here.
     rig.view->hooks.declarationWanted = nullptr;
     follow(at("area(size)"));
-    TEST_CHECK(rig.selections() == Selections{caret(at("area;"))} && wanted.size() == 3);
+    TEST_CHECK(rig.selections() == Selections{caret(at("area;"))} && wanted.size() == 4);
   }
 
-  // An edit, the end of the view or that of the engine at any time while it is not known yet whether the text declares
-  // a name: nothing is looked for elsewhere after that.
+  // While it is not known yet whether the text declares a name, what is typed waits, at any time. After the end of the
+  // view or of the engine nothing is looked for elsewhere.
   void looksElsewhereUntilItGoes(::test::SceneCapture& capture) {
     std::string text = "fn main() { lost(); }\n";
     for (int i = 0; i < 4000; ++i) {
@@ -397,7 +457,12 @@ namespace {
         rig.text->scan("lost", [&](const incant::Reply&) { done = true; });
         Rig::until([&] { return done; });
       }
-      TEST_CHECK(wanted == known);
+      if (round % 2 == 0) {
+        rig.settle();
+        TEST_CHECK(wanted == 1 && rig.content().starts_with("fn main() { xlost(); }\n"));
+      } else {
+        TEST_CHECK(wanted == known);
+      }
       if (round % 2 == 0) {
         rig.press('z', kCtrl);
       } else {
@@ -430,20 +495,6 @@ namespace {
     rig.press(XKB_KEY_Escape);
 
     rig.openOutline();
-    rig.text->edit(request::insert("// "));
-    Rig::until([&] { return rig.view->places() == nullptr; });
-    TEST_CHECK(rig.view->inputArea().focused());
-    rig.settle();
-    // The places of a list are not those of a text that has changed under it.
-    rig.openOutline();
-    rig.listed(10'000);
-    rig.text->edit(request::insert("// "));
-    const auto before = rig.selections();
-    rig.press(XKB_KEY_Down);
-    rig.press(XKB_KEY_Return);
-    TEST_CHECK(rig.view->places() == nullptr && rig.selections() == before);
-
-    rig.openOutline();
     rig.view->setShown(false);
     TEST_CHECK(rig.view->places() == nullptr);
     rig.view->setShown(true);
@@ -460,6 +511,161 @@ namespace {
     TEST_CHECK(rig.view->inputArea().focused());
     rig.openOutline(); // of a text that is gone
     Rig::until([&] { return rig.view->places() == nullptr; });
+  }
+
+  // The file changes on disk under a list: it shows the places there are now, and what was typed and selected stays.
+  void takesTheFileOverAgain(::test::SceneCapture& capture) {
+    PlacesRig rig(capture, kSource, "a.rs");
+    std::vector<std::string> said;
+    rig.view->hooks.said = [&](const std::string& sentence) { said.push_back(sentence); };
+    const auto reload = [&](std::string text) {
+      rig.text->reload(std::move(text));
+      rig.settle();
+    };
+    const auto longer = "struct First;\n// Circle\n" + std::string(kSource);
+    rig.openOutline();
+    rig.write("circle");
+    rig.press(XKB_KEY_Down);
+    rig.press(XKB_KEY_Up);
+    rig.listed(4);
+    reload(longer);
+    TEST_CHECK(rig.view->places() != nullptr && rig.list().count() == 5 && rig.list().title() == "Declarations: 5");
+    TEST_CHECK(rig.field().value() == "circle" && rig.list().shownCount() == 1 && rig.list().selected() == 0);
+    rig.press(XKB_KEY_Return);
+    TEST_CHECK(rig.selections() == Selections{caret(static_cast<std::uint32_t>(longer.find("Circle {")))});
+    // The entry that is selected is the one it was, and Enter waits for the places there are now.
+    rig.openOutline();
+    rig.listed(5);
+    TEST_CHECK(rig.list().selected() == 2);
+    rig.text->reload("\n" + longer);
+    rig.press(XKB_KEY_Up);
+    rig.press(XKB_KEY_Return);
+    rig.settle();
+    TEST_CHECK(rig.text->rows().caretLine == 4);
+    // So does a click: one on the places from before goes nowhere.
+    rig.openOutline();
+    rig.listed(5);
+    const auto stays = rig.selections();
+    const auto answered = rig.text->answeredEdits();
+    rig.text->reload(longer);
+    rig.list().onChosen(0);
+    Rig::until([&] {
+      rig.pump();
+      return rig.text->answeredEdits() != answered;
+    });
+    if (rig.list().item(0).where == "2") { // unless the new places are here as well
+      rig.list().onChosen(0);
+    }
+    TEST_CHECK(rig.view->places() != nullptr);
+    rig.settle();
+    TEST_CHECK(rig.selections().front().head == stays.front().head - 1 && rig.list().item(0).where == "1");
+    rig.press(XKB_KEY_Escape);
+
+    // The uses of a name, and none any more.
+    const std::string used = "fn own() {}\nfn main() { own(); own(); }\n";
+    reload(used);
+    rig.select({caret(static_cast<std::uint32_t>(used.find("own")))});
+    rig.press(XKB_KEY_F12, kShift);
+    rig.listed(3);
+    rig.press(XKB_KEY_End);
+    reload("// new\n" + used + "fn more() { own(); }\n");
+    TEST_CHECK(rig.list().count() == 4 && rig.list().title() == "4 uses of own" && rig.list().item(0).where == "2");
+    reload("nothing here\n");
+    TEST_CHECK(rig.view->places() == nullptr && rig.view->inputArea().focused() && said.size() == 1);
+
+    // How many lines there are.
+    if (offers(rig, request::kGo)) {
+      rig.press('g', kCtrl);
+      rig.settle();
+      TEST_CHECK(rig.list().title() == "Go to a line from 1 to 2");
+      reload("a\nb\nc\nd");
+      TEST_CHECK(rig.view->places() != nullptr && rig.list().title() == "Go to a line from 1 to 4");
+      rig.press(XKB_KEY_Escape);
+    }
+
+    // The declaration of a name, which has moved by the time its place is known.
+    reload(used);
+    rig.select({caret(static_cast<std::uint32_t>(used.rfind("own")))});
+    rig.press(XKB_KEY_F12);
+    rig.text->reload("// new\n" + used);
+    Rig::until([&] {
+      rig.pump();
+      return rig.view->line().idle();
+    });
+    rig.settle();
+    TEST_CHECK(rig.selections() == Selections{caret(7 + 3)});
+  }
+
+  // Commands that come to nothing say why.
+  void saysWhy(::test::SceneCapture& capture) {
+    PlacesRig rig(capture, "fn own() {}\n\n", "a.rs");
+    std::vector<std::string> said;
+    rig.view->hooks.said = [&](const std::string& sentence) { said.push_back(sentence); };
+    rig.view->hooks.renameWanted = [](const incant::Places&) { TEST_CHECK(false); };
+    rig.view->hooks.goBack = [] { TEST_CHECK(false); };
+    rig.view->hooks.mayGoBack = [] { return false; };
+    rig.select({caret(12)});
+    const std::string noName = "There is no name at the caret.";
+    const auto says = [&](std::uint32_t sym, std::uint32_t modifiers, const std::string& sentence) {
+      said.clear();
+      rig.press(sym, modifiers);
+      rig.settle();
+      return said == std::vector{sentence} && rig.view->places() == nullptr;
+    };
+    TEST_CHECK(says(XKB_KEY_F12, 0, noName) && says(XKB_KEY_F12, kShift, noName) && says(XKB_KEY_F2, 0, noName));
+    TEST_CHECK(says(XKB_KEY_minus, kCtrl | KeyMod::Alt, "There is no place to go back to."));
+    TEST_CHECK(says(XKB_KEY_braceleft, kCtrl | kShift, "There is nothing to fold here."));
+    TEST_CHECK(says(XKB_KEY_braceright, kCtrl | kShift, "Nothing is folded at this line."));
+    // Of a text whose engine has ended no list is made.
+    const auto engine = incant::Engine::shared(program().value()).value();
+    TEST_CHECK(::kill(engine->pid(), SIGKILL) == 0);
+    Rig::until([&] { return rig.text->stopped(); });
+    for (const auto& [sym, modifiers] : std::initializer_list<std::pair<std::uint32_t, std::uint32_t>>{
+             {XKB_KEY_F12, 0},
+             {XKB_KEY_F12, kShift},
+             {XKB_KEY_F2, 0},
+             {'O', kCtrl | kShift},
+             {'g', kCtrl},
+             {XKB_KEY_space, kCtrl},
+             {'f', kCtrl},
+             {XKB_KEY_braceleft, kCtrl | kShift}
+         }) {
+      said.clear();
+      rig.press(sym, modifiers);
+      TEST_CHECK(said.size() == 1 && rig.view->places() == nullptr && rig.view->findBar() == nullptr);
+      TEST_CHECK(rig.view->line().idle());
+    }
+  }
+
+  // An answer that comes to a view that is not shown any more does nothing.
+  void leavesAHiddenViewAlone(::test::SceneCapture& capture) {
+    const std::string text = "fn area() {}\nfn main() { area(); }\n";
+    PlacesRig rig(capture, text, "a.rs");
+    int asked = 0;
+    rig.view->hooks.renameWanted = [&](const incant::Places&) { ++asked; };
+    rig.view->hooks.usesWanted = [&](const incant::Places&) { ++asked; };
+    rig.view->hooks.declarationWanted = [&](const std::string&) { ++asked; };
+    const auto at = static_cast<std::uint32_t>(text.rfind("area"));
+    for (const auto& [sym, modifiers] : std::initializer_list<std::pair<std::uint32_t, std::uint32_t>>{
+             {XKB_KEY_F12, 0}, {XKB_KEY_F12, kShift}, {XKB_KEY_F2, 0}
+         }) {
+      rig.select({caret(at)});
+      rig.press(sym, modifiers);
+      rig.view->setShown(false);
+      TEST_CHECK(rig.content() == text);
+      rig.view->setShown(true);
+      rig.settle();
+      TEST_CHECK(rig.view->places() == nullptr && rig.selections() == Selections{caret(at)});
+      TEST_CHECK(rig.left.empty() && asked == 0);
+      rig.press(sym, modifiers); // and it does something in one that is
+      rig.settle();
+      TEST_CHECK(!rig.left.empty() || asked == 1 || rig.view->places() != nullptr);
+      rig.left.clear();
+      asked = 0;
+      if (rig.view->places() != nullptr) {
+        rig.press(XKB_KEY_Escape);
+      }
+    }
   }
 
   // What is dropped goes after the call, when the scene and its animations may be gone.
@@ -502,6 +708,8 @@ int main() {
   listsWhatIsDeclared(*capture);
   filters(*capture);
   fillsItsRoom(*capture);
+  leavesChordsToTheField(*capture);
+  leavesTheKeyboardElsewhere(*capture);
   saysWhenThereIsNothing(*capture);
   isInTheMenu(*capture);
   goesToALine(*capture);
@@ -509,6 +717,9 @@ int main() {
   looksElsewhere(*capture);
   looksElsewhereUntilItGoes(*capture);
   endsAtAnyTime(*capture);
+  takesTheFileOverAgain(*capture);
+  saysWhy(*capture);
+  leavesAHiddenViewAlone(*capture);
   dropsAfterTheScene();
   return 0;
 }

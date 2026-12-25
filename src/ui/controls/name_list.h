@@ -15,8 +15,8 @@ class Label;
 
 namespace luciole {
   // The names a part of one may become, for an editor to show at its caret. It never has the keyboard: the editor
-  // hands it the keys first, and those it does not take go on into the text. None may be marked, and then Enter and Tab
-  // are not its keys. However many names there are, only the rows in view are nodes.
+  // hands it the keys first, and those it does not take go on into the text. None may be marked, and then only Escape
+  // is its key. However many names there are, only the rows in view are nodes.
   class NameList final : public Node {
   public:
     struct Item {
@@ -31,8 +31,8 @@ namespace luciole {
 
     // Puts these in the place of those there, which are at least one.
     void show(std::vector<Item> items, std::optional<std::size_t> marked);
-    // Whether the key was one for the list: an arrow or a page key marks, Enter and Tab take what is marked, and Escape
-    // closes.
+    // Whether the key was one for the list: Escape closes, and once a name is marked an arrow or a page key marks
+    // another one, and Enter and Tab take it.
     bool key(const InputArea::KeyData& key);
 
     std::size_t count() const noexcept { return m_items.size(); }
@@ -58,7 +58,7 @@ namespace luciole {
     };
 
     std::size_t rowsShown() const noexcept;
-    // By so many rows, where the first step marks the first name, or the last one upward.
+    // Marks another name, so many rows on.
     void step(bool down, std::size_t rows);
     void showMarked();
     void fill();

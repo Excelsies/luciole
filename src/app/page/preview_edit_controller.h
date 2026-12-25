@@ -3,6 +3,7 @@
 #include "app/page/preview_edit_listing.h"
 #include "app/page/preview_edit_rename.h"
 #include "app/page/preview_edit_session.h"
+#include "app/page/text_target.h"
 #include "config/text_formatters.h"
 #include "editing/edit_gate.h"
 #include "fs/cancel_token.h"
@@ -64,8 +65,11 @@ namespace luciole {
     // Find All Uses of a name of the edited file, or its declarations in others when `places` are of these.
     struct Uses {
       Location file;
-      incant::Places places;                                                    // in the text being edited
-      std::function<void(const Location& file, std::uint32_t position)> choose; // goes there; may be called later
+      incant::Places places;                                // in the text being edited
+      std::function<void(const TextTarget& target)> choose; // goes there; may be called later
+      // Of a search for declarations, which may go to one by itself: to be kept until that is decided.
+      std::optional<EditorLine::Turn> turn = std::nullopt;
+      std::function<void()> listed = nullptr; // the search has found the first one, so there is one to choose
     };
 
     // Rename the name of the places, in the text being edited and in other files.
@@ -108,6 +112,9 @@ namespace luciole {
       std::function<void(const Location& file)> scripts = nullptr;
       // Optional: opens the address of a link the user clicked, a web page or a mail address.
       std::function<void(const Location& address)> link = nullptr;
+      // Optional: a key that waited for what the editor was doing goes to the editor, or to its menu or dialog; false
+      // when neither has the keyboard. Without it only the editor gets such keys.
+      std::function<bool(const InputArea::KeyData& key)> lateKey = nullptr;
       // Optional: asks for a new name and for the places to put it in.
       std::function<void(Renaming renaming)> rename = nullptr;
     };
@@ -183,6 +190,11 @@ namespace luciole {
     // A key offered to the editor first. The page shortcuts that leave the file (leavesEditedFile) are not taken: the
     // page runs them as it runs the buttons' actions.
     bool key(const InputArea::KeyData& key);
+    // Every key comes here first: true when it is kept until what the editor is doing is done, which may be to open
+    // another file. `popup` tells whether a menu or dialog has the keyboard.
+    bool keeps(const InputArea::KeyData& key, bool popup);
+    // The pointer chose something else than the file that is to open: what was typed for that is given up.
+    void pressed();
     // An open table cell field commits first, so its text counts.
     bool unsaved();
     bool saving() const { return m_gate.saving() || renaming(); }
@@ -216,18 +228,23 @@ namespace luciole {
     const std::optional<FileShape>& savedShape() const noexcept { return m_savedShape; }
 
   private:
+    // preview_edit_order.cpp
+    // A file is on its way to the editor, and what is typed meanwhile is for it.
+    void waitForEditor();
+    // It will not come; what was typed for it is given up.
+    void stopWaiting();
+    void stay();
+    bool late(const InputArea::KeyData& key);
+    void remark(const std::string& sentence);
+
     // preview_edit_places.cpp
-    struct TextPlace {
-      Location file;
-      std::uint32_t position = 0;
-    };
     // A place in a file that is not open yet, for as long as the user can be waiting for it.
     struct Destination {
-      TextPlace place;
+      TextTarget place;
       std::chrono::steady_clock::time_point until;
     };
-    void travel(TextPlace to, bool back);
-    void left(std::optional<TextPlace> from, bool back);
+    void travel(TextTarget to, bool back);
+    void left(std::optional<TextTarget> from, bool back);
     void findUses(incant::Places places);
     // preview_edit_rename.cpp
     void renameName(incant::Places places);
@@ -295,6 +312,7 @@ namespace luciole {
     void close();
     // preview_edit_reload.cpp: the edited file changed on disk.
     void changedElsewhere();
+    void takeReloaded(std::expected<EngineFile, std::string> file);
     void cancelReload();
     void showView();
     // Shows the edited text as it reads, or as it is edited.
@@ -335,10 +353,15 @@ namespace luciole {
     UserFileIdentity m_identity;
     Node* m_editorNode = nullptr; // the session's view while the slot holds it
     std::string m_notice;
+    std::string m_remark; // why the last command came to nothing, in the place of the notice until the next key
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
-    std::vector<TextPlace> m_history; // the places jumped away from, the last one at the end
+    std::vector<TextTarget> m_history; // the places jumped away from, the last one at the end
     std::optional<Destination> m_destination;
+    std::shared_ptr<EditorLine> m_line = std::make_shared<EditorLine>();
+    std::optional<EditorLine::Turn> m_editorComes;
+    // Whether the dialog that looks for a declaration has one to choose; gone with that dialog.
+    std::weak_ptr<bool> m_declarationListed;
     bool m_editorShown = false;
     bool m_hadKeyboard = false; // the editor had the keyboard in its last shown frame
     bool m_leaving = false;

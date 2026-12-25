@@ -109,8 +109,13 @@ namespace luciole {
 
   void PreviewEditController::renameName(incant::Places places) {
     auto* const session = dynamic_cast<EngineEditSession*>(m_session.get());
-    if (session == nullptr || m_nameChange || !m_hooks.rename) {
-      return; // the last one ends with the file it is at
+    if (session == nullptr || !m_hooks.rename) {
+      return;
+    }
+    if (m_nameChange) { // which ends with the file it is at
+      remark(i18n::tr("editing.rename.still-running"));
+      m_line->turn().giveUp(); // what was typed is for the window
+      return;
     }
     const std::weak_ptr<int> alive = m_alive;
     m_hooks.rename({

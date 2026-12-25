@@ -4,6 +4,7 @@
 #include "ui/change_colors.h"
 #include "ui/color_mix.h"
 #include "ui/controls/box.h"
+#include "ui/controls/find_bar.h"
 #include "ui/palette.h"
 
 #include <linux/input-event-codes.h>
@@ -134,6 +135,27 @@ namespace {
     TEST_CHECK(runs == 11 && !rig.clipboard.text);
     rig.key(XKB_KEY_q, 0, 'q');
     TEST_CHECK(runs == 11 && rig.content() == "qone two\nthree\n");
+    // The field of the find bar has its keys to itself.
+    rig.view->hooks.focusWanted = [&](InputArea& area) { rig.dispatcher.setFocus(&area); };
+    TEST_CHECK(rig.offer(XKB_KEY_f, KeyMod::Ctrl));
+    Rig::until([&] { return rig.view->findBar() != nullptr && rig.view->findBar()->focused() != nullptr; });
+    (void)rig.settle();
+    const auto other = rig.view->extend(
+        {.commands = {
+             {.command = {.label = "With Alt", .shortcut = {}, .run = [&] { runs += 100; }},
+              .key = {.sym = XKB_KEY_m, .modifiers = KeyMod::Alt},
+              .mayRun = {}}
+         }}
+    );
+    (void)rig.offer(XKB_KEY_c, KeyMod::Ctrl);
+    (void)rig.offer(XKB_KEY_m, KeyMod::Alt);
+    TEST_CHECK(rig.offer(XKB_KEY_Escape));
+    Rig::until([&] { return rig.view->findBar() == nullptr; });
+    TEST_CHECK(runs == 11);
+    TEST_CHECK(rig.offer(XKB_KEY_m, KeyMod::Alt) && runs == 111);
+    runs = 11;
+    rig.view->retract(other);
+    rig.view->hooks.focusWanted = {};
 
     std::vector<std::vector<EditorCommand>> menu;
     rig.view->hooks.menuWanted = [&](auto groups, LayoutRect) { menu = std::move(groups); };
