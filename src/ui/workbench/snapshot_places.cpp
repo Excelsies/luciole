@@ -50,13 +50,44 @@ namespace luciole {
     bool isAnchor(const wb::Tree& tree, wb::NodeId node) {
       return node == tree.root || std::ranges::find(tree.ancestors, node) != tree.ancestors.end();
     }
+
+    // The node at `location` found by climbing its parents to an anchor of the tree.
+    wb::NodeId findNode(const PlacedSnapshot& placed, const Location& location) {
+      const auto& tree = placed.snapshot->tree;
+      std::vector<std::string> names; // nearest first
+      auto at = location;
+      for (std::size_t step = 0; step <= kMaxLevelsBelow; ++step) {
+        auto node = anchorNode(placed, at);
+        if (node != wb::kNoNode) {
+          for (const auto& name : names | std::views::reverse) {
+            const auto children = wb::children(tree, node);
+            const auto found =
+                std::ranges::find_if(children, [&](wb::NodeId id) { return tree.nodes[id].name == name; });
+            if (found == children.end()) {
+              return wb::kNoNode;
+            }
+            node = *found;
+          }
+          return node;
+        }
+        auto name = at.basename();
+        auto parent = at.parent();
+        if (!name || !parent) {
+          return wb::kNoNode;
+        }
+        names.push_back(std::move(*name));
+        at = std::move(*parent);
+      }
+      return wb::kNoNode;
+    }
   } // namespace
 
   PlacedSnapshot placeSnapshot(std::shared_ptr<const WorkbenchSnapshot> snapshot) {
-    PlacedSnapshot placed{.snapshot = std::move(snapshot), .ancestors = {}};
+    PlacedSnapshot placed{.snapshot = std::move(snapshot), .ancestors = {}, .memo = nullptr};
     if (!placed.snapshot) {
       return placed;
     }
+    placed.memo = std::make_shared<PlacedSnapshot::NodeMemo>();
     const std::size_t count = placed.snapshot->tree.ancestors.size();
     placed.ancestors.reserve(count);
     auto at = placed.snapshot->location.parent();
@@ -99,31 +130,17 @@ namespace luciole {
     if (!placed.snapshot) {
       return wb::kNoNode;
     }
-    const auto& tree = placed.snapshot->tree;
-    std::vector<std::string> names; // nearest first
-    auto at = location;
-    for (std::size_t step = 0; step <= kMaxLevelsBelow; ++step) {
-      auto node = anchorNode(placed, at);
-      if (node != wb::kNoNode) {
-        for (const auto& name : names | std::views::reverse) {
-          const auto children = wb::children(tree, node);
-          const auto found = std::ranges::find_if(children, [&](wb::NodeId id) { return tree.nodes[id].name == name; });
-          if (found == children.end()) {
-            return wb::kNoNode;
-          }
-          node = *found;
-        }
-        return node;
-      }
-      auto name = at.basename();
-      auto parent = at.parent();
-      if (!name || !parent) {
-        return wb::kNoNode;
-      }
-      names.push_back(std::move(*name));
-      at = std::move(*parent);
+    if (placed.memo == nullptr) {
+      return findNode(placed, location);
     }
-    return wb::kNoNode;
+    auto& known = placed.memo->byUri;
+    if (const auto found = known.find(location.uri()); found != known.end()) {
+      return found->second;
+    }
+    if (known.size() >= PlacedSnapshot::NodeMemo::kMax) {
+      known.clear();
+    }
+    return known.emplace(location.uri(), findNode(placed, location)).first->second;
   }
 
   std::optional<Location> jumpLocation(const PlacedSnapshot& placed, wb::NodeId node) {
@@ -142,6 +159,13 @@ namespace luciole {
   std::optional<Location> entryWithin(const Location& folder, const Location& location) {
     if (!location.isInside(folder)) {
       return std::nullopt;
+    }
+    const auto& uri = location.uri();
+    const auto& folderUri = folder.uri();
+    if (uri.starts_with("file:") && folderUri.starts_with("file:")) {
+      // Canonical file: URIs hold the entry in the text up to the next slash after the folder, with no GFile to build.
+      const auto from = folderUri.ends_with('/') ? folderUri.size() : folderUri.size() + 1;
+      return Location::fromUri(uri.substr(0, uri.find('/', from)));
     }
     auto at = location;
     for (std::size_t step = 0; step < kMaxPathDepth; ++step) {
