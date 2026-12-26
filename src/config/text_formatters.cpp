@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <format>
 #include <glib.h>
 
 namespace luciole {
@@ -57,6 +58,22 @@ namespace luciole {
         && std::ranges::all_of(command, validWord)
         && !command.front().empty()
         && (command.front().starts_with('/') || !command.front().contains('/'));
+  }
+
+  std::vector<std::string> doubtsAbout(const TextFormatters& formatters) {
+    std::vector<std::string> out;
+    for (const auto& formatter : formatters) {
+      for (const auto& pattern : formatter.files) {
+        if (pattern.contains('/')) {
+          out.push_back(std::format("'{}' fits no file: names are compared without their folder", pattern));
+        } else if (pattern.contains('{') || pattern.contains('[')) {
+          out.push_back(
+              std::format("'{}' fits only a name with these brackets in it: list one pattern for each kind", pattern)
+          );
+        }
+      }
+    }
+    return out;
   }
 
   const TextFormatter* textFormatterFor(const TextFormatters& formatters, std::string_view fileName) {

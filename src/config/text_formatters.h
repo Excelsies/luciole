@@ -19,6 +19,9 @@ namespace luciole {
 
   // Whether it can be used at all.
   bool validTextFormatter(const TextFormatter& formatter);
+  // What in the names of files may mean something else than it does here, a sentence for each. A / fits nothing, and
+  // braces and brackets only themselves.
+  std::vector<std::string> doubtsAbout(const TextFormatters& formatters);
   // The first one for a file of this name, which can be any bytes; null when there is none.
   const TextFormatter* textFormatterFor(const TextFormatters& formatters, std::string_view fileName);
 } // namespace luciole

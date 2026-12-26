@@ -147,6 +147,11 @@ namespace {
               }
             }();
             if (decoded && accepts(descriptor.rule, *decoded)) {
+              if constexpr (requires { doubts(descriptor.rule, *decoded); }) {
+                for (auto& doubt : doubts(descriptor.rule, *decoded)) {
+                  warnings.issue(value, preferenceKey(descriptor), std::move(doubt));
+                }
+              }
               std::get<index>(patch) = decoded;
             } else {
               decoder.issue(value, preferenceKey(descriptor), expected(descriptor.rule));

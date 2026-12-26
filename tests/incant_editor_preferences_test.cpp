@@ -2,11 +2,16 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <algorithm>
+#include <cstdio>
+#include <fcntl.h>
 #include <fstream>
+#include <functional>
 #include <glib.h>
 #include <iterator>
 #include <print>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -28,6 +33,21 @@ namespace {
       }
     }
     return out;
+  }
+
+  // What is written to standard error meanwhile.
+  std::string warningsOf(const std::function<void()>& run) {
+    const luciole::test::TempFolder folder("luciole-warnings");
+    const auto path = folder.path() / "errors";
+    std::fflush(stderr);
+    const int before = ::dup(STDERR_FILENO);
+    const int file = ::open(path.c_str(), O_WRONLY | O_CREAT | O_CLOEXEC, 0600);
+    TEST_CHECK(before >= 0 && file >= 0 && ::dup2(file, STDERR_FILENO) >= 0);
+    run();
+    std::fflush(stderr);
+    TEST_CHECK(::dup2(before, STDERR_FILENO) >= 0 && ::close(before) == 0 && ::close(file) == 0);
+    std::ifstream in(path);
+    return {std::istreambuf_iterator<char>(in), {}};
   }
 
   // * is any text and ? one character, as GLib has it for names that are UTF-8. A name can be any bytes, and one that
@@ -101,6 +121,23 @@ int main() {
     const auto found = luciole::validateConfigFile(paths.base);
     TEST_CHECK(found.size() == 1 && found.front().key == "browser.workbench_formatters");
   }
+
+  // Patterns as other programs have them are taken, with a warning for each that says why they do not fit.
+  write(
+      "[browser]\nworkbench_formatters = [{ files = ['src/*.rs', '*.{ts,tsx}', '*.[ch]', '*.py'], command = ['f'] }]\n"
+  );
+  const auto warned = warningsOf([&] {
+    TEST_CHECK(luciole::validateConfigFile(paths.base).empty());
+    TEST_CHECK(service.reload() && service.settings().browser.workbench.formatters.size() == 1);
+  });
+  for (const char* pattern : {"'src/*.rs' fits no file", "'*.{ts,tsx}' fits only", "'*.[ch]' fits only"}) {
+    TEST_CHECK(warned.contains(pattern));
+  }
+  TEST_CHECK(warned.contains("warning: ") && warned.contains("browser.workbench_formatters"));
+  TEST_CHECK(!warned.contains("*.py'") && std::ranges::count(warned, '\n') == 6); // three each time they are read
+  TEST_CHECK(luciole::doubtsAbout(formatters).empty());
+  TEST_CHECK(fits("[slug].ts", "[slug].ts") && !fits("*.{ts,tsx}", "a.ts") && !fits("*.[ch]", "a.c"));
+  TEST_CHECK(!fits("src/*.rs", "a.rs") && !fits("**/*.rs", "a.rs"));
 
   write("[browser]\nworkbench_incant_editor = 'yes'\n");
   const auto issues = luciole::validateConfigFile(paths.base);

@@ -64,6 +64,12 @@ namespace luciole::preference_schema {
     return accepts(rule, out) ? std::optional(std::move(out)) : std::nullopt;
   }
 
+  // What is taken and still may not be meant, for warnings.
+  inline std::vector<std::string>
+  doubts(const Rule<luciole::TextFormatters>& /*rule*/, const luciole::TextFormatters& formatters) {
+    return luciole::doubtsAbout(formatters);
+  }
+
   inline std::string expected(const Rule<luciole::TextFormatters>& /*rule*/) {
     return "expected an array of tables with 'files', 'command' and optionally 'on_save', such as "
            "{ files = [\"*.py\"], command = [\"black\", \"-q\", \"-\"], on_save = true }, the program by name or "
