@@ -14,8 +14,41 @@
 
 #include <csignal>
 #include <cstring>
+#include <dlfcn.h>
 #include <fstream>
 #include <iostream>
+
+// A look at a.txt that waits, on its worker, until it is let go. Each read, save and look at a file asks for its place
+// once.
+namespace {
+  struct Held {
+    std::atomic<int> in = 0; // the look this many from now on
+    std::atomic<bool> waits = false;
+    std::atomic<bool> goes = false;
+
+    void hold(int which) {
+      waits = false;
+      goes = false;
+      in = which;
+    }
+  };
+  std::array<Held, 2> heldLooks;
+} // namespace
+
+extern "C" char* realpath(const char* path, char* resolved) noexcept {
+  static const auto real = std::bit_cast<char* (*)(const char*, char*)>(::dlsym(RTLD_NEXT, "realpath"));
+  if (std::string_view(path).ends_with("/files/a.txt")) {
+    for (auto& held : heldLooks) {
+      if (held.in > 0 && --held.in == 0) {
+        held.waits = true;
+        while (!held.goes) {
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+      }
+    }
+  }
+  return real(path, resolved);
+}
 
 // Editing a text file in the column preview through the text engine: saving, a file that changed on disk, files it does
 // not take, an engine that is missing or ends, and the built-in editor in its place.
@@ -432,6 +465,59 @@ namespace {
       TEST_CHECK(rig.question->replaces && rig.question->sentence == expected);
       rig.answerSave();
       TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
+    }
+  }
+
+  // A look at the changed file that is answered late says nothing: when the question is answered meanwhile, when it is
+  // about a later version by then, and while a save finds out for itself.
+  void ignoresALateLook(::test::SceneCapture& capture) {
+    enum class Then : std::uint8_t { Closed, Newer, Saving };
+    for (const auto then : {Then::Closed, Then::Newer, Then::Saving}) {
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      files.write("a.txt", "theirs, longer\n");
+      rig.saveKeys();
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.idle(); // the listing has heard of it
+      auto& look = heldLooks[0];
+      look.hold(2); // the listing reads the file first
+      files.write("a.txt", "theirs, longer still\n");
+      rig.frames([&] { return look.waits.load(); });
+      const auto asks = rig.asks;
+      if (then == Then::Closed) {
+        rig.dismiss();
+      } else if (then == Then::Newer) {
+        files.write("a.txt", "theirs, the longest of them\n");
+        rig.frames([&] { return rig.asks == asks + 1 && rig.question; });
+      } else {
+        auto& save = heldLooks[1];
+        save.hold(1);
+        rig.question->save();
+        rig.frames([&] { return save.waits.load(); });
+        TEST_CHECK(rig.editor->saving() && !rig.question);
+      }
+      look.goes = true;
+      rig.idle();
+      rig.idle();
+      if (then == Then::Closed) {
+        TEST_CHECK(rig.asks == asks && !rig.question);
+      } else if (then == Then::Newer) {
+        TEST_CHECK(rig.asks == asks + 1 && rig.question);
+      } else {
+        TEST_CHECK(rig.editor->saving() && rig.asks == asks && !rig.question);
+        heldLooks[1].goes = true;
+        rig.frames([&] { return rig.asks == asks + 1 && rig.question; });
+        TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.replace-newer-sentence"));
+      }
+      if (rig.question) {
+        const auto there = files.read("a.txt");
+        rig.dismiss();
+        TEST_CHECK(files.read("a.txt") == there);
+      }
+      TEST_CHECK(rig.editor->unsaved());
     }
   }
 
@@ -1799,6 +1885,7 @@ int main(int argc, char** argv) {
   asksWhileLeaving(*capture);
   asksOnceTheLeaveIsOver(*capture);
   savesWhatWasOpened(*capture);
+  ignoresALateLook(*capture);
   saysWhyItWasRefused(*capture);
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
