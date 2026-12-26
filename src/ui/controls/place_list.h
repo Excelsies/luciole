@@ -29,6 +29,7 @@ namespace luciole {
       std::string text;     // what is there
       bool heading = false; // names the items after it and cannot be chosen itself; never the last one
       Check check = Check::None;
+      bool informs = false; // only tells something: it can be selected, to be read, but not chosen
     };
     static constexpr std::size_t kMostRows = 10;
     static constexpr float kWidth = 420;
@@ -102,6 +103,7 @@ namespace luciole {
     // The one at a height in the list, or shownCount().
     std::size_t shownAt(float y) const;
     bool selectable(std::size_t shown) const;
+    bool choosable(std::size_t shown) const;
     // A click or a key on it; true when that was for its check.
     bool toggle(std::size_t shown);
     std::size_t itemOf(std::size_t shown) const { return m_filter != nullptr ? m_shown[shown] : shown; }

@@ -194,10 +194,10 @@ namespace luciole {
     items.reserve(m_leftOut.size() + 2);
     items.push_back({.where = {}, .text = i18n::tr("editing.rename.left-out-files"), .heading = true});
     for (const auto& line : m_leftOut) {
-      items.push_back({.where = {}, .text = line});
+      items.push_back({.where = {}, .text = line, .informs = true});
     }
     if (const auto more = m_leftOutCount - m_leftOut.size(); more > 0) {
-      items.push_back({.where = {}, .text = i18n::tr("editing.rename.left-out-more", "count", more)});
+      items.push_back({.where = {}, .text = i18n::tr("editing.rename.left-out-more", "count", more), .informs = true});
     }
     m_list->append(std::move(items));
   }
@@ -327,7 +327,7 @@ namespace luciole {
     for (const auto& file : m_told) {
       if (!file.changed) {
         items.push_back({.where = {}, .text = filenameDisplayText(file.name), .heading = true});
-        items.push_back({.where = {}, .text = file.remark});
+        items.push_back({.where = {}, .text = file.remark, .informs = true});
       }
     }
     for (const auto& file : m_told) {
@@ -336,7 +336,8 @@ namespace luciole {
           items.push_back({.where = {}, .text = i18n::tr("editing.rename.changed-files"), .heading = true});
         }
         const auto name = filenameDisplayText(file.name);
-        items.push_back({.where = {}, .text = file.remark.empty() ? name : std::format("{} · {}", name, file.remark)});
+        auto text = file.remark.empty() ? name : std::format("{} · {}", name, file.remark);
+        items.push_back({.where = {}, .text = std::move(text), .informs = true});
       }
     }
     m_list->append(std::move(items));

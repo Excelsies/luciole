@@ -5,6 +5,8 @@
 #include "fs/background_job.h"
 #include "git_repository.h"
 #include "i18n/i18n.h"
+#include "render/animation/animation_manager.h"
+#include "render/scene/input_dispatcher.h"
 #include "temp_folder.h"
 #include "ui/controls/button.h"
 #include "ui/controls/flex.h"
@@ -21,6 +23,7 @@
 #include <fstream>
 #include <functional>
 #include <iterator>
+#include <linux/input-event-codes.h>
 #include <map>
 #include <set>
 #include <sys/stat.h>
@@ -683,6 +686,64 @@ namespace {
     TEST_CHECK(lines.contains(list.item(list.count() - 1).text) && list.count() == 4 + 1 + count);
   }
 
+  // Rows that only tell something, and the headings over them, do nothing on a click or a key, before the renaming and
+  // after it. On the row of a place both start it.
+  void startsOnlyFromAPlace(::test::SceneCapture& capture) {
+    const Tree tree(true);
+    tree.write("latin.rs", "total // \xE9");
+    const auto edited = tree.write("main.rs", "total");
+    DialogRig rig(edited, {place(0, 0, "total")}, program());
+    auto& list = rig.dialog->list();
+    Rig::until([&] { return !rig.dialog->searching(); });
+    rig.dialog->field().setValue("sum");
+    list.select(1);
+    rig.key(XKB_KEY_space); // looks at the name again
+    rig.key(XKB_KEY_space);
+    AnimationManager animations;
+    Node scene;
+    scene.setAnimationManager(&animations);
+    auto* const shown = scene.addChild(std::move(rig.root));
+    InputDispatcher dispatcher;
+    dispatcher.setSceneRoot(&scene);
+    (void)capture.capture(*shown, 600, 700, 1);
+    std::uint32_t serial = 0;
+    const auto click = [&](std::size_t index) {
+      float x = 0;
+      float y = 0;
+      Node::absolutePosition(&list, x, y);
+      y += 30 + ((static_cast<float>(index) + 0.5F) * 24); // the rows under the title
+      dispatcher.pointerEnter(x + 120, y, ++serial);
+      (void)dispatcher.pointerButton(x + 120, y, BTN_LEFT, true, ++serial, 0, false);
+      (void)dispatcher.pointerButton(x + 120, y, BTN_LEFT, false, ++serial, 0, false);
+    };
+    const auto tryAll = [&](std::size_t from) {
+      for (auto i = from; i < list.count(); ++i) {
+        click(i);
+        list.select(i);
+        rig.key(XKB_KEY_space);
+        rig.key(XKB_KEY_Return);
+        TEST_CHECK(!rig.choice);
+      }
+    };
+    TEST_CHECK(list.count() == 4 && list.item(2).heading && rig.dialog->renameButton().enabled());
+    tryAll(2);
+    click(1); // a place, which this leaves out and takes in again
+    TEST_CHECK(rig.check(1) == Check::Off);
+    click(1);
+    TEST_CHECK(rig.check(1) == Check::On && !rig.choice);
+    list.select(1);
+    rig.key(XKB_KEY_Return);
+    TEST_CHECK(rig.choice);
+    rig.choice.reset();
+    rig.dialog->tell({.name = "main.rs", .changed = true, .remark = ""});
+    rig.dialog->ended();
+    const auto title = list.title();
+    TEST_CHECK(list.count() == 4);
+    tryAll(0);
+    TEST_CHECK(list.title() == title);
+    rig.root = nullptr;
+  }
+
   // More than can be named are counted.
   void namesOnlySoMany() {
     const Tree tree(true);
@@ -787,6 +848,7 @@ int main() {
   listsTheEditedFileOnce();
   choosesOnlyWhatGitKnows(*capture);
   namesWhatWasNotSearched(*capture);
+  startsOnlyFromAPlace(*capture);
   namesOnlySoMany();
   leavesOutWhatItCannotList();
   growsWithTheProject();

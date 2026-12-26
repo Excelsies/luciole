@@ -80,7 +80,7 @@ namespace luciole {
     });
     m_area->setOnClick([this](const InputArea::PointerData& pointer) {
       const auto at = shownAt(pointer.localY);
-      if (at < shownCount() && !toggle(at) && selectable(at) && onChosen) {
+      if (at < shownCount() && !toggle(at) && choosable(at) && onChosen) {
         onChosen(itemOf(at));
       }
     });
@@ -140,6 +140,8 @@ namespace luciole {
     const auto& item = m_items[itemOf(shown)];
     return !item.heading || item.check != Check::None;
   }
+
+  bool PlaceList::choosable(std::size_t shown) const { return selectable(shown) && !m_items[itemOf(shown)].informs; }
 
   bool PlaceList::toggle(std::size_t shown) {
     if (m_items[itemOf(shown)].check == Check::None) {
@@ -291,7 +293,7 @@ namespace luciole {
       }
     } else if (KeySymbol::isEnter(key.sym)) {
       if (m_selected < shownCount()) {
-        if (onChosen) {
+        if (choosable(m_selected) && onChosen) {
           onChosen(itemOf(m_selected));
         }
       } else if (onEntered && m_filter != nullptr) {
