@@ -36,8 +36,9 @@ namespace luciole {
     bool running() const noexcept { return m_running; }
     bool onSave() const noexcept { return m_formatter && m_formatter->onSave; }
 
-    // Formats the text on the user's command, unless a program is at work. `failed` hears why nothing came of a
-    // program, in one sentence, but not when a save's took its place; what the engine refuses the text tells itself.
+    // Formats the text on the user's command, unless a program is at work. `failed` hears that, or why nothing came of
+    // the program, in one sentence, but not when a save's took its place; what the engine refuses the text tells
+    // itself.
     void format(std::function<void(const std::string& reason)> failed);
     struct Failure {
       std::string reason;     // one sentence

@@ -126,9 +126,10 @@ namespace {
     Edited edited("a.json", "\xEF\xBB\xBFone\r\ntwo\r\n", shell("tr a-z A-Z; echo \"${1##*/}\""));
     edited.text().edit(incant::request::insert("x"));
     TEST_CHECK(edited.press()); // before the engine's own rules
-    TEST_CHECK(edited.press()); // which is one too many
+    const std::vector<std::string> running{i18n::tr("editing.format.running")};
+    TEST_CHECK(edited.said.empty() && edited.press()); // which is one too many, and says so
     edited.settle();
-    TEST_CHECK(edited.content() == "\xEF\xBB\xBFXONE\r\nTWO\r\na.json\r\n" && edited.said.empty());
+    TEST_CHECK(edited.content() == "\xEF\xBB\xBFXONE\r\nTWO\r\na.json\r\n" && edited.said == running);
     edited.text().edit(incant::request::undo());
     TEST_CHECK(edited.content() == "\xEF\xBB\xBFxone\r\ntwo\r\n"); // in one step
   }
@@ -197,7 +198,8 @@ namespace {
     TEST_CHECK(edited.said.empty());
   }
 
-  // A command that comes with a save, at once or a little later: the save ends, laid out, and the command does nothing.
+  // A command that comes with a save, at once or a little later: the save ends, laid out when that is its part, and the
+  // command does nothing, which is said when nothing is laid out for it.
   void savesWhateverIsPressed() {
     for (const bool onSave : {true, false}) {
       for (const int turns : {0, 1, 2, 3, 5, 10, 30}) {
@@ -210,8 +212,20 @@ namespace {
           TEST_CHECK(edited.press());
         });
         TEST_CHECK(saved.bytes == (onSave ? "XTEXT\n" : "xtext\n") && saved.remark.empty());
-        TEST_CHECK(edited.said.empty());
+        if (edited.content() == "XTEXT\n") {
+          TEST_CHECK(edited.said.empty()); // the save's work, or it had ended by then
+        } else {
+          TEST_CHECK(!onSave && edited.said == std::vector<std::string>{i18n::tr("editing.format.saving")});
+        }
       }
+    }
+    {
+      // The key at once with a save that takes the text as it is, when no answer is waited for.
+      Edited edited("a.txt", "text\n", shell("tr a-z A-Z"));
+      edited.text().edit(incant::request::insert("x"));
+      Rig::until([&] { return edited.session->text().settled(); });
+      TEST_CHECK(edited.save([&] { TEST_CHECK(edited.press()); }).bytes == "xtext\n");
+      TEST_CHECK(edited.said == std::vector<std::string>{i18n::tr("editing.format.saving")});
     }
     // Whatever takes the program's place, who asked before hears of it.
     Edited edited("a.txt", "text\n", shell("sleep 0.3; tr a-z A-Z", true));

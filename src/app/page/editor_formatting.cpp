@@ -30,7 +30,11 @@ namespace luciole {
   bool EditorFormatting::available() const { return !m_text.closed() && (m_formatter || m_text.formats()); }
 
   void EditorFormatting::format(std::function<void(const std::string& reason)> failed) {
-    if (m_running || !available()) {
+    if (!available()) {
+      return;
+    }
+    if (m_running) {
+      failed(i18n::tr("editing.format.running"));
       return;
     }
     if (!m_formatter) {

@@ -258,8 +258,10 @@ namespace luciole {
                    .shortcut = std::nullopt,
                    .run =
                        [this] {
-                         if (m_saves == 0) { // a save lays the text out itself, or takes it as it is
+                         if (m_saves == 0) {
                            m_formatting->format(m_events.refused);
+                         } else if (!m_formatting->onSave()) { // else the save does it
+                           m_events.refused(i18n::tr("editing.format.saving"));
                          }
                        }},
               .key = {.sym = XKB_KEY_f, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
