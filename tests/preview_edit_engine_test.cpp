@@ -35,9 +35,9 @@ namespace {
   std::array<Held, 2> heldLooks;
 } // namespace
 
-extern "C" char* realpath(const char* path, char* resolved) noexcept {
+extern "C" char* realpath(const char* name, char* resolved) noexcept {
   static const auto real = std::bit_cast<char* (*)(const char*, char*)>(::dlsym(RTLD_NEXT, "realpath"));
-  if (std::string_view(path).ends_with("/files/a.txt")) {
+  if (std::string_view(name).ends_with("/files/a.txt")) {
     for (auto& held : heldLooks) {
       if (held.in > 0 && --held.in == 0) {
         held.waits = true;
@@ -47,7 +47,7 @@ extern "C" char* realpath(const char* path, char* resolved) noexcept {
       }
     }
   }
-  return real(path, resolved);
+  return real(name, resolved);
 }
 
 // Editing a text file in the column preview through the text engine: saving, a file that changed on disk, files it does
