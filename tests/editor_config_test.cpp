@@ -226,6 +226,22 @@ namespace {
       waitForBackgroundJobs();
       Rig::pump();
     }
+    // Dropped by the first of two that wait, which the second one does not see.
+    {
+      auto started = incant::Engine::start(*program());
+      TEST_CHECK(started.has_value());
+      incant::EditedText text(std::move(*started));
+      auto style = std::make_unique<EditorStyle>(text, file);
+      int runs = 0;
+      const auto drop = [&] {
+        ++runs;
+        style.reset();
+      };
+      style->whenKnown(drop);
+      style->whenKnown(drop);
+      Rig::until([&] { return runs > 0; });
+      TEST_CHECK(runs == 1 && style == nullptr);
+    }
     // Dropped while a save waits.
     auto engine = incant::Engine::start(*program());
     TEST_CHECK(engine.has_value());

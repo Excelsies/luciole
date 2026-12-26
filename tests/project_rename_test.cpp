@@ -306,6 +306,27 @@ namespace {
     TEST_CHECK(heard.told.size() == kFiles && renamed(tree, kFiles) == 1);
   }
 
+  // Stopped while the engine is asked, it tells nothing from inside that call, and nothing at all once it is gone.
+  void saysNothingOnceItIsGone() {
+    for (const bool goes : {false, true}) {
+      const Tree tree;
+      Heard heard;
+      auto run = rename(tree, many(tree, 3), heard);
+      Rig::until([&] { return run->pid() > 0; }); // started for the first file, which it is asked for at once
+      TEST_CHECK(heard.told.empty());
+      run->stop();
+      TEST_CHECK(heard.told.empty() && heard.ends == 0);
+      if (goes) {
+        run.reset();
+      }
+      waitForBackgroundJobs();
+      for (int i = 0; i < 20; ++i) {
+        Rig::pump();
+      }
+      TEST_CHECK(heard.told.size() == (goes ? 0 : 3) && heard.ends == (goes ? 0 : 1) && renamed(tree, 3) == 0);
+    }
+  }
+
   // A large file whose new content is being written when the renaming is stopped or goes keeps its old one, unless the
   // new one is in place already.
   void leavesWhatIsBeingWritten() {
@@ -876,6 +897,7 @@ int main() {
   leavesWhatChangesMeanwhile();
   endsAtAnyTime();
   stopsWithASilentEngine();
+  saysNothingOnceItIsGone();
   leavesWhatIsBeingWritten();
   leavesWhatWentOutOfTheProject();
   takesNoOtherFilesText();

@@ -378,12 +378,21 @@ namespace {
     fs::create_directory_symlink(outside, root / "way-out");
     fs::create_directory_symlink("in", root / "way-in");
     fs::create_symlink(outside / "far", root / "link");
+    fs::create_directories(outside / "deep");
+    write(outside / "deep/far", "old");
+    const auto deep = load(outside / "deep/far").identity;
+    const auto two = load(root / "in/deep/two").identity;
     const auto one = load(root / "in/one").identity;
     for (const std::string name : {"way-out/far", "link", "../outside/far", "in/../../outside/far"}) {
       TEST_CHECK(below(name, far).status != Status::Saved);
     }
     TEST_CHECK(below((outside / "far").native(), far).status == Status::ChangedOnDisk);
     TEST_CHECK(below("way-in/one", one).status == Status::ChangedOnDisk);
+    // The link is not the file's own folder but one above that.
+    TEST_CHECK(below("way-out/deep/far", deep).status == Status::ChangedOnDisk);
+    TEST_CHECK(below("way-in/deep/two", two).status == Status::ChangedOnDisk);
+    TEST_CHECK(contents(outside / "deep/far") == "old" && contents(root / "in/deep/two") == "new");
+    fs::remove_all(outside / "deep");
     for (const std::string name : {"gone", "gone/one", "top/one"}) {
       const auto refused = below(name, one);
       TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing);

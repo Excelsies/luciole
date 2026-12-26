@@ -501,6 +501,10 @@ namespace {
     open("nowhere", "/bin/false");
     const auto failed = i18n::tr("editing.uses.failed", "reason", "the process ended");
     TEST_CHECK(says(failed + " " + leftOut + " " + gitFailed));
+    ProjectUses::End both;
+    both.failure = "the process ended";
+    both.cut = true;
+    TEST_CHECK(aboutTheEnd(both) == failed + " " + i18n::tr("editing.uses.cut"));
     luciole::test::engine::keep(capture.capture(*root, 600, 560, 1), "declarations-dialog-failed", 1);
     fs::remove(tree.root / "other.rs");
     fs::remove(tree.root / "wide.rs");

@@ -6,6 +6,7 @@
 #include <cerrno>
 #include <chrono>
 #include <csignal>
+#include <dlfcn.h>
 #include <fcntl.h>
 #include <filesystem>
 #include <format>
@@ -21,6 +22,18 @@
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
+
+namespace {
+  int slowReads = 0; // so many milliseconds each read takes
+} // namespace
+
+extern "C" ssize_t read(int fd, void* into, size_t size) {
+  static const auto real = reinterpret_cast<ssize_t (*)(int, void*, size_t)>(::dlsym(RTLD_NEXT, "read"));
+  if (slowReads > 0) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(slowReads));
+  }
+  return real(fd, into, size);
+}
 
 // The user's formatters: how they are found and started, what they are given, which answers count, and that nothing of
 // one is left.
@@ -248,6 +261,13 @@ namespace {
     for (int i = 0; i < 20; ++i) {
       TEST_CHECK(runFormatter({self, "--writes-and-ends"}, folder.file, "", limits, {}) == leftInThePipe());
     }
+    // Reading that takes longer than the time for what others hold open, and goes on past the program's time.
+    slowReads = 350;
+    const auto start = std::chrono::steady_clock::now();
+    const auto slow =
+        runFormatter({self, "--writes-and-ends"}, folder.file, "", {.output = limits.output, .time = 3s}, {});
+    slowReads = 0;
+    TEST_CHECK(slow == leftInThePipe() && std::chrono::steady_clock::now() - start > 3s);
   }
 
   // What left the program's group is not ended with it. It holds the output open, which the text does not wait for.

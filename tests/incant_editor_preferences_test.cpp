@@ -68,6 +68,8 @@ namespace {
     TEST_CHECK(fits("*.?s", "caf\xE9.rs") && fits("caf?.rs", "caf\xE9.rs") && !fits("caf??.rs", "caf\xE9.rs"));
     TEST_CHECK(!fits("*.?s", "caf\xE9") && fits("*.?", "a.\xF0") && fits("?", "\xF0") && !fits("??", "\xF0"));
     TEST_CHECK(fits("??", "\xF0\x9F") && fits("*?*.txt", "\xFC\xFC.txt") && !fits("*a?", "aa\xE9\xE9"));
+    // What a star leaves begins with a character, and not within one.
+    TEST_CHECK(!fits("*???de", "語cde") && fits("*??de", "語cde") && !fits("*????de", "\xF0\x9F\x98\x80\u00E9cde"));
     TEST_CHECK(!fits("a*b*c", std::string(200, 'a') + "\xFF"));
     // It takes no longer than the two are long, whatever is in them.
     TEST_CHECK(!fits(std::string(50, '*') + "a*a*a*a*a*a*a*a*b", std::string(4000, 'a')));

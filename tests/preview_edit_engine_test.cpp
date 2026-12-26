@@ -133,6 +133,15 @@ namespace {
     rig.type("2");
     rig.saveKeys();
     TEST_CHECK(files.read("a.txt") == "theirs again\n" && rig.editor->unsaved());
+    // A question that ended says nothing of the next one: the file changed, and not once more.
+    const auto changed = i18n::tr("editing.engine.replace-sentence");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.question->sentence == changed);
+    rig.chooseNo();
+    files.write("a.txt", "theirs a third time\n");
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.question->sentence == changed);
   }
 
   // Only the version that the question was about is replaced: one that becomes another, goes or comes back before the
@@ -242,6 +251,7 @@ namespace {
             ? (leaves ? "editing.engine.save-again-to-replace-returned" : "editing.engine.replace-returned-sentence")
             : (leaves ? "editing.engine.save-again-to-replace-newer" : "editing.engine.replace-newer-sentence");
         TEST_CHECK(rig.question->sentence == i18n::tr(says) && !rig.question->missing);
+        TEST_CHECK(rig.dismissals == (leaves ? 0 : 1)); // the one that was shown is closed
         TEST_CHECK(rig.asks == (leaves ? 1 : 2) && files.read("a.txt") == "theirs, and another version\n");
         rig.answerSave();
         TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
@@ -357,8 +367,10 @@ namespace {
     rig.saveKeys();
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.question->replaces);
+    TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.replace-sentence"));
     rig.chooseNo();
     leave();
+    TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.save-again-to-replace"));
     rig.answerSave();
     TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
   }
