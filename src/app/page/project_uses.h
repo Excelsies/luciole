@@ -27,7 +27,7 @@ namespace luciole {
     };
     struct End {
       std::size_t files = 0;            // looked at
-      std::size_t leftOutCount = 0;     // files that were not searched and have the name, or may have it
+      std::size_t leftOutCount = 0;     // files and folders that were not searched and have the name, or may have it
       std::vector<LeftOutFile> leftOut; // the first kMostNamed of them
       ListedBy by = ListedBy::Git;      // who told the files
       bool cut = false;                 // there are more places or files than are looked at

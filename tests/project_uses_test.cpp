@@ -2,11 +2,13 @@
 #include "app/page/uses_dialog.h"
 #include "engine_editor_rig.h"
 #include "fs/background_job.h"
+#include "fs/posix_fd.h"
 #include "no_openat2.h"
 #include "temp_folder.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/place_list.h"
 
+#include <algorithm>
 #include <array>
 #include <bit>
 #include <cerrno>
@@ -49,7 +51,7 @@ namespace {
 
   std::set<std::string> listed(const Project& project, ListedBy by) {
     auto files = listProject(project, CancelToken{});
-    TEST_CHECK(!files.cut && files.by == by);
+    TEST_CHECK(!files.cut && files.by == by && files.unread.empty());
     return {files.names.begin(), files.names.end()};
   }
 
@@ -83,6 +85,52 @@ namespace {
     CancelToken stopped;
     stopped.cancel();
     TEST_CHECK(listProject({.root = tree.root, .repository = false}, stopped).names.empty());
+  }
+
+  // A folder that cannot be read is told, and the others are walked.
+  void walksPastAFolder() {
+    const Tree tree;
+    constexpr int kFolders = 20;
+    for (int i = 0; i < kFolders; ++i) {
+      tree.write(std::format("folder{}/a.rs", i), "total\n");
+    }
+    // Too deep for a path.
+    Fd at(::open((tree.root / "folder7").c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+    const std::string deep(250, 'd');
+    for (int i = 0; i < 20; ++i) {
+      TEST_CHECK(::mkdirat(at.get(), deep.c_str(), 0700) == 0);
+      at = Fd(::openat(at.get(), deep.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC));
+      TEST_CHECK(at.valid());
+    }
+    const bool root = ::geteuid() == 0; // which reads everything
+    tree.write("closed/b.rs", "total\n");
+    TEST_CHECK(::chmod((tree.root / "closed").c_str(), 0) == 0);
+    const auto files = listProject({.root = tree.root, .repository = false}, CancelToken{});
+    const auto tooDeep = [](const auto& name) { return name.starts_with("folder7/d"); };
+    TEST_CHECK(files.names.size() == kFolders + 1 + (root ? 1 : 0) && !files.cut);
+    TEST_CHECK(std::ranges::count_if(files.names, tooDeep) == 1); // where the path ends, of whatever kind that is
+    TEST_CHECK(files.unread == (root ? std::vector<std::string>{} : std::vector<std::string>{"closed/"}));
+    if (const auto engine = program()) {
+      std::optional<ProjectUses::End> end;
+      const ProjectUses uses(
+          *engine, "total", tree.root / "edited.rs", [](const auto&) {}, [&](const auto& ended) { end = ended; }
+      );
+      Rig::until([&] { return end.has_value(); });
+      TEST_CHECK(end->leftOutCount == end->leftOut.size() && end->leftOutCount == (root ? 1 : 2));
+      for (const auto& left : end->leftOut) {
+        TEST_CHECK(left.why == (tooDeep(left.name) ? LeftOutFor::Reading : LeftOutFor::Folder));
+      }
+    }
+    TEST_CHECK(::chmod((tree.root / "closed").c_str(), 0700) == 0);
+    // Without its first folder there is nothing, and that is told as well.
+    if (!root) {
+      TEST_CHECK(::chmod(tree.root.c_str(), 0) == 0);
+      const auto none = listProject({.root = tree.root, .repository = false}, CancelToken{});
+      TEST_CHECK(::chmod(tree.root.c_str(), 0700) == 0);
+      TEST_CHECK(none.names.empty() && none.unread == std::vector<std::string>{"./"});
+    }
+    // One that is gone is nobody's loss.
+    TEST_CHECK(listProject({.root = tree.root / "gone", .repository = false}, CancelToken{}).unread.empty());
   }
 
   bool asksGit() {
@@ -399,7 +447,7 @@ namespace {
     // It could be declared where the search cannot look.
     tree.write("latin.rs", "fn nowhere() {} // \xE9");
     open("nowhere", program());
-    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · files not searched: 1");
+    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · not searched: 1");
     fs::remove(tree.root / "latin.rs");
     std::ofstream(tree.root / ".git/config") << "[core\n"; // which git does not read
     open("nowhere", program());
@@ -475,6 +523,7 @@ int main(int argc, char** argv) {
   }
   findsTheProject();
   walksAFolder();
+  walksPastAFolder();
   const bool git = asksGit();
   readsWithinBounds();
   luciole::test::withoutOpenat2(readsWithinBounds); // folder by folder, with the same answers

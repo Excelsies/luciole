@@ -1171,9 +1171,10 @@
     "uses": {
       "cut": "there are more",
       "failed": "the search ended early: {reason}",
+      "folder-unreadable": "This folder cannot be read.",
       "found": "Found: {uses} · Files: {files}",
       "git-failed": "Git could not list the files",
-      "left-out": "files not searched: {count}",
+      "left-out": "not searched: {count}",
       "not-text": "It has the name, but is not UTF-8 text.",
       "over-limit": "It is larger than 4 MiB.",
       "refused": "The text engine refused it: {reason}.",

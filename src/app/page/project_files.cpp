@@ -10,6 +10,7 @@
 #include <chrono>
 #include <expected>
 #include <fcntl.h>
+#include <format>
 #include <glib.h>
 #include <sys/stat.h>
 #include <system_error>
@@ -59,22 +60,36 @@ namespace luciole {
 
     ProjectFiles walkFolder(const fs::path& root, const CancelToken& token) {
       ProjectFiles out;
-      std::error_code error;
-      fs::recursive_directory_iterator at(root, fs::directory_options::skip_permission_denied, error);
-      const fs::recursive_directory_iterator end;
+      std::vector<std::string> folders{""}; // still to be read, each with a / behind it
+      const fs::directory_iterator end;
       // Folders count as well, so that the walk ends in a tree of folders alone.
-      for (std::size_t seen = 0; !error && at != end && !token.cancelled(); at.increment(error), ++seen) {
-        if (seen == kMostProjectFiles) {
-          out.cut = true;
-          break;
+      for (std::size_t seen = 0; !folders.empty() && !out.cut && !token.cancelled();) {
+        const auto folder = std::move(folders.back());
+        folders.pop_back();
+        std::error_code error;
+        for (fs::directory_iterator at(root / folder, error); !error && at != end && !token.cancelled();
+             at.increment(error)) {
+          if (seen++ == kMostProjectFiles) {
+            out.cut = true;
+            break;
+          }
+          const auto name = at->path().filename().native();
+          if (name.starts_with('.')) {
+            continue;
+          }
+          std::error_code unknown;
+          const auto status = at->symlink_status(unknown);
+          if (fs::is_directory(status)) {
+            if (!isRepository(at->path())) {
+              folders.push_back(std::format("{}{}/", folder, name));
+            }
+          } else if (fs::is_regular_file(status) || status.type() == fs::file_type::none) {
+            // Of one that cannot be looked at, reading it tells so.
+            out.names.push_back(folder + name);
+          }
         }
-        std::error_code ignored;
-        const auto status = at->symlink_status(ignored);
-        const bool repository = fs::is_directory(status) && isRepository(at->path());
-        if (repository || at->path().filename().native().starts_with('.')) {
-          at.disable_recursion_pending();
-        } else if (fs::is_regular_file(status)) {
-          out.names.push_back(at->path().lexically_relative(root).native());
+        if (error && !saysNotThere(error.value())) {
+          out.unread.push_back(folder.empty() ? "./" : folder);
         }
       }
       return out;

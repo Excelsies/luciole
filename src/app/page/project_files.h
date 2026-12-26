@@ -31,14 +31,15 @@ namespace luciole {
     NoRepository, // nobody but the folders
   };
   struct ProjectFiles {
-    std::vector<std::string> names; // below the root
-    bool cut = false;               // there are more than kMostProjectFiles
+    std::vector<std::string> names;  // below the root
+    bool cut = false;                // there are more than kMostProjectFiles
+    std::vector<std::string> unread; // folders below the root that could not be read to their end, with a / behind each
     ListedBy by = ListedBy::Git;
   };
   // In a repository, what git tracks and what it does not ignore; no setting of the repository can make git run a
   // program or fetch anything for it. Elsewhere, and when git cannot be asked, the files of the root and of its
-  // folders, without the hidden ones and without following links. The files of a repository inside this one are never
-  // among them.
+  // folders, without the hidden ones and without following links; a folder that cannot be read does not end that. The
+  // files of a repository inside this one are never among them.
   ProjectFiles listProject(const Project& project, const CancelToken& token);
 
   // The regular file with this name below `root` now, reached through no link; none when there is no such file.
@@ -49,12 +50,13 @@ namespace luciole {
     std::string bytes; // UTF-8 without a NUL byte
     UserFileIdentity identity;
   };
-  // Why a file is not searched although it has the name, or may have it.
+  // Why a file, or what is in a folder, is not searched although it has the name, or may have it.
   enum class LeftOutFor : std::uint8_t {
     Size,    // it may have it
     Reading, // it cannot be read, so it may have it
     Text,    // its bytes hold the name, but it is not UTF-8 or has a NUL byte
     Engine,  // which refused it
+    Folder,  // it is one that could not be read
   };
   struct LeftOutFile {
     std::string name;

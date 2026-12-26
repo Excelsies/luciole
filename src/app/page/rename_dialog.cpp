@@ -43,6 +43,8 @@ namespace luciole {
         return i18n::tr("editing.uses.unreadable");
       case LeftOutFor::Text:
         return i18n::tr("editing.uses.not-text");
+      case LeftOutFor::Folder:
+        return i18n::tr("editing.uses.folder-unreadable");
       case LeftOutFor::Engine:
         break;
       }

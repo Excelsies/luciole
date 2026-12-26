@@ -32,6 +32,9 @@ namespace luciole {
           m_listing = std::move(*reply);
           m_end.cut = m_listing->files.cut;
           m_end.by = m_listing->files.by;
+          for (const auto& folder : m_listing->files.unread) {
+            leaveOut({.name = folder, .why = LeftOutFor::Folder});
+          }
           readOn();
         }
     );
