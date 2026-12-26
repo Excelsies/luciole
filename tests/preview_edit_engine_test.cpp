@@ -568,7 +568,12 @@ namespace {
     rig.saveKeys();
     TEST_CHECK(rig.bar().notice == i18n::tr("editing.save.folder-read-only"));
     TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
-    rig.saveKeys();
+    heldLooks[0].hold(1);
+    TEST_CHECK(rig.key('s', KeyMod::Ctrl));
+    rig.frames([&] { return heldLooks[0].waits.load(); });
+    TEST_CHECK(rig.editor->saving() && rig.bar().notice.empty()); // nor the start of one
+    heldLooks[0].goes = true;
+    rig.frames([&] { return !rig.editor->saving(); });
     TEST_CHECK(rig.bar().notice.empty() && files.read("a.txt") == "120mine\n");
     files.write("a.txt", "theirs once\n");
     rig.type("9");
