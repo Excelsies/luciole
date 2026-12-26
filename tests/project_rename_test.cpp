@@ -342,6 +342,45 @@ namespace {
     }
   }
 
+  // The folder of a file goes out of the project, with a link in its place, while the engine makes the new content.
+  void leavesWhatWentOutOfTheProject() {
+    const Tree tree;
+    tree.write("first.rs", "total");
+    tree.write("in/a.rs", "total");
+    Heard heard;
+    std::unique_ptr<ProjectRename> run;
+    int pid = 0;
+    run = std::make_unique<ProjectRename>(
+        *program(),
+        ProjectRename::Wanted{
+            .root = tree.root,
+            .from = "total",
+            .to = "sum",
+            .files = {tree.searched("first.rs", {0}), tree.searched("in/a.rs", {0})}
+        },
+        [&](const auto& told) {
+          if (heard.told.empty()) {
+            pid = run->pid();
+            TEST_CHECK(pid > 0 && ::kill(pid, SIGSTOP) == 0);
+          }
+          heard.told.push_back(told);
+        },
+        [&] { ++heard.ends; }
+    );
+    Rig::until([&] { return pid != 0; });
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < std::chrono::milliseconds(300)) {
+      Rig::pump(); // until the engine is asked for it
+    }
+    const auto outside = tree.temp.path() / "outside";
+    fs::rename(tree.root / "in", outside);
+    fs::create_directory_symlink(outside, tree.root / "in");
+    TEST_CHECK(::kill(pid, SIGCONT) == 0);
+    Rig::until([&] { return heard.ends > 0; });
+    TEST_CHECK(tree.read("../outside/a.rs") == "total" && tree.read("first.rs") == "sum");
+    TEST_CHECK(!heard.told[1].changed && heard.told[1].remark == i18n::tr("editing.rename.changed"));
+  }
+
   // Another file takes the place of the searched one and gives it back, over and over: what is written is what was read
   // from the searched one.
   void takesNoOtherFilesText() {
@@ -838,6 +877,7 @@ int main() {
   endsAtAnyTime();
   stopsWithASilentEngine();
   leavesWhatIsBeingWritten();
+  leavesWhatWentOutOfTheProject();
   takesNoOtherFilesText();
   if (!luciole::test::haveGit()) {
     std::println("skipped the dialog, as there is no git");

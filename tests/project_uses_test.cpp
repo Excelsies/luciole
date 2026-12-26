@@ -2,6 +2,7 @@
 #include "app/page/uses_dialog.h"
 #include "engine_editor_rig.h"
 #include "fs/background_job.h"
+#include "no_openat2.h"
 #include "temp_folder.h"
 #include "ui/controls/flex.h"
 #include "ui/controls/place_list.h"
@@ -16,14 +17,9 @@
 #include <fstream>
 #include <functional>
 #include <iostream>
-#include <linux/filter.h>
-#include <linux/openat2.h>
-#include <linux/seccomp.h>
 #include <map>
 #include <set>
-#include <sys/prctl.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
@@ -182,39 +178,6 @@ namespace {
     CancelToken stopped;
     stopped.cancel();
     TEST_CHECK(readCandidates(tree.root, names, 0, "wanted", {}, stopped).files.empty());
-  }
-
-  // Every answer this process gets of openat2() is this error, as on a kernel without it or in a sandbox.
-  void forbidOpenat2(int error) {
-    std::array<sock_filter, 4> rules{
-        sock_filter BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data, nr)),
-        sock_filter BPF_JUMP(BPF_JMP | BPF_JEQ | BPF_K, SYS_openat2, 0, 1),
-        sock_filter BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ERRNO | static_cast<unsigned>(error)),
-        sock_filter BPF_STMT(BPF_RET | BPF_K, SECCOMP_RET_ALLOW),
-    };
-    const sock_fprog filter{.len = rules.size(), .filter = rules.data()};
-    TEST_CHECK(::prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == 0);
-    TEST_CHECK(::prctl(PR_SET_SECCOMP, SECCOMP_MODE_FILTER, &filter) == 0);
-    struct open_how how{};
-    how.flags = O_RDONLY;
-    errno = 0;
-    TEST_CHECK(::syscall(SYS_openat2, AT_FDCWD, "/", &how, sizeof(how)) == -1 && errno == error);
-  }
-
-  // The same files are read, and the same are not, where files are opened folder by folder.
-  void readsWithoutOpenat2() {
-    for (const int error : {ENOSYS, EPERM}) {
-      const auto child = ::fork();
-      TEST_CHECK(child >= 0);
-      if (child == 0) {
-        forbidOpenat2(error);
-        readsWithinBounds();
-        std::fflush(nullptr);
-        ::_exit(0);
-      }
-      int status = -1;
-      TEST_CHECK(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
-    }
   }
 
   struct Heard {
@@ -514,7 +477,7 @@ int main(int argc, char** argv) {
   walksAFolder();
   const bool git = asksGit();
   readsWithinBounds();
-  readsWithoutOpenat2();
+  luciole::test::withoutOpenat2(readsWithinBounds); // folder by folder, with the same answers
   stopsListing();
   if (!program()) {
     return git ? 0 : 77;

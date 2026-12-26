@@ -21,9 +21,9 @@ namespace luciole {
   };
 
   // Puts a new name in the place of another one in files that are not open, one after the other. Each file is read
-  // anew, through no link, and must be the one that was searched. An engine of its own makes the new content, which is
-  // written with the checks and the atomic step of every save. So each file is as it was or has the new name at every
-  // place given, whatever happens. Main thread only.
+  // anew and must be the one that was searched. An engine of its own makes the new content, which is written with the
+  // checks and the atomic step of every save. No link below the project's folder is followed for either. So each file
+  // is as it was or has the new name at every place given, whatever happens. Main thread only.
   class ProjectRename {
   public:
     struct Wanted {

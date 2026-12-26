@@ -1,6 +1,7 @@
 #include "fs/user_file_save.h"
 
 #include "fs/background_job.h"
+#include "fs/open_below.h"
 #include "fs/open_path_guard.h"
 #include "fs/posix_fd.h"
 #include "fs/user_file_attributes.h"
@@ -30,6 +31,7 @@ namespace {
   using Status = luciole::UserFileSaveStatus;
   using luciole::copyUserFileAttributes;
   using luciole::identityOf;
+  using luciole::openBelow;
   using luciole::user_file_save::failure;
   using luciole::user_file_save::refusal;
   using luciole::user_file_save::refuse;
@@ -124,6 +126,9 @@ namespace {
     struct stat info{};
     // The file is exactly the revision expected, the status-change time included.
     bool exact = true;
+    // Of a file that is to stay below a folder: that one, and the name its own folder has in it.
+    Fd root;
+    std::string below;
   };
 
   UserFileSaveResult changedTo(const struct stat& there) {
@@ -132,23 +137,23 @@ namespace {
     return result;
   }
 
-  // With no expected revision, any revision of the file is accepted.
-  std::expected<Target, UserFileSaveResult>
-  openTarget(const std::string& path, const std::optional<UserFileIdentity>& expected) {
-    const auto missing = [] {
-      auto result = refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
-      result.missing = true;
-      return result;
-    };
+  UserFileSaveResult changedToNone() {
+    auto result = refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
+    result.missing = true;
+    return result;
+  }
+
+  // Opens the folder of the file, or of the target of a link.
+  std::expected<Target, UserFileSaveResult> locate(const std::string& path) {
     std::error_code error;
     const auto resolved = std::filesystem::canonical(path, error);
     if (error) {
       return std::unexpected(
-          error == std::errc::no_such_file_or_directory ? missing()
+          error == std::errc::no_such_file_or_directory ? changedToNone()
                                                         : failure("editing.write.resolve-failed", error.value())
       );
     }
-    Target target{.folder = Fd(), .name = resolved.filename().native(), .file = Fd()};
+    Target target{.folder = Fd(), .name = resolved.filename().native(), .file = Fd(), .root = Fd(), .below = {}};
     if (target.name.empty()) {
       return std::unexpected(refuse(Status::NotRegularFile, i18n::tr("editing.write.not-regular")));
     }
@@ -156,8 +161,54 @@ namespace {
     if (!target.folder.valid()) {
       return std::unexpected(failure("editing.write.folder-open-failed", errno));
     }
+    return target;
+  }
+
+  constexpr int kOpenFolder = O_RDONLY | O_DIRECTORY;
+
+  std::expected<Target, UserFileSaveResult> locateBelow(const std::filesystem::path& root, const std::string& name) {
+    Target target{.folder = Fd(), .name = {}, .file = Fd(), .root = Fd(), .below = {}};
+    target.root = Fd(::open(root.c_str(), kOpenFolder | O_CLOEXEC));
+    if (!target.root.valid()) {
+      return std::unexpected(errno == ENOENT ? changedToNone() : failure("editing.write.folder-open-failed", errno));
+    }
+    const auto end = name.rfind('/');
+    target.below = end == std::string::npos ? "." : name.substr(0, end);
+    target.name = name.substr(end + 1); // all of it without a folder
+    auto folder = openBelow(target.root.get(), target.below, kOpenFolder);
+    if (!folder) {
+      return std::unexpected(
+          luciole::saysNotThere(folder.error()) ? changedToNone()
+                                                : failure("editing.write.folder-open-failed", folder.error())
+      );
+    }
+    target.folder = std::move(*folder);
+    return target;
+  }
+
+  // Whether the folder it was opened in no longer is the one of that name below the root, or that cannot be told.
+  bool movedAway(const Target& target) {
+    if (!target.root.valid()) {
+      return false;
+    }
+    const auto now = openBelow(target.root.get(), target.below, kOpenFolder);
+    struct stat before{};
+    struct stat after{};
+    return !now
+        || ::fstat(target.folder.get(), &before) != 0
+        || ::fstat(now->get(), &after) != 0
+        || !luciole::sameIdentity(before, after);
+  }
+
+  // With no expected revision, any revision of the file is accepted.
+  std::expected<Target, UserFileSaveResult>
+  openTarget(std::expected<Target, UserFileSaveResult> located, const std::optional<UserFileIdentity>& expected) {
+    if (!located) {
+      return located;
+    }
+    auto target = std::move(*located);
     if (::fstatat(target.folder.get(), target.name.c_str(), &target.info, AT_SYMLINK_NOFOLLOW) != 0) {
-      return std::unexpected(errno == ENOENT ? missing() : failure("editing.write.inspect-failed", errno));
+      return std::unexpected(errno == ENOENT ? changedToNone() : failure("editing.write.inspect-failed", errno));
     }
     // A link here appeared after the path was resolved; it is refused like any other non-regular file.
     if (!S_ISREG(target.info.st_mode)) {
@@ -258,6 +309,9 @@ namespace {
         result.found = there ? std::optional(identityOf(current)) : std::nullopt;
         return result;
       }
+      if (movedAway(target)) {
+        return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-while-saving"));
+      }
       if (::renameat(target.folder.get(), temporary.name().c_str(), target.folder.get(), target.name.c_str()) != 0) {
         return refusal(Status::ReadOnlyFolder, "editing.write.replace-failed", errno);
       }
@@ -284,6 +338,36 @@ namespace {
       return refuse(Status::Cancelled, i18n::tr("common.cancelled-message"));
     }
     return std::nullopt;
+  }
+
+  UserFileSaveResult saveOver(
+      std::expected<Target, UserFileSaveResult> target, std::string_view bytes, const UserFileIdentity& expected,
+      const luciole::CancelToken& token
+  ) {
+    if (!target) {
+      return std::move(target.error());
+    }
+    // Read-only is reported before a changed status-change time, which a change of permissions alone causes.
+    if (auto refused = checkWritable(*target)) {
+      return std::move(*refused);
+    }
+    if (!target->exact) {
+      return changedTo(target->info);
+    }
+    TemporaryFile temporary(target->folder.get());
+    if (auto refused = temporary.create()) {
+      return std::move(*refused);
+    }
+    if (auto failed = fill(temporary, bytes, token)) {
+      return std::move(*failed);
+    }
+    if (auto refused = copyMetadata(*target, temporary.fd())) {
+      return std::move(*refused);
+    }
+    if (auto failed = flush(temporary, token)) {
+      return std::move(*failed);
+    }
+    return replace(*target, temporary, expected);
   }
 
   // The answer of a job that saves, also when it was cancelled before it started or threw.
@@ -396,31 +480,17 @@ luciole::UserFileSaveResult luciole::saveUserFile(
   if (!path) {
     return refuse(Status::NotLocal, i18n::tr("editing.write.not-local"));
   }
-  auto target = openTarget(*path, expected);
-  if (!target) {
-    return std::move(target.error());
+  return saveOver(openTarget(locate(*path), expected), bytes, expected, token);
+}
+
+luciole::UserFileSaveResult luciole::saveUserFileBelow(
+    const std::filesystem::path& root, const std::string& name, std::string_view bytes,
+    const UserFileIdentity& expected, const CancelToken& token
+) {
+  if (token.cancelled()) {
+    return refuse(Status::Cancelled, i18n::tr("common.cancelled-message"));
   }
-  // Read-only is reported before a changed status-change time, which a change of permissions alone causes.
-  if (auto refused = checkWritable(*target)) {
-    return std::move(*refused);
-  }
-  if (!target->exact) {
-    return changedTo(target->info);
-  }
-  TemporaryFile temporary(target->folder.get());
-  if (auto refused = temporary.create()) {
-    return std::move(*refused);
-  }
-  if (auto failed = fill(temporary, bytes, token)) {
-    return std::move(*failed);
-  }
-  if (auto refused = copyMetadata(*target, temporary.fd())) {
-    return std::move(*refused);
-  }
-  if (auto failed = flush(temporary, token)) {
-    return std::move(*failed);
-  }
-  return replace(*target, temporary, expected);
+  return saveOver(openTarget(locateBelow(root, name), expected), bytes, expected, token);
 }
 
 luciole::UserFileSaveResult luciole::createUserFile(
@@ -465,7 +535,7 @@ std::optional<luciole::UserFileSaveResult> luciole::userFileSaveRefusal(const Lo
   if (!path) {
     return refuse(Status::NotLocal, i18n::tr("editing.write.not-local"));
   }
-  const auto target = openTarget(*path, std::nullopt);
+  const auto target = openTarget(locate(*path), std::nullopt);
   if (!target) {
     return target.error();
   }
@@ -497,6 +567,19 @@ void luciole::startUserFileSave(
       token,
       [location = std::move(location), bytes = std::move(bytes), expected, token] {
         return saveUserFile(location, bytes, expected, token);
+      },
+      [done = std::move(done)](JobResult<UserFileSaveResult> reply) mutable { done(resultOf(std::move(reply))); }
+  );
+}
+
+void luciole::startUserFileSaveBelow(
+    std::filesystem::path root, std::string name, std::string bytes, UserFileIdentity expected,
+    const CancelToken& token, std::move_only_function<void(UserFileSaveResult)> done
+) {
+  runJob<UserFileSaveResult>(
+      token,
+      [root = std::move(root), name = std::move(name), bytes = std::move(bytes), expected, token] {
+        return saveUserFileBelow(root, name, bytes, expected, token);
       },
       [done = std::move(done)](JobResult<UserFileSaveResult> reply) mutable { done(resultOf(std::move(reply))); }
   );

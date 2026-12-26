@@ -7,6 +7,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <expected>
+#include <filesystem>
 #include <functional>
 #include <optional>
 #include <string>
@@ -83,6 +84,14 @@ namespace luciole {
       const Location& location, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
   );
 
+  // The same for the file that has this name below a folder. No link on the way from that folder is followed, and
+  // nothing out of it is written to: the folder that holds the file is opened from there and once more right before the
+  // rename, which happens in it. A name that leads nowhere, or through a link, is ChangedOnDisk.
+  UserFileSaveResult saveUserFileBelow(
+      const std::filesystem::path& root, const std::string& name, std::string_view bytes,
+      const UserFileIdentity& expected, const CancelToken& token
+  );
+
   // Blocking; run on a worker. Writes a file where there is none, with these permission bits, by the same steps: under
   // a temporary name first, and nothing is left of it after a failure. A file or folder that is there by then stays as
   // it is, and the result is ChangedOnDisk.
@@ -105,6 +114,12 @@ namespace luciole {
   void startUserFileSave(
       Location location, std::string bytes, UserFileIdentity expected, const CancelToken& token,
       std::move_only_function<void(UserFileSaveResult)> done
+  );
+
+  // saveUserFileBelow on a worker, with `done` as above.
+  void startUserFileSaveBelow(
+      std::filesystem::path root, std::string name, std::string bytes, UserFileIdentity expected,
+      const CancelToken& token, std::move_only_function<void(UserFileSaveResult)> done
   );
 
   // createUserFile on a worker, with `done` as above.

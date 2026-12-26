@@ -1,6 +1,7 @@
 #include "app/page/project_files.h"
 
 #include "core/log.h"
+#include "fs/open_below.h"
 #include "fs/posix_fd.h"
 #include "git/git_program.h"
 
@@ -10,9 +11,7 @@
 #include <expected>
 #include <fcntl.h>
 #include <glib.h>
-#include <linux/openat2.h>
 #include <sys/stat.h>
-#include <sys/syscall.h>
 #include <system_error>
 #include <unistd.h>
 #include <utility>
@@ -81,43 +80,9 @@ namespace luciole {
       return out;
     }
 
-    // Opens a file below a folder for reading, unless a part of its name is a link, which may lead out of there. A pipe
-    // does not make this wait. The error is the system's number.
-    std::expected<Fd, int> openBelow(int folder, const std::string& name) {
-      constexpr int kFlags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
-      struct open_how how{};
-      how.flags = kFlags;
-      how.resolve = RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS;
-      if (Fd file(static_cast<int>(::syscall(SYS_openat2, folder, name.c_str(), &how, sizeof(how)))); file.valid()) {
-        return file;
-      }
-      if (errno != ENOSYS && errno != EPERM) {
-        return std::unexpected(errno);
-      }
-      // Where that call is not there or not allowed, step by step.
-      Fd at;
-      std::size_t start = 0;
-      for (auto end = name.find('/'); end != std::string::npos; start = end + 1, end = name.find('/', start)) {
-        const auto part = name.substr(start, end - start);
-        if (part.empty() || part == "..") {
-          return std::unexpected(ENOENT);
-        }
-        Fd next(::openat(at.valid() ? at.get() : folder, part.c_str(), O_PATH | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC));
-        if (!next.valid()) {
-          return std::unexpected(errno);
-        }
-        at = std::move(next);
-      }
-      Fd file(::openat(at.valid() ? at.get() : folder, name.c_str() + start, kFlags));
-      if (!file.valid()) {
-        return std::unexpected(errno);
-      }
-      return file;
-    }
-
-    // Whether that says that there is no such file, or that a link or a folder is in its place.
-    bool saysNoFile(int error) {
-      return error == ENOENT || error == ENOTDIR || error == ELOOP || error == EXDEV || error == ENXIO;
+    // A pipe does not make this wait.
+    std::expected<Fd, int> openToRead(int folder, const std::string& name) {
+      return openBelow(folder, name, O_RDONLY | O_NONBLOCK | O_NOCTTY);
     }
 
     struct Text {
@@ -130,9 +95,9 @@ namespace luciole {
     // The file's bytes when it is text; no bytes otherwise.
     Text readText(int root, const std::string& name) {
       Text out;
-      const auto file = openBelow(root, name);
+      const auto file = openToRead(root, name);
       if (!file) {
-        out.leftOut = saysNoFile(file.error()) ? std::nullopt : std::optional(LeftOutFor::Reading);
+        out.leftOut = saysNotThere(file.error()) ? std::nullopt : std::optional(LeftOutFor::Reading);
         return out;
       }
       struct stat facts{};
@@ -195,7 +160,7 @@ namespace luciole {
     if (!folder.valid()) {
       return std::nullopt;
     }
-    const auto file = openBelow(folder.get(), name);
+    const auto file = openToRead(folder.get(), name);
     struct stat facts{};
     if (!file || ::fstat(file->get(), &facts) != 0 || !S_ISREG(facts.st_mode)) {
       return std::nullopt;

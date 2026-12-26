@@ -1,4 +1,5 @@
 #include "fs/user_file_save.h"
+#include "no_openat2.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -101,6 +102,7 @@ namespace {
   using luciole::CancelToken;
   using luciole::Location;
   using luciole::UserFileContent;
+  using luciole::UserFileIdentity;
   using luciole::UserFileSaveResult;
   using Status = luciole::UserFileSaveStatus;
 
@@ -351,6 +353,63 @@ namespace {
     TEST_CHECK(names(fixture.directory).empty());
   }
 
+  // A file below a folder is reached through no link and written nowhere else, also when its folder goes on the way.
+  void testStaysBelowAFolder() {
+    const Fixture fixture;
+    const auto root = fixture.directory / "project";
+    const auto outside = fixture.directory / "outside";
+    fs::create_directories(root / "in/deep");
+    fs::create_directories(outside);
+    const auto below = [&](const std::string& name, const UserFileIdentity& expected) {
+      return luciole::saveUserFileBelow(root, name, "new", expected, {});
+    };
+    for (const std::string name : {"top", "in/one", "in/deep/two"}) {
+      write(root / name, "old", 0640);
+      const auto saved = below(name, load(root / name).identity);
+      TEST_CHECK(saved.status == Status::Saved && saved.identity == load(root / name).identity);
+      TEST_CHECK(contents(root / name) == "new" && modeOf(root / name) == 0640);
+      const auto stale = below(name, UserFileIdentity{});
+      TEST_CHECK(stale.status == Status::ChangedOnDisk && stale.found == saved.identity);
+    }
+    TEST_CHECK(names(root / "in") == (std::set<std::string>{"deep", "one"}));
+    // The very file, by a way that is none.
+    write(outside / "far", "old");
+    const auto far = load(outside / "far").identity;
+    fs::create_directory_symlink(outside, root / "way-out");
+    fs::create_directory_symlink("in", root / "way-in");
+    fs::create_symlink(outside / "far", root / "link");
+    const auto one = load(root / "in/one").identity;
+    for (const std::string name : {"way-out/far", "link", "../outside/far", "in/../../outside/far"}) {
+      TEST_CHECK(below(name, far).status != Status::Saved);
+    }
+    TEST_CHECK(below((outside / "far").native(), far).status == Status::ChangedOnDisk);
+    TEST_CHECK(below("way-in/one", one).status == Status::ChangedOnDisk);
+    for (const std::string name : {"gone", "gone/one", "top/one"}) {
+      const auto refused = below(name, one);
+      TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing);
+    }
+    TEST_CHECK(contents(outside / "far") == "old" && names(outside).size() == 1);
+    TEST_CHECK(
+        luciole::saveUserFileBelow(fixture.directory / "none", "top", "new", one, {}).status == Status::ChangedOnDisk
+    );
+    // Its folder is moved out while it is written, with a link in its place or without.
+    for (const bool link : {false, true}) {
+      write(root / "in/one", "old");
+      onNextFsync = [&] {
+        fs::rename(root / "in", outside / "in");
+        if (link) {
+          fs::create_directory_symlink(outside / "in", root / "in");
+        }
+      };
+      TEST_CHECK(below("in/one", load(root / "in/one").identity).status == Status::ChangedOnDisk);
+      TEST_CHECK(
+          contents(outside / "in/one") == "old" && names(outside / "in") == (std::set<std::string>{"deep", "one"})
+      );
+      fs::remove(root / "in");
+      fs::rename(outside / "in", root / "in");
+    }
+  }
+
   void testReadOnlyFolderRefused() {
     if (::geteuid() == 0) { // permission bits do not stop the superuser
       std::println("skipped read-only folder: running as root");
@@ -591,6 +650,8 @@ int main() {
   testSymlinkWrittenThrough();
   testHardLinkRefused();
   testChangedOnDiskRefused();
+  testStaysBelowAFolder();
+  luciole::test::withoutOpenat2(testStaysBelowAFolder);
   testReadOnlyFolderRefused();
   testNotRegularAndNotLocalRefused();
   testFailureLeavesNothing();

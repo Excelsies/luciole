@@ -16,8 +16,8 @@ namespace luciole {
     // Blocking. The file's bytes when it still is the one that was searched and a save may replace it.
     std::expected<std::string, std::string>
     readAgain(const std::filesystem::path& root, const RenameFile& file, const CancelToken& token) {
-      // Without links on the way, so the path below leads to a file of the project; that it is the same file again is
-      // what its identity tells, here and when it is written.
+      // Without links on the way, so it is a file of the project. What the path below leads to is another one unless
+      // its identity is the same.
       if (projectFileIdentity(root, file.name) != file.identity) {
         return std::unexpected(i18n::tr("editing.rename.changed"));
       }
@@ -135,13 +135,18 @@ namespace luciole {
 
   void ProjectRename::write(std::string bytes) {
     const auto& file = m_wanted.files[m_at];
-    startUserFileSave(
-        Location::fromPath((m_wanted.root / file.name).native()), std::move(bytes), file.identity, m_token,
+    startUserFileSaveBelow(
+        m_wanted.root, file.name, std::move(bytes), file.identity, m_token,
         [this, alive = std::weak_ptr<int>(m_alive)](const UserFileSaveResult& result) {
           if (!alive.expired()) {
             const bool changed =
                 result.status == UserFileSaveStatus::Saved || result.status == UserFileSaveStatus::SavedNotFlushed;
-            goOn(changed, result.status == UserFileSaveStatus::Cancelled ? m_stopped : saveSentence(result));
+            goOn(
+                changed,
+                result.status == UserFileSaveStatus::Cancelled           ? m_stopped
+                    : result.status == UserFileSaveStatus::ChangedOnDisk ? i18n::tr("editing.rename.changed")
+                                                                         : saveSentence(result)
+            );
           }
         }
     );
