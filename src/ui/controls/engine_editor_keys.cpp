@@ -47,6 +47,7 @@ bool EngineEditorView::key(const InputArea::KeyData& key) {
   }
   const auto turn = m_line->turn();
   if (hangsOnAnswers(key) && !calm()) {
+    m_line->waitsItself();
     whenCalm(turn, [this, key](const Turn& /*turn*/) { m_line->give(key); });
     return true;
   }

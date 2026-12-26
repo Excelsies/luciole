@@ -147,8 +147,7 @@ bool FileKeyboardController::preeditKey(const KeyboardEvent& event) {
 }
 
 bool FileKeyboardController::commandKey(const KeyboardEvent& event) {
-  if (m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+  if (m_page.listHasKeys()
       && luciole::keybindMatches(luciole::KeybindCommand::ContextMenu, event.sym, event.modifiers)) {
     auto id = m_page.browser().model().selection().focused;
     float x = 240, y = 100;
@@ -168,9 +167,7 @@ bool FileKeyboardController::commandKey(const KeyboardEvent& event) {
     m_menus.openFileMenu(id, x, y);
     return true;
   }
-  if (m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
-      && !event.repeat) {
+  if (m_page.listHasKeys() && !event.repeat) {
     const bool permanently =
         luciole::keybindMatches(luciole::KeybindCommand::DeletePermanently, event.sym, event.modifiers);
     const bool trash = luciole::keybindMatches(luciole::KeybindCommand::Trash, event.sym, event.modifiers);
@@ -202,8 +199,7 @@ bool FileKeyboardController::typeKey(const KeyboardEvent& event) {
   if (event.pressed
       && !event.preedit
       && m_typingMode == luciole::TypingMode::Typeahead
-      && m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+      && m_page.listHasKeys()
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0) {
     if (g_unichar_isprint(event.utf32)) {
       char text[8]{};
@@ -224,8 +220,7 @@ bool FileKeyboardController::typeKey(const KeyboardEvent& event) {
   if (event.pressed
       && !event.preedit
       && m_typingMode != luciole::TypingMode::Typeahead
-      && m_page.fileList() != nullptr
-      && m_page.dispatcher().focusedArea() == m_page.fileList()->focusArea()
+      && m_page.listHasKeys()
       && (event.modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) == 0
       && (g_unichar_isprint(event.utf32) || (m_locationBar.filterOpen() && event.sym == XKB_KEY_BackSpace))) {
     m_locationBar.openFilter(false);
@@ -283,6 +278,9 @@ TextInputState FileKeyboardController::textInputState() const {
 }
 
 void FileKeyboardController::textInputApplyEdit(const TextInputEdit& edit) {
+  if (!m_page.listTakesText(edit)) {
+    return;
+  }
   if (m_typingMode == luciole::TypingMode::Typeahead) {
     const auto now = luciole::TypeaheadSelection::Clock::now();
     if (edit.hasDelete && edit.deleteBeforeLength != 0 && edit.deleteAfterLength == 0 && !m_typeahead.text().empty()) {
@@ -387,7 +385,7 @@ bool FileKeyboardController::folderKey(const KeyboardEvent& event) {
 bool FileKeyboardController::listKey(const KeyboardEvent& event) {
   const bool left = luciole::keybindMatches(K::MoveLeft, event.sym, event.modifiers);
   const bool right = luciole::keybindMatches(K::MoveRight, event.sym, event.modifiers);
-  if (listFocused() && event.pressed && (left || right) && m_page.browser().treeKey(right != Style::rtl())) {
+  if (m_page.listHasKeys() && event.pressed && (left || right) && m_page.browser().treeKey(right != Style::rtl())) {
     m_keyboardReveal = m_page.browser().model().selection().focused;
     m_page.requestSync();
     return true;

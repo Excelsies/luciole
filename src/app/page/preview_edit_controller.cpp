@@ -40,11 +40,14 @@ namespace luciole {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
+    m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
     m_line->onGivenUp = [this](std::size_t) {
-      remark(
-          m_remark.empty() ? i18n::tr("editing.keys.given-up")
-                           : std::format("{} {}", m_remark, i18n::tr("editing.keys.dropped"))
-      );
+      const auto dropped = i18n::tr("editing.keys.dropped");
+      if (m_remark.empty()) {
+        remark(i18n::tr("editing.keys.given-up"));
+      } else if (m_remark != i18n::tr("editing.keys.given-up") && !m_remark.ends_with(dropped)) {
+        remark(std::format("{} {}", m_remark, dropped));
+      }
     };
   }
 
@@ -57,6 +60,9 @@ namespace luciole {
     m_probe.cancel();
     if (m_opening) {
       m_opening->cancel();
+    }
+    if (m_looksAhead) {
+      m_looksAhead->cancel();
     }
     m_saveToken.cancel();
     cancelReload();
@@ -133,7 +139,7 @@ namespace luciole {
       if (shown) {
         showView();
       } else if (textFocused()) {
-        m_hooks.focusList(); // keys typed now must not edit text out of sight
+        m_hooks.focusList(false); // keys typed now must not edit text out of sight
       }
       setShown(shown);
       return false;
@@ -184,8 +190,8 @@ namespace luciole {
   }
 
   bool PreviewEditController::key(const InputArea::KeyData& key) {
-    if (key.pressed && !std::exchange(m_remark, {}).empty()) {
-      refresh();
+    if (key.pressed) {
+      heard();
     }
     return m_editorNode != nullptr && !leavesEditedFile(key.sym, key.modifiers) && m_session->key(key);
   }
@@ -303,6 +309,7 @@ namespace luciole {
     if (m_session) {
       settle();
       noteRequest(false);
+      m_stops = true;
       apply(m_gate.stop());
     }
   }
@@ -385,6 +392,8 @@ namespace luciole {
 
   void PreviewEditController::close() {
     const bool keyboard = m_editorNode != nullptr && m_editorShown && (m_hadKeyboard || textFocused());
+    // What was typed after the user closed it was not meant for the list.
+    const bool asked = std::exchange(m_stops, false) && !m_line->waits() && !m_editorComes;
     keepPlace();
     dropView();
     m_table = nullptr;
@@ -408,7 +417,7 @@ namespace luciole {
       m_slot.closed();
     }
     if (keyboard) {
-      m_hooks.focusList(); // its input area went with the editor
+      m_hooks.focusList(asked); // its input area went with the editor
     }
   }
 

@@ -15,6 +15,7 @@
 #include "app/page/folder_icon_controller.h"
 #include "app/page/folder_view_controller.h"
 #include "app/page/held_view_change.h"
+#include "app/page/key_owner.h"
 #include "app/page/location_bar_controller.h"
 #include "app/page/menu_controller.h"
 #include "app/page/mount_controller.h"
@@ -237,9 +238,11 @@ public:
 
   void outputChanged(wl_output* output);
   void pointer(const PointerEvent& event);
+  // browser_page_keys.cpp
   void keyboard(const KeyboardEvent& event);
-  // To what has the keyboard, or to the page's shortcuts.
-  void routeKey(const KeyboardEvent& event);
+  // The page has the keys, and no editor.
+  bool hasKeys();
+  void goToList() override;
 
 private:
   // The preview preference of this window kind: file picker windows remember theirs separately.
@@ -333,6 +336,11 @@ private:
   ) override;
   void notifyTextInputChanged(TextInputClient& client) override;
   bool lateKey(const KeyboardEvent& event) override;
+  bool lateText(const TextInputEdit& edit) override;
+  bool listHasKeys() const override;
+  bool listTakesText(const TextInputEdit& edit) override;
+  void opensFolder() override;
+  void awaitEditor() override;
 
   void operationProgressTick();
   void showContaining(const luciole::Location& location);
@@ -384,6 +392,14 @@ private:
   bool millerKey(const KeyboardEvent& event);
   // Whether the file list draws its keyboard cursor.
   bool showsFileCursor() const;
+  void showFileCursor(); // or hides it, as showsFileCursor() says now
+  // Who has the keys may have changed: the focus moved, a folder was shown.
+  void updateKeys();
+  // To what has the keyboard, or to the page's shortcuts.
+  void routeKey(const KeyboardEvent& event);
+  // A key while nobody has them; true when nothing more is to be done with it.
+  bool nobodysKey(const KeyboardEvent& event);
+  bool pressesList(float x, float y) const;
   // Parent folder: the parent Miller column, a new column for the first column's parent, otherwise the parent
   // folder, selecting the folder just left once it loads.
   void leaveFolder();
@@ -597,6 +613,7 @@ private:
   std::optional<std::uint64_t> m_dismissed; // the generation of a popup that closes from the main loop
   InputDispatcher m_popupDispatcher;
   // Destroyed after m_viewChange, whose hooks call into it.
+  luciole::KeyOwner m_keys;
   std::optional<PageEditing> m_editing;
   luciole::HeldViewChange m_viewChange;
   std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

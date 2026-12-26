@@ -2,6 +2,7 @@
 
 #include "core/timer_manager.h"
 #include "render/scene/input_area.h"
+#include "ui/text_input_client.h"
 
 #include <chrono>
 #include <cstddef>
@@ -40,6 +41,7 @@ namespace luciole {
       std::shared_ptr<Held> m_held;
     };
     using Key = InputArea::KeyData;
+    using Text = TextInputEdit; // what an input method made of keys
     using Step = std::move_only_function<void(Turn turn)>;
 
     explicit EditorLine(std::chrono::milliseconds patience = kPatience) : m_wait(patience) {}
@@ -51,6 +53,7 @@ namespace luciole {
 
     // Gives a key that waited to what has the keyboard now; false when nothing of the editor's has.
     std::function<bool(const Key& key)> onKey;
+    std::function<bool(const Text& text)> onText;
     // So many keys and commands were not done.
     std::function<void(std::size_t count)> onGivenUp;
 
@@ -68,21 +71,29 @@ namespace luciole {
     // Keeps a key when it has to wait. False when the line is idle or this is the key whose turn it is: then it is the
     // caller's to do at once.
     bool keeps(const Key& key);
-    // Gives a key whose turn it is to onKey.
+    bool keeps(const Text& text);
+    // Gives a key whose turn it is to onKey, and a text to onText.
     void give(const Key& key);
+    void give(const Text& text);
+    // The key or text whose turn it is waits for an answer itself: for as long as what is behind it would.
+    void waitsItself();
     // Drops all that waits, and what is being done counts no more.
     void giveUp();
 
   private:
     void ended(const Held* held);
-    void add(std::variant<Key, Step> next);
+    using Item = std::variant<Key, Text, Step>;
+    void add(Item next);
+    bool keepsItem(const auto& item);
+    void giveItem(const auto& to, const auto& item);
     void goOn();
     void next();
     void wait();
 
     std::weak_ptr<Held> m_current;
     const Held* m_held = nullptr;
-    std::deque<std::variant<Key, Step>> m_waiting;
+    std::deque<Item> m_waiting;
+    bool m_itself = false; // the one whose turn it is waits as well, see waitsItself()
     std::chrono::milliseconds m_wait;
     Timer m_patience; // runs while something waits
     bool m_gives = false;

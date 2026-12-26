@@ -55,6 +55,13 @@ namespace luciole {
       std::move_only_function<void(std::expected<EngineFile, std::string>)> done
   );
 
+  // Why a file could not be edited, whatever the encoding it is shown in, or nothing when the read for editing is to
+  // decide. It reads the start of the file, on a worker; done runs as for startEngineFileRead().
+  void startEditLook(
+      Location location, const CancelToken& token,
+      std::move_only_function<void(std::optional<std::string> refusal)> done
+  );
+
   // A text file edited through the text engine, which holds the text.
   //
   // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory, at most

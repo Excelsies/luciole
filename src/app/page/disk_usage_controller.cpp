@@ -63,6 +63,7 @@ void DiskUsageController::rescan() {
 }
 
 void DiskUsageController::openInTab(const luciole::Location& location) {
+  m_page.opensFolder();
   m_page.browser().open(location);
   // Closing destroys the view, whose button may still be running this click.
   deferClose();
@@ -73,6 +74,7 @@ void DiskUsageController::revealFile(const luciole::Location& location) {
   if (!parent) {
     return;
   }
+  m_page.opensFolder();
   m_page.browser().open(*parent);
   m_page.revealOnReload({location});
   deferClose();

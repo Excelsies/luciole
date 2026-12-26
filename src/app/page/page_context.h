@@ -34,6 +34,7 @@ class OperationJob;
 class PageJobs;
 class PopupSurface;
 class TextInputClient;
+struct TextInputEdit;
 class VirtualGridView;
 
 // Whether a click outside a popup closes it. Menus and popovers use OutsideClick; forms keep Explicit so typed input
@@ -53,8 +54,12 @@ struct PageEditing {
   // Offered every key before anything else: true when it is kept until what the editor is doing is done, and then given
   // back through PageContext::lateKey(). `popup` tells whether a popup has the keyboard.
   std::function<bool(const KeyboardEvent&, bool popup)> keeps;
-  // A pointer button went down.
-  std::function<void()> pressed;
+  // The same for what an input method makes of keys, offered to the file list.
+  std::function<bool(const TextInputEdit&)> keepsText;
+  // The user went to the file list or opens a folder: the file that was to be edited is only shown.
+  std::function<void()> stay;
+  // A key did something elsewhere, so what the editor had to say of the keys before was read.
+  std::function<void()> heard;
   // Changes not written to their file yet.
   std::function<bool()> unsaved;
   // A save is running; the process waits for it.
@@ -210,6 +215,19 @@ public:
   // A key the editor kept goes to what has the keyboard now, if that is the editor or its menu or dialog; false
   // otherwise.
   virtual bool lateKey(const KeyboardEvent& event) = 0;
+  // The same for text of an input method.
+  virtual bool lateText(const TextInputEdit& edit) = 0;
+  // Whether the file list has the keys: it has the focus, and the page has the keys (KeyOwner).
+  virtual bool listHasKeys() const = 0;
+  // Whether text of an input method for the list's client is the list's; else it waits for the editor or goes nowhere.
+  virtual bool listTakesText(const TextInputEdit& edit) = 0;
+  // An act of the user leads to the file list, which has the keys now.
+  virtual void goToList() = 0;
+  // The user opens a folder, called before that: the file list has the keys once it shows the folder. A folder that
+  // opens for another reason gives it none.
+  virtual void opensFolder() = 0;
+  // A file is on its way to the editor: the keys are not the page's any more.
+  virtual void awaitEditor() = 0;
   // Keeps the first visible item in view across the next layout change.
   virtual void captureViewAnchor() = 0;
   // Shows `mode` without saving it anywhere.

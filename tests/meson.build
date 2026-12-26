@@ -23,6 +23,12 @@ dialog_server = custom_target('modal-dialog-server-header',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
 )
 
+shell_server = custom_target('xdg-shell-server-header',
+  input: protocol_root / 'stable/xdg-shell/xdg-shell.xml',
+  output: 'xdg-shell-server-protocol.h',
+  command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+)
+
 # The miller-columns test must not depend on how many entries /tmp holds.
 miller_tmp = meson.current_build_dir() / 'miller-columns-tmp'
 run_command('mkdir', '-p', miller_tmp, check: true)
@@ -347,6 +353,10 @@ test_table = [
   {'name': 'preview-edit-order', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180, 'late_engine': true,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'page-keys', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'page-keys-any-order', 'deps': [app_window_dep, dependency('wayland-server')],
+    'sources': [shell_server], 'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'preview-edit-formatted', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},

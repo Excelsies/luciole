@@ -204,6 +204,7 @@ void WorkbenchController::go(const luciole::WorkbenchEntryRequest& request) {
     openInNewTab(request.location, request.modifiers);
     return;
   }
+  m_page.opensFolder();
   m_page.browser().open(request.location);
 }
 
@@ -219,11 +220,13 @@ void WorkbenchController::select(const luciole::WorkbenchEntryRequest& request) 
         list->scrollToIndex(*index);
       }
     }
+    m_page.goToList();
     m_page.requestSync();
     return;
   }
   // An entry deeper than the folder: its own folder opens with it selected.
   if (const auto parent = request.location.parent()) {
+    m_page.opensFolder();
     browser.open(*parent);
     m_page.revealOnReload({request.location});
   }

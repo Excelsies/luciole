@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_controller.h"
 
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -35,6 +36,7 @@ namespace luciole {
       return bar;
     }
     const auto& reason = m_offer->reason;
+    const bool both = !reason.empty() && !m_remark.empty();
     return {
         .shown = true,
         .editing = false,
@@ -42,7 +44,7 @@ namespace luciole {
         .reason = reason,
         .saveAvailable = false,
         .unsaved = false,
-        .notice = reason.empty() ? m_remark : reason,
+        .notice = both ? std::format("{} {}", reason, m_remark) : reason + m_remark,
     };
   }
 } // namespace luciole

@@ -119,6 +119,12 @@ namespace {
       children().front()->arrange(renderer, {0.0F, 0.0F, rect.width, rect.height});
     }
   };
+
+  // Actions that lead to another folder, wherever the user finds them: a key, a button, a menu.
+  bool opensFolderOfItsOwn(luciole::BrowserAction action) {
+    using enum luciole::BrowserAction;
+    return action == Back || action == Forward || action == Up || action == Home || action == Root;
+  }
 } // namespace
 
 BrowserPage::BrowserPage(
@@ -401,7 +407,9 @@ void BrowserPage::setEditing(PageEditing editing) {
   if (!editing.textFocused
       || !editing.key
       || !editing.keeps
-      || !editing.pressed
+      || !editing.keepsText
+      || !editing.stay
+      || !editing.heard
       || !editing.unsaved
       || !editing.saving
       || !editing.leave
@@ -815,6 +823,9 @@ void BrowserPage::focusChanged(InputArea* focused) {
     }
   }
   m_detailsHeader.focusChanged(focused);
+  if (!m_keys.opening()) { // else the folder decides, once it is there
+    updateKeys();
+  }
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
@@ -1167,9 +1178,6 @@ void BrowserPage::outputChanged(wl_output* output) {
 }
 
 void BrowserPage::pointer(const PointerEvent& event) {
-  if (m_editing && event.type == PointerEvent::Type::Button && event.pressed) {
-    m_editing->pressed();
-  }
   if (m_dialogDropdown.pointer(event)) {
     return;
   }
@@ -1275,6 +1283,10 @@ void BrowserPage::pointer(const PointerEvent& event) {
   if (page) {
     m_workbench.pointer(event, x, y);
   }
+  const bool pressed = page && event.type == PointerEvent::Type::Button && event.pressed;
+  if (pressed && pressesList(x, y)) {
+    goToList();
+  }
   if (page && millerPointer(event, x, y)) {
     return;
   }
@@ -1334,6 +1346,9 @@ void BrowserPage::pointer(const PointerEvent& event) {
     }
   }
   dispatchPointer(*input, event, x, y);
+  if (pressed && m_editing && m_locationBar.textFocused()) {
+    m_editing->stay(); // what is typed now is for that field
+  }
   if (input == &m_submenus.dispatcher() && event.type != PointerEvent::Type::Leave) {
     m_submenus.pointer();
   }
@@ -1530,26 +1545,6 @@ void BrowserPage::dispatchPointer(InputDispatcher& input, const PointerEvent& ev
   }
 }
 
-void BrowserPage::keyboard(const KeyboardEvent& event) {
-  if (m_dismissed == m_activePopup.generation()) {
-    closePopup(); // keys that come together with the one that dismissed it are not for it any more
-  }
-  if (!m_editing || !m_editing->keeps(event, m_popupSurface != nullptr)) {
-    routeKey(event);
-  }
-}
-
-bool BrowserPage::lateKey(const KeyboardEvent& event) {
-  using enum ActivePopup::Kind;
-  const auto kind = m_activePopup.kind();
-  const bool popup = m_popupSurface != nullptr;
-  if (popup ? kind != Uses && kind != RenameUses && kind != Menu : !editorFocused()) {
-    return false; // never the file list
-  }
-  routeKey(event);
-  return true;
-}
-
 void BrowserPage::routeKey(const KeyboardEvent& event) {
   // An open dropdown has the keys, whether it belongs to a dialog or to the window.
   if (m_dialogDropdown.key(event)) {
@@ -1600,8 +1595,11 @@ void BrowserPage::routeKey(const KeyboardEvent& event) {
     m_menuController.key(event);
     return;
   }
-  if (editorFocused() && m_editing->key(event)) {
-    return;
+  if (m_keys.editor()) {
+    m_keys.goToEditor();
+    if (m_editing->key(event)) {
+      return;
+    }
   }
   if (m_archiveController.key(event) || m_diskUsageController.key(event)) {
     return;
@@ -1613,6 +1611,9 @@ void BrowserPage::routeKey(const KeyboardEvent& event) {
     if (!m_locationBar.escapeKey(event)) {
       m_chooser.cancel();
     }
+    return;
+  }
+  if (nobodysKey(event)) {
     return;
   }
   // Enter on a file list without a focused or selected item answers with the folder itself, as a chooser's
@@ -1945,6 +1946,9 @@ void BrowserPage::dispatchAction(Action action, const luciole::ActionRequest& re
     actionError(i18n::tr(state.reasonKey));
     return;
   }
+  if (opensFolderOfItsOwn(action)) {
+    opensFolder();
+  }
   m_statusBar.clearMessage();
   m_fileKeys.clearTypeahead();
   if (!m_renameController.editingFile()) {
@@ -2157,13 +2161,13 @@ void BrowserPage::runAction(
       {Action::TargetTerminal,
        [](BrowserPage& page, const Call& call) { page.openTerminal(call.targets.front().location()); }},
       {Action::OpenAdmin, [](BrowserPage& page, const Call& call) {
-        if (const auto target = call.targets.front().location().administratorLocation()) { page.browser().open(*target); }
+        if (const auto target = call.targets.front().location().administratorLocation()) { page.opensFolder(); page.browser().open(*target); }
       }},
       {Action::OpenCurrentAdmin, [](BrowserPage& page, const Call& call) {
-        if (const auto target = call.request.folder->administratorLocation()) { page.browser().open(*target); }
+        if (const auto target = call.request.folder->administratorLocation()) { page.opensFolder(); page.browser().open(*target); }
       }},
       {Action::LeaveAdmin, [](BrowserPage& page, const Call& call) {
-        if (const auto target = call.request.folder->unprivilegedLocation()) { page.browser().open(*target); }
+        if (const auto target = call.request.folder->unprivilegedLocation()) { page.opensFolder(); page.browser().open(*target); }
       }},
       {Action::DiskUsage,
        [](BrowserPage& page, const Call& call) { page.m_diskUsageController.open(*call.request.folder); }},
@@ -3356,6 +3360,7 @@ void BrowserPage::prepareFrame(bool, bool layout) {
   m_workbench.onFrame();
   m_workbench.editor().onFrame();
   m_workbench.editor().watch(browser().model());
+  updateKeys(); // a folder may be shown now, and the editor closed
   if (m_browserDirty) {
     m_browserDirty = false;
     m_renameController.syncPlaceEditors();
@@ -3945,7 +3950,8 @@ Node& BrowserPage::sceneRoot() { return *m_root; }
 
 bool BrowserPage::showsFileCursor() const {
   // The cursor shows only after keyboard input, like every focus indicator.
-  return m_fileKeys.keyboardFocus()
+  return m_keys.page()
+      && m_fileKeys.keyboardFocus()
       && InputDispatcher::keyboardModality()
       && m_list != nullptr
       && m_list->focusArea()->focused();

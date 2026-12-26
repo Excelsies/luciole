@@ -89,8 +89,9 @@ namespace luciole {
       // Whether `area` has the keyboard, and giving it the keyboard.
       std::function<bool(const InputArea& area)> focused;
       std::function<void(InputArea& area)> focus;
-      // Giving the keyboard to the file list, when the editor that had it closes or its slot goes out of sight.
-      std::function<void()> focusList;
+      // Giving the focus to the file list, when the editor that had it closes or its slot goes out of sight. The keys
+      // are the list's then only when the user closed the editor (`asked`).
+      std::function<void(bool asked)> focusList;
       // The listing listed `file` anew after a save replaced it: the list's cursor, gone with the old entry, goes back
       // to it.
       std::function<void(const Location& file)> reveal;
@@ -115,6 +116,10 @@ namespace luciole {
       // Optional: a key that waited for what the editor was doing goes to the editor, or to its menu or dialog; false
       // when neither has the keyboard. Without it only the editor gets such keys.
       std::function<bool(const InputArea::KeyData& key)> lateKey = nullptr;
+      // Optional: the same for text of an input method.
+      std::function<bool(const TextInputEdit& edit)> lateText = nullptr;
+      // Optional: a file is on its way to the editor, and what is typed from now on is not for the list.
+      std::function<void()> awaited = nullptr;
       // Optional: asks for a new name and for the places to put it in.
       std::function<void(Renaming renaming)> rename = nullptr;
     };
@@ -193,8 +198,13 @@ namespace luciole {
     // Every key comes here first: true when it is kept until what the editor is doing is done, which may be to open
     // another file. `popup` tells whether a menu or dialog has the keyboard.
     bool keeps(const InputArea::KeyData& key, bool popup);
-    // The pointer chose something else than the file that is to open: what was typed for that is given up.
-    void pressed();
+    // Text of an input method that comes while a file is on its way: true when it is kept for that one.
+    bool keepsText(const TextInputEdit& edit);
+    // The user went to the list or to another folder: the file that was to be edited is only shown, and what was typed
+    // for it is given up.
+    void stay();
+    // What the bar said of the keys before was read.
+    void heard();
     // An open table cell field commits first, so its text counts.
     bool unsaved();
     bool saving() const { return m_gate.saving() || renaming(); }
@@ -233,7 +243,10 @@ namespace luciole {
     void waitForEditor();
     // It will not come; what was typed for it is given up.
     void stopWaiting();
-    void stay();
+    // Whether a file is still on its way; no longer than it may take.
+    bool waitsForEditor();
+    // A question is open that is not answered yet, or whose answer does not lead to another file.
+    bool asksNow() const;
     bool late(const InputArea::KeyData& key);
     void remark(const std::string& sentence);
 
@@ -244,6 +257,8 @@ namespace luciole {
       std::chrono::steady_clock::time_point until;
     };
     void travel(TextTarget to, bool back);
+    // Leaves the edited file, asking about its changes, for the place in another one.
+    void depart(TextTarget to, std::optional<TextTarget> from, bool back);
     void left(std::optional<TextTarget> from, bool back);
     void findUses(incant::Places places);
     // preview_edit_rename.cpp
@@ -372,12 +387,15 @@ namespace luciole {
     std::string m_notice;
     std::string m_refusal; // why the last save wrote nothing, in the place of the notice until the next save or edit
     std::string m_remark;  // why the last command came to nothing, in the place of the notice until the next key
+    std::chrono::steady_clock::time_point m_remarkStays; // and until then in any case
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
     std::vector<TextTarget> m_history; // the places jumped away from, the last one at the end
     std::optional<Destination> m_destination;
     std::shared_ptr<EditorLine> m_line = std::make_shared<EditorLine>();
     std::optional<EditorLine::Turn> m_editorComes;
+    std::optional<CancelToken> m_looksAhead; // the look at a file before the edited one is left for it
+    bool m_stops = false;                    // the user closes the editor, perhaps after a question
     // Whether the dialog that looks for a declaration has one to choose; gone with that dialog.
     std::weak_ptr<bool> m_declarationListed;
     bool m_editorShown = false;

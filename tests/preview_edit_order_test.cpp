@@ -1,4 +1,5 @@
 #include "app/page/preview_edit_engine.h"
+#include "app/page/uses_dialog.h"
 #include "config/text_places.h"
 #include "incant/engine_path.h"
 #include "late_engine.h"
@@ -142,6 +143,24 @@ namespace {
     TEST_CHECK(!keeps(XKB_KEY_Down));
   }
 
+  // The window that searches is closed: what was typed for the place it was to find goes nowhere.
+  void endsWithTheSearch() {
+    const Files files;
+    files.write("a.rs", "fn main() { away(); }\n");
+    const auto program = incant::findEngine(incant::EnginePlaces::fromProcess()).value();
+    EditorLine line;
+    std::size_t dropped = 0;
+    line.onGivenUp = [&](std::size_t count) { dropped += count; };
+    std::optional<UsesDialog> dialog(
+        std::in_place, at(files, "a.rs"),
+        incant::Places{.of = incant::PlacesOf::Declarations, .name = "away", .places = {}}, program,
+        UsesDialog::Hooks{.close = [] {}, .changed = [] {}, .chosen = [](const TextTarget&) {}}, line.turn()
+    );
+    TEST_CHECK(line.keeps({.sym = 'a', .utf32 = 'a', .pressed = true}) && dropped == 0);
+    dialog.reset();
+    TEST_CHECK(dropped == 1 && line.idle());
+  }
+
   // The question about unsaved changes gets its keys, and nothing typed before it was there.
   void asksFirst(::test::SceneCapture& capture) {
     const Files files;
@@ -162,45 +181,75 @@ namespace {
     TEST_CHECK(rig.content() == "XYone\n" && rig.listKeys.empty() && rig.opens.empty());
   }
 
-  // The file does not come: what was typed for it is dropped, and the keys are the list's again after that.
+  // The file does not come: what was typed for it is dropped, and so is what comes after that, until the user goes to
+  // the list.
   void givesUp(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.rs", "one\n");
     files.write("b.rs", "two\n");
     EngineRig rig(files, capture);
-    // By the pointer, which chooses something else.
+    const auto nobodys = [&](std::uint32_t sym) { return !rig.key(sym, 0, sym) && rig.listKeys.empty(); };
+    const auto lists = [&](std::uint32_t sym) {
+      return !rig.key(sym, 0, sym) && std::exchange(rig.listKeys, {}) == std::string(1, static_cast<char>(sym));
+    };
+    // By the user, who went to the list.
     rig.edit("a.rs");
     rig.editor->goTo(at(files, "b.rs"), 0);
+    rig.frames([&] { return !rig.opens.empty(); });
     rig.remove();
-    rig.editor->pressed();
+    rig.editor->stay();
     rig.idle();
     TEST_CHECK(rig.bar().notice == kGivenUp && rig.listKeys.empty() && !rig.editor->file());
-    TEST_CHECK(!rig.key('a', 0, 'a'));
-    TEST_CHECK(rig.listKeys == "a");
-    rig.listKeys.clear();
-    // Because it cannot be edited.
+    TEST_CHECK(nobodys('a') && rig.bar().notice == kGivenUp); // for the page to say
+    rig.keys.goToPage();
+    TEST_CHECK(lists('a') && rig.bar().notice.empty());
+    // Because it cannot be edited, which is known before the text is left: it stays, and has the keys that follow.
+    const auto opened = [&] {
+      rig.opens.clear();
+      rig.editor->goTo(at(files, "b.rs"), 0);
+      rig.remove();
+    };
+    const auto link = [&] {
+      fs::remove(files.folder / "b.rs");
+      fs::create_symlink(files.folder / "a.rs", files.folder / "b.rs");
+      rig.idle();
+    };
     rig.edit("a.rs");
+    link();
+    opened();
+    rig.frames([&] { return !rig.bar().notice.empty(); });
+    TEST_CHECK(rig.bar().notice == "This is a link: open its target to edit it. What was typed after it was dropped.");
+    TEST_CHECK(rig.opens.empty() && rig.editor->textFocused() && rig.content() == "one\n");
+    TEST_CHECK(rig.bar().notice.starts_with("This is a link")); // long enough to be read
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice.empty()); // until the next key
+    // Because it cannot be edited any more once it is shown.
     fs::remove(files.folder / "b.rs");
-    fs::create_symlink(files.folder / "a.rs", files.folder / "b.rs");
-    rig.idle();
-    rig.editor->goTo(at(files, "b.rs"), 0);
-    rig.remove();
+    files.write("b.rs", "two\n");
+    opened();
+    rig.frames([&] { return !rig.opens.empty(); });
+    link();
     rig.show("b.rs");
     rig.frames([&] { return !rig.bar().reason.empty(); });
     rig.idle();
     TEST_CHECK(!rig.editor->file() && rig.listKeys.empty() && !rig.bar().enableAvailable);
-    TEST_CHECK(!rig.key('b', 0, 'b'));
-    TEST_CHECK(rig.listKeys == "b");
-    rig.listKeys.clear();
+    TEST_CHECK(nobodys('b'));
+    rig.keys.goToPage();
+    TEST_CHECK(lists('b'));
     // Or shows nothing that could be, and has no bar but for this.
-    files.write("c.bin", std::string("\0\1\2\0", 4));
+    files.write("c.bin", "text\n");
     rig.idle();
     rig.edit("a.rs");
+    rig.opens.clear();
     rig.editor->goTo(at(files, "c.bin"), 0);
+    rig.frames([&] { return !rig.opens.empty(); });
     rig.remove();
+    files.write("c.bin", std::string("\0\1\2\0", 4));
+    rig.idle();
     rig.show("c.bin");
     rig.frames([&] { return !rig.bar().shown; });
-    rig.editor->pressed();
+    rig.editor->stay();
     rig.frames([&] { return rig.bar().shown; });
     TEST_CHECK(rig.bar().notice == kGivenUp && !rig.bar().enableAvailable && rig.listKeys.empty());
     // By Escape, as long as nothing is typed for it: the file is shown then, and not edited.
@@ -208,11 +257,11 @@ namespace {
     files.write("b.rs", "two\n");
     rig.idle();
     rig.edit("a.rs");
+    rig.opens.clear();
     rig.editor->goTo(at(files, "b.rs"), 0);
+    rig.frames([&] { return !rig.opens.empty(); });
     TEST_CHECK(rig.key(XKB_KEY_Escape) && rig.listKeys.empty());
-    TEST_CHECK(!rig.key('q', 0, 'q')); // nothing waits any more
-    TEST_CHECK(rig.listKeys == "q");
-    rig.listKeys.clear();
+    TEST_CHECK(nobodys('q')); // nothing waits any more, but the list is not where the keys were
     rig.show("b.rs");
     rig.frames([&] { return rig.offered(); });
     rig.idle();
@@ -220,20 +269,77 @@ namespace {
     rig.click(rig.slot().enableEditingButton());
     TEST_CHECK(rig.key(XKB_KEY_Escape));
     rig.idle();
-    TEST_CHECK(!rig.editor->file() && rig.bar().enableAvailable && rig.listKeys.empty());
-    // Because nothing ever shows it.
+    TEST_CHECK(!rig.editor->file() && rig.bar().enableAvailable && nobodys('r'));
+    // Or before the text is left, which stays then.
     rig.edit("a.rs");
+    rig.opens.clear();
+    rig.editor->goTo(at(files, "b.rs"), 0);
+    TEST_CHECK(rig.editor->keeps({.sym = XKB_KEY_Escape, .pressed = true}, false));
+    rig.idle();
+    rig.type("X");
+    TEST_CHECK(rig.opens.empty() && rig.content() == "Xone\n");
+    // Not by Escape once something was typed: that stands in the line, and closes the other file when it is there.
+    opened();
+    rig.frames([&] { return !rig.opens.empty(); });
+    TEST_CHECK(rig.key(XKB_KEY_Escape) && rig.bar().notice.empty());
+    rig.show("b.rs");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.editor->file() == at(files, "b.rs") && rig.listKeys.empty());
+    const auto asked = *std::exchange(rig.question, std::nullopt);
+    asked.no();
+    asked.closed();
+    rig.idle();
+    rig.edit("a.rs");
+    // Because nothing ever shows it.
     const auto start = std::chrono::steady_clock::now();
-    rig.editor->goTo(at(files, "nowhere.rs"), 0);
-    rig.remove();
+    opened();
     while (rig.bar().notice.empty() && std::chrono::steady_clock::now() - start < EditorLine::kPatience * 2) {
       rig.frame();
       std::this_thread::sleep_for(std::chrono::milliseconds(2));
     }
     TEST_CHECK(rig.bar().notice == kGivenUp && rig.listKeys.empty());
     TEST_CHECK(std::chrono::steady_clock::now() - start >= EditorLine::kPatience);
-    TEST_CHECK(!rig.key('c', 0, 'c'));
-    TEST_CHECK(rig.listKeys == "c" && rig.bar().notice.empty());
+    TEST_CHECK(nobodys('c') && rig.bar().notice == kGivenUp);
+    // Also when nothing was typed until then: what comes after that has nothing to wait for.
+    rig.edit("a.rs");
+    rig.opens.clear();
+    rig.editor->goTo(at(files, "b.rs"), 0);
+    rig.frames([&] { return !rig.opens.empty(); });
+    std::this_thread::sleep_for(EditorLine::kPatience);
+    TEST_CHECK(!rig.editor->keeps({.sym = XKB_KEY_Delete, .pressed = true}, false));
+  }
+
+  // Why the file is not edited is known, so nothing goes on waiting for it: long before the time is over.
+  void givesUpAtOnce(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "one\n");
+    const std::string key = "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n";
+    // Its start tells, or all of it.
+    for (const auto& now : {key, std::string(100'000, '\n') + key}) {
+      files.write("b.rs", "two\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.rs");
+      rig.editor->goTo(at(files, "b.rs"), 0);
+      rig.frames([&] { return !rig.opens.empty(); });
+      const auto start = std::chrono::steady_clock::now();
+      rig.remove();
+      files.write("b.rs", now);
+      rig.idle();
+      rig.show("b.rs");
+      rig.frames([&] { return !rig.bar().notice.empty(); });
+      TEST_CHECK(rig.bar().notice.ends_with(kGivenUp) && !rig.editor->file() && rig.listKeys.empty());
+      TEST_CHECK(std::chrono::steady_clock::now() - start < EditorLine::kPatience);
+    }
+    // Another file was chosen while this one is read.
+    files.write("b.rs", "two\n");
+    EngineRig rig(files, capture);
+    rig.visit("a.rs");
+    const auto& rows = rig.listModel().rows();
+    const auto other = std::ranges::find_if(rows, [&](auto id) { return rig.listModel().entry(id)->name == "b.rs"; });
+    rig.slot().onEnableEditing();
+    TEST_CHECK(rig.editor->keeps({.sym = XKB_KEY_Delete, .pressed = true}, false) && rig.bar().notice.empty());
+    rig.editor->offer(rig.listModel().entry(*other));
+    TEST_CHECK(rig.bar().notice == kGivenUp && !rig.editor->file() && rig.listKeys.empty());
   }
 
   // Enable Editing takes the keyboard before the file is there.
@@ -479,8 +585,10 @@ int main() {
   const luciole::test::LateEngine engine;
   waitsForAnotherFile(*capture, engine);
   letsTheSearchBeEnded(*capture);
+  endsWithTheSearch();
   asksFirst(*capture);
   givesUp(*capture);
+  givesUpAtOnce(*capture);
   waitsForTheEditor(*capture, engine);
   waitsForThePlace(*capture, engine);
   goesByName(*capture);

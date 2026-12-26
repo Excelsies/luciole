@@ -1,4 +1,5 @@
 #include "app/page/preview_edit_controller.h"
+#include "app/page/preview_edit_engine.h"
 #include "config/text_places.h"
 
 #include <algorithm>
@@ -12,6 +13,8 @@ namespace luciole {
     constexpr std::size_t kMostPlacesBack = 50;
     // A file that is not shown and read by then no longer opens by itself.
     constexpr auto kPatience = std::chrono::seconds(10);
+    // So long the bar says why the text is still the one before, whatever is typed.
+    constexpr auto kReadable = std::chrono::seconds(3);
   } // namespace
 
   void PreviewEditController::goTo(const Location& file, std::uint32_t position) {
@@ -64,6 +67,40 @@ namespace luciole {
       return;
     }
     waitForEditor();
+    if (!m_session) {
+      depart(std::move(to), std::move(from), back);
+      return;
+    }
+    // The text stays when the other file cannot be edited: that is looked for first, on a worker.
+    if (m_looksAhead) {
+      m_looksAhead->cancel();
+    }
+    m_looksAhead = CancelToken{};
+    const auto file = to.file;
+    startEditLook(
+        file, *m_looksAhead,
+        [this, alive = std::weak_ptr<int>(m_alive), token = *m_looksAhead, to = std::move(to), from = std::move(from),
+         back](const std::optional<std::string>& refusal) mutable {
+          if (alive.expired() || token.cancelled()) {
+            return;
+          }
+          m_looksAhead.reset();
+          if (!waitsForEditor()) {
+            return; // it took too long
+          }
+          if (refusal && m_session) {
+            m_remark = *refusal;
+            stopWaiting(); // which tells of dropped keys as well
+            remark(m_remark);
+            m_remarkStays = std::chrono::steady_clock::now() + kReadable; // the user may be typing for the other file
+          } else {
+            depart(std::move(to), std::move(from), back);
+          }
+        }
+    );
+  }
+
+  void PreviewEditController::depart(TextTarget to, std::optional<TextTarget> from, bool back) {
     auto away = [this, alive = std::weak_ptr<int>(m_alive), to = std::move(to), from = std::move(from), back] {
       if (alive.expired()) {
         return; // the page went

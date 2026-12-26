@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/page/key_owner.h"
 #include "app/page/preview_edit_controller.h"
 #include "app/page/workbench_preview.h"
 #include "browser/miller_columns.h"
@@ -151,6 +152,7 @@ namespace luciole::test::edit {
     bool popup = false;                                      // a menu or dialog of the editor has the keyboard
     std::string popupKeys;                                   // what that got
     std::string listKeys;                                    // what the file list got
+    KeyOwner keys;                                           // as the page's
     std::vector<Location> opens;                             // files the editor asked the list to show
     std::vector<Location> scripts;                           // files the user's scripts were asked for
     std::vector<std::string> links;                          // addresses of links clicked
@@ -185,7 +187,14 @@ namespace luciole::test::edit {
           .clipboard = &clipboard,
           .focused = [this](const InputArea& area) { return dispatcher.focusedArea() == &area; },
           .focus = [this](InputArea& area) { dispatcher.setFocus(&area); },
-          .focusList = [this] { dispatcher.setFocus(listFocus); },
+          .focusList =
+              [this](bool asked) {
+                keys.update(editor->textFocused(), 0, true);
+                if (asked) {
+                  keys.goToPage();
+                }
+                dispatcher.setFocus(listFocus);
+              },
           .reveal =
               [this](const Location& file) {
                 if (restoreCursor(listModel(), file)) {
@@ -227,6 +236,8 @@ namespace luciole::test::edit {
           .link = [this](const Location& address) { links.push_back(address.uri()); },
           .lateKey =
               [this](const InputArea::KeyData& key) { return (popup || editor->textFocused()) && (route(key), true); },
+          .lateText = [this](const TextInputEdit& edit) { return lateText(edit); },
+          .awaited = [this] { keys.goToEditor(); },
           .rename = [this](auto asked) { renaming = std::move(asked); },
       });
       mount();
@@ -416,16 +427,29 @@ namespace luciole::test::edit {
       TEST_CHECK(bar().editing && !bar().unsaved && !bar().saveAvailable);
     }
 
-    // As BrowserPage::routeKey(): to a popup, or to the editor while it has the keyboard, or to the list.
+    // As BrowserPage::lateText().
+    bool lateText(const TextInputEdit& edit) const {
+      const auto* const area = editor->textFocused() ? dispatcher.focusedArea() : nullptr;
+      auto* const client = area != nullptr ? area->textInputClient() : nullptr;
+      return client != nullptr && (client->textInputApplyEdit(edit), true);
+    }
+
+    // As BrowserPage::routeKey(): to a popup, or to the editor while it has the keyboard, or to the list while the
+    // page has the keys.
     bool route(const InputArea::KeyData& key) {
       if (popup) {
         popupKeys += static_cast<char>(key.sym);
         return true;
       }
       if (editor->textFocused()) {
+        keys.update(true, 0, true);
         return editor->key(key);
       }
-      listKeys += static_cast<char>(key.sym);
+      keys.update(false, 0, true);
+      if (keys.page()) {
+        editor->heard();
+        listKeys += static_cast<char>(key.sym);
+      }
       return false;
     }
     // A key offered as the page offers it: kept while the editor has it wait.

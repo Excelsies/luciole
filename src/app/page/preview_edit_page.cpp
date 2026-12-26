@@ -184,8 +184,11 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
             }
           },
       .focusList =
-          [&page] {
+          [&page](bool asked) {
             if (page.active()) {
+              if (asked) {
+                page.goToList();
+              }
               page.focusFileList();
             }
           },
@@ -248,6 +251,8 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
       .link = std::move(launch),
       .lateKey = [&page](const InputArea::KeyData& key) { return page.lateKey(keyboardEvent(key)); },
+      .lateText = [&page](const TextInputEdit& edit) { return page.lateText(edit); },
+      .awaited = [&page] { page.awaitEditor(); },
       .rename = [&page](auto renaming) { showRename(page, std::move(renaming)); },
   });
 }
@@ -257,7 +262,9 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
       .textFocused = [&editor] { return editor.textFocused(); },
       .key = [&editor](const KeyboardEvent& event) { return editor.key(keyData(event)); },
       .keeps = [&editor](const KeyboardEvent& event, bool popup) { return editor.keeps(keyData(event), popup); },
-      .pressed = [&editor] { editor.pressed(); },
+      .keepsText = [&editor](const TextInputEdit& edit) { return editor.keepsText(edit); },
+      .stay = [&editor] { editor.stay(); },
+      .heard = [&editor] { editor.heard(); },
       .unsaved = [&editor] { return editor.unsaved(); },
       .saving = [&editor] { return editor.saving(); },
       .leave = [&editor](

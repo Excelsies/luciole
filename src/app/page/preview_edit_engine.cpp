@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_engine.h"
 
+#include "app/page/preview_edit_table.h"
 #include "app/page/preview_edit_text.h"
 #include "core/deferred_call.h"
 #include "core/input/key_modifiers.h"
@@ -7,6 +8,7 @@
 #include "fs/background_job.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
+#include "imaging/text_encoding.h"
 #include "model/private_key.h"
 #include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_view.h"
@@ -16,6 +18,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <filesystem>
 #include <format>
 #include <glib.h>
 #include <limits>
@@ -87,6 +90,42 @@ namespace luciole {
         token, [location = std::move(location), token, probe] { return readStart(location, token, probe); },
         [done = std::move(done)](JobResult<Reply> reply) mutable {
           done(reply ? std::move(*reply) : std::unexpected(readRefusal(reply.error())));
+        }
+    );
+  }
+
+  void startEditLook(
+      Location location, const CancelToken& token,
+      std::move_only_function<void(std::optional<std::string> refusal)> done
+  ) {
+    using Refusal = std::optional<std::string>;
+    runJob<Refusal>(
+        token,
+        [location = std::move(location), token] -> Refusal {
+          std::error_code ignored;
+          if (const auto path = location.nativePath(); path && std::filesystem::is_symlink(*path, ignored)) {
+            return i18n::tr(kLinkReadOnlyKey);
+          }
+          if (auto refused = editRefusal(location)) {
+            return refused;
+          }
+          const auto read = readUserFile(location, kEngineProbeBytes, token);
+          if (!read) {
+            return readRefusal(read.error());
+          }
+          if (read->identity.size > kEngineByteLimit) {
+            return i18n::tr(kTooLargeForEngineKey);
+          }
+          if (containsPrivateKey(read->bytes)) {
+            return i18n::tr("editing.unavailable.private-key");
+          }
+          if (read->bytes.contains('\0') && !detectWideText(read->bytes)) {
+            return i18n::tr("editing.unavailable.not-utf8");
+          }
+          return std::nullopt;
+        },
+        [done = std::move(done)](JobResult<Refusal> reply) mutable {
+          done(reply ? std::move(*reply) : readRefusal(reply.error()));
         }
     );
   }

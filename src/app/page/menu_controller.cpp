@@ -592,6 +592,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
         std::move(entries),
         [this](int action) {
           if (action == 1) {
+            m_page.opensFolder();
             m_page.browser().open(luciole::Location::recent());
           } else if (action == 9) {
             m_preferences.submit({{luciole::BrowserPreference::ShowRecent, false}});
@@ -608,6 +609,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
         std::move(entries),
         [this](int action) {
           if (action == 1) {
+            m_page.opensFolder();
             m_page.browser().open(luciole::Location::network());
           } else if (action == 9) {
             m_preferences.submit({{luciole::BrowserPreference::ShowNetwork, false}});
@@ -619,7 +621,12 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
   }
   if (!m_pins.contains(bookmark.location)) {
     showContextMenu(
-        std::move(entries), [this, location = bookmark.location](int) { m_page.browser().open(location); }, {x, y, 1, 1}
+        std::move(entries),
+        [this, location = bookmark.location](int) {
+          m_page.opensFolder();
+          m_page.browser().open(location);
+        },
+        {x, y, 1, 1}
     );
     return;
   }
@@ -700,6 +707,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
           return;
         }
         if (action == 1) {
+          m_page.opensFolder();
           m_page.browser().open(bookmark.location);
         } else if (action == 2) {
           m_pins.remove(bookmark.location);

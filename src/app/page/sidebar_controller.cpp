@@ -198,6 +198,7 @@ void SidebarController::configureCallbacks() {
   m_places->setShowRecent(m_showRecent);
   m_places->setOpenCallback([this](const luciole::Location& location) {
     m_page.setActionMessage({});
+    m_page.opensFolder();
     m_page.browser().open(location);
     dismissDrawer();
     m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
@@ -220,6 +221,7 @@ void SidebarController::configureCallbacks() {
 
 void SidebarController::openDrive(const std::string& key) {
   m_page.setActionMessage({});
+  m_page.opensFolder();
   m_page.browser().openDrive(m_drives, key, [this, lifetime = std::weak_ptr(m_lifetime)](const std::string& error) {
     if (lifetime.expired()) {
       return;

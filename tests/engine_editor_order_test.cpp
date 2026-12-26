@@ -486,6 +486,46 @@ namespace {
     }
   }
 
+  // What was given up is not done when the answer it waited for comes after all.
+  void endsWhatIsGivenUp(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    Page page(capture);
+    const auto before = page.content();
+    const auto selected = page.text->rows().selections;
+    page.clipboard.text = "Z";
+    page.clipboard.hold = true;
+    page.offerStep(key("Ctrl+v", 'v', kCtrl));
+    page.line->giveUp();
+    page.clipboard.answer();
+    page.calm();
+    TEST_CHECK(page.content() == before);
+    engine.delay(200, 200, 1);
+    page.offerStep(letter('X'));
+    page.offerStep(key("Ctrl+d", 'd', kCtrl)); // which goes by the text there is then
+    TEST_CHECK(page.dropped.empty() && !page.view->settled());
+    page.line->giveUp();
+    page.calm();
+    engine.delay(0, 0, 1);
+    TEST_CHECK(page.dropped == std::vector<std::size_t>{2});
+    TEST_CHECK(page.text->rows().selections == std::vector{caret(selected.front().head + 1)});
+  }
+
+  // The answer that a key waits for is there, and its turn comes with the next round of the main loop: a place asked
+  // for in between comes after it.
+  void goesAfterWhatWaits(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    Page page(capture);
+    engine.delay(200, 200, 1);
+    page.offerStep(letter('X'));
+    page.offerStep(key("Ctrl+d", 'd', kCtrl));
+    while (!page.text->settled()) {
+      g_main_context_iteration(nullptr, FALSE);
+      std::this_thread::sleep_for(std::chrono::microseconds(200));
+    }
+    engine.delay(0, 0, 1);
+    page.view->goTo(0);
+    page.calm();
+    TEST_CHECK(page.text->rows().selections == std::vector{caret(0)});
+  }
+
   // Steps in any order. LUCIOLE_RANDOM_KEYS="first count length most" runs others than the few that are run here.
   void anyOrder(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
     unsigned first = 1;
@@ -570,6 +610,8 @@ int main() {
   if (std::getenv("LUCIOLE_RANDOM_KEYS") == nullptr) {
     waitsForAnswers(*capture, engine);
     dropsWhatNothingTakes(*capture, engine);
+    endsWhatIsGivenUp(*capture, engine);
+    goesAfterWhatWaits(*capture, engine);
   }
   anyOrder(*capture, engine);
   return 0;

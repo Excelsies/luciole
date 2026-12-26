@@ -41,6 +41,10 @@ EngineEditorView::EngineEditorView(
   if (!m_line) {
     m_line = std::make_shared<luciole::EditorLine>();
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return visible() && (key(pressed), true); };
+    m_line->onText = [this](const TextInputEdit& edit) {
+      auto* const client = visible() ? keyArea().textInputClient() : nullptr;
+      return client != nullptr && (client->textInputApplyEdit(edit), true);
+    };
     m_line->onGivenUp = [this](std::size_t) { say(i18n::tr("editing.keys.given-up")); };
   }
   setClipChildren(true);

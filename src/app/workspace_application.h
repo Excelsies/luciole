@@ -125,6 +125,8 @@ public:
   bool running();
   void keyboard(const KeyboardEvent& event);
   void pointer(const PointerEvent& event);
+  // The page the keys of the window used last go to, or none.
+  BrowserPage* focusedPage() const;
 
 private:
   void clearExternalDrops();
@@ -149,6 +151,8 @@ private:
       luciole::TabId previous, PageOpening opening
   );
   void select(luciole::WindowId window, luciole::TabId tab);
+  // The user goes to another tab, and to its file list unless the editor had the focus there.
+  void goTo(luciole::WindowId window, luciole::TabId tab);
   void defer(
       luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command,
       std::optional<luciole::Location> location = std::nullopt

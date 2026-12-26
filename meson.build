@@ -954,7 +954,11 @@ app_palette_dep = declare_dependency(link_with: app_palette_lib, include_directo
   dependencies: [ui_dep, fs_dep],
 )
 
-app = executable('luciole',
+app_window_deps = [app_jobs_dep, app_workbench_dep, app_close_dep, app_palette_dep, ui_dep, clipboard_dep, platform_dep, imaging_dep, system_dep,
+  event_loop_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, noctalia_ui_dep, wayland_client,
+  dependency('threads')]
+# The windows and their pages, everything of the application but its entry, so a test can run them.
+app_window_lib = static_library('luciole-app-window',
   files(
     'src/app/application.cpp',
     'src/app/cli.cpp',
@@ -969,6 +973,7 @@ app = executable('luciole',
     'src/app/page/archive_controller.cpp',
     'src/app/page/batch_rename_controller.cpp',
     'src/app/page/browser_page.cpp',
+    'src/app/page/browser_page_keys.cpp',
     'src/app/page/create_controller.cpp',
     'src/app/page/details_header_controller.cpp',
     'src/app/page/disk_usage_controller.cpp',
@@ -1004,16 +1009,22 @@ app = executable('luciole',
     'src/app/startup_trace.cpp',
     'src/app/workspace_application.cpp',
     'src/app/workspace_leaving.cpp',
-    'src/main.cpp',
   ),
   build_info,
   build_revision,
+  include_directories: include_directories('src', '.'),
+  dependencies: app_window_deps,
+)
+app_window_dep = declare_dependency(link_with: app_window_lib, include_directories: src_inc,
+  dependencies: app_window_deps,
+)
+
+app = executable('luciole',
+  files('src/main.cpp'),
   completions,
   app_icon,
   include_directories: include_directories('src', '.'),
-  dependencies: [app_jobs_dep, app_workbench_dep, app_close_dep, app_palette_dep, ui_dep, clipboard_dep, platform_dep, imaging_dep, system_dep,
-    event_loop_dep, browser_dep, config_dep, operations_dep, thumbnails_dep, noctalia_ui_dep, wayland_client,
-    dependency('threads')],
+  dependencies: [app_window_dep],
   install: true,
 )
 

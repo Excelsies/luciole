@@ -58,16 +58,26 @@ namespace luciole {
     }
   }
 
-  bool EditorLine::keeps(const Key& key) {
+  bool EditorLine::keepsItem(const auto& item) {
     if (idle() || m_gives) {
       return false;
     }
-    add(key);
+    add(item);
     goOn();
     return true;
   }
 
-  void EditorLine::add(std::variant<Key, Step> next) {
+  bool EditorLine::keeps(const Key& key) { return keepsItem(key); }
+  bool EditorLine::keeps(const Text& text) { return keepsItem(text); }
+
+  void EditorLine::waitsItself() {
+    m_itself = true;
+    if (!m_patience.active()) {
+      wait();
+    }
+  }
+
+  void EditorLine::add(Item next) {
     m_waiting.push_back(std::move(next));
     if (!m_patience.active()) {
       wait();
@@ -83,6 +93,10 @@ namespace luciole {
       return; // it was given up
     }
     m_held = nullptr;
+    m_itself = false;
+    if (m_waiting.empty()) {
+      m_patience.stop();
+    }
     goOn();
   }
 
@@ -113,18 +127,24 @@ namespace luciole {
     const auto now = turn();
     if (auto* const key = std::get_if<Key>(&step)) {
       give(*key);
+    } else if (auto* const text = std::get_if<Text>(&step)) {
+      give(*text);
     } else {
       std::get<Step>(step)(now);
     }
   }
 
-  void EditorLine::give(const Key& key) {
+  void EditorLine::give(const Key& key) { giveItem(onKey, key); }
+  void EditorLine::give(const Text& text) { giveItem(onText, text); }
+
+  void EditorLine::giveItem(const auto& to, const auto& item) {
     const auto self = m_self;
+    m_itself = false; // it is done now, unless it asks for something itself
     m_gives = true;
-    const auto to = onKey; // which may end the line, and itself with it
-    const bool taken = to && to(key);
+    const auto taker = to; // which may end the line, and itself with it
+    const bool taken = taker && taker(item);
     if (*self == nullptr) {
-      return; // the key ended the line
+      return; // it ended the line
     }
     m_gives = false;
     if (!taken && onGivenUp) {
@@ -134,10 +154,10 @@ namespace luciole {
 
   void EditorLine::giveUp() {
     m_patience.stop();
-    const auto gone = std::exchange(m_waiting, {});
+    const auto gone = std::exchange(m_waiting, {}).size() + (std::exchange(m_itself, false) ? 1 : 0);
     m_held = nullptr;
-    if (!gone.empty() && onGivenUp) {
-      onGivenUp(gone.size());
+    if (gone > 0 && onGivenUp) {
+      onGivenUp(gone);
     }
   }
 } // namespace luciole

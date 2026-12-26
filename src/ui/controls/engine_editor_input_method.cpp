@@ -54,12 +54,18 @@ TextInputState EngineEditorView::textInputState() const {
 }
 
 void EngineEditorView::textInputApplyEdit(const TextInputEdit& edit) {
-  if (visible()) {
-    m_line->run([this, alive = std::weak_ptr<int>(m_alive), edit](Turn turn) {
-      if (!alive.expired()) {
-        whenCalm(std::move(turn), [this, edit](const Turn& turn) { applyInputMethod(turn, edit); });
-      }
-    });
+  if (!visible() || m_line->keeps(edit)) {
+    return;
+  }
+  const auto turn = m_line->turn();
+  if (!calm()) {
+    // As a key: what is asked for now may open a field, and the text is for what has the keyboard then.
+    m_line->waitsItself();
+    whenCalm(turn, [this, edit](const Turn& /*turn*/) { m_line->give(edit); });
+    return;
+  }
+  if (m_places == nullptr) { // a list that has the keys has a field for texts, or takes none
+    applyInputMethod(turn, edit);
   }
 }
 
