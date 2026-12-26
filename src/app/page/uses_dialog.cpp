@@ -16,6 +16,7 @@
 namespace luciole {
   namespace {
     constexpr std::size_t kRows = 16;
+    constexpr int kNoteLines = 6;
     constexpr std::size_t kMostTextBytes = 300; // of a line, which the row cuts at its width anyway
 
     // Whether a use in another file declares the name for this one: no plain use, no import and no parameter.
@@ -35,6 +36,14 @@ namespace luciole {
       text.shrink_to_fit();
     }
     return text;
+  }
+
+  std::string aboutTheEnd(const ProjectUses::End& end) {
+    std::string out = end.failure.empty() ? std::string() : i18n::tr("editing.uses.failed", "reason", end.failure);
+    if (end.cut) {
+      out += std::format("{}{}", out.empty() ? "" : " ", i18n::tr("editing.uses.cut"));
+    }
+    return out;
   }
 
   UsesDialog::UsesDialog(
@@ -60,6 +69,12 @@ namespace luciole {
                        : i18n::tr("editing.uses.title", "name", own.name),
             "search", m_hooks.close
         ),
+        ui::label(
+            {.out = &m_note,
+             .color = colorSpecFromRole(ColorRole::OnSurfaceVariant),
+             .maxLines = kNoteLines,
+             .visible = false}
+        ),
         std::move(list)
     );
     applyDialogStyle(*m_root);
@@ -77,7 +92,7 @@ namespace luciole {
               ); // told apart from a file of that name in another folder
             }
             add(Location::fromPath(found.file.native()), found.name, found.identity, found.places);
-            say(i18n::tr("editing.uses.searching"));
+            tellCount();
             m_hooks.changed();
           },
           [this](const ProjectUses::End& end) { ended(end); }
@@ -86,7 +101,7 @@ namespace luciole {
     if (!m_search) {
       m_turn.reset();
     }
-    say(m_search ? i18n::tr("editing.uses.searching") : std::string());
+    tellCount();
   }
 
   UsesDialog::~UsesDialog() {
@@ -127,11 +142,11 @@ namespace luciole {
     }
   }
 
-  void UsesDialog::say(const std::string& remark) {
+  void UsesDialog::tellCount() {
     auto status = m_declares ? i18n::tr("editing.declaration.found", "count", m_uses)
                              : i18n::tr("editing.uses.found", "uses", m_uses, "files", m_files);
-    if (!remark.empty()) {
-      status += std::format(" · {}", remark);
+    if (m_search) {
+      status += std::format(" · {}", i18n::tr("editing.uses.searching"));
     }
     m_list->setTitle(status);
   }
@@ -146,19 +161,22 @@ namespace luciole {
       chosen(target);
       return;
     }
-    if (!end.failure.empty()) {
-      say(i18n::tr("editing.uses.failed", "reason", end.failure));
-    } else if (end.cut) {
-      say(i18n::tr("editing.uses.cut"));
-    } else if (end.by == ListedBy::FailedGit) {
-      say(i18n::tr("editing.uses.git-failed"));
-    } else if (end.leftOutCount > 0) {
-      say(i18n::tr("editing.uses.left-out", "count", end.leftOutCount));
-    } else if (m_declares && m_uses == 0) {
-      m_list->setTitle(i18n::tr("editing.declaration.none"));
-    } else {
-      say({});
+    auto remarks = aboutTheEnd(end);
+    const auto add = [&](const std::string& remark) {
+      remarks += std::format("{}{}", remarks.empty() ? "" : " ", remark);
+    };
+    if (end.leftOutCount > 0) {
+      add(i18n::tr("editing.uses.left-out", "count", end.leftOutCount));
     }
+    if (end.by == ListedBy::FailedGit) {
+      add(i18n::tr("editing.uses.git-failed"));
+    }
+    tellCount();
+    if (m_declares && m_uses == 0 && remarks.empty()) {
+      m_list->setTitle(i18n::tr("editing.declaration.none"));
+    }
+    m_note->setText(remarks);
+    m_note->setVisible(!remarks.empty());
     m_hooks.changed();
   }
 } // namespace luciole

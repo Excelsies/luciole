@@ -23,7 +23,6 @@ namespace luciole::git {
     constexpr std::chrono::milliseconds kCancelCheck{50};
     constexpr std::chrono::milliseconds kExitCheck{1};
     constexpr std::size_t kReadStep = std::size_t{64} * 1024;
-    constexpr std::size_t kComplaintLimit = 2000;
 
     // Settings of a repository that could start a program or reach another machine, set back. Those of git's commands
     // here that could run a filter or a text converter are not used, or are told not to.
@@ -209,7 +208,7 @@ namespace luciole::git {
       if (ends[1].revents != 0 && !take(complaints.value, out.complaint)) {
         complaints.reset();
       }
-      out.complaint.resize(std::min(out.complaint.size(), kComplaintLimit));
+      out.complaint.resize(std::min(out.complaint.size(), limits.complaint));
     }
     auto status = exitStatus(child, token, deadline);
     if (!status) {

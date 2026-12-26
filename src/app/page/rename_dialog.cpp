@@ -23,7 +23,7 @@ namespace luciole {
   namespace {
     using Check = PlaceList::Check;
     constexpr std::size_t kRows = 14;
-    constexpr int kNoteLines = 6;
+    constexpr int kNoteLines = 9;
     constexpr std::size_t kLongestName = 1000; // in bytes, as the engine's longest
 
     // Which files were not looked at, by who told them.
@@ -142,7 +142,6 @@ namespace luciole {
           },
           [this](const ProjectUses::End& end) { searched(end); }
       );
-      m_remark = i18n::tr("editing.uses.searching");
     }
     refresh();
   }
@@ -226,19 +225,15 @@ namespace luciole {
   void RenameDialog::searched(const ProjectUses::End& end) {
     m_search.reset();
     m_refused = false;
-    if (!end.failure.empty()) {
-      m_remark = i18n::tr("editing.uses.failed", "reason", end.failure);
-    } else if (end.cut) {
-      m_remark = i18n::tr("editing.uses.cut");
-    } else {
-      m_remark.clear();
-    }
     for (const auto& file : end.leftOut) {
       leaveOut(file.name, whyLeftOut(file));
     }
     m_leftOutCount += end.leftOutCount - end.leftOut.size();
     listLeftOut();
-    m_note->setText(std::format("{} {}", i18n::tr("editing.rename.note"), aboutFiles(end.by)));
+    const auto about = aboutTheEnd(end);
+    m_note->setText(
+        std::format("{} {}{}{}", i18n::tr("editing.rename.note"), aboutFiles(end.by), about.empty() ? "" : " ", about)
+    );
     refresh();
     m_hooks.changed();
   }
@@ -252,8 +247,8 @@ namespace luciole {
     if (m_leftOutCount > 0) {
       status += std::format(" · {}", i18n::tr("editing.rename.left-out", "count", m_leftOutCount));
     }
-    if (!m_remark.empty()) {
-      status += std::format(" · {}", m_remark);
+    if (m_search) {
+      status += std::format(" · {}", i18n::tr("editing.uses.searching"));
     }
     const auto why = refusal();
     if (m_refused) {
@@ -347,9 +342,6 @@ namespace luciole {
     auto status = i18n::tr("editing.rename.ended", "changed", changed, "unchanged", m_told.size() - changed);
     if (m_leftOutCount > 0) {
       status += std::format(" · {}", i18n::tr("editing.rename.left-out", "count", m_leftOutCount));
-    }
-    if (!m_remark.empty()) {
-      status += std::format(" · {}", m_remark); // files that were not reached are in no list
     }
     m_list->setTitle(status);
     m_cancel->setText(i18n::tr("common.close"));

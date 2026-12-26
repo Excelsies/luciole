@@ -17,11 +17,12 @@ namespace luciole::git {
   struct Limits {
     std::size_t output = 0; // bytes of standard output
     std::chrono::milliseconds time{0};
+    std::size_t complaint = 2000; // bytes of standard error that are kept
   };
   struct Output {
     int status = 0; // the exit status
     std::string bytes;
-    std::string complaint; // the start of standard error, for the log
+    std::string complaint; // the start of standard error
   };
   enum class RunProblem : std::uint8_t {
     NotStarted, // there is no git, or it could not be started

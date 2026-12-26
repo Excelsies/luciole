@@ -12,6 +12,8 @@
 #include <fcntl.h>
 #include <format>
 #include <glib.h>
+#include <memory>
+#include <span>
 #include <sys/stat.h>
 #include <system_error>
 #include <unistd.h>
@@ -22,6 +24,7 @@ namespace luciole {
     namespace fs = std::filesystem;
     constexpr Logger kLog("text-engine");
     constexpr std::size_t kMostListBytes = std::size_t{64} * 1024 * 1024;
+    constexpr std::size_t kMostComplaints = std::size_t{256} * 1024; // of git, in bytes
     constexpr auto kGitPatience = std::chrono::seconds(30);
     // One call of readCandidates() ends once it has any of these.
     constexpr std::size_t kFilesAtOnce = 4;
@@ -34,16 +37,33 @@ namespace luciole {
       return fs::exists(fs::symlink_status(folder / ".git", error));
     }
 
+    // The folders that git says it could not open. It ends well all the same.
+    std::vector<std::string> unreadFolders(std::string_view complaint) {
+      constexpr std::string_view kSays = "warning: could not open directory '";
+      std::vector<std::string> out;
+      while (!complaint.empty()) {
+        auto line = complaint.substr(0, complaint.find('\n'));
+        complaint.remove_prefix(std::min(complaint.size(), line.size() + 1));
+        if (line.starts_with(kSays)) {
+          line.remove_prefix(kSays.size());
+          out.emplace_back(line.substr(0, line.rfind("': ")));
+        }
+      }
+      return out;
+    }
+
     std::optional<ProjectFiles> listRepository(const fs::path& root, const CancelToken& token) {
       const auto listed = git::run(
           root, {"ls-files", "-z", "--cached", "--others", "--exclude-standard", "--deduplicate"},
-          {.output = kMostListBytes, .time = kGitPatience}, token
+          {.output = kMostListBytes, .time = kGitPatience, .complaint = kMostComplaints}, token
       );
       if (!listed || listed->status != 0) {
         return std::nullopt;
       }
       const std::string_view names = listed->bytes;
       ProjectFiles out;
+      out.unread = unreadFolders(listed->complaint);
+      out.cut = listed->complaint.size() == kMostComplaints; // it may have named others
       for (std::size_t at = 0; at < names.size();) {
         const auto end = std::min(names.find('\0', at), names.size());
         if (out.names.size() == kMostProjectFiles) {
@@ -98,6 +118,25 @@ namespace luciole {
     // A pipe does not make this wait.
     std::expected<Fd, int> openToRead(int folder, const std::string& name) {
       return openBelow(folder, name, O_RDONLY | O_NONBLOCK | O_NOCTTY);
+    }
+
+    // The name in UTF-16, in both orders of its bytes; none when it is no UTF-8.
+    std::vector<std::string> wideForms(std::string_view name) {
+      glong units = 0;
+      const std::unique_ptr<gunichar2, decltype(&g_free)> wide(
+          g_utf8_to_utf16(name.data(), static_cast<glong>(name.size()), nullptr, &units, nullptr), &g_free
+      );
+      if (!wide) {
+        return {};
+      }
+      std::vector<std::string> out(2);
+      for (const auto unit : std::span(wide.get(), static_cast<std::size_t>(units))) {
+        const auto low = static_cast<char>(unit & 0xFFU);
+        const auto high = static_cast<char>(unit >> 8U);
+        out[0] += {low, high};
+        out[1] += {high, low};
+      }
+      return out;
     }
 
     struct Text {
@@ -192,6 +231,7 @@ namespace luciole {
     if (!folder.valid() || name.empty()) {
       return out;
     }
+    const auto wide = wideForms(name);
     const auto skipped = except.lexically_relative(root).native();
     struct stat excepted{};
     const bool exists = ::stat(except.c_str(), &excepted) == 0;
@@ -217,6 +257,11 @@ namespace luciole {
       const bool holds = !text.leftOut && text.bytes.contains(name);
       if (holds && g_utf8_validate_len(text.bytes.data(), text.bytes.size(), nullptr) == FALSE) {
         text.leftOut = LeftOutFor::Text; // a NUL byte is not valid either
+      }
+      // Hardly a text in UTF-16 is without a NUL byte, and no other text has one.
+      if (!holds && !text.leftOut && text.bytes.contains('\0')) {
+        const bool holdsWide = std::ranges::any_of(wide, [&](const auto& form) { return text.bytes.contains(form); });
+        text.leftOut = holdsWide ? std::optional(LeftOutFor::Text) : std::nullopt;
       }
       if (text.leftOut) {
         out.leftOut.push_back({.name = names[at], .why = *text.leftOut});

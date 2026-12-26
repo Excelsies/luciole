@@ -6,6 +6,7 @@
 #include "no_openat2.h"
 #include "temp_folder.h"
 #include "ui/controls/flex.h"
+#include "ui/controls/label.h"
 #include "ui/controls/place_list.h"
 
 #include <algorithm>
@@ -162,6 +163,22 @@ namespace {
     TEST_CHECK(listed({.root = tree.root, .repository = true}, ListedBy::Git) == expected);
     g_unsetenv("GIT_DIR");
     TEST_CHECK(!fs::exists(ran));
+    // Folders git cannot read, which it does not fail on. One that it ignores is not asked for.
+    tree.write("shut/it's/a.txt", "");
+    tree.write("shut: \"\xE9/b.txt", "");
+    const std::vector<fs::path> shut{tree.root / "shut/it's", tree.root / "shut: \"\xE9", tree.root / "out"};
+    for (const auto& folder : shut) {
+      TEST_CHECK(::chmod(folder.c_str(), 0) == 0);
+    }
+    if (::geteuid() != 0) {
+      auto files = listProject({.root = tree.root, .repository = true}, CancelToken{});
+      TEST_CHECK(files.by == ListedBy::Git && !files.cut && files.names.size() == expected.size());
+      std::ranges::sort(files.unread);
+      TEST_CHECK(files.unread == (std::vector<std::string>{"shut/it's/", "shut: \"\xE9/"}));
+    }
+    for (const auto& folder : shut) {
+      TEST_CHECK(::chmod(folder.c_str(), 0700) == 0);
+    }
     return true;
   }
 
@@ -178,6 +195,9 @@ namespace {
     add("latin.c", "wanted \xE9");
     add("binary.c", std::string("wanted\0", 7));
     add("other.bin", std::string_view("\0\1\xE9", 3)); // without the name
+    add("wide.c", std::string("\xFF\xFEw\0a\0n\0t\0e\0d\0", 14));
+    add("wide-other.c", std::string("\xFE\xFF\0w\0a\0n\0t\0e\0d", 14));
+    add("wide-without.c", std::string("w\0a\0n\0t\0", 8));
     add("sub/yes.c", "is wanted");
     fs::create_symlink(tree.root / "edited.c", tree.root / "link.c");
     TEST_CHECK(::mkfifo((tree.root / "pipe.c").c_str(), 0600) == 0);
@@ -210,10 +230,19 @@ namespace {
     TEST_CHECK(leftOut.size() == read.leftOut.size());
     if (::geteuid() != 0) {
       TEST_CHECK(leftOut["closed.c"] == LeftOutFor::Reading && leftOut["closed/in.c"] == LeftOutFor::Reading);
-      TEST_CHECK(leftOut.size() == 5);
+      TEST_CHECK(leftOut.size() == 7);
     }
     TEST_CHECK(leftOut["large.c"] == LeftOutFor::Size && leftOut["latin.c"] == LeftOutFor::Text);
-    TEST_CHECK(leftOut["binary.c"] == LeftOutFor::Text);
+    TEST_CHECK(leftOut["binary.c"] == LeftOutFor::Text && leftOut["wide.c"] == LeftOutFor::Text);
+    TEST_CHECK(leftOut["wide-other.c"] == LeftOutFor::Text);
+    // A name that is wide itself, in a text without the letters of others.
+    const std::vector<std::string> wide{"wide-name.c"};
+    tree.write(wide[0], std::string("\xE9\0\x3D\xD8\0\xDE", 6)); // U+00E9 and U+1F600
+    read = readCandidates(tree.root, wide, 0, "\u00E9\U0001F600", {}, CancelToken{});
+    TEST_CHECK(read.files.empty() && read.leftOut.size() == 1 && read.leftOut[0].why == LeftOutFor::Text);
+    read = readCandidates(tree.root, names, 0, "wanted\xFF", {}, CancelToken{}); // no name in any
+    TEST_CHECK(std::ranges::none_of(read.leftOut, [](const auto& left) { return left.why == LeftOutFor::Text; }));
+    read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
     std::erase(names, "closed.c");
     std::erase(names, "closed/in.c");
     for (int i = 0; i < 6; ++i) {
@@ -386,7 +415,7 @@ namespace {
       Rig::until([&] { return !failed.searching(); });
       TEST_CHECK(failed.list().count() == 2);
       const auto start = i18n::tr("editing.uses.failed", "reason", "the process ended");
-      TEST_CHECK(failed.list().title().contains(start));
+      TEST_CHECK(failed.note().visible() && failed.note().text().starts_with(start));
     }
     // Without an engine there is this text only.
     UsesDialog alone(file, own, std::nullopt, hooks());
@@ -442,21 +471,46 @@ namespace {
     luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "declarations-dialog", 1);
     open("nowhere", program());
     TEST_CHECK(dialog && dialog->list().count() == 0 && dialog->list().title() == "This project does not declare it.");
+    TEST_CHECK(!dialog->note().visible());
     luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "declarations-dialog-none", 1);
     dialog->list().key({.sym = XKB_KEY_Return, .utf32 = 0, .modifiers = 0, .pressed = true});
     // It could be declared where the search cannot look.
     tree.write("latin.rs", "fn nowhere() {} // \xE9");
     open("nowhere", program());
-    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · not searched: 1");
+    const auto leftOut = i18n::tr("editing.uses.left-out", "count", 1);
+    const auto gitFailed = i18n::tr("editing.uses.git-failed");
+    const auto says = [&](const std::string& note) {
+      return dialog
+          && dialog->list().title() == "Found: 0"
+          && dialog->note().visible()
+          && dialog->note().text() == note;
+    };
+    TEST_CHECK(says(leftOut));
     fs::remove(tree.root / "latin.rs");
+    // Also for one in UTF-16.
+    tree.write("wide.rs", std::string("n\0o\0w\0h\0e\0r\0e\0\n\0", 16));
+    open("nowhere", program());
+    TEST_CHECK(says(leftOut));
     std::ofstream(tree.root / ".git/config") << "[core\n"; // which git does not read
     open("nowhere", program());
-    TEST_CHECK(dialog && dialog->list().title() == "Found: 0 · Git could not list the files");
+    TEST_CHECK(says(leftOut + " " + gitFailed));
+    luciole::test::engine::keep(capture.capture(*root, 600, 560, 1), "declarations-dialog-not-whole", 1);
+    open("nowhere", "/bin/false"); // which no file goes to
+    TEST_CHECK(says(leftOut + " " + gitFailed));
+    tree.write("other.rs", "nowhere");
+    open("nowhere", "/bin/false");
+    const auto failed = i18n::tr("editing.uses.failed", "reason", "the process ended");
+    TEST_CHECK(says(failed + " " + leftOut + " " + gitFailed));
+    luciole::test::engine::keep(capture.capture(*root, 600, 560, 1), "declarations-dialog-failed", 1);
+    fs::remove(tree.root / "other.rs");
+    fs::remove(tree.root / "wide.rs");
+    open("nowhere", program());
+    TEST_CHECK(says(gitFailed));
     fs::remove_all(tree.root / ".git");
     TEST_CHECK(tree.git("init -q"));
     // A search that did not end well has not seen all, so nothing is gone to by itself.
     open("total", "/bin/false");
-    TEST_CHECK(dialog && dialog->list().title().starts_with("Found: 0 · the search ended early"));
+    TEST_CHECK(says(failed));
     open("total", std::nullopt);
     TEST_CHECK(dialog && chosen.size() == 1);
     // Neither has one that left out a file that is too large.

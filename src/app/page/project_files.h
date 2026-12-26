@@ -54,7 +54,7 @@ namespace luciole {
   enum class LeftOutFor : std::uint8_t {
     Size,    // it may have it
     Reading, // it cannot be read, so it may have it
-    Text,    // its bytes hold the name, but it is not UTF-8 or has a NUL byte
+    Text,    // its bytes hold the name, as UTF-8 or UTF-16, but it is not UTF-8 or has a NUL byte
     Engine,  // which refused it
     Folder,  // it is one that could not be read
   };

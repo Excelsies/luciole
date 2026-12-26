@@ -17,12 +17,17 @@
 
 class Flex;
 class InputArea;
+class Label;
 
 namespace luciole {
   class PlaceList;
 
   // Of a line, as much as a row can show.
   std::string shortened(std::string text);
+
+  // Why a search may not have seen all places, in sentences: that it failed, and that it stopped at a limit. Empty when
+  // neither is so.
+  std::string aboutTheEnd(const ProjectUses::End& end);
 
   // The uses of a name in the files of a project, listed as they are found, to choose one from; or the places that
   // declare it, of which a single one is chosen by itself once all files were searched; what is typed waits for that in
@@ -53,18 +58,20 @@ namespace luciole {
     std::unique_ptr<Flex> takeRoot();
     InputArea& focusArea() const;
     PlaceList& list() const { return *m_list; }
+    const Label& note() const { return *m_note; }
     bool searching() const { return m_search != nullptr; }
 
   private:
     void
     add(const Location& file, const std::string& name, const std::optional<UserFileIdentity>& identity,
         std::vector<incant::Place> places);
-    // The count so far, and a remark when there is one.
-    void say(const std::string& remark);
+    // The count so far, and that the search goes on.
+    void tellCount();
     void ended(const ProjectUses::End& end);
 
     Hooks m_hooks;
     std::unique_ptr<Flex> m_root;
+    Label* m_note = nullptr; // all that the search has to say; hidden while that is nothing
     PlaceList* m_list = nullptr;
     std::string m_name;
     std::vector<TextTarget> m_targets; // one for each item of the list

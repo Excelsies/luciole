@@ -422,12 +422,12 @@
       "too-large": "Only part of this file fits here: it is larger than 1 MiB."
     },
     "uses": {
-      "cut": "there are more",
-      "failed": "the search ended early: {reason}",
+      "cut": "There are more places or files than are looked at.",
+      "failed": "The search ended early: {reason}.",
       "folder-unreadable": "This folder cannot be read.",
       "found": "Found: {uses} · Files: {files}",
-      "git-failed": "Git could not list the files",
-      "left-out": "not searched: {count}",
+      "git-failed": "Git could not list the files, so ones that it ignores may be among these.",
+      "left-out": "Files and folders not searched: {count}.",
       "not-text": "It has the name, but is not UTF-8 text.",
       "over-limit": "It is larger than 4 MiB.",
       "refused": "The text engine refused it: {reason}.",
