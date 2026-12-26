@@ -68,6 +68,8 @@ namespace luciole {
     // The count so far, and that the search goes on.
     void tellCount();
     void ended(const ProjectUses::End& end);
+    // All that keeps the list from being whole, over it, or that there is nothing to find.
+    void tellRemarks(const ProjectUses::End& end);
 
     Hooks m_hooks;
     std::unique_ptr<Flex> m_root;
@@ -79,6 +81,7 @@ namespace luciole {
     std::size_t m_uses = 0;
     std::size_t m_files = 0;
     bool m_declares = false; // looks for declarations
+    bool m_ownCut = false;   // the edited text may have more than were given
     std::unique_ptr<ProjectUses> m_search;
   };
 } // namespace luciole

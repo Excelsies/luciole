@@ -18,6 +18,7 @@ namespace luciole {
   class ProjectUses {
   public:
     static constexpr std::size_t kMostPlaces = 20'000;
+    static constexpr std::size_t kMostInFile = 10'000; // the engine stops there, so a file with as many may have more
 
     struct Found {
       std::filesystem::path file;

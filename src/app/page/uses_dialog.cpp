@@ -79,6 +79,7 @@ namespace luciole {
     );
     applyDialogStyle(*m_root);
     const auto path = file.nativePath();
+    m_ownCut = own.places.size() >= ProjectUses::kMostInFile;
     if (!own.places.empty()) {
       add(file, path ? std::filesystem::path(*path).filename().native() : file.uri(), std::nullopt, own.places);
     }
@@ -98,10 +99,13 @@ namespace luciole {
           [this](const ProjectUses::End& end) { ended(end); }
       );
     }
+    tellCount();
     if (!m_search) {
       m_turn.reset();
+      if (m_ownCut) {
+        tellRemarks(ProjectUses::End{});
+      }
     }
-    tellCount();
   }
 
   UsesDialog::~UsesDialog() {
@@ -155,13 +159,20 @@ namespace luciole {
     m_search.reset();
     m_turn.reset();
     // Not when files were left out, which may have others.
-    if (m_declares && m_uses == 1 && end.failure.empty() && !end.cut && end.leftOutCount == 0) {
+    if (m_declares && m_uses == 1 && end.failure.empty() && !end.cut && !m_ownCut && end.leftOutCount == 0) {
       const auto chosen = m_hooks.chosen; // which may destroy this
       const auto target = m_targets.back();
       chosen(target);
       return;
     }
-    auto remarks = aboutTheEnd(end);
+    tellRemarks(end);
+    m_hooks.changed();
+  }
+
+  void UsesDialog::tellRemarks(const ProjectUses::End& end) {
+    auto whole = end;
+    whole.cut = end.cut || m_ownCut;
+    auto remarks = aboutTheEnd(whole);
     const auto add = [&](const std::string& remark) {
       remarks += std::format("{}{}", remarks.empty() ? "" : " ", remark);
     };
@@ -177,6 +188,5 @@ namespace luciole {
     }
     m_note->setText(remarks);
     m_note->setVisible(!remarks.empty());
-    m_hooks.changed();
   }
 } // namespace luciole

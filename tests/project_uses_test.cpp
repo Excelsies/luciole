@@ -517,6 +517,40 @@ namespace {
     TEST_CHECK(says(failed));
     open("total", std::nullopt);
     TEST_CHECK(dialog && chosen.size() == 1);
+    // Nor one of a file with more uses than the engine tells, which may be declared after them.
+    std::string many;
+    for (std::size_t i = 0; i < ProjectUses::kMostInFile; ++i) {
+      many += "nowhere;\n";
+    }
+    tree.write("many.rs", many + "fn nowhere() {}\n");
+    open("nowhere", program());
+    TEST_CHECK(says(i18n::tr("editing.uses.cut")));
+    tree.write("many.rs", many.substr(many.find('\n') + 1)); // one less is all of them
+    open("nowhere", program());
+    TEST_CHECK(dialog && dialog->list().title() == "This project does not declare it." && !dialog->note().visible());
+    fs::remove(tree.root / "many.rs");
+    // The same goes for the text being edited, with a search or without.
+    const UsesDialog::Hooks quiet{.close = [] {}, .changed = [] {}, .chosen = [](const auto&) {}, .listed = {}};
+    for (const bool searches : {false, true}) {
+      incant::Places own{.name = "nowhere", .places = {}};
+      own.places.resize(ProjectUses::kMostInFile);
+      UsesDialog uses(file, own, searches ? program() : std::nullopt, quiet);
+      const auto shown = uses.takeRoot();
+      Rig::until([&] { return !uses.searching(); });
+      TEST_CHECK(uses.note().visible() && uses.note().text() == i18n::tr("editing.uses.cut"));
+      own.places.pop_back();
+      UsesDialog fewer(file, own, searches ? program() : std::nullopt, quiet);
+      const auto other = fewer.takeRoot();
+      Rig::until([&] { return !fewer.searching(); });
+      TEST_CHECK(!fewer.note().visible());
+    }
+    // So the only one elsewhere is not gone to by itself either.
+    incant::Places full{.of = incant::PlacesOf::Declarations, .name = "alone", .places = {}};
+    full.places.resize(ProjectUses::kMostInFile);
+    UsesDialog kept(file, full, program(), quiet);
+    const auto keptRoot = kept.takeRoot();
+    Rig::until([&] { return !kept.searching(); });
+    TEST_CHECK(kept.list().count() == 2 && kept.note().text() == i18n::tr("editing.uses.cut"));
     // Neither has one that left out a file that is too large.
     tree.write("large.rs", std::string(kProjectFileLimit + 1, '\n'));
     open("alone", program());

@@ -107,6 +107,7 @@ namespace luciole {
     }
     if (auto* uses = std::get_if<incant::Places>(&reply); uses != nullptr && !uses->places.empty()) {
       m_places += uses->places.size();
+      m_end.cut = m_end.cut || uses->places.size() >= kMostInFile;
       const std::weak_ptr<int> alive = m_alive;
       const auto found = m_found; // which may drop this search
       found({.file = m_listing->root / name, .name = name, .places = std::move(uses->places), .identity = identity});

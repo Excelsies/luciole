@@ -51,7 +51,7 @@ namespace luciole {
       std::function<void(InputArea& area)> focus; // gives it the keyboard
     };
     // The engine tells no more uses of a file than this, so a file with as many is left out.
-    static constexpr std::size_t kMostInFile = 10'000;
+    static constexpr std::size_t kMostInFile = ProjectUses::kMostInFile;
 
     // `own` are the uses in the text being edited.
     RenameDialog(const Location& file, incant::Places own, std::optional<std::filesystem::path> program, Hooks hooks);
