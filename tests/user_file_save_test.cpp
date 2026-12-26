@@ -24,10 +24,13 @@
 #include <iterator>
 #include <optional>
 #include <print>
+#include <sched.h>
 #include <set>
 #include <string>
+#include <sys/mount.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/xattr.h>
 #include <thread>
 #include <unistd.h>
@@ -75,12 +78,12 @@ extern "C" int renameat(int fromFolder, const char* from, int toFolder, const ch
   return injected(renameatError) ? -1 : real(fromFolder, from, toFolder, to);
 }
 
-extern "C" char* realpath(const char* path, char* resolved) noexcept {
+extern "C" char* realpath(const char* name, char* resolved) noexcept {
   static const auto real = libc<char* (*)(const char*, char*)>("realpath");
   if (const auto run = std::exchange(onNextPlace, {})) {
     run();
   }
-  return real(path, resolved);
+  return real(name, resolved);
 }
 
 extern "C" int fsync(int fd) {
@@ -657,6 +660,63 @@ namespace {
     TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing && !refused.found && !fs::exists(path));
   }
 
+  // A file whose place cannot be told is read, and not saved: the path of the place is that of another file or of none.
+  void testReadsWithoutAPlace() {
+    const Fixture fixture;
+    const auto folder = fs::canonical(fixture.directory);
+    const auto readsOnly = [](const fs::path& name, const std::string& bytes) {
+      const auto read = load(name);
+      TEST_CHECK(read.bytes == bytes && read.place.empty());
+      TEST_CHECK(read.identity == load(name).identity);
+      const auto refused = save(name, "edited", read);
+      TEST_CHECK(refused.status == Status::LeadsElsewhere && !refused.message.empty());
+      const auto anew = luciole::createUserFile({at(name), read.place}, "edited", 0600, {});
+      TEST_CHECK(anew.status == Status::LeadsElsewhere);
+      TEST_CHECK(load(name).bytes == bytes);
+    };
+    // A deleted file that is still open.
+    write(folder / "gone", "deleted");
+    const int held = ::open((folder / "gone").c_str(), O_RDONLY | O_CLOEXEC);
+    TEST_CHECK(held >= 0);
+    const auto name = std::format("/proc/self/fd/{}", held);
+    TEST_CHECK(load(name).place == folder / "gone"); // it has one until then
+    fs::remove(folder / "gone");
+    readsOnly(name, "deleted");
+    TEST_CHECK(::close(held) == 0 && fs::is_empty(folder));
+    // A file as another process sees it, with another folder mounted there.
+    fs::create_directories(folder / "sub");
+    fs::create_directories(folder / "far");
+    write(folder / "sub/a", "here");
+    write(folder / "far/a", "there");
+    write(folder / "far/b", "only there");
+    std::array<int, 2> ready{};
+    TEST_CHECK(::pipe2(ready.data(), O_CLOEXEC) == 0);
+    const auto child = ::fork();
+    TEST_CHECK(child >= 0);
+    if (child == 0) {
+      const bool mounted = ::unshare(CLONE_NEWUSER | CLONE_NEWNS) == 0
+          && ::mount((folder / "far").c_str(), (folder / "sub").c_str(), nullptr, MS_BIND, nullptr) == 0;
+      const char told = mounted ? 'm' : 'n';
+      if (::write(ready[1], &told, 1) == 1) {
+        ::pause();
+      }
+      ::_exit(0);
+    }
+    char told = 0;
+    TEST_CHECK(::read(ready[0], &told, 1) == 1);
+    if (told == 'm') {
+      const fs::path there = std::format("/proc/{}/root{}", child, (folder / "sub").native());
+      readsOnly(there / "a", "there");
+      readsOnly(there / "b", "only there");
+      TEST_CHECK(contents(folder / "sub/a") == "here" && names(folder / "sub") == std::set<std::string>{"a"});
+      TEST_CHECK(contents(folder / "far/a") == "there" && names(folder / "far").size() == 2);
+    } else {
+      std::println("skipped the view of another process: nothing can be mounted here");
+    }
+    TEST_CHECK(::kill(child, SIGKILL) == 0 && ::waitpid(child, nullptr, 0) == child);
+    TEST_CHECK(::close(ready[0]) == 0 && ::close(ready[1]) == 0);
+  }
+
   // A save goes to the file that was opened: a name that leads elsewhere since gets a sentence that says where,
   // whatever is there and whenever that happened, and nothing is written.
   void testGoesWhereItWasOpened() {
@@ -798,6 +858,7 @@ int main() {
   testFailureLeavesNothing();
   testSystemRefusals();
   testLargeSaveAndChainedSaves();
+  testReadsWithoutAPlace();
   testGoesWhereItWasOpened();
   testConcurrentSavesOfOneRevision();
   testWorkerJobs();

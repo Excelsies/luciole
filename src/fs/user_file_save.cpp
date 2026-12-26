@@ -489,13 +489,18 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
   content.identity = identityOf(after);
   content.mode = after.st_mode & 07777;
   auto place = placeOf(*path);
-  if (content.identity != identityOf(before)
-      || !place
-      || ::stat(place->c_str(), &named) != 0
-      || !sameIdentity(named, after)) { // the name leads to another file by now
+  const auto isThisFile = [&](const std::filesystem::path& at) {
+    return ::stat(at.c_str(), &named) == 0 && sameIdentity(named, after);
+  };
+  const bool told = place && isThisFile(*place);
+  // The path of the place may be of another file, or of none, while the name still leads to this one: under /proc for a
+  // process that sees other mounts, or for a deleted file. Without a place the file can be read and is never saved.
+  if (content.identity != identityOf(before) || (!told && !isThisFile(*path))) {
     return std::unexpected(readError(FileErrorKind::Changed, i18n::tr("editing.read.changed")));
   }
-  content.place = std::move(*place);
+  if (told) {
+    content.place = std::move(*place);
+  }
   return content;
 }
 
