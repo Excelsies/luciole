@@ -137,6 +137,8 @@ namespace luciole {
     std::function<void()> onSave;
     std::function<void()> onStopEditing;
     std::function<void(bool formatted)> onShowFormatted;
+    // The content is freed after this, for whatever reason; who keeps a pointer into it lets that go here.
+    std::function<void()> onContentLeaves;
     // The button that opens the file's changes, only while they are available.
     std::function<void()> onShowChanges;
 

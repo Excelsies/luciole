@@ -1218,6 +1218,23 @@ namespace {
     TEST_CHECK((failing.place() == TextPlace{}));
   }
 
+  // The slot frees the view, as when another folder is shown: the text stays, and nobody asks the view any more.
+  void outlivesItsView(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("x");
+    rig.settle();
+    rig.slot().clear();
+    rig.editor->setCompletesWhileTyping(true);
+    rig.editor->setMarksChanges(true);
+    TEST_CHECK(!rig.editor->textFocused() && rig.editor->gate().editing());
+    rig.frames([&] { return rig.slot().content() != nullptr; });
+    rig.click(rig.slot().saveButton());
+    rig.frames([&] { return files.read("a.txt") == "xone\n"; });
+  }
+
   // A file opens again where it was left, however it was left.
   void opensWhereItWasLeft(::test::SceneCapture& capture) {
     const Files files;
@@ -1922,6 +1939,7 @@ int main(int argc, char** argv) {
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
   editsLargerFiles(*capture);
+  outlivesItsView(*capture);
   opensWhereItWasLeft(*capture);
   offersWhatTheEngineCan(*capture);
   offersNames(*capture);

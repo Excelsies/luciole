@@ -538,6 +538,9 @@ namespace luciole {
 
   void ColumnPreviewView::dropContent() {
     if (m_held != nullptr) {
+      if (onContentLeaves) {
+        onContentLeaves();
+      }
       m_content = nullptr;
       m_body->removeChild(std::exchange(m_held, nullptr)).reset();
     }

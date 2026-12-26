@@ -66,6 +66,7 @@ namespace luciole {
       m_view->onSave = {};
       m_view->onStopEditing = {};
       m_view->onShowFormatted = {};
+      m_view->onContentLeaves = {};
       m_view->setKeepsKeyboard(false);
     }
   }
@@ -78,6 +79,12 @@ namespace luciole {
     view.onSave = [this] { save(); };
     view.onStopEditing = [this] { stop(); };
     view.onShowFormatted = [this](bool formatted) { showFormatted(formatted); };
+    view.onContentLeaves = [this] {
+      if (m_editorNode != nullptr && m_view->content() == m_editorNode) {
+        m_session->dropView();
+        m_editorNode = nullptr;
+      }
+    };
     // The pane's controls leave the keyboard with the editor while a file is edited.
     view.setKeepsKeyboard(m_session != nullptr);
     refresh();
@@ -99,6 +106,7 @@ namespace luciole {
     m_view->onSave = {};
     m_view->onStopEditing = {};
     m_view->onShowFormatted = {};
+    m_view->onContentLeaves = {};
     m_view->setEditBar({});
     m_view->setKeepsKeyboard(false);
     m_view = nullptr;
@@ -164,10 +172,6 @@ namespace luciole {
   }
 
   void PreviewEditController::update(float textSize) {
-    if (m_editorNode != nullptr && (m_view == nullptr || m_view->content() != m_editorNode)) {
-      m_session->dropView(); // the slot let the view go
-      m_editorNode = nullptr;
-    }
     if (m_editorNode != nullptr && m_editorShown) {
       m_hadKeyboard = textFocused();
       m_session->update(textSize);
@@ -475,11 +479,7 @@ namespace luciole {
     if (m_editorNode == nullptr) {
       return;
     }
-    m_session->dropView();
-    if (m_view != nullptr && m_view->content() == m_editorNode) {
-      m_view->setContent(nullptr);
-    }
-    m_editorNode = nullptr;
+    m_view->setContent(nullptr); // onContentLeaves does the rest
   }
 
   void PreviewEditController::listed(const DirectoryEntry& entry) {
