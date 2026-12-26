@@ -27,8 +27,9 @@ namespace luciole {
     editing::TextBuffer buffer;
     formats::TextFacts facts;
     UserFileIdentity identity;
-    std::string charset;        // the converter's name of the encoding the file is in; empty for UTF-8
-    bool byteOrderMark = false; // the file starts with the mark of its UTF-16 or UTF-32 form
+    std::filesystem::path place; // the file its name led to
+    std::string charset;         // the converter's name of the encoding the file is in; empty for UTF-8
+    bool byteOrderMark = false;  // the file starts with the mark of its UTF-16 or UTF-32 form
   };
 
   // Why a save could not replace the file, as the edit bar says it before editing starts; none for a file that is gone

@@ -86,10 +86,9 @@ namespace luciole {
   }
 
   namespace {
-    // The editor's text and facts of `text`, UTF-8 read from a file in `charset` (empty for UTF-8) whose revision is
-    // `identity`.
+    // The editor's text and facts of `text`, UTF-8 that `read` holds in `charset` (empty for UTF-8).
     std::expected<EditableText, std::string>
-    editableOf(std::string_view text, const UserFileIdentity& identity, std::string_view charset, bool byteOrderMark) {
+    editableOf(std::string_view text, const UserFileContent& read, std::string_view charset, bool byteOrderMark) {
       const auto facts = formats::textFacts(text);
       auto buffer = editing::TextBuffer::create(formats::editorText(text));
       if (!buffer) {
@@ -98,7 +97,8 @@ namespace luciole {
       return EditableText{
           .buffer = std::move(*buffer),
           .facts = facts,
-          .identity = identity,
+          .identity = read.identity,
+          .place = read.place,
           .charset = std::string(charset),
           .byteOrderMark = byteOrderMark,
       };
@@ -117,7 +117,7 @@ namespace luciole {
       if (!writesBackUnchanged(read.bytes, *text, charset)) {
         return std::unexpected(i18n::tr(kChangesUneditedPartsKey));
       }
-      return editableOf(*text, read.identity, charset, startsWithByteOrderMark(read.bytes, charset));
+      return editableOf(*text, read, charset, startsWithByteOrderMark(read.bytes, charset));
     }
   } // namespace
 
@@ -147,7 +147,7 @@ namespace luciole {
     if (!formats::textFacts(read->bytes).validUtf8) {
       return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
     }
-    return editableOf(read->bytes, read->identity, {}, false);
+    return editableOf(read->bytes, *read, {}, false);
   }
 
   void startEditableTextRead(
@@ -178,6 +178,8 @@ namespace luciole {
       return i18n::tr("editing.save.not-synced");
     case Status::ChangedOnDisk:
       return i18n::tr(result.missing ? "editing.save.missing" : "editing.save.changed-on-disk");
+    case Status::LeadsElsewhere:
+      return result.message;
     case Status::ReadOnlyFile:
       return i18n::tr("editing.save.read-only");
     case Status::ReadOnlyFolder:

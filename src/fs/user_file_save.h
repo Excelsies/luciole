@@ -3,6 +3,7 @@
 #include "fs/cancel_token.h"
 #include "fs/file_error.h"
 #include "fs/location.h"
+#include "fs/user_file_place.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -38,12 +39,14 @@ namespace luciole {
     bool truncated = false; // the file holds more than the limit; bytes is its first `limit` bytes
     std::uint32_t mode = 0; // its permission bits
     UserFileIdentity identity;
+    std::filesystem::path place; // for UserFilePlace; empty when the name led elsewhere by the end of the read
   };
 
   enum class UserFileSaveStatus : std::uint8_t {
     Saved,
     SavedNotFlushed,   // the new bytes are in place but the folder could not be flushed to disk
     ChangedOnDisk,     // the file is not the revision that was read; nothing was written
+    LeadsElsewhere,    // the name leads to another place than when it was opened; message is a sentence that names it
     ReadOnlyFile,      // the process may not write the file
     ReadOnlyFolder,    // the folder is read-only or the process may not create files in it
     HardLinked,        // a replacement would split the file from its other names
@@ -71,17 +74,17 @@ namespace luciole {
   std::expected<UserFileContent, FileError>
   readUserFile(const Location& location, std::size_t limit, const CancelToken& token);
 
-  // Blocking; run on a worker. Replaces the regular file at location, or the target of a symlink there, with
-  // bytes, only when it still is the revision `expected` names. The new file is written beside it under a unique
-  // temporary name with the original's mode, owner, group, extended attributes and access control lists, flushed,
-  // renamed over the original and the folder flushed. Every refusal or failure leaves the folder as it was.
-  // Cancellation is honored until the rename. Saves in this process check the revision and rename as one step, so
-  // of two saves of one revision only the first succeeds; a writer in another process can still change the file
-  // between that check and the rename. An append-only or immutable file is ReadOnlyFile. A file or folder that is not
-  // writable is refused as such even when only the file's status-change time moved, as a change of permissions
-  // does; a changed content, size, modification time or identity is ChangedOnDisk.
+  // Blocking; run on a worker. Replaces the regular file that was opened, also through a link, with bytes, only when
+  // its name still leads there, which is looked at again right before the rename, and it is the revision `expected`
+  // names. The new file is written beside it under a unique temporary name with the original's mode, owner, group,
+  // extended attributes and access control lists, flushed, renamed over the original and the folder flushed. Every
+  // refusal or failure leaves the folder as it was. Cancellation is honored until the rename. Saves in this process
+  // check the revision and rename as one step, so of two saves of one revision only the first succeeds; a writer in
+  // another process can still change the file between that check and the rename. An append-only or immutable file is
+  // ReadOnlyFile. A file or folder that is not writable is refused as such even when only the file's status-change time
+  // moved, as a change of permissions does; a changed content, size, modification time or identity is ChangedOnDisk.
   UserFileSaveResult saveUserFile(
-      const Location& location, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
+      const UserFilePlace& file, std::string_view bytes, const UserFileIdentity& expected, const CancelToken& token
   );
 
   // The same for the file that has this name below a folder. No link on the way from that folder is followed, and
@@ -92,11 +95,15 @@ namespace luciole {
       const UserFileIdentity& expected, const CancelToken& token
   );
 
-  // Blocking; run on a worker. Writes a file where there is none, with these permission bits, by the same steps: under
-  // a temporary name first, and nothing is left of it after a failure. A file or folder that is there by then stays as
-  // it is, and the result is ChangedOnDisk.
+  // Blocking; run on a worker. Writes the file that was opened anew where there is none, with these permission bits, by
+  // the same steps: only when its name still leads there, under a temporary name first, and nothing is left of it after
+  // a failure. A file or folder that is there by then stays as it is, and the result is ChangedOnDisk.
   UserFileSaveResult
-  createUserFile(const Location& location, std::string_view bytes, std::uint32_t mode, const CancelToken& token);
+  createUserFile(const UserFilePlace& file, std::string_view bytes, std::uint32_t mode, const CancelToken& token);
+
+  // Blocking; run on a worker. What is there now of a file that was opened: ChangedOnDisk with the revision found or
+  // `missing`, also when nothing changed, or the refusal of a save.
+  UserFileSaveResult lookAtUserFile(const UserFilePlace& file);
 
   // Blocking; run on a worker. The refusal saveUserFile would give before writing anything, checked without writing:
   // a file that is not local, gone, not a regular file, hard-linked, read-only, or in a read-only folder. None when a
@@ -112,7 +119,7 @@ namespace luciole {
   // saveUserFile on a worker; done always runs on the calling thread's main context, so a save that completed
   // after a late cancellation still reports Saved. Callers check their own lifetime in done.
   void startUserFileSave(
-      Location location, std::string bytes, UserFileIdentity expected, const CancelToken& token,
+      UserFilePlace file, std::string bytes, UserFileIdentity expected, const CancelToken& token,
       std::move_only_function<void(UserFileSaveResult)> done
   );
 
@@ -124,7 +131,10 @@ namespace luciole {
 
   // createUserFile on a worker, with `done` as above.
   void startUserFileCreate(
-      Location location, std::string bytes, std::uint32_t mode, const CancelToken& token,
+      UserFilePlace file, std::string bytes, std::uint32_t mode, const CancelToken& token,
       std::move_only_function<void(UserFileSaveResult)> done
   );
+
+  // lookAtUserFile on a worker, with `done` as above.
+  void startUserFileLook(UserFilePlace file, std::move_only_function<void(UserFileSaveResult)> done);
 } // namespace luciole

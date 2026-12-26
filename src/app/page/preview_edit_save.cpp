@@ -64,6 +64,7 @@ namespace luciole {
       return;
     }
     m_replacing.reset();
+    m_refusal.clear();
     if (result.identity) {
       m_identity = *result.identity;
       if (m_listed) {

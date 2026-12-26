@@ -30,7 +30,7 @@ namespace {
   const UserFileIdentity kIdentity{.device = 7, .inode = 42, .size = 1234};
 
   UserFileContent content(std::string bytes, bool truncated = false) {
-    return {.bytes = std::move(bytes), .truncated = truncated, .identity = kIdentity};
+    return {.bytes = std::move(bytes), .truncated = truncated, .identity = kIdentity, .place = {}};
   }
 
   TextDocument made(std::string bytes, std::string_view name, std::string_view type = {}, bool truncated = false) {

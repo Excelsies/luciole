@@ -451,6 +451,7 @@
       "hard-links": "The file has {count} names; saving would separate them.",
       "immutable": "The file is append-only or immutable.",
       "inspect-failed": "Cannot inspect the file: {reason}",
+      "leads-elsewhere": "Not saved. The name leads to {place} now, not to the file that was opened.",
       "not-local": "Only local files can be saved.",
       "not-regular": "Only regular files are saved.",
       "open-failed": "Cannot open the file: {reason}",

@@ -36,7 +36,8 @@ namespace luciole {
   struct EngineFile {
     std::string bytes;
     UserFileIdentity identity;
-    std::uint32_t mode = 0; // its permission bits
+    std::filesystem::path place; // the file its name led to
+    std::uint32_t mode = 0;      // its permission bits
   };
 
   // Blocking; run on a worker. Refuses, without reading, a file a save may not replace. Then reads the whole file, at

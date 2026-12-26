@@ -283,7 +283,10 @@ namespace luciole {
     std::vector<EditorCommand> moreCommands();
     // The read that enables editing ended; true when it refused, which the bar then says, or the gate did.
     bool refusedOpening(const std::string* reason);
-    void begin(std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice);
+    void begin(
+        std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::filesystem::path place,
+        std::string notice
+    );
     // Commits text typed into a table's cell field, before a save or a leave asks about changes.
     void settle();
     void save();
@@ -305,6 +308,8 @@ namespace luciole {
     std::string sentenceOnDisk(bool leaves) const;
     // The file changed while the user is asked: the question becomes one about what is there now.
     void updateQuestion();
+    // There is nothing to ask any more, for this reason.
+    void withdrawQuestion(const std::string& sentence);
     void askToReplace();
     void replaceChanged();
     // Over this revision only.
@@ -362,7 +367,8 @@ namespace luciole {
     std::optional<Location> m_file;
     std::string m_name;
     UserFileIdentity m_identity;
-    Node* m_editorNode = nullptr; // the session's view while the slot holds it
+    std::filesystem::path m_place; // the file its name led to when it was opened, which is the one that is saved
+    Node* m_editorNode = nullptr;  // the session's view while the slot holds it
     std::string m_notice;
     std::string m_refusal; // why the last save wrote nothing, in the place of the notice until the next save or edit
     std::string m_remark;  // why the last command came to nothing, in the place of the notice until the next key

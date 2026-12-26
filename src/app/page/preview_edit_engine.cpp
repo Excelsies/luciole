@@ -61,7 +61,12 @@ namespace luciole {
       if (bytes.contains('\0') || (!valid && !cut)) {
         return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
       }
-      return EngineFile{.bytes = std::move(read->bytes), .identity = read->identity, .mode = read->mode};
+      return EngineFile{
+          .bytes = std::move(read->bytes),
+          .identity = read->identity,
+          .place = std::move(read->place),
+          .mode = read->mode
+      };
     }
   } // namespace
 

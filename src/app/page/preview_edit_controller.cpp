@@ -242,13 +242,14 @@ namespace luciole {
       return;
     }
     const auto identity = text->identity;
+    const auto place = text->place;
     auto notice = text->facts.mixedEndings ? mixedEndingsNotice(text->facts.lineEnding) : std::string();
     if (m_passedOver && m_passedOver->file == m_offer->entry.location()) {
       if (auto why = std::exchange(m_passedOver->notice, {}); !why.empty()) {
         notice = notice.empty() ? std::move(why) : std::format("{} {}", why, notice);
       }
     }
-    begin(std::make_unique<TextEditSession>(std::move(*text), m_offer->entry.name), identity, std::move(notice));
+    begin(std::make_unique<TextEditSession>(std::move(*text), m_offer->entry.name), identity, place, std::move(notice));
   }
 
   bool PreviewEditController::refusedOpening(const std::string* reason) {
@@ -268,13 +269,15 @@ namespace luciole {
   }
 
   void PreviewEditController::begin(
-      std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice
+      std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::filesystem::path place,
+      std::string notice
   ) {
     const auto entry = std::move(m_offer->entry);
     m_offer.reset();
     m_file = entry.location();
     m_name = entry.displayName();
     m_identity = identity;
+    m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
     m_savedShape.reset();
     m_leaving = false;

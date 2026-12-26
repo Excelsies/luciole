@@ -156,7 +156,8 @@ namespace luciole {
     m_engineOpening = std::make_unique<EngineEditSession>(std::move(*engine));
     m_engineOpening->open(
         m_offer->entry.name, std::move(file->bytes),
-        [this, identity = file->identity, mode = file->mode](std::expected<void, EngineEditSession::Refusal> result) {
+        [this, identity = file->identity, place = std::move(file->place),
+         mode = file->mode](std::expected<void, EngineEditSession::Refusal> result) {
           auto session = std::move(m_engineOpening);
           if (!m_opening || m_opening->cancelled()) {
             return;
@@ -166,7 +167,7 @@ namespace luciole {
             refusal.ofThisFile ? passOver(refusal.reason) : giveUpEngine(refusal.reason);
           } else if (!refusedOpening(nullptr)) {
             m_fileMode = mode;
-            begin(std::move(session), identity, {});
+            begin(std::move(session), identity, place, {});
             if (const auto path = m_file->nativePath()) {
               auto& edited = static_cast<EngineEditSession&>(*m_session);
               edited.followStyle(*path);

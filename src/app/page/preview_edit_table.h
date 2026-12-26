@@ -34,6 +34,7 @@ namespace luciole {
     editing::TableSession session;
     std::shared_ptr<const formats::TableGrid> grid;
     UserFileIdentity identity;
+    std::filesystem::path place; // the file its name led to
   };
 
   // Blocking; run on a worker. Takes the file for editing when readEditableText would take it as text, it reads

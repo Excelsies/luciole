@@ -74,18 +74,18 @@ namespace luciole {
     if (!m_replacing || m_gate.saving()) {
       return; // the save tells what it finds
     }
-    startUserFileRead(
-        *m_file, 0, CancelToken{},
-        [this, alive = std::weak_ptr<int>(m_alive),
-         asked = m_replacing->told](const std::expected<UserFileContent, FileError>& read) {
+    startUserFileLook(
+        {.location = *m_file, .place = m_place},
+        [this, alive = std::weak_ptr<int>(m_alive), asked = m_replacing->told](const UserFileSaveResult& look) {
           if (alive.expired() || !m_replacing || m_replacing->told != asked || m_gate.saving()) {
             return;
           }
-          const OnDisk now{
-              .missing = !read && read.error().kind == FileErrorKind::Missing,
-              .revision = read ? read->identity : UserFileIdentity{}
-          };
-          if (now == asked || (!read && !now.missing)) {
+          if (look.status == UserFileSaveStatus::LeadsElsewhere) {
+            withdrawQuestion(saveSentence(look));
+            return;
+          }
+          const OnDisk now{.missing = look.missing, .revision = look.found.value_or(UserFileIdentity{})};
+          if (now == asked || (!look.found && !look.missing)) {
             return;
           }
           tellOf(now);
@@ -98,6 +98,18 @@ namespace luciole {
           m_hooks.frameNeeded();
         }
     );
+  }
+
+  void PreviewEditController::withdrawQuestion(const std::string& sentence) {
+    const bool shown = replaceQuestionShown();
+    m_agreed.reset();
+    m_replacing.reset();
+    if (shown) {
+      m_hooks.dismiss();
+    }
+    failed(sentence);
+    refresh();
+    m_hooks.frameNeeded();
   }
 
   void PreviewEditController::askToReplace() {
@@ -145,7 +157,7 @@ namespace luciole {
 
   void PreviewEditController::write(std::string bytes, const UserFileIdentity& revision) {
     startUserFileSave(
-        *m_file, std::move(bytes), revision, m_saveToken,
+        {.location = *m_file, .place = m_place}, std::move(bytes), revision, m_saveToken,
         [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
           if (!alive.expired()) {
             saved(std::move(saveResult));
@@ -156,7 +168,7 @@ namespace luciole {
 
   void PreviewEditController::writeAnew(std::string bytes) {
     startUserFileCreate(
-        *m_file, std::move(bytes), m_fileMode, m_saveToken,
+        {.location = *m_file, .place = m_place}, std::move(bytes), m_fileMode, m_saveToken,
         [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
           if (!alive.expired()) {
             saved(std::move(saveResult));

@@ -147,10 +147,11 @@ namespace luciole {
       return;
     }
     const auto identity = table->identity;
+    const auto place = table->place;
     auto session =
         std::make_unique<TableEditSession>(std::move(*table), [this](InputArea& area) { m_hooks.focus(area); });
     m_table = session.get();
-    begin(std::move(session), identity, {});
+    begin(std::move(session), identity, place, {});
   }
 
   void PreviewEditController::settle() {

@@ -481,6 +481,101 @@ namespace {
     std::filesystem::permissions(files.folder, std::filesystem::perms(0755));
   }
 
+  // A link comes in the place of the file, or a link leads on: neither is followed by a save, asked for or not, and the
+  // bar says where the name leads. The question about a changed file goes, as there is none to replace.
+  void savesWhatWasOpened(::test::SceneCapture& capture) {
+    enum class When : std::uint8_t { BeforeTyping, BeforeSaving, WhileAsked, WhileLeaving };
+    for (const auto when : {When::BeforeTyping, When::BeforeSaving, When::WhileAsked, When::WhileLeaving}) {
+      for (const bool dangling : {false, true}) {
+        const Files files;
+        files.write("a.txt", "mine\n");
+        const auto outside = files.temp.path() / "outside.txt";
+        if (!dangling) {
+          std::ofstream(outside) << "outside\n";
+        }
+        EngineRig rig(files, capture);
+        rig.edit("a.txt");
+        const auto sentence = leadsElsewhere(std::filesystem::canonical(files.temp.path()) / "outside.txt");
+        const auto swap = [&] {
+          std::filesystem::remove(files.folder / "a.txt");
+          std::filesystem::create_symlink(outside, files.folder / "a.txt");
+        };
+        if (when == When::BeforeTyping) {
+          swap();
+          rig.frames([&] { return !rig.bar().notice.empty(); });
+          TEST_CHECK(rig.bar().notice == sentence || dangling);
+          TEST_CHECK(view(rig)->lineCount() == 2 && !rig.editor->unsaved()); // the text is that of the file
+          rig.type("1");
+          rig.saveKeys();
+        } else if (when == When::BeforeSaving) {
+          rig.type("1");
+          swap();
+          rig.saveKeys();
+        } else {
+          rig.type("1");
+          files.write("a.txt", "theirs, longer\n");
+          if (when == When::WhileLeaving) {
+            TEST_CHECK(!rig.editor->leave([] {}, true));
+            rig.frames([&] { return rig.question.has_value(); });
+            rig.answerSave();
+          } else {
+            rig.saveKeys();
+          }
+          rig.frames([&] { return rig.question.has_value(); });
+          swap();
+          if (when == When::WhileLeaving) {
+            rig.frames([&] { return rig.question->sentence == sentence; });
+            rig.answerSave();
+            TEST_CHECK(rig.question->sentence == sentence);
+            rig.dismiss();
+            rig.saveKeys();
+          } else {
+            rig.frames([&] { return !rig.question; });
+          }
+        }
+        TEST_CHECK(rig.bar().notice == sentence && !rig.question && rig.editor->unsaved());
+        rig.saveKeys();
+        rig.idle();
+        TEST_CHECK(rig.bar().notice == sentence && !rig.question && rig.editor->unsaved());
+        TEST_CHECK(std::filesystem::is_symlink(files.folder / "a.txt"));
+        TEST_CHECK(dangling ? !std::filesystem::exists(outside) : files.read("../outside.txt") == "outside\n");
+        // Once the name leads to the file again, that is saved, after the question as it is another revision.
+        std::filesystem::remove(files.folder / "a.txt");
+        files.write("a.txt", "back\n");
+        rig.saveKeys();
+        rig.frames([&] { return rig.question.has_value(); });
+        rig.answerSave();
+        TEST_CHECK(files.read("a.txt") == "1mine\n" && rig.bar().notice.empty());
+      }
+    }
+    // A file that is opened through a link, of its folder, is saved through it and stays there, until that leads on.
+    const Files files;
+    files.write("a.txt", "mine\n");
+    const auto real = files.temp.path() / "real";
+    std::filesystem::rename(files.folder, real);
+    std::filesystem::create_symlink("real", files.folder);
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.saveKeys();
+    TEST_CHECK(files.read("../real/a.txt") == "1mine\n" && !rig.editor->unsaved() && rig.bar().notice.empty());
+    std::filesystem::remove(real / "a.txt");
+    rig.type("2");
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    TEST_CHECK(files.read("../real/a.txt") == "12mine\n" && !rig.editor->unsaved()); // written anew
+    const auto far = files.temp.path() / "far";
+    std::filesystem::create_directory(far);
+    std::filesystem::copy(real / "a.txt", far / "a.txt");
+    std::filesystem::remove(files.folder);
+    std::filesystem::create_symlink("far", files.folder);
+    rig.type("3");
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice == leadsElsewhere(std::filesystem::canonical(far / "a.txt")) && rig.editor->unsaved());
+    TEST_CHECK(files.read("../far/a.txt") == "12mine\n");
+  }
+
   void keepsTheTextWhenAWriteFails(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "text\n");
@@ -1703,6 +1798,7 @@ int main(int argc, char** argv) {
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);
   asksOnceTheLeaveIsOver(*capture);
+  savesWhatWasOpened(*capture);
   saysWhyItWasRefused(*capture);
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
