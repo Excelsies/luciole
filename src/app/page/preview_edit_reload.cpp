@@ -39,6 +39,7 @@ namespace luciole {
     cancelReload(); // of the change before this one
     if (!m_session->mayReload()) {
       apply(m_gate.changedOnDisk());
+      updateQuestion();
       return;
     }
     m_reload = CancelToken{};

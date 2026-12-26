@@ -289,17 +289,27 @@ namespace luciole {
     void save();
     // Writes the session's bytes; a text that cannot be written as the file is ends the save with its sentence.
     void startSave();
-    void requestSave();
-    void saveBytes(std::expected<std::string, std::string> bytes);
     void stop();
     void saved(UserFileSaveResult result);
     // preview_edit_replace.cpp
+    // What a save found in the place of the file. The user is told of it and asked, and only that may be replaced.
+    struct OnDisk {
+      bool missing = false;
+      UserFileIdentity revision; // unless it is missing
+      bool operator==(const OnDisk&) const = default;
+    };
+    void saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed);
     void changedUnderSave(const UserFileSaveResult& result);
+    void tellOf(const OnDisk& found);
+    std::string sentenceOnDisk(bool leaves) const;
+    // The file changed while the user is asked: the question becomes one about what is there now.
+    void updateQuestion();
     void askToReplace();
     void replaceChanged();
-    void write(std::string bytes);
+    // Over this revision only.
+    void write(std::string bytes, const UserFileIdentity& revision);
+    void writeAnew(std::string bytes);
     void writeCopy(std::string bytes);
-    void writeOver(const std::expected<UserFileContent, FileError>& replaced, std::string bytes);
     void questionClosed();
     // The question was closed: true when that was no choice and the pending leaves give up (see leave()).
     bool dismissCancelsLeave();
@@ -375,10 +385,9 @@ namespace luciole {
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
     std::string m_saveRemark;
-    bool m_replaces = false; // the next save may replace a file that changed on disk, or write one that is gone
-    // The file as it was when the user said so, or why that is not known.
-    std::optional<std::expected<UserFileContent, FileError>> m_replaced;
-    bool m_missing = false;          // it is gone
+    std::optional<OnDisk> m_told;    // while the user is asked about it
+    std::optional<OnDisk> m_before;  // what the user was asked about before that
+    std::optional<OnDisk> m_agreed;  // what the next save may replace, or write anew when it is missing
     std::uint32_t m_fileMode = 0600; // the permissions it had when it was read, for writing it anew
     QuestionState m_replaceQuestion = QuestionState::None;
     // The question.

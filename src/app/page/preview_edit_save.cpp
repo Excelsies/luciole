@@ -14,35 +14,21 @@ namespace luciole {
   }
 
   void PreviewEditController::startSave() {
-    m_replaced.reset();
-    if (!std::exchange(m_replaces, false)) {
-      requestSave();
-      return;
-    }
-    // What is on disk as the user answers is what the answer is for, and not what it may be once the bytes are there.
-    m_saveToken = CancelToken{};
-    startUserFileRead(*m_file, 0, m_saveToken, [this, alive = std::weak_ptr<int>(m_alive)](auto read) {
-      if (!alive.expired()) {
-        m_replaced = std::move(read);
-        requestSave();
-      }
-    });
-  }
-
-  void PreviewEditController::requestSave() {
-    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive)](PreviewEditSession::SaveBytes save) {
+    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive),
+                            agreed = std::exchange(m_agreed, std::nullopt)](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {
         m_saveRevision = save.revision;
         m_saveRemark = std::move(save.remark);
-        saveBytes(std::move(save.bytes));
+        saveBytes(std::move(save.bytes), agreed);
       }
     });
   }
 
-  void PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes) {
-    const auto replaced = std::exchange(m_replaced, std::nullopt);
+  void
+  PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed) {
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
+      m_told.reset();
       apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
       return;
     }
@@ -53,10 +39,10 @@ namespace luciole {
     m_listed.value().saveStarted();
     m_saveToken = CancelToken{};
     m_savingShape = m_session->shape(*bytes);
-    if (replaced) {
-      writeOver(*replaced, std::move(*bytes));
+    if (agreed && agreed->missing) {
+      writeAnew(std::move(*bytes));
     } else {
-      write(std::move(*bytes));
+      write(std::move(*bytes), agreed ? agreed->revision : m_identity);
     }
   }
 
@@ -72,9 +58,11 @@ namespace luciole {
         changedUnderSave(result);
         return;
       }
+      m_told.reset();
       apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
       return;
     }
+    m_told.reset();
     if (result.identity) {
       m_identity = *result.identity;
       if (m_listed) {

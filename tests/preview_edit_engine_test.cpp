@@ -135,11 +135,11 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "theirs again\n" && rig.editor->unsaved());
   }
 
-  // The answer is for the file as it was then: one that becomes another, goes or comes back while the text is made
-  // ready is asked about again.
+  // Only the version that the question was about is replaced: one that becomes another, goes or comes back before the
+  // answer or while the text is made ready is asked about again, with what is true then.
   void asksAgainAboutAThirdVersion(::test::SceneCapture& capture) {
     const std::string none; // no such file
-    for (const bool leaves : {false, true}) {
+    for (const auto& [leaves, asked] : {std::pair{false, false}, {false, true}, {true, false}, {true, true}}) {
       for (const auto& [second, third] :
            {std::pair{std::string("theirs, version two\n"), std::string("version three\n")},
             std::pair{std::string("theirs, version two\n"), none}, std::pair{none, std::string("version three\n")}}) {
@@ -182,16 +182,69 @@ namespace {
         std::filesystem::remove(started);
         const auto asks = rig.asks;
         const auto told = rig.told.size();
-        rig.question->save();
-        rig.frames([&] { return std::filesystem::exists(started); });
-        put(third);
+        if (asked) {
+          put(third); // which nobody hears of in time
+          rig.question->save();
+        } else {
+          rig.question->save();
+          rig.frames([&] { return std::filesystem::exists(started); });
+          put(third);
+        }
         std::ofstream{goOn};
         rig.frames([&] { return !rig.editor->saving(); });
         rig.frames([&] { return leaves ? rig.told.size() > told : rig.asks > asks; });
-        TEST_CHECK(files.read("a.txt") == third && rig.editor->unsaved());
+        TEST_CHECK(files.read("a.txt") == third && std::filesystem::exists(files.folder / "a.txt") == !third.empty());
+        TEST_CHECK(rig.editor->unsaved() && rig.question->replaces == !leaves);
+        TEST_CHECK(leaves || rig.question->missing == third.empty());
+        const auto* const says = third.empty()
+            ? (leaves ? "editing.engine.save-again-to-write" : "editing.engine.missing-sentence")
+            : second.empty()
+            ? (leaves ? "editing.engine.save-again-to-replace-returned" : "editing.engine.replace-returned-sentence")
+            : (leaves ? "editing.engine.save-again-to-replace-newer" : "editing.engine.replace-newer-sentence");
+        TEST_CHECK(rig.question->sentence == i18n::tr(says));
         // Answered once more, it is replaced.
         rig.answerSave();
         TEST_CHECK(files.read("a.txt") == "1mine\n");
+      }
+    }
+  }
+
+  // What is heard of while the question is open changes the question, and its answer is for what it says then. The
+  // version it was asked about already does not.
+  void replacesTheQuestion(::test::SceneCapture& capture) {
+    for (const bool leaves : {false, true}) {
+      for (const bool returns : {false, true}) {
+        const Files files;
+        files.write("a.txt", "mine\n");
+        EngineRig rig(files, capture);
+        rig.edit("a.txt");
+        rig.type("1");
+        if (returns) {
+          std::filesystem::remove(files.folder / "a.txt");
+        } else {
+          files.write("a.txt", "theirs, version two\n");
+        }
+        if (leaves) {
+          TEST_CHECK(!rig.editor->leave([] {}, true));
+          rig.frames([&] { return rig.question.has_value(); });
+          rig.answerSave();
+        } else {
+          rig.saveKeys();
+          rig.frames([&] { return rig.question.has_value(); });
+        }
+        const auto first = rig.question->sentence;
+        rig.idle();
+        rig.idle(); // long enough for the listing to list that version
+        TEST_CHECK(rig.question->sentence == first && rig.asks == 1);
+        files.write("a.txt", "theirs, and another version\n");
+        rig.frames([&] { return rig.question && rig.question->sentence != first; });
+        const auto* const says = returns
+            ? (leaves ? "editing.engine.save-again-to-replace-returned" : "editing.engine.replace-returned-sentence")
+            : (leaves ? "editing.engine.save-again-to-replace-newer" : "editing.engine.replace-newer-sentence");
+        TEST_CHECK(rig.question->sentence == i18n::tr(says) && !rig.question->missing);
+        TEST_CHECK(rig.asks == (leaves ? 1 : 2) && files.read("a.txt") == "theirs, and another version\n");
+        rig.answerSave();
+        TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
       }
     }
   }
@@ -1527,6 +1580,7 @@ int main(int argc, char** argv) {
   goesToPlaces(*capture);
   asksBeforeReplacing(*capture);
   asksAgainAboutAThirdVersion(*capture);
+  replacesTheQuestion(*capture);
   takesWhatTheFileHolds(*capture);
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);

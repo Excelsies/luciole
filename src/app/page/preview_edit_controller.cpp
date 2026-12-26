@@ -303,7 +303,8 @@ namespace luciole {
       return;
     }
     m_question = QuestionState::None;
-    m_replaces = false; // only the question that said the file changed may let a save replace it
+    m_agreed.reset(); // only the question that said the file changed may let a save replace it
+    m_told.reset();
     if (dismissCancelsLeave()) {
       return;
     }
@@ -375,7 +376,8 @@ namespace luciole {
     m_table = nullptr;
     cancelReload();
     m_session.reset();
-    m_replaces = false;
+    m_agreed.reset();
+    m_told.reset();
     m_replaceQuestion = QuestionState::None;
     m_savedShape.reset();
     if (m_view != nullptr) {

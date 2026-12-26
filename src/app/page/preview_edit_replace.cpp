@@ -22,23 +22,69 @@ namespace luciole {
   } // namespace
 
   void PreviewEditController::changedUnderSave(const UserFileSaveResult& result) {
-    m_missing = result.missing;
-    const auto again =
-        i18n::tr(m_missing ? "editing.engine.save-again-to-write" : "editing.engine.save-again-to-replace");
+    // What could not be told is not replaced: a save over the revision that was opened finds it again.
+    tellOf(
+        {.missing = result.missing, .revision = result.missing ? UserFileIdentity{} : result.found.value_or(m_identity)}
+    );
+    const bool asking = m_gate.asking();
+    apply(m_gate.saveFinished(std::unexpected(asking ? sentenceOnDisk(true) : saveSentence(result))));
     if (m_gate.asking()) {
       // The question about leaving is open: its Save, pressed again with this sentence shown, is the answer.
-      m_replaces = true;
-      apply(m_gate.saveFinished(std::unexpected(again)));
-      return;
-    }
-    apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
-    if (m_gate.asking()) {
-      m_replaces = true; // a leave waited for this save: its question shows the sentence
-      failed(again);
+      m_agreed = m_told;
+      if (!asking) {
+        failed(sentenceOnDisk(true)); // a leave waited for this save
+      }
       return;
     }
     m_replaceQuestion = QuestionState::Wanted;
     m_hooks.frameNeeded();
+  }
+
+  void PreviewEditController::tellOf(const OnDisk& found) { m_before = std::exchange(m_told, found); }
+
+  std::string PreviewEditController::sentenceOnDisk(bool leaves) const {
+    if (m_told->missing) {
+      return i18n::tr(leaves ? "editing.engine.save-again-to-write" : "editing.engine.missing-sentence");
+    }
+    if (!m_before) {
+      return i18n::tr(leaves ? "editing.engine.save-again-to-replace" : "editing.engine.replace-sentence");
+    }
+    if (m_before->missing) {
+      return i18n::tr(
+          leaves ? "editing.engine.save-again-to-replace-returned" : "editing.engine.replace-returned-sentence"
+      );
+    }
+    return i18n::tr(leaves ? "editing.engine.save-again-to-replace-newer" : "editing.engine.replace-newer-sentence");
+  }
+
+  void PreviewEditController::updateQuestion() {
+    if (!m_told || m_gate.saving()) {
+      return; // the save tells what it finds
+    }
+    startUserFileRead(
+        *m_file, 0, CancelToken{},
+        [this, alive = std::weak_ptr<int>(m_alive),
+         asked = *m_told](const std::expected<UserFileContent, FileError>& read) {
+          if (alive.expired() || m_told != asked || m_gate.saving()) {
+            return;
+          }
+          const OnDisk now{
+              .missing = !read && read.error().kind == FileErrorKind::Missing,
+              .revision = read ? read->identity : UserFileIdentity{}
+          };
+          if (now == asked || (!read && !now.missing)) {
+            return;
+          }
+          tellOf(now);
+          if (m_gate.asking()) {
+            m_agreed = m_told;
+            failed(sentenceOnDisk(true));
+          } else if (std::exchange(m_replaceQuestion, QuestionState::Wanted) == QuestionState::Shown) {
+            m_hooks.dismiss();
+          }
+          m_hooks.frameNeeded();
+        }
+    );
   }
 
   void PreviewEditController::askToReplace() {
@@ -48,7 +94,7 @@ namespace luciole {
     const auto alive = std::weak_ptr<int>(m_alive);
     Question question{
         .name = m_name,
-        .sentence = i18n::tr(m_missing ? "editing.engine.missing-sentence" : "editing.engine.replace-sentence"),
+        .sentence = sentenceOnDisk(false),
         .save =
             [this, alive] {
               if (!alive.expired()) {
@@ -59,11 +105,12 @@ namespace luciole {
             [this, alive] {
               if (!alive.expired() && m_replaceQuestion == QuestionState::Shown) {
                 m_replaceQuestion = QuestionState::None;
+                m_told.reset();
               }
             },
         .no = [] {},
         .replaces = true,
-        .missing = m_missing,
+        .missing = m_told->missing,
     };
     if (m_hooks.ask(std::move(question))) {
       m_replaceQuestion = QuestionState::Shown;
@@ -75,13 +122,13 @@ namespace luciole {
       return;
     }
     m_hooks.dismiss(); // the question goes, and with it the function that called
-    m_replaces = true;
+    m_agreed = m_told;
     save();
   }
 
-  void PreviewEditController::write(std::string bytes) {
+  void PreviewEditController::write(std::string bytes, const UserFileIdentity& revision) {
     startUserFileSave(
-        *m_file, std::move(bytes), m_identity, m_saveToken,
+        *m_file, std::move(bytes), revision, m_saveToken,
         [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
           if (!alive.expired()) {
             saved(std::move(saveResult));
@@ -90,24 +137,15 @@ namespace luciole {
     );
   }
 
-  // The revision that was there is the one replaced, and a file that was gone is written anew. One that changed again,
-  // or is back, before the bytes are in place is asked about again.
-  void PreviewEditController::writeOver(const std::expected<UserFileContent, FileError>& replaced, std::string bytes) {
-    if (replaced) {
-      m_identity = replaced->identity;
-      m_fileMode = replaced->mode;
-      write(std::move(bytes));
-    } else if (replaced.error().kind == FileErrorKind::Missing) {
-      startUserFileCreate(
-          *m_file, std::move(bytes), m_fileMode, m_saveToken, [this, alive = std::weak_ptr<int>(m_alive)](auto result) {
-            if (!alive.expired()) {
-              saved(std::move(result));
-            }
+  void PreviewEditController::writeAnew(std::string bytes) {
+    startUserFileCreate(
+        *m_file, std::move(bytes), m_fileMode, m_saveToken,
+        [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
+          if (!alive.expired()) {
+            saved(std::move(saveResult));
           }
-      );
-    } else {
-      saved({.status = UserFileSaveStatus::Failed, .identity = {}, .message = replaced.error().message});
-    }
+        }
+    );
   }
 
   void PreviewEditController::writeCopy(std::string bytes) {

@@ -126,12 +126,17 @@ namespace {
     bool exact = true;
   };
 
+  UserFileSaveResult changedTo(const struct stat& there) {
+    auto result = refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
+    result.found = identityOf(there);
+    return result;
+  }
+
   // With no expected revision, any revision of the file is accepted.
   std::expected<Target, UserFileSaveResult>
   openTarget(const std::string& path, const std::optional<UserFileIdentity>& expected) {
-    const auto changed = [] { return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read")); };
-    const auto missing = [&] {
-      auto result = changed();
+    const auto missing = [] {
+      auto result = refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
       result.missing = true;
       return result;
     };
@@ -164,7 +169,7 @@ namespace {
       );
     }
     if (expected && !sameRevision(identityOf(target.info), *expected)) {
-      return std::unexpected(changed());
+      return std::unexpected(changedTo(target.info));
     }
     target.exact = !expected || identityOf(target.info) == *expected;
     const int flags = O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK | O_NOCTTY;
@@ -174,7 +179,7 @@ namespace {
       return std::unexpected(failure("editing.write.open-failed", errno));
     }
     if (expected && !sameRevision(identityOf(opened), *expected)) {
-      return std::unexpected(changed());
+      return std::unexpected(changedTo(opened));
     }
     target.exact = target.exact && (!expected || identityOf(opened) == *expected);
     return target;
@@ -245,11 +250,13 @@ namespace {
     {
       const std::scoped_lock lock(replaceMutex);
       struct stat current{};
-      if (::fstatat(target.folder.get(), target.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) != 0
-          || !S_ISREG(current.st_mode)
-          || current.st_nlink != 1
-          || identityOf(current) != expected) {
-        return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-while-saving"));
+      const bool there = ::fstatat(target.folder.get(), target.name.c_str(), &current, AT_SYMLINK_NOFOLLOW) == 0;
+      const bool missing = !there && errno == ENOENT;
+      if (!there || !S_ISREG(current.st_mode) || current.st_nlink != 1 || identityOf(current) != expected) {
+        auto result = refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-while-saving"));
+        result.missing = missing;
+        result.found = there ? std::optional(identityOf(current)) : std::nullopt;
+        return result;
       }
       if (::renameat(target.folder.get(), temporary.name().c_str(), target.folder.get(), target.name.c_str()) != 0) {
         return refusal(Status::ReadOnlyFolder, "editing.write.replace-failed", errno);
@@ -398,7 +405,7 @@ luciole::UserFileSaveResult luciole::saveUserFile(
     return std::move(*refused);
   }
   if (!target->exact) {
-    return refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
+    return changedTo(target->info);
   }
   TemporaryFile temporary(target->folder.get());
   if (auto refused = temporary.create()) {
@@ -442,8 +449,13 @@ luciole::UserFileSaveResult luciole::createUserFile(
     return std::move(*failed);
   }
   if (renameNoReplace(folder.get(), temporary.name().c_str(), folder.get(), wanted.filename().c_str()) != 0) {
-    return errno == EEXIST ? refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"))
-                           : refusal(Status::ReadOnlyFolder, "editing.write.create-failed", errno);
+    if (errno != EEXIST) {
+      return refusal(Status::ReadOnlyFolder, "editing.write.create-failed", errno);
+    }
+    struct stat there{}; // of what a link leads to, as that is what a save replaces
+    return ::fstatat(folder.get(), wanted.filename().c_str(), &there, 0) == 0
+        ? changedTo(there)
+        : refuse(Status::ChangedOnDisk, i18n::tr("editing.write.changed-since-read"));
   }
   return finish(folder.get(), temporary);
 }

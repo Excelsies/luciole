@@ -30,6 +30,7 @@
 #include <sys/xattr.h>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 // The kernel cannot be made to refuse these calls for an unprivileged test, so this executable interposes them.
@@ -42,6 +43,7 @@ namespace {
   std::atomic<int> fsyncPasses{0};
   std::atomic<int> statxAttributes{0}; // reported as set on the next inspected file
   std::optional<luciole::CancelToken> cancelOnFsync;
+  std::function<void()> onNextFsync; // when the new bytes are written, and before they replace anything
 
   template <typename Function> Function libc(const char* name) {
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
@@ -75,6 +77,9 @@ extern "C" int fsync(int fd) {
   static const auto real = libc<int (*)(int)>("fsync");
   if (cancelOnFsync) {
     cancelOnFsync->cancel();
+  }
+  if (const auto run = std::exchange(onNextFsync, {})) {
+    run();
   }
   const bool fail = fsyncError.load() != 0 && fsyncPasses.fetch_sub(1) <= 0;
   return fail && injected(fsyncError) ? -1 : real(fd);
@@ -313,6 +318,11 @@ namespace {
       const auto before = names(fixture.directory);
       const auto result = save(path, "edited!!", read);
       TEST_CHECK(result.status == Status::ChangedOnDisk && !result.identity && !result.message.empty());
+      // What is there now is told, which a save may be asked to replace then.
+      const bool there = fs::exists(path);
+      TEST_CHECK(
+          result.found == (there ? std::optional(load(path).identity) : std::nullopt) && result.missing == !there
+      );
       TEST_CHECK(contents(path) == expected && names(fixture.directory) == before);
     };
     refusedAfter([&] { write(path, "different content"); }, "different content");
@@ -330,6 +340,15 @@ namespace {
     );
     refusedAfter([&] { fs::remove(path); }, "");
     TEST_CHECK(!fs::exists(path) && names(fixture.directory).empty());
+    // The same when that happens while the new bytes are written.
+    write(path, "original");
+    onNextFsync = [&] { write(path, "another"); };
+    const auto changed = save(path, "edited!!", load(path));
+    TEST_CHECK(changed.status == Status::ChangedOnDisk && !changed.missing && changed.found == load(path).identity);
+    onNextFsync = [&] { fs::remove(path); };
+    const auto gone = save(path, "edited!!", load(path));
+    TEST_CHECK(gone.status == Status::ChangedOnDisk && gone.missing && !gone.found);
+    TEST_CHECK(names(fixture.directory).empty());
   }
 
   void testReadOnlyFolderRefused() {
@@ -535,11 +554,13 @@ namespace {
     );
     TEST_CHECK(luciole::readUserFile(Location::fromPath(path.native() + "2"), kLimit, {})->mode == 0755);
     fs::remove(path.native() + "2");
-    TEST_CHECK(luciole::createUserFile(at, "other\n", 0640, {}).status == Status::ChangedOnDisk);
+    const auto taken = luciole::createUserFile(at, "other\n", 0640, {});
+    TEST_CHECK(taken.status == Status::ChangedOnDisk && taken.found == created.identity && !taken.missing);
     TEST_CHECK(contents(path) == "text\n");
     fs::create_symlink("nowhere", fixture.directory / "link");
     const auto link = Location::fromPath((fixture.directory / "link").native());
-    TEST_CHECK(luciole::createUserFile(link, "x", 0600, {}).status == Status::ChangedOnDisk);
+    const auto linked = luciole::createUserFile(link, "x", 0600, {});
+    TEST_CHECK(linked.status == Status::ChangedOnDisk && !linked.found);
     TEST_CHECK(!fs::exists(fixture.directory / "nowhere"));
     const auto deep = Location::fromPath((fixture.directory / "gone/new.txt").native());
     TEST_CHECK(luciole::createUserFile(deep, "x", 0600, {}).status == Status::Failed);
@@ -557,7 +578,7 @@ namespace {
     const auto read = luciole::readUserFile(at, kLimit, {}).value();
     fs::remove(path);
     const auto refused = luciole::saveUserFile(at, "x", read.identity, {});
-    TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing && !fs::exists(path));
+    TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing && !refused.found && !fs::exists(path));
   }
 } // namespace
 

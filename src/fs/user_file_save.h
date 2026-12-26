@@ -60,6 +60,8 @@ namespace luciole {
     std::optional<UserFileIdentity> identity; // the saved revision: set for Saved and SavedNotFlushed
     std::string message;                      // empty for Saved
     bool missing = false;                     // ChangedOnDisk, as there is no such file now
+    // ChangedOnDisk: the revision that is there instead, unless that could not be told.
+    std::optional<UserFileIdentity> found = std::nullopt;
   };
 
   // Blocking; run on a worker. Follows symlinks, reads at most limit bytes of a regular file in reads of 64 KiB,
