@@ -125,12 +125,12 @@ void EngineEditorView::offerMenu(std::uint32_t position, LayoutRect at) {
   }
 }
 
-void EngineEditorView::openMenu(const Turn& turn, float x, float y) {
+void EngineEditorView::openMenu(const Turn& turn, const Place& place, float x, float y) {
   if (!hooks.menuWanted) {
     return;
   }
   measureRows();
-  const auto at = positionAt(x, y, false);
+  const auto at = positionOf(place, false);
   if (!at) {
     return;
   }
@@ -138,8 +138,10 @@ void EngineEditorView::openMenu(const Turn& turn, float x, float y) {
   if (std::ranges::none_of(rows().selections, selected)) {
     act(turn, request::pick(*at, incant::PickUnit::Cursor, false), false);
   }
-  whenCalm(turn, [this, x, y, at = *at](const Turn& /*turn*/) {
-    offerMenu(at, {.x = x, .y = y, .width = 1, .height = 1});
+  whenCalm(turn, [this, place, x, y](const Turn& /*turn*/) {
+    if (const auto at = positionOf(place, false)) {
+      offerMenu(*at, {.x = x, .y = y, .width = 1, .height = 1});
+    }
   });
 }
 

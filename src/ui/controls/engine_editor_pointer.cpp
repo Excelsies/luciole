@@ -34,31 +34,33 @@ void EngineEditorView::wirePointer() {
     if (pointer.button == BTN_RIGHT) {
       setComposing({}, 0);
       m_granularity = Granularity::None;
-      m_line->run([this, alive = std::weak_ptr<int>(m_alive), x = pointer.localX, y = pointer.localY](Turn turn) {
-        if (!alive.expired()) {
-          whenCalm(std::move(turn), [this, x, y](const Turn& turn) { openMenu(turn, x, y); });
-        }
-      });
+      inLine([this, place = placeAt(pointer.localX, pointer.localY), x = pointer.localX,
+              y = pointer.localY](const Turn& turn) { openMenu(turn, place, x, y); });
       return;
     }
     const auto now = std::chrono::steady_clock::now();
     const bool again = m_clicks > 0
         && now - m_lastPress <= kMultiClickTime
-        && std::abs(pointer.localX - m_lastPressX) <= kMultiClickDistance
-        && std::abs(pointer.localY - m_lastPressY) <= kMultiClickDistance;
+        && nearPress(pointer.localX, pointer.localY)
+        && m_pressed
+        && m_pressed->under();
     m_clicks = again ? (m_clicks % 3) + 1 : 1;
+    if (!again) { // the first click may move the view, and the next ones still mean the same place
+      m_pressed = placeAt(pointer.localX, pointer.localY);
+      m_pressedIn = m_picture.frame();
+    }
     m_lastPress = now;
     m_lastPressX = pointer.localX;
     m_lastPressY = pointer.localY;
     setComposing({}, 0);
     m_granularity = Granularity::None;
+    m_pivot.reset();
+    m_pivotOwed = false;
     m_dragTo.reset();
-    m_line->run([this, alive = std::weak_ptr<int>(m_alive), x = pointer.localX, y = pointer.localY,
-                 held = hooks.modifiers ? hooks.modifiers() : 0U, clicks = m_clicks](Turn turn) {
-      if (!alive.expired()) {
-        whenCalm(std::move(turn), [this, x, y, held, clicks](const Turn& turn) { press(turn, x, y, held, clicks); });
-      }
-    });
+    inLine([this,
+            pressed = Press{.place = m_pressed, .held = hooks.modifiers ? hooks.modifiers() : 0U, .clicks = m_clicks}](
+               const Turn& turn
+           ) { press(turn, pressed); });
   });
   m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
   const auto moved = [this](const InputArea::PointerData& pointer) {
@@ -97,15 +99,46 @@ double EngineEditorView::columnAt(float x) const {
   return ((x * m_scale) - gutter() + m_shownLeft - margin()) / std::max(1, cellWidth());
 }
 
-std::optional<std::uint32_t> EngineEditorView::positionAt(float x, float y, bool under) const {
-  const auto& known = rows();
-  if (known.rows.empty() || m_measured != m_text.heard()) {
-    return std::nullopt;
+bool EngineEditorView::nearPress(float x, float y) const {
+  return std::abs(x - m_lastPressX) <= kMultiClickDistance && std::abs(y - m_lastPressY) <= kMultiClickDistance;
+}
+
+EngineEditorView::Place EngineEditorView::placeAt(float x, float y) {
+  const bool outside = x < 0 || y < 0 || x >= m_viewportWidth || y >= m_viewportHeight;
+  const bool still = m_picture.current() && m_text.settled() && m_measured == m_text.heard() && !rows().rows.empty();
+  if (!outside || !still) {
+    return m_picture.at(x, y);
   }
-  // A drag may leave the lines that are known; the nearest one then stands in.
+  // A drag may leave what is drawn, and then the lines that are known; the nearest one then stands in.
   const auto index = rowNear(lineAt(y));
-  const double column = columnAt(x);
-  return rowAt(index).position + (under ? cellsAt(index).byteUnder(column) : cellsAt(index).byteNear(column));
+  const auto& cells = cellsAt(index);
+  const auto under = rowAt(index).position + cells.byteUnder(columnAt(x));
+  const auto near = rowAt(index).position + cells.byteNear(columnAt(x));
+  const auto last = near > under ? near - 1 : under;
+  return m_picture.hold({
+      .first = under,
+      .last = last,
+      .line = rowAt(index).position,
+      .size = last - under,
+      .after = near > under,
+  });
+}
+
+std::optional<std::size_t> EngineEditorView::rowWith(std::uint32_t position) const {
+  const auto index = rowHolding(position);
+  return index && position - rowAt(*index).position <= rowAt(*index).text.size() ? index : std::nullopt;
+}
+
+std::optional<std::uint32_t> EngineEditorView::positionOf(const Place& place, bool under) const {
+  const auto position = !place ? std::nullopt : under ? place->under() : place->near();
+  const auto index = position ? rowWith(*position) : std::nullopt;
+  if (index && hasCells(*index) && m_measured == m_text.heard()) {
+    // What an edit put beside a character may have become part of it.
+    const auto byte = *position - rowAt(*index).position;
+    const auto& cells = cellsAt(*index);
+    return cells.byteUnder(cells.columnAt(byte)) == byte ? position : std::nullopt;
+  }
+  return position;
 }
 
 std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
@@ -113,34 +146,45 @@ std::optional<std::uint32_t> EngineEditorView::caretPosition() const {
   return index ? std::optional(rowAt(*index).position + rows().caretColumn) : std::nullopt;
 }
 
-void EngineEditorView::press(const Turn& turn, float x, float y, std::uint32_t held, int clicks) {
+void EngineEditorView::press(const Turn& turn, const Press& press) {
   measureRows();
-  if (pressFold(turn, x, y, [this, x, y, held, clicks](const Turn& turn) { press(turn, x, y, held, clicks); })) {
+  const auto& place = press.place;
+  const auto at = positionOf(place, false);
+  const auto under = positionOf(place, true);
+  if (place && pressFold(turn, place, [this, press](const Turn& turn) { this->press(turn, press); })) {
     return;
   }
-  const auto at = positionAt(x, y, false);
-  const auto under = positionAt(x, y, true);
   if (!at || !under) {
     return;
   }
-  m_pivot.reset();
-  if ((held & KeyMod::Ctrl) != 0) {
+  if ((press.held & KeyMod::Ctrl) != 0) {
     followName(turn, *under);
-  } else if ((held & KeyMod::Alt) != 0) {
+  } else if ((press.held & KeyMod::Alt) != 0) {
     act(turn, request::pick(*at, incant::PickUnit::Cursor, true), false);
-  } else if (clicks == 2) {
-    m_granularity = Granularity::Word;
-    act(turn, request::pick(*under, incant::PickUnit::Word, false), false);
-  } else if (clicks == 3) {
-    m_granularity = Granularity::Line;
-    act(turn, request::pick(*under, incant::PickUnit::Line, false), false);
+  } else if (press.clicks > 1) {
+    const bool word = press.clicks == 2;
+    m_granularity = word ? Granularity::Word : Granularity::Line;
+    m_pivotOwed = true;
+    act(turn, request::pick(*under, word ? incant::PickUnit::Word : incant::PickUnit::Line, false), false);
+  } else if ((press.held & KeyMod::Shift) != 0) {
+    m_granularity = Granularity::Character;
+    const auto selected = rows().selections.front();
+    const auto anchor = m_picture.hold(selected.anchor, selected.anchor > selected.head);
+    m_pivot = Pivot{.start = anchor, .end = anchor};
+    act(turn, request::select({{.anchor = selected.anchor, .head = *at}}), false);
   } else {
     m_granularity = Granularity::Character;
-    const bool extend = (held & KeyMod::Shift) != 0;
-    const auto anchor = extend ? rows().selections.front().anchor : *at;
-    m_pivot = incant::Selection{.anchor = anchor, .head = anchor};
-    act(turn, request::select({{.anchor = anchor, .head = *at}}), false);
+    m_pivot = Pivot{.start = place, .end = place};
+    act(turn, request::select({{.anchor = *at, .head = *at}}), false);
   }
+}
+
+void EngineEditorView::takePivot() {
+  const auto selected = rows().selections.front(); // by the double or triple click
+  m_pivot = Pivot{
+      .start = m_picture.hold(selected.start(), false),
+      .end = m_picture.hold(selected.end(), !selected.empty()),
+  };
 }
 
 void EngineEditorView::dragPast(float x, float y) {
@@ -164,49 +208,59 @@ void EngineEditorView::dragPast(float x, float y) {
 }
 
 void EngineEditorView::drag(float x, float y) {
-  const bool waiting = std::exchange(m_dragTo, std::pair{x, y}).has_value();
-  if (waiting) {
+  // Something else may be under a pointer that rests since the view moved with the press, or the text with an edit.
+  const bool rests = m_pressed && nearPress(x, y) && m_picture.frame() != m_pressedIn;
+  auto place = rests ? m_pressed : placeAt(x, y);
+  if (!place) {
+    return;
+  }
+  if (std::exchange(m_dragTo, std::move(place))) {
     return; // the drag on its way takes the latest place
   }
-  const auto extend = [this](const Turn& turn) {
-    const auto to = std::exchange(m_dragTo, std::nullopt);
-    if (!to || m_granularity == Granularity::None || !visible()) {
-      return;
-    }
-    measureRows();
-    const auto at = positionAt(to->first, to->second, m_granularity != Granularity::Character);
-    if (!at) {
-      return;
-    }
-    if (!m_pivot) {
-      m_pivot = rows().selections.front(); // what the double or triple click selected
-    }
-    std::uint32_t from = *at;
-    std::uint32_t end = *at;
-    const auto& known = rows();
-    const auto index = rowHolding(*at).value_or(0); // positionAt() gives a place in a known row
-    const auto& row = rowAt(index);
-    if (m_granularity == Granularity::Word) {
-      const auto run = luciole::editing::runAround(row.text, *at - row.position);
-      from = row.position + static_cast<std::uint32_t>(run.first);
-      end = row.position + static_cast<std::uint32_t>(run.second);
-    } else if (m_granularity == Granularity::Line) {
-      from = row.position;
-      const auto next = rowOf(lineOfRow(index) + 1);
-      end = next ? rowAt(*next).position : row.position + static_cast<std::uint32_t>(row.text.size());
-    }
-    const auto wanted = from < m_pivot->start()
-        ? incant::Selection{.anchor = m_pivot->end(), .head = from}
-        : incant::Selection{.anchor = m_pivot->start(), .head = std::max(end, m_pivot->end())};
-    if (known.selections.size() != 1 || known.selections.front() != wanted) {
-      act(turn, request::select({wanted}), false);
-    }
-  };
-  m_line->run([this, alive = std::weak_ptr<int>(m_alive), extend](Turn turn) {
-    if (!alive.expired()) {
-      whenCalm(std::move(turn), extend);
+  inLine([this](const Turn& turn) {
+    const auto to = std::exchange(m_dragTo, nullptr);
+    if (to && m_granularity != Granularity::None && visible()) {
+      extendTo(turn, to);
     }
   });
+}
+
+void EngineEditorView::extendTo(const Turn& turn, const Place& place) {
+  measureRows();
+  const auto start = m_pivot ? positionOf(m_pivot->start, false) : std::nullopt;
+  const auto end = m_pivot ? positionOf(m_pivot->end, false) : std::nullopt;
+  if (!start || !end) {
+    m_granularity = Granularity::None; // what was pressed is gone, and with it the drag
+    return;
+  }
+  const auto at = positionOf(place, m_granularity != Granularity::Character);
+  if (!at) {
+    return;
+  }
+  auto first = *at;
+  auto last = *at;
+  if (m_granularity != Granularity::Character) {
+    const auto index = rowWith(*at);
+    if (!index) {
+      return;
+    }
+    const auto& row = rowAt(*index);
+    if (m_granularity == Granularity::Word) {
+      const auto run = luciole::editing::runAround(row.text, *at - row.position);
+      first = row.position + static_cast<std::uint32_t>(run.first);
+      last = row.position + static_cast<std::uint32_t>(run.second);
+    } else {
+      const auto next = rowOf(lineOfRow(*index) + 1);
+      first = row.position;
+      last = next ? rowAt(*next).position : row.position + static_cast<std::uint32_t>(row.text.size());
+    }
+  }
+  const auto wanted = first < *start ? incant::Selection{.anchor = *end, .head = first}
+                                     : incant::Selection{.anchor = *start, .head = std::max(last, *end)};
+  const auto& selections = rows().selections;
+  if (selections.size() != 1 || selections.front() != wanted) {
+    act(turn, request::select({wanted}), false);
+  }
 }
 
 bool EngineEditorView::wheel(const InputArea::PointerData& pointer) {

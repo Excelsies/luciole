@@ -1,6 +1,7 @@
 #pragma once
 
 #include "incant/engine.h"
+#include "incant/moved.h"
 
 #include <cstdint>
 #include <expected>
@@ -110,6 +111,8 @@ namespace luciole::incant {
     void reload(std::string content);
 
     std::function<void(Cause cause)> onRows;
+    // An edit was answered, a reload included; rows() is still the text before it.
+    std::function<void(const Moved& moved)> onMoved;
     // modified() may have changed.
     std::function<void()> onModified;
     // The file was told to hold the text of some revision.

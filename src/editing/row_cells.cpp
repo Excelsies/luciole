@@ -128,6 +128,11 @@ namespace luciole::editing {
 
   std::vector<RowCell> RowCells::between(std::uint32_t first, std::uint32_t last) const {
     std::vector<RowCell> out;
+    addBetween(first, last, out);
+    return out;
+  }
+
+  void RowCells::addBetween(std::uint32_t first, std::uint32_t last, std::vector<RowCell>& out) const {
     for (auto index = indexAt(first); index < count(); ++index) {
       const auto cell = cellAt(index);
       if (cell.column >= last) {
@@ -135,7 +140,6 @@ namespace luciole::editing {
       }
       out.push_back(cell);
     }
-    return out;
   }
 
   std::pair<std::size_t, std::size_t> runAround(std::string_view text, std::size_t byte) {

@@ -366,7 +366,7 @@ std::optional<std::uint32_t> EngineEditorView::foldSignAt(float x, float y) cons
   const bool closed = m_folds->closedAt(line) != nullptr;
   if (left < gutter()) {
     const bool sign = closed || (foldsKnown() && m_folds->knownAt(line) != nullptr);
-    return sign && overSigns(x) ? std::optional(line) : std::nullopt;
+    return sign && overSigns((left - gutter()) / std::max(1, cellWidth())) ? std::optional(line) : std::nullopt;
   }
   const auto index = closed ? rowOf(line) : std::nullopt;
   if (!index || m_measured != m_text.heard()) {
@@ -376,26 +376,27 @@ std::optional<std::uint32_t> EngineEditorView::foldSignAt(float x, float y) cons
   return past >= 0 && past < kHiddenColumns ? std::optional(line) : std::nullopt;
 }
 
-bool EngineEditorView::overSigns(float x) const {
-  const double left = x * m_scale;
-  return left < gutter() && left >= gutter() - (kSignCells * cellWidth());
-}
+bool EngineEditorView::overSigns(double column) { return column < 0 && column >= -kSignCells; }
 
 bool EngineEditorView::pressFold(
-    const Turn& turn, float x, float y, std::move_only_function<void(Turn turn)> otherwise
+    const Turn& turn, const Place& place, std::move_only_function<void(Turn turn)> otherwise
 ) {
-  if (!m_folds) {
+  const bool beside = overSigns(place->inside);
+  const bool behind = place->closed && place->inside >= 0 && place->past >= 0 && place->past < kHiddenColumns;
+  if (!m_folds || !place->level || (!beside && !behind)) {
     return false;
   }
-  if (overSigns(x) && !foldsKnown()) {
-    withFolds(turn, [this, x, y, otherwise = std::move(otherwise)](Turn turn) mutable {
-      if (!pressFold(turn, x, y, {})) {
+  if (beside && !foldsKnown()) {
+    withFolds(turn, [this, place, otherwise = std::move(otherwise)](Turn turn) mutable {
+      if (!pressFold(turn, place, {})) {
         otherwise(std::move(turn));
       }
     });
     return true;
   }
-  if (const auto line = foldSignAt(x, y)) {
+  const auto row = place->line ? rowWith(*place->line) : std::nullopt;
+  const auto line = row ? std::optional(lineOfRow(*row)) : std::nullopt;
+  if (line && (m_folds->closedAt(*line) != nullptr || (beside && m_folds->knownAt(*line) != nullptr))) {
     toggleFold(turn, *line);
     return true;
   }

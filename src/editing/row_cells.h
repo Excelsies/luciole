@@ -42,6 +42,8 @@ namespace luciole::editing {
     std::uint32_t byteUnder(double column) const;
     // The characters that touch the columns [first, last), in order.
     std::vector<RowCell> between(std::uint32_t first, std::uint32_t last) const;
+    // The same, put at the end of `out`.
+    void addBetween(std::uint32_t first, std::uint32_t last, std::vector<RowCell>& out) const;
 
   private:
     RowCell cellAt(std::size_t index) const;

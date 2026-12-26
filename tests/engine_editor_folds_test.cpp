@@ -97,6 +97,22 @@ namespace {
     TEST_CHECK(!rig.view->lineHidden(20) && std::abs(rig.view->cellRect(line, 0)->y - place) < 1);
   }
 
+  // Under the last line, a press is one at its end and not on what is beside it or behind it.
+  void leavesFoldsAboveAPress(::test::SceneCapture& capture) {
+    Rig rig(capture, "def two():\n  a = 1\n  return a", "a.py");
+    rig.settle();
+    rig.view->foldAll();
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0}));
+    const auto cell = *rig.view->cellRect(0, 0);
+    rig.click(cell.x + (cell.width * 11.5F), cell.y + (cell.height * 3));
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0}) && rig.selections() == std::vector{caret(10)});
+    rig.click(cell.x + (cell.width * 11.5F), cell.y + 2);
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 1, 2}));
+  }
+
   void foldsBesideTheNumbers(::test::SceneCapture& capture) {
     Rig rig(capture, kSource, "a.cpp");
     const auto rest = rig.settle();
@@ -135,6 +151,14 @@ namespace {
     rig.click(cell.x + (cell.width * 12.5F), cell.y + 2);
     rig.settle();
     TEST_CHECK(shown(rig).size() == 13);
+    // Where no dots were drawn yet, it is one past the end of the line.
+    const auto other = *rig.view->cellRect(8, 0);
+    rig.view->foldAll();
+    rig.click(other.x + (other.width * 12.5F), other.y + 2);
+    rig.settle();
+    TEST_CHECK((shown(rig) == Lines{0, 7, 8, 10, 11, 12}) && rig.selections() == std::vector{caret(at(rig, 8, 11))});
+    rig.view->unfoldAll();
+    rig.settle();
     // Beside a line where nothing starts, a press puts the caret there.
     toggle(rig, 11);
     TEST_CHECK(shown(rig).size() == 13 && rig.selections() == std::vector{caret(at(rig, 11, 0))});
@@ -813,6 +837,7 @@ int main() {
     return 77;
   }
   setPalette(luciole::test::tiles::testPalette());
+  leavesFoldsAboveAPress(*capture);
   foldsBesideTheNumbers(*capture);
   keepsTheTop(*capture);
   foldsByCommand(*capture);

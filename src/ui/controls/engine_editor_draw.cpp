@@ -1,3 +1,4 @@
+#include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/palette.h"
@@ -31,6 +32,7 @@ void EngineEditorView::buildMeshes() {
     return; // tried again with the next frame that is asked for
   }
   m_dirty = false;
+  keepPicture(lines);
   // A caret that is not in view does not blink.
   if (m_caretBatch->quads() == 0) {
     m_blinkTimer.stop();
@@ -39,6 +41,39 @@ void EngineEditorView::buildMeshes() {
   }
   if (m_painter.missing()) {
     needFrame();
+  }
+}
+
+void EngineEditorView::keepPicture(LineRange lines) {
+  m_picture.begin({
+      .left = gutter() + margin() - m_shownLeft,
+      .top = m_shownTop,
+      .gutter = static_cast<double>(gutter()),
+      .scale = m_scale,
+      .cellWidth = std::max(1, cellWidth()),
+      .cellHeight = cellHeight(),
+      .width = m_viewportWidth * m_scale,
+      .edits = m_text.answeredEdits(),
+  });
+  for (auto line = lines.first; line < lines.last; line = nextShown(line)) {
+    const auto index = rowOf(line);
+    if (!index) {
+      m_picture.addUnknown(lineTop(line));
+      continue;
+    }
+    const auto& row = rowAt(*index);
+    const bool composed = m_composedRow == index;
+    m_picture.add(
+        {
+            .top = lineTop(line),
+            .position = row.position,
+            .bytes = static_cast<std::uint32_t>(row.text.size()),
+            .closed = m_folds && m_folds->closedAt(line) != nullptr,
+            .composedAt = composed ? std::min(rows().caretColumn, static_cast<std::uint32_t>(row.text.size())) : 0,
+            .composed = composed ? static_cast<std::uint32_t>(m_composing.size()) : 0,
+        },
+        shownRow(*index).cells
+    );
   }
 }
 

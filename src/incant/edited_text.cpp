@@ -100,7 +100,8 @@ namespace luciole::incant {
     const bool atSelections = editsSelections(request);
     const bool erases = request.operation == kErase;
     const bool goesBack = request.operation == kUndo || request.operation == kRedo;
-    m_document.send(std::move(request), [this, cause, keepsLines, atSelections, erases, goesBack](Reply reply) {
+    const EditSent edit(request);
+    m_document.send(std::move(request), [this, cause, keepsLines, atSelections, erases, goesBack, edit](Reply reply) {
       --m_owed;
       if (cause == Cause::Edit) {
         --m_owedEdits;
@@ -114,6 +115,10 @@ namespace luciole::incant {
           m_touched = atSelections ? touchedAtSelections(rows->lineCount, erases) : std::nullopt;
           if (!keepsLines || rows->lineCount != m_rows.lineCount) {
             m_lineMoves += atOnePlace ? 1 : 2;
+          }
+          if (onMoved) {
+            const bool indents = edit.indents && std::ranges::all_of(m_rows.selections, &Selection::empty);
+            onMoved(movedBy(m_rows, *rows, edit, indents ? touchedAtSelections(rows->lineCount, false) : m_touched));
           }
         }
         take(std::move(*rows), cause);

@@ -12,6 +12,7 @@
 #include "ui/controls/editor_extension.h"
 #include "ui/controls/editor_hooks.h"
 #include "ui/controls/editor_line.h"
+#include "ui/controls/editor_picture.h"
 #include "ui/controls/row_painter.h"
 #include "ui/signal.h"
 #include "ui/text_input_client.h"
@@ -253,6 +254,8 @@ private:
   // engine_editor_draw.cpp
   void readPalette();
   void buildMeshes();
+  // Notes what is drawn for the pointer.
+  void keepPicture(LineRange lines);
   void buildText(LineRange lines);
   void buildGutter(LineRange lines);
   void addSelections(LineRange lines);
@@ -283,10 +286,25 @@ private:
   // The line at a height and the column at a width, both in logical pixels.
   std::uint32_t lineAt(float y) const;
   double columnAt(float x) const;
-  // The position nearest to a point, or of the character under it; none while its line is not known.
-  std::optional<std::uint32_t> positionAt(float x, float y, bool under) const;
-  void press(const Turn& turn, float x, float y, std::uint32_t held, int clicks);
+  using Place = luciole::EditorPicture::Held;
+  struct Press {
+    Place place;
+    std::uint32_t held = 0; // modifiers
+    int clicks = 1;
+  };
+  // What is drawn at a point now; none when nothing is. What a press or a drag means is taken when it comes, and only
+  // looked up once its turn has come.
+  Place placeAt(float x, float y);
+  bool nearPress(float x, float y) const;
+  // Where a place is in the text as it is now: the character itself, or the edge of it that was nearest. None when an
+  // edit took it away or it is not known what became of it.
+  std::optional<std::uint32_t> positionOf(const Place& place, bool under) const;
+  // The index of the known row a position is in.
+  std::optional<std::size_t> rowWith(std::uint32_t position) const;
+  void press(const Turn& turn, const Press& press);
   void drag(float x, float y);
+  void extendTo(const Turn& turn, const Place& place);
+  void takePivot();
   bool wheel(const InputArea::PointerData& pointer);
   // Goes on scrolling while a drag is past the edge.
   void dragPast(float x, float y);
@@ -320,9 +338,10 @@ private:
   void unfoldEvery(const Turn& turn);
   void toggleFold(const Turn& turn, std::uint32_t line);
   std::optional<std::uint32_t> foldSignAt(float x, float y) const;
-  bool overSigns(float x) const;
+  // Whether a column counted from the end of the line numbers is one of their signs.
+  static bool overSigns(double column);
   // Whether the press is one on a sign, or may be; `otherwise` runs when it turns out not to be.
-  bool pressFold(const Turn& turn, float x, float y, std::move_only_function<void(Turn turn)> otherwise);
+  bool pressFold(const Turn& turn, const Place& place, std::move_only_function<void(Turn turn)> otherwise);
   void hoverFolds();
   void addFoldSigns(LineRange lines);
   void addHiddenSigns(LineRange lines);
@@ -398,7 +417,7 @@ private:
   // engine_editor_rename.cpp
   bool renames() const;
   void renameName(const Turn& turn);
-  void openMenu(const Turn& turn, float x, float y);
+  void openMenu(const Turn& turn, const Place& place, float x, float y);
   void openMenuAtCaret(const Turn& turn);
   void offerMenu(std::uint32_t position, LayoutRect at);
   std::vector<std::vector<EditorCommand>> commands(std::uint32_t position);
@@ -582,9 +601,17 @@ private:
   bool m_seeksLink = false;
 
   Granularity m_granularity = Granularity::None;
-  std::optional<luciole::incant::Selection> m_pivot; // what the press selected, which a drag extends
-  std::optional<std::pair<float, float>> m_dragTo;   // a drag that waits for the engine
-  std::pair<float, float> m_dragAt;                  // where the pointer dragged last
+  luciole::EditorPicture m_picture; // what is drawn, while the view is shown
+  Place m_pressed;                  // by the first of clicks that belong together
+  luciole::EditorPicture::Frame m_pressedIn;
+  struct Pivot {
+    Place start;
+    Place end;
+  };
+  std::optional<Pivot> m_pivot;     // what the press selected, which a drag extends
+  bool m_pivotOwed = false;         // it comes with the next answer to a motion
+  Place m_dragTo;                   // of a drag that waits for the engine
+  std::pair<float, float> m_dragAt; // where the pointer dragged last
   EdgeScroll m_edge;
   std::optional<luciole::incant::Bracket> m_bracket;
   // The text and the caret it was asked for last.

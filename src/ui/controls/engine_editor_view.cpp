@@ -69,6 +69,7 @@ EngineEditorView::EngineEditorView(
   m_horizontalBar->setOrientation(ScrollOrientation::Horizontal);
   m_horizontalBar->setOnScrollChanged([this](float offset) { scrollToDevice(offset * m_scale, m_top); });
   m_text.onRows = [this](Cause cause) { heard(cause); };
+  m_text.onMoved = [this](const incant::Moved& moved) { m_picture.follow(moved); };
   m_text.onSaved = [this] { tellSaved(); };
   readPalette();
   m_paletteConn = paletteChanged().connect([this] {
@@ -85,6 +86,7 @@ EngineEditorView::~EngineEditorView() {
   tellClosed();
   m_alive.reset();
   m_text.onRows = nullptr;
+  m_text.onMoved = nullptr;
   m_text.onSaved = nullptr;
   // The input method service resets the composition as it lets go, which must not reach the owner.
   hooks = {};
@@ -98,6 +100,7 @@ EngineEditorView::~EngineEditorView() {
 
 void EngineEditorView::releaseGraphics() {
   m_painter.release();
+  m_picture.clear();
   for (auto* batch : {m_textBatch, m_caretBatch, m_gutterBatch}) {
     batch->clear();
   }
@@ -162,6 +165,9 @@ void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
 
 void EngineEditorView::heard(Cause cause) {
   m_dirty = true;
+  if (std::exchange(m_pivotOwed, m_pivotOwed && cause == Cause::Look) && cause == Cause::Motion) {
+    takePivot();
+  }
   findHeard(cause);
   if (cause != Cause::Look) {
     m_reveal = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
