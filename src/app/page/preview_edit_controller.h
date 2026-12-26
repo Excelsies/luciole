@@ -301,6 +301,7 @@ namespace luciole {
     void saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed);
     void changedUnderSave(const UserFileSaveResult& result);
     void tellOf(const OnDisk& found);
+    bool replaceQuestionShown() const { return m_replacing && m_replacing->question == QuestionState::Shown; }
     std::string sentenceOnDisk(bool leaves) const;
     // The file changed while the user is asked: the question becomes one about what is there now.
     void updateQuestion();
@@ -385,11 +386,16 @@ namespace luciole {
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
     std::uint64_t m_saveRevision = 0;
     std::string m_saveRemark;
-    std::optional<OnDisk> m_told;    // while the user is asked about it
-    std::optional<OnDisk> m_before;  // what the user was asked about before that
+    // What the user is told of the file, with the question about replacing it: neither is there without the other. The
+    // question about leaving tells it too, and then this one is None, or Wanted once that one is over.
+    struct Replacing {
+      OnDisk told;
+      std::optional<OnDisk> before = std::nullopt; // what the user was told before that
+      QuestionState question = QuestionState::None;
+    };
+    std::optional<Replacing> m_replacing;
     std::optional<OnDisk> m_agreed;  // what the next save may replace, or write anew when it is missing
     std::uint32_t m_fileMode = 0600; // the permissions it had when it was read, for writing it anew
-    QuestionState m_replaceQuestion = QuestionState::None;
     // The question.
     QuestionState m_question = QuestionState::None;
     std::string m_questionSentence;

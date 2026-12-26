@@ -27,29 +27,38 @@ namespace luciole {
         {.missing = result.missing, .revision = result.missing ? UserFileIdentity{} : result.found.value_or(m_identity)}
     );
     const bool asking = m_gate.asking();
-    apply(m_gate.saveFinished(std::unexpected(asking ? sentenceOnDisk(true) : saveSentence(result))));
+    const auto leaving = sentenceOnDisk(true);
+    const auto finished = m_gate.saveFinished(std::unexpected(asking ? leaving : saveSentence(result)));
     if (m_gate.asking()) {
       // The question about leaving is open: its Save, pressed again with this sentence shown, is the answer.
-      m_agreed = m_told;
-      if (!asking) {
-        failed(sentenceOnDisk(true)); // a leave waited for this save
-      }
-      return;
+      m_agreed = m_replacing->told;
+    } else {
+      m_replacing->question = QuestionState::Wanted;
     }
-    m_replaceQuestion = QuestionState::Wanted;
+    apply(finished);
+    if (m_gate.asking() && !asking) {
+      failed(leaving); // a leave waited for this save
+    }
     m_hooks.frameNeeded();
   }
 
-  void PreviewEditController::tellOf(const OnDisk& found) { m_before = std::exchange(m_told, found); }
+  void PreviewEditController::tellOf(const OnDisk& found) {
+    if (!m_replacing) {
+      m_replacing.emplace(found);
+    } else if (m_replacing->told != found) {
+      m_replacing->before = std::exchange(m_replacing->told, found);
+    }
+  }
 
   std::string PreviewEditController::sentenceOnDisk(bool leaves) const {
-    if (m_told->missing) {
+    const auto& [told, before, question] = *m_replacing;
+    if (told.missing) {
       return i18n::tr(leaves ? "editing.engine.save-again-to-write" : "editing.engine.missing-sentence");
     }
-    if (!m_before) {
+    if (!before) {
       return i18n::tr(leaves ? "editing.engine.save-again-to-replace" : "editing.engine.replace-sentence");
     }
-    if (m_before->missing) {
+    if (before->missing) {
       return i18n::tr(
           leaves ? "editing.engine.save-again-to-replace-returned" : "editing.engine.replace-returned-sentence"
       );
@@ -58,14 +67,14 @@ namespace luciole {
   }
 
   void PreviewEditController::updateQuestion() {
-    if (!m_told || m_gate.saving()) {
+    if (!m_replacing || m_gate.saving()) {
       return; // the save tells what it finds
     }
     startUserFileRead(
         *m_file, 0, CancelToken{},
         [this, alive = std::weak_ptr<int>(m_alive),
-         asked = *m_told](const std::expected<UserFileContent, FileError>& read) {
-          if (alive.expired() || m_told != asked || m_gate.saving()) {
+         asked = m_replacing->told](const std::expected<UserFileContent, FileError>& read) {
+          if (alive.expired() || !m_replacing || m_replacing->told != asked || m_gate.saving()) {
             return;
           }
           const OnDisk now{
@@ -77,9 +86,9 @@ namespace luciole {
           }
           tellOf(now);
           if (m_gate.asking()) {
-            m_agreed = m_told;
+            m_agreed = m_replacing->told;
             failed(sentenceOnDisk(true));
-          } else if (std::exchange(m_replaceQuestion, QuestionState::Wanted) == QuestionState::Shown) {
+          } else if (std::exchange(m_replacing->question, QuestionState::Wanted) == QuestionState::Shown) {
             m_hooks.dismiss();
           }
           m_hooks.frameNeeded();
@@ -88,7 +97,11 @@ namespace luciole {
   }
 
   void PreviewEditController::askToReplace() {
-    if (m_replaceQuestion != QuestionState::Wanted || !m_session || m_gate.asking() || !m_hooks.mayAsk()) {
+    if (!m_replacing
+        || m_replacing->question != QuestionState::Wanted
+        || !m_session
+        || m_gate.asking()
+        || !m_hooks.mayAsk()) {
       return;
     }
     const auto alive = std::weak_ptr<int>(m_alive);
@@ -103,26 +116,26 @@ namespace luciole {
             },
         .closed =
             [this, alive] {
-              if (!alive.expired() && m_replaceQuestion == QuestionState::Shown) {
-                m_replaceQuestion = QuestionState::None;
-                m_told.reset();
+              if (!alive.expired() && replaceQuestionShown()) {
+                m_replacing.reset();
               }
             },
         .no = [] {},
         .replaces = true,
-        .missing = m_told->missing,
+        .missing = m_replacing->told.missing,
     };
-    if (m_hooks.ask(std::move(question))) {
-      m_replaceQuestion = QuestionState::Shown;
+    if (m_hooks.ask(std::move(question)) && m_replacing) {
+      m_replacing->question = QuestionState::Shown;
     }
   }
 
   void PreviewEditController::replaceChanged() {
-    if (std::exchange(m_replaceQuestion, QuestionState::None) != QuestionState::Shown) {
+    if (!replaceQuestionShown()) {
       return;
     }
+    m_replacing->question = QuestionState::None;
+    m_agreed = m_replacing->told;
     m_hooks.dismiss(); // the question goes, and with it the function that called
-    m_agreed = m_told;
     save();
   }
 

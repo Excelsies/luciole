@@ -375,6 +375,66 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
   }
 
+  // The question about the changed file waits while its tab is out of sight, and a leave asks meanwhile. Whatever comes
+  // of the leave, nothing of the first question is lost, or it is gone altogether.
+  void asksOnceTheLeaveIsOver(::test::SceneCapture& capture) {
+    enum class Then : std::uint8_t { Closed, SavedAndClosed, RefusedAndClosed, ChangedAndClosed, No };
+    for (const auto then :
+         {Then::Closed, Then::SavedAndClosed, Then::RefusedAndClosed, Then::ChangedAndClosed, Then::No}) {
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      files.write("a.txt", "theirs, version two\n");
+      rig.saveKeys();
+      rig.frames([&] { return rig.question.has_value(); });
+      const auto first = rig.question->sentence;
+      rig.editor->keepQuestion();
+      rig.mayAsk = false;
+      rig.dismiss();
+      bool resumed = false;
+      TEST_CHECK(!rig.editor->leave([&] { resumed = true; }, true));
+      rig.mayAsk = true;
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(!rig.question->replaces);
+      auto expected = first;
+      if (then == Then::SavedAndClosed) {
+        rig.answerSave(); // which finds what the first question was about
+      } else if (then == Then::RefusedAndClosed) {
+        const auto other = files.temp.path() / "other-name";
+        std::filesystem::create_hard_link(files.folder / "a.txt", other);
+        rig.answerSave();
+        std::filesystem::remove(other);
+        TEST_CHECK(rig.question->sentence == i18n::tr("editing.save.hard-links"));
+      } else if (then == Then::ChangedAndClosed) {
+        files.write("a.txt", "theirs, and version three\n");
+        rig.answerSave();
+        expected = i18n::tr("editing.engine.replace-newer-sentence");
+        TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.save-again-to-replace-newer"));
+      }
+      const auto theirs = files.read("a.txt");
+      if (then == Then::No) {
+        rig.chooseNo();
+        rig.idle();
+        TEST_CHECK(resumed && !rig.question && !rig.editor->gate().editing() && files.read("a.txt") == theirs);
+        continue;
+      }
+      rig.dismiss();
+      rig.frames([&] { return resumed; });
+      rig.idle();
+      TEST_CHECK(rig.editor->unsaved() && files.read("a.txt") == theirs);
+      if (then == Then::RefusedAndClosed) {
+        TEST_CHECK(!rig.question); // the refusal was the answer to that save, and the next one asks
+        rig.saveKeys();
+      }
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.question->replaces && rig.question->sentence == expected);
+      rig.answerSave();
+      TEST_CHECK(files.read("a.txt") == "1mine\n" && !rig.question);
+    }
+  }
+
   void keepsTheTextWhenAWriteFails(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "text\n");
@@ -1596,6 +1656,7 @@ int main(int argc, char** argv) {
   takesWhatTheFileHolds(*capture);
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);
+  asksOnceTheLeaveIsOver(*capture);
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
   editsLargerFiles(*capture);

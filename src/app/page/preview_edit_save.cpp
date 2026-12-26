@@ -28,7 +28,7 @@ namespace luciole {
   PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed) {
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
-      m_told.reset();
+      m_replacing.reset();
       apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
       return;
     }
@@ -58,11 +58,11 @@ namespace luciole {
         changedUnderSave(result);
         return;
       }
-      m_told.reset();
+      m_replacing.reset();
       apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
       return;
     }
-    m_told.reset();
+    m_replacing.reset();
     if (result.identity) {
       m_identity = *result.identity;
       if (m_listed) {

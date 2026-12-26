@@ -196,10 +196,11 @@ namespace luciole {
   }
 
   void PreviewEditController::keepQuestion() {
-    for (auto* question : {&m_question, &m_replaceQuestion}) {
-      if (*question == QuestionState::Shown) {
-        *question = QuestionState::Wanted;
-      }
+    if (m_question == QuestionState::Shown) {
+      m_question = QuestionState::Wanted;
+    }
+    if (replaceQuestionShown()) {
+      m_replacing->question = QuestionState::Wanted;
     }
   }
 
@@ -304,7 +305,11 @@ namespace luciole {
     }
     m_question = QuestionState::None;
     m_agreed.reset(); // only the question that said the file changed may let a save replace it
-    m_told.reset();
+    if (m_replacing && m_replacing->question == QuestionState::Wanted) {
+      m_hooks.frameNeeded(); // the question about replacing the file waited for this one
+    } else {
+      m_replacing.reset();
+    }
     if (dismissCancelsLeave()) {
       return;
     }
@@ -377,8 +382,7 @@ namespace luciole {
     cancelReload();
     m_session.reset();
     m_agreed.reset();
-    m_told.reset();
-    m_replaceQuestion = QuestionState::None;
+    m_replacing.reset();
     m_savedShape.reset();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);

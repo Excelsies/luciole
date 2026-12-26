@@ -49,7 +49,7 @@ namespace luciole {
     if (m_editorComes && (!m_editorComes->valid() || (late && !m_opening))) {
       stopWaiting();
     }
-    if (m_question == QuestionState::Shown || m_replaceQuestion == QuestionState::Shown) {
+    if (m_question == QuestionState::Shown || replaceQuestionShown()) {
       return false;
     }
     if (const auto listed = popup && !m_line->waits() ? m_declarationListed.lock() : nullptr) {
