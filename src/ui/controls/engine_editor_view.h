@@ -206,6 +206,8 @@ private:
   void releaseGraphics();
   void measureRows();
   void reveal();
+  // Goes to where the caret, a scroll or another layout wants the view, and stays within the text.
+  void moveView();
   void askForRows();
   void follow();
   int margin() const;
@@ -236,6 +238,8 @@ private:
   // An edit may have moved lines, and where those with something under them or hidden after them are now is not known:
   // the picture stays, for kPatience at most.
   bool awaitsLines();
+  // It is known which lines the elements and the folds are at.
+  bool anchorsSettled() const;
   void restartBlink();
   void stopBlink();
   void needFrame();
@@ -251,7 +255,8 @@ private:
   // The same for what follows from an answer, such as carets that leave hidden lines.
   void send(luciole::incant::Request request, bool edits);
   void inLine(Command command);
-  // Nothing is owed that decides what a key does: where the carets are, what is hidden, found or listed.
+  // Nothing is owed that decides what a key does: where the carets are, what is hidden, found or listed, and that the
+  // engine was asked for the rows the view wants.
   bool calm() const;
   bool findOwes() const;
   bool namesOwed() const;
@@ -340,6 +345,10 @@ private:
   // Rows asked for at once.
   std::uint32_t rowsWanted() const;
   void askForLayout();
+  // The engine does not know yet by which rows a key is to go: those wanted now were not asked for.
+  bool layoutOwed() const;
+  // Asks for them without waiting for a frame, as far as that can be done.
+  void seekLayout();
   // Called with every answer, before anything else of the view looks at its rows.
   void rowsHeard();
   void takePlace();
@@ -514,6 +523,17 @@ private:
   void layoutElements(Renderer& renderer);
 
   // engine_editor_find.cpp
+  // What a view shows of its text, also once the lines are broken in another way.
+  struct Stand {
+    double left = 0; // device pixels, as the next one
+    double top = 0;
+    std::uint32_t position = 0; // where the row at the top starts
+    std::uint32_t line = 0;
+    double into = 0; // device pixels of that row, or of what is under it, over the top
+  };
+  Stand stand() const;
+  void standAgain(const Stand& at);
+
   struct Find {
     struct Match {
       std::uint32_t start = 0;
@@ -530,7 +550,7 @@ private:
     std::optional<bool> step;                               // go on, forward or back, once the matches are known
     std::optional<Turn> turn;                               // of what is to be done then
     std::uint32_t origin = 0;                               // where the caret was when the query was begun
-    std::pair<double, double> view;                         // the left and top the text had then
+    Stand view;                                             // where the text stood then
     std::uint32_t caret = 0;                                // where it is now, after
     std::uint64_t edits = 0;                                // that many of the text
     bool towardOrigin = false;                              // show the first match from there once they are known
@@ -627,9 +647,10 @@ private:
   bool m_linesWaited = false;
   RowRange m_asked;
   Reveal m_reveal = Reveal::None;
-  std::uint64_t m_leftAfter = 0;                         // motions and edits; where those lead is not shown
-  std::optional<Reveal> m_nextReveal;                    // for the next answer to a motion; Near when unset
-  std::optional<std::pair<double, double>> m_revealFrom; // left and top to do that from
+  std::uint64_t m_leftAfter = 0;      // motions and edits; where those lead is not shown
+  std::optional<Reveal> m_nextReveal; // for the next answer to a motion; Near when unset
+  std::optional<Stand> m_nextFrom;    // where to do that from
+  std::optional<Stand> m_revealFrom;  // the same, once that answer is here
 
   std::uint64_t m_measured = 0; // the answer m_cells belongs to
   std::uint32_t m_cellsFirst = 0;

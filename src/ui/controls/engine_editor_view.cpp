@@ -18,7 +18,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <tuple>
 #include <utility>
 
 namespace {
@@ -200,12 +199,19 @@ void EngineEditorView::heard(Cause cause) {
   if (cause != Cause::Look) {
     const auto wanted = std::exchange(m_nextReveal, std::nullopt).value_or(Reveal::Near);
     m_reveal = m_text.answered() > m_leftAfter ? wanted : m_reveal;
+    if (m_nextFrom) {
+      m_revealFrom = std::exchange(m_nextFrom, std::nullopt);
+    }
     restartBlink();
     notifyInputMethod();
   }
   foldsHeard(cause);
   completionHeard();
   placesHeard();
+  // Several answers may come before a frame. Where the view ends up does not hang on that, so each shows its caret.
+  if (m_reveal != Reveal::None && visible() && m_viewportWidth > 0 && cellWidth() > 0 && anchorsSettled()) {
+    moveView();
+  }
   seekBracket();
   calmer();
   needFrame();
@@ -287,6 +293,8 @@ bool EngineEditorView::known(RowRange range) const {
 
 void EngineEditorView::leaveCaret() {
   m_reveal = Reveal::None;
+  m_nextFrom.reset();
+  m_revealFrom.reset();
   m_leftAfter = m_text.sent();
 }
 
@@ -326,13 +334,15 @@ void EngineEditorView::rearrange(const std::function<void()>& change) {
   needFrame();
 }
 
+bool EngineEditorView::anchorsSettled() const {
+  return (!m_extras || !m_extras->anchors || m_extras->anchors->settled()) && (!m_folds || m_folds->anchors.settled());
+}
+
 bool EngineEditorView::awaitsLines() {
   if (m_extras && m_extras->anchors && m_extras->rowsScale != m_scale) {
     makeRoom();
   }
-  const bool settled =
-      (!m_extras || !m_extras->anchors || m_extras->anchors->settled()) && (!m_folds || m_folds->anchors.settled());
-  if (settled || m_text.closed()) {
+  if (anchorsSettled() || m_text.closed()) {
     m_linesPatience.stop();
     m_linesWaited = false;
     return false;
@@ -412,7 +422,10 @@ void EngineEditorView::reveal() {
     return;
   }
   if (const auto from = std::exchange(m_revealFrom, std::nullopt)) {
-    std::tie(m_left, m_top) = *from;
+    standAgain(*from);
+  }
+  if (m_wrap && m_wrap->seeks) {
+    return; // it is not known yet what is in view
   }
   const double height = m_viewportHeight * m_scale;
   const double bar = Style::scrollbarWidth * m_scale;
@@ -495,14 +508,7 @@ void EngineEditorView::follow() {
   markLayoutDirty();
 }
 
-void EngineEditorView::refresh() {
-  if (!visible() || m_textures == nullptr || m_viewportWidth <= 0 || m_viewportHeight <= 0) {
-    return;
-  }
-  ensureFont();
-  if (awaitsLines()) {
-    return;
-  }
+void EngineEditorView::moveView() {
   measureRows();
   compose();
   if (m_wrap) {
@@ -516,6 +522,17 @@ void EngineEditorView::refresh() {
   m_top = std::clamp(m_top, 0.0, most.second);
   m_shownTop = std::min(m_shownTop, most.second);
   keepPlace(stood);
+}
+
+void EngineEditorView::refresh() {
+  if (!visible() || m_textures == nullptr || m_viewportWidth <= 0 || m_viewportHeight <= 0) {
+    return;
+  }
+  ensureFont();
+  if (awaitsLines()) {
+    return;
+  }
+  moveView();
   askForRows();
   if (awaitsFarRows() || awaitsLayout()) {
     return;
@@ -539,8 +556,8 @@ bool EngineEditorView::settled() const {
           && calm()
           && (!m_find || !m_find->rest.active())
           && m_text.settled()
-          && (!m_extras || !m_extras->anchors || m_extras->anchors->settled())
-          && (!m_folds || (m_folds->anchors.settled() && !m_folds->asking && !m_folds->owed))
+          && anchorsSettled()
+          && (!m_folds || (!m_folds->asking && !m_folds->owed))
           && wrapSettled()
           && !m_seeksBracket
           && m_measured == m_text.heard()

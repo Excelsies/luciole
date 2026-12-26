@@ -55,7 +55,8 @@ bool EngineEditorView::calm() const {
           && (!m_folds || (m_folds->anchors.settled() && m_folds->waiting.empty()))
           && !findOwes()
           && !namesOwed()
-          && !m_listOwed);
+          && !m_listOwed
+          && !layoutOwed());
 }
 
 void EngineEditorView::whenCalm(Turn turn, std::move_only_function<void(Turn turn)> step) {
@@ -83,6 +84,7 @@ void EngineEditorView::calmer() {
       return;
     }
     m_looksForCalm = false;
+    seekLayout();
     if (!calm()) {
       return;
     }
@@ -127,8 +129,9 @@ bool EngineEditorView::hangsOnAnswers(const InputArea::KeyData& key) const {
   const bool vertical =
       KeySymbol::isUp(sym) || KeySymbol::isDown(sym) || KeySymbol::isPageUp(sym) || KeySymbol::isPageDown(sym);
   if (alongLine || vertical) {
-    // Lines a fold hides are passed over from where the caret is, and a caret that gets into them opens it.
-    return m_folds && (m_lineRows.hidesAny() || !m_folds->anchors.settled());
+    // Lines a fold hides are passed over from where the caret is, and a caret that gets into them opens it. The rows
+    // of a layout are the engine's once it was asked for them.
+    return layoutOwed() || (m_folds && (!m_folds->closed.empty() || !m_folds->anchors.settled()));
   }
   const bool undoes = ctrl && (sym == 'z' || sym == 'Z' || sym == 'y' || sym == 'Y');
   const bool comments = ctrl && (sym == XKB_KEY_slash || sym == XKB_KEY_KP_Divide);

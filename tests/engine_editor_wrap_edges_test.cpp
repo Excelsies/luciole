@@ -2,6 +2,7 @@
 #include "core/input/key_symbols.h"
 #include "desktop_palette_fixtures.h"
 #include "engine_editor_wrap_rig.h"
+#include "late_engine.h"
 #include "render/scene/node.h"
 #include "ui/controls/box.h"
 #include "ui/controls/find_bar.h"
@@ -186,6 +187,16 @@ namespace {
     rig.settle();
     rig.view->scrollTo(0, 2000);
     rig.settle();
+    // The bar to find with takes room from under it.
+    rig.view->hooks.focusWanted = [&rig](InputArea& area) { rig.dispatcher.setFocus(&area); };
+    rig.key(XKB_KEY_f, KeyMod::Ctrl);
+    rig.settle();
+    const auto over = rig.view->caretRect();
+    TEST_CHECK(over && over->y >= 0 && over->y + over->height <= rig.view->findBar()->y());
+    rig.key(XKB_KEY_Escape);
+    rig.settle();
+    rig.view->scrollTo(0, 2000);
+    rig.settle();
     // Right at the bottom, where less room is left under it than a caret gets that is brought into view.
     const auto low = *rig.view->caretRect();
     rig.view->scrollTo(0, 2000 - (299 - low.y - low.height));
@@ -305,6 +316,134 @@ namespace {
     }
   }
 
+  // The place finding began at comes back when nothing is found, though its rows are others by then and far away.
+  void goesBackToWhereFindingBegan(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    const auto text = prose(300000) + "zebra\n";
+    WrapRig rig(capture, text);
+    rig.view->hooks.focusWanted = [&rig](InputArea& area) { rig.dispatcher.setFocus(&area); };
+    rig.focus();
+    rig.settle();
+    rig.view->scrollToLine(700);
+    rig.settle();
+    rig.view->scrollTo(0, rig.view->scrollY() + 25);
+    const auto begun = rig.top();
+    const auto& shown = rig.rows().rows;
+    const auto at = std::ranges::find(shown, begun, &incant::Row::position);
+    rig.select({caret((at + 4)->position)});
+    TEST_CHECK(rig.top() == begun);
+    rig.key(XKB_KEY_f, KeyMod::Ctrl);
+    rig.settle();
+    for (const int width : {400, 300}) {
+      rig.type("zebra");
+      rig.settle();
+      TEST_CHECK(rig.rows().rows.back().position + 100 > text.size());
+      rig.width = width;
+      rig.settle();
+      rig.type("q"); // which is not there
+      const auto top = rig.top();
+      TEST_CHECK(top <= begun && begun < top + rig.rowOf(top).text.size());
+      for (int i = 0; i < 6; ++i) {
+        rig.key(XKB_KEY_BackSpace);
+      }
+      rig.settle();
+    }
+    // Lines that are whole by now start there as well.
+    rig.type("zebra");
+    rig.settle();
+    rig.view->setWrapped(false);
+    rig.type("q");
+    rig.settle();
+    TEST_CHECK(rig.view->topLine() == rig.rowOf(begun).line);
+    // A scroll while the answer is on its way stays, and the next motion goes on from it.
+    rig.view->setWrapped(true);
+    rig.key(XKB_KEY_BackSpace);
+    rig.settle();
+    TEST_CHECK(rig.rows().rows.back().position + 100 > text.size());
+    engine.delay(500, 500, 0);
+    rig.type("q");
+    Rig::until([&] { return !rig.text->settled(); });
+    rig.view->scrollTo(0, rig.view->scrollY() - 200);
+    engine.delay(0, 0, 0);
+    rig.settle();
+    rig.focus();
+    rig.key(XKB_KEY_Right);
+    rig.settle();
+    const auto caret = rig.view->caretRect();
+    TEST_CHECK(caret && caret->y >= 0 && caret->y < 2 * caret->height); // it was above, and four rows down at first
+    // One begun at rows still to come shows the caret.
+    rig.key(XKB_KEY_f, KeyMod::Ctrl);
+    rig.key(XKB_KEY_Escape);
+    rig.settle();
+    rig.view->scrollTo(0, rig.view->scrollY() / 2);
+    rig.key(XKB_KEY_f, KeyMod::Ctrl);
+    rig.type("q");
+    rig.settle();
+    TEST_CHECK(rig.view->caretRect().has_value());
+    // What is found counts, and not a line that was to be shown before that.
+    rig.key(XKB_KEY_BackSpace);
+    rig.settle();
+    rig.view->scrollToLine(5);
+    rig.key(XKB_KEY_a, KeyMod::Ctrl);
+    rig.type("zebra");
+    Rig::until([&] { return rig.text->rows().selections.front().head + 1 == text.size(); });
+    TEST_CHECK(rig.top() > text.size() / 2);
+  }
+
+  // Keys that go by rows need no frame for the engine to know which those are.
+  void goesByRowsWithoutAFrame(::test::SceneCapture& capture) {
+    const std::string text = "fn one() {\n    let a = 1;\n    let b = 2;\n}\nx" + std::string(100, 'y') + "\nend\n";
+    std::vector<std::string> typed;
+    for (const bool frames : {true, false}) {
+      WrapRig rig(capture, text, "a.rs");
+      rig.focus();
+      rig.settle();
+      const auto key = [&](std::uint32_t sym, std::uint32_t modifiers = 0) {
+        rig.key(sym, modifiers);
+        if (frames) {
+          rig.settle();
+        }
+      };
+      key(XKB_KEY_braceleft, KeyMod::Ctrl | KeyMod::Shift);
+      key(XKB_KEY_Down);
+      key(XKB_KEY_Down);
+      key(XKB_KEY_Down);
+      rig.type("1");
+      typed.push_back(rig.content());
+      TEST_CHECK(typed.back().contains("y1y")); // in a row of the long line, below the hidden ones
+      // Whole again: a key leaves the line and not a row.
+      rig.view->setWrapped(false);
+      key(XKB_KEY_Down);
+      rig.type("2");
+      typed.push_back(rig.content());
+      TEST_CHECK(typed.back().ends_with("\nend2\n"));
+      // The same before the engine has answered with the rows it was asked for.
+      rig.select({caret(static_cast<std::uint32_t>(typed.back().find("xy")))});
+      rig.view->setWrapped(true);
+      key(XKB_KEY_Down);
+      Rig::until([&] { return rig.text->layoutNumber() != 0; });
+      TEST_CHECK(frames || rig.text->laysOut());
+      rig.view->setWrapped(false);
+      key(XKB_KEY_Down);
+      rig.type("3");
+      typed.push_back(rig.content());
+      TEST_CHECK(typed.back().ends_with("\nend23\n"));
+    }
+    TEST_CHECK(typed[0] == typed[3] && typed[1] == typed[4] && typed[2] == typed[5]);
+    // With nothing hidden no key waits for that, but one still does until whole lines are asked for.
+    WrapRig rig(capture, "x" + std::string(100, 'y') + "\nend\n");
+    rig.view->setWrapped(false);
+    rig.focus();
+    rig.settle();
+    rig.view->setWrapped(true);
+    rig.key(XKB_KEY_Down);
+    Rig::until([&] { return rig.text->layoutNumber() != 0; });
+    TEST_CHECK(rig.text->laysOut());
+    rig.view->setWrapped(false);
+    rig.key(XKB_KEY_Down);
+    rig.type("1");
+    TEST_CHECK(rig.content().ends_with("\nend1\n"));
+  }
+
   // A press on a name to follow it, before a drag by lines has heard where its line ends, ends that drag.
   void followsANameInsteadOfDragging(::test::SceneCapture& capture) {
     WrapRig rig(capture, "first\n" + std::string(20'000, 'y') + "\nz\n");
@@ -364,6 +503,7 @@ int main() {
     return 77;
   }
   setPalette(luciole::test::tiles::testPalette());
+  const luciole::test::LateEngine engine;
   if (const Rig rig(*capture, "a"); !rig.view->mayWrap()) {
     std::println("skipped, as this engine breaks no lines");
     return 77;
@@ -377,6 +517,8 @@ int main() {
   isNotTheLayoutOfAnother(*capture);
   endsLineDrags(*capture);
   followsANameInsteadOfDragging(*capture);
+  goesBackToWhereFindingBegan(*capture, engine);
+  goesByRowsWithoutAFrame(*capture);
   Listener listener;
   scrollsWhileALayoutComes(*capture, listener);
   hidesTheSameLinesAtAnyMoment(*capture);

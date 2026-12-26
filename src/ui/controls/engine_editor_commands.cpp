@@ -217,7 +217,14 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
     out.push_back({
         {.label = tr("editing.command.wrap"),
          .shortcut = std::nullopt,
-         .run = [wanted = hooks.wrapWanted, on = !wrapped()] { wanted(on); },
+         .run =
+             [this, alive = std::weak_ptr<int>(m_alive), wanted = hooks.wrapWanted, on = !wrapped()] {
+               if (alive.expired()) {
+                 wanted(on); // it is a choice for other texts as well
+               } else {
+                 inLine([wanted, on](const Turn& /*turn*/) { wanted(on); });
+               }
+             },
          .on = wrapped()},
     });
   }

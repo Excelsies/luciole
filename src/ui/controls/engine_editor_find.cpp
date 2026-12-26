@@ -67,7 +67,7 @@ void EngineEditorView::openFind(const Turn& turn, bool replace) {
   if (selections.size() == 1) {
     const auto& selection = selections.front();
     m_find->origin = selection.start();
-    m_find->view = {m_left, m_top};
+    m_find->view = stand();
     const auto row = caretIndex();
     if (m_text.settled() && row && !selection.empty() && selection.end() - selection.start() <= kMostQueryBytes) {
       const auto line = lineAround(*row);
@@ -243,7 +243,7 @@ void EngineEditorView::foundMatches(incant::Reply reply) {
   } else if (towardOrigin && m_find->matches.empty()) {
     showOrigin(turn);
   } else if (towardOrigin) {
-    m_revealFrom = m_find->view;
+    m_nextFrom = m_find->view;
     const auto next = std::ranges::lower_bound(m_find->matches, m_find->origin, {}, &Find::Match::start);
     const auto index = static_cast<std::size_t>(next - m_find->matches.begin()) % m_find->matches.size();
     showMatch(turn, index);
@@ -262,7 +262,7 @@ void EngineEditorView::showMatch(const Turn& turn, std::size_t index) {
 // What was found for the letters before the last ones does not stay selected or in view: both depend on what is looked
 // for, and not on how fast it was typed.
 void EngineEditorView::showOrigin(const Turn& turn) {
-  m_revealFrom = m_find->view;
+  m_nextFrom = m_find->view;
   selectShown(turn, {.anchor = m_find->origin, .head = m_find->origin});
   closePassed({.start = m_find->origin, .end = m_find->origin});
 }

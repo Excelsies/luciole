@@ -716,8 +716,8 @@ namespace {
       rig.view->unfoldAll();
       if (!known) {
         rig.text->edit(request::insert("x")); // what can be folded is to be asked for again
-        rig.settle();
       }
+      rig.settle();
       const auto inside = to + (known ? 0 : 1);
       rig.view->fold();
       rig.view->goTo(inside);

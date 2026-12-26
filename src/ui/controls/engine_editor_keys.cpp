@@ -196,7 +196,7 @@ bool EngineEditorView::moveKey(const Turn& turn, std::uint32_t sym, bool ctrl, b
   }
   // By shown lines, which are all the lines there are when none is hidden.
   const auto goLines = [&](bool up, std::uint32_t count) {
-    if (m_lineRows.hidesAny() && rows().selections.size() == 1) {
+    if (!wantsLayout() && m_lineRows.hidesAny() && rows().selections.size() == 1) {
       const auto from = rows().caretLine;
       const auto by = up ? -static_cast<std::int64_t>(count) : static_cast<std::int64_t>(count);
       const auto to = m_lineRows.shownAt(std::min(m_lineRows.step(from, by), rows().lineCount - 1));

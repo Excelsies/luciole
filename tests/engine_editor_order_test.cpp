@@ -4,6 +4,7 @@
 #include "ui/controls/input.h"
 #include "ui/controls/name_list.h"
 
+#include <array>
 #include <cstdlib>
 #include <format>
 #include <map>
@@ -38,7 +39,7 @@ namespace {
                                        "    if tally > 1 {\n"
                                        "        area(tally);\n"
                                        "    }\n"
-                                       "    println!(\"{}\", total);\n"
+                                       "\tprintln!(\"{}\",\ttotal);\n"
                                        "}\n";
 
   // What a user does next: a key, or something that has a name.
@@ -47,6 +48,16 @@ namespace {
     std::string name;
     Key key;
   };
+  Step named(std::string name) { return {.name = std::move(name), .key = {.sym = kNamed, .pressed = true}}; }
+
+  // What comes from elsewhere and not from a menu.
+  const Step kDisk = named("saved and changed on disk");
+  const Step kInputMethod = named("input method");
+  const Step kNarrower = named("a narrow pane");
+  const Step kWider = named("a wide pane");
+  const Step kSmallTabs = named("tabs of 2");
+  const Step kLargeTabs = named("tabs of 8");
+  const std::array kFromElsewhere{kDisk, kInputMethod, kNarrower, kWider, kSmallTabs, kLargeTabs};
 
   // An editor in an application: a page that gives the keys to a menu or a dialog of the editor while one is open, as
   // PreviewEditController and BrowserPage do.
@@ -62,17 +73,22 @@ namespace {
     std::vector<std::unique_ptr<Timer>> searches;
     std::string log;
     int searchTakes = 0; // milliseconds
+    std::uint32_t tab = 4;
     std::size_t offers = 0;
     std::vector<std::size_t> dropped; // the steps that were for a window that did not open
+    static constexpr int kWide = 700;
+    static constexpr int kNarrow = 230; // most lines of the source are longer
 
     explicit Page(::test::SceneCapture& capture, std::string_view content = kSource) : Rig(capture, content, "a.rs") {
-      width = 700;
+      width = wrapsAll() ? kNarrow : kWide;
       height = 260;
       dispatcher.setSceneRoot(nullptr);
       view.reset(); // before the next one takes the text
       view = std::make_unique<EngineEditorView>(*text, clipboard, line);
+      view->setWrapped(wrapsAll());
       dispatcher.setSceneRoot(view.get());
       line->onKey = [this](const Key& key) { return route(key), true; };
+      line->onText = [this](const TextInputEdit& edit) { return view->textInputApplyEdit(edit), true; };
       line->onGivenUp = [this](std::size_t count) {
         for (; count > 0; --count) {
           dropped.push_back(offers - count);
@@ -83,6 +99,7 @@ namespace {
       hooks.saveRequested = [this] { log += "[save]"; };
       hooks.said = [this](const std::string& sentence) { log += std::format("[{}]", sentence); };
       hooks.focusWanted = [this](InputArea& area) { dispatcher.setFocus(&area); };
+      hooks.wrapWanted = [this](bool on) { view->setWrapped(on); };
       hooks.jumping = [this](std::uint32_t from) { back.push_back(from); };
       hooks.mayGoBack = [this] { return !back.empty(); };
       hooks.goBack = [this] {
@@ -170,8 +187,27 @@ namespace {
       }
     }
 
+    // A pane has its size once two rounds went by with nothing on its way: the frames in them have asked for its rows.
+    // How far a caret in view is moved by what comes before that is a matter of the rows there are by then.
+    void resized(const EditorLine::Turn& turn, int calm) {
+      if (calm < 2) {
+        DeferredCall::callLater([this, turn, calm] {
+          resized(turn, text->settled() && !text->laysOut() ? calm + 1 : 0);
+        });
+      }
+    }
+
+    // The bar goes by the widest line drawn so far, which hangs on the frames there were. With another tab the view
+    // begins anew.
+    void forgetWidest() {
+      for (const auto cells : {tab + 1, tab}) {
+        view->setTabWidth(cells);
+        calm();
+      }
+    }
+
     void named(const std::string& name) {
-      if (name == "saved and changed on disk") {
+      if (name == kDisk.name) {
         // After what was typed before it, as PreviewEditController::changedElsewhere().
         view->inLine([this](const EditorLine::Turn& turn) {
           text->content([this, turn](auto bytes) {
@@ -182,7 +218,17 @@ namespace {
             text->whenSettled([turn] {}); // as EngineEditSession::reload()
           });
         });
-      } else if (name == "input method") {
+      } else if (name == kNarrower.name || name == kWider.name) {
+        view->inLine([this, wanted = name == kWider.name ? kWide : kNarrow](const auto& turn) {
+          width = wanted;
+          resized(turn, 0);
+        });
+      } else if (name == kSmallTabs.name || name == kLargeTabs.name) {
+        view->inLine([this, cells = name == kLargeTabs.name ? 8U : 2U](const auto& /*turn*/) {
+          tab = cells;
+          view->setTabWidth(tab);
+        });
+      } else if (name == kInputMethod.name) {
         TextInputEdit edit;
         edit.commitText = "\u00e9";
         view->textInputApplyEdit(edit);
@@ -310,6 +356,7 @@ namespace {
       }
     }
     page.calm();
+    page.forgetWidest();
     Outcome all{
         .content = page.content(),
         .state = page.state(),
@@ -329,8 +376,6 @@ namespace {
     const auto code = static_cast<std::uint32_t>(static_cast<unsigned char>(c));
     return key(std::string(1, c), code, 0, code);
   }
-  Step named(std::string name) { return {.name = std::move(name), .key = {.sym = kNamed, .pressed = true}}; }
-
   std::vector<Step> typed(std::string_view text) {
     std::vector<Step> steps;
     for (const char c : text) {
@@ -356,13 +401,14 @@ namespace {
   const Step kGoToLine = key("Ctrl+G", XKB_KEY_g, kCtrl);
   const Step kFind = key("Ctrl+F", XKB_KEY_f, kCtrl);
   const Step kFold = key("Ctrl+Shift+[", XKB_KEY_braceleft, kCtrl | kShift);
+  const Step kWrap = named("Wrap Long Lines"); // in the menu
   const Step kMenu = key("Shift+F10", XKB_KEY_F10, kShift);
-  const Step kDisk = named("saved and changed on disk");
 
   // Every key the editor has for itself, some letters, and what comes from elsewhere.
   std::vector<Step> allSteps(const std::vector<std::string>& labels) {
-    std::vector<Step> all{kEnter, kEscape,  kTab,      kUp,   kDown, kF12,  kUses, kRename,
-                          kNames, kOutline, kGoToLine, kFind, kFold, kMenu, kDisk, named("input method")};
+    std::vector<Step> all{kEnter,  kEscape, kTab,     kUp,       kDown, kF12,  kUses,
+                          kRename, kNames,  kOutline, kGoToLine, kFind, kFold, kMenu};
+    all.append_range(kFromElsewhere);
     all.append_range(typed("ta1 (}2"));
     const auto add = [&](std::string name, std::uint32_t sym, std::uint32_t modifiers = 0) {
       all.push_back(key(std::move(name), sym, modifiers));
@@ -455,6 +501,24 @@ namespace {
         {key("Ctrl+d", 'd', kCtrl), key("Ctrl+c", 'c', kCtrl), key("Down", XKB_KEY_Down), key("Ctrl+v", 'v', kCtrl), x},
         {key("Ctrl+d", 'd', kCtrl), key("Ctrl+c", 'c', kCtrl), key("Ctrl+v", 'v', kCtrl), key("Ctrl+v", 'v', kCtrl), x},
         {key("Ctrl+Home", XKB_KEY_Home, kCtrl), letter(' '), kF12, x}, // no name there
+        // Keys that go by rows, once the engine was asked for those there are to be.
+        {kNarrower, kMenu, kWrap, kDown, x},
+        {kNarrower, kMenu, kWrap, key("End", XKB_KEY_End), x, kUp, x},
+        {kNarrower, kMenu, kWrap, kFold, kDown, kDown, x},
+        {kNarrower, kMenu, kWrap, kFold, key("Page Up", XKB_KEY_Page_Up), kDown,
+         key("Ctrl+Shift+]", XKB_KEY_braceright, kCtrl | kShift), kDown, x},
+        {kNarrower, kMenu, kWrap, kDown, kMenu, kWrap, kDown, x},
+        {kNarrower, kMenu, kWrap, kFold, kMenu, kWrap, kDown, x},
+        {kNarrower, kMenu, kWrap, kMenu, kWrap, kDown, x},
+        {kNarrower, kFold, kMenu, kWrap, kDown, x},
+        {kNarrower, kMenu, kWrap, kFold, key("Right", XKB_KEY_Right), kDown, x}, // opens it
+        {kNarrower, kMenu, kWrap, kFold, kDown, key("Left", XKB_KEY_Left), kDown, x},
+        {kMenu, kWrap, kNarrower, kDown, kWider, kDown, x},
+        {kNarrower, kMenu, kWrap, key("Page Down", XKB_KEY_Page_Down), kLargeTabs, kUp, kSmallTabs, kUp, x},
+        std::vector{kNarrower, kMenu, kWrap, kFold, kFind} + typed("tal") + std::vector{kEscape, x},
+        std::vector{kNarrower, kMenu, kWrap, kFind}
+            + typed("ta")
+            + std::vector{kWider, letter('x'), kNarrower, kEscape, x},
     };
     for (const auto& steps : all) {
       auto slow = run(capture, engine, steps, {.waits = true});
@@ -547,7 +611,7 @@ namespace {
         if (steps.back().key.sym != kNamed) {
           continue;
         }
-        if (steps.back().name != kDisk.name && steps.back().name != "input method") {
+        if (!std::ranges::contains(kFromElsewhere, steps.back().name, &Step::name)) {
           steps.insert(steps.end() - 1, kMenu); // for the command to be there
         }
       }

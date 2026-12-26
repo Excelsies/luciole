@@ -121,9 +121,7 @@ void EngineEditorView::askForLayout() {
   const bool known = (m_text.settled() && wrap.place.top == m_top && wrap.place.edits == m_text.answeredEdits())
       || rows().rows.empty()
       || (wrap.goal && m_text.settled());
-  const bool moving =
-      (m_folds && !m_folds->anchors.settled()) || (m_extras && m_extras->anchors && !m_extras->anchors->settled());
-  if (m_text.laysOut() || !known || moving || cellWidth() == 0) {
+  if (m_text.laysOut() || !known || !anchorsSettled() || cellWidth() == 0) {
     return;
   }
   auto next = wrap.wanted(*this);
@@ -133,6 +131,25 @@ void EngineEditorView::askForLayout() {
   next.layout.number = ++wrap.lastNumber;
   wrap.asked = std::move(next);
   m_text.layOut(wrap.asked.layout, wrap.goal ? 0 : wrap.place.position, kLinesBeside, rowsWanted());
+}
+
+bool EngineEditorView::layoutOwed() const {
+  if (!m_wrap || !visible() || m_viewportWidth <= 0 || cellWidth() == 0) {
+    return false;
+  }
+  const auto& asked = m_wrap->asked.layout;
+  if (!wantsLayout()) {
+    return asked.number != 0 || laidOut(); // what is hidden is passed over by the lines in view
+  }
+  return asked.number == 0 || m_wrap->wanted(*this).layout != asked;
+}
+
+void EngineEditorView::seekLayout() {
+  if (layoutOwed()) {
+    measureRows();
+    takePlace();
+    askForLayout();
+  }
 }
 
 void EngineEditorView::rowsHeard() {
@@ -243,6 +260,37 @@ void EngineEditorView::standAtPlace() {
   place.rowCount = rows().rowCount;
   m_top = place.top + std::round(further);
   m_shownTop = m_top;
+}
+
+EngineEditorView::Stand EngineEditorView::stand() const {
+  Stand out{.left = m_left, .top = m_top};
+  const auto number = std::min(rowUnder(m_top - margin()), rows().rowCount - 1);
+  // Without it the start of the text does: the caret is not in rows still to come, so it is shown in the middle anyway.
+  if (const auto index = indexOf(number)) {
+    out.position = rowAt(*index).position;
+    out.line = rowAt(*index).line;
+    out.into = m_top - margin() - textTop(number);
+  }
+  return out;
+}
+
+void EngineEditorView::standAgain(const Stand& at) {
+  m_left = at.left;
+  if (!m_wrap) {
+    m_top = at.top;
+    return;
+  }
+  m_wrap->goal.reset();
+  m_wrap->place = {
+      .position = at.position,
+      .line = at.line,
+      .into = at.into,
+      .top = m_top,
+      .edits = m_text.answeredEdits(),
+      .rowCount = rows().rowCount,
+  };
+  m_wrap->seeks = true;
+  standAtPlace();
 }
 
 void EngineEditorView::keepPlace(double before) {

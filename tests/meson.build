@@ -745,7 +745,7 @@ test_table = [
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-wrap-edges', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
-    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240, 'late_engine': true,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'engine-editor-wrap-requests', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
@@ -940,7 +940,7 @@ without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename
   'provider-move-history', 'provider-transfer', 'transfer-service']
 
 # Suites that run again with every line broken at the view's width.
-with_lines_broken = ['engine-editor-input', 'engine-editor-folds', 'engine-editor-extension', 'engine-editor-bracket',
+with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-folds', 'engine-editor-extension', 'engine-editor-bracket',
   'engine-editor-find', 'engine-editor-places', 'engine-editor-completion', 'editor-change-marks', 'preview-edit-engine']
 # Stands between a test and the text engine and answers late.
 late_engine = executable('late-engine', 'late_engine.cpp')
@@ -982,7 +982,7 @@ foreach entry : test_table
     test(name + '-wrapped', exe,
       timeout: entry.get('timeout', 30),
       env: test_env + ['LUCIOLE_TEST_WRAPPED=1'],
-      suite: entry.get('suite', []),
+      suite: entry.get('suite', []), depends: entry.get('late_engine', false) ? [late_engine] : [],
     )
   endif
   if name in without_rename_flags
