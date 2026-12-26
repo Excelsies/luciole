@@ -57,6 +57,7 @@ namespace luciole {
       m_id = entry.id;
       m_awaited = false;
       m_saved.reset();
+      m_seen = {}; // another file, also when it has the facts of the one before the save
       seen.relisted = true;
     }
     const Facts now = factsOf(entry);

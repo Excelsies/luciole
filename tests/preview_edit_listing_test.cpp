@@ -257,6 +257,32 @@ namespace {
     }
   }
 
+  // After a save another program puts the version before it back, by a rename, and the listing catches up with both at
+  // once: the entry is a new one with the facts of the first. It is told, also when it is listed before the save ended.
+  void theVersionBeforeTheSaveIsAChange() {
+    for (const bool saving : {false, true}) {
+      OnDisk disk;
+      disk.write("one", kSecond, 1);
+      const auto kept = disk.folder.path() / "kept";
+      std::filesystem::create_hard_link(disk.path, kept);
+      EditedListing listing(disk.listed(), disk.counts());
+      const auto read = disk.revision();
+      listing.saveStarted();
+      disk.replace("two", kSecond, 2);
+      const auto revision = disk.revision();
+      std::filesystem::rename(kept, disk.path);
+      auto back = disk.listed();
+      back.id = 6;
+      if (saving) {
+        TEST_CHECK(listing.see(back, read, true).relisted);
+      }
+      listing.saved(revision);
+      TEST_CHECK(listing.see(back, revision, false).relisted == !saving);
+      disk.untilLooks(1);
+      TEST_CHECK(listing.see(back, revision, false).changed);
+    }
+  }
+
   // Other permissions make no other text.
   void otherPermissionsAreNoChange() {
     OnDisk disk;
@@ -359,6 +385,7 @@ int main() {
   aLateListingOfAnEarlierSaveIsNoChange();
   nothingIsReadWhenNothingLooksDifferent();
   aChangeByAnotherProgramIsTold();
+  theVersionBeforeTheSaveIsAChange();
   otherPermissionsAreNoChange();
   aLookBeforeASaveSaysNothingOfTheSavedFile();
   aChangeFoundIsToldAtOnce();
