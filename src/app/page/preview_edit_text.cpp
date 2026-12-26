@@ -51,35 +51,40 @@ namespace luciole {
   } // namespace
 
   // A non-local file is refused before the read, so an unsupported read is a file that is not regular.
-  std::string readRefusal(const FileError& error) {
+  std::string readRefusal(const FileError& error, std::string_view name) {
+    const bool here = name.empty();
     switch (error.kind) {
     case FileErrorKind::Unsupported:
-      return i18n::tr("editing.unavailable.not-regular");
+      return here ? i18n::tr("editing.unavailable.not-regular") : i18n::tr("editing.target.not-regular", "name", name);
     case FileErrorKind::Changed:
-      return i18n::tr("editing.unavailable.changed-while-read");
+      return here ? i18n::tr("editing.unavailable.changed-while-read")
+                  : i18n::tr("editing.target.changed-while-read", "name", name);
     case FileErrorKind::Cancelled:
       return i18n::tr("common.cancelled-message");
     default:
-      return i18n::tr("editing.unavailable.read-failed", "reason", clause(error.message));
+      return here ? i18n::tr("editing.unavailable.read-failed", "reason", clause(error.message))
+                  : i18n::tr("editing.target.read-failed", "name", name, "reason", clause(error.message));
     }
   }
 
-  std::optional<std::string> editRefusal(const Location& location) {
+  std::optional<std::string> editRefusal(const Location& location, std::string_view name) {
     const auto refused = userFileSaveRefusal(location);
     if (!refused) {
       return std::nullopt;
     }
+    const bool here = name.empty();
     switch (refused->status) {
     case Status::ReadOnlyFile:
-      return i18n::tr("editing.unavailable.read-only");
+      return here ? i18n::tr("editing.unavailable.read-only") : i18n::tr("editing.target.read-only", "name", name);
     case Status::ReadOnlyFolder:
-      return i18n::tr("editing.unavailable.folder-read-only");
+      return here ? i18n::tr("editing.unavailable.folder-read-only")
+                  : i18n::tr("editing.target.folder-read-only", "name", name);
     case Status::HardLinked:
-      return i18n::tr("editing.unavailable.hard-links");
+      return here ? i18n::tr("editing.unavailable.hard-links") : i18n::tr("editing.target.hard-links", "name", name);
     case Status::NotLocal:
-      return i18n::tr("editing.unavailable.not-local");
+      return here ? i18n::tr("editing.unavailable.not-local") : i18n::tr("editing.target.not-local", "name", name);
     case Status::NotRegularFile:
-      return i18n::tr("editing.unavailable.not-regular");
+      return here ? i18n::tr("editing.unavailable.not-regular") : i18n::tr("editing.target.not-regular", "name", name);
     default:
       return std::nullopt;
     }

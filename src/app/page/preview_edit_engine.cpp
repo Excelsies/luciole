@@ -99,33 +99,35 @@ namespace luciole {
       std::move_only_function<void(std::optional<std::string> refusal)> done
   ) {
     using Refusal = std::optional<std::string>;
+    // The text the user is in stays, so the sentence names the file it is about.
+    const auto name = location.displayName().value_or(std::string());
     runJob<Refusal>(
         token,
-        [location = std::move(location), token] -> Refusal {
+        [location = std::move(location), token, name] -> Refusal {
           std::error_code ignored;
           if (const auto path = location.nativePath(); path && std::filesystem::is_symlink(*path, ignored)) {
-            return i18n::tr(kLinkReadOnlyKey);
+            return i18n::tr("editing.target.link", "name", name);
           }
-          if (auto refused = editRefusal(location)) {
+          if (auto refused = editRefusal(location, name)) {
             return refused;
           }
           const auto read = readUserFile(location, kEngineProbeBytes, token);
           if (!read) {
-            return readRefusal(read.error());
+            return readRefusal(read.error(), name);
           }
           if (read->identity.size > kEngineByteLimit) {
-            return i18n::tr(kTooLargeForEngineKey);
+            return i18n::tr("editing.target.too-large", "name", name);
           }
           if (containsPrivateKey(read->bytes)) {
-            return i18n::tr("editing.unavailable.private-key");
+            return i18n::tr("editing.target.private-key", "name", name);
           }
           if (read->bytes.contains('\0') && !detectWideText(read->bytes)) {
-            return i18n::tr("editing.unavailable.not-utf8");
+            return i18n::tr("editing.target.not-utf8", "name", name);
           }
           return std::nullopt;
         },
-        [done = std::move(done)](JobResult<Refusal> reply) mutable {
-          done(reply ? std::move(*reply) : readRefusal(reply.error()));
+        [done = std::move(done), name](JobResult<Refusal> reply) mutable {
+          done(reply ? std::move(*reply) : readRefusal(reply.error(), name));
         }
     );
   }

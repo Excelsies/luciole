@@ -582,6 +582,7 @@ namespace {
     rig.remove(5);
     const auto refused = [&] { return !rig.bar().reason.empty() || rig.bar().notice.contains("dropped"); };
     rig.until(refused);
+    TEST_CHECK(rig.bar().notice.contains("bed.rs ") && !rig.bar().notice.contains("This file")); // which is another one
     rig.remove(5);
     rig.key(XKB_KEY_Return);
     rig.type("y");

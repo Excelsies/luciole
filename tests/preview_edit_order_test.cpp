@@ -218,9 +218,9 @@ namespace {
     link();
     opened();
     rig.frames([&] { return !rig.bar().notice.empty(); });
-    TEST_CHECK(rig.bar().notice == "This is a link: open its target to edit it. What was typed after it was dropped.");
+    TEST_CHECK(rig.key(XKB_KEY_Left)); // which takes no sentence away that nobody had the time to read
+    TEST_CHECK(rig.bar().notice == "b.rs is a link: open its target to edit it. What was typed after it was dropped.");
     TEST_CHECK(rig.opens.empty() && rig.editor->textFocused() && rig.content() == "one\n");
-    TEST_CHECK(rig.bar().notice.starts_with("This is a link")); // long enough to be read
     std::this_thread::sleep_for(std::chrono::seconds(3));
     rig.saveKeys();
     TEST_CHECK(rig.bar().notice.empty()); // until the next key

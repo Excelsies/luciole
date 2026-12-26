@@ -33,10 +33,10 @@ namespace luciole {
   };
 
   // Why a save could not replace the file, as the edit bar says it before editing starts; none for a file that is gone
-  // or cannot be inspected, which the read then names.
-  std::optional<std::string> editRefusal(const Location& location);
+  // or cannot be inspected, which the read then names. With a name the sentence is about that file and not "this file".
+  std::optional<std::string> editRefusal(const Location& location, std::string_view name = {});
   // A read for editing that failed, as one sentence.
-  std::string readRefusal(const FileError& error);
+  std::string readRefusal(const FileError& error, std::string_view name = {});
   // The lines of a text file. LF, CRLF and CR each end one; a last line without one counts too.
   FileShape textShape(std::string_view bytes);
 
