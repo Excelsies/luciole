@@ -20,14 +20,14 @@ namespace luciole {
       return; // a listing from before the last save: the text is what the file holds
     }
     // The name leads to another file, which is not to be edited as this one.
-    if (file && !file->place.empty() && file->place != m_place) {
+    if (file && file->place != m_place) {
       failed(leadsElsewhere(file->place));
       refresh();
       m_hooks.frameNeeded();
       return;
     }
     // Typing may have begun meanwhile, and the file may be one the editor does not take.
-    if (!file || file->place.empty() || !m_session->mayReload() || m_gate.saving()) {
+    if (!file || !m_session->mayReload() || m_gate.saving()) {
       apply(m_gate.changedOnDisk());
     } else {
       m_identity = file->identity;

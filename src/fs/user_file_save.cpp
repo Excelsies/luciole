@@ -487,13 +487,15 @@ luciole::readUserFile(const Location& location, std::size_t limit, const CancelT
     return std::unexpected(errnoError(errno));
   }
   content.identity = identityOf(after);
-  if (auto place = placeOf(*path); place && ::stat(place->c_str(), &named) == 0 && sameIdentity(named, after)) {
-    content.place = std::move(*place);
-  }
   content.mode = after.st_mode & 07777;
-  if (content.identity != identityOf(before)) {
+  auto place = placeOf(*path);
+  if (content.identity != identityOf(before)
+      || !place
+      || ::stat(place->c_str(), &named) != 0
+      || !sameIdentity(named, after)) { // the name leads to another file by now
     return std::unexpected(readError(FileErrorKind::Changed, i18n::tr("editing.read.changed")));
   }
+  content.place = std::move(*place);
   return content;
 }
 

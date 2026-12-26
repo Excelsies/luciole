@@ -799,6 +799,9 @@ namespace {
     rig.dialog->ended();
     const auto title = list.title();
     TEST_CHECK(list.count() == 4);
+    for (std::size_t i = 0; i < list.count(); ++i) {
+      TEST_CHECK(list.item(i).heading || list.item(i).informs);
+    }
     tryAll(0);
     TEST_CHECK(list.title() == title);
     rig.root = nullptr;

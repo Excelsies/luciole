@@ -39,7 +39,7 @@ namespace luciole {
     bool truncated = false; // the file holds more than the limit; bytes is its first `limit` bytes
     std::uint32_t mode = 0; // its permission bits
     UserFileIdentity identity;
-    std::filesystem::path place; // for UserFilePlace; empty when the name led elsewhere by the end of the read
+    std::filesystem::path place; // where the name led, for UserFilePlace
   };
 
   enum class UserFileSaveStatus : std::uint8_t {

@@ -397,6 +397,13 @@ namespace {
     leave();
     rig.dismiss();
     TEST_CHECK(rig.editor->unsaved() && !rig.question);
+    // Nothing is asked by itself after that, also when the file changes once more.
+    files.write("a.txt", "theirs, longer still\n");
+    rig.idle();
+    rig.idle();
+    TEST_CHECK(!rig.question);
+    files.write("a.txt", "theirs, longer\n");
+    rig.idle();
     rig.saveKeys();
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(files.read("a.txt") == "theirs, longer\n" && rig.question->replaces);
@@ -469,10 +476,10 @@ namespace {
   }
 
   // A look at the changed file that is answered late says nothing: when the question is answered meanwhile, when it is
-  // about a later version by then, and while a save finds out for itself.
+  // about a later version by then, while a save finds out for itself, and when it cannot tell what is there.
   void ignoresALateLook(::test::SceneCapture& capture) {
-    enum class Then : std::uint8_t { Closed, Newer, Saving };
-    for (const auto then : {Then::Closed, Then::Newer, Then::Saving}) {
+    enum class Then : std::uint8_t { Closed, Newer, Saving, Unknown };
+    for (const auto then : {Then::Closed, Then::Newer, Then::Saving, Then::Unknown}) {
       const Files files;
       files.write("a.txt", "mine\n");
       EngineRig rig(files, capture);
@@ -492,6 +499,8 @@ namespace {
       } else if (then == Then::Newer) {
         files.write("a.txt", "theirs, the longest of them\n");
         rig.frames([&] { return rig.asks == asks + 1 && rig.question; });
+      } else if (then == Then::Unknown) {
+        TEST_CHECK(::chmod(files.folder.c_str(), 0300) == 0);
       } else {
         auto& save = heldLooks[1];
         save.hold(1);
@@ -506,6 +515,9 @@ namespace {
         TEST_CHECK(rig.asks == asks && !rig.question);
       } else if (then == Then::Newer) {
         TEST_CHECK(rig.asks == asks + 1 && rig.question);
+      } else if (then == Then::Unknown) {
+        TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+        TEST_CHECK(rig.asks == asks && rig.question);
       } else {
         TEST_CHECK(rig.editor->saving() && rig.asks == asks && !rig.question);
         heldLooks[1].goes = true;
@@ -550,6 +562,21 @@ namespace {
     rig.frames([&] { return rig.question.has_value(); });
     rig.answerSave();
     TEST_CHECK(rig.bar().notice.empty() && files.read("a.txt") == "12mine\n");
+    // Nor does it outlive a save that is done, or the news that the file changed.
+    TEST_CHECK(::chmod(files.folder.c_str(), 0500) == 0);
+    rig.type("0");
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice == i18n::tr("editing.save.folder-read-only"));
+    TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice.empty() && files.read("a.txt") == "120mine\n");
+    files.write("a.txt", "theirs once\n");
+    rig.type("9");
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    files.write("a.txt", "theirs, and twice\n");
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.changed-while-edited"); });
     // The same after the question about the change was answered.
     files.write("a.txt", "theirs again\n");
     rig.type("3");

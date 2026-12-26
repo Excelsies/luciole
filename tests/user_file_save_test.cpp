@@ -45,6 +45,7 @@ namespace {
   std::atomic<int> statxAttributes{0}; // reported as set on the next inspected file
   std::optional<luciole::CancelToken> cancelOnFsync;
   std::function<void()> onNextFsync; // when the new bytes are written, and before they replace anything
+  std::function<void()> onNextPlace; // when it is asked where a name leads
 
   template <typename Function> Function libc(const char* name) {
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
@@ -72,6 +73,14 @@ extern "C" int fsetxattr(int fd, const char* name, const void* value, size_t siz
 extern "C" int renameat(int fromFolder, const char* from, int toFolder, const char* to) noexcept {
   static const auto real = libc<int (*)(int, const char*, int, const char*)>("renameat");
   return injected(renameatError) ? -1 : real(fromFolder, from, toFolder, to);
+}
+
+extern "C" char* realpath(const char* path, char* resolved) noexcept {
+  static const auto real = libc<char* (*)(const char*, char*)>("realpath");
+  if (const auto run = std::exchange(onNextPlace, {})) {
+    run();
+  }
+  return real(path, resolved);
 }
 
 extern "C" int fsync(int fd) {
@@ -404,20 +413,25 @@ namespace {
     TEST_CHECK(
         luciole::saveUserFileBelow(fixture.directory / "none", "top", "new", one, {}).status == Status::ChangedOnDisk
     );
-    // Its folder is moved out while it is written, with a link in its place or without.
-    for (const bool link : {false, true}) {
+    // Its folder is moved out while it is written, with a link or another folder in its place or without.
+    enum class Instead : std::uint8_t { Nothing, Link, Folder };
+    for (const auto instead : {Instead::Nothing, Instead::Link, Instead::Folder}) {
       write(root / "in/one", "old");
       onNextFsync = [&] {
         fs::rename(root / "in", outside / "in");
-        if (link) {
+        if (instead == Instead::Link) {
           fs::create_directory_symlink(outside / "in", root / "in");
+        } else if (instead == Instead::Folder) {
+          fs::create_directory(root / "in");
+          write(root / "in/one", "another");
         }
       };
       TEST_CHECK(below("in/one", load(root / "in/one").identity).status == Status::ChangedOnDisk);
       TEST_CHECK(
           contents(outside / "in/one") == "old" && names(outside / "in") == (std::set<std::string>{"deep", "one"})
       );
-      fs::remove(root / "in");
+      TEST_CHECK(instead != Instead::Folder || contents(root / "in/one") == "another");
+      fs::remove_all(root / "in"); // the link alone when it is one
       fs::rename(outside / "in", root / "in");
     }
   }
@@ -713,6 +727,10 @@ namespace {
           happens();
         }
         const auto before = late ? std::string() : contents(place);
+        bool wrote = false;
+        if (!late) {
+          onNextFsync = [&] { wrote = true; };
+        }
         refused(save(name, "edited", read), place);
         TEST_CHECK(late || contents(place) == before);
         for (const auto& item : fs::recursive_directory_iterator(folder)) {
@@ -723,7 +741,8 @@ namespace {
         refused(now, place);
         // Nor is it written anew there.
         refused(luciole::createUserFile({at(name), read.place}, "edited", 0600, {}), place);
-        TEST_CHECK(contents(place) != "edited");
+        TEST_CHECK(contents(place) != "edited" && !wrote);
+        onNextFsync = {};
       }
       // Without the place of a file, nothing is saved.
       reset();
@@ -749,6 +768,13 @@ namespace {
       refused(luciole::createUserFile({at(name), read.place}, "x", 0600, {}), sub / "b");
       TEST_CHECK(contents(sub / "b") == "other" && names(sub) == (std::set<std::string>{"a", "b"}));
     }
+    // A name that leads elsewhere while it is read.
+    reset();
+    fs::create_directory_symlink("sub", folder / "way");
+    onNextPlace = [&] { link("far", folder / "way"); };
+    const auto torn = luciole::readUserFile(at(folder / "way/a"), kLimit, {});
+    TEST_CHECK(!torn && torn.error().kind == luciole::FileErrorKind::Changed);
+    TEST_CHECK(load(folder / "way/a").place == folder / "far/a");
     // Links that lead round.
     link("round", folder / "round");
     TEST_CHECK(!luciole::placeOf(folder / "round").has_value());

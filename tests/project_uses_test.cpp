@@ -559,6 +559,31 @@ namespace {
     TEST_CHECK(!dialog && chosen.size() == 2);
   }
 
+  // Git may name more folders it cannot read than are kept of what it says: then the list is not whole.
+  void cutsComplaints() {
+    const Tree tree;
+    fs::create_directory(tree.root / ".git");
+    const std::string path = g_getenv("PATH");
+    g_setenv("PATH", ((tree.root / "bin").native() + ":" + path).c_str(), TRUE);
+    for (const int folders : {10, 10'000}) {
+      const auto git = tree.write(
+          "bin/git",
+          std::format(
+              "#!/bin/sh\nseq {} | sed \"s/.*/warning: could not open directory 'some-folder-&\\/': Permission "
+              "denied/\" >&2\n"
+              "printf 'a.rs\\0'\n",
+              folders
+          )
+      );
+      TEST_CHECK(::chmod(git.c_str(), 0700) == 0);
+      const auto files = listProject({.root = tree.root, .repository = true}, CancelToken{});
+      TEST_CHECK(files.by == ListedBy::Git && files.names == std::vector<std::string>{"a.rs"});
+      TEST_CHECK(files.cut == (folders > 10) && files.unread.front() == "some-folder-1/");
+      TEST_CHECK(files.cut ? files.unread.size() < 10'000 : files.unread.size() == 10);
+    }
+    g_setenv("PATH", path.c_str(), TRUE);
+  }
+
   // Dropped while git lists the project, git ends at once and nothing waits for it.
   void stopsListing() {
     const Tree tree;
@@ -619,6 +644,7 @@ int main(int argc, char** argv) {
   const bool git = asksGit();
   readsWithinBounds();
   luciole::test::withoutOpenat2(readsWithinBounds); // folder by folder, with the same answers
+  cutsComplaints();
   stopsListing();
   if (!program()) {
     return git ? 0 : 77;
