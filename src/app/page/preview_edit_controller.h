@@ -364,7 +364,8 @@ namespace luciole {
     UserFileIdentity m_identity;
     Node* m_editorNode = nullptr; // the session's view while the slot holds it
     std::string m_notice;
-    std::string m_remark; // why the last command came to nothing, in the place of the notice until the next key
+    std::string m_refusal; // why the last save wrote nothing, in the place of the notice until the next save or edit
+    std::string m_remark;  // why the last command came to nothing, in the place of the notice until the next key
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
     std::vector<TextTarget> m_history; // the places jumped away from, the last one at the end

@@ -14,6 +14,7 @@ namespace luciole {
   }
 
   void PreviewEditController::startSave() {
+    m_refusal.clear();
     m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive),
                             agreed = std::exchange(m_agreed, std::nullopt)](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {

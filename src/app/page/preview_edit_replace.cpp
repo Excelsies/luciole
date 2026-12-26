@@ -39,6 +39,10 @@ namespace luciole {
     if (m_gate.asking() && !asking) {
       failed(leaving); // a leave waited for this save
     }
+    // What is there may be another one soon, and the bar then says that.
+    if (!m_refusal.empty()) {
+      m_notice = std::exchange(m_refusal, {});
+    }
     m_hooks.frameNeeded();
   }
 

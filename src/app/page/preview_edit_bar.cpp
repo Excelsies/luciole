@@ -21,7 +21,9 @@ namespace luciole {
           .reason = {},
           .saveAvailable = m_gate.saveEnabled(),
           .unsaved = m_gate.dirty(),
-          .notice = m_remark.empty() ? m_notice : m_remark,
+          .notice = !m_remark.empty() ? m_remark
+              : !m_refusal.empty()    ? m_refusal
+                                      : m_notice,
           .formatted = m_session->formatted(),
       };
     }

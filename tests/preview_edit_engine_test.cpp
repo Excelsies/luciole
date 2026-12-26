@@ -435,6 +435,52 @@ namespace {
     }
   }
 
+  // Why a save was refused stays in the bar when the change of the file is heard of after it, until the next edit or
+  // save.
+  void saysWhyItWasRefused(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    files.write("a.txt", "theirs, longer\n");
+    const auto other = files.temp.path() / "other-name";
+    std::filesystem::create_hard_link(files.folder / "a.txt", other);
+    rig.saveKeys();
+    const auto why = i18n::tr("editing.save.hard-links");
+    TEST_CHECK(rig.bar().notice == why);
+    for (int i = 0; i < 4; ++i) {
+      rig.idle(); // long enough for the listing to list the change
+      TEST_CHECK(rig.bar().notice == why);
+    }
+    rig.type("2");
+    rig.settle();
+    TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.changed-while-edited")); // which was heard of meanwhile
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice == why);
+    std::filesystem::remove(other);
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice != why && files.read("a.txt") == "theirs, longer\n");
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    TEST_CHECK(rig.bar().notice.empty() && files.read("a.txt") == "12mine\n");
+    // The same after the question about the change was answered.
+    files.write("a.txt", "theirs again\n");
+    rig.type("3");
+    rig.saveKeys();
+    rig.frames([&] { return rig.question.has_value(); });
+    files.write("a.txt", "theirs, and read only\n", 0444);
+    std::filesystem::permissions(files.folder, std::filesystem::perms(0555));
+    rig.frames([&] { return rig.question && rig.question->sentence.contains("once more"); });
+    rig.answerSave();
+    const auto readOnly = rig.bar().notice;
+    rig.idle();
+    rig.idle();
+    TEST_CHECK(rig.bar().notice == readOnly);
+    TEST_CHECK(::geteuid() == 0 || readOnly == i18n::tr("editing.save.folder-read-only"));
+    std::filesystem::permissions(files.folder, std::filesystem::perms(0755));
+  }
+
   void keepsTheTextWhenAWriteFails(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "text\n");
@@ -1657,6 +1703,7 @@ int main(int argc, char** argv) {
   losesNoneWhileReading(*capture);
   asksWhileLeaving(*capture);
   asksOnceTheLeaveIsOver(*capture);
+  saysWhyItWasRefused(*capture);
   keepsTheTextWhenAWriteFails(*capture);
   findsInThePane(*capture);
   editsLargerFiles(*capture);

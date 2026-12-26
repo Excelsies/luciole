@@ -26,6 +26,7 @@ namespace luciole {
       m_identity = file->identity;
       m_fileMode = file->mode;
       m_notice.clear();
+      m_refusal.clear();
       if (m_savedShape) {
         m_savedShape = m_session->shape(file->bytes);
       }

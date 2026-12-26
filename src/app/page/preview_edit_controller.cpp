@@ -279,6 +279,7 @@ namespace luciole {
     m_savedShape.reset();
     m_leaving = false;
     m_notice = std::move(notice);
+    m_refusal.clear();
     m_remark.clear();
     m_session = std::move(session);
     if (m_view != nullptr) {
@@ -357,7 +358,8 @@ namespace luciole {
 
   void PreviewEditController::failed(const std::string& sentence) {
     if (!m_gate.asking()) {
-      m_notice = sentence;
+      m_notice.clear();
+      m_refusal = sentence;
       return;
     }
     m_questionSentence = sentence;
@@ -389,6 +391,7 @@ namespace luciole {
     }
     m_file.reset();
     m_notice.clear();
+    m_refusal.clear();
     if (m_listed && !m_listed->awaited()) {
       m_listed.reset();
     }
@@ -410,7 +413,11 @@ namespace luciole {
     auto view = m_session->makeView(
         *m_hooks.clipboard,
         PreviewEditEvents{
-            .edited = [this] { apply(m_gate.setDirty(m_session->modified())); },
+            .edited =
+                [this] {
+                  m_refusal.clear();
+                  apply(m_gate.setDirty(m_session->modified()));
+                },
             .saveRequested = [this] { save(); },
             .escape = [this] { stop(); },
             .refused = [this](const std::string& sentence) { remark(sentence); },
