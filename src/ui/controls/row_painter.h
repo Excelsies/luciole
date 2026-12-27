@@ -27,6 +27,14 @@ namespace luciole {
   // largest texture does not hold all that is shown, those without a place stay blank until what is shown changes.
   class RowPainter {
   public:
+    // Columns [from, to) of a row that are selected. One that goes on past the row's end has kRowEnd there.
+    struct Columns {
+      std::uint32_t from = 0;
+      std::uint32_t to = 0;
+      bool operator==(const Columns&) const = default;
+    };
+    static constexpr std::uint32_t kRowEnd = UINT32_MAX;
+
     struct Row {
       std::string_view text;
       const editing::RowCells& cells;
@@ -34,6 +42,14 @@ namespace luciole {
       bool cut = false;                      // the text goes on, which a mark at its end shows
       // The text of the row it goes on in.
       std::string_view next = {}; // NOLINT(readability-redundant-member-init)
+      // What stands on the selection, from the left; the caller draws the fill.
+      std::span<const Columns> selected = {}; // NOLINT(readability-redundant-member-init)
+    };
+
+    struct Colors {
+      std::array<Color, 14> kinds{}; // by TokenKind
+      Color plain;
+      Color quiet;
     };
 
     // Takes hold of the glyphs of a font; false when it has them already. release() lets them go, and the cells keep
@@ -51,11 +67,14 @@ namespace luciole {
     int cellWidth() const noexcept { return m_cellWidth; }
     int cellHeight() const noexcept { return m_cellHeight; }
     std::size_t textureBytes() const;
-    const Color& color(incant::TokenKind kind) const { return m_colors.at(static_cast<std::size_t>(kind)); }
-    const Color& plainColor() const noexcept { return m_plain; }
-    const Color& quietColor() const noexcept { return m_quiet; }
-    // Under selected text: the palette's color for it, weaker where text could not be read on it.
+    const Color& color(incant::TokenKind kind) const { return m_colors.kinds.at(static_cast<std::size_t>(kind)); }
+    const Color& plainColor() const noexcept { return m_colors.plain; }
+    const Color& quietColor() const noexcept { return m_colors.quiet; }
+    const Colors& colors() const noexcept { return m_colors; }
+    // Under selected text, and the colors on it: those above that can be read there, and the palette's color for text
+    // on this fill in place of the others, as in the preview's own text.
     const Color& selectionColor() const noexcept { return m_selection; }
+    const Colors& selectedColors() const noexcept { return m_selectedColors; }
 
     // Runs `build`, which fills every batch of the view from begin() to end(). A texture that starts over voids what
     // was put in before, so `build` then runs again. `changed` tells that the view shows something else than in the
@@ -88,7 +107,6 @@ namespace luciole {
   private:
     static constexpr int kMostStarts = 4; // of the texture in one draw: three to grow, and one at its largest
 
-    void readColors(std::span<const Color> behind);
     bool start(std::chrono::microseconds budget, bool changed);
     void mark();
     const GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
@@ -104,9 +122,8 @@ namespace luciole {
     std::uint64_t m_generation = 0; // of the texture the batches were filled from
     std::chrono::microseconds m_budget{0};
     std::optional<std::chrono::steady_clock::time_point> m_until; // set by the first new character of a draw
-    std::array<Color, 14> m_colors{};                             // by TokenKind
-    Color m_plain;
-    Color m_quiet;
+    Colors m_colors;
+    Colors m_selectedColors;
     Color m_selection;
   };
 } // namespace luciole

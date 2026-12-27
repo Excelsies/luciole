@@ -280,6 +280,8 @@ private:
   void buildText(RowRange range);
   void buildGutter(RowRange range);
   void addSelections(RowRange range);
+  // What is selected of a known row, as it is drawn.
+  std::vector<luciole::RowPainter::Columns> selectedColumns(std::size_t index) const;
   void addComposingLine(double origin, double y);
   void addCarets();
   // A row as it is drawn: the engine's, or with the composing text put in at the caret.

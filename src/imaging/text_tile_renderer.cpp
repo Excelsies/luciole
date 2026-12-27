@@ -47,11 +47,8 @@ namespace luciole {
         return theme;
       }
       for (std::size_t role = 0; role < theme.roles.size(); ++role) {
-        const double floor =
-            role == static_cast<std::size_t>(formats::StyleRole::Plain) ? kPlainContrast : kRoleContrast;
-        if (contrast(theme.roles[role], theme.selection) < floor) {
-          theme.roles[role] = *theme.selectedText;
-        }
+        const bool plain = role == static_cast<std::size_t>(formats::StyleRole::Plain);
+        theme.roles[role] = selectedTextColor(theme.roles[role], plain, theme.selection, *theme.selectedText);
       }
       return theme;
     }
@@ -177,6 +174,10 @@ namespace luciole {
     if (piece.line == 0 && !block.marker.empty()) {
       drawMarker(cr, piece, selected);
     }
+  }
+
+  Color selectedTextColor(const Color& own, bool plain, const Color& selection, const Color& selectedText) {
+    return contrast(own, selection) < (plain ? kPlainContrast : kRoleContrast) ? selectedText : own;
   }
 
   TextTileLayout::TextTileLayout(

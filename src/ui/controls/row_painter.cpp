@@ -1,6 +1,7 @@
 #include "ui/controls/row_painter.h"
 
 #include "editing/unseen.h"
+#include "imaging/text_tile_renderer.h"
 #include "ui/color_mix.h"
 #include "ui/controls/glyph_atlas.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -9,7 +10,6 @@
 #include <algorithm>
 #include <cmath>
 #include <string>
-#include <vector>
 
 namespace luciole {
   namespace {
@@ -39,41 +39,20 @@ namespace luciole {
   std::size_t RowPainter::textureBytes() const { return m_atlas ? m_atlas->bytes() : 0; }
 
   void RowPainter::readPalette(std::span<const Color> behind) {
-    readColors(behind);
-    // Selected text is read as well: the selection is as strong as the colors allow, and where it would hardly be seen
-    // then, the colors give way.
-    constexpr int kSteps = 16;
-    constexpr float kSeen = 0.045F;
-    const auto surface = colorForRole(ColorRole::SurfaceContainerLow);
-    const auto container = colorForRole(ColorRole::PrimaryContainer);
-    m_selection = container;
-    for (int step = kSteps - 1; step > 0; --step) {
-      const auto weaker = mixOklab(surface, container, static_cast<float>(step) / kSteps);
-      if (std::ranges::all_of(m_colors, [&](const Color& color) { return contrastRatio(color, m_selection) >= 4.5F; })
-          || oklabDistance(weaker, surface) < kSeen) {
-        break;
-      }
-      m_selection = weaker;
-    }
-    std::vector<Color> all(behind.begin(), behind.end());
-    all.push_back(m_selection);
-    readColors(all);
-  }
-
-  void RowPainter::readColors(std::span<const Color> behind) {
     using incant::TokenKind;
-    m_plain = colorForRole(ColorRole::OnSurface);
-    const auto from = [&](const Color& color) { return readableColor(color, m_plain, behind); };
-    m_quiet = from(colorForRole(ColorRole::OnSurfaceVariant));
+    const auto plain = colorForRole(ColorRole::OnSurface);
+    const auto from = [&](const Color& color) { return readableColor(color, plain, behind); };
+    m_colors.plain = plain;
+    m_colors.quiet = from(colorForRole(ColorRole::OnSurfaceVariant));
     const auto primary = colorForRole(ColorRole::Primary);
     const auto secondary = colorForRole(ColorRole::Secondary);
     const auto tertiary = colorForRole(ColorRole::Tertiary);
     // The palette has three hues. A kind close to another one takes its hue, nearer to the color of plain text.
-    const auto softer = [&](const Color& color) { return mixOklab(color, m_plain, 0.45F); };
+    const auto softer = [&](const Color& color) { return mixOklab(color, plain, 0.45F); };
     const auto set = [&](TokenKind kind, const Color& color) {
-      m_colors.at(static_cast<std::size_t>(kind)) = from(color);
+      m_colors.kinds.at(static_cast<std::size_t>(kind)) = from(color);
     };
-    set(TokenKind::Comment, m_quiet);
+    set(TokenKind::Comment, m_colors.quiet);
     set(TokenKind::String, tertiary);
     set(TokenKind::Escape, secondary);
     set(TokenKind::Number, secondary);
@@ -81,12 +60,24 @@ namespace luciole {
     set(TokenKind::Type, softer(secondary));
     set(TokenKind::Function, softer(primary));
     set(TokenKind::Constant, secondary);
-    set(TokenKind::Name, m_plain);
+    set(TokenKind::Name, plain);
     set(TokenKind::Property, softer(tertiary));
     set(TokenKind::Annotation, softer(primary));
     set(TokenKind::Directive, primary);
-    set(TokenKind::Operator, m_quiet);
-    set(TokenKind::Punctuation, m_quiet);
+    set(TokenKind::Operator, m_colors.quiet);
+    set(TokenKind::Punctuation, m_colors.quiet);
+
+    m_selection = colorForRole(ColorRole::PrimaryContainer);
+    m_selection.a = 1.0F;
+    const auto on = [&](const Color& own, bool isPlain) {
+      return selectedTextColor(own, isPlain, m_selection, colorForRole(ColorRole::OnPrimaryContainer));
+    };
+    m_selectedColors.plain = on(m_colors.plain, true);
+    m_selectedColors.quiet = on(m_colors.quiet, false);
+    for (std::size_t kind = 0; kind < m_colors.kinds.size(); ++kind) {
+      const bool name = kind == static_cast<std::size_t>(TokenKind::Name); // drawn as plain text
+      m_selectedColors.kinds.at(kind) = on(m_colors.kinds.at(kind), name);
+    }
   }
 
   bool RowPainter::start(std::chrono::microseconds budget, bool changed) {
@@ -136,6 +127,10 @@ namespace luciole {
     // One cell more on each side: a character may reach out of its cell.
     const auto first = columnOf(std::floor(-x) - cellWide);
     const auto last = columnOf(-x + width + (2 * cellWide));
+    const auto colorsAt = [&](std::uint32_t column) -> const Colors& {
+      const auto stretch = std::ranges::upper_bound(row.selected, column, {}, &Columns::to);
+      return stretch != row.selected.end() && stretch->from <= column ? m_selectedColors : m_colors;
+    };
     auto token = row.tokens.begin();
     for (const auto& cell : row.cells.between(first, last)) {
       const auto character = row.text.substr(cell.byte, cell.end - cell.byte);
@@ -149,8 +144,8 @@ namespace luciole {
       const auto other = editing::drawnOtherwise(row.text, cell.byte, cell.end, row.next);
       if (cell.cells == 0 || (other && other->hides)) {
         // A line where the next character starts tells of what has no room of its own.
-        const auto end = static_cast<double>(cell.column + cell.cells);
-        batch.addRect(x + (end * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, m_quiet);
+        const auto end = cell.column + cell.cells;
+        batch.addRect(x + (end * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, colorsAt(end).quiet);
       }
       if (cell.cells == 0) {
         continue;
@@ -161,13 +156,16 @@ namespace luciole {
         continue;
       }
       if (const auto* slot = glyph(shown, cell.cells)) {
-        const auto& color = stands ? m_quiet : covered ? m_colors.at(static_cast<std::size_t>(token->kind)) : m_plain;
+        const auto& colors = colorsAt(cell.column);
+        const auto& color = stands ? colors.quiet
+            : covered              ? colors.kinds.at(static_cast<std::size_t>(token->kind))
+                                   : colors.plain;
         batch.addGlyph(*slot, x + (cell.column * cellWide), y, color);
       }
     }
     if (row.cut) {
       if (const auto* slot = glyph(kMore, 1)) {
-        batch.addGlyph(*slot, x + (row.cells.columns() * cellWide), y, m_quiet);
+        batch.addGlyph(*slot, x + (row.cells.columns() * cellWide), y, colorsAt(row.cells.columns()).quiet);
       }
     }
   }

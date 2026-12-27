@@ -317,6 +317,75 @@ namespace {
     (void)rig.settle();
   }
 
+  // Selected text takes the color for text on the selection where its own is lost there, and so do the words after a
+  // line and the row of a fold.
+  void selectsInReadableColors(::test::SceneCapture& capture) {
+    const auto before = palette;
+    auto distinct = luciole::test::tiles::testPalette();
+    distinct.primaryContainer = rgbHex(0xC07070);   // quiet text is hard to read on it
+    distinct.onPrimaryContainer = rgbHex(0x0000A0); // no other role has it
+    setPalette(distinct);
+    const auto& on = distinct.onPrimaryContainer;
+    Color own; // of quiet text here, which is lighter than the palette's so that it is read on every row
+    ::test::GlPixels pixels;
+    const auto has = [&](const LayoutRect& at, const Color& color) { return pixelsOf(pixels, at, 1, bytesOf(color)); };
+
+    const auto lines = numbered(0, 60);
+    Rig rig(capture, "// old note\n" + lines + "// end\n", "// new note\n" + lines + "// END", "a.rs");
+    const auto& colors = rig.view->colors();
+    luciole::RowPainter painter;
+    painter.readPalette(
+        std::array{
+            distinct.surfaceContainerLow, colors.removedLine, colors.removedWord, colors.addedLine, colors.addedWord,
+            colors.fold
+        }
+    );
+    own = painter.quietColor();
+    (void)rig.settle();
+    const auto fold = rig.view->rowRect(rig.foldRow());
+    pixels = rig.settle();
+    TEST_CHECK(has(fold, own) > 4 && has(fold, on) == 0);
+    rig.view->reveal(DiffSide::Newer, 61);
+    (void)rig.settle();
+    TEST_CHECK(rig.key(XKB_KEY_a, KeyMod::Ctrl));
+    pixels = rig.settle();
+    keep(pixels, "diff-selected-colors", 1);
+    const auto word = [&](DiffSide side, std::uint32_t line, std::uint32_t from, std::uint32_t to) {
+      auto at = rig.cell(side, line, from);
+      at.width *= static_cast<float>(to - from);
+      return at;
+    };
+    for (const auto side : {DiffSide::Older, DiffSide::Newer}) {
+      TEST_CHECK(has(word(side, 0, 0, 11), on) > 4 && has(word(side, 0, 0, 11), own) == 0);
+      TEST_CHECK(has(word(side, 61, 0, 6), on) > 4 && has(word(side, 61, 0, 6), own) == 0);
+    }
+    TEST_CHECK(has(rig.view->rowRect(rig.foldRow()), on) > 4 && has(rig.view->rowRect(rig.foldRow()), own) == 0);
+    // Only a part of one line: what is beside it is as it was.
+    rig.dragFrom(rig.placeOf(DiffSide::Newer, 0, 3), rig.placeOf(DiffSide::Newer, 0, 6));
+    pixels = rig.settle();
+    TEST_CHECK(has(word(DiffSide::Newer, 0, 3, 6), on) > 2 && has(word(DiffSide::Newer, 0, 3, 6), own) == 0);
+    TEST_CHECK(has(word(DiffSide::Newer, 0, 7, 11), own) > 2 && has(word(DiffSide::Newer, 0, 7, 11), on) == 0);
+    TEST_CHECK(has(rig.view->rowRect(rig.foldRow()), on) == 0);
+
+    // The words that tell of a line's break stand on a selection that goes on past the line, and beside one that ends
+    // with it.
+    Rig broken(capture, "a\nb\nc\n", "a\nb\r\nc\n");
+    (void)broken.settle();
+    const auto note = [&] {
+      auto at = broken.cell(DiffSide::Newer, 1, 0);
+      at.x += at.width * 3;
+      at.width *= 6;
+      return at;
+    };
+    broken.dragFrom(broken.placeOf(DiffSide::Newer, 1, 0), broken.placeOf(DiffSide::Newer, 2, 1));
+    pixels = broken.settle();
+    TEST_CHECK(has(note(), on) > 2 && has(note(), own) == 0);
+    broken.dragFrom(broken.placeOf(DiffSide::Newer, 1, 0), broken.placeOf(DiffSide::Newer, 1, 1));
+    pixels = broken.settle();
+    TEST_CHECK(has(note(), own) > 2 && has(note(), on) == 0);
+    setPalette(before);
+  }
+
   void recolors(::test::SceneCapture& capture) {
     const auto before = palette;
     Rig rig(capture, kOlder, kNewer, "a.rs");
@@ -436,6 +505,7 @@ int main() {
   takesOverLineBreaks(*capture);
   followsANewerText(*capture);
   readsInEveryPalette(*capture);
+  selectsInReadableColors(*capture);
   recolors(*capture);
   restsAndHides(*capture);
   restsWithMoreThanATextureHolds(*capture);

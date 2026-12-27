@@ -158,7 +158,10 @@ void EngineEditorView::buildText(RowRange range) {
   addMatches(range);
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
     if (const auto index = indexOf(number)) {
-      m_painter.addRow(*m_textBatch, shownRow(*index), originOf(*index), rowTop(number), width);
+      auto shown = shownRow(*index);
+      const auto selected = selectedColumns(*index);
+      shown.selected = selected;
+      m_painter.addRow(*m_textBatch, shown, originOf(*index), rowTop(number), width);
       if (m_composedRow == index) {
         addComposingLine(originOf(*index), rowTop(number));
       }
@@ -171,31 +174,41 @@ void EngineEditorView::buildText(RowRange range) {
   m_textBatch->end();
 }
 
+std::vector<luciole::RowPainter::Columns> EngineEditorView::selectedColumns(std::size_t index) const {
+  std::vector<luciole::RowPainter::Columns> out;
+  const auto& row = rowAt(index);
+  const auto& cells = shownRow(index).cells;
+  const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
+  // The engine gives them in order, and they do not overlap.
+  const auto& all = rows().selections;
+  for (auto one = std::ranges::upper_bound(all, row.position, {}, &incant::Selection::end); one != all.end(); ++one) {
+    // The end of a row that goes on is the start of the next one.
+    if (row.goesOn ? one->start() >= end : one->start() > end) {
+      break;
+    }
+    if (!one->empty()) {
+      out.push_back({
+          .from = cells.columnAt(std::max(one->start(), row.position) - row.position),
+          .to = one->end() > end ? luciole::RowPainter::kRowEnd : cells.columnAt(one->end() - row.position),
+      });
+    }
+  }
+  return out;
+}
+
 void EngineEditorView::addSelections(RowRange range) {
-  const auto& known = rows();
   const double right = m_viewportWidth * m_scale;
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
     const auto index = indexOf(number);
     if (!index) {
       continue;
     }
-    const auto& row = rowAt(*index);
-    const auto shown = shownRow(*index);
-    const auto end = row.position + static_cast<std::uint32_t>(row.text.size());
     const double origin = originOf(*index);
-    for (const auto& selection : known.selections) {
-      // The end of a row that goes on is the start of the next one.
-      const bool after = row.goesOn ? selection.start() >= end : selection.start() > end;
-      if (selection.empty() || after || selection.end() < row.position) {
-        continue;
-      }
-      const auto from = std::max(selection.start(), row.position) - row.position;
-      const double x = origin + (static_cast<double>(shown.cells.columnAt(from)) * cellWidth());
+    for (const auto& [from, to] : selectedColumns(*index)) {
+      const double x = origin + (static_cast<double>(from) * cellWidth());
       // A selection that goes on past the row's end takes the rest of the row.
-      const double to = selection.end() > end
-          ? right
-          : origin + (static_cast<double>(shown.cells.columnAt(selection.end() - row.position)) * cellWidth());
-      m_textBatch->addRect(x, rowTop(number), to - x, cellHeight(), m_painter.selectionColor());
+      const double end = to == luciole::RowPainter::kRowEnd ? right : origin + (static_cast<double>(to) * cellWidth());
+      m_textBatch->addRect(x, rowTop(number), end - x, cellHeight(), m_painter.selectionColor());
     }
   }
 }

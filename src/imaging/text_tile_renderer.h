@@ -34,6 +34,10 @@ namespace luciole {
     std::optional<Color> selectedText = std::nullopt;
   };
 
+  // The color of text on the selection fill: its own, or `selectedText` where its own has less contrast there than 4.5
+  // for plain text or 3.0 for all other.
+  Color selectedTextColor(const Color& own, bool plain, const Color& selection, const Color& selectedText);
+
   struct TextTileFonts {
     std::string prose = "sans-serif";
     std::string code = "monospace";

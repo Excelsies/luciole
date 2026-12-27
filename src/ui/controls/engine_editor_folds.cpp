@@ -469,8 +469,15 @@ void EngineEditorView::addHiddenSigns(RowRange range) {
     const auto index = line && m_folds->closedAt(*line) != nullptr ? indexOf(number) : std::nullopt;
     if (index) {
       const double x = originOf(*index) + (static_cast<double>(shownRow(*index).cells.columns()) * cellWidth());
+      // It stands on a selection that goes on past the line.
+      auto selected = selectedColumns(*index);
+      std::erase_if(selected, [](const auto& one) { return one.to != luciole::RowPainter::kRowEnd; });
+      for (auto& one : selected) {
+        one.from = 0;
+      }
       m_painter.addRow(
-          *m_textBatch, {.text = kHiddenSign, .cells = cells, .tokens = std::array{quiet(kHiddenSign)}}, x,
+          *m_textBatch,
+          {.text = kHiddenSign, .cells = cells, .tokens = std::array{quiet(kHiddenSign)}, .selected = selected}, x,
           rowTop(number), m_viewportWidth * m_scale
       );
     }

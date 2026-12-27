@@ -16,9 +16,11 @@ namespace {
   namespace incant = luciole::incant;
   using luciole::contrastRatio;
   using luciole::mixOklab;
+  using luciole::RowPainter;
 
   constexpr double kMarkWidth = 3;      // logical pixels, beside the change gone to
   constexpr std::uint32_t kNoteGap = 2; // cells between a line and the note after it
+  constexpr std::array kWhole{RowPainter::Columns{.from = 0, .to = RowPainter::kRowEnd}}; // of a selected row
 
   // How strongly a color lies over the surface: at most this much of it, and less where text would keep less than this
   // part of its contrast. Colored text has less of it than plain text, so what is left is above what text needs where
@@ -110,7 +112,7 @@ void DiffView::buildPane(std::size_t index, RowRange rows) {
       if (!texts) {
         addGround(pane, at, row, side, y, width);
       } else if (row.line(side)) {
-        addLine(pane, row, side, y, width);
+        addLine(pane, at, row, side, y, width);
         addNumbers(pane, row, side, y);
       }
     }
@@ -140,38 +142,60 @@ void DiffView::addGround(const Pane& pane, std::uint32_t at, const Row& row, Sid
   if (row.change) {
     addWords(pane, row, side, *line, y);
   }
-  const double origin = -m_shownLeft;
-  const auto selected = extent();
-  if (selected
-      && at >= selected->first
-      && at <= selected->last
-      && (!m_layout.sideBySide() || selected->from.side == side)) {
-    const auto column = [&](const Point& point) { return static_cast<double>(line->cells.columnAt(point.byte)); };
-    const double from = at == selected->first ? origin + (column(selected->from) * cellWidth()) : 0;
-    const double to = at == selected->last ? origin + (column(selected->to) * cellWidth()) : width;
-    if (to > std::max(from, 0.0)) {
+  if (const auto selected = selectedColumns(at, side, *line)) {
+    const auto place = [&](std::uint32_t column) { return (static_cast<double>(column) * cellWidth()) - m_shownLeft; };
+    const double from = std::max(place(selected->from), 0.0);
+    const double to = selected->to == RowPainter::kRowEnd ? width : place(selected->to);
+    if (to > from) {
       pane.text->addRect(from, y, to - from, cellHeight(), m_colors.selection);
     }
   }
 }
 
-void DiffView::addLine(const Pane& pane, const Row& row, Side side, double y, double width) {
+std::optional<RowPainter::Columns>
+DiffView::selectedColumns(std::uint32_t at, Side side, const luciole::DiffLine& line) const {
+  const auto selected = extent();
+  if (!selected
+      || at < selected->first
+      || at > selected->last
+      || (m_layout.sideBySide() && selected->from.side != side)) {
+    return std::nullopt;
+  }
+  return RowPainter::Columns{
+      .from = at == selected->first ? line.cells.columnAt(selected->from.byte) : 0,
+      .to = at == selected->last ? line.cells.columnAt(selected->to.byte) : RowPainter::kRowEnd,
+  };
+}
+
+void DiffView::addLine(const Pane& pane, std::uint32_t at, const Row& row, Side side, double y, double width) {
   const auto* line = m_texts.line(side, *row.line(side));
   if (line == nullptr) {
     return; // on its way
   }
   const double origin = -m_shownLeft;
   const auto columns = line->cells.columns();
+  std::vector<RowPainter::Columns> selected;
+  if (const auto part = selectedColumns(at, side, *line)) {
+    selected.push_back(*part);
+  }
   m_painter.addRow(
-      *pane.text, {.text = line->row.text, .cells = line->cells, .tokens = line->row.tokens, .cut = line->row.cut},
+      *pane.text,
+      {.text = line->row.text,
+       .cells = line->cells,
+       .tokens = line->row.tokens,
+       .cut = line->row.cut,
+       .selected = selected},
       origin, y, width
   );
   m_widest = std::max(m_widest, columns);
   if (const auto note = breakNote(row, *line); !note.empty()) {
     const editing::RowCells cells(note);
     const auto start = columns + kNoteGap;
+    // It stands on a selection that goes on past the line.
+    const bool on = !selected.empty() && selected.back().to == RowPainter::kRowEnd;
     m_painter.addRow(
-        *pane.text, {.text = note, .cells = cells, .tokens = quiet(note)},
+        *pane.text,
+        {.text = note, .cells = cells, .tokens = quiet(note), .selected = std::span(kWhole).first(on ? 1 : 0)},
         origin + (static_cast<double>(start) * cellWidth()), y, width
     );
     m_widest = std::max(m_widest, start + cells.columns());
@@ -260,7 +284,12 @@ void DiffView::buildFolds(RowRange rows) {
     m_foldBatch->addRect(0, rowTop(at), width, cellHeight(), within ? m_colors.selection : m_colors.fold);
     const auto shown = foldRow(row);
     m_painter.addRow(
-        *m_foldBatch, {.text = shown.text, .cells = shown.cells, .tokens = shown.tokens}, 0, rowTop(at), width
+        *m_foldBatch,
+        {.text = shown.text,
+         .cells = shown.cells,
+         .tokens = shown.tokens,
+         .selected = std::span(kWhole).first(within ? 1 : 0)},
+        0, rowTop(at), width
     );
   }
   m_foldBatch->end();

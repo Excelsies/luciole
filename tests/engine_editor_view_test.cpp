@@ -261,14 +261,6 @@ namespace {
         }
         std::println("contrast by kind, {}:{}", name, shown);
         TEST_CHECK(least(painter.quietColor()) >= 4.5F);
-        // Selected text as well, and what is selected is told apart from what is not.
-        float selected = luciole::contrastRatio(painter.plainColor(), painter.selectionColor());
-        for (int kind = 0; kind < 14; ++kind) {
-          const auto& color = painter.color(static_cast<incant::TokenKind>(kind));
-          selected = std::min(selected, luciole::contrastRatio(color, painter.selectionColor()));
-        }
-        const auto apart = luciole::oklabDistance(painter.selectionColor(), colors.surfaceContainerLow);
-        std::println("selected, {}: {:.2f}, apart {:.3f}", name, selected, apart);
         // The marked row of a list, also on a container as bright as an accent, or as faint as the background.
         for (const auto& container : {used.primaryContainer, colors.primary, colors.onSurface, colors.surface}) {
           Palette marked = used;
@@ -279,9 +271,55 @@ namespace {
             TEST_CHECK(luciole::contrastRatio(color, container) >= 4.5F);
           }
         }
-        TEST_CHECK(selected >= 4.5F && (apart >= 0.045F || painter.selectionColor() == colors.primaryContainer));
       }
     }
+    setPalette(before);
+  }
+
+  // Selected text takes the color for text on the selection where its own is lost there: across a line break, in what
+  // stands for hidden lines, and not beside the selection.
+  void selectsInReadableColors(::test::SceneCapture& capture) {
+    const Palette before = palette;
+    auto distinct = luciole::test::tiles::testPalette();
+    distinct.primaryContainer = rgbHex(0x606070);   // comments are hard to read on it, keywords and plain text are not
+    distinct.onPrimaryContainer = rgbHex(0xC0FFC0); // no other role has it
+    setPalette(distinct);
+    const std::string text = "// first note\nfn a() {\n    1;\n}\n// last note\n";
+    Rig rig(capture, text, "a.rs");
+    rig.focus();
+    rig.settle();
+    const auto word = [&](std::uint32_t line, std::uint32_t from, std::uint32_t to) {
+      auto at = cell(rig, line, from);
+      at.width *= static_cast<float>(to - from);
+      return at;
+    };
+    ::test::GlPixels pixels;
+    const auto has = [&](const LayoutRect& at, const Color& color) { return pixelsOf(pixels, at, 1, bytesOf(color)); };
+    const auto& own = distinct.onSurfaceVariant;
+    const auto& on = distinct.onPrimaryContainer;
+    // From "note" to the middle of the last comment.
+    const auto last = static_cast<std::uint32_t>(text.find("// last"));
+    rig.select({{.anchor = 9, .head = last + 7}});
+    pixels = rig.settle();
+    keep(pixels, "engine-editor-selected-colors", 1);
+    TEST_CHECK(has(word(0, 0, 8), own) > 4 && has(word(0, 0, 8), on) == 0);
+    TEST_CHECK(has(word(0, 9, 13), on) > 4 && has(word(0, 9, 13), own) == 0);
+    TEST_CHECK(has(word(1, 0, 2), distinct.primary) > 4);
+    TEST_CHECK(has(word(4, 0, 7), on) > 4 && has(word(4, 0, 7), own) == 0);
+    TEST_CHECK(has(word(4, 8, 12), own) > 4 && has(word(4, 8, 12), on) == 0);
+    // Whole lines are selected, so the sign after a folded one stands on the selection.
+    rig.view->foldAll();
+    rig.settle();
+    const auto sign = [&] {
+      const auto end = cell(rig, 1, 7);
+      return LayoutRect{.x = end.x + end.width, .y = end.y, .width = end.width * 3, .height = end.height};
+    };
+    rig.select({{.anchor = 0, .head = 0}});
+    pixels = rig.settle();
+    TEST_CHECK(rig.view->lineHidden(2) && has(sign(), own) > 0 && has(sign(), on) == 0);
+    rig.select({{.anchor = 0, .head = last + 7}});
+    pixels = rig.settle();
+    TEST_CHECK(rig.view->lineHidden(2) && has(sign(), own) == 0 && has(sign(), on) > 0);
     setPalette(before);
   }
 
@@ -583,6 +621,7 @@ int main() {
   drawsOnlyWhatIsInView(*capture);
   restsAndLetsGo(*capture);
   readsInEveryPalette();
+  selectsInReadableColors(*capture);
   followsThePalette(*capture);
   drawsMoreWithEachFrame(*capture);
   restsWithAFullTexture(*capture, EngineEditorView::kDrawBudget);
