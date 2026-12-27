@@ -1,6 +1,7 @@
 #include "core/log.h"
 #include "event_loop/glib_poll_source.h"
 #include "fs/gio_interop.h"
+#include "mail_uri_form.h"
 #include "platform/file_launcher.h"
 #include "test_check.h"
 
@@ -225,8 +226,13 @@ int main(int argc, char** argv) {
       }
     });
     const auto deadline = g_get_monotonic_time() + 5000000;
-    if (mode == "remote") {
-      launcher->open(luciole::Location::fromUri("sftp://fixture.invalid/private.txt"));
+    if (mode == "remote" || mode == "mail") {
+      if (mode == "mail") {
+        luciole::test::writeMailAsGvfsDoes();
+        launcher->open(luciole::Location::fromAddress("mailto:keeper@example.org"));
+      } else {
+        launcher->open(luciole::Location::fromUri("sftp://fixture.invalid/private.txt"));
+      }
       while (launcher->busy()) {
         (void)g_main_context_iteration(nullptr, false);
         TEST_CHECK(g_get_monotonic_time() < deadline);

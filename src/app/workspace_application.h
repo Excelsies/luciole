@@ -11,6 +11,7 @@
 #include "browser/tab_workspace.h"
 #include "browser/workbench_services.h"
 #include "config/state_store.h"
+#include "config/text_places.h"
 #include "config/visit_service.h"
 #include "core/timer_manager.h"
 #include "fs/recent_files.h"
@@ -128,6 +129,8 @@ public:
   bool running();
   void keyboard(const KeyboardEvent& event);
   void pointer(const PointerEvent& event);
+  // The page the keys of the window used last go to, or none.
+  BrowserPage* focusedPage() const;
 
 private:
   void clearExternalDrops();
@@ -155,6 +158,8 @@ private:
       PageSource source, PageOpening opening
   );
   void select(luciole::WindowId window, luciole::TabId tab);
+  // The user goes to another tab, and to its file list unless the editor had the focus there.
+  void goTo(luciole::WindowId window, luciole::TabId tab);
   void defer(
       luciole::WindowId window, luciole::TabId tab, WorkspaceCommand command,
       std::optional<luciole::Location> location = std::nullopt
@@ -259,6 +264,8 @@ private:
   luciole::VisitService m_visits;
   // Declared before m_pages, which read it.
   luciole::FolderViewService m_folderViews;
+  // Where edited files were left; pages must go before it, as each keeps the place of its file then.
+  luciole::TextPlaceService m_textPlaces;
   // Text drawn for every Workbench column preview; pages must go before it.
   luciole::TextTileService m_textTiles;
   // Folder measures every Workbench page reads; pages must go before it.

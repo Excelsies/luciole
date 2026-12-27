@@ -34,6 +34,7 @@ namespace luciole {
     constexpr int kLinkLines = 3; // of a link's path or sentence
     constexpr auto kLinkBadgeKey = "properties.kind.link";
     constexpr auto kEnableTooltipKey = "editing.bar.enable-tooltip";
+    constexpr auto kShowChangesTooltipKey = "diff-view.bar.show-tooltip";
     constexpr auto kSmallerKey = "preview.zoom.smaller";
     constexpr auto kLargerKey = "preview.zoom.larger";
     constexpr auto kResetKey = "preview.zoom.reset";
@@ -80,6 +81,8 @@ namespace luciole {
     const auto quiet = colorSpecFromRole(ColorRole::OnSurfaceVariant);
     auto encoding = std::make_unique<ColumnPreviewEncodingRow>();
     m_encodingRow = encoding.get();
+    auto changesRow = std::make_unique<ColumnPreviewChangesRow>();
+    m_changesRow = changesRow.get();
     auto keeper = std::make_unique<ColumnPreviewKeeper>();
     keeper->setEnabled(false);
     keeper->setFlexGrow(1);
@@ -129,6 +132,18 @@ namespace luciole {
                          }}
                 ),
                 ui::button(
+                    {.out = &m_showChanges,
+                     .text = i18n::tr("diff-view.bar.show"),
+                     .variant = ButtonVariant::Default,
+                     .paddingH = Style::spaceSm,
+                     .onClick =
+                         [this] {
+                           if (m_changes.available && onShowChanges) {
+                             onShowChanges();
+                           }
+                         }}
+                ),
+                ui::button(
                     {.out = &m_save,
                      .text = i18n::tr("create.dialog.save"),
                      .variant = ButtonVariant::Primary,
@@ -152,6 +167,17 @@ namespace luciole {
                            }
                          }}
                 ),
+                ui::button(
+                    {.out = &m_formatted,
+                     .variant = ButtonVariant::Default,
+                     .paddingH = Style::spaceSm,
+                     .onClick =
+                         [this] {
+                           if (m_bar.formatted && onShowFormatted) {
+                             onShowFormatted(!*m_bar.formatted);
+                           }
+                         }}
+                ),
                 ui::label(
                     {.out = &m_unsaved,
                      .text = i18n::tr("editing.bar.unsaved"),
@@ -162,7 +188,9 @@ namespace luciole {
                      .configure = literal}
                 )
             ),
-            ui::label({.out = &m_notice, .color = quiet, .maxLines = kNoticeLines, .configure = literal})
+            ui::label({.out = &m_notice, .color = quiet, .maxLines = kNoticeLines, .configure = literal}),
+            std::move(changesRow),
+            ui::label({.out = &m_changesNote, .color = quiet, .maxLines = kNoticeLines, .configure = literal})
         )
     );
     parts.addChild(ui::box({.fill = colorSpecFromRole(ColorRole::OutlineVariant), .height = Style::borderWidth}));
@@ -197,6 +225,7 @@ namespace luciole {
     applyTextSize();
     applySizeControls();
     applyEditBar();
+    applyChanges();
   }
 
   ColumnPreviewView::~ColumnPreviewView() = default;
@@ -286,8 +315,8 @@ namespace luciole {
   }
 
   void ColumnPreviewView::setFacts(std::string_view facts) {
-    show(*m_facts, !facts.empty());
     m_facts->setText(facts);
+    show(*m_facts, !facts.empty() && !m_changes.open);
   }
 
   void ColumnPreviewView::setTextSize(float size) {
@@ -299,14 +328,15 @@ namespace luciole {
   }
 
   void ColumnPreviewView::applyTextSize() {
-    for (auto* label : {m_name, m_kind, m_facts, m_link, m_note, m_unsaved, m_notice}) {
+    for (auto* label : {m_name, m_kind, m_facts, m_link, m_note, m_unsaved, m_notice, m_changesNote}) {
       label->setFontSize(m_textSize);
     }
     m_messageLabel->setFontSize(messageSize());
     m_encodingRow->setTextSize(m_textSize);
+    m_changesRow->setTextSize(m_textSize);
     showBadge();
     const float height = std::round(m_textSize * kButtonHeightPerText);
-    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
+    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop, m_formatted}) {
       button->setFontSize(m_textSize);
       button->setControlHeight(height);
     }
@@ -445,10 +475,17 @@ namespace luciole {
 
   void ColumnPreviewView::applyEditBar() {
     m_encodingRow->setHidden(m_bar.editing);
-    show(*m_editRow, m_bar.shown);
+    showEditRow();
     show(*m_enable, m_bar.shown && !m_bar.editing);
     show(*m_save, m_bar.shown && m_bar.editing);
     show(*m_stop, m_bar.shown && m_bar.editing);
+    show(*m_formatted, m_bar.shown && m_bar.editing && m_bar.formatted);
+    if (m_bar.formatted) {
+      m_formatted->setText(i18n::tr(*m_bar.formatted ? "editing.formatted.show-text" : "editing.formatted.show"));
+      m_formatted->setTooltip(
+          i18n::tr(*m_bar.formatted ? "editing.formatted.show-text-tooltip" : "editing.formatted.show-tooltip")
+      );
+    }
     // The mark keeps its place for as long as a file is edited, so the content below does not move when it comes or
     // goes.
     show(*m_unsaved, m_bar.shown && m_bar.editing);
@@ -462,6 +499,36 @@ namespace luciole {
       m_enable->inputArea()->setEnabled(true);
     }
     m_save->setEnabled(m_bar.saveAvailable);
+  }
+
+  void ColumnPreviewView::showEditRow() {
+    const bool offers = m_changes.offered && !m_changes.open;
+    show(*m_showChanges, offers);
+    show(*m_editRow, m_bar.shown || offers);
+  }
+
+  void ColumnPreviewView::setChanges(const ColumnPreviewChanges& changes) {
+    if (changes != m_changes) {
+      m_changes = changes;
+      applyChanges();
+    }
+  }
+
+  void ColumnPreviewView::applyChanges() {
+    showEditRow();
+    m_showChanges->setText(i18n::tr(m_changes.unchanged ? "diff-view.bar.none" : "diff-view.bar.show"));
+    m_showChanges->setEnabled(m_changes.available);
+    m_showChanges->setTooltip(m_changes.available ? i18n::tr(kShowChangesTooltipKey) : m_changes.reason);
+    // As for editing: disabled for a reason, the button can still say why.
+    if (!m_changes.available && !m_changes.reason.empty()) {
+      m_showChanges->inputArea()->setEnabled(true);
+    }
+    // The room goes to the changes, whose bar has the counts that matter now.
+    show(*m_kind, !m_changes.open);
+    show(*m_facts, !m_facts->text().empty() && !m_changes.open);
+    m_changesRow->setChanges(m_changes);
+    show(*m_changesNote, !m_changes.note.empty());
+    m_changesNote->setText(m_changes.note);
   }
 
   void ColumnPreviewView::setKeepsKeyboard(bool keeps) {
@@ -478,7 +545,8 @@ namespace luciole {
     m_keeping = keeps;
     m_keeper->setEnabled(keeps);
     // A focusable control takes the focus on a press, and a press on nothing drops it.
-    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_save, m_stop}) {
+    m_changesRow->setKeepsKeyboard(keeps);
+    for (auto* button : {m_open, m_smaller, m_size, m_larger, m_enable, m_showChanges, m_save, m_stop, m_formatted}) {
       button->inputArea()->setFocusable(!keeps);
     }
     m_encodingRow->setFocusable(!keeps);
@@ -488,6 +556,9 @@ namespace luciole {
     m_textFocused = false;
     applyKeeping();
     if (m_held != nullptr) {
+      if (onContentLeaves) {
+        onContentLeaves();
+      }
       m_content = nullptr;
       m_body->removeChild(std::exchange(m_held, nullptr)).reset();
     }

@@ -105,9 +105,11 @@ WorkspaceApplication::WorkspaceApplication(
       m_preferences(luciole::ConfigPaths::fromEnvironment()), m_pins(luciole::StateStore::pathFromEnvironment()),
       m_visits(luciole::VisitStore::pathFromEnvironment()),
       m_folderViews(luciole::FolderViewStore::pathFromEnvironment(), m_defaults.rememberFolderViews),
+      m_textPlaces(luciole::TextPlaceStore::pathFromEnvironment()),
       m_workbench(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit)) {
   m_visits.setEnabled(m_defaults.recordVisits);
   m_model.setTabsPerPane(m_defaults.tabsPerPane);
+  m_textPlaces.setEnabled(m_defaults.recordVisits);
   m_hub.setDriveLeaveGate([this](const luciole::Location& root, auto action, auto abandoned) {
     askBeforeDriveLeave(root, std::move(action), std::move(abandoned));
   });
@@ -132,6 +134,7 @@ WorkspaceApplication::WorkspaceApplication(
       (void)m_workbench.setFolderSizeLimit(luciole::folderSizeItemLimit(m_defaults.folderSizeLimit));
     }
     m_visits.setEnabled(m_defaults.recordVisits);
+    m_textPlaces.setEnabled(m_defaults.recordVisits);
     for (auto& [id, page] : m_pages) {
       (void)id;
       page->preferencesChanged(error);
@@ -528,8 +531,11 @@ bool WorkspaceApplication::running() {
     m_visits.flush();
   }
   m_hub.update(m_focused);
-  bool busy =
-      (live ? m_hub.busy() : m_hub.shutdownPending()) || m_thumbnails.clearing() || m_pins.busy() || m_visits.busy();
+  bool busy = (live ? m_hub.busy() : m_hub.shutdownPending())
+      || m_thumbnails.clearing()
+      || m_pins.busy()
+      || m_visits.busy()
+      || m_textPlaces.busy();
   for (const auto& [id, host] : m_hosts) {
     (void)id;
     busy |= host->surface.modalReplyPending();
@@ -589,6 +595,16 @@ bool WorkspaceApplication::running() {
   return live || busy;
 }
 
+BrowserPage* WorkspaceApplication::focusedPage() const {
+  const auto host = m_hosts.find(m_focused);
+  if (host == m_hosts.end() || host->second->closed) {
+    return nullptr;
+  }
+  const auto window = m_model.windows().find(host->second->id);
+  const auto page = window == m_model.windows().end() ? m_pages.end() : m_pages.find(window->second.active);
+  return page == m_pages.end() ? nullptr : page->second.get();
+}
+
 void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
   if (event.pressed) {
     for (const auto& [id, host] : m_hosts) {
@@ -599,16 +615,7 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
       host->surface.requestUpdate();
     }
   }
-  const BrowserPage* focusedPage = nullptr;
-  if (const auto focusedHost = m_hosts.find(m_focused); focusedHost != m_hosts.end() && !focusedHost->second->closed) {
-    const auto record = m_model.windows().find(focusedHost->second->id);
-    if (record != m_model.windows().end()) {
-      const auto pageIt = m_pages.find(record->second.active);
-      if (pageIt != m_pages.end()) {
-        focusedPage = pageIt->second.get();
-      }
-    }
-  }
+  const auto* const focusedPage = this->focusedPage();
   const bool capturingPopup = focusedPage != nullptr && focusedPage->popupCapturesAllKeys();
   // Quit is handled before popup routing, unless a popup captures every key.
   if (event.pressed && !event.preedit && !capturingPopup) {
@@ -697,7 +704,7 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
       }
       const auto found = std::ranges::find(tabs, record->second.activePane().selected);
       const auto index = found == tabs.end() ? std::size_t{0} : static_cast<std::size_t>(found - tabs.begin());
-      select(host.id, tabs[(index + tabs.size() + (previousTab ? -1 : 1)) % tabs.size()]);
+      goTo(host.id, tabs[(index + tabs.size() + (previousTab ? -1 : 1)) % tabs.size()]);
       return;
     }
     for (std::size_t index = 0; index < kSelectTabCommands.size(); ++index) {
@@ -707,7 +714,7 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
       const auto& tabs = record->second.activePane().tabs;
       const auto tab = index + 1 == kSelectTabCommands.size() ? tabs.size() - 1 : index;
       if (!tabs.empty() && tab < tabs.size()) {
-        select(host.id, tabs[tab]);
+        goTo(host.id, tabs[tab]);
       }
       return;
     }
@@ -722,7 +729,7 @@ void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
     const bool focusNext = luciole::keybindMatches(luciole::KeybindCommand::FocusNext, event.sym, event.modifiers);
     const bool focusPrevious =
         luciole::keybindMatches(luciole::KeybindCommand::FocusPrevious, event.sym, event.modifiers);
-    if (!page.overlay() && (focusNext || focusPrevious)) {
+    if (!page.overlay() && (focusNext || focusPrevious) && page.hasKeys()) {
       if (page.inlineRenameTab(focusPrevious)) {
         return;
       }
@@ -1214,6 +1221,7 @@ luciole::TabId WorkspaceApplication::createPage(
   });
   if (!host.chooser) {
     page->workbench().setVisitRecorder([this](const luciole::Location& visited) { m_visits.record(visited); });
+    page->setTextPlaces(m_textPlaces);
   }
   page->workbench().setServices(m_workbench);
   if (!location) {
@@ -1238,6 +1246,15 @@ void WorkspaceApplication::select(luciole::WindowId window, luciole::TabId tab) 
   if (m_model.select(window, tab)) {
     m_hosts.at(window)->surface.requestLayout();
     m_focused = window;
+  }
+}
+
+void WorkspaceApplication::goTo(luciole::WindowId window, luciole::TabId tab) {
+  const auto& shown = m_model.windows().at(window);
+  const auto before = shown.active;
+  select(window, tab);
+  if (shown.active != before) {
+    m_pages.at(shown.active)->goToList();
   }
 }
 
@@ -1403,6 +1420,7 @@ void WorkspaceApplication::execute(
   case WorkspaceCommand::SwitchArea:
     if (auto other = m_model.other(window)) {
       m_model.focus(window, *other);
+      m_pages.at(*other)->goToList();
     }
     break;
   case WorkspaceCommand::Swap:
@@ -1645,7 +1663,7 @@ bool WorkspaceApplication::tabDragPointer(Host& host, const PointerEvent& event,
   const auto tab = *std::exchange(host.pressedTab, std::nullopt);
   host.tabEdgeScroll.stop();
   if (!std::exchange(host.tabDrag, false)) {
-    select(host.id, tab);
+    goTo(host.id, tab);
     return true;
   }
   if (tabDetaches(host, y)) {
@@ -2024,7 +2042,7 @@ void WorkspaceApplication::rebuildBar(Host& host, TabBar& bar, const luciole::Ta
              Style::closeButtonsEnabled() ? (Style::controlHeightSm - kTabCloseSize) / 2.0F : Style::spaceMd,
          .paddingLeft = Style::spaceMd,
          .gap = Style::spaceXs,
-         .onClick = [this, windowId, id] { select(windowId, id); },
+         .onClick = [this, windowId, id] { goTo(windowId, id); },
          .configure =
              [](Button& button) {
                button.label()->setUseMarkup(false);

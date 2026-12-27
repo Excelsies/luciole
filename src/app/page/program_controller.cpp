@@ -199,7 +199,7 @@ void ProgramController::launch(
 }
 
 void ProgramController::showScripts(
-    const luciole::ActionRequest& request, luciole::ScriptListing listing, bool loading
+    const luciole::ActionRequest& request, luciole::ScriptListing listing, bool loading, const Menu& menu
 ) {
   if (!current(request)) {
     return;
@@ -223,20 +223,16 @@ void ProgramController::showScripts(
   }
   entries.push_back({.label = "", .separator = true});
   entries.push_back({.id = -1, .label = i18n::tr("launch.scripts.open-folder"), .glyph = "folder-open"});
-  m_submenus.show(
-      std::move(entries),
-      [this, request, programs](int id) {
-        if (!current(request)) {
-          return;
-        }
-        if (id == -1) {
-          openScriptsFolder(request);
-        } else if (id >= 0 && static_cast<std::size_t>(id) < programs->size()) {
-          launch(request, (*programs)[static_cast<std::size_t>(id)], false, true);
-        }
-      },
-      300.0F
-  );
+  menu(std::move(entries), [this, request, programs](int id) {
+    if (!current(request)) {
+      return;
+    }
+    if (id == -1) {
+      openScriptsFolder(request);
+    } else if (id >= 0 && static_cast<std::size_t>(id) < programs->size()) {
+      launch(request, (*programs)[static_cast<std::size_t>(id)], false, true);
+    }
+  });
 }
 
 void ProgramController::scripts(const luciole::ActionRequest& request) {
@@ -246,23 +242,60 @@ void ProgramController::scripts(const luciole::ActionRequest& request) {
   closeScripts();
   m_listing = luciole::CancelToken{};
   const auto token = m_listing;
-  showScripts(request, {}, true);
+  const auto menu = [this](auto entries, auto action) {
+    m_submenus.show(std::move(entries), std::move(action), 300.0F);
+  };
+  showScripts(request, {}, true, menu);
   const auto generation = m_submenus.generation();
   const std::weak_ptr<int> lifetime = m_lifetime;
   ++m_pending;
   luciole::runJob<luciole::ScriptListing>(
       token, [token] { return luciole::listScripts(token); },
-      [this, lifetime, request, generation, token](auto result) {
+      [this, lifetime, request, generation, token, menu](auto result) {
         if (!lifetime.expired()) {
           --m_pending;
           if (!token.cancelled() && generation == m_submenus.generation()) {
             if (result) {
-              showScripts(request, std::move(*result), false);
+              showScripts(request, std::move(*result), false, menu);
             } else {
-              showScripts(request, {{}, result.error(), false}, false);
+              showScripts(request, {{}, result.error(), false}, false, menu);
             }
           }
         }
+      }
+  );
+}
+
+void ProgramController::scriptsFor(const luciole::Location& file, LayoutRect at) {
+  const auto& model = m_page.browser().model();
+  const luciole::DirectoryEntry* entry = nullptr;
+  for (const auto id : model.rows()) {
+    if (const auto* const row = model.entry(id); row != nullptr && row->location() == file) {
+      entry = row;
+      break;
+    }
+  }
+  if (entry == nullptr || busy()) {
+    return;
+  }
+  closeScripts();
+  m_listing = luciole::CancelToken{};
+  const auto token = m_listing;
+  ++m_pending;
+  luciole::runJob<luciole::ScriptListing>(
+      token, [token] { return luciole::listScripts(token); },
+      [this, lifetime = std::weak_ptr<int>(m_lifetime), request = m_page.requestFor({*entry}), token, at](auto result) {
+        if (lifetime.expired()) {
+          return;
+        }
+        --m_pending;
+        if (token.cancelled() || !m_page.popupAvailable()) {
+          return;
+        }
+        showScripts(
+            request, result ? std::move(*result) : luciole::ScriptListing{{}, result.error(), false}, false,
+            [this, at](auto entries, auto action) { m_page.showContextMenu(std::move(entries), std::move(action), at); }
+        );
       }
   );
 }

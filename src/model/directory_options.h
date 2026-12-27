@@ -55,6 +55,8 @@ namespace luciole {
   // Where a file's preview is shown: in its column, with the place of Jump ahead taken when no column has room; in the
   // place of Jump ahead whatever the room; or in its column, and nowhere when no column has room.
   enum class WorkbenchPreviewPlace : std::uint8_t { JumpAheadWhenNarrow, JumpAheadAlways, HiddenWhenNarrow };
+  // How a file's changes are shown: removed lines above the added ones, or both texts beside each other.
+  enum class WorkbenchDiffView : std::uint8_t { Inline, SideBySide };
   // Saved Workbench pane sizes in pixels; the layout refuses larger ones.
   inline constexpr int kMaxWorkbenchPaneSize = 100000;
   inline constexpr std::size_t kWorkbenchColumnCount = 3;

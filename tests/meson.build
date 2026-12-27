@@ -1,6 +1,7 @@
 # Each test builds tests/<name>_test.cpp (dashes become underscores) with the
 # shared library identity, asset roots and English catalog setup, and links only the modules it exercises.
-# 'suite' names a group that `meson test --suite` runs: own-picture is what `just test-pictures` runs under the sanitizers.
+# 'suite' names a group that `meson test --suite` runs: own-picture is what `just test-pictures` runs under the
+# sanitizers, and text-engine what `just test-text-engine` does.
 # 'parallel': false runs a test with no other test beside it, for a test whose
 # result needs a processor to itself.
 # Lifetime tests can own initialization order instead of using the common setup.
@@ -19,6 +20,12 @@ activation_server = custom_target('launch-activation-server-header',
 dialog_server = custom_target('modal-dialog-server-header',
   input: protocol_root / 'staging/xdg-dialog/xdg-dialog-v1.xml',
   output: 'modal-dialog-server-protocol.h',
+  command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+)
+
+shell_server = custom_target('xdg-shell-server-header',
+  input: protocol_root / 'stable/xdg-shell/xdg-shell.xml',
+  output: 'xdg-shell-server-protocol.h',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
 )
 
@@ -252,6 +259,8 @@ test_table = [
   {'name': 'workbench-parts', 'deps': [ui_dep, event_loop_dep], 'timeout': 120, 'env': gio_env},
   {'name': 'workbench-preferences', 'deps': [ui_dep]},
   {'name': 'audio-visual-preferences', 'deps': [ui_dep]},
+  {'name': 'incant-editor-preferences', 'suite': 'text-engine', 'deps': [config_dep]},
+  {'name': 'diff-view-preferences', 'deps': [config_dep]},
   {'name': 'preview-place-preferences', 'deps': [ui_dep]},
   {'name': 'audio-visual-settings', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 60,
@@ -354,6 +363,7 @@ test_table = [
   {'name': 'column-preview-view', 'deps': [ui_dep]},
   {'name': 'column-preview-header-layout', 'deps': [ui_dep]},
   {'name': 'column-preview-edit-bar', 'deps': [ui_dep]},
+  {'name': 'column-preview-changes', 'suite': 'text-engine', 'deps': [ui_dep]},
   {'name': 'column-preview-encoding', 'deps': [ui_dep]},
   {'name': 'column-preview-charsets', 'deps': [ui_dep]},
   {'name': 'preview-edit-listing', 'deps': [app_workbench_dep], 'env': gio_env},
@@ -363,6 +373,54 @@ test_table = [
     'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'preview-edit', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-edit-engine', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-edit-order', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180, 'late_engine': true,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'page-keys', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'key-owner', 'deps': [app_window_dep]},
+  {'name': 'page-keys-owner', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'page-keys-windows', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'page-keys-jumps', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'page-keys-any-order', 'deps': [app_window_dep, dependency('wayland-server')],
+    'sources': [shell_server], 'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'preview-edit-formatted', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'editor-change-marks', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'project-uses', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'editor-config', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'editor-formatting', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'formatter-program', 'suite': 'text-engine', 'deps': [app_workbench_dep], 'timeout': 120, 'env': gio_env},
+  {'name': 'project-rename', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-diff', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-edit-changes', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'preview-diff-shots', 'deps': [app_workbench_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-cost', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'preview-edit-encoding', 'deps': [app_workbench_dep, dependency('zlib')],
@@ -565,7 +623,13 @@ test_table = [
   {'name': 'selection-details', 'deps': [browser_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'settings', 'deps': [config_dep, browser_dep, workbench_dep], 'env': ['G_DEBUG=fatal-warnings']},
   {'name': 'atomic-file', 'deps': [fs_dep]},
-  {'name': 'user-file-save', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'incant-protocol', 'suite': 'text-engine', 'deps': [incant_dep]},
+  {'name': 'incant-layout-protocol', 'suite': 'text-engine', 'deps': [incant_dep]},
+  {'name': 'git-committed-file', 'suite': 'text-engine', 'deps': [git_dep], 'timeout': 120},
+  {'name': 'incant-engine', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [incant_dep], 'env': gio_env,
+    'timeout': 120},
+  {'name': 'incant-pattern-search', 'suite': 'text-engine', 'deps': [incant_dep], 'env': gio_env, 'timeout': 120},
+  {'name': 'user-file-save', 'suite': 'text-engine', 'deps': [fs_dep], 'timeout': 60, 'env': gio_env},
   {'name': 'user-file-save-check', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'user-file-save-permissions', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'posix-rename', 'deps': [fs_dep]},
@@ -577,6 +641,7 @@ test_table = [
   {'name': 'visit-store', 'deps': [config_dep], 'env': gio_env},
   {'name': 'visit-service', 'deps': [config_dep, event_loop_dep], 'env': gio_env},
   {'name': 'folder-views', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
+  {'name': 'text-places', 'deps': [config_dep], 'env': gio_env},
   {'name': 'folder-views-workbench', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
   {'name': 'file-filter', 'deps': [fs_dep], 'env': gio_env},
   {'name': 'chooser-policy', 'deps': [browser_dep, event_loop_dep], 'env': gio_env},
@@ -702,10 +767,86 @@ test_table = [
   {'name': 'editing-source-document', 'deps': [editing_dep]},
   {'name': 'editing-source-lines', 'deps': [editing_dep]},
   {'name': 'editing-source-lines-edits', 'cpu_budget': true, 'deps': [editing_dep]},
+  {'name': 'editing-link-address', 'suite': 'text-engine', 'deps': [editing_dep]},
   {'name': 'editing-markdown-source', 'cpu_budget': true, 'deps': [editing_dep]},
   {'name': 'editing-table-session', 'cpu_budget': true, 'deps': [editing_dep]},
   {'name': 'editing-table-session-edits', 'deps': [editing_dep]},
   {'name': 'editing-edit-gate', 'deps': [editing_dep]},
+  {'name': 'row-cells', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'glyph-raster', 'suite': 'text-engine', 'deps': [ui_dep]},
+  {'name': 'unseen', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'engine-editor-find', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'diff-layout', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'line-rows', 'suite': 'text-engine', 'deps': [editing_dep]},
+  {'name': 'edge-scroll', 'suite': 'text-engine', 'deps': [ui_dep]},
+  {'name': 'line-anchors', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'incant-layout', 'suite': 'text-engine', 'deps': [ui_dep], 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'unseen-views', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap-edges', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240, 'late_engine': true,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap-requests', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-wrap-talk', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 240,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-bracket', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-extension', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-folds', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-input', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-places', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'editor-line', 'suite': 'text-engine', 'deps': [ui_dep]},
+  {'name': 'engine-editor-clicks', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300, 'late_engine': true,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-order', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300, 'late_engine': true,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-completion', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'markdown-items', 'suite': 'text-engine', 'deps': [ui_dep]},
+  {'name': 'markdown-view', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'markdown-view-limits', 'suite': 'text-engine', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'markdown-view-cost', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'engine-editor-view', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'diff-view', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'diff-view-input', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'diff-view-cost', 'suite': 'text-engine', 'cpu_budget': true, 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'code-editor-keys', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 120,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
@@ -855,6 +996,14 @@ endif
 
 library_assets_env = 'LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')
 
+# Suites that run again with every line broken at the view's width.
+with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-clicks', 'engine-editor-folds',
+  'engine-editor-extension', 'engine-editor-bracket', 'engine-editor-find', 'engine-editor-places',
+  'engine-editor-completion', 'editor-change-marks', 'preview-edit-engine', 'page-keys-owner',
+  'page-keys-windows', 'page-keys-jumps', 'page-keys-any-order']
+# Stands between a test and the text engine and answers late.
+late_engine = executable('late-engine', 'late_engine.cpp')
+
 foreach entry : test_table
   name = entry['name']
   test_env = entry.get('env', [])
@@ -873,9 +1022,11 @@ foreach entry : test_table
     name.replace('-', '_') + '_test.cpp',
     entry.get('sources', []),
     dependencies: entry['deps'] + [noctalia_ui_dep] + (local_gio ? [gio] : []),
-    cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : []),
+    cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : [])
+      + (entry.get('late_engine', false) ? ['-DLATE_ENGINE="' + late_engine.full_path() + '"'] : []),
     override_options: ['b_ndebug=false'],
   )
+  test_depends = [entry.get('depends', [])] + (entry.get('late_engine', false) ? [late_engine] : [])
   if entry.get('cpu_budget', false)
     # The processor-time budget of an audio visual runs as a benchmark: meson test --benchmark.
     benchmark(name, exe, timeout: entry.get('timeout', 30), env: test_env + ['LUCIOLE_CPU_BUDGET=1'])
@@ -885,7 +1036,14 @@ foreach entry : test_table
       is_parallel: entry.get('parallel', true))
   else
     test(name, exe, timeout: entry.get('timeout', 30), env: test_env, is_parallel: entry.get('parallel', true),
-      suite: entry.get('suite', []), depends: entry.get('depends', []))
+      suite: entry.get('suite', []), depends: test_depends)
+  endif
+  if name in with_lines_broken
+    test(name + '-wrapped', exe,
+      timeout: entry.get('timeout', 30),
+      env: test_env + ['LUCIOLE_TEST_WRAPPED=1'],
+      suite: entry.get('suite', []), depends: test_depends,
+    )
   endif
   if name == 'posix-rename'
     foreach suffix, error : {'without-rename-flags': 'EINVAL', 'without-renameat2': 'ENOSYS'}

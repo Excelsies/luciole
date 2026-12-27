@@ -57,7 +57,7 @@ namespace {
     // Past the coarsest timestamp tick, so no outcome depends on clock luck.
     std::this_thread::sleep_for(std::chrono::milliseconds(20));
     change();
-    return luciole::saveUserFile(at(path), "edited!!", read->identity, {});
+    return luciole::saveUserFile({at(path), read->place}, "edited!!", read->identity, {});
   }
 
   // The refusal and the proof that nothing was written: the content and the folder are as the change left them.

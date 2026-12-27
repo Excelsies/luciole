@@ -1,4 +1,5 @@
 #include "fs/user_file_save.h"
+#include "no_openat2.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -23,13 +24,17 @@
 #include <iterator>
 #include <optional>
 #include <print>
+#include <sched.h>
 #include <set>
 #include <string>
+#include <sys/mount.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <sys/xattr.h>
 #include <thread>
 #include <unistd.h>
+#include <utility>
 #include <vector>
 
 // The kernel cannot be made to refuse these calls for an unprivileged test, so this executable interposes them.
@@ -42,6 +47,8 @@ namespace {
   std::atomic<int> fsyncPasses{0};
   std::atomic<int> statxAttributes{0}; // reported as set on the next inspected file
   std::optional<luciole::CancelToken> cancelOnFsync;
+  std::function<void()> onNextFsync; // when the new bytes are written, and before they replace anything
+  std::function<void()> onNextPlace; // when it is asked where a name leads
 
   template <typename Function> Function libc(const char* name) {
     return reinterpret_cast<Function>(::dlsym(RTLD_NEXT, name));
@@ -71,10 +78,21 @@ extern "C" int renameat(int fromFolder, const char* from, int toFolder, const ch
   return injected(renameatError) ? -1 : real(fromFolder, from, toFolder, to);
 }
 
+extern "C" char* realpath(const char* name, char* resolved) noexcept {
+  static const auto real = libc<char* (*)(const char*, char*)>("realpath");
+  if (const auto run = std::exchange(onNextPlace, {})) {
+    run();
+  }
+  return real(name, resolved);
+}
+
 extern "C" int fsync(int fd) {
   static const auto real = libc<int (*)(int)>("fsync");
   if (cancelOnFsync) {
     cancelOnFsync->cancel();
+  }
+  if (const auto run = std::exchange(onNextFsync, {})) {
+    run();
   }
   const bool fail = fsyncError.load() != 0 && fsyncPasses.fetch_sub(1) <= 0;
   return fail && injected(fsyncError) ? -1 : real(fd);
@@ -96,6 +114,7 @@ namespace {
   using luciole::CancelToken;
   using luciole::Location;
   using luciole::UserFileContent;
+  using luciole::UserFileIdentity;
   using luciole::UserFileSaveResult;
   using Status = luciole::UserFileSaveStatus;
 
@@ -132,8 +151,11 @@ namespace {
     return std::move(*content);
   }
 
+  // A file as if it had been opened now.
+  luciole::UserFilePlace opened(const fs::path& path) { return {at(path), luciole::placeOf(path).value()}; }
+
   UserFileSaveResult save(const fs::path& path, const std::string& bytes, const UserFileContent& read) {
-    return luciole::saveUserFile(at(path), bytes, read.identity, {});
+    return luciole::saveUserFile({at(path), read.place}, bytes, read.identity, {});
   }
 
   mode_t modeOf(const fs::path& path) {
@@ -313,6 +335,11 @@ namespace {
       const auto before = names(fixture.directory);
       const auto result = save(path, "edited!!", read);
       TEST_CHECK(result.status == Status::ChangedOnDisk && !result.identity && !result.message.empty());
+      // What is there now is told, which a save may be asked to replace then.
+      const bool there = fs::exists(path);
+      TEST_CHECK(
+          result.found == (there ? std::optional(load(path).identity) : std::nullopt) && result.missing == !there
+      );
       TEST_CHECK(contents(path) == expected && names(fixture.directory) == before);
     };
     refusedAfter([&] { write(path, "different content"); }, "different content");
@@ -330,6 +357,86 @@ namespace {
     );
     refusedAfter([&] { fs::remove(path); }, "");
     TEST_CHECK(!fs::exists(path) && names(fixture.directory).empty());
+    // The same when that happens while the new bytes are written.
+    write(path, "original");
+    onNextFsync = [&] { write(path, "another"); };
+    const auto changed = save(path, "edited!!", load(path));
+    TEST_CHECK(changed.status == Status::ChangedOnDisk && !changed.missing && changed.found == load(path).identity);
+    onNextFsync = [&] { fs::remove(path); };
+    const auto gone = save(path, "edited!!", load(path));
+    TEST_CHECK(gone.status == Status::ChangedOnDisk && gone.missing && !gone.found);
+    TEST_CHECK(names(fixture.directory).empty());
+  }
+
+  // A file below a folder is reached through no link and written nowhere else, also when its folder goes on the way.
+  void testStaysBelowAFolder() {
+    const Fixture fixture;
+    const auto root = fixture.directory / "project";
+    const auto outside = fixture.directory / "outside";
+    fs::create_directories(root / "in/deep");
+    fs::create_directories(outside);
+    const auto below = [&](const std::string& name, const UserFileIdentity& expected) {
+      return luciole::saveUserFileBelow(root, name, "new", expected, {});
+    };
+    for (const std::string name : {"top", "in/one", "in/deep/two"}) {
+      write(root / name, "old", 0640);
+      const auto saved = below(name, load(root / name).identity);
+      TEST_CHECK(saved.status == Status::Saved && saved.identity == load(root / name).identity);
+      TEST_CHECK(contents(root / name) == "new" && modeOf(root / name) == 0640);
+      const auto stale = below(name, UserFileIdentity{});
+      TEST_CHECK(stale.status == Status::ChangedOnDisk && stale.found == saved.identity);
+    }
+    TEST_CHECK(names(root / "in") == (std::set<std::string>{"deep", "one"}));
+    // The very file, by a way that is none.
+    write(outside / "far", "old");
+    const auto far = load(outside / "far").identity;
+    fs::create_directory_symlink(outside, root / "way-out");
+    fs::create_directory_symlink("in", root / "way-in");
+    fs::create_symlink(outside / "far", root / "link");
+    fs::create_directories(outside / "deep");
+    write(outside / "deep/far", "old");
+    const auto deep = load(outside / "deep/far").identity;
+    const auto two = load(root / "in/deep/two").identity;
+    const auto one = load(root / "in/one").identity;
+    for (const std::string name : {"way-out/far", "link", "../outside/far", "in/../../outside/far"}) {
+      TEST_CHECK(below(name, far).status != Status::Saved);
+    }
+    TEST_CHECK(below((outside / "far").native(), far).status == Status::ChangedOnDisk);
+    TEST_CHECK(below("way-in/one", one).status == Status::ChangedOnDisk);
+    // The link is not the file's own folder but one above that.
+    TEST_CHECK(below("way-out/deep/far", deep).status == Status::ChangedOnDisk);
+    TEST_CHECK(below("way-in/deep/two", two).status == Status::ChangedOnDisk);
+    TEST_CHECK(contents(outside / "deep/far") == "old" && contents(root / "in/deep/two") == "new");
+    fs::remove_all(outside / "deep");
+    for (const std::string name : {"gone", "gone/one", "top/one"}) {
+      const auto refused = below(name, one);
+      TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing);
+    }
+    TEST_CHECK(contents(outside / "far") == "old" && names(outside).size() == 1);
+    TEST_CHECK(
+        luciole::saveUserFileBelow(fixture.directory / "none", "top", "new", one, {}).status == Status::ChangedOnDisk
+    );
+    // Its folder is moved out while it is written, with a link or another folder in its place or without.
+    enum class Instead : std::uint8_t { Nothing, Link, Folder };
+    for (const auto instead : {Instead::Nothing, Instead::Link, Instead::Folder}) {
+      write(root / "in/one", "old");
+      onNextFsync = [&] {
+        fs::rename(root / "in", outside / "in");
+        if (instead == Instead::Link) {
+          fs::create_directory_symlink(outside / "in", root / "in");
+        } else if (instead == Instead::Folder) {
+          fs::create_directory(root / "in");
+          write(root / "in/one", "another");
+        }
+      };
+      TEST_CHECK(below("in/one", load(root / "in/one").identity).status == Status::ChangedOnDisk);
+      TEST_CHECK(
+          contents(outside / "in/one") == "old" && names(outside / "in") == (std::set<std::string>{"deep", "one"})
+      );
+      TEST_CHECK(instead != Instead::Folder || contents(root / "in/one") == "another");
+      fs::remove_all(root / "in"); // the link alone when it is one
+      fs::rename(outside / "in", root / "in");
+    }
   }
 
   void testReadOnlyFolderRefused() {
@@ -362,11 +469,11 @@ namespace {
     const auto plain = fixture.directory / "plain";
     write(plain, "old");
     const auto identity = load(plain).identity;
-    TEST_CHECK(luciole::saveUserFile(at(pipe), "x", identity, {}).status == Status::NotRegularFile);
-    TEST_CHECK(luciole::saveUserFile(at(fixture.directory), "x", identity, {}).status == Status::NotRegularFile);
-    TEST_CHECK(luciole::saveUserFile(Location::fromPath("/"), "x", identity, {}).status == Status::NotRegularFile);
+    TEST_CHECK(luciole::saveUserFile(opened(pipe), "x", identity, {}).status == Status::NotRegularFile);
+    TEST_CHECK(luciole::saveUserFile(opened(fixture.directory), "x", identity, {}).status == Status::NotRegularFile);
+    TEST_CHECK(luciole::saveUserFile(opened("/"), "x", identity, {}).status == Status::NotRegularFile);
     const auto remote = Location::fromUri("sftp://example.invalid/home/file.txt");
-    TEST_CHECK(luciole::saveUserFile(remote, "x", identity, {}).status == Status::NotLocal);
+    TEST_CHECK(luciole::saveUserFile({remote, {}}, "x", identity, {}).status == Status::NotLocal);
     const auto remoteRead = luciole::readUserFile(remote, kLimit, {});
     TEST_CHECK(!remoteRead && remoteRead.error().kind == luciole::FileErrorKind::Unsupported);
     TEST_CHECK((names(fixture.directory) == std::set<std::string>{"pipe", "plain"}));
@@ -390,7 +497,7 @@ namespace {
     TEST_CHECK(contents(path) == "old" && names(fixture.directory) == before);
     CancelToken cancelled;
     cancelled.cancel();
-    const auto stopped = luciole::saveUserFile(at(path), "new", read.identity, cancelled);
+    const auto stopped = luciole::saveUserFile(opened(path), "new", read.identity, cancelled);
     TEST_CHECK(stopped.status == Status::Cancelled && contents(path) == "old");
     TEST_CHECK(names(fixture.directory) == before);
   }
@@ -420,7 +527,7 @@ namespace {
     refusedWith(statxAttributes, STATX_ATTR_IMMUTABLE, Status::ReadOnlyFile);
     // Cancellation is honored after the new file is flushed and before it replaces the original.
     cancelOnFsync = CancelToken{};
-    const auto late = luciole::saveUserFile(at(path), "late", load(path).identity, *cancelOnFsync);
+    const auto late = luciole::saveUserFile(opened(path), "late", load(path).identity, *cancelOnFsync);
     cancelOnFsync.reset();
     TEST_CHECK(late.status == Status::Cancelled && contents(path) == "old" && names(fixture.directory) == before);
     if (attributes) {
@@ -435,7 +542,7 @@ namespace {
     fsyncError = 0;
     TEST_CHECK(unflushed.status == Status::SavedNotFlushed && unflushed.identity && !unflushed.message.empty());
     TEST_CHECK(contents(path) == "new" && names(fixture.directory) == before);
-    TEST_CHECK(luciole::saveUserFile(at(path), "next", *unflushed.identity, {}).status == Status::Saved);
+    TEST_CHECK(luciole::saveUserFile(opened(path), "next", *unflushed.identity, {}).status == Status::Saved);
   }
 
   void testLargeSaveAndChainedSaves() {
@@ -450,12 +557,12 @@ namespace {
     TEST_CHECK(first.status == Status::Saved && first.identity && contents(path) == large && modeOf(path) == 0600);
     const auto reread = load(path);
     TEST_CHECK(reread.bytes == large && reread.identity == *first.identity);
-    const auto second = luciole::saveUserFile(at(path), "second", *first.identity, {});
+    const auto second = luciole::saveUserFile(opened(path), "second", *first.identity, {});
     TEST_CHECK(second.status == Status::Saved && contents(path) == "second");
-    const auto third = luciole::saveUserFile(at(path), "third", *second.identity, {});
+    const auto third = luciole::saveUserFile(opened(path), "third", *second.identity, {});
     TEST_CHECK(third.status == Status::Saved && contents(path) == "third");
     // The identity of a replaced revision no longer matches.
-    const auto stale = luciole::saveUserFile(at(path), "stale", *first.identity, {});
+    const auto stale = luciole::saveUserFile(opened(path), "stale", *first.identity, {});
     TEST_CHECK(stale.status == Status::ChangedOnDisk && contents(path) == "third");
     TEST_CHECK((names(fixture.directory) == std::set<std::string>{"large.bin"}));
   }
@@ -507,15 +614,231 @@ namespace {
     const auto read = delivered<Read>([&](auto done) { startUserFileRead(at(path), kLimit, {}, std::move(done)); });
     TEST_CHECK(read && read->bytes == "before");
     const auto saved = delivered<UserFileSaveResult>([&](auto done) {
-      startUserFileSave(at(path), "after", read->identity, {}, std::move(done));
+      startUserFileSave(opened(path), "after", read->identity, {}, std::move(done));
     });
     TEST_CHECK(saved.status == Status::Saved && contents(path) == "after");
     CancelToken cancelled;
     cancelled.cancel();
     const auto stopped = delivered<UserFileSaveResult>([&](auto done) {
-      startUserFileSave(at(path), "never", *saved.identity, cancelled, std::move(done));
+      startUserFileSave(opened(path), "never", *saved.identity, cancelled, std::move(done));
     });
     TEST_CHECK(stopped.status == Status::Cancelled && contents(path) == "after");
+  }
+} // namespace
+
+namespace {
+  // A file that is gone is written anew, whole or not at all, and one that is there is left alone.
+  void testCreated() {
+    const Fixture fixture;
+    const auto path = fixture.directory / "new.txt";
+    const auto at = Location::fromPath(path.native());
+    const auto created = luciole::createUserFile(opened(path), "text\n", 0640, {});
+    TEST_CHECK(created.status == Status::Saved && contents(path) == "text\n");
+    TEST_CHECK(luciole::readUserFile(at, kLimit, {})->mode == 0640);
+    TEST_CHECK(luciole::readUserFile(at, kLimit, {})->identity == created.identity);
+    // The set-id bits are not for a file that is made by whoever saves it.
+    TEST_CHECK(luciole::createUserFile(opened(path.native() + "2"), "", 06755, {}).status == Status::Saved);
+    TEST_CHECK(luciole::readUserFile(Location::fromPath(path.native() + "2"), kLimit, {})->mode == 0755);
+    fs::remove(path.native() + "2");
+    const auto taken = luciole::createUserFile(opened(path), "other\n", 0640, {});
+    TEST_CHECK(taken.status == Status::ChangedOnDisk && taken.found == created.identity && !taken.missing);
+    TEST_CHECK(contents(path) == "text\n");
+    fs::create_symlink("nowhere", fixture.directory / "link");
+    const auto deep = fixture.directory / "gone/new.txt";
+    TEST_CHECK(luciole::createUserFile(opened(deep), "x", 0600, {}).status == Status::Failed);
+    fsyncError = EIO;
+    TEST_CHECK(luciole::createUserFile(opened(path.native() + "3"), "x", 0600, {}).status == Status::Failed);
+    fsyncError = 0;
+    const CancelToken cancelled;
+    cancelled.cancel();
+    TEST_CHECK(luciole::createUserFile(opened(path.native() + "3"), "x", 0600, cancelled).status == Status::Cancelled);
+    TEST_CHECK(std::ranges::distance(fs::directory_iterator(fixture.directory)) == 2); // nothing is left of those
+    // A save says that the file is gone, rather than changed.
+    const auto read = luciole::readUserFile(at, kLimit, {}).value();
+    fs::remove(path);
+    const auto refused = luciole::saveUserFile({at, read.place}, "x", read.identity, {});
+    TEST_CHECK(refused.status == Status::ChangedOnDisk && refused.missing && !refused.found && !fs::exists(path));
+  }
+
+  // A file whose place cannot be told is read, and not saved: the path of the place is that of another file or of none.
+  void testReadsWithoutAPlace() {
+    const Fixture fixture;
+    const auto folder = fs::canonical(fixture.directory);
+    const auto readsOnly = [](const fs::path& name, const std::string& bytes) {
+      const auto read = load(name);
+      TEST_CHECK(read.bytes == bytes && read.place.empty());
+      TEST_CHECK(read.identity == load(name).identity);
+      const auto refused = save(name, "edited", read);
+      TEST_CHECK(refused.status == Status::LeadsElsewhere && !refused.message.empty());
+      const auto anew = luciole::createUserFile({at(name), read.place}, "edited", 0600, {});
+      TEST_CHECK(anew.status == Status::LeadsElsewhere);
+      TEST_CHECK(load(name).bytes == bytes);
+    };
+    // A deleted file that is still open.
+    write(folder / "gone", "deleted");
+    const int held = ::open((folder / "gone").c_str(), O_RDONLY | O_CLOEXEC);
+    TEST_CHECK(held >= 0);
+    const auto name = std::format("/proc/self/fd/{}", held);
+    TEST_CHECK(load(name).place == folder / "gone"); // it has one until then
+    fs::remove(folder / "gone");
+    readsOnly(name, "deleted");
+    TEST_CHECK(::close(held) == 0 && fs::is_empty(folder));
+    // A file as another process sees it, with another folder mounted there.
+    fs::create_directories(folder / "sub");
+    fs::create_directories(folder / "far");
+    write(folder / "sub/a", "here");
+    write(folder / "far/a", "there");
+    write(folder / "far/b", "only there");
+    std::array<int, 2> ready{};
+    TEST_CHECK(::pipe2(ready.data(), O_CLOEXEC) == 0);
+    const auto child = ::fork();
+    TEST_CHECK(child >= 0);
+    if (child == 0) {
+      const bool mounted = ::unshare(CLONE_NEWUSER | CLONE_NEWNS) == 0
+          && ::mount((folder / "far").c_str(), (folder / "sub").c_str(), nullptr, MS_BIND, nullptr) == 0;
+      const char told = mounted ? 'm' : 'n';
+      if (::write(ready[1], &told, 1) == 1) {
+        ::pause();
+      }
+      ::_exit(0);
+    }
+    char told = 0;
+    TEST_CHECK(::read(ready[0], &told, 1) == 1);
+    if (told == 'm') {
+      const fs::path there = std::format("/proc/{}/root{}", child, (folder / "sub").native());
+      readsOnly(there / "a", "there");
+      readsOnly(there / "b", "only there");
+      TEST_CHECK(contents(folder / "sub/a") == "here" && names(folder / "sub") == std::set<std::string>{"a"});
+      TEST_CHECK(contents(folder / "far/a") == "there" && names(folder / "far").size() == 2);
+    } else {
+      std::println("skipped the view of another process: nothing can be mounted here");
+    }
+    TEST_CHECK(::kill(child, SIGKILL) == 0 && ::waitpid(child, nullptr, 0) == child);
+    TEST_CHECK(::close(ready[0]) == 0 && ::close(ready[1]) == 0);
+  }
+
+  // A save goes to the file that was opened: a name that leads elsewhere since gets a sentence that says where,
+  // whatever is there and whenever that happened, and nothing is written.
+  void testGoesWhereItWasOpened() {
+    const Fixture fixture;
+    const auto folder = fs::canonical(fixture.directory);
+    const auto& sub = folder / "sub";
+    const auto reset = [&] {
+      for (const auto& item : fs::directory_iterator(folder)) {
+        fs::remove_all(item.path());
+      }
+      fs::create_directories(sub);
+      fs::create_directories(folder / "far");
+      write(sub / "a", "mine");
+      write(sub / "b", "other");
+      write(folder / "far/a", "far");
+      fs::create_symlink("sub/a", folder / "link");
+      fs::create_symlink("link", folder / "chain");
+    };
+    const auto refused = [&](const UserFileSaveResult& result, const fs::path& place) {
+      TEST_CHECK(result.status == Status::LeadsElsewhere && !result.found && !result.missing);
+      TEST_CHECK(result.message.contains(place.native() + " "));
+    };
+    struct Case {
+      const char* label;
+      fs::path name;
+      std::function<void()> happens;
+      fs::path place;
+    };
+    const auto link = [](const fs::path& to, const fs::path& at) {
+      fs::remove_all(at);
+      fs::create_symlink(to, at);
+    };
+    const std::vector<Case> cases{
+        {"a link beside it", sub / "a", [&] { link("b", sub / "a"); }, sub / "b"},
+        {"a link out", sub / "a", [&] { link(folder / "far/a", sub / "a"); }, folder / "far/a"},
+        {"a link to nothing", sub / "a", [&] { link("none", sub / "a"); }, sub / "none"},
+        {"a link to it under another name", sub / "a",
+         [&] {
+           fs::rename(sub / "a", sub / "c");
+           link("c", sub / "a");
+         },
+         sub / "c"},
+        {"its folder", sub / "a",
+         [&] {
+           fs::rename(sub, folder / "old");
+           link("far", sub);
+         },
+         folder / "far/a"},
+        {"the link leads on", folder / "link", [&] { link("sub/b", folder / "link"); }, sub / "b"},
+        {"the link leads to nothing", folder / "link", [&] { link("sub/none", folder / "link"); }, sub / "none"},
+        {"one of two links", folder / "chain", [&] { link("far/a", folder / "link"); }, folder / "far/a"},
+        {"a file in the place of the link", folder / "link",
+         [&] {
+           fs::remove(folder / "link");
+           write(folder / "link", "own");
+         },
+         folder / "link"},
+        {"the link is gone", folder / "link", [&] { fs::remove(folder / "link"); }, folder / "link"},
+    };
+    for (const auto& [label, name, happens, place] : cases) {
+      for (const bool late : {false, true}) {
+        reset();
+        const auto read = load(name);
+        TEST_CHECK(read.place == sub / "a");
+        if (late) {
+          onNextFsync = happens;
+        } else {
+          happens();
+        }
+        const auto before = late ? std::string() : contents(place);
+        bool wrote = false;
+        if (!late) {
+          onNextFsync = [&] { wrote = true; };
+        }
+        refused(save(name, "edited", read), place);
+        TEST_CHECK(late || contents(place) == before);
+        for (const auto& item : fs::recursive_directory_iterator(folder)) {
+          TEST_CHECK(!item.path().filename().native().starts_with(".luciole"));
+          TEST_CHECK(!fs::is_regular_file(item.path()) || contents(item.path()) != "edited");
+        }
+        const auto now = luciole::lookAtUserFile({at(name), read.place});
+        refused(now, place);
+        // Nor is it written anew there.
+        refused(luciole::createUserFile({at(name), read.place}, "edited", 0600, {}), place);
+        TEST_CHECK(contents(place) != "edited" && !wrote);
+        onNextFsync = {};
+      }
+      // Without the place of a file, nothing is saved.
+      reset();
+      TEST_CHECK(luciole::saveUserFile({at(name), {}}, "x", load(name).identity, {}).status == Status::LeadsElsewhere);
+      std::println("{}: refused", label);
+    }
+    // Through the same links as when it was opened it is saved, and written anew when it is gone, and they stay.
+    for (const auto& name : {folder / "link", folder / "chain"}) {
+      reset();
+      const auto read = load(name);
+      TEST_CHECK(save(name, "edited", read).status == Status::Saved && contents(sub / "a") == "edited");
+      fs::remove(sub / "a");
+      const auto gone = luciole::lookAtUserFile({at(name), read.place});
+      TEST_CHECK(gone.status == Status::ChangedOnDisk && gone.missing);
+      TEST_CHECK(save(name, "x", read).missing);
+      TEST_CHECK(luciole::createUserFile({at(name), read.place}, "anew", 0600, {}).status == Status::Saved);
+      TEST_CHECK(contents(sub / "a") == "anew" && fs::is_symlink(name));
+      const auto there = luciole::lookAtUserFile({at(name), read.place});
+      TEST_CHECK(there.status == Status::ChangedOnDisk && there.found == load(name).identity);
+      // A link that comes while it is written anew.
+      fs::remove(sub / "a");
+      onNextFsync = [&] { link("b", sub / "a"); };
+      refused(luciole::createUserFile({at(name), read.place}, "x", 0600, {}), sub / "b");
+      TEST_CHECK(contents(sub / "b") == "other" && names(sub) == (std::set<std::string>{"a", "b"}));
+    }
+    // A name that leads elsewhere while it is read.
+    reset();
+    fs::create_directory_symlink("sub", folder / "way");
+    onNextPlace = [&] { link("far", folder / "way"); };
+    const auto torn = luciole::readUserFile(at(folder / "way/a"), kLimit, {});
+    TEST_CHECK(!torn && torn.error().kind == luciole::FileErrorKind::Changed);
+    TEST_CHECK(load(folder / "way/a").place == folder / "far/a");
+    // Links that lead round.
+    link("round", folder / "round");
+    TEST_CHECK(!luciole::placeOf(folder / "round").has_value());
+    TEST_CHECK(luciole::placeOf(folder / "none/at/all").value() == folder / "none/at/all");
   }
 } // namespace
 
@@ -528,12 +851,17 @@ int main() {
   testSymlinkWrittenThrough();
   testHardLinkRefused();
   testChangedOnDiskRefused();
+  testStaysBelowAFolder();
+  luciole::test::withoutOpenat2(testStaysBelowAFolder);
   testReadOnlyFolderRefused();
   testNotRegularAndNotLocalRefused();
   testFailureLeavesNothing();
   testSystemRefusals();
   testLargeSaveAndChainedSaves();
+  testReadsWithoutAPlace();
+  testGoesWhereItWasOpened();
   testConcurrentSavesOfOneRevision();
   testWorkerJobs();
+  testCreated();
   return 0;
 }

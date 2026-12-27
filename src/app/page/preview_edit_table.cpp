@@ -64,6 +64,7 @@ namespace luciole {
         .session = std::move(*session),
         .grid = std::make_shared<const formats::TableGrid>(std::move(grid)),
         .identity = read->identity,
+        .place = std::move(read->place),
     };
   }
 

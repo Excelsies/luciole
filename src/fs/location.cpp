@@ -68,6 +68,11 @@ luciole::Location luciole::Location::fromCanonicalNativeUri(std::string uri) {
   return Location(std::move(uri));
 }
 
+luciole::Location luciole::Location::fromAddress(std::string address) {
+  rejectNul(address);
+  return Location(std::move(address));
+}
+
 std::optional<std::string> luciole::Location::nativePath() const {
   // Asking GVfs for a local path can start discovery before the first frame, and for Recent makes a synchronous mount
   // lookup that can wait on sleeping or automounted disks.

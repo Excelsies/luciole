@@ -3,10 +3,12 @@
 #include "config/settings.h"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 
 namespace luciole {
+  class TextPlaceService;
   class ThumbnailService;
   class ViewPreferenceWriter;
   class VisitService;
@@ -32,6 +34,8 @@ public:
   void preferencesChanged(const std::string& error);
   // Thumbnail cache state changed: sync on the next frame.
   void markDirty() { m_dirty = true; }
+  // Clear Visit History forgets these as well. They outlive this.
+  void setTextPlaces(luciole::TextPlaceService& places) { m_places = &places; }
   // The visit service changed. A clear started from the dialog ends once the service is idle, showing its warning.
   void visitsChanged();
   // The last preference load or save error; empty when there is none.
@@ -53,7 +57,11 @@ private:
   luciole::ViewPreferenceWriter& m_preferences;
   luciole::ThumbnailService& m_thumbnails;
   luciole::VisitService& m_visits;
+  luciole::TextPlaceService* m_places = nullptr; // none in a window that keeps none
   bool m_clearingVisits = false;
+  bool m_clearingPlaces = false; // m_clearingVisits lasts until both are done
+  std::string m_placesWarning;
+  std::shared_ptr<int> m_alive = std::make_shared<int>(0); // what the places call back checks it
   std::string m_visitWarning;
   std::function<void()> m_clearThumbnails;
   SettingsDialog* m_view = nullptr;

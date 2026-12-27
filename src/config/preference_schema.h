@@ -368,6 +368,23 @@ namespace luciole::preference_schema {
       ),
       describe(P::WorkbenchMediaLoop, "workbench_media_loop", [](S& s) -> auto& { return s.workbench.mediaLoop; }),
       describe(
+          P::WorkbenchIncantEditor, "workbench_incant_editor", [](S& s) -> auto& { return s.workbench.incantEditor; }
+      ),
+      describe(
+          P::WorkbenchCompleteWhileTyping, "workbench_complete_while_typing",
+          [](S& s) -> auto& { return s.workbench.completeWhileTyping; }
+      ),
+      describe(P::WorkbenchFormatters, "workbench_formatters", [](S& s) -> auto& { return s.workbench.formatters; }),
+      describe(P::WorkbenchWrapText, "workbench_wrap_text", [](S& s) -> auto& { return s.workbench.wrapText; }),
+      describe(P::WorkbenchWrapCode, "workbench_wrap_code", [](S& s) -> auto& { return s.workbench.wrapCode; }),
+      describe(
+          P::WorkbenchShowChanges, "workbench_show_changes", [](S& s) -> auto& { return s.workbench.showChanges; }
+      ),
+      describe(
+          P::WorkbenchDiffView, "workbench_diff_view", [](S& s) -> auto& { return s.workbench.diffView; },
+          {kWorkbenchDiffViews}
+      ),
+      describe(
           P::WorkbenchPreviewPlace, "workbench_preview_place", [](S& s) -> auto& { return s.workbench.previewPlace; },
           {kWorkbenchPreviewPlaces}
       ),

@@ -187,9 +187,8 @@ namespace {
     rig.answerSave();
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
     rig.skew += luciole::WorkbenchPreview::kDwell;
-    const auto rows = rig.browser.model().snapshot().generation;
-    // the listing sees the save after the editor went
-    rig.frames([&] { return rig.offered() && rig.browser.model().snapshot().generation != rows; });
+    // the listing sees the save, as a rule after the editor went
+    rig.frames([&] { return rig.offered() && rig.slot().factsLabel().text().starts_with("7 bytes"); });
     TEST_CHECK(rig.slot().nameLabel().text() == "a.txt" && folder.files.read("a.txt") == "1alpha\n");
     TEST_CHECK(cursorOn("a.txt"));
     rig.edit("a.txt");
@@ -223,6 +222,8 @@ namespace {
       rig.frame();
     }
     TEST_CHECK(rig.asks == 0 && !rig.editor->gate().asking() && rig.editor->unsaved());
+    TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
+    rig.editor->refocus(); // as for a folder that could not be opened
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
     rig.width = kWidth;
     rig.frames([&] { return rig.session->shows(rig.slot()) && rig.codeEditor() != nullptr; });

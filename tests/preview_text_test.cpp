@@ -147,9 +147,9 @@ namespace {
     const TextRequest request{
         .name = "a.ex", .contentType = "text/plain", .presentation = TextPresentation::Source, .limits = {}
     };
-    const auto document = std::make_shared<const TextDocument>(
-        textDocument(UserFileContent{.bytes = "defmodule A do\nend\n", .truncated = false, .identity = {}}, request)
-    );
+    const auto document = std::make_shared<const TextDocument>(textDocument(
+        UserFileContent{.bytes = "defmodule A do\nend\n", .truncated = false, .identity = {}, .place = {}}, request
+    ));
     bool answered = false;
     bool noColors = false;
     startPreviewHighlighter(

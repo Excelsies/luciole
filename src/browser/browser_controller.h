@@ -112,6 +112,8 @@ namespace luciole {
     }
     const BrowseViewport& viewport() const { return m_viewport; }
     std::uint64_t visitSerial() const { return m_visitSerial; }
+    // Counts the folders opened, also the one that was shown already and is listed anew then.
+    std::uint64_t openings() const { return m_openings; }
     [[nodiscard]] std::optional<BrowseViewport> takeRestoredViewport();
     void duplicateFrom(BrowserController& source);
     void home();
@@ -351,6 +353,7 @@ namespace luciole {
     std::optional<BrowseViewport> m_restoredViewport;
     std::function<BrowseViewport()> m_captureViewport;
     std::uint64_t m_visitSerial = 0;
+    std::uint64_t m_openings = 0;
     bool m_restoring = false;
     bool m_publishing = false;
     bool m_switchingSources = false;

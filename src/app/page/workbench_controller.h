@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/page/listed_folder_sizes.h"
+#include "app/page/preview_diff_page.h"
 #include "app/page/preview_edit_page.h"
 #include "app/page/preview_focus.h"
 #include "app/page/update_frame.h"
@@ -53,8 +54,8 @@ class PreviewController;
 // file a column previews.
 class WorkbenchController {
 public:
-  // What only the page can do: hand a file to its program, show the archive browser, read the keyboard modifiers, and
-  // tell whether one of its text fields has focus. All are required.
+  // What only the page can do: hand a file to its program, show the archive browser, read the keyboard modifiers, tell
+  // whether one of its text fields has focus, and offer the user's scripts for a file at a place. All are required.
   struct Hooks {
     std::function<void(const luciole::Location&)> launch;
     // Tells the shared recent list of a regular file just launched, with its type.
@@ -62,6 +63,7 @@ public:
     std::function<bool(const luciole::ArchiveFacts&)> browseArchive;
     std::function<std::uint32_t()> modifiers;
     std::function<bool()> editing;
+    std::function<void(const luciole::Location& file, LayoutRect at)> scripts;
   };
 
   WorkbenchController(
@@ -177,10 +179,15 @@ public:
   // still opens, and Save still writes, after another view mode took the view away.
   luciole::PreviewEditController& editor() {
     if (!m_editor) {
-      m_editor = pagePreviewEditor(m_page, m_hooks.modifiers);
+      m_editor =
+          pagePreviewEditor(m_page, m_hooks.modifiers, m_hooks.scripts, m_hooks.launch, [this](bool prose, bool on) {
+            chooseWrap(prose, on);
+          });
     }
     return *m_editor;
   }
+  // The column preview's view of changes, made on first use.
+  luciole::PreviewDiffController& changes();
 
 private:
   struct ScenePoint {
@@ -195,6 +202,8 @@ private:
   void unmount();
   void wire();
   void applyGeometry();
+  void applyTextChoices(); // whether the preview uses the text engine, wraps long lines and offers changes
+  void chooseWrap(bool prose, bool on);
   void go(const luciole::WorkbenchEntryRequest& request);
   void select(const luciole::WorkbenchEntryRequest& request);
   void contextMenu(const luciole::WorkbenchContextRequest& request);
@@ -231,7 +240,8 @@ private:
   luciole::BrowserSettings m_settings;                  // with the choices and geometry this page saved since
   luciole::FolderTrail m_trail;                         // every folder this page entered while it lives, in any mode
   std::optional<luciole::Location> m_visited;
-  std::unique_ptr<luciole::PreviewEditController> m_editor; // goes after the preview it is attached to
+  std::unique_ptr<luciole::PreviewEditController> m_editor;  // goes after the preview it is attached to
+  std::unique_ptr<luciole::PreviewDiffController> m_changes; // likewise
   std::unique_ptr<luciole::WorkbenchSession> m_session;
   std::unique_ptr<luciole::WorkbenchPreview> m_columnPreview; // what the column slot shows; goes before the session
   std::unique_ptr<luciole::PreviewFocus> m_previewFocus; // gives the keys back to the list; goes before the preview

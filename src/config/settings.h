@@ -2,6 +2,7 @@
 
 #include "config/diagnostic.h"
 #include "config/keybinds.h"
+#include "config/text_formatters.h"
 #include "fs/archive_container_types.h"
 #include "fs/archive_type.h"
 #include "fs/atomic_file.h"
@@ -45,7 +46,14 @@ namespace luciole {
     int previewSize = kDefaultPreviewSize; // one of kPreviewSizes, for every preview
     bool audioVisualizer = true;           // a sound file shows a visual while it plays
     AudioVisualKind audioVisual = AudioVisualKind::CosmicPeanut;
-    bool mediaLoop = false; // a video or sound file plays again from the start when it ends
+    bool mediaLoop = false;           // a video or sound file plays again from the start when it ends
+    bool incantEditor = false;        // text files are edited through the text engine
+    bool completeWhileTyping = false; // that editor offers names without being asked
+    TextFormatters formatters;        // programs that editor can format a text with
+    bool wrapText = true;             // it wraps long lines in Markdown and plain text
+    bool wrapCode = false;            // and in other files
+    bool showChanges = true;          // the preview offers what changed in a file since the last commit
+    WorkbenchDiffView diffView = WorkbenchDiffView::Inline;
     WorkbenchPreviewPlace previewPlace =
         WorkbenchPreviewPlace::JumpAheadWhenNarrow; // where a preview goes with no room
     bool operator==(const WorkbenchSettings&) const = default;
@@ -283,6 +291,13 @@ namespace luciole {
     WorkbenchAudioVisualizer,
     WorkbenchAudioVisual,
     WorkbenchMediaLoop,
+    WorkbenchIncantEditor,
+    WorkbenchCompleteWhileTyping,
+    WorkbenchFormatters,
+    WorkbenchWrapText,
+    WorkbenchWrapCode,
+    WorkbenchShowChanges,
+    WorkbenchDiffView,
     WorkbenchPreviewPlace,
     OpenAsArchive,
     Keybinds,
@@ -443,6 +458,13 @@ namespace luciole {
     static constexpr PreferenceKey<bool> WorkbenchAudioVisualizer{Id::WorkbenchAudioVisualizer};
     static constexpr PreferenceKey<luciole::AudioVisualKind> WorkbenchAudioVisual{Id::WorkbenchAudioVisual};
     static constexpr PreferenceKey<bool> WorkbenchMediaLoop{Id::WorkbenchMediaLoop};
+    static constexpr PreferenceKey<bool> WorkbenchIncantEditor{Id::WorkbenchIncantEditor};
+    static constexpr PreferenceKey<bool> WorkbenchCompleteWhileTyping{Id::WorkbenchCompleteWhileTyping};
+    static constexpr PreferenceKey<TextFormatters> WorkbenchFormatters{Id::WorkbenchFormatters};
+    static constexpr PreferenceKey<bool> WorkbenchWrapText{Id::WorkbenchWrapText};
+    static constexpr PreferenceKey<bool> WorkbenchWrapCode{Id::WorkbenchWrapCode};
+    static constexpr PreferenceKey<bool> WorkbenchShowChanges{Id::WorkbenchShowChanges};
+    static constexpr PreferenceKey<luciole::WorkbenchDiffView> WorkbenchDiffView{Id::WorkbenchDiffView};
     static constexpr PreferenceKey<luciole::WorkbenchPreviewPlace> WorkbenchPreviewPlace{Id::WorkbenchPreviewPlace};
     static constexpr PreferenceKey<luciole::ArchiveContainerSet> OpenAsArchive{Id::OpenAsArchive};
     static constexpr PreferenceKey<luciole::KeybindConfig> Keybinds{Id::Keybinds};
@@ -473,8 +495,8 @@ namespace luciole {
         std::monostate, bool, int, double, SortField, Grouping, ViewMode, ViewDensity, FilenameTruncation, DateFormat,
         TimeFormat, DetailsColumnOrder, ToolbarOrder, ActivationMode, TypingMode, DropAction, ThumbnailPolicy,
         ChooserStartFolder, WorkbenchInstrument, WorkbenchRibbon, WorkbenchMeasure, WorkbenchColor, AudioVisualKind,
-        WorkbenchPreviewPlace, ColorScheme, OperationsButton, ArchiveFormat, ArchiveCompressionLevel, std::string,
-        ArchiveContainerSet, KeybindConfig>
+        WorkbenchPreviewPlace, WorkbenchDiffView, ColorScheme, OperationsButton, ArchiveFormat, ArchiveCompressionLevel,
+        std::string, ArchiveContainerSet, TextFormatters, KeybindConfig>
         m_value;
   };
 

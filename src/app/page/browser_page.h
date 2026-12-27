@@ -15,6 +15,7 @@
 #include "app/page/folder_icon_controller.h"
 #include "app/page/folder_view_controller.h"
 #include "app/page/held_view_change.h"
+#include "app/page/key_owner.h"
 #include "app/page/location_bar_controller.h"
 #include "app/page/menu_controller.h"
 #include "app/page/mount_controller.h"
@@ -191,6 +192,8 @@ public:
   void configurationChanged();
   void setHasOther(std::function<bool()> callback);
   WorkbenchController& workbench() { return m_workbench; }
+  // Where edited files were left is kept there. It outlives the page.
+  void setTextPlaces(luciole::TextPlaceService& places);
   void setPopupAvailable(std::function<bool()> callback);
   void setForeignDrop(std::function<std::optional<std::pair<luciole::Location, LayoutRect>>(float, float)> callback);
   bool popupOwns(wl_surface* surface) const;
@@ -242,7 +245,11 @@ public:
 
   void outputChanged(wl_output* output);
   void pointer(const PointerEvent& event);
+  // browser_page_keys.cpp
   void keyboard(const KeyboardEvent& event);
+  // The page has the keys, and no editor.
+  bool hasKeys();
+  void goToList() override;
 
 private:
   // Places the Workbench slot's preview and the page's preview over it after a layout.
@@ -337,6 +344,15 @@ private:
       const luciole::Location& source, std::optional<luciole::Location> revealDestination = std::nullopt
   ) override;
   void notifyTextInputChanged(TextInputClient& client) override;
+  bool lateKey(const KeyboardEvent& event) override;
+  bool lateText(const TextInputEdit& edit) override;
+  bool listHasKeys() const override;
+  bool listTakesText(const TextInputEdit& edit) override;
+  void opensFolder() override;
+  void folderSettled() override;
+  void awaitEditor() override;
+  void editorOpensPopup() override;
+  bool editorMayOpen() const override;
 
   void operationProgressTick();
   void showContaining(const luciole::Location& location);
@@ -387,11 +403,27 @@ private:
   bool millerKey(const KeyboardEvent& event);
   // Whether the file list draws its keyboard cursor.
   bool showsFileCursor() const;
+  void showFileCursor(); // or hides it, as showsFileCursor() says now
+  // Who has the keys may have changed: the focus moved, a folder was shown.
+  void updateKeys();
+  luciole::KeyOwner::Folders folders() const;
+  // The page lists all of the folder opened last.
+  bool showsFolder() const;
+  // A field, a control or the text has the focus, and not the list.
+  bool atControl() const;
+  // Whether a key or text that waited for the editor may go to what has the keyboard now.
+  bool takesLate();
+  // To what has the keyboard, or to the page's shortcuts.
+  void routeKey(const KeyboardEvent& event);
+  // A key while nobody has them; true when nothing more is to be done with it.
+  bool nobodysKey(const KeyboardEvent& event);
+  bool pressesList(float x, float y) const;
   // Parent folder: the parent Miller column, a new column for the first column's parent, otherwise the parent
   // folder, selecting the folder just left once it loads.
   void leaveFolder();
   // Back or forward through the column history in Column view, otherwise the folder history.
   void navigateHistory(bool back);
+  // The user went to another column of the Columns view.
 
   // Frame: prepareFrame() syncs the page and its controllers, then layoutFrame() lays them out.
   void syncBrowser();
@@ -597,8 +629,11 @@ private:
   std::unique_ptr<PopupSurface> m_popupSurface;
   PopupDismiss m_popupDismiss = PopupDismiss::OutsideClick;
   ActivePopup m_activePopup;
+  std::optional<std::uint64_t> m_dismissed; // the generation of a popup that closes from the main loop
   InputDispatcher m_popupDispatcher;
   // Destroyed after m_viewChange, whose hooks call into it.
+  luciole::KeyOwner m_keys;
+  const InputArea* m_openedFrom = nullptr; // had the focus when the user opened a folder; only compared
   std::optional<PageEditing> m_editing;
   luciole::HeldViewChange m_viewChange;
   std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

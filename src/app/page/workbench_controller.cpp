@@ -148,6 +148,8 @@ void WorkbenchController::onFrame() {
   m_columnPreview->setPreviewSize(luciole::workbenchPreviewSize(m_settings.workbench));
   m_columnPreview->setAudioVisual(luciole::audioVisualChoice(m_settings.workbench));
   m_columnPreview->setMediaLoop(m_settings.workbench.mediaLoop);
+  applyTextChoices();
+  changes().setSideBySide(m_settings.workbench.diffView == luciole::WorkbenchDiffView::SideBySide);
   m_columnPreview->setOpenAsArchive(m_settings.openAsArchive);
   m_columnPreview->setTimeFormat(m_settings.presentation.timeFormat);
   m_columnPreview->update();
@@ -184,6 +186,25 @@ void WorkbenchController::applySettings(
   if (m_session && geometry) {
     applyGeometry();
   }
+  if (m_session) {
+    applyTextChoices(); // also while no frame of this page is drawn
+  }
+}
+
+void WorkbenchController::applyTextChoices() {
+  editor().setUsesEngine(m_settings.workbench.incantEditor);
+  editor().setCompletesWhileTyping(m_settings.workbench.completeWhileTyping);
+  editor().setFormatters(m_settings.workbench.formatters);
+  editor().setMarksChanges(m_settings.workbench.showChanges);
+  editor().setWraps(m_settings.workbench.wrapText, m_settings.workbench.wrapCode);
+  changes().setOn(m_settings.workbench.showChanges);
+}
+
+void WorkbenchController::chooseWrap(bool prose, bool on) {
+  (prose ? m_settings.workbench.wrapText : m_settings.workbench.wrapCode) = on;
+  m_preferences.submit(
+      {{prose ? luciole::BrowserPreference::WorkbenchWrapText : luciole::BrowserPreference::WorkbenchWrapCode, on}}
+  );
 }
 
 void WorkbenchController::visitsChanged() {
@@ -206,6 +227,7 @@ void WorkbenchController::go(const luciole::WorkbenchEntryRequest& request) {
     openInNewTab(request.location, request.modifiers);
     return;
   }
+  m_page.opensFolder();
   m_page.browser().open(request.location);
 }
 
@@ -221,11 +243,13 @@ void WorkbenchController::select(const luciole::WorkbenchEntryRequest& request) 
         list->scrollToIndex(*index);
       }
     }
+    m_page.goToList();
     m_page.requestSync();
     return;
   }
   // An entry deeper than the folder: its own folder opens with it selected.
   if (const auto parent = request.location.parent()) {
+    m_page.opensFolder();
     browser.open(*parent);
     m_page.revealOnReload({request.location});
   }
@@ -334,6 +358,11 @@ bool WorkbenchController::key(const KeyboardEvent& event) {
   if (auto* text = dynamic_cast<TextTileView*>(m_session->previewSlot().content());
       text != nullptr && text->takeKey(event.sym, event.modifiers)) {
     frameNeeded();
+    return true;
+  }
+  if (changes().key(
+          {.sym = event.sym, .utf32 = event.utf32, .modifiers = event.modifiers, .pressed = true}, m_hooks.editing()
+      )) {
     return true;
   }
   auto& view = m_session->view();

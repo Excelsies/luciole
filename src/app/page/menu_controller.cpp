@@ -596,6 +596,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
     entries.push_back({.id = 9, .label = i18n::tr("actions.menu.hide-recent"), .glyph = "eye-off"});
     show(std::move(entries), [this](int action) {
       if (action == 1) {
+        m_page.opensFolder();
         m_page.browser().open(luciole::Location::recent());
       } else if (action == 9) {
         m_preferences.submit({{luciole::BrowserPreference::ShowRecent, false}});
@@ -608,6 +609,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
     entries.push_back({.id = 9, .label = i18n::tr("actions.menu.hide-network"), .glyph = "eye-off"});
     show(std::move(entries), [this](int action) {
       if (action == 1) {
+        m_page.opensFolder();
         m_page.browser().open(luciole::Location::network());
       } else if (action == 9) {
         m_preferences.submit({{luciole::BrowserPreference::ShowNetwork, false}});
@@ -616,7 +618,10 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
     return;
   }
   if (!pinned) {
-    show(std::move(entries), [this, location = bookmark.location](int) { m_page.browser().open(location); });
+    show(std::move(entries), [this, location = bookmark.location](int) {
+      m_page.opensFolder();
+      m_page.browser().open(location);
+    });
     return;
   }
   const auto adjacent = [this, location = bookmark.location](bool previous) -> std::optional<std::size_t> {
@@ -694,6 +699,7 @@ void MenuController::openPlaceMenu(const luciole::Bookmark& bookmark, float x, f
       return;
     }
     if (action == 1) {
+      m_page.opensFolder();
       m_page.browser().open(bookmark.location);
     } else if (action == 2) {
       m_pins.remove(bookmark.location);

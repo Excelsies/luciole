@@ -70,15 +70,15 @@ namespace {
     TEST_CHECK(rig.editor->textFocused()); // the keyboard goes back to the editor
     rig.frames([&] { return !rig.editor->saving(); });
     TEST_CHECK(files.read("notes.md") == "Hi # Notes\n\nSome text.\n");
-    const auto rows = rig.browser.model().snapshot().generation;
-    rig.frames([&] { return rig.browser.model().snapshot().generation != rows; }); // the listing sees the save
+    // The listing sees the save, maybe before the save's end was delivered.
+    rig.frames([&] { return rig.slot().factsLabel().text().starts_with("23 bytes"); });
     for (int i = 0; i < 10; ++i) {
       rig.frame();
     }
     TEST_CHECK(rig.codeEditor() == view);
     TEST_CHECK(rig.bar().notice.empty());
     TEST_CHECK(rig.preview->loadsStarted() == 1);
-    TEST_CHECK(rig.slot().factsLabel().text().starts_with("23 bytes")); // the facts follow the listing
+    TEST_CHECK(rig.slot().factsLabel().text().starts_with("23 bytes"));
     // The save replaced the file; the list's model moved the cursor to the new entry itself, so nothing was put back.
     const auto cursor = luciole::workbenchFeed(rig.browser).cursor;
     TEST_CHECK(rig.reveals == 0 && cursor && cursor->location.basename() == "notes.md");
@@ -253,6 +253,55 @@ namespace {
     TEST_CHECK(files.read("box/b.txt") == "beta\n");
   }
 
+  // The listing lists the first of two quick saves when the second is done: the bar says nothing of another program,
+  // and the next save works. A change by another program after that is still told, and nothing is written over it.
+  void testLateListingOfAnEarlierSave(::test::SceneCapture& capture) {
+    const Files files;
+    const auto path = files.write("a.txt", "one\n");
+    Rig rig(files, capture, files.folder);
+    rig.edit("a.txt");
+    const auto location = luciole::Location::fromPath(path.native());
+    auto late = *rig.browser.model().entry(rig.browser.model().rows().front());
+    TEST_CHECK(late.name == "a.txt");
+    // Without frames between them, so the columns look nothing up.
+    const auto typeAndSave = [&](char c) {
+      const auto code = static_cast<std::uint32_t>(static_cast<unsigned char>(c));
+      TEST_CHECK(rig.editor->key({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true, .preedit = false}));
+      TEST_CHECK(
+          rig.editor->key({.sym = 's', .utf32 = 's', .modifiers = KeyMod::Ctrl, .pressed = true, .preedit = false})
+      );
+      rig.until([&] { return !rig.editor->saving(); });
+    };
+    typeAndSave('X');
+    const auto first = revisionOf(path);
+    typeAndSave('Y');
+    TEST_CHECK(files.read("a.txt") == "XYone\n");
+    late.size = static_cast<std::uint64_t>(first.size);
+    late.modifiedSeconds = static_cast<std::uint64_t>(first.modified.tv_sec);
+    late.tags.inode = first.inode;
+    late.tags.etagSeconds = static_cast<std::uint64_t>(first.modified.tv_sec);
+    late.tags.etagNanoseconds = static_cast<std::uint32_t>(first.modified.tv_nsec);
+    const int asked = rig.frameRequests;
+    for (int round = 0; round < 100; ++round) {
+      TEST_CHECK(!rig.editor->follow(location, &late, true, false));
+      TEST_CHECK(rig.bar().notice.empty());
+      Rig::pump();
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+    TEST_CHECK(rig.frameRequests > asked); // the frame that takes in what the look at the file found
+    rig.type("Z");
+    rig.saveKeys();
+    TEST_CHECK(files.read("a.txt") == "XYZone\n" && rig.bar().notice.empty());
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    files.write("a.txt", "ZYXeno\n"); // the same size, in the second of the save as a rule
+    rig.frames([&] { return rig.bar().notice.contains("changed on disk"); });
+    rig.type("1");
+    rig.saveKeys();
+    TEST_CHECK(rig.bar().notice.contains("changed on disk") && rig.editor->unsaved());
+    TEST_CHECK(files.read("a.txt") == "ZYXeno\n");
+  }
+
   // The editor's text follows the size control: a larger step makes every line taller, a smaller one shorter.
   void testTextSizeFollowsSizeControl(::test::SceneCapture& capture) {
     const Files files;
@@ -295,6 +344,7 @@ int main() {
   testUnicodeFormsAreEdited(*capture);
   testReadOnlyFolderReason(*capture);
   testRefusedSaves(*capture);
+  testLateListingOfAnEarlierSave(*capture);
   testTextSizeFollowsSizeControl(*capture);
   std::println("preview-edit: all checks passed");
   return 0;

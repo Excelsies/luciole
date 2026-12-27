@@ -17,6 +17,7 @@
 
 namespace luciole {
   class ColumnPreviewView;
+  class PreviewDiffController;
   class PreviewEditController;
 
   // The file a page's column slot previews.
@@ -85,6 +86,9 @@ namespace luciole {
     // file is edited, the slot. It is asked before place() follows another target, keeps the target against a resting
     // pointer and while a save takes the list's cursor away, and takes the content's text size.
     void setEditor(PreviewEditController& editor);
+    // The page's view of changes, which outlives this object: it is offered the text this preview shows and has the
+    // slot while it is open. Like a file that is edited, its file is kept against a resting pointer.
+    void setChanges(PreviewDiffController& changes);
     // The page went out of sight and draws no more frames: the load and its content go now, the file stays, and the
     // next place() with a shown slot loads it again.
     void hide();
@@ -133,8 +137,8 @@ namespace luciole {
     void start();
     void drop();
     void forget();
-    // While the editor holds the slot: the facts line takes the size and date the listing gives the edited file, and
-    // the lines or cells of the file as last saved.
+    // While the editor holds the slot: the facts line takes the size and date the listing gives
+    // the edited file, and the lines or cells of the file as last saved.
     void followListedFacts(const std::optional<ColumnPreview::Placement>& placement);
     void schedule(bool now);
     void applyTextSize();
@@ -148,6 +152,7 @@ namespace luciole {
     bool m_playback = false;
     Hooks m_hooks;
     PreviewEditController* m_editor = nullptr;
+    PreviewDiffController* m_changes = nullptr;
     std::optional<WorkbenchPreviewTarget> m_target;
     std::optional<ColumnPreviewKind> m_kind;
     ColumnPreviewKind m_fallback = ColumnPreviewKind::Still; // what a Notice file is when its bytes say otherwise

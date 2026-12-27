@@ -1,5 +1,7 @@
 #include "ui/color_mix.h"
 
+#include "ui/palette.h"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -96,8 +98,31 @@ float luciole::contrastRatio(const Color& a, const Color& b) {
   return (std::max(la, lb) + 0.05F) / (std::min(la, lb) + 0.05F);
 }
 
+luciole::MarkedColors luciole::markedColors() {
+  const std::array behind{colorForRole(ColorRole::PrimaryContainer)};
+  const auto text =
+      readableColor(colorForRole(ColorRole::OnPrimaryContainer), readableTextColorForBackground(behind[0]), behind);
+  return {
+      .text = text,
+      .quiet = readableColor(colorForRole(ColorRole::OnSurfaceVariant), text, behind),
+      .accent = readableColor(colorForRole(ColorRole::Primary), text, behind),
+  };
+}
+
 float luciole::oklabDistance(const Color& a, const Color& b) {
   const Lab x = toLab(a);
   const Lab y = toLab(b);
   return std::sqrt(((x.l - y.l) * (x.l - y.l)) + ((x.a - y.a) * (x.a - y.a)) + ((x.b - y.b) * (x.b - y.b)));
+}
+
+Color luciole::readableColor(const Color& color, const Color& plain, std::span<const Color> behind) {
+  constexpr float kReadable = 4.5F;
+  constexpr int kSteps = 20;
+  for (int step = 0; step < kSteps; ++step) {
+    const auto mixed = step == 0 ? color : mixOklab(color, plain, static_cast<float>(step) / kSteps);
+    if (std::ranges::all_of(behind, [&](const Color& b) { return contrastRatio(mixed, b) >= kReadable; })) {
+      return mixed;
+    }
+  }
+  return plain;
 }

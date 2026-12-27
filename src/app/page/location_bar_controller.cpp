@@ -89,6 +89,7 @@ std::unique_ptr<Flex> LocationBarController::buildLocationArea() {
                        m_page.revealOnReload({file});
                      });
                  if (!m_locationInvalid) {
+                   m_page.opensFolder();
                    endLocationEdit(true);
                  }
                  m_page.requestSync();
@@ -578,6 +579,7 @@ void LocationBarController::acceptCompletion(std::size_t index, bool navigate) {
   const auto suggestion = m_completionItems.items[index];
   clearCompletions();
   if (navigate) {
+    m_page.opensFolder();
     m_page.locationBrowser().open(suggestion.location);
     endLocationEdit(true);
   } else {
@@ -725,6 +727,7 @@ void LocationBarController::breadcrumbClick(const luciole::Location& target, con
     m_breadcrumbClickX = pointer->sceneX;
     m_breadcrumbClickY = pointer->sceneY;
   }
+  m_page.opensFolder();
   m_page.locationBrowser().open(target);
   m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
 }

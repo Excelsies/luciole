@@ -23,7 +23,9 @@ namespace luciole {
     SaveQuestion question;
     question.root = ui::column(
         {.align = FlexAlign::Stretch},
-        dialogHeader(i18n::tr("editing.save-question.title", "name", name), "device-floppy", std::move(close)),
+        dialogHeader(
+            i18n::tr("editing.save-question.title", "name", name), "device-floppy", std::move(close), &question.title
+        ),
         ui::label(
             {.out = &question.sentence,
              .color = colorSpecFromRole(ColorRole::Error),
@@ -46,6 +48,14 @@ namespace luciole {
     applyDialogStyle(*question.root);
     showQuestionSentence(question, {});
     return question;
+  }
+
+  void asksToReplace(const SaveQuestion& question, std::string_view name, bool missing) {
+    question.title->setText(
+        i18n::tr(missing ? "editing.replace-question.write-title" : "editing.replace-question.title", "name", name)
+    );
+    question.save->setText(i18n::tr(missing ? "create.dialog.save" : "editing.replace-question.replace"));
+    question.no->setText(i18n::tr("editing.replace-question.keep-editing"));
   }
 
   SaveQuestion pageSaveQuestion(

@@ -19,7 +19,7 @@ namespace {
       bool truncated = false
   ) {
     return textDocument(
-        UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
+        UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}, .place = {}},
         {.name = name, .contentType = type, .charset = charset}
     );
   }

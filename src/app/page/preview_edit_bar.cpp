@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_controller.h"
 
+#include <format>
 #include <string>
 #include <string_view>
 
@@ -21,13 +22,21 @@ namespace luciole {
           .reason = {},
           .saveAvailable = m_gate.saveEnabled(),
           .unsaved = m_gate.dirty(),
-          .notice = m_notice,
+          .notice = !m_remark.empty() ? m_remark
+              : !m_refusal.empty()    ? m_refusal
+                                      : m_notice,
+          .formatted = m_session->formatted(),
       };
     }
     if (!m_offer) {
-      return {};
+      // What was typed for a file that is no text or never came was dropped.
+      ColumnPreviewEditBar bar;
+      bar.shown = !m_remark.empty();
+      bar.notice = m_remark;
+      return bar;
     }
     const auto& reason = m_offer->reason;
+    const bool both = !reason.empty() && !m_remark.empty();
     return {
         .shown = true,
         .editing = false,
@@ -35,7 +44,7 @@ namespace luciole {
         .reason = reason,
         .saveAvailable = false,
         .unsaved = false,
-        .notice = reason,
+        .notice = both ? std::format("{} {}", reason, m_remark) : reason + m_remark,
     };
   }
 } // namespace luciole

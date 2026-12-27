@@ -15,6 +15,7 @@
 #include <chrono>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <functional>
 #include <glib.h>
 #include <linux/input-event-codes.h>
@@ -37,6 +38,7 @@ namespace luciole::test::editor {
   class MemoryClipboard final : public TextClipboard {
   public:
     std::optional<std::string> text;
+    std::deque<std::string> each; // one for each paste to come, before `text`
     bool hold = false;
 
     std::optional<std::string> clipboardText() override { return text; }
@@ -47,7 +49,13 @@ namespace luciole::test::editor {
         m_waiting.push_back(std::move(callback));
         return;
       }
-      callback(text);
+      if (each.empty()) {
+        callback(text);
+        return;
+      }
+      auto given = std::move(each.front());
+      each.pop_front();
+      callback(std::move(given));
     }
     std::size_t waiting() const { return m_waiting.size(); }
     void answer() {

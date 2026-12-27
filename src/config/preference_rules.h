@@ -1,6 +1,7 @@
 #pragma once
 
 #include "config/preference_archive_rule.h"
+#include "config/preference_formatter_rule.h"
 #include "config/preference_keybind_rule.h"
 #include "config/preference_names.h"
 #include "config/settings.h"

@@ -147,6 +147,11 @@ namespace {
               }
             }();
             if (decoded && accepts(descriptor.rule, *decoded)) {
+              if constexpr (requires { doubts(descriptor.rule, *decoded); }) {
+                for (auto& doubt : doubts(descriptor.rule, *decoded)) {
+                  warnings.issue(value, preferenceKey(descriptor), std::move(doubt));
+                }
+              }
               std::get<index>(patch) = decoded;
             } else {
               decoder.issue(value, preferenceKey(descriptor), expected(descriptor.rule));
@@ -271,8 +276,11 @@ template luciole::WorkbenchColor& luciole::preferenceValue(BrowserSettings&, Pre
 template luciole::AudioVisualKind& luciole::preferenceValue(BrowserSettings&, PreferenceKey<AudioVisualKind>);
 template luciole::WorkbenchPreviewPlace&
 luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchPreviewPlace>);
+template luciole::WorkbenchDiffView& luciole::preferenceValue(BrowserSettings&, PreferenceKey<WorkbenchDiffView>);
 template luciole::ColorScheme& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ColorScheme>);
 template luciole::ArchiveContainerSet& luciole::preferenceValue(BrowserSettings&, PreferenceKey<ArchiveContainerSet>);
+template luciole::TextFormatters& luciole::preferenceValue(BrowserSettings&, PreferenceKey<TextFormatters>);
+template const luciole::TextFormatters& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<TextFormatters>);
 template luciole::OperationsButton& luciole::preferenceValue(BrowserSettings&, PreferenceKey<OperationsButton>);
 template const bool& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<bool>);
 template const int& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<int>);
@@ -309,6 +317,8 @@ template const luciole::AudioVisualKind&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<AudioVisualKind>);
 template const luciole::WorkbenchPreviewPlace&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<WorkbenchPreviewPlace>);
+template const luciole::WorkbenchDiffView&
+luciole::preferenceValue(const BrowserSettings&, PreferenceKey<WorkbenchDiffView>);
 template const luciole::ColorScheme& luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ColorScheme>);
 template const luciole::ArchiveContainerSet&
 luciole::preferenceValue(const BrowserSettings&, PreferenceKey<ArchiveContainerSet>);

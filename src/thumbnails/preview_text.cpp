@@ -105,7 +105,7 @@ namespace luciole {
         [&] {
           return previewTextOf(
               std::make_shared<const TextDocument>(make(
-                  UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}},
+                  UserFileContent{.bytes = std::move(bytes), .truncated = truncated, .identity = {}, .place = {}},
                   {.name = name,
                    .contentType = contentType,
                    .presentation = TextPresentation::Source,

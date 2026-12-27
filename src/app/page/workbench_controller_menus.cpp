@@ -54,6 +54,7 @@ void WorkbenchController::contextMenu(const luciole::WorkbenchContextRequest& re
         if (id == kMenuOpenInNewTab) {
           openInNewTab(location, 0);
         } else if (isFolder) {
+          m_page.opensFolder();
           m_page.browser().open(location);
         } else {
           openFile(location);

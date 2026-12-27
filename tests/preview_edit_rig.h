@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/page/key_owner.h"
 #include "app/page/preview_edit_controller.h"
 #include "app/page/workbench_preview.h"
 #include "browser/miller_columns.h"
@@ -87,6 +88,16 @@ namespace luciole::test::edit {
     }
   };
 
+  // The middle of the Workbench gives names to Pango as they are, which warns of one that is not UTF-8. While this
+  // lives, a warning does not end the test.
+  struct NamesOfAnyBytes {
+    GLogLevelFlags before = g_log_set_always_fatal(G_LOG_LEVEL_ERROR);
+    NamesOfAnyBytes() = default;
+    ~NamesOfAnyBytes() { g_log_set_always_fatal(before); }
+    NamesOfAnyBytes(const NamesOfAnyBytes&) = delete;
+    NamesOfAnyBytes& operator=(const NamesOfAnyBytes&) = delete;
+  };
+
   // What tells two revisions of a file apart.
   struct Revision {
     ino_t inode = 0;
@@ -119,6 +130,19 @@ namespace luciole::test::edit {
     std::println("wrote {}", path.string());
   }
 
+  // The first node of this kind in a node.
+  template <typename View> View* viewIn(Node* node) {
+    if (auto* const found = dynamic_cast<View*>(node); found != nullptr || node == nullptr) {
+      return found;
+    }
+    for (const auto& child : node->children()) {
+      if (auto* const found = viewIn<View>(child.get())) {
+        return found;
+      }
+    }
+    return nullptr;
+  }
+
   struct Rig {
     const Files& files;
     ::test::SceneCapture& capture;
@@ -134,7 +158,18 @@ namespace luciole::test::edit {
     Node parent;
     Node* pane = nullptr;
     InputArea* listFocus = nullptr;
-    std::optional<Question> question; // the question shown now
+    std::optional<Question> question;                        // the question shown now
+    std::vector<std::vector<EditorCommand>> menu;            // the commands of the menu asked for last
+    std::optional<PreviewEditController::Uses> uses;         // a search asked for
+    std::optional<PreviewEditController::Renaming> renaming; // another name asked for
+    bool popup = false;                                      // a menu or dialog of the editor has the keyboard
+    std::string popupKeys;                                   // what that got
+    std::string listKeys;                                    // what the file list got
+    KeyOwner keys;                                           // as the page's
+    std::vector<Location> opens;                             // files the editor asked the list to show
+    std::vector<Location> scripts;                           // files the user's scripts were asked for
+    std::vector<std::string> links;                          // addresses of links clicked
+    std::vector<std::pair<bool, bool>> wraps;                // kinds of text to wrap or not
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
@@ -166,7 +201,14 @@ namespace luciole::test::edit {
           .clipboard = &clipboard,
           .focused = [this](const InputArea& area) { return dispatcher.focusedArea() == &area; },
           .focus = [this](InputArea& area) { dispatcher.setFocus(&area); },
-          .focusList = [this] { dispatcher.setFocus(listFocus); },
+          .focusList =
+              [this](bool asked) {
+                keys.update(editor->textFocused(), {}, true, KeyOwner::Clock::now());
+                if (asked) {
+                  keys.goToPage();
+                }
+                dispatcher.setFocus(listFocus);
+              },
           .reveal =
               [this](const Location& file) {
                 if (restoreCursor(listModel(), file)) {
@@ -202,6 +244,17 @@ namespace luciole::test::edit {
                   shown->closed();
                 }
               },
+          .menu = [this](auto groups, LayoutRect) { menu = std::move(groups); },
+          .uses = [this](auto asked) { uses = std::move(asked); },
+          .open = [this](const Location& file) { opens.push_back(file); },
+          .scripts = [this](const Location& file) { scripts.push_back(file); },
+          .link = [this](const Location& address) { links.push_back(address.uri()); },
+          .lateKey =
+              [this](const InputArea::KeyData& key) { return (popup || editor->textFocused()) && (route(key), true); },
+          .lateText = [this](const TextInputEdit& edit) { return lateText(edit); },
+          .awaited = [this] { keys.goToEditor(); },
+          .rename = [this](auto asked) { renaming = std::move(asked); },
+          .wrapChosen = [this](bool prose, bool on) { wraps.emplace_back(prose, on); },
       });
       mount();
     }
@@ -290,10 +343,10 @@ namespace luciole::test::edit {
       }
     }
 
-    // Frames until `done`, for at most ten seconds.
+    // At most 1000 frames until `done`. A slow machine takes longer for each but needs hardly more of them: the longest
+    // waits take between fifty and two hundred.
     void frames(const std::function<bool()>& done, std::source_location caller = std::source_location::current()) {
-      const auto start = Clock::now();
-      while (!done() && Clock::now() - start < std::chrono::seconds(10)) {
+      for (int i = 0; i < 1000 && !done(); ++i) {
         frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
@@ -390,10 +443,37 @@ namespace luciole::test::edit {
       TEST_CHECK(bar().editing && !bar().unsaved && !bar().saveAvailable);
     }
 
-    // A key offered as the page offers it: to the editor first while it has the keyboard.
+    // As BrowserPage::lateText().
+    bool lateText(const TextInputEdit& edit) const {
+      const auto* const area = editor->textFocused() ? dispatcher.focusedArea() : nullptr;
+      auto* const client = area != nullptr ? area->textInputClient() : nullptr;
+      return client != nullptr && (client->textInputApplyEdit(edit), true);
+    }
+
+    // As BrowserPage::routeKey(): to a popup, or to the editor while it has the keyboard, or to the list while the
+    // page has the keys.
+    bool route(const InputArea::KeyData& key) {
+      if (popup) {
+        popupKeys += static_cast<char>(key.sym);
+        return true;
+      }
+      if (editor->textFocused()) {
+        keys.update(true, {}, true, KeyOwner::Clock::now());
+        return editor->key(key);
+      }
+      keys.update(false, {}, true, KeyOwner::Clock::now());
+      if (keys.page()) {
+        editor->heard();
+        listKeys += static_cast<char>(key.sym);
+      }
+      return false;
+    }
+    // A key offered as the page offers it: kept while the editor has it wait.
     bool key(std::uint32_t sym, std::uint32_t modifiers = 0, std::uint32_t utf32 = 0) {
-      const bool taken = editor->textFocused()
-          && editor->key({.sym = sym, .utf32 = utf32, .modifiers = modifiers, .pressed = true, .preedit = false});
+      const InputArea::KeyData key{
+          .sym = sym, .utf32 = utf32, .modifiers = modifiers, .pressed = true, .preedit = false
+      };
+      const bool taken = editor->keeps(key, popup || question.has_value()) || route(key);
       frame();
       return taken;
     }

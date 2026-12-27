@@ -827,6 +827,54 @@
       "undone": "Creation undone."
     }
   },
+  "diff-view": {
+    "bar": {
+      "hide": "Show File",
+      "ignore-blanks": "Ignore Blanks",
+      "ignore-blanks-tooltip": "Leave out changes in spaces and tabs only",
+      "inline": "Inline",
+      "next": "Next change (F7)",
+      "none": "No Changes",
+      "previous": "Previous change (Shift+F7)",
+      "show": "Show Changes",
+      "show-tooltip": "Show what changed since the last commit",
+      "side-by-side": "Side by Side"
+    },
+    "count": {
+      "changes": "{count} change",
+      "changes-plural": "{count} changes",
+      "position": "{index} of {total}"
+    },
+    "fold": {
+      "hidden": "{count} unchanged line",
+      "hidden-plural": "{count} unchanged lines"
+    },
+    "note": {
+      "most-changes": "Only the first {count} changes are told apart; the last of them covers the rest.",
+      "new-file": "A new file: the last commit does not have it.",
+      "no-changes": "No changes since the last commit.",
+      "no-last-break": "no line break at the end",
+      "only-blanks": "No changes other than in blanks.",
+      "only-line-breaks": "Only line breaks changed.",
+      "renamed": "Renamed from {path}.",
+      "start-mark-added": "A byte order mark was added at the start of the file.",
+      "start-mark-removed": "The byte order mark at the start of the file was removed.",
+      "too-narrow": "Shown inline: too narrow for both sides."
+    },
+    "refused": {
+      "committed-not-text": "What the last commit has for this file is not UTF-8 text, so its changes cannot be shown.",
+      "committed-private-key": "The last commit has a private key in this file, so its changes are not shown.",
+      "committed-too-large": "The last commit has more than 32 MiB for this file, the most that can be compared.",
+      "engine": "The text engine could not compare this file.",
+      "git": "Git could not tell what changed in this file.",
+      "missing": "The committed version is not in this copy of the repository.",
+      "not-text": "This file is not UTF-8 text, so its changes cannot be shown.",
+      "private-key": "This file holds a private key, so its changes are not shown.",
+      "read": "This file could not be read: {reason}",
+      "too-large": "This file is larger than 32 MiB, the most that can be compared.",
+      "too-long": "Git took too long to read the last commit."
+    }
+  },
   "disk-usage": {
     "action": {
       "open-folder": "Open Folder",
@@ -877,21 +925,188 @@
     }
   },
   "editing": {
+    "back": {
+      "none": "There is no place to go back to."
+    },
     "bar": {
       "enable": "Enable Editing",
       "enable-tooltip": "Edit this file here",
       "stop": "Stop Editing",
       "unsaved": "Unsaved changes"
     },
+    "changes": {
+      "added": "Added since the last commit",
+      "changed": "Changed since the last commit",
+      "removed": "Lines are missing here since the last commit"
+    },
+    "command": {
+      "back": "Go Back",
+      "complete": "Complete Name",
+      "declaration": "Go to Declaration",
+      "find": "Find",
+      "fold": "Fold",
+      "fold-all": "Fold All",
+      "format": "Format",
+      "go-to-line": "Go to Line",
+      "next": "Select Next Occurrence",
+      "outline": "Outline",
+      "rename": "Rename in Project",
+      "replace": "Find and Replace",
+      "revert": "Revert Change",
+      "unfold": "Unfold",
+      "unfold-all": "Unfold All",
+      "uses": "Find All Uses",
+      "wrap": "Wrap Long Lines"
+    },
+    "declaration": {
+      "found": "Found: {count}",
+      "none": "This project does not declare it.",
+      "title": "Declaration of {name}"
+    },
+    "engine": {
+      "changed-while-edited": "This file changed on disk while it was edited. Saving asks before it replaces it.",
+      "copy-failed": "No copy could be written: {reason}.",
+      "copy-saved": "Your text is in {name}, beside this file.",
+      "copy-saved-elsewhere": "No copy could be written beside this file: {reason}. Your text is in {path}.",
+      "edit-refused": "Nothing changed: {reason}.",
+      "failed-on-file": "The text engine failed on this file. Save writes your text to a new file beside this one.",
+      "missing-sentence": "The file was deleted since it was opened. Saving writes it anew.",
+      "no-content": "The text engine did not give the text back, so the file was not saved.",
+      "passed-over": "The Incant editor did not open this file, so this is the original editor: {reason}.",
+      "passed-over-large": "The Incant editor did not open this file, which is too large for the original editor: {reason}.",
+      "replace-newer-sentence": "The file changed on disk once more. Replacing it loses that change.",
+      "replace-returned-sentence": "The file was deleted and is there again. Replacing it loses what it holds now.",
+      "replace-sentence": "The file changed on disk since it was opened. Replacing it loses that change.",
+      "save-again-to-replace": "The file changed on disk since it was opened. Save again to replace it.",
+      "save-again-to-replace-newer": "The file changed on disk once more. Save again to replace it.",
+      "save-again-to-replace-returned": "The file was deleted and is there again. Save again to replace it.",
+      "save-again-to-write": "The file was deleted since it was opened. Save again to write it anew.",
+      "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",
+      "stopped-with-copy": "The text engine stopped. Save writes your text as it was at {time} to a new file beside this one.",
+      "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
+      "text-lost": "The text engine stopped, so the changes cannot be saved.",
+      "too-large": "This file is larger than 32 MiB, the most that can be edited."
+    },
+    "find": {
+      "count": "Found: {count}",
+      "gave-up": "This pattern takes too long.",
+      "match-case": "Match case",
+      "next": "Next match (F3)",
+      "none": "No matches",
+      "pattern": "Regular expression",
+      "position": "{index} of {count}",
+      "previous": "Previous match (Shift+F3)",
+      "query": "Find",
+      "replace": "Replace",
+      "replace-all": "All",
+      "replace-one": "Replace",
+      "replacement": "Replace with",
+      "too-many": "Too many matches to replace them all.",
+      "whole-words": "Whole words"
+    },
+    "fold": {
+      "none": "There is nothing to fold here.",
+      "none-hidden": "Nothing is folded at this line."
+    },
+    "format": {
+      "another-text": "{program} gave a text with next to none of the words of this one.",
+      "complained": "{program}: {complaint}",
+      "empty": "{program} gave an empty text.",
+      "failed": "{program} ended with {status}.",
+      "killed": "{program} was ended by a signal.",
+      "not-found": "{program} is not in PATH.",
+      "not-started": "{program} did not start: {reason}",
+      "not-text": "{program} gave something that is not UTF-8 text.",
+      "overtaken": "{program} was started again for a newer text.",
+      "running": "This text is being formatted already.",
+      "saved-unformatted": "Saved as it was, not formatted. {reason}",
+      "saving": "Not formatted. The text is being saved; format it after that.",
+      "text-changed": "The text changed while {program} ran.",
+      "too-long": "{program} took longer than {seconds} seconds.",
+      "too-much": "{program} wrote more than 32 MiB.",
+      "unchanged": "Not formatted. {reason}"
+    },
+    "formatted": {
+      "column": "Column {number} of {count}",
+      "columns": "Columns {first} to {last} of {count}",
+      "columns-after": "More",
+      "columns-before": "Back",
+      "cut": "… The rest of this cell is in Show Text.",
+      "empty": "This file is empty.",
+      "failed": "The formatted view is not available: {reason}",
+      "image": "Image: {name}",
+      "image-unnamed": "Image",
+      "nothing": "Nothing in this file shows when it is formatted.",
+      "show": "Show Formatted",
+      "show-text": "Show Text",
+      "show-text-tooltip": "Show the text to edit it",
+      "show-tooltip": "Show the text as it reads"
+    },
+    "go-to-line": {
+      "field": "Line, or line:column",
+      "title": "Go to a line from 1 to {count}"
+    },
+    "keys": {
+      "dropped": "What was typed after it was dropped.",
+      "given-up": "The editor was busy, so what was typed last was dropped."
+    },
+    "name": {
+      "none": "There is no name at the caret."
+    },
     "notice": {
       "changes-unedited-parts": "Saving would change parts you did not edit.",
       "mixed-line-endings": "This file mixes line endings. Saving writes {ending}, its most common one, throughout."
+    },
+    "outline": {
+      "count": "Declarations: {count}",
+      "filter": "Filter",
+      "none": "Nothing is declared in this file.",
+      "reading": "Reading the file…"
+    },
+    "places": {
+      "declarations": "{count} declarations of {name}",
+      "gone": "The file changed on disk, and these places with it.",
+      "name-gone": "{name} is no longer in this file.",
+      "uses": "{count} uses of {name}"
     },
     "read": {
       "changed": "The file changed while it was read.",
       "not-local": "Only local files are read.",
       "not-regular": "Only regular files are read.",
       "replaced": "The file was replaced while opening."
+    },
+    "rename": {
+      "changed": "It changed on disk since it was searched, or a link leads there now.",
+      "changed-files": "Changed",
+      "chosen": "Chosen: {chosen} of {places} · Files: {files}",
+      "ended": "Changed: {changed} · Not changed: {unchanged}",
+      "engine-failed": "The text engine stopped: {reason}.",
+      "field": "New name",
+      "git-failed": "Git could not list the files of this project, so files that it ignores may be among these. Only the file you edit is chosen; hidden files, other repositories inside this one and links are not searched.",
+      "left-out": "left out: {count}",
+      "left-out-files": "Left out, and so not changed",
+      "left-out-more": "and {count} more",
+      "listed-by-git": "Files that Git ignores, other repositories inside this one and links are not searched.",
+      "needs-name": "enter another name",
+      "no-repository": "This file is in no Git repository, so all files below its folder were searched, but for hidden ones, links and those in repositories. Only the file you edit is chosen.",
+      "none-chosen": "no place is chosen",
+      "not-reached": "The renaming was stopped before this file.",
+      "note": "Names are compared, not what they stand for: leave out the places that mean something else. Files that are not open are changed on disk, and Undo does not bring them back.",
+      "running": "Renaming: {done} of {files}",
+      "start": "Rename",
+      "still-running": "The renaming before this one still runs.",
+      "stop": "Stop",
+      "text-changed": "The text has changed since, so nothing was renamed.",
+      "title": "Rename {name}",
+      "too-many": "It has 10,000 uses or more, too many for this list.",
+      "unsaved": "in the editor, not saved yet",
+      "wait": "wait for the search to end"
+    },
+    "replace-question": {
+      "keep-editing": "Keep Editing",
+      "replace": "Replace",
+      "title": "Replace {name}?",
+      "write-title": "Save {name} anew?"
     },
     "save": {
       "attributes-not-kept": "The file's extended attributes could not be kept, so it was not saved.",
@@ -904,6 +1119,7 @@
       "failed": "The file was not saved: {reason}.",
       "folder-read-only": "The folder is read-only, so the file was not saved.",
       "hard-links": "The file has other hard links, so it was not saved.",
+      "missing": "The file was deleted since it was read, so it was not saved.",
       "no-space": "There is no space left on the disk, so the file was not saved.",
       "not-local": "Only local files can be saved.",
       "not-regular": "Only regular files can be saved.",
@@ -944,6 +1160,23 @@
       "insert-column": "Insert column to the right",
       "insert-row": "Insert row below"
     },
+    "target": {
+      "backup": "{name} is a backup copy, and the list does not show those.",
+      "changed-while-read": "{name} changed while it was read.",
+      "folder-read-only": "The folder of {name} is read-only.",
+      "hard-links": "{name} has other hard links.",
+      "hidden": "{name} is hidden, and the list does not show hidden files.",
+      "link": "{name} is a link: open its target to edit it.",
+      "not-listed": "The list does not show {name}.",
+      "not-local": "{name} is not a local file, and only those can be edited.",
+      "not-regular": "{name} is not a regular file, and only those can be edited.",
+      "not-utf8": "{name} is not UTF-8 text.",
+      "private-key": "{name} holds a private key.",
+      "read-failed": "{name} cannot be read: {reason}.",
+      "read-only": "{name} is read-only.",
+      "still-in": "You are still in {name}.",
+      "too-large": "{name} is larger than 32 MiB, the most that can be edited."
+    },
     "text": {
       "carriage-return": "The text contains a carriage return.",
       "edit-line-too-long": "The edit would make line {line} longer than 16 KiB.",
@@ -969,6 +1202,20 @@
       "read-only": "This file is read-only.",
       "too-large": "Only part of this file fits here: it is larger than 1 MiB."
     },
+    "uses": {
+      "cut": "There are more places or files than are looked at.",
+      "failed": "The search ended early: {reason}.",
+      "folder-unreadable": "This folder cannot be read.",
+      "found": "Found: {uses} · Files: {files}",
+      "git-failed": "Git could not list the files, so ones that it ignores may be among these.",
+      "left-out": "Files and folders not searched: {count}.",
+      "not-text": "It has the name, but is not UTF-8 text.",
+      "over-limit": "It is larger than 4 MiB.",
+      "refused": "The text engine refused it: {reason}.",
+      "searching": "searching…",
+      "title": "Uses of {name}",
+      "unreadable": "It cannot be read."
+    },
     "write": {
       "attribute-keep-failed": "Cannot keep {name}: {reason}",
       "attribute-remove-failed": "Cannot remove {name}: {reason}",
@@ -983,6 +1230,7 @@
       "hard-links": "The file has {count} names; saving would separate them.",
       "immutable": "The file is append-only or immutable.",
       "inspect-failed": "Cannot inspect the file: {reason}",
+      "leads-elsewhere": "The name leads to {place} now, not to the file that was opened, so nothing is saved there.",
       "not-local": "Only local files can be saved.",
       "not-regular": "Only regular files are saved.",
       "open-failed": "Cannot open the file: {reason}",
@@ -2618,6 +2866,10 @@
       "hint": "Shorter rows and smaller text",
       "label": "Compact Context Menus"
     },
+    "complete-while-typing": {
+      "hint": "The Incant editor offers names that start with what you type after a short pause; off, it does so only on Ctrl+Space",
+      "label": "Names While Typing"
+    },
     "confirm-deletion": {
       "hint": "Ask before permanent deletion; unavailable Trash and Empty Trash always ask",
       "label": "Confirm Permanent Deletion"
@@ -2645,6 +2897,10 @@
     },
     "dialog": {
       "title": "Settings - {page}"
+    },
+    "diff-view": {
+      "hint": "How the preview shows what changed in a file since the last commit",
+      "label": "Changes View"
     },
     "disk-usage-limit": {
       "hint": "Items Disk Usage scans; larger folders show a partial result",
@@ -2737,6 +2993,10 @@
       "search-placeholder": "Search icons by name",
       "title": "Choose Folder Icon",
       "unthemed": "Unthemed"
+    },
+    "incant-editor": {
+      "hint": "The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file; off, Luciole's own editor opens",
+      "label": "Incant Editor"
     },
     "item-limit": {
       "1-million": "1 Million Items",
@@ -2833,7 +3093,7 @@
       "label": "Preview Width"
     },
     "record-visits": {
-      "hint": "How often and how recently folders are entered and files opened",
+      "hint": "How often and how recently folders are entered and files opened, and the line and column where each file edited in the Incant editor was left",
       "label": "Record Visits"
     },
     "reduce-animations": {
@@ -2877,6 +3137,10 @@
     "show-backups": {
       "hint": "Files whose names end in ~",
       "label": "Show Backup Files (*~)"
+    },
+    "show-changes": {
+      "hint": "For a file in a git repository, and beside its line numbers in the Incant editor; the engine runs only while changes are shown or a file is edited, with about 2 to 4 MB of memory for a normal file",
+      "label": "Show Changes"
     },
     "show-delete": {
       "hint": "Also show this action where Move to Trash is available",
@@ -3020,7 +3284,7 @@
     "visit-history": {
       "busy-status": "Clearing visit history…",
       "button": "Clear Visit History",
-      "hint": "Forgets every saved and unsaved visit count",
+      "hint": "Forgets every saved and unsaved visit count, and where edited files were left",
       "label": "Recorded Visits"
     },
     "workbench": {
@@ -3060,6 +3324,14 @@
     "workbench-strips": {
       "hint": "Narrow bands beside the list, one per folder above",
       "label": "Ancestor Strips"
+    },
+    "wrap-code": {
+      "hint": "The same in every other file the Incant editor opens",
+      "label": "Wrap Code"
+    },
+    "wrap-text": {
+      "hint": "In Markdown and plain text, the Incant editor breaks a line that is longer than its pane into rows; the file keeps the line whole",
+      "label": "Wrap Text"
     }
   },
   "shortcuts": {

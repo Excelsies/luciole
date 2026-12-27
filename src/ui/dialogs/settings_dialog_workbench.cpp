@@ -80,6 +80,20 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       P::WorkbenchAudioVisualizer, i18n::tr("settings.audio-visualizer-switch.label"),
       i18n::tr("settings.audio-visualizer-switch.hint")
   );
+  addBool(P::WorkbenchIncantEditor, i18n::tr("settings.incant-editor.label"), i18n::tr("settings.incant-editor.hint"));
+  addBool(
+      P::WorkbenchCompleteWhileTyping, i18n::tr("settings.complete-while-typing.label"),
+      i18n::tr("settings.complete-while-typing.hint")
+  );
+  addBool(P::WorkbenchWrapText, i18n::tr("settings.wrap-text.label"), i18n::tr("settings.wrap-text.hint"));
+  addBool(P::WorkbenchWrapCode, i18n::tr("settings.wrap-code.label"), i18n::tr("settings.wrap-code.hint"));
+  addBool(P::WorkbenchShowChanges, i18n::tr("settings.show-changes.label"), i18n::tr("settings.show-changes.hint"));
+  addChoice(
+      P::WorkbenchDiffView, i18n::tr("settings.diff-view.label"),
+      {{i18n::tr("diff-view.bar.inline"), luciole::WorkbenchDiffView::Inline},
+       {i18n::tr("diff-view.bar.side-by-side"), luciole::WorkbenchDiffView::SideBySide}},
+      i18n::tr("settings.diff-view.hint")
+  );
   Choices<luciole::AudioVisualKind> visuals;
   for (const auto kind : luciole::kAudioVisualKinds) {
     visuals.emplace_back(i18n::tr(luciole::audioVisualLabelKey(kind)), kind);

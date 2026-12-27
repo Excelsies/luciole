@@ -25,43 +25,6 @@ namespace luciole {
       return message;
     }
 
-    // A non-local file is refused before the read, so an unsupported read is a file that is not regular.
-    std::string readRefusal(const FileError& error) {
-      switch (error.kind) {
-      case FileErrorKind::Unsupported:
-        return i18n::tr("editing.unavailable.not-regular");
-      case FileErrorKind::Changed:
-        return i18n::tr("editing.unavailable.changed-while-read");
-      case FileErrorKind::Cancelled:
-        return i18n::tr("common.cancelled-message");
-      default:
-        return i18n::tr("editing.unavailable.read-failed", "reason", clause(error.message));
-      }
-    }
-
-    // Why a save could not replace the file, as the edit bar says it before editing starts; none for a file that is
-    // gone or cannot be inspected, which the read then names.
-    std::optional<std::string> editRefusal(const Location& location) {
-      const auto refused = userFileSaveRefusal(location);
-      if (!refused) {
-        return std::nullopt;
-      }
-      switch (refused->status) {
-      case Status::ReadOnlyFile:
-        return i18n::tr("editing.unavailable.read-only");
-      case Status::ReadOnlyFolder:
-        return i18n::tr("editing.unavailable.folder-read-only");
-      case Status::HardLinked:
-        return i18n::tr("editing.unavailable.hard-links");
-      case Status::NotLocal:
-        return i18n::tr("editing.unavailable.not-local");
-      case Status::NotRegularFile:
-        return i18n::tr("editing.unavailable.not-regular");
-      default:
-        return std::nullopt;
-      }
-    }
-
     // The kind the name gives, plain text for a name that gives no text kind.
     formats::FileKind kindOf(std::string_view name) {
       auto kind = formats::fileKind(name);
@@ -87,11 +50,50 @@ namespace luciole {
     }
   } // namespace
 
+  // A non-local file is refused before the read, so an unsupported read is a file that is not regular.
+  std::string readRefusal(const FileError& error, std::string_view name) {
+    const bool here = name.empty();
+    switch (error.kind) {
+    case FileErrorKind::Unsupported:
+      return here ? i18n::tr("editing.unavailable.not-regular") : i18n::tr("editing.target.not-regular", "name", name);
+    case FileErrorKind::Changed:
+      return here ? i18n::tr("editing.unavailable.changed-while-read")
+                  : i18n::tr("editing.target.changed-while-read", "name", name);
+    case FileErrorKind::Cancelled:
+      return i18n::tr("common.cancelled-message");
+    default:
+      return here ? i18n::tr("editing.unavailable.read-failed", "reason", clause(error.message))
+                  : i18n::tr("editing.target.read-failed", "name", name, "reason", clause(error.message));
+    }
+  }
+
+  std::optional<std::string> editRefusal(const Location& location, std::string_view name) {
+    const auto refused = userFileSaveRefusal(location);
+    if (!refused) {
+      return std::nullopt;
+    }
+    const bool here = name.empty();
+    switch (refused->status) {
+    case Status::ReadOnlyFile:
+      return here ? i18n::tr("editing.unavailable.read-only") : i18n::tr("editing.target.read-only", "name", name);
+    case Status::ReadOnlyFolder:
+      return here ? i18n::tr("editing.unavailable.folder-read-only")
+                  : i18n::tr("editing.target.folder-read-only", "name", name);
+    case Status::HardLinked:
+      return here ? i18n::tr("editing.unavailable.hard-links") : i18n::tr("editing.target.hard-links", "name", name);
+    case Status::NotLocal:
+      return here ? i18n::tr("editing.unavailable.not-local") : i18n::tr("editing.target.not-local", "name", name);
+    case Status::NotRegularFile:
+      return here ? i18n::tr("editing.unavailable.not-regular") : i18n::tr("editing.target.not-regular", "name", name);
+    default:
+      return std::nullopt;
+    }
+  }
+
   namespace {
-    // The editor's text and facts of `text`, UTF-8 read from a file in `charset` (empty for UTF-8) whose revision is
-    // `identity`.
+    // The editor's text and facts of `text`, UTF-8 that `read` holds in `charset` (empty for UTF-8).
     std::expected<EditableText, std::string>
-    editableOf(std::string_view text, const UserFileIdentity& identity, std::string_view charset, bool byteOrderMark) {
+    editableOf(std::string_view text, const UserFileContent& read, std::string_view charset, bool byteOrderMark) {
       const auto facts = formats::textFacts(text);
       auto buffer = editing::TextBuffer::create(formats::editorText(text));
       if (!buffer) {
@@ -100,7 +102,8 @@ namespace luciole {
       return EditableText{
           .buffer = std::move(*buffer),
           .facts = facts,
-          .identity = identity,
+          .identity = read.identity,
+          .place = read.place,
           .charset = std::string(charset),
           .byteOrderMark = byteOrderMark,
       };
@@ -119,7 +122,7 @@ namespace luciole {
       if (!writesBackUnchanged(read.bytes, *text, charset)) {
         return std::unexpected(i18n::tr(kChangesUneditedPartsKey));
       }
-      return editableOf(*text, read.identity, charset, startsWithByteOrderMark(read.bytes, charset));
+      return editableOf(*text, read, charset, startsWithByteOrderMark(read.bytes, charset));
     }
   } // namespace
 
@@ -149,7 +152,7 @@ namespace luciole {
     if (!formats::textFacts(read->bytes).validUtf8) {
       return std::unexpected(i18n::tr("editing.unavailable.not-utf8"));
     }
-    return editableOf(read->bytes, read->identity, {}, false);
+    return editableOf(read->bytes, *read, {}, false);
   }
 
   void startEditableTextRead(
@@ -179,7 +182,9 @@ namespace luciole {
     case Status::SavedNotFlushed:
       return i18n::tr("editing.save.not-synced");
     case Status::ChangedOnDisk:
-      return i18n::tr("editing.save.changed-on-disk");
+      return i18n::tr(result.missing ? "editing.save.missing" : "editing.save.changed-on-disk");
+    case Status::LeadsElsewhere:
+      return result.message;
     case Status::ReadOnlyFile:
       return i18n::tr("editing.save.read-only");
     case Status::ReadOnlyFolder:
@@ -285,7 +290,7 @@ namespace luciole {
     );
   }
 
-  FileShape TextEditSession::shape(std::string_view bytes) const {
+  FileShape textShape(std::string_view bytes) {
     std::size_t lines = 0;
     for (std::size_t i = 0; i < bytes.size(); ++i) {
       if (bytes[i] == '\n' || (bytes[i] == '\r' && (i + 1 == bytes.size() || bytes[i + 1] != '\n'))) {

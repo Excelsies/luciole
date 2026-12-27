@@ -292,6 +292,7 @@ void luciole::BrowserController::loadVisit() {
   m_restoredViewport.reset();
   m_restoring = true;
   ++m_visitSerial;
+  ++m_openings;
   m_message.clear();
   m_query = query;
   m_searchComposing = false;
@@ -328,6 +329,7 @@ void luciole::BrowserController::open(const Location& location) {
       advanceContext();
       m_search.cancel();
     }
+    ++m_openings;
     refresh();
     return;
   }

@@ -14,24 +14,37 @@ namespace luciole {
   }
 
   void PreviewEditController::startSave() {
-    m_saveRevision = m_session->revision();
-    auto bytes = m_session->fileBytes();
+    m_refusal.clear();
+    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive),
+                            agreed = std::exchange(m_agreed, std::nullopt)](PreviewEditSession::SaveBytes save) {
+      if (!alive.expired()) {
+        m_saveRevision = save.revision;
+        m_saveRemark = std::move(save.remark);
+        saveBytes(std::move(save.bytes), agreed);
+      }
+    });
+  }
+
+  void
+  PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed) {
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
+      m_replacing.reset();
       apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
+      return;
+    }
+    if (m_session->savesCopy()) {
+      writeCopy(std::move(*bytes));
       return;
     }
     m_listed.value().saveStarted();
     m_saveToken = CancelToken{};
     m_savingShape = m_session->shape(*bytes);
-    startUserFileSave(
-        *m_file, std::move(*bytes), m_identity, m_saveToken,
-        [this, alive = std::weak_ptr<int>(m_alive)](UserFileSaveResult saveResult) {
-          if (!alive.expired()) {
-            saved(std::move(saveResult));
-          }
-        }
-    );
+    if (agreed && agreed->missing) {
+      writeAnew(std::move(*bytes));
+    } else {
+      write(std::move(*bytes), agreed ? agreed->revision : m_identity);
+    }
   }
 
   void PreviewEditController::saved(UserFileSaveResult result) {
@@ -42,9 +55,15 @@ namespace luciole {
       if (m_listed) {
         m_listed->saveRefused();
       }
+      if (result.status == UserFileSaveStatus::ChangedOnDisk && m_session->mayReplaceChanged()) {
+        changedUnderSave(result);
+        return;
+      }
+      m_replacing.reset();
       apply(m_gate.saveFinished(std::unexpected(saveSentence(result))));
       return;
     }
+    m_replacing.reset();
     if (result.identity) {
       m_identity = *result.identity;
       if (m_listed) {
@@ -59,6 +78,9 @@ namespace luciole {
     m_savedShape = m_savingShape;
     m_hooks.saved(*m_file);
     m_notice = saveSentence(result);
+    if (m_notice.empty()) {
+      m_notice = std::exchange(m_saveRemark, {});
+    }
     apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
   }
 

@@ -106,6 +106,9 @@ namespace luciole::preference_schema {
        {luciole::WorkbenchRibbon::Flow, "flow"},
        {luciole::WorkbenchRibbon::Ladder, "ladder"}}
   );
+  inline constexpr auto kWorkbenchDiffViews = std::to_array<Named<luciole::WorkbenchDiffView>>(
+      {{luciole::WorkbenchDiffView::Inline, "inline"}, {luciole::WorkbenchDiffView::SideBySide, "side-by-side"}}
+  );
   inline constexpr auto kWorkbenchPreviewPlaces = std::to_array<Named<luciole::WorkbenchPreviewPlace>>(
       {{luciole::WorkbenchPreviewPlace::JumpAheadWhenNarrow, "jump_ahead_when_narrow"},
        {luciole::WorkbenchPreviewPlace::JumpAheadAlways, "jump_ahead_always"},

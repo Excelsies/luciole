@@ -1,5 +1,6 @@
 #include "app/page/preview_edit_controller.h"
 
+#include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_keys.h"
 #include "app/page/preview_edit_text.h"
 #include "app/page/workbench_session.h"
@@ -9,6 +10,7 @@
 #include "i18n/i18n.h"
 #include "render/scene/node.h"
 
+#include <format>
 #include <stdexcept>
 #include <string_view>
 #include <utility>
@@ -16,6 +18,7 @@
 namespace luciole {
   namespace {
     constexpr std::string_view kChangedOnDiskKey = "editing.save.changed-while-edited";
+    constexpr std::string_view kChangedAskedOnSaveKey = "editing.engine.changed-while-edited";
   } // namespace
 
   PreviewEditController::PreviewEditController(Hooks hooks) : m_hooks(std::move(hooks)) {
@@ -31,12 +34,19 @@ namespace luciole {
         || !m_hooks.mayAsk
         || !m_hooks.ask
         || !m_hooks.tell
-        || !m_hooks.dismiss) {
+        || !m_hooks.dismiss
+        || !m_hooks.menu
+        || !m_hooks.uses
+        || !m_hooks.open) {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
+    m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
+    m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
+    m_line->onGivenUp = [this](std::size_t) { tellOfLost(); };
   }
 
   PreviewEditController::~PreviewEditController() {
+    keepPlace();
     // A leave that waits for the answer goes on without it: the edit goes with the page.
     for (auto& resume : std::exchange(m_resumes, {})) {
       DeferredCall::callLater(std::move(resume));
@@ -45,12 +55,18 @@ namespace luciole {
     if (m_opening) {
       m_opening->cancel();
     }
+    if (m_looksAhead) {
+      m_looksAhead->cancel();
+    }
     m_saveToken.cancel();
+    cancelReload();
     if (m_view != nullptr) {
       dropView();
       m_view->onEnableEditing = {};
       m_view->onSave = {};
       m_view->onStopEditing = {};
+      m_view->onShowFormatted = {};
+      m_view->onContentLeaves = {};
       m_view->setKeepsKeyboard(false);
     }
   }
@@ -62,13 +78,20 @@ namespace luciole {
     view.onEnableEditing = [this] { enable(); };
     view.onSave = [this] { save(); };
     view.onStopEditing = [this] { stop(); };
+    view.onShowFormatted = [this](bool formatted) { showFormatted(formatted); };
+    view.onContentLeaves = [this] {
+      if (m_editorNode != nullptr && m_view->content() == m_editorNode) {
+        m_session->dropView();
+        m_editorNode = nullptr;
+      }
+    };
     // The pane's controls leave the keyboard with the editor while a file is edited.
     view.setKeepsKeyboard(m_session != nullptr);
     refresh();
   }
 
   void PreviewEditController::refocus() {
-    if (auto* area = m_editorNode != nullptr ? m_session->focusArea() : nullptr) {
+    if (auto* area = m_editorNode != nullptr && m_editorShown ? m_session->focusArea() : nullptr) {
       m_hooks.focus(*area);
     }
   }
@@ -82,6 +105,8 @@ namespace luciole {
     m_view->onEnableEditing = {};
     m_view->onSave = {};
     m_view->onStopEditing = {};
+    m_view->onShowFormatted = {};
+    m_view->onContentLeaves = {};
     m_view->setEditBar({});
     m_view->setKeepsKeyboard(false);
     m_view = nullptr;
@@ -109,7 +134,7 @@ namespace luciole {
       if (shown) {
         showView();
       } else if (textFocused()) {
-        m_hooks.focusList(); // keys typed now must not edit text out of sight
+        m_hooks.focusList(false); // keys typed now must not edit text out of sight
       }
       setShown(shown);
       return false;
@@ -157,10 +182,6 @@ namespace luciole {
   }
 
   void PreviewEditController::update(float textSize) {
-    if (m_editorNode != nullptr && (m_view == nullptr || m_view->content() != m_editorNode)) {
-      m_session->dropView(); // the slot let the view go
-      m_editorNode = nullptr;
-    }
     if (m_editorNode != nullptr && m_editorShown) {
       m_hadKeyboard = textFocused();
       m_session->update(textSize);
@@ -173,6 +194,9 @@ namespace luciole {
   }
 
   bool PreviewEditController::key(const InputArea::KeyData& key) {
+    if (key.pressed) {
+      heard();
+    }
     return m_editorNode != nullptr && !leavesEditedFile(key.sym, key.modifiers) && m_session->key(key);
   }
 
@@ -181,16 +205,21 @@ namespace luciole {
   }
 
   bool PreviewEditController::savingIn(const Location& root) const {
-    return m_file && locationWithin(*m_file, root) && saving();
+    const bool busy = m_gate.saving() || (m_session && m_session->working());
+    return (busy && m_file && locationWithin(*m_file, root)) || renamingIn(root);
   }
 
   void PreviewEditController::keepQuestion() {
     if (m_question == QuestionState::Shown) {
       m_question = QuestionState::Wanted;
     }
+    if (replaceQuestionShown()) {
+      m_replacing->question = QuestionState::Wanted;
+    }
   }
 
   void PreviewEditController::onFrame() {
+    askToReplace();
     if (m_question != QuestionState::Wanted || !m_gate.asking() || !m_hooks.mayAsk()) {
       return;
     }
@@ -227,16 +256,24 @@ namespace luciole {
       return;
     }
     const auto identity = text->identity;
+    const auto place = text->place;
     auto notice = text->facts.mixedEndings ? mixedEndingsNotice(text->facts.lineEnding) : std::string();
-    begin(std::make_unique<TextEditSession>(std::move(*text), m_offer->entry.name), identity, std::move(notice));
+    if (m_passedOver && m_passedOver->file == m_offer->entry.location()) {
+      if (auto why = std::exchange(m_passedOver->notice, {}); !why.empty()) {
+        notice = notice.empty() ? std::move(why) : std::format("{} {}", why, notice);
+      }
+    }
+    begin(std::make_unique<TextEditSession>(std::move(*text), m_offer->entry.name), identity, place, std::move(notice));
   }
 
   bool PreviewEditController::refusedOpening(const std::string* reason) {
     m_opening.reset();
     if (!m_offer) {
+      stopWaiting();
       return true;
     }
     if (reason != nullptr) {
+      stopWaiting();
       m_offer->reason = *reason;
       refresh();
       m_hooks.frameNeeded();
@@ -246,31 +283,40 @@ namespace luciole {
   }
 
   void PreviewEditController::begin(
-      std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::string notice
+      std::unique_ptr<PreviewEditSession> session, const UserFileIdentity& identity, std::filesystem::path place,
+      std::string notice
   ) {
     const auto entry = std::move(m_offer->entry);
     m_offer.reset();
     m_file = entry.location();
     m_name = entry.displayName();
     m_identity = identity;
-    m_listed.emplace(entry);
+    m_place = std::move(place);
+    m_listed.emplace(entry, m_hooks.frameNeeded);
     m_savedShape.reset();
     m_leaving = false;
     m_notice = std::move(notice);
+    m_refusal.clear();
+    // What was typed for this file and lost is told of still; where the user was before is not.
+    m_remark = tellsOfLost(m_remark) ? i18n::tr("editing.keys.given-up") : std::string();
     m_session = std::move(session);
+    m_lags = m_session->lags();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(true);
     }
     showView();
     refocus();
+    arrive();
     refresh();
     m_hooks.frameNeeded();
   }
 
   void PreviewEditController::stop() {
     if (m_session) {
+      stay();
       settle();
       noteRequest(false);
+      m_stops = true;
       apply(m_gate.stop());
     }
   }
@@ -280,6 +326,12 @@ namespace luciole {
       return;
     }
     m_question = QuestionState::None;
+    m_agreed.reset(); // only the question that said the file changed may let a save replace it
+    if (m_replacing && m_replacing->question == QuestionState::Wanted) {
+      m_hooks.frameNeeded(); // the question about replacing the file waited for this one
+    } else {
+      m_replacing.reset();
+    }
     if (dismissCancelsLeave()) {
       return;
     }
@@ -305,7 +357,7 @@ namespace luciole {
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
     } else if (result.notice == editing::Notice::ChangedOnDisk) {
-      m_notice = i18n::tr(kChangedOnDiskKey);
+      m_notice = i18n::tr(m_session->mayReplaceChanged() ? kChangedAskedOnSaveKey : kChangedOnDiskKey);
     }
     if (result.startSave) {
       startSave();
@@ -327,7 +379,8 @@ namespace luciole {
 
   void PreviewEditController::failed(const std::string& sentence) {
     if (!m_gate.asking()) {
-      m_notice = sentence;
+      m_notice.clear();
+      m_refusal = sentence;
       return;
     }
     m_questionSentence = sentence;
@@ -346,16 +399,23 @@ namespace luciole {
 
   void PreviewEditController::close() {
     const bool keyboard = m_editorNode != nullptr && m_editorShown && (m_hadKeyboard || textFocused());
+    // What was typed after the user closed it was not meant for the list, and neither is another file on its way.
+    const bool asked = std::exchange(m_stops, false) && !m_line->waits() && !m_editorComes;
+    keepPlace();
     dropView();
     m_table = nullptr;
+    cancelReload();
     m_session.reset();
     endHold(); // a hold belongs to the edit it was set for
+    m_agreed.reset();
+    m_replacing.reset();
     m_savedShape.reset();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);
     }
     m_file.reset();
     m_notice.clear();
+    m_refusal.clear();
     if (m_listed && !m_listed->awaited()) {
       m_listed.reset();
     }
@@ -365,7 +425,7 @@ namespace luciole {
       m_slot.closed();
     }
     if (keyboard) {
-      m_hooks.focusList(); // its input area went with the editor
+      m_hooks.focusList(asked); // its input area went with the editor
     }
   }
 
@@ -377,33 +437,78 @@ namespace luciole {
     auto view = m_session->makeView(
         *m_hooks.clipboard,
         PreviewEditEvents{
-            .edited = [this] { apply(m_gate.setDirty(m_session->modified())); },
+            .edited =
+                [this] {
+                  m_refusal.clear();
+                  apply(m_gate.setDirty(m_session->modified()));
+                },
             .saveRequested = [this] { save(); },
             .escape = [this] { stop(); },
-            .refused =
-                [this](const std::string& sentence) {
-                  m_notice = sentence;
-                  refresh();
-                },
+            .refused = [this](const std::string& sentence) { remark(sentence); },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .modifiers = [this] { return m_hooks.modifiers(); },
+            .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
+            .menuWanted =
+                [this](auto groups, LayoutRect at) {
+                  if (opensWindow()) {
+                    m_hooks.menu(std::move(groups), at);
+                  }
+                },
+            .usesWanted = [this](incant::Places uses) { findUses(std::move(uses)); },
+            .renameWanted =
+                m_hooks.rename ? std::function([this](incant::Places uses) { renameName(std::move(uses)); }) : nullptr,
+            .declarationWanted =
+                [this](std::string name) {
+                  findUses({.of = incant::PlacesOf::Declarations, .name = std::move(name), .places = {}});
+                },
+            .jumping = [this](
+                           std::uint32_t position
+                       ) { left(TextTarget{.file = *m_file, .position = position, .name = {}}, false); },
+            .goBack = [this] { goBack(); },
+            .mayGoBack = [this] { return !m_history.empty(); },
+            .line = m_line,
+            .wrapWanted = m_hooks.wrapChosen
+                ? [this, alive = std::weak_ptr<int>(m_alive)](bool prose, bool on) {
+                    if (!alive.expired()) {
+                      chooseWrap(prose, on);
+                    }
+                  }
+                : std::function<void(bool, bool)>(),
+            .actions = [this](std::uint32_t) { return moreCommands(); },
+            .formattedWanted = [this](bool formatted) { showFormatted(formatted); },
+            .linkOpened =
+                [this](const std::string& address) {
+                  if (m_hooks.link) {
+                    m_hooks.link(Location::fromAddress(address));
+                  }
+                },
         }
     );
     m_editorNode = view.get();
     m_editorShown = true;
     m_hadKeyboard = false;
     m_view->setContent(std::move(view));
+    refresh(); // whether the text can be shown formatted is known with the view
+  }
+
+  void PreviewEditController::showFormatted(bool formatted) {
+    if (m_editorNode == nullptr) {
+      return;
+    }
+    const bool keyboard = textFocused();
+    m_session->setFormatted(formatted);
+    if (keyboard) {
+      refocus(); // each of the two views has its own area for the keys
+    }
+    refresh();
+    m_hooks.frameNeeded();
   }
 
   void PreviewEditController::dropView() {
     if (m_editorNode == nullptr) {
       return;
     }
-    m_session->dropView();
-    if (m_view != nullptr && m_view->content() == m_editorNode) {
-      m_view->setContent(nullptr);
-    }
-    m_editorNode = nullptr;
+    m_view->setContent(nullptr); // onContentLeaves does the rest
   }
 
   void PreviewEditController::listed(const DirectoryEntry& entry) {
@@ -412,7 +517,7 @@ namespace luciole {
       m_hooks.reveal(m_listed->file());
     }
     if (seen.changed && m_session) {
-      apply(m_gate.changedOnDisk());
+      changedElsewhere();
     }
     if (!m_session && !m_listed->awaited()) {
       m_listed.reset();

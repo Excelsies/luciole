@@ -42,7 +42,9 @@ namespace {
   }
 
   TextDocument made(std::string_view bytes, const TextRequest& request) {
-    return textDocument(UserFileContent{.bytes = std::string(bytes), .truncated = false, .identity = {}}, request);
+    return textDocument(
+        UserFileContent{.bytes = std::string(bytes), .truncated = false, .identity = {}, .place = {}}, request
+    );
   }
 
   const formats::StyledLine& line(const TextDocument& document, std::size_t index) {

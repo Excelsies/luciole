@@ -251,6 +251,7 @@ private:
   float m_lastPressX = 0;
   float m_lastPressY = 0;
   int m_clicks = 0;
+  bool m_selects = false; // the button that is down selects when it is moved
 
   std::shared_ptr<int> m_alive = std::make_shared<int>(0); // answers that arrive later check it is still there
 };

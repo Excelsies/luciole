@@ -4,6 +4,7 @@
 #include "app/page/dialog_dropdown.h"
 #include "app/page/page_context.h"
 #include "config/keybinds.h"
+#include "config/text_places.h"
 #include "config/view_preference_writer.h"
 #include "config/visit_service.h"
 #include "core/input/key_modifiers.h"
@@ -26,18 +27,30 @@ SettingsController::SettingsController(
       m_clearThumbnails(std::move(clearThumbnails)) {}
 
 void SettingsController::visitsChanged() {
-  if (!m_clearingVisits || m_visits.busy()) {
+  if (!m_clearingVisits || m_visits.busy() || m_clearingPlaces) {
     return;
   }
   m_clearingVisits = false;
-  m_visitWarning = m_visits.warning();
+  m_visitWarning = m_visits.warning().empty() ? m_placesWarning : m_visits.warning();
   m_dirty = true;
 }
 
 void SettingsController::clearVisits() {
   m_clearingVisits = true;
   m_visitWarning.clear();
+  m_placesWarning.clear();
   m_dirty = true;
+  if (m_places != nullptr) {
+    m_clearingPlaces = true;
+    m_places->clear([this, alive = std::weak_ptr<int>(m_alive)] {
+      if (!alive.expired()) {
+        m_clearingPlaces = false;
+        m_placesWarning = m_places->error();
+        visitsChanged();
+        m_page.requestSync();
+      }
+    });
+  }
   m_visits.clear();
 }
 

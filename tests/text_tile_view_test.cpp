@@ -97,9 +97,9 @@ namespace {
     TEST_CHECK(rig.view->message().empty() && rig.view->textureBytes() > 0);
     const auto head = cssLines(5);
     const UserFileIdentity identity{.size = 3U << 20U};
-    rig.view->show(
-        textDocument(UserFileContent{.bytes = head, .truncated = true, .identity = identity}, {.name = "a.css"})
-    );
+    rig.view->show(textDocument(
+        UserFileContent{.bytes = head, .truncated = true, .identity = identity, .place = {}}, {.name = "a.css"}
+    ));
     rig.settle();
     // Sizes are written as GLib writes them, with a no-break space before a unit prefix.
     TEST_CHECK(rig.view->message() == std::format("Showing the first {} bytes of 3.0\u00A0MiB", head.size()));
