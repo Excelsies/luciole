@@ -262,6 +262,62 @@ namespace {
     TEST_CHECK(!incant::movedBy(three("b"), changed, insert, middle).of(4));
   }
 
+  // The rows of a layout: `texts` of the lines from the second of four, a bar where one is broken. A line may begin or
+  // end outside of them.
+  incant::Rows broken(std::initializer_list<std::string_view> texts, std::uint32_t caretAt, std::uint32_t from = 10) {
+    incant::Rows rows;
+    rows.layout = 1;
+    rows.lineCount = 4;
+    std::uint32_t line = 1;
+    for (const auto whole : texts) {
+      bool goneOn = false;
+      for (auto left = whole; !left.empty();) {
+        const auto at = std::min(left.find('|'), left.size());
+        auto& row = rows.rows.emplace_back();
+        row.position = from;
+        row.line = line;
+        row.goneOn = goneOn;
+        row.goesOn = at < left.size();
+        row.text = left.substr(0, at);
+        from += static_cast<std::uint32_t>(at) + (row.goesOn ? 0 : 1);
+        goneOn = true;
+        left.remove_prefix(row.goesOn ? at + 1 : at);
+      }
+      ++line;
+    }
+    rows.selections = {caret(caretAt)};
+    return rows;
+  }
+
+  // An edit in a broken line moves what its other rows hold, wherever the breaks are after it.
+  void movesBrokenLines() {
+    const incant::EditSent insert(request::insert("X"));
+    const incant::TouchedLines second{.first = 1, .last = 2, .moved = 0};
+    const auto before = broken({"abc |def |ghi", "next", "last"}, 15);
+    auto moved = incant::movedBy(before, broken({"abc |dXef |ghi", "next", "last"}, 16), insert, second);
+    TEST_CHECK(moved.of(10) == 10U && moved.of(14) == 14U && moved.of(15) == 16U && moved.of(18) == 19U);
+    TEST_CHECK(moved.of(21) == 22U && moved.of(22) == 23U && moved.of(27) == 28U);
+    moved = incant::movedBy(before, broken({"abc dX|ef ghi", "next", "last"}, 16), insert, second);
+    TEST_CHECK(moved.of(14) == 14U && moved.of(18) == 19U && moved.of(27) == 28U);
+    // Something else changed in another row of it.
+    moved = incant::movedBy(before, broken({"abc |dXef |ghj", "next", "last"}, 16), insert, second);
+    TEST_CHECK(!moved.of(14) && !moved.of(18) && moved.of(27) == 28U);
+    // The line begins above the rows, or the last one goes on below them: what is not known is not told.
+    const auto late = [](incant::Rows rows) {
+      rows.rows.front().goneOn = true;
+      return rows;
+    };
+    const auto cut = [](incant::Rows rows) {
+      rows.rows.back().goesOn = true;
+      return rows;
+    };
+    moved = incant::movedBy(late(before), late(broken({"abc |dXef |ghj", "next", "last"}, 16)), insert, second);
+    TEST_CHECK(!moved.of(9) && !moved.of(10) && moved.of(27) == 28U);
+    const incant::TouchedLines third{.first = 1, .last = 1, .moved = 0};
+    moved = incant::movedBy(cut(broken({"ab|cd", "next"}, 11)), cut(broken({"aX|bcd", "nex"}, 12)), insert, third);
+    TEST_CHECK(moved.of(10) == 10U && moved.of(13) == 14U && moved.of(15) == 16U);
+  }
+
   // The picture by itself: a character in several bytes, text that is composed, a line that is not known.
   void thePicture() {
     using luciole::EditorPicture;
@@ -291,6 +347,36 @@ namespace {
     const auto held = picture.at(2, 5);
     picture.follow(moves({{.first = 0}}));
     TEST_CHECK(!picture.at(2, 5)->under() && held->under() == 0U);
+  }
+
+  // The same with a line in three rows, which start two cells further in after the first.
+  void thePictureOfRows() {
+    luciole::EditorPicture picture;
+    picture.begin({.left = 40, .gutter = 30, .cellWidth = 10, .cellHeight = 10, .width = 200});
+    picture.add({.top = 0, .position = 5, .bytes = 4, .line = 5}, luciole::editing::RowCells("abc ", "", 0));
+    picture.add(
+        {.top = 10, .position = 9, .bytes = 3, .line = 5, .starts = false}, luciole::editing::RowCells("def", "", 2)
+    );
+    picture.add(
+        {.top = 20,
+         .position = 12,
+         .bytes = 2,
+         .line = 5,
+         .starts = false,
+         .closed = true,
+         .composedAt = 1,
+         .composed = 2,
+         .shift = 20},
+        luciole::editing::RowCells("gxyh", "", 2)
+    );
+    const auto first = picture.at(62, 5);
+    TEST_CHECK(first && first->under() == 7U && first->line == 5U && first->starts && !first->closed);
+    TEST_CHECK(picture.at(95, 5)->under() == 9U && picture.at(95, 5)->past > 0); // its end is the next one's start
+    TEST_CHECK(picture.at(42, 15)->under() == 9U && picture.at(72, 15)->under() == 10U && picture.at(98, 15));
+    TEST_CHECK(picture.at(88, 15)->near() == 12U && !picture.at(62, 15)->starts);
+    const auto last = picture.at(72, 25);
+    TEST_CHECK(last && last->under() == 13U && last->closed && last->line == 5U && !last->starts);
+    TEST_CHECK(picture.at(42, 25)->under() == 12U && !picture.at(52, 25) && picture.at(85, 25)->under() == 14U);
   }
 
   // Where it is not known what became of the character, or it is gone, nothing happens at all.
@@ -514,9 +600,16 @@ namespace {
           "\taa aa",
           "\u00e4\u00e4 \u4e2d\u4e2d e\u0301",
       };
+      // Rows of about 14 cells, where lines are broken.
+      constexpr std::array<std::string_view, 4> kLong{
+          "aa b aa b aa b aa b aa b aa b aa b",
+          "    if (aaaa) { aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa(b); }",
+          "\u00e4\u00e4 \u4e2d\u4e2d\u4e2d\u4e2d\u4e2d\u4e2d\u4e2d\u4e2d e\u0301e\u0301\taa\taa",
+          "a b a b a b a b a b a b a b a b a b",
+      };
       std::string out;
       for (std::size_t left = 14 + below(50); left > 0; --left) {
-        out += kLines[below(kLines.size())];
+        out += wrapsAll() && below(2) == 0 ? kLong[below(kLong.size())] : kLines[below(kLines.size())];
         out += '\n';
       }
       return out + "end";
@@ -530,6 +623,10 @@ namespace {
       TEST_CHECK(::setenv("INCANT_ENGINE", late.c_str(), 1) == 0);
       rig.reset();
       rig = std::make_unique<Rig>(capture, text, "a.c");
+      if (wrapsAll()) {
+        rig->width = 190;
+        twin->width = 190;
+      }
       twin->focus();
       twin->settle();
       rig->focus();
@@ -591,22 +688,38 @@ namespace {
       return keys[below(keys.size())];
     }
 
+    std::vector<luciole::editing::RowCell> cellsOf(const incant::Row& row) const {
+      const auto cells = rig->text->rows().layout != 0
+          ? luciole::editing::RowCells(row.text, row.characters, row.indent)
+          : luciole::editing::RowCells(row.text);
+      return cells.between(0, UINT32_MAX);
+    }
+
     // Some character or line end in view, as it is drawn now.
     std::optional<Target> target() {
       const auto& rows = rig->text->rows();
       const bool beside = below(2) == 0; // where the edits are
       for (int tries = 0; tries < 50; ++tries) {
         auto index = below(rows.rows.size());
-        const bool atCaret = tries < 10 && beside && rows.caretLine >= rows.firstRow;
-        if (atCaret && rows.caretLine - rows.firstRow < rows.rows.size()) {
-          index = rows.caretLine - rows.firstRow;
+        const bool atCaret = tries < 10 && beside && rows.caretRow - rows.firstRow < rows.rows.size();
+        if (atCaret) {
+          index = rows.caretRow - rows.firstRow;
         }
-        const auto line = rows.firstRow + static_cast<std::uint32_t>(index);
         const auto& row = rows.rows[index];
-        const auto cells = luciole::editing::RowCells(row.text).between(0, UINT32_MAX);
+        const auto line = row.line;
+        auto start = index; // of the line
+        while (start > 0 && rows.rows[start].goneOn) {
+          --start;
+        }
+        if (rows.rows[start].goneOn) {
+          continue;
+        }
+        const auto before = row.position - rows.rows[start].position;
+        const auto cells = cellsOf(row);
         auto which = below(cells.size() + 1);
         if (atCaret && tries < 5) { // at most two characters from it
-          const auto next = std::ranges::lower_bound(cells, rows.caretColumn, {}, &luciole::editing::RowCell::byte);
+          const auto caretByte = rows.layout != 0 ? rows.caretPosition - row.position : rows.caretColumn;
+          const auto next = std::ranges::lower_bound(cells, caretByte, {}, &luciole::editing::RowCell::byte);
           const auto near = static_cast<std::size_t>(next - cells.begin()) + below(4);
           which = std::min(near - std::min<std::size_t>(near, 2), cells.size());
         }
@@ -615,7 +728,18 @@ namespace {
           continue; // no mark holds the end of the text
         }
         const auto byte = end ? static_cast<std::uint32_t>(row.text.size()) : cells[which].byte;
-        const auto rect = rig->view->cellRect(line, byte);
+        auto last = end ? byte + 1 : cells[which].end;
+        auto rect = rig->view->cellRect(line, before + byte);
+        if (end && row.goesOn) { // which is the first character of the next row, drawn elsewhere
+          if (index + 1 >= rows.rows.size()) {
+            continue;
+          }
+          last = byte + cellsOf(rows.rows[index + 1]).front().end;
+          rect = rig->view->cellRect(line, before + cells.back().byte);
+          if (rect) {
+            rect->x += rect->width * static_cast<float>(cells.back().cells);
+          }
+        }
         if (!rect || rect->y < 0 || rect->y + rect->height > static_cast<float>(rig->height)) {
           continue;
         }
@@ -628,7 +752,7 @@ namespace {
         return Target{
             .edits = rig->text->answeredEdits(),
             .first = row.position + byte,
-            .last = row.position + (end ? byte + 1 : cells[which].end),
+            .last = row.position + last,
             .after = after,
             .point = point
         };
@@ -643,7 +767,7 @@ namespace {
       const std::size_t count = below(3) == 0 ? 2 + below(3) : 1;
       for (std::size_t i = 0; i < count; ++i) {
         const auto& row = rows.rows[below(rows.rows.size())];
-        const auto cells = luciole::editing::RowCells(row.text).between(0, UINT32_MAX);
+        const auto cells = cellsOf(row);
         const auto place = [&] {
           const auto which = below(cells.size() + 1);
           return row.position
@@ -969,7 +1093,9 @@ int main() {
     clicksWhileLate(*capture, engine);
     behindTheCaret(*capture, engine);
     heldAgainstTheText();
+    movesBrokenLines();
     thePicture();
+    thePictureOfRows();
     nowhere(*capture, engine);
     dragsFromThePress(*capture, engine);
     clicksOnTheLastLine(*capture, engine);

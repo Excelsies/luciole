@@ -940,8 +940,9 @@ without_rename_flags = ['posix-rename', 'atomic-file', 'create-service', 'rename
   'provider-move-history', 'provider-transfer', 'transfer-service']
 
 # Suites that run again with every line broken at the view's width.
-with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-folds', 'engine-editor-extension', 'engine-editor-bracket',
-  'engine-editor-find', 'engine-editor-places', 'engine-editor-completion', 'editor-change-marks', 'preview-edit-engine']
+with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-clicks', 'engine-editor-folds',
+  'engine-editor-extension', 'engine-editor-bracket', 'engine-editor-find', 'engine-editor-places',
+  'engine-editor-completion', 'editor-change-marks', 'preview-edit-engine']
 # Stands between a test and the text engine and answers late.
 late_engine = executable('late-engine', 'late_engine.cpp')
 
