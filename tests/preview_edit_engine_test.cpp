@@ -327,6 +327,10 @@ namespace {
       rig.chooseNo();
     }
     rig.idle();
+    rig.frames([&] { // the list hears of the new file
+      const auto& list = rig.browser.model();
+      return std::ranges::any_of(list.rows(), [&](auto id) { return list.entry(id)->name == "b.txt"; });
+    });
     rig.edit("b.txt");
     files.write("b.txt", std::string("nul\0byte\n", 9));
     rig.frames([&] { return !rig.bar().notice.empty(); });

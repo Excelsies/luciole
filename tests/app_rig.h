@@ -323,7 +323,7 @@ namespace luciole::test {
       );
     }
 
-    // Presses the row of the list.
+    // Presses the row of the list, later than a second press would make a double click.
     void choose(std::string_view name, std::source_location caller = std::source_location::current()) {
       const auto at = [&] -> std::optional<LayoutRect> {
         const auto& rows = model().rows();
@@ -335,7 +335,9 @@ namespace luciole::test {
         return std::nullopt;
       };
       until([&] { return at().has_value(); }, caller);
+      until([&] { return std::chrono::steady_clock::now() >= m_nextPress; }, caller);
       press(at()->x + 60, at()->y + at()->height / 2);
+      m_nextPress = std::chrono::steady_clock::now() + std::chrono::milliseconds(450);
     }
     // Presses it, waits for its text, and presses Enable Editing.
     void edit(std::string_view name, std::source_location caller = std::source_location::current()) {
@@ -381,6 +383,7 @@ namespace luciole::test {
 
   private:
     std::function<bool()> m_done = [] { return true; };
+    std::chrono::steady_clock::time_point m_nextPress;
     std::uint32_t m_serial = 0;
     std::uint32_t m_time = 0;
   };
