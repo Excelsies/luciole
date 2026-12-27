@@ -3,9 +3,11 @@
 #include "app_rig.h"
 #include "incant/engine_path.h"
 #include "late_engine.h"
+#include "ui/controls/context_menu.h"
 
 #include <chrono>
 #include <csignal>
+#include <cstdlib>
 #include <filesystem>
 #include <format>
 #include <fstream>
@@ -27,6 +29,16 @@ namespace luciole::test {
   constexpr auto kAlt = KeyMod::Alt;
   constexpr std::string_view kBed = "water();\n";
   constexpr std::string_view kPlant = "// here\npub fn water() {}\n";
+  // Broken into many rows where long lines are wrapped.
+  inline const std::string kLongBed = [] {
+    std::string line = "water(";
+    for (int i = 0; i < 60; ++i) {
+      line += std::format("bucket{}, ", i);
+    }
+    return line + "1);\n";
+  }();
+  // Whether the suite runs with long lines wrapped.
+  inline bool wrapsAll() { return std::getenv("LUCIOLE_TEST_WRAPPED") != nullptr; }
   inline const std::string kGivenUp = "The editor was busy, so what was typed last was dropped.";
 
   // Two files, of which the first names what the second declares, and a third one.
@@ -35,6 +47,9 @@ namespace luciole::test {
     explicit Garden(bool sidebar = false) {
       if (sidebar) {
         set("show_sidebar = false", "show_sidebar = true");
+      }
+      if (wrapsAll()) {
+        set("workbench_incant_editor = true", "workbench_incant_editor = true\nworkbench_wrap_code = true");
       }
       write("bed.rs", kBed);
       write("plant.rs", kPlant);
@@ -98,6 +113,27 @@ namespace luciole::test {
       return at ? model().entry(*at)->name : std::string();
     }
     std::string folder() const { return model().snapshot().location->nativePath()->substr(files.home.native().size()); }
+    // Presses the command of the editor's menu that wraps long lines, or no longer does. False when there is none.
+    bool pressWrap() {
+      auto* const scene = context().activePopup().scene();
+      auto* const menu = AppRig::find<ContextMenuControl>(scene);
+      const auto* const line =
+          AppRig::find<Label>(scene, [](const Label& each) { return each.text() == "Wrap Long Lines"; });
+      if (menu == nullptr || line == nullptr) {
+        return false;
+      }
+      // It may be further down than the menu shows.
+      const auto at = sceneRect(*line);
+      const float y = at.y + (at.height / 2) - sceneRect(*menu).y;
+      for (std::size_t i = 0; i < menu->entryCount(); ++i) {
+        if (y >= menu->rowTop(i) && y < menu->rowBottom(i)) {
+          menu->setHighlightedIndex(i);
+          key(XKB_KEY_Return);
+          return true;
+        }
+      }
+      return false;
+    }
     // From the first file to the second one, by the name at its start.
     void jump(std::source_location caller = std::source_location::current()) {
       edit("bed.rs", caller);

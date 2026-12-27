@@ -2,6 +2,9 @@
 #include "ui/controls/pane_header.h"
 
 #include <chrono>
+#include <format>
+#include <source_location>
+#include <string>
 
 // What windows, menus, buttons and the commands of the application do with the keys of an editor: what waited for the
 // editor goes to nothing of others, and nothing of theirs takes the keys from it for good.
@@ -226,6 +229,123 @@ namespace {
     rig.type(" ");
     rig.until([&] { return rig.edits("tools.txt"); });
   }
+
+  // Rows of a broken line are the text's as well: the keys that go by them, and any press and drag among them.
+  void keepsTheKeysOnRows(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("bed.rs", kLongBed);
+    if (!wrapsAll()) {
+      files.set("workbench_incant_editor = true", "workbench_incant_editor = true\nworkbench_wrap_code = true");
+    }
+    Rig rig(files);
+    rig.edit("bed.rs");
+    rig.until([&] { return rig.editor()->wrapped() && rig.edits("bed.rs"); });
+    const auto rests = [&](std::source_location caller = std::source_location::current()) {
+      rig.until([&] { return rig.edits("bed.rs"); }, caller);
+      rig.frames();
+      luciole::test::check(
+          !rig.page().hasKeys() && !rig.page().popup() && files.untouched(), "the text has the keys", caller
+      );
+    };
+    // Past the first row and the last one there is nothing else to go to.
+    for (const auto way : {XKB_KEY_Up, XKB_KEY_Down, XKB_KEY_Page_Up, XKB_KEY_Page_Down, XKB_KEY_Up}) {
+      for (int i = 0; i < 40; ++i) {
+        rig.key(way);
+      }
+      rests();
+    }
+    const auto view = sceneRect(*rig.editor());
+    const auto list = sceneRect(*rig.list());
+    const auto top = rig.editor()->cellRect(0, 0);
+    const auto from = rig.editor()->cellRect(0, 200);
+    const auto to = rig.editor()->cellRect(0, 300);
+    TEST_CHECK(top && from && to && top->y < from->y && from->y < to->y);
+    const float x = view.x + from->x + 2;
+    const float y = view.y + from->y + (from->height / 2);
+    const float toX = view.x + to->x + 2;
+    const float toY = view.y + to->y + (to->height / 2);
+    const auto selects = [&] {
+      const auto state = rig.editor()->textInputState();
+      return state.cursor != state.anchor;
+    };
+    rig.drag(x, y, toX, toY);
+    rests();
+    TEST_CHECK(selects());
+    rig.frames(500ms); // else it is a double click
+    rig.press(x, y);
+    rests();
+    TEST_CHECK(!selects() && rig.editor()->textInputState().cursor == 200);
+    rig.press(x, y, false, BTN_MIDDLE);
+    rests();
+    rig.drag(x, y, toX, toY, BTN_MIDDLE);
+    rests();
+    TEST_CHECK(!selects() && rig.editor()->textInputState().cursor == 200);
+    rig.press(x, y, false, BTN_RIGHT);
+    rig.until([&] { return rig.page().popup(); });
+    rig.key(XKB_KEY_Escape);
+    rests();
+    rig.drag(x, y, list.x + 60, list.y + 60);
+    rests();
+    rig.key(XKB_KEY_Home, kCtrl);
+    rig.remove(2);
+    same(rig.saved("bed.rs"), kLongBed.substr(2));
+    TEST_CHECK(files.untouched());
+  }
+
+  // What is typed after the command that wraps lines is for the text, however late the answers are.
+  void wrapsWithoutTakingTheKeys(const LateEngine& engine) {
+    const Garden files;
+    files.write("bed.rs", kLongBed);
+    Rig rig(files);
+    rig.edit("bed.rs");
+    std::string text = kLongBed;
+    for (const int delay : {0, 200, 0}) {
+      const bool wrapped = rig.editor()->wrapped();
+      rig.key(XKB_KEY_Menu);
+      rig.until([&] { return rig.page().popup(); });
+      rig.frames();
+      engine.delay(delay, delay, 1);
+      TEST_CHECK(rig.pressWrap() && !rig.page().popup());
+      rig.key(XKB_KEY_Home, kCtrl);
+      rig.remove();
+      rig.key(XKB_KEY_Down);
+      rig.key(XKB_KEY_Up);
+      rig.remove();
+      TEST_CHECK(!rig.page().hasKeys());
+      rig.until([&] { return rig.edits("bed.rs") && rig.editor()->wrapped() != wrapped; });
+      text.erase(0, 2);
+      same(rig.saved("bed.rs"), text);
+      TEST_CHECK(files.untouched());
+      engine.delay(0, 0, 1);
+    }
+  }
+
+  // Nor does the setting give the keys to anybody when it is changed in the file of the settings.
+  void wrapsByTheSettingAlone(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("bed.rs", kLongBed);
+    if (!wrapsAll()) {
+      files.set("workbench_incant_editor = true", "workbench_incant_editor = true\nworkbench_wrap_code = true");
+    }
+    Rig rig(files);
+    rig.edit("bed.rs");
+    TEST_CHECK(rig.editor()->wrapped());
+    const auto changes = [&](bool on) {
+      files.set(std::format("workbench_wrap_code = {}", !on), std::format("workbench_wrap_code = {}", on));
+      rig.until([&] { return rig.editor()->wrapped() == on; });
+      rig.frames();
+      TEST_CHECK(!rig.page().hasKeys());
+    };
+    changes(false);
+    rig.until([&] { return rig.edits("bed.rs"); });
+    rig.context().dispatcher().setFocus(nullptr);
+    changes(true);
+    TEST_CHECK(!rig.page().editorFocused());
+    rig.remove(2);
+    rig.key(XKB_KEY_Return);
+    rig.frames();
+    TEST_CHECK(files.untouched() && files.read("bed.rs") == kLongBed);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -239,6 +359,9 @@ int main(int argc, char** argv) {
           {"commands", runsNoCommandOfTheList},
           {"covered", pressesWhatCoversTheList},
           {"control", givesAControlItsKeys},
+          {"rows", keepsTheKeysOnRows},
+          {"wrap", wrapsWithoutTakingTheKeys},
+          {"wrap-setting", wrapsByTheSettingAlone},
       }
   );
 }

@@ -66,10 +66,20 @@ namespace {
     return all;
   }
 
+  // With lines to break, where they are.
+  const Garden& planted(const Garden& files) {
+    if (wrapsAll()) {
+      files.write("bed.rs", std::string(kBed) + kLongBed + kLongBed);
+      files.write("plant.rs", std::string(kPlant) + kLongBed);
+    }
+    return files;
+  }
+
   class Run {
   public:
     Run(const LateEngine& engine, unsigned seed, std::size_t length, int most)
-        : m_engine(engine), m_random(seed), m_length(length), m_most(most), m_files(seed % 4 == 3), m_rig(m_files) {}
+        : m_engine(engine), m_random(seed), m_length(length), m_most(most), m_files(seed % 4 == 3),
+          m_rig(planted(m_files)) {}
 
     // What went wrong, or nothing.
     std::string go() {
@@ -83,7 +93,11 @@ namespace {
         say("undoable");
       }
       m_rig.edit("bed.rs");
+      TEST_CHECK(m_rig.editor()->wrapped() == wrapsAll());
       slow();
+      if (wrapsAll() && among(2) == 0) {
+        wrap();
+      }
       if (among(4) != 0) {
         m_rig.key(XKB_KEY_F12);
         say("F12");
@@ -226,7 +240,7 @@ namespace {
 
     // What is done less often.
     void other() {
-      const auto kind = among(18);
+      const auto kind = among(wrapsAll() ? 20 : 18);
       if (kind == 0) {
         press(XKB_KEY_z, kCtrl, 0, "undo");
       } else if (kind == 1) {
@@ -276,9 +290,27 @@ namespace {
         }
       } else if (kind < 13) {
         menuOfOthers();
-      } else {
+      } else if (kind < 18) {
         inText(kind);
+      } else {
+        wrap();
       }
+    }
+
+    // The editor's menu may come late, or not at all.
+    void wrap() {
+      press(XKB_KEY_Menu, 0, 0, "menu");
+      if (m_lists || m_there) {
+        return;
+      }
+      for (auto left = among(150); left > 0 && !m_rig.page().popup(); --left) {
+        m_rig.frames(10ms);
+      }
+      m_rig.frames(); // so that its rows have their places
+      if (m_rig.context().activePopup().kind() == ActivePopup::Kind::Menu && m_rig.pressWrap()) {
+        say("wrap");
+      }
+      arrives(m_asked);
     }
 
     void hold() {
@@ -576,5 +608,6 @@ int main() {
   std::println();
   showsWhatTheListDoes();
   TEST_CHECK(wrong == 0);
+  TEST_CHECK(!wrapsAll() || count < 30 || done["wrap"] >= 5);
   return 0;
 }
