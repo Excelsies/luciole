@@ -41,14 +41,7 @@ namespace luciole {
     }
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
     m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
-    m_line->onGivenUp = [this](std::size_t) {
-      const auto dropped = i18n::tr("editing.keys.dropped");
-      if (m_remark.empty()) {
-        remark(i18n::tr("editing.keys.given-up"));
-      } else if (m_remark != i18n::tr("editing.keys.given-up") && !m_remark.contains(dropped)) {
-        staysHere(std::format("{} {}", m_remark, dropped)); // where what is typed next goes
-      }
-    };
+    m_line->onGivenUp = [this](std::size_t) { tellOfLost(); };
   }
 
   PreviewEditController::~PreviewEditController() {
@@ -293,7 +286,8 @@ namespace luciole {
     m_leaving = false;
     m_notice = std::move(notice);
     m_refusal.clear();
-    m_remark.clear();
+    // What was typed for this file and lost is told of still; where the user was before is not.
+    m_remark = tellsOfLost(m_remark) ? i18n::tr("editing.keys.given-up") : std::string();
     m_session = std::move(session);
     m_lags = m_session->lags();
     if (m_view != nullptr) {

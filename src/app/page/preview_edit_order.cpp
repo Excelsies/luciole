@@ -17,13 +17,14 @@
 namespace luciole {
   namespace {
     constexpr std::uint32_t kChord = KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super | KeyMod::Shift;
-    // So long the bar says that a command led nowhere, whatever is typed, and on until nothing was typed for a while:
-    // the user may be typing for the other file.
+    // So long the bar says that a command led nowhere or that keys were dropped, whatever is typed, and on until
+    // nothing was typed for a while: the user may be typing for the other file.
     constexpr auto kReadable = std::chrono::seconds(3);
     constexpr auto kPause = std::chrono::seconds(1);
   } // namespace
 
   void PreviewEditController::waitForEditor() {
+    heard(); // what the bar says is of something before this
     m_editorComes = m_line->turn();
     m_lags = true; // until it is there, whatever it is
     if (m_hooks.awaited) {
@@ -122,9 +123,33 @@ namespace luciole {
   }
 
   void PreviewEditController::remark(const std::string& sentence) {
-    m_remark = sentence;
+    m_remark = withUnread(sentence);
     refresh();
     m_hooks.frameNeeded();
+  }
+
+  bool PreviewEditController::tellsOfLost(const std::string& sentence) {
+    return sentence.contains(i18n::tr("editing.keys.given-up")) || sentence.contains(i18n::tr("editing.keys.dropped"));
+  }
+
+  std::string PreviewEditController::withUnread(const std::string& sentence) const {
+    const bool unread = std::chrono::steady_clock::now() < m_remarkStays && tellsOfLost(m_remark);
+    return unread && !tellsOfLost(sentence) ? sentence + " " + i18n::tr("editing.keys.given-up") : sentence;
+  }
+
+  void PreviewEditController::tellOfLost() {
+    const auto dropped = i18n::tr("editing.keys.dropped");
+    const auto givenUp = i18n::tr("editing.keys.given-up");
+    if (m_remark.empty()) {
+      remark(givenUp);
+    } else if (m_remark != givenUp && !m_remark.contains(dropped)) {
+      auto reason = m_remark;
+      if (const auto before = " " + givenUp; reason.ends_with(before)) {
+        reason.resize(reason.size() - before.size()); // which goes for these keys as well
+      }
+      staysHere(std::format("{} {}", reason, dropped)); // where what is typed next goes
+    }
+    m_remarkStays = std::chrono::steady_clock::now() + kReadable;
   }
 
   bool PreviewEditController::opensWindow() {
@@ -141,8 +166,8 @@ namespace luciole {
     m_remarkStays = std::chrono::steady_clock::now() + kReadable;
   }
 
-  void PreviewEditController::goesNowhere(std::string sentence) {
-    m_remark = std::move(sentence);
+  void PreviewEditController::goesNowhere(const std::string& sentence) {
+    m_remark = withUnread(sentence);
     stopWaiting(); // which tells of dropped keys as well
     staysHere(m_remark);
   }

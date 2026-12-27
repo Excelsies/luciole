@@ -103,6 +103,13 @@ namespace {
     engine.delay(0, 0, 1);
   }
 
+  // The bar has said it for long enough, and then a key comes.
+  void isRead(EngineRig& rig) {
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    rig.editor->heard();
+    TEST_CHECK(rig.bar().notice.empty());
+  }
+
   // The keys a dialog that looks for a declaration gets at once.
   void letsTheSearchBeEnded(::test::SceneCapture& capture) {
     const Files files;
@@ -130,7 +137,8 @@ namespace {
     rig.frames([&] { return !rig.editor->reloading(); });
     TEST_CHECK(rig.bar().notice == kGivenUp && !rig.editor->unsaved() && rig.listKeys.empty());
     rig.type("k");
-    TEST_CHECK(rig.bar().notice.empty()); // until the next key
+    TEST_CHECK(rig.bar().notice == kGivenUp); // not only until the next key
+    isRead(rig);
     rig.settle();
     TEST_CHECK(rig.content() == "fn main() { akway(); } // theirs\n");
     // Before there is something to choose the arrows wait as well, also when the dialog has the keyboard to itself.
@@ -202,7 +210,8 @@ namespace {
     TEST_CHECK(rig.bar().notice == kGivenUp && rig.listKeys.empty() && !rig.editor->file());
     TEST_CHECK(nobodys('a') && rig.bar().notice == kGivenUp); // for the page to say
     rig.keys.goToPage();
-    TEST_CHECK(lists('a') && rig.bar().notice.empty());
+    TEST_CHECK(lists('a') && rig.bar().notice == kGivenUp);
+    isRead(rig);
     // Because it cannot be edited, which is known before the text is left: it stays, and has the keys that follow.
     const auto opened = [&] {
       rig.opens.clear();
@@ -244,6 +253,7 @@ namespace {
     files.write("c.bin", "text\n");
     rig.idle();
     rig.edit("a.rs");
+    isRead(rig);
     rig.opens.clear();
     rig.editor->goTo(at(files, "c.bin"), 0);
     rig.frames([&] { return !rig.opens.empty(); });
@@ -255,6 +265,7 @@ namespace {
     rig.editor->stay();
     rig.frames([&] { return rig.bar().shown; });
     TEST_CHECK(rig.bar().notice == kGivenUp && !rig.bar().enableAvailable && rig.listKeys.empty());
+    isRead(rig);
     // By Escape, as long as nothing is typed for it: the file is shown then, and not edited.
     fs::remove(files.folder / "b.rs");
     files.write("b.rs", "two\n");
@@ -291,6 +302,44 @@ namespace {
     const auto asked = *std::exchange(rig.question, std::nullopt);
     asked.no();
     asked.closed();
+    rig.idle();
+    rig.edit("a.rs");
+    const auto losesAKey = [&] {
+      rig.editor->goTo(at(files, "b.rs"), 0);
+      TEST_CHECK(rig.editor->keeps({.sym = XKB_KEY_Delete, .pressed = true}, false));
+      rig.editor->stay();
+    };
+    // The next command leads nowhere before anybody could read that: the bar says both.
+    rig.opens.clear();
+    losesAKey();
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    link();
+    rig.editor->goTo(at(files, "b.rs"), 0);
+    rig.frames([&] { return rig.bar().notice != kGivenUp; });
+    TEST_CHECK(
+        rig.bar().notice
+        == "b.rs is a link: open its target to edit it. The editor was busy, so what was typed last was dropped. "
+           "You are still in a.rs."
+    );
+    // With another file it is only told of what was lost, and not where the user was.
+    rig.key(XKB_KEY_Escape);
+    rig.idle();
+    rig.edit("a.rs");
+    TEST_CHECK(!rig.bar().notice.contains("still in"));
+    isRead(rig);
+    // What was lost before is not told of again with a file that the user opens later.
+    fs::remove(files.folder / "b.rs");
+    files.write("b.rs", "two\n");
+    rig.idle();
+    losesAKey();
+    std::this_thread::sleep_for(std::chrono::seconds(3));
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    rig.editor->goTo(at(files, "b.rs"), 0);
+    rig.frames([&] { return !rig.opens.empty(); });
+    rig.show("b.rs");
+    rig.frames([&] { return rig.editor->file() == at(files, "b.rs"); });
+    TEST_CHECK(rig.bar().notice.empty());
+    rig.key(XKB_KEY_Escape);
     rig.idle();
     rig.edit("a.rs");
     // Because nothing ever shows it.

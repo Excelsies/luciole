@@ -521,6 +521,39 @@ namespace {
     same(kept, "xywater();\n");
   }
 
+  // The other file comes after what was typed for it was given up. The bar still says so then, whatever is typed, for
+  // long enough to be read.
+  void saysWhatWasLost(const LateEngine& engine) {
+    const Garden files;
+    Rig rig(files);
+    rig.edit("bed.rs");
+    engine.delay(300, 300, 1);
+    rig.key(XKB_KEY_F12);
+    rig.type("a");
+    rig.until([&] { return rig.editor() == nullptr && !rig.page().popup(); });
+    engine.delay(11'000, 11'000, 1); // more than the letter waits
+    rig.until([&] { return rig.bar().notice == kGivenUp; });
+    const auto given = std::chrono::steady_clock::now();
+    TEST_CHECK(!rig.bar().editing);
+    engine.delay(0, 0, 1);
+    rig.until([&] { return rig.edits("plant.rs"); });
+    same(rig.bar().notice, kGivenUp);
+    while (std::chrono::steady_clock::now() - given < 2500ms) {
+      rig.type("b");
+      same(rig.bar().notice, kGivenUp);
+      rig.frames(150ms);
+    }
+    rig.frames(3s);
+    rig.type("c");
+    rig.until([&] { return rig.bar().notice.empty(); });
+    const auto without = [](std::string text) { // the letters typed after that
+      std::erase_if(text, [](char each) { return each == 'b' || each == 'c'; });
+      return text;
+    };
+    same(without(rig.saved("plant.rs")), without(std::string(kPlant)));
+    TEST_CHECK(files.read("bed.rs") == kBed);
+  }
+
   // The bar says that the text is still the one before, until the user stops typing for the other.
   void saysWhereTheUserIs(const LateEngine& /*engine*/) {
     const Garden files;
@@ -799,6 +832,7 @@ int main(int argc, char** argv) {
       {"missing", saysThatAFileIsMissing},
       {"folder-of-file", waitsForTheFolderOfAFile},
       {"buttons", keepsTheFocusOnAnyButton},
+      {"lost", saysWhatWasLost},
       {"still", saysWhereTheUserIs},
       {"question", goesOnFromTheQuestion},
       {"stops", stopsOnTheWay},

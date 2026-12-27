@@ -263,9 +263,14 @@ namespace luciole {
     bool asksNow() const;
     bool late(const InputArea::KeyData& key);
     void remark(const std::string& sentence);
+    // Keys were dropped. The bar says so, for long enough to be read, with the reason if it says one already.
+    void tellOfLost();
+    static bool tellsOfLost(const std::string& sentence);
+    // The sentence, and that keys were lost when the bar says so and nobody had the time to read it.
+    std::string withUnread(const std::string& sentence) const;
     // The command led nowhere, for this reason: what was typed after it is dropped, and the bar says so for long
     // enough to be read.
-    void goesNowhere(std::string sentence);
+    void goesNowhere(const std::string& sentence);
     // Whether a window can open. If not, what was typed for it is dropped.
     bool opensWindow();
     // A sentence that says as well in which text the user still is, for as long.
@@ -404,7 +409,8 @@ namespace luciole {
     Node* m_editorNode = nullptr;  // the session's view while the slot holds it
     std::string m_notice;
     std::string m_refusal; // why the last save wrote nothing, in the place of the notice until the next save or edit
-    std::string m_remark;  // why the last command came to nothing, in the place of the notice until the next key
+    // Why the last command came to nothing, or that keys were lost, in the place of the notice until the next key.
+    std::string m_remark;
     std::chrono::steady_clock::time_point m_remarkStays; // and until then, or a pause in what is typed, in any case
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
