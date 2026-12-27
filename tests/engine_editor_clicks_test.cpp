@@ -488,9 +488,10 @@ namespace {
     std::map<std::string, Count> counts; // by the kind of the edits between the picture and the click
     Count alone;                         // after edits that must be followed, at one caret or selection
     Count several;                       // and at more
-    std::size_t others = 0;              // rounds in which the texts were not the same in the end
-    std::vector<bool> followed;          // which of the keys must be
-    std::size_t caretCount = 1;          // the edits of a round began with
+    std::size_t stalled = 0;    // rounds left out, which took longer than the engine takes for one step of undo
+    Clock::duration played{};   // by the twin
+    std::vector<bool> followed; // which of the keys must be
+    std::size_t caretCount = 1; // the edits of a round began with
     Point lastPress;
     Clock::time_point pressed;
 
@@ -541,7 +542,7 @@ namespace {
 
     void press(Rig& one, const Key& key) const {
       if (!key.pasted.empty()) {
-        one.clipboard.text = key.pasted;
+        one.clipboard.each.push_back(key.pasted); // a paste that waits still means this one
       }
       one.key(key.sym, key.modifiers, key.utf32);
     }
@@ -650,8 +651,14 @@ namespace {
         const auto anchor = place();
         wanted.push_back({.anchor = anchor, .head = below(4) == 0 ? place() : anchor});
       }
+      // The engine remembers the brackets it closed while a caret is in them, which may have left them in one of the
+      // two only. At the start of the text it is in none.
+      const auto top = rig->view->scrollY();
+      rig->select({caret(0)});
+      rig->view->scrollTo(0, top);
       rig->select(wanted);
-      twin->text->move(request::select(wanted));
+      twin->text->move(request::select({caret(0)}));
+      twin->select(wanted);
       calm(*twin);
       TEST_CHECK(twin->text->rows().selections == rig->text->rows().selections);
     }
@@ -708,6 +715,7 @@ namespace {
       };
       look();
       engine.delay(0, most, static_cast<unsigned>(random()));
+      const auto started = Clock::now();
       for (const auto& key : keys) {
         press(*rig, key);
         if (pause > 0) {
@@ -720,26 +728,29 @@ namespace {
       }
       if (!seen[0] || !seen[1]) {
         calm(*rig);
+        const auto took = Clock::now() - started;
         engine.delay(0, 0, 0);
         play(keys, {}, 0);
+        (void)same(keys, took);
         return;
       }
       const auto from = *seen[0];
       const auto to = *seen[1];
-      const bool same = std::abs(from.point.x - lastPress.x) <= 6 && std::abs(from.point.y - lastPress.y) <= 6;
-      if (same) {
+      const bool again = std::abs(from.point.x - lastPress.x) <= 6 && std::abs(from.point.y - lastPress.y) <= 6;
+      const auto typed = Clock::now() - started;
+      if (again) {
         std::this_thread::sleep_until(pressed + kClicksApart);
       }
       act(way, from, to);
+      const auto acted = Clock::now();
       calm(*rig);
+      const auto took = typed + (Clock::now() - acted);
       engine.delay(0, 0, 0);
       const auto given = rig->text->rows().selections;
 
       const auto version = from.edits - began;
       const auto after = play(keys, {from, to}, version);
-      if (rig->content() != twin->content()) {
-        ++others; // what one undo takes back hangs on the time between two keys
-        start();
+      if (!same(keys, took)) {
         return;
       }
       const auto untouched = twin->text->rows().selections;
@@ -782,10 +793,34 @@ namespace {
       tell(keys, version, way, from, given, half.value_or(untouched), untouched, wanted);
     }
 
+    // Both have the same text. The engine undoes in one step what was typed within a second of the letter before, so a
+    // round that took as long on a busy machine is left out when they have not; anything else is an error.
+    bool same(const std::vector<Key>& keys, Clock::duration took) {
+      const auto one = rig->content();
+      const auto other = twin->content();
+      if (one == other) {
+        return true;
+      }
+      const bool undoes =
+          std::ranges::any_of(keys, [](const Key& key) { return key.name == "undo" || key.name == "redo"; });
+      if (!undoes || std::max(took, played) < std::chrono::seconds(1)) {
+        std::string all;
+        for (const auto& key : keys) {
+          all += key.name + " ";
+        }
+        std::println("after {}the text is\n<<{}>>\nand each waited for\n<<{}>>", all, one, other);
+        TEST_CHECK(false);
+      }
+      ++stalled;
+      start();
+      return false;
+    }
+
     // The keys, each waited for. Marks are put on these characters when so many edits are done, and given back as they
     // are in the end.
     std::vector<incant::Mark>
     play(const std::vector<Key>& keys, const std::vector<Target>& targets, std::size_t version) {
+      const auto started = Clock::now();
       const auto began = twin->text->answeredEdits();
       caretCount = twin->text->rows().selections.size();
       bool marked = targets.empty();
@@ -812,9 +847,11 @@ namespace {
         followed.push_back(key.simple && (plain || key.name != "Tab")); // which moves the lines selected
         press(*twin, key);
         calm(*twin);
+        twin->settle(); // what a bracket brings hangs on the colors, which are read for what is drawn
         mark();
       }
       TEST_CHECK(marked);
+      played = Clock::now() - started;
       return targets.empty() ? std::vector<incant::Mark>() : marks();
     }
 
@@ -877,7 +914,7 @@ namespace {
     std::map<std::string, Twins::Count> counts;
     Twins::Count alone;
     Twins::Count several;
-    std::size_t others = 0;
+    std::size_t stalled = 0;
     for (unsigned i = 0; i < texts; ++i) {
       Twins run(capture, real, engine, first + i);
       run.start();
@@ -887,7 +924,7 @@ namespace {
         }
         run.round(most, pause, i % 3 != 2);
       }
-      others += run.others;
+      stalled += run.stalled;
       alone.add(run.alone);
       several.add(run.several);
       for (const auto& [kind, count] : run.counts) {
@@ -907,8 +944,8 @@ namespace {
     }
     say("edits that are followed at one caret", alone);
     say("the same at several", several);
-    std::println("{} clicks, {} rounds left out", all, others);
-    TEST_CHECK(others * 20 <= all);
+    std::println("{} clicks, {} rounds left out, as the machine was busy", all, stalled);
+    TEST_CHECK(stalled * 20 <= all);
     // Several carets are often partly in lines that are not known, and then it is not known what they changed.
     TEST_CHECK(alone.refused * 10 <= alone.right && several.refused <= several.right);
   }
