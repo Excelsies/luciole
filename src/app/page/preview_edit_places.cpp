@@ -1,6 +1,7 @@
 #include "app/page/preview_edit_controller.h"
 #include "app/page/preview_edit_engine.h"
 #include "config/text_places.h"
+#include "i18n/i18n.h"
 
 #include <algorithm>
 #include <chrono>
@@ -13,8 +14,6 @@ namespace luciole {
     constexpr std::size_t kMostPlacesBack = 50;
     // A file that is not shown and read by then no longer opens by itself.
     constexpr auto kPatience = std::chrono::seconds(10);
-    // So long the bar says why the text is still the one before, whatever is typed.
-    constexpr auto kReadable = std::chrono::seconds(3);
   } // namespace
 
   void PreviewEditController::goTo(const Location& file, std::uint32_t position) {
@@ -22,6 +21,9 @@ namespace luciole {
   }
 
   void PreviewEditController::findUses(incant::Places places) {
+    if (!opensWindow()) {
+      return;
+    }
     const bool declarations = places.of == incant::PlacesOf::Declarations;
     auto listed = std::make_shared<bool>(false);
     m_declarationListed = listed;
@@ -78,7 +80,7 @@ namespace luciole {
     m_looksAhead = CancelToken{};
     const auto file = to.file;
     startEditLook(
-        file, *m_looksAhead,
+        file, m_hooks.leftOut ? m_hooks.leftOut() : NamesLeftOut{}, *m_looksAhead,
         [this, alive = std::weak_ptr<int>(m_alive), token = *m_looksAhead, to = std::move(to), from = std::move(from),
          back](const std::optional<std::string>& refusal) mutable {
           if (alive.expired() || token.cancelled()) {
@@ -89,10 +91,7 @@ namespace luciole {
             return; // it took too long
           }
           if (refusal && m_session) {
-            m_remark = *refusal;
-            stopWaiting(); // which tells of dropped keys as well
-            remark(m_remark);
-            m_remarkStays = std::chrono::steady_clock::now() + kReadable; // the user may be typing for the other file
+            goesNowhere(*refusal);
           } else {
             depart(std::move(to), std::move(from), back);
           }
@@ -135,6 +134,12 @@ namespace luciole {
     return m_destination
         && m_destination->place.file == file
         && std::chrono::steady_clock::now() < m_destination->until;
+  }
+
+  std::string PreviewEditController::missing(const Location& file) {
+    m_destination.reset();
+    goesNowhere(i18n::tr("editing.target.not-listed", "name", file.displayName().value_or(std::string())));
+    return m_remark;
   }
 
   void PreviewEditController::arrive() {

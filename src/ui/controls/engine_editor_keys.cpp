@@ -90,6 +90,10 @@ bool EngineEditorView::take(const Turn& turn, const InputArea::KeyData& key) {
     setComposing(std::move(text), size); // a dead key's preview
     return true;
   }
+  if (!m_composing.empty() && KeySymbol::isEscape(key.sym)) {
+    setComposing({}, 0); // which is all it ends
+    return true;
+  }
   setComposing({}, 0);
   return commandKey(turn, key, ctrl, shift) || editKey(turn, key, ctrl, shift) || moveKey(turn, key.sym, ctrl, shift);
 }

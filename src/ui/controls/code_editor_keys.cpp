@@ -61,6 +61,10 @@ bool CodeEditorView::key(const InputArea::KeyData& key) {
     setComposing(std::move(text), size); // a dead key's preview
     return true;
   }
+  if (!m_composing.empty() && KeySymbol::isEscape(key.sym)) {
+    setComposing({}, 0); // which is all it ends
+    return true;
+  }
   setComposing({}, 0);
   if (!KeySymbol::isUp(key.sym)
       && !KeySymbol::isDown(key.sym)

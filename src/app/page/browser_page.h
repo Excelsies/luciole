@@ -340,7 +340,10 @@ private:
   bool listHasKeys() const override;
   bool listTakesText(const TextInputEdit& edit) override;
   void opensFolder() override;
+  void folderSettled() override;
   void awaitEditor() override;
+  void editorOpensPopup() override;
+  bool editorMayOpen() const override;
 
   void operationProgressTick();
   void showContaining(const luciole::Location& location);
@@ -395,6 +398,11 @@ private:
   void showFileCursor(); // or hides it, as showsFileCursor() says now
   // Who has the keys may have changed: the focus moved, a folder was shown.
   void updateKeys();
+  luciole::KeyOwner::Folders folders() const;
+  // The page lists all of the folder opened last.
+  bool showsFolder() const;
+  // Whether a key or text that waited for the editor may go to what has the keyboard now.
+  bool takesLate();
   // To what has the keyboard, or to the page's shortcuts.
   void routeKey(const KeyboardEvent& event);
   // A key while nobody has them; true when nothing more is to be done with it.
@@ -405,6 +413,7 @@ private:
   void leaveFolder();
   // Back or forward through the column history in Column view, otherwise the folder history.
   void navigateHistory(bool back);
+  // The user went to another column of the Columns view.
 
   // Frame: prepareFrame() syncs the page and its controllers, then layoutFrame() lays them out.
   void syncBrowser();

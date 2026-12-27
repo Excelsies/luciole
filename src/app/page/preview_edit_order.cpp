@@ -5,8 +5,10 @@
 #include "core/input/key_symbols.h"
 #include "i18n/i18n.h"
 
+#include <algorithm>
 #include <chrono>
 #include <cstdint>
+#include <format>
 #include <optional>
 #include <string>
 
@@ -15,7 +17,11 @@
 namespace luciole {
   namespace {
     constexpr std::uint32_t kChord = KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super | KeyMod::Shift;
-  }
+    // So long the bar says that a command led nowhere, whatever is typed, and on until nothing was typed for a while:
+    // the user may be typing for the other file.
+    constexpr auto kReadable = std::chrono::seconds(3);
+    constexpr auto kPause = std::chrono::seconds(1);
+  } // namespace
 
   void PreviewEditController::waitForEditor() {
     m_editorComes = m_line->turn();
@@ -58,7 +64,10 @@ namespace luciole {
   }
 
   void PreviewEditController::heard() {
-    if (std::chrono::steady_clock::now() >= m_remarkStays && !std::exchange(m_remark, {}).empty()) {
+    const auto now = std::chrono::steady_clock::now();
+    if (now < m_remarkStays) {
+      m_remarkStays = std::max(m_remarkStays, now + kPause);
+    } else if (!std::exchange(m_remark, {}).empty()) {
       refresh();
     }
   }
@@ -115,5 +124,25 @@ namespace luciole {
     m_remark = sentence;
     refresh();
     m_hooks.frameNeeded();
+  }
+
+  bool PreviewEditController::opensWindow() {
+    if (!m_hooks.mayOpen || m_hooks.mayOpen()) {
+      return true;
+    }
+    m_line->turn().giveUp();
+    return false;
+  }
+
+  void PreviewEditController::staysHere(const std::string& sentence) {
+    const auto still = m_session ? " " + i18n::tr("editing.target.still-in", "name", m_name) : std::string();
+    remark(sentence.ends_with(still) ? sentence : sentence + still);
+    m_remarkStays = std::chrono::steady_clock::now() + kReadable;
+  }
+
+  void PreviewEditController::goesNowhere(std::string sentence) {
+    m_remark = std::move(sentence);
+    stopWaiting(); // which tells of dropped keys as well
+    staysHere(m_remark);
   }
 } // namespace luciole

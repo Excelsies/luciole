@@ -518,7 +518,8 @@ bool MarkdownView::key(const InputArea::KeyData& key) {
 void MarkdownView::wirePointer() {
   m_area->setFocusable(true);
   m_area->setRetainsFocusOnPointerRelease(true); // the keys go on scrolling after a click
-  m_area->setAcceptedButtons(InputArea::buttonMask(BTN_LEFT));
+  // A button that is not taken would take the focus away. Only the left one does more.
+  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT, BTN_MIDDLE}));
   m_area->setOnAxisHandler([this](const InputArea::PointerData& pointer) {
     if (!visible()) {
       return false;
@@ -545,7 +546,7 @@ void MarkdownView::wirePointer() {
   m_area->setOnMotion(moved);
   m_area->setOnLeave([this] { hover(std::nullopt); });
   m_area->setOnPress([this](const InputArea::PointerData& pointer) {
-    if (pointer.pressed) {
+    if (pointer.pressed && pointer.button == BTN_LEFT) {
       m_pressed = findLink(pointer.localX, pointer.localY);
     }
   });

@@ -410,6 +410,10 @@ void BrowserPage::setEditing(PageEditing editing) {
       || !editing.keepsText
       || !editing.stay
       || !editing.heard
+      || !editing.lags
+      || !editing.refocus
+      || !editing.awaits
+      || !editing.missing
       || !editing.unsaved
       || !editing.saving
       || !editing.leave
@@ -823,9 +827,7 @@ void BrowserPage::focusChanged(InputArea* focused) {
     }
   }
   m_detailsHeader.focusChanged(focused);
-  if (!m_keys.opening()) { // else the folder decides, once it is there
-    updateKeys();
-  }
+  updateKeys();
 }
 
 bool BrowserPage::completeLocationOnTab(std::uint32_t modifiers) { return m_locationBar.completeOnTab(modifiers); }
@@ -1595,11 +1597,8 @@ void BrowserPage::routeKey(const KeyboardEvent& event) {
     m_menuController.key(event);
     return;
   }
-  if (m_keys.editor()) {
-    m_keys.goToEditor();
-    if (m_editing->key(event)) {
-      return;
-    }
+  if (m_keys.editor() && m_editing->key(event)) {
+    return;
   }
   if (m_archiveController.key(event) || m_diskUsageController.key(event)) {
     return;
@@ -2400,6 +2399,7 @@ void BrowserPage::navigateHistory(bool back) {
   m_renameController.commitOrCancelInline();
   if (back ? m_miller.back() : m_miller.forward()) {
     m_millerView->revealFocused();
+    m_keys.opensListed(); // else this is no other folder, and the keys would wait for one
   }
 }
 
@@ -2860,6 +2860,10 @@ void BrowserPage::setViewMode(luciole::ViewMode mode) {
   if (m_list != nullptr && !m_locationBar.textFocused()) {
     dispatcher().setFocus(m_list->focusArea());
   }
+  // All that was typed for an editor that keeps up was typed before this.
+  if (m_editing && !m_editing->lags() && !m_keys.opening()) {
+    goToList();
+  }
   if (m_folderView.saveViewMode(mode)) {
     return;
   }
@@ -3224,6 +3228,12 @@ void BrowserPage::revealPendingTargets() {
   }
   if (ids.size() < m_revealTargets.size() && treeLoading) {
     return;
+  }
+  if (const auto file = m_revealTargets.front(); ids.empty() && m_editing && m_editing->awaits(file)) {
+    if (snapshot.location != file.parent()) {
+      return; // its folder is opened once this one's cursor is kept
+    }
+    actionError(m_editing->missing(file)); // the preview, which would say it, went with the file before
   }
   m_revealTargets.clear();
   m_revealScannedGeneration.reset();

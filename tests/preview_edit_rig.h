@@ -189,7 +189,7 @@ namespace luciole::test::edit {
           .focus = [this](InputArea& area) { dispatcher.setFocus(&area); },
           .focusList =
               [this](bool asked) {
-                keys.update(editor->textFocused(), 0, true);
+                keys.update(editor->textFocused(), {}, true, KeyOwner::Clock::now());
                 if (asked) {
                   keys.goToPage();
                 }
@@ -442,10 +442,10 @@ namespace luciole::test::edit {
         return true;
       }
       if (editor->textFocused()) {
-        keys.update(true, 0, true);
+        keys.update(true, {}, true, KeyOwner::Clock::now());
         return editor->key(key);
       }
-      keys.update(false, 0, true);
+      keys.update(false, {}, true, KeyOwner::Clock::now());
       if (keys.page()) {
         editor->heard();
         listKeys += static_cast<char>(key.sym);

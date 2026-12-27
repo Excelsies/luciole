@@ -31,22 +31,25 @@ namespace {
         )
                .has_value();
   }
-
-  // Popups of the editor that take what was typed for them before they were there.
-  bool editorsPopup(ActivePopup::Kind kind) {
-    using enum ActivePopup::Kind;
-    return kind == Uses || kind == RenameUses || kind == Menu;
-  }
 } // namespace
 
+luciole::KeyOwner::Folders BrowserPage::folders() const {
+  return {.browser = &browser(), .opened = browser().openings()};
+}
+
+bool BrowserPage::showsFolder() const {
+  const auto status = browser().model().snapshot().status;
+  return status != luciole::DirectoryStatus::Loading && status != luciole::DirectoryStatus::Idle;
+}
+
 void BrowserPage::updateKeys() {
-  const auto& snapshot = browser().model().snapshot();
-  const bool loading = snapshot.status == luciole::DirectoryStatus::Loading
-      || snapshot.status == luciole::DirectoryStatus::Idle
-      || snapshot.location != browser().visited();
+  const auto now = luciole::KeyOwner::Clock::now();
+  if (m_activePopup.kind() == ActivePopup::Kind::Mount) {
+    m_keys.waitForUser(now);
+  }
   const bool before = m_keys.page();
   const bool opened = m_keys.opening();
-  m_keys.update(editorFocused(), browser().openings(), !loading);
+  m_keys.update(editorFocused(), folders(), showsFolder(), now);
   if (m_keys.page() != before) {
     showFileCursor();
     if (opened && !m_locationBar.textFocused()) {
@@ -90,13 +93,40 @@ void BrowserPage::opensFolder() {
     m_editing->stay();
   }
   updateKeys();
-  m_keys.open(browser().openings());
+  m_keys.open(folders(), luciole::KeyOwner::Clock::now());
+  if (editorFocused()) {
+    focusFileList(); // else the text would still show a caret and have the keys
+  }
+}
+
+void BrowserPage::folderSettled() {
+  updateKeys();
+  const bool stopped = m_keys.stopOpening(folders());
+  const auto* const focused = dispatcher().focusedArea();
+  if (focused != nullptr && (m_list == nullptr || focused != m_list->focusArea())) {
+    return; // the user went on elsewhere
+  }
+  if (stopped && m_editing) {
+    m_editing->refocus();
+  } else if (m_keys.page()) {
+    focusFileList();
+  }
 }
 
 void BrowserPage::awaitEditor() { m_keys.goToEditor(); }
 
+void BrowserPage::editorOpensPopup() {
+  if (m_popupSurface != nullptr) {
+    m_keys.editorOpens(m_activePopup.generation());
+  }
+}
+
+bool BrowserPage::editorMayOpen() const {
+  return m_popupSurface == nullptr || m_keys.editorsPopup(m_activePopup.generation());
+}
+
 bool BrowserPage::pressesList(float x, float y) const {
-  if (m_list == nullptr || m_workbench.coversFilePane() || sidebarOverlays(x, y)) {
+  if (m_list == nullptr || m_workbench.coversFilePane()) {
     return false;
   }
   return m_miller.enabled() ? m_millerView->columnAt(x, y).has_value() : m_list->containsScenePoint(x, y);
@@ -106,8 +136,8 @@ bool BrowserPage::nobodysKey(const KeyboardEvent& event) {
   if (!event.pressed || KeySymbol::isModifier(event.sym)) {
     return false;
   }
-  if (m_keys.nobody() && !m_locationBar.textFocused() && !m_renameController.editingFile()) {
-    if (m_keys.comes(browser().openings())) {
+  if (m_keys.nobody() && !m_locationBar.textFocused()) {
+    if (m_keys.comes(folders())) {
       if (!ownCommand(event)) {
         return true; // it is not for the folder before
       }
@@ -139,7 +169,10 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
     closePopup(); // keys that come together with the one that dismissed it are not for it any more
   }
   updateKeys();
-  if (m_editing && m_editing->keeps(event, m_popupSurface != nullptr)) {
+  // A menu or dialog of others has its keys at once, whatever the editor is doing.
+  const bool popup = m_popupSurface != nullptr;
+  const bool others = !editorMayOpen() && m_activePopup.kind() != ActivePopup::Kind::SaveChanges;
+  if (m_editing && !others && m_editing->keeps(event, popup)) {
     return;
   }
   const bool inField = m_keys.nobody() && m_popupSurface == nullptr && m_locationBar.textFocused();
@@ -151,22 +184,24 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
   }
 }
 
-bool BrowserPage::lateKey(const KeyboardEvent& event) {
+bool BrowserPage::takesLate() {
   updateKeys();
-  if (m_popupSurface != nullptr ? !editorsPopup(m_activePopup.kind()) : !m_keys.editor()) {
-    return false; // never the file list
+  return m_keys.takesLate(m_popupSurface != nullptr ? std::optional(m_activePopup.generation()) : std::nullopt);
+}
+
+bool BrowserPage::lateKey(const KeyboardEvent& event) {
+  if (!takesLate()) {
+    return false;
   }
   routeKey(event);
   return true;
 }
 
 bool BrowserPage::lateText(const TextInputEdit& edit) {
-  updateKeys();
-  const bool popup = m_popupSurface != nullptr;
-  if (popup ? !editorsPopup(m_activePopup.kind()) : !m_keys.editor()) {
+  if (!takesLate()) {
     return false;
   }
-  const auto* const area = (popup ? m_popupDispatcher : dispatcher()).focusedArea();
+  const auto* const area = (m_popupSurface != nullptr ? m_popupDispatcher : dispatcher()).focusedArea();
   auto* const client = area != nullptr ? area->textInputClient() : nullptr;
   if (client == nullptr) {
     return false;

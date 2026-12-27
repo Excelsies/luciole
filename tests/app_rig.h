@@ -107,6 +107,15 @@ namespace luciole::test {
     static void put(const fs::path& path, std::string_view bytes) {
       TEST_CHECK((std::ofstream(path, std::ios::binary | std::ios::trunc) << bytes).good());
     }
+    // Changes a setting before the application starts.
+    void set(std::string_view before, std::string_view after) const {
+      const auto path = home / ".config/luciole/config.toml";
+      std::ifstream input(path);
+      std::string settings{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+      const auto at = settings.find(before);
+      TEST_CHECK(at != std::string::npos);
+      put(path, settings.replace(at, before.size(), after));
+    }
     fs::path write(std::string_view name, std::string_view bytes) const {
       put(folder / name, bytes);
       return folder / name;
@@ -216,14 +225,14 @@ namespace luciole::test {
       }
     }
 
-    // Presses the left button at a place of the window, or of the popup.
-    void press(float x, float y, bool popup = false) {
+    // Presses a button at a place of the window, or of the popup.
+    void press(float x, float y, bool popup = false, std::uint32_t button = BTN_LEFT) {
       auto* const surface = popup ? context().popupSurface()->wlSurface() : page().boundSurface()->wlSurface();
       PointerEvent event{.type = PointerEvent::Type::Enter, .serial = ++m_serial, .surface = surface, .sx = x, .sy = y};
       app->pointer(event);
       InputDispatcher::notePointerPress();
       event.type = PointerEvent::Type::Button;
-      event.button = BTN_LEFT;
+      event.button = button;
       for (const bool pressed : {true, false}) {
         event.serial = ++m_serial;
         event.pressed = pressed;
@@ -231,6 +240,32 @@ namespace luciole::test {
         app->pointer(event);
         if (popup && context().popupSurface() == nullptr) {
           return;
+        }
+      }
+    }
+    // Moves the pointer with the button down, and does something else before it is let go.
+    void drag(
+        float x, float y, float toX, float toY, std::uint32_t button = BTN_LEFT, const std::function<void()>& held = {}
+    ) {
+      auto* const surface = page().boundSurface()->wlSurface();
+      PointerEvent event{.type = PointerEvent::Type::Enter, .serial = ++m_serial, .surface = surface, .sx = x, .sy = y};
+      app->pointer(event);
+      InputDispatcher::notePointerPress();
+      event.button = button;
+      for (const bool pressed : {true, false}) {
+        event.type = PointerEvent::Type::Button;
+        event.serial = ++m_serial;
+        event.pressed = pressed;
+        event.time = m_time += 1000;
+        app->pointer(event);
+        if (pressed) {
+          event.type = PointerEvent::Type::Motion;
+          event.sx = toX;
+          event.sy = toY;
+          app->pointer(event);
+          if (held) {
+            held();
+          }
         }
       }
     }
@@ -260,6 +295,7 @@ namespace luciole::test {
     }
     // The button of the popup with this label.
     void answer(std::string_view label) {
+      frames(); // which put the buttons where they are
       auto* const found = button(context().activePopup().scene(), label);
       TEST_CHECK(found != nullptr);
       click(*found, true);

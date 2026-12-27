@@ -219,7 +219,10 @@ namespace {
     opened();
     rig.frames([&] { return !rig.bar().notice.empty(); });
     TEST_CHECK(rig.key(XKB_KEY_Left)); // which takes no sentence away that nobody had the time to read
-    TEST_CHECK(rig.bar().notice == "b.rs is a link: open its target to edit it. What was typed after it was dropped.");
+    TEST_CHECK(
+        rig.bar().notice
+        == "b.rs is a link: open its target to edit it. What was typed after it was dropped. You are still in a.rs."
+    );
     TEST_CHECK(rig.opens.empty() && rig.editor->textFocused() && rig.content() == "one\n");
     std::this_thread::sleep_for(std::chrono::seconds(3));
     rig.saveKeys();
@@ -534,7 +537,9 @@ namespace {
     TEST_CHECK(rig.key(XKB_KEY_F2));
     rig.type("go");
     rig.frames([&] { return !rig.bar().notice.empty(); });
-    TEST_CHECK(rig.bar().notice == "The renaming before this one still runs. What was typed after it was dropped.");
+    TEST_CHECK(rig.bar().notice.starts_with(
+        "The renaming before this one still runs. What was typed after it was dropped. You are still in"
+    ));
     TEST_CHECK(rig.editor->renaming());
     engine.delay(0, 0, 1);
     rig.frames([&] { return !rig.editor->renaming(); });
@@ -545,9 +550,11 @@ namespace {
     engine.delay(600, 600, 1);
     rig.key(XKB_KEY_F2);
     rig.type("go");
-    rig.frames([&] { return !rig.bar().notice.empty(); });
+    rig.frames([&] { return rig.bar().notice.starts_with("There is no name"); });
     engine.delay(0, 0, 1);
-    TEST_CHECK(rig.bar().notice == "There is no name at the caret. What was typed after it was dropped.");
+    TEST_CHECK(rig.bar().notice.starts_with(
+        "There is no name at the caret. What was typed after it was dropped. You are still in"
+    ));
     // A renaming of another file than the one that is edited now is not begun.
     files.write("b.rs", "fn own() {}\n");
     rig.settle();

@@ -117,6 +117,9 @@ namespace luciole {
       m_line->turn().giveUp(); // what was typed is for the window
       return;
     }
+    if (!opensWindow()) {
+      return;
+    }
     const std::weak_ptr<int> alive = m_alive;
     m_hooks.rename({
         .file = *m_file,

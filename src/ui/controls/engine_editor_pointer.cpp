@@ -25,6 +25,10 @@ void EngineEditorView::wirePointer() {
     if (!pointer.pressed || !visible()) {
       return;
     }
+    if (pointer.button == BTN_MIDDLE) {
+      m_granularity = Granularity::None; // it selects nothing when it is moved
+      return;
+    }
     closeNames();
     if (m_places != nullptr) {
       closePlaces(); // a press beside the list only closes it
@@ -62,7 +66,8 @@ void EngineEditorView::wirePointer() {
                const Turn& turn
            ) { press(turn, pressed); });
   });
-  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT}));
+  // A button that is not taken would take the focus away. The middle one does nothing else.
+  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT, BTN_MIDDLE}));
   const auto moved = [this](const InputArea::PointerData& pointer) {
     if (!visible()) {
       return;

@@ -399,16 +399,20 @@
       "insert-row": "Insert row below"
     },
     "target": {
+      "backup": "{name} is a backup copy, and the list does not show those.",
       "changed-while-read": "{name} changed while it was read.",
       "folder-read-only": "The folder of {name} is read-only.",
       "hard-links": "{name} has other hard links.",
+      "hidden": "{name} is hidden, and the list does not show hidden files.",
       "link": "{name} is a link: open its target to edit it.",
+      "not-listed": "The list does not show {name}.",
       "not-local": "{name} is not a local file, and only those can be edited.",
       "not-regular": "{name} is not a regular file, and only those can be edited.",
       "not-utf8": "{name} is not UTF-8 text.",
       "private-key": "{name} holds a private key.",
       "read-failed": "{name} cannot be read: {reason}.",
       "read-only": "{name} is read-only.",
+      "still-in": "You are still in {name}.",
       "too-large": "{name} is larger than 32 MiB, the most that can be edited."
     },
     "text": {

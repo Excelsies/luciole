@@ -60,6 +60,13 @@ struct PageEditing {
   std::function<void()> stay;
   // A key did something elsewhere, so what the editor had to say of the keys before was read.
   std::function<void()> heard;
+  // Whether what is typed for the editor may be done later than it is typed.
+  std::function<bool()> lags;
+  // Gives the edited text the keyboard back, if there is one on screen.
+  std::function<void()> refocus;
+  // Whether this file is still on its way to the editor, and that the list of its folder does not show it.
+  std::function<bool(const luciole::Location& file)> awaits;
+  std::function<std::string(const luciole::Location& file)> missing;
   // Changes not written to their file yet.
   std::function<bool()> unsaved;
   // A save is running; the process waits for it.
@@ -226,8 +233,14 @@ public:
   // The user opens a folder, called before that: the file list has the keys once it shows the folder. A folder that
   // opens for another reason gives it none.
   virtual void opensFolder() = 0;
+  // Nothing more is done for the folder of the last opensFolder(). If it did not open, who had the keys has them again.
+  virtual void folderSettled() = 0;
   // A file is on its way to the editor: the keys are not the page's any more.
   virtual void awaitEditor() = 0;
+  // The popup that is open was opened by the editor, so what waited for the editor may go to it.
+  virtual void editorOpensPopup() = 0;
+  // Whether the editor can open one: not in the place of one that the user opened elsewhere.
+  virtual bool editorMayOpen() const = 0;
   // Keeps the first visible item in view across the next layout change.
   virtual void captureViewAnchor() = 0;
   // Shows `mode` without saving it anywhere.

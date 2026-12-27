@@ -92,20 +92,6 @@ namespace {
     engine.delay(0, 0, 1);
   }
 
-  // Nobody has the keys: a file was to be edited, and then it was not.
-  struct Nobodys : Rig {
-    explicit Nobodys(const Garden& files) : Rig(files) {
-      choose("tools.txt");
-      until([&] { return shownName() == "tools.txt" && bar().enableAvailable; });
-      frames();
-      click(slot()->enableEditingButton());
-      key(XKB_KEY_Escape);
-      until([&] { return bar().enableAvailable && !page().popup(); });
-      frames(200ms);
-      TEST_CHECK(bar().enableAvailable && !page().hasKeys() && !page().editorFocused());
-    }
-  };
-
   void dropsWhatIsNobodys(const LateEngine& /*engine*/) {
     const Garden files;
     Nobodys rig(files);

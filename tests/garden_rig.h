@@ -28,7 +28,10 @@ namespace luciole::test {
   // Two files, of which the first names what the second declares, and a third one.
   struct Garden : AppFiles {
     std::vector<std::string> before;
-    Garden() {
+    explicit Garden(bool sidebar = false) {
+      if (sidebar) {
+        set("show_sidebar = false", "show_sidebar = true");
+      }
       write("bed.rs", kBed);
       write("plant.rs", kPlant);
       write("tools.txt", "rake\n");
@@ -97,6 +100,21 @@ namespace luciole::test {
       key(XKB_KEY_F12);
       until([&] { return edits("plant.rs"); }, caller);
       frames();
+    }
+  };
+
+  // Nobody has the keys: a file was to be edited, and then it was not.
+  struct Nobodys : Rig {
+    explicit Nobodys(const Garden& files) : Rig(files) { again(); }
+    void again() {
+      choose("tools.txt");
+      until([&] { return shownName() == "tools.txt" && bar().enableAvailable; });
+      frames();
+      click(slot()->enableEditingButton());
+      key(XKB_KEY_Escape);
+      until([&] { return bar().enableAvailable && !page().popup(); });
+      frames(200ms);
+      TEST_CHECK(bar().enableAvailable && !page().hasKeys() && !page().editorFocused());
     }
   };
 } // namespace luciole::test

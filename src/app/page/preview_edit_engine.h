@@ -55,10 +55,17 @@ namespace luciole {
       std::move_only_function<void(std::expected<EngineFile, std::string>)> done
   );
 
-  // Why a file could not be edited, whatever the encoding it is shown in, or nothing when the read for editing is to
-  // decide. It reads the start of the file, on a worker; done runs as for startEngineFileRead().
+  // Which files a list does not show.
+  struct NamesLeftOut {
+    bool hidden = false;
+    bool backups = false;
+  };
+
+  // Why a file could not be edited, whatever the encoding it is shown in, or not be shown before that; nothing when
+  // the read for editing is to decide. It reads the start of the file, on a worker; done runs as for
+  // startEngineFileRead().
   void startEditLook(
-      Location location, const CancelToken& token,
+      Location location, NamesLeftOut leftOut, const CancelToken& token,
       std::move_only_function<void(std::optional<std::string> refusal)> done
   );
 
@@ -105,6 +112,7 @@ namespace luciole {
     void restore(TextPlace place) override;
     std::optional<bool> formatted() const override;
     void setFormatted(bool formatted) override;
+    bool lags() const override { return true; }
     void setShown(bool shown) override;
     void update(float textSize) override;
     bool modified() const override { return m_text.modified(); }

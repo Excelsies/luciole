@@ -6,6 +6,10 @@
 #include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "fs/background_job.h"
+#include "fs/file_visibility.h"
+#include "fs/listing_hidden.h"
+#include "fs/native_listing.h"
+#include "fs/posix_fd.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
 #include "imaging/text_encoding.h"
@@ -18,10 +22,13 @@
 
 #include <algorithm>
 #include <ctime>
+#include <fcntl.h>
 #include <filesystem>
 #include <format>
 #include <glib.h>
 #include <limits>
+#include <string>
+#include <unordered_set>
 #include <utility>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -35,6 +42,13 @@ namespace luciole {
       std::tm local{};
       ::localtime_r(&now, &local);
       return std::format("{:02}:{:02}", local.tm_hour, local.tm_min);
+    }
+
+    // Whether the listing of its folder has the file as a hidden one.
+    bool listedAsHidden(const Location& file, std::string_view name) {
+      const auto folder = file.parent().and_then(&Location::nativePath);
+      const Fd open(folder ? ::open(folder->c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC) : -1);
+      return hiddenByName(name, open.valid() ? readHiddenNames(open.get()) : std::unordered_set<std::string>{});
     }
   } // namespace
 
@@ -95,7 +109,7 @@ namespace luciole {
   }
 
   void startEditLook(
-      Location location, const CancelToken& token,
+      Location location, NamesLeftOut leftOut, const CancelToken& token,
       std::move_only_function<void(std::optional<std::string> refusal)> done
   ) {
     using Refusal = std::optional<std::string>;
@@ -103,10 +117,16 @@ namespace luciole {
     const auto name = location.displayName().value_or(std::string());
     runJob<Refusal>(
         token,
-        [location = std::move(location), token, name] -> Refusal {
+        [location = std::move(location), leftOut, token, name] -> Refusal {
           std::error_code ignored;
           if (const auto path = location.nativePath(); path && std::filesystem::is_symlink(*path, ignored)) {
             return i18n::tr("editing.target.link", "name", name);
+          }
+          if (leftOut.backups && isEditorBackup(name, FileType::Regular)) {
+            return i18n::tr("editing.target.backup", "name", name);
+          }
+          if (leftOut.hidden && listedAsHidden(location, name)) {
+            return i18n::tr("editing.target.hidden", "name", name);
           }
           if (auto refused = editRefusal(location, name)) {
             return refused;

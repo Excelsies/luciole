@@ -45,8 +45,8 @@ namespace luciole {
       const auto dropped = i18n::tr("editing.keys.dropped");
       if (m_remark.empty()) {
         remark(i18n::tr("editing.keys.given-up"));
-      } else if (m_remark != i18n::tr("editing.keys.given-up") && !m_remark.ends_with(dropped)) {
-        remark(std::format("{} {}", m_remark, dropped));
+      } else if (m_remark != i18n::tr("editing.keys.given-up") && !m_remark.contains(dropped)) {
+        staysHere(std::format("{} {}", m_remark, dropped)); // where what is typed next goes
       }
     };
   }
@@ -97,7 +97,7 @@ namespace luciole {
   }
 
   void PreviewEditController::refocus() {
-    if (auto* area = m_editorNode != nullptr ? m_session->focusArea() : nullptr) {
+    if (auto* area = m_editorNode != nullptr && m_editorShown ? m_session->focusArea() : nullptr) {
       m_hooks.focus(*area);
     }
   }
@@ -295,6 +295,7 @@ namespace luciole {
     m_refusal.clear();
     m_remark.clear();
     m_session = std::move(session);
+    m_lags = m_session->lags();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(true);
     }
@@ -307,6 +308,7 @@ namespace luciole {
 
   void PreviewEditController::stop() {
     if (m_session) {
+      stay();
       settle();
       noteRequest(false);
       m_stops = true;
@@ -392,7 +394,7 @@ namespace luciole {
 
   void PreviewEditController::close() {
     const bool keyboard = m_editorNode != nullptr && m_editorShown && (m_hadKeyboard || textFocused());
-    // What was typed after the user closed it was not meant for the list.
+    // What was typed after the user closed it was not meant for the list, and neither is another file on its way.
     const bool asked = std::exchange(m_stops, false) && !m_line->waits() && !m_editorComes;
     keepPlace();
     dropView();
@@ -440,7 +442,12 @@ namespace luciole {
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .modifiers = [this] { return m_hooks.modifiers(); },
             .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
-            .menuWanted = [this](auto groups, LayoutRect at) { m_hooks.menu(std::move(groups), at); },
+            .menuWanted =
+                [this](auto groups, LayoutRect at) {
+                  if (opensWindow()) {
+                    m_hooks.menu(std::move(groups), at);
+                  }
+                },
             .usesWanted = [this](incant::Places uses) { findUses(std::move(uses)); },
             .renameWanted =
                 m_hooks.rename ? std::function([this](incant::Places uses) { renameName(std::move(uses)); }) : nullptr,

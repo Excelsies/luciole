@@ -1,6 +1,7 @@
 #include "app/page/preview_edit_page.h"
 
 #include "app/page/active_popup.h"
+#include "app/page/preview_edit_engine.h"
 #include "app/page/preview_edit_question.h"
 #include "app/page/rename_dialog.h"
 #include "app/page/uses_dialog.h"
@@ -66,6 +67,7 @@ namespace {
         },
         at
     );
+    page.editorOpensPopup();
   }
 
   void showUses(PageContext& page, luciole::PreviewEditController::Uses uses) {
@@ -98,6 +100,7 @@ namespace {
       return;
     }
     page.activePopup().bind(ActivePopup::Kind::Uses, [dialog] mutable { dialog.reset(); });
+    page.editorOpensPopup();
     page.popupDispatcher().setFocus(&dialog->focusArea());
   }
 
@@ -148,6 +151,7 @@ namespace {
       stop();
       dialog.reset();
     });
+    page.editorOpensPopup();
     page.popupDispatcher().setFocus((*dialog)->field().inputArea());
   }
 
@@ -156,7 +160,10 @@ namespace {
     if (!parent) {
       return;
     }
-    if (page.browser().model().snapshot().location != parent) {
+    // Opened anew it is shown without the filter, under which the file may not be listed.
+    const auto& model = page.browser().model();
+    if (model.snapshot().location != parent
+        || (!page.browser().searchQuery().empty() && !luciole::rowOf(model, file))) {
       page.browser().open(*parent);
     }
     page.revealOnReload({file});
@@ -254,6 +261,12 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
       .lateText = [&page](const TextInputEdit& edit) { return page.lateText(edit); },
       .awaited = [&page] { page.awaitEditor(); },
       .rename = [&page](auto renaming) { showRename(page, std::move(renaming)); },
+      .leftOut =
+          [&page] {
+            const auto& filter = page.browser().model().filter();
+            return luciole::NamesLeftOut{.hidden = !filter.showHidden, .backups = !filter.showBackups};
+          },
+      .mayOpen = [&page] { return page.editorMayOpen(); },
   });
 }
 
@@ -265,6 +278,10 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
       .keepsText = [&editor](const TextInputEdit& edit) { return editor.keepsText(edit); },
       .stay = [&editor] { editor.stay(); },
       .heard = [&editor] { editor.heard(); },
+      .lags = [&editor] { return editor.lags(); },
+      .refocus = [&editor] { editor.refocus(); },
+      .awaits = [&editor](const luciole::Location& file) { return editor.awaits(file); },
+      .missing = [&editor](const luciole::Location& file) { return editor.missing(file); },
       .unsaved = [&editor] { return editor.unsaved(); },
       .saving = [&editor] { return editor.saving(); },
       .leave = [&editor](

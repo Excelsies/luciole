@@ -36,6 +36,7 @@ namespace luciole {
   struct EditableText;
   class EngineEditSession;
   struct EngineFile;
+  struct NamesLeftOut;
   class TableEditSession;
 
   // Editing a file in a Workbench column preview, by the rules of editing::EditGate: the edit bar, the read for
@@ -122,6 +123,11 @@ namespace luciole {
       std::function<void()> awaited = nullptr;
       // Optional: asks for a new name and for the places to put it in.
       std::function<void(Renaming renaming)> rename = nullptr;
+      // Optional: which files the list does not show, so that the text is not left for one of them.
+      std::function<NamesLeftOut()> leftOut = nullptr;
+      // Optional: whether a window of the editor's can open now, which none does in the place of what the user opened
+      // since.
+      std::function<bool()> mayOpen = nullptr;
     };
 
     // What the column preview does for the editor.
@@ -205,6 +211,14 @@ namespace luciole {
     void stay();
     // What the bar said of the keys before was read.
     void heard();
+    // Gives the editor the keyboard, when it is on screen.
+    void refocus();
+    // Whether what is typed may be done later than it is typed.
+    bool lags() const { return m_lags; }
+    // Whether the user still waits for this file.
+    bool awaits(const Location& file) const;
+    // The list of its folder does not show it.
+    std::string missing(const Location& file);
     // An open table cell field commits first, so its text counts.
     bool unsaved();
     bool saving() const { return m_gate.saving() || renaming(); }
@@ -249,6 +263,13 @@ namespace luciole {
     bool asksNow() const;
     bool late(const InputArea::KeyData& key);
     void remark(const std::string& sentence);
+    // The command led nowhere, for this reason: what was typed after it is dropped, and the bar says so for long
+    // enough to be read.
+    void goesNowhere(std::string sentence);
+    // Whether a window can open. If not, what was typed for it is dropped.
+    bool opensWindow();
+    // A sentence that says as well in which text the user still is, for as long.
+    void staysHere(const std::string& sentence);
 
     // preview_edit_places.cpp
     // A place in a file that is not open yet, for as long as the user can be waiting for it.
@@ -265,7 +286,6 @@ namespace luciole {
     void renameName(incant::Places places);
     bool renamingIn(const Location& root) const;
     void goBack();
-    bool awaits(const Location& file) const;
     void arrive();
 
     enum class QuestionState : std::uint8_t { None, Wanted, Shown };
@@ -281,8 +301,6 @@ namespace luciole {
     void enable();
     void startProbe();
     void restartProbe();
-    // Gives the editor the keyboard.
-    void refocus();
     void opened(std::expected<EditableText, std::string> text);
     void opened(std::expected<EditableTable, std::string> table);
     // preview_edit_engine_offer.cpp: the text engine for this file, or none when the built-in editor takes it; why the
@@ -387,7 +405,7 @@ namespace luciole {
     std::string m_notice;
     std::string m_refusal; // why the last save wrote nothing, in the place of the notice until the next save or edit
     std::string m_remark;  // why the last command came to nothing, in the place of the notice until the next key
-    std::chrono::steady_clock::time_point m_remarkStays; // and until then in any case
+    std::chrono::steady_clock::time_point m_remarkStays; // and until then, or a pause in what is typed, in any case
     // The file edited, and after editing the file saved last until the listing lists it anew.
     std::optional<EditedListing> m_listed;
     std::vector<TextTarget> m_history; // the places jumped away from, the last one at the end
@@ -395,6 +413,7 @@ namespace luciole {
     std::shared_ptr<EditorLine> m_line = std::make_shared<EditorLine>();
     std::optional<EditorLine::Turn> m_editorComes;
     std::optional<CancelToken> m_looksAhead; // the look at a file before the edited one is left for it
+    bool m_lags = false;                     // the last session, see lags()
     bool m_stops = false;                    // the user closes the editor, perhaps after a question
     // Whether the dialog that looks for a declaration has one to choose; gone with that dialog.
     std::weak_ptr<bool> m_declarationListed;

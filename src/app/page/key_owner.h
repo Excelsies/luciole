@@ -1,39 +1,61 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <optional>
 
 namespace luciole {
-  // Who has a page's keys while no popup is open: the page with its file list, its editor, or nobody. The editor has
-  // them as long as its text or a field of it has the focus. After that nobody has them, whatever took the focus away:
-  // keys typed for the editor must not open, rename or remove files. The page gets them back only by an act of the
-  // user that leads there. The page owns the one there is and asks it for every key and every text of an input method.
+  // Who has a page's keys while no popup is open: the page with its file list, its editor, or nobody. Keys typed for
+  // the editor must not open, rename or remove files, so three rules hold, here and nowhere else:
+  //
+  // 1. Who shows a caret and has the focus has all keys. With the focus in the text or a field of it the editor has
+  //    them, whatever else is going on. Once that focus is gone nobody has them, whatever took it away, and the page
+  //    gets them back only by an act of the user that leads there.
+  // 2. A folder the user opened can keep keys from the list and never from the editor, and it always ends: the folder
+  //    is shown, it cannot be opened, the user goes to the text or to the list, or it takes too long.
+  // 3. What was typed for the editor and had to wait goes only to the editor, or to a popup that the editor opened
+  //    itself. That one is known by its number and not by its kind, as others have menus too.
+  //
+  // The page owns the one there is and asks it for every key and every text of an input method. Main thread only.
   class KeyOwner {
   public:
+    using Clock = std::chrono::steady_clock;
+    // So long a folder may take until its keys are given up: longer than mounting a drive is given, which says itself
+    // that it takes too long.
+    static constexpr std::chrono::seconds kPatience{15};
+
+    // What the page lists, by the folders its browser was told to open so far. Each column of folders has a browser of
+    // its own.
+    struct Folders {
+      const void* browser = nullptr;
+      std::uint64_t opened = 0;
+      bool operator==(const Folders&) const = default;
+    };
+
     // The page and its file list have the keys.
     bool page() const noexcept { return m_has == Has::Page; }
     bool editor() const noexcept { return m_has == Has::Editor; }
     bool nobody() const noexcept { return m_has == Has::Nobody; }
     // The user opened a folder that is not shown yet.
     bool opening() const noexcept { return m_opening.has_value(); }
-    // And after `openings` folders it is on its way. Else it may never come, as when it cannot be opened.
-    bool comes(std::uint64_t openings) const noexcept { return m_opening && openings != *m_opening; }
+    // And the browser was told to open it. Else it may never come, as when a drive has to be mounted first.
+    bool comes(const Folders& now) const noexcept { return m_opening && now != m_opening->before; }
 
-    // Brings it up to date: whether the editor has the focus now, how many folders the page's browser was told to open
-    // so far, and whether it shows the last one. To be told whenever one of these may have changed, and before a key.
-    void update(bool editorFocused, std::uint64_t openings, bool shown) noexcept {
-      if (m_opening) {
-        if (openings == *m_opening || !shown) {
-          m_has = Has::Nobody; // what is shown is the folder before, and what is edited a file of it
-        } else if (editorFocused) {
-          m_has = Has::Editor; // which closes, or asks about its changes
-        } else {
-          goToPage();
-        }
-      } else if (editorFocused) {
+    // Brings it up to date: whether the editor has the focus, and whether what the page lists is all there. To be told
+    // whenever one of these may have changed, and before a key.
+    void update(bool editorFocused, const Folders& folders, bool shown, Clock::time_point now) noexcept {
+      if (editorFocused) {
         m_has = Has::Editor;
-      } else if (m_has == Has::Editor) {
+        m_opening.reset();
+        return;
+      }
+      if (m_has == Has::Editor) {
         m_has = Has::Nobody;
+      }
+      if (m_opening && now >= m_opening->until) {
+        m_opening.reset();
+      } else if (shown && comes(folders)) {
+        goToPage();
       }
     }
 
@@ -42,23 +64,56 @@ namespace luciole {
       m_has = Has::Page;
       m_opening.reset();
     }
-    // The user opens a folder, after so many: the list has the keys once that one is shown.
-    void open(std::uint64_t openings) noexcept {
+    // The user opens a folder: the list has the keys once it is shown. The page keeps them if it has them.
+    void open(const Folders& before, Clock::time_point now) noexcept {
       if (m_has != Has::Page) {
         m_has = Has::Nobody;
-        m_opening = openings;
+        m_opening = Opening{.before = before, .until = now + kPatience};
       }
     }
-    // A file is on its way to the editor, or the editor has a key: no folder that was opened leads to the list any
-    // more.
+    // What the page lists is the folder that the user opens: a column that is there already.
+    void opensListed() noexcept {
+      if (m_opening) {
+        m_opening->before = {};
+      }
+    }
+    // The user is asked for what the folder needs, as a password.
+    void waitForUser(Clock::time_point now) noexcept {
+      if (m_opening) {
+        m_opening->until = now + kPatience;
+      }
+    }
+    // Nothing more is done to open it. True when it will not come, so the text gets the focus back if there is one.
+    bool stopOpening(const Folders& now) noexcept {
+      if (!m_opening || comes(now)) {
+        return false;
+      }
+      m_opening.reset();
+      return true;
+    }
+    // A file is on its way to the editor.
     void goToEditor() noexcept {
       m_has = m_has == Has::Page ? Has::Nobody : m_has;
       m_opening.reset();
     }
 
+    // The editor opened the popup of this number.
+    void editorOpens(std::uint64_t popup) noexcept { m_popup = popup; }
+    bool editorsPopup(std::uint64_t popup) const noexcept { return m_popup == popup; }
+    // Whether what was typed for the editor before may be given to what has the keyboard now: the open popup, or the
+    // window without one.
+    bool takesLate(std::optional<std::uint64_t> popup) const noexcept {
+      return popup ? editorsPopup(*popup) : editor();
+    }
+
   private:
     enum class Has : std::uint8_t { Page, Editor, Nobody };
+    struct Opening {
+      Folders before;
+      Clock::time_point until;
+    };
     Has m_has = Has::Page;
-    std::optional<std::uint64_t> m_opening;
+    std::optional<Opening> m_opening;
+    std::optional<std::uint64_t> m_popup;
   };
 } // namespace luciole

@@ -226,11 +226,10 @@ void SidebarController::openDrive(const std::string& key) {
     if (lifetime.expired()) {
       return;
     }
+    m_page.folderSettled(); // which it may have been without a folder, as when the user cancels
     if (!error.empty()) {
       m_page.actionError(i18n::tr("sidebar.mount.failed", "error", error));
-      return;
     }
-    m_page.dispatcher().setFocus(m_page.fileList()->focusArea());
   });
   dismissDrawer();
 }

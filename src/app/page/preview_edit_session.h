@@ -83,6 +83,8 @@ namespace luciole {
     // Whether the text is shown as it reads instead of as it is edited; none for a text that has no such view.
     virtual std::optional<bool> formatted() const { return std::nullopt; }
     virtual void setFormatted(bool formatted) { (void)formatted; }
+    // Whether a key may be done later than it is pressed, as by a model that is not in this process.
+    virtual bool lags() const { return false; }
     // Hidden, the view holds no texture and runs no timer.
     virtual void setShown(bool shown) = 0;
     // Once per frame before layout, with the preview's text size.

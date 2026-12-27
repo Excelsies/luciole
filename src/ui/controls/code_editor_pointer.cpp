@@ -26,8 +26,10 @@ void CodeEditorView::wirePointer() {
       press(pointer);
     }
   });
+  // A button that is not taken would take the focus away. Only the left one does more.
+  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT, BTN_MIDDLE}));
   m_area->setOnMotion([this](const InputArea::PointerData& pointer) {
-    if (m_area->pressed()) {
+    if (m_area->pressed() && m_selects) {
       drag(pointer);
     }
   });
@@ -57,7 +59,8 @@ editing::TextPosition CodeEditorView::positionAt(float x, float y) {
 }
 
 void CodeEditorView::press(const InputArea::PointerData& pointer) {
-  if (pointer.button != BTN_LEFT || !visible()) {
+  m_selects = pointer.button == BTN_LEFT && visible();
+  if (!m_selects) {
     return;
   }
   const auto now = std::chrono::steady_clock::now();

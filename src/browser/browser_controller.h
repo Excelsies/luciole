@@ -96,10 +96,6 @@ namespace luciole {
     std::uint64_t visitSerial() const { return m_visitSerial; }
     // Counts the folders opened, also the one that was shown already and is listed anew then.
     std::uint64_t openings() const { return m_openings; }
-    // The folder opened last, which the listing may not show yet; none before the first.
-    std::optional<Location> visited() const {
-      return m_history.empty() ? std::nullopt : std::optional(m_history[m_historyIndex].location);
-    }
     [[nodiscard]] std::optional<BrowseViewport> takeRestoredViewport();
     void duplicateFrom(BrowserController& source);
     void home();

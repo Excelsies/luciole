@@ -1,6 +1,7 @@
 #include "garden_rig.h"
 #include "incant/engine_path.h"
 #include "late_engine.h"
+#include "ui/browser/places_sidebar.h"
 
 #include <algorithm>
 #include <array>
@@ -22,8 +23,9 @@
 
 // A user who edits a file, goes to others and presses anything in any order, while the engine answers late and files
 // become ones that cannot be edited. Until an act of theirs leads to the file list, nothing happens to a file: none is
-// thrown away, renamed, made, opened or searched for. LUCIOLE_RANDOM_KEYS="first count length" runs others than the few
-// that are run here, and LUCIOLE_RANDOM_TOLD=1 tells what there is after each step.
+// thrown away, brought back, renamed, made, opened or searched for. LUCIOLE_RANDOM_KEYS="first count length delay" runs
+// others than the few that are run here, with an engine that takes at most so many milliseconds, and
+// LUCIOLE_RANDOM_TOLD=1 tells what there is after each step.
 namespace {
   using namespace luciole;
   using namespace luciole::test;
@@ -66,11 +68,20 @@ namespace {
 
   class Run {
   public:
-    Run(const LateEngine& engine, unsigned seed, std::size_t length)
-        : m_engine(engine), m_random(seed), m_length(length), m_rig(m_files) {}
+    Run(const LateEngine& engine, unsigned seed, std::size_t length, int most)
+        : m_engine(engine), m_random(seed), m_length(length), m_most(most), m_files(seed % 4 == 3), m_rig(m_files) {}
 
     // What went wrong, or nothing.
     std::string go() {
+      if (among(2) == 0) {
+        m_rig.choose("tools.txt"); // which Undo would bring back
+        m_rig.remove();
+        m_rig.until([&] { return m_files.trashed() == 1; });
+        m_rig.frames(300ms);
+        m_trashed = 1;
+        m_names = m_files.names();
+        say("undoable");
+      }
       m_rig.edit("bed.rs");
       slow();
       if (among(4) != 0) {
@@ -108,11 +119,12 @@ namespace {
     std::size_t among(std::size_t count) { return m_random() % count; }
     void say(const std::string& what) {
       m_steps += (m_steps.empty() ? "" : ", ") + what;
+      m_composes = what == "dead";
       ++m_done[what.substr(0, what.find(' '))];
     }
     void slow() {
       constexpr std::array<int, 5> kDelays{0, 60, 200, 400, 900};
-      const int delay = kDelays[among(kDelays.size())];
+      const int delay = std::min(kDelays[among(kDelays.size())], m_most);
       m_engine.delay(delay / 2, delay, m_random());
       say(std::format("delay {}", delay));
     }
@@ -134,7 +146,8 @@ namespace {
     void typed(const std::function<void()>& give, const std::string& name) {
       // One that the list would do something with, and that it must not get.
       m_risky += m_rig.page().popup() || m_rig.page().editorFocused() ? 0 : 1;
-      const bool asked = m_asked;
+      // A key may answer the question that Escape asked for a while ago, as a click on a button does.
+      const bool asked = m_asked || m_rig.asks();
       m_asked = asked && m_rig.page().popup();
       give();
       say(name);
@@ -144,6 +157,10 @@ namespace {
     }
 
     void step() {
+      if (among(4) == 0) {
+        other();
+        return;
+      }
       const auto kind = among(100);
       if (kind < 45) {
         struct Key {
@@ -207,6 +224,153 @@ namespace {
       }
     }
 
+    // What is done less often.
+    void other() {
+      const auto kind = among(18);
+      if (kind == 0) {
+        press(XKB_KEY_z, kCtrl, 0, "undo");
+      } else if (kind == 1) {
+        press(XKB_KEY_Menu, 0, 0, "menu");
+      } else if (kind == 2) {
+        press(XKB_KEY_f, kCtrl, 0, "find");
+        typed([&] { m_rig.type("wat"); }, "wat");
+      } else if (kind == 3) {
+        typed([&] { m_rig.type("wa"); }, "wa");
+        press(XKB_KEY_space, kCtrl, 0, "complete");
+      } else if (kind == 4) {
+        hold();
+      } else if (kind == 5) {
+        auto* const surface = m_rig.page().boundSurface()->wlSurface();
+        m_rig.app->focus(surface, false);
+        m_rig.frames(std::chrono::milliseconds(among(60)));
+        m_rig.app->focus(surface, true);
+        say("away");
+      } else if (kind < 8) {
+        typed(
+            [&] {
+              InputDispatcher::noteKeyPress(XKB_KEY_dead_acute);
+              m_rig.app->keyboard({.sym = XKB_KEY_dead_acute, .utf32 = 0xb4, .pressed = true, .preedit = true});
+            },
+            "dead"
+        );
+        if (among(2) == 0) {
+          escape();
+        }
+      } else if (m_rig.page().popup()) {
+        return; // what follows is a press or a command of the page, which such a one has first
+      } else if (kind == 8) {
+        press(among(2) == 0 ? XKB_KEY_2 : XKB_KEY_4, kCtrl, 0, "view");
+      } else if (kind < 11) {
+        if (!std::exchange(m_opening, !m_opening)) {
+          // As a press on a drive.
+          m_rig.context().opensFolder();
+          m_rig.context().dispatcher().setFocus(m_rig.list()->focusArea());
+          say("opens");
+        } else if (among(3) != 0) {
+          m_rig.context().folderSettled();
+          say("fails");
+        } else {
+          m_rig.context().browser().open(Location::fromPath((m_files.folder / "shed").native()));
+          say("comes");
+          m_there = true;
+        }
+      } else if (kind < 13) {
+        menuOfOthers();
+      } else {
+        inText(kind);
+      }
+    }
+
+    void hold() {
+      constexpr std::uint32_t kHeld[]{XKB_KEY_Delete, XKB_KEY_Return, XKB_KEY_Down, XKB_KEY_BackSpace, XKB_KEY_F2};
+      const auto sym = kHeld[among(std::size(kHeld))];
+      typed(
+          [&] {
+            InputDispatcher::noteKeyPress(sym);
+            for (int i = 0; i < 8 && !(m_asked && m_rig.page().hasKeys()); ++i) {
+              m_rig.app->keyboard({.sym = sym, .pressed = true, .repeat = i > 0});
+              m_rig.frames(i % 2 == 0 ? 0ms : 10ms);
+            }
+            m_rig.app->keyboard({.sym = sym, .pressed = false});
+          },
+          "hold"
+      );
+    }
+
+    // The menu of the application, or one of the sidebar, right after keys for a list of the editor's.
+    void menuOfOthers() {
+      const bool outline = among(2) == 0;
+      press(outline ? XKB_KEY_O : XKB_KEY_space, outline ? kCtrl | KeyMod::Shift : kCtrl, 0, "list");
+      for (std::size_t downs = among(6); downs > 0; --downs) {
+        press(XKB_KEY_Down, 0, 0, "Down");
+      }
+      press(XKB_KEY_Return, 0, 0, "Return");
+      if (m_lists || m_there || m_rig.page().popup()) {
+        return;
+      }
+      const auto* const sidebar = AppRig::find<PlacesSidebar>(m_rig.page().root()->parent());
+      if (sidebar != nullptr && among(2) == 0) {
+        const auto place = sceneRect(*sidebar);
+        m_rig.press(place.x + (place.width / 2), place.y + 20 + static_cast<float>(among(200)), false, BTN_RIGHT);
+        say("sidebar-menu");
+      } else {
+        m_rig.press(1054, 70);
+        say("app-menu");
+      }
+      const auto shown = m_rig.context().activePopup().generation();
+      const auto kind = m_rig.context().activePopup().kind();
+      for (auto left = among(90); left > 0 && shown == m_rig.context().activePopup().generation(); --left) {
+        m_rig.frames(10ms);
+      }
+      if (kind != ActivePopup::Kind::Menu || !m_rig.page().popup()) {
+        // There was none, or it went with a setting that changed, as the size of the preview.
+      } else if (shown != m_rig.context().activePopup().generation()) {
+        m_wrong = std::format(
+            "a menu of others went, and {} is there", static_cast<int>(m_rig.context().activePopup().kind())
+        );
+      } else {
+        m_rig.key(XKB_KEY_Escape); // its own at once
+        if (m_rig.page().popup()) {
+          m_wrong = "Escape does not close a menu";
+        }
+      }
+      arrives(m_asked);
+    }
+
+    void inText(std::size_t kind) {
+      const auto* const content = m_rig.slot() != nullptr ? m_rig.slot()->content() : nullptr;
+      if (content == nullptr) {
+        return;
+      }
+      const auto area = sceneRect(*content);
+      const auto within = [&](float from, float size) {
+        return from + 5 + static_cast<float>(among(static_cast<std::size_t>(std::max(size - 10, 1.0F))));
+      };
+      const float x = within(area.x, area.width);
+      const float y = within(area.y, area.height);
+      if (kind == 13) {
+        m_rig.press(x, y, false, BTN_MIDDLE);
+        say("middle");
+      } else if (kind == 14) {
+        m_rig.press(x, y, false, BTN_RIGHT);
+        say("right");
+      } else if (kind == 15) {
+        const auto list = sceneRect(*m_rig.list());
+        m_rig.drag(x, y, list.x + 60, list.y + 40 + static_cast<float>(among(90)));
+        say("drag");
+      } else if (kind == 16) {
+        m_rig.drag(x, y, x, y, BTN_LEFT, [&] {
+          m_rig.remove();
+          m_rig.key(XKB_KEY_Return);
+        });
+        say("press-and-keys");
+      } else {
+        m_rig.press(x, y);
+        say("text");
+      }
+      arrives(m_asked);
+    }
+
     // A press in the popup, or anywhere in the window but on buttons that open, throw away or make files.
     void click() {
       if (m_rig.page().popup()) {
@@ -227,6 +391,12 @@ namespace {
       const auto area = inSlot ? sceneRect(*slot) : LayoutRect{0, 0, 1080, 720};
       const float x = area.x + static_cast<float>(among(static_cast<std::size_t>(std::max(area.width, 1.0F))));
       const float y = area.y + static_cast<float>(among(static_cast<std::size_t>(std::max(area.height, 1.0F))));
+      if (const auto* const sidebar = AppRig::find<PlacesSidebar>(m_rig.page().root()->parent())) {
+        const auto places = sceneRect(*sidebar);
+        if (!inSlot && x < places.x + places.width) {
+          return; // which opens a folder
+        }
+      }
       std::vector<Button*> buttons;
       collect(m_rig.page().root()->parent() != nullptr ? m_rig.page().root()->parent() : m_rig.page().root(), buttons);
       for (const auto* const each : buttons) {
@@ -260,10 +430,11 @@ namespace {
     void escape() {
       // To the list, unless the editor has it stand behind what waits. A window that was closed right before is there
       // until the main loop goes on.
-      const bool leads =
-          m_asked || (!m_rig.page().popup() && (!m_rig.page().editorFocused() || m_rig.editor()->line().idle()));
+      const bool composes = m_composes && !m_rig.page().popup() && m_rig.page().editorFocused();
+      const bool leads = !composes
+          && (m_asked || (!m_rig.page().popup() && (!m_rig.page().editorFocused() || m_rig.editor()->line().idle())));
       m_rig.key(XKB_KEY_Escape);
-      m_asked = true;
+      m_asked = !composes;
       say("Escape");
       arrives(leads);
     }
@@ -298,8 +469,8 @@ namespace {
       }
       using enum ActivePopup::Kind;
       const auto popup = m_rig.context().activePopup().kind();
-      if (m_files.trashed() != 0) {
-        m_wrong = "a file was thrown away";
+      if (m_files.trashed() != m_trashed) {
+        m_wrong = "a file was thrown away, or brought back";
       } else if (fs::exists(m_files.opened())) {
         m_wrong = "a file was opened";
       } else if (!m_rig.context().browser().searchQuery().empty()) {
@@ -334,6 +505,7 @@ namespace {
     const LateEngine& m_engine;
     std::mt19937 m_random;
     std::size_t m_length;
+    int m_most;
     const Garden m_files;
     Rig m_rig;
     std::vector<std::string> m_names = m_files.before;
@@ -341,9 +513,12 @@ namespace {
     std::string m_wrong;
     std::map<std::string, std::size_t> m_done;
     std::size_t m_risky = 0;
-    bool m_asked = false; // the user asked to close the editor, and typed nothing since
-    bool m_lists = false; // a key was the list's, which may do something with it
-    bool m_there = false; // an act of the user led to the list, or to a field
+    std::size_t m_trashed = 0;
+    bool m_opening = false;  // a folder that the user asked for is on its way
+    bool m_composes = false; // the last key begins a letter
+    bool m_asked = false;    // the user asked to close the editor, and typed nothing since
+    bool m_lists = false;    // a key was the list's, which may do something with it
+    bool m_there = false;    // an act of the user led to the list, or to a field
   };
   // A key that does reach the list has to show, after any number of runs. Else all of them say nothing.
   void showsWhatTheListDoes() {
@@ -370,15 +545,16 @@ int main() {
   unsigned first = 1;
   unsigned count = 30;
   std::size_t length = 30;
+  int most = 900;
   if (const char* const wanted = std::getenv("LUCIOLE_RANDOM_KEYS")) {
-    std::istringstream(wanted) >> first >> count >> length;
+    std::istringstream(wanted) >> first >> count >> length >> most;
   }
   unsigned wrong = 0;
   unsigned there = 0;
   std::size_t risky = 0;
   std::map<std::string, std::size_t> done;
   for (unsigned seed = first; seed < first + count; ++seed) {
-    Run run(engine, seed, length);
+    Run run(engine, seed, length, most);
     const auto what = run.go();
     if (!what.empty()) {
       ++wrong;
