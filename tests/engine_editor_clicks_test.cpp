@@ -129,6 +129,16 @@ namespace {
       });
       is(*late, late->at + 2, late->until + 2);
 
+      // The middle button selects nothing when it is moved, also when the click before it had its turn meanwhile.
+      late = clicked([](Late& late) {
+        late.rig.click(late.from.x, late.from.y);
+        (void)late.rig.dispatcher.pointerButton(late.from.x, late.from.y, BTN_MIDDLE, true, 1, 1, false);
+        late.rig.settle();
+        late.rig.dispatcher.pointerMotion(late.to.x, late.to.y, ++late.rig.serial);
+        (void)late.rig.dispatcher.pointerButton(late.to.x, late.to.y, BTN_MIDDLE, false, 1, 2, false);
+      });
+      is(*late, late->at + 2, late->at + 2);
+
       // By words, and by lines.
       for (const int clicks : {2, 3}) {
         late = clicked([&](Late& late) {

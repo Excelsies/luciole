@@ -213,6 +213,17 @@ namespace {
     TEST_CHECK(
         rig.text->rows().selections.front().anchor == kAnchor && rig.text->rows().selections.front().head > kAnchor
     );
+    // So does the middle button, which holds no drag, however soon after it.
+    rig.press(x, 100);
+    rig.dispatcher.pointerMotion(x, static_cast<float>(rig.height) + 60, ++rig.serial);
+    rig.release(x, static_cast<float>(rig.height) + 60);
+    rig.dispatcher.pointerMotion(x, 100, ++rig.serial);
+    (void)rig.dispatcher.pointerButton(x, 100, BTN_MIDDLE, true, ++rig.serial, rig.time += 10, false);
+    rig.settle();
+    const auto rests = rig.view->scrollY();
+    std::this_thread::sleep_for(std::chrono::milliseconds(60));
+    (void)rig.settle();
+    TEST_CHECK(rig.view->scrollY() == rests);
   }
 
   void usesTheClipboard(::test::SceneCapture& capture) {

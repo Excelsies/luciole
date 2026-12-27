@@ -25,8 +25,8 @@ void EngineEditorView::wirePointer() {
     if (!pointer.pressed || !visible()) {
       return;
     }
+    m_drags = pointer.button == BTN_LEFT;
     if (pointer.button == BTN_MIDDLE) {
-      m_granularity = Granularity::None; // it selects nothing when it is moved
       return;
     }
     closeNames();
@@ -75,7 +75,7 @@ void EngineEditorView::wirePointer() {
       return;
     }
     point(std::pair{pointer.localX, pointer.localY}, hooks.modifiers && (hooks.modifiers() & KeyMod::Ctrl) != 0);
-    if (m_area->pressed()) {
+    if (m_area->pressed() && m_drags) {
       drag(pointer.localX, pointer.localY);
       dragPast(pointer.localX, pointer.localY);
     }
@@ -211,7 +211,7 @@ void EngineEditorView::dragPast(float x, float y) {
   m_edge.drag(
       EdgeScroll::past(x - left, m_viewportWidth - left), EdgeScroll::past(y, m_viewportHeight),
       [this](float byX, float byY) {
-        if (!m_area->pressed() || !visible()) {
+        if (!m_area->pressed() || !m_drags || !visible()) {
           m_edge.stop();
           return;
         }
