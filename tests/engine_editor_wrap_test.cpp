@@ -467,6 +467,36 @@ namespace {
     TEST_CHECK(!framed(rows[0].position, ColorRole::Primary));
   }
 
+  // A press beside what is composed is on the character drawn there, on a later row of its line and also where that row
+  // gave way.
+  void pressesBesideWhatIsComposed(::test::SceneCapture& capture) {
+    WrapRig rig(capture, "before\n" + kWords + "\nafter\n");
+    rig.focus();
+    rig.settle();
+    const auto start = rig.rows().rows[1].position;
+    const auto next = rig.rows().rows[2].position;
+    TEST_CHECK(rig.rows().rows[2].goneOn && next - start > 20);
+    const auto presses = [&](std::uint32_t at, std::string_view text, std::int32_t cells) {
+      rig.select({caret(at)});
+      TextInputEdit composing;
+      composing.preeditText = text;
+      composing.preeditCursorBegin = composing.preeditCursorEnd = static_cast<std::int32_t>(text.size());
+      composing.hasPreedit = true;
+      rig.view->textInputApplyEdit(composing);
+      rig.settle();
+      const auto shown = *rig.view->caretRect();
+      const float width = rig.cellAt(start)->width;
+      const auto behind =
+          cells < 0 ? static_cast<float>(cells) - static_cast<float>(text.size()) : static_cast<float>(cells);
+      rig.click(shown.x + ((behind + 0.3F) * width), shown.y + 2);
+      rig.settle();
+      TEST_CHECK(rig.selections() == std::vector{caret(at + static_cast<std::uint32_t>(cells))});
+    };
+    presses(next + 5, "abc", 2);
+    presses(next + 5, "abc", -2);
+    presses(next - 3, "a composed text of some length", -2);
+  }
+
   void composesOnRows(::test::SceneCapture& capture) {
     const std::string source = "before\n" + kWords + "\nafter\n";
     WrapRig rig(capture, source);
@@ -1017,6 +1047,7 @@ int main() {
   drawsMarksWithTheirCharacter(*capture);
   framesOverRows(*capture);
   composesOnRows(*capture);
+  pressesBesideWhatIsComposed(*capture);
   hidesAndMakesRoom(*capture);
   dragsLinesBesideHiddenOnes(*capture);
   leavesOutTooManyElements(*capture);

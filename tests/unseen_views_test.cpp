@@ -130,12 +130,13 @@ namespace {
   }
 
   // The engine counts a long run of marks as several characters, of which only the first has a cell. A line tells of
-  // the others, and none of them is drawn on the next letter.
-  void marksWithoutACell(::test::SceneCapture& capture) {
-    const auto marked = [](int marks) {
+  // the others, and none of them is drawn on a letter beside it, also where the font has a place for it on the one
+  // before.
+  void marksWithoutACell(::test::SceneCapture& capture, char32_t last) {
+    const auto marked = [&](int marks) {
       std::string out = "a";
       for (int i = 0; i < marks; ++i) {
-        out += utf8(0x0301);
+        out += utf8(i < 127 ? 0x0301 : last);
       }
       return out;
     };
@@ -294,7 +295,8 @@ int main() {
   inTheViewOfChanges(*capture);
   inCode(*capture);
   if (const Rig rig(*capture, "a"); rig.view->mayWrap()) {
-    marksWithoutACell(*capture);
+    marksWithoutACell(*capture, 0x0301);
+    marksWithoutACell(*capture, 0x0483);
     keepsTheBlankAfterAWord(*capture);
     readsOnInTheNextRow(*capture);
     inEachRowOfTheEngine(*capture);

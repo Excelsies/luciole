@@ -54,5 +54,5 @@ namespace luciole::incant {
   // What the edit between these two answers did, from the rows and selections of both. An edit at the selections is
   // followed to each byte, and that is held against the text of the lines it touched; when something else happened
   // there, only the lines above and below these are known.
-  Moved movedBy(const Rows& before, const Rows& after, EditSent edit, const std::optional<TouchedLines>& touched);
+  Moved movedBy(const Rows& was, const Rows& is, EditSent edit, const std::optional<TouchedLines>& touched);
 } // namespace luciole::incant

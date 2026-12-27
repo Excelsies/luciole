@@ -290,6 +290,29 @@ namespace {
     TEST_NEAR(rig.cellAt(next->position)->y, rig.cellAt(std::prev(next)->position)->y + high + 40, 0.01F);
   }
 
+  // A drag that leaves the view goes by the rows that are drawn, also when others are known already.
+  void dragsOutOfWhatIsDrawn(::test::SceneCapture& capture) {
+    WrapRig rig(capture, prose(50));
+    rig.settle();
+    const auto drawn = rig.rows().layout;
+    TEST_CHECK(rig.rows().rows.front().text.size() > 32);
+    const auto cell = *rig.cellAt(0);
+    rig.press(cell.x + 1, cell.y + 2);
+    rig.settle();
+    rig.width = 250;
+    (void)rig.frame();
+    Rig::until([&] { return rig.rows().layout != drawn; });
+    TEST_CHECK(rig.rows().rows.front().text.size() < 30);
+    rig.text->move(request::select({caret(0)}));
+    Rig::until([&] { return rig.text->settled(); });
+    rig.dispatcher.pointerMotion(cell.x + (cell.width * 30.2F), -5, ++rig.serial);
+    // Without a frame: with the rows of the new width drawn, the drag goes on in those.
+    const auto& selected = rig.rows().selections;
+    Rig::until([&] { return selected != std::vector{caret(0)}; });
+    TEST_CHECK((selected == std::vector<Selection>{{.anchor = 0, .head = 30}}));
+    rig.release(cell.x + (cell.width * 30.2F), -5);
+  }
+
   // A width that comes together with lines above a fold hides what was hidden, in every picture.
   void hidesTheSameLinesAtAnyMoment(::test::SceneCapture& capture) {
     std::string source = "one = [\n";
@@ -416,8 +439,8 @@ namespace {
         rig.settle();
         TEST_CHECK(std::abs(rig.view->scrollY() - begun) < 1);
       };
-      const auto says = [&](std::string_view outcome) {
-        Rig::until([&] { return rig.view->findBar()->outcome() == outcome && rig.text->settled(); });
+      const auto says = [&](std::string_view outcome, bool settled = true) {
+        Rig::until([&] { return rig.view->findBar()->outcome() == outcome && (!settled || rig.text->settled()); });
       };
       for (int wait = 0; wait <= 210; wait += 15) {
         for (const bool nothing : {true, false}) {
@@ -446,6 +469,18 @@ namespace {
           stands();
         }
       }
+      // What is found for the next key is known before the view has gone to the match far away. It goes there then, and
+      // back with what is selected after that.
+      rig.key('j', 0, 'j');
+      stands();
+      engine.delay(40, 40, 0);
+      rig.key('z', 0, 'z');
+      says("1 of 1", false);
+      rig.key(XKB_KEY_BackSpace);
+      says("Found: 2", false);
+      rig.frame();
+      stands();
+      engine.delay(0, 0, 0);
     }
   }
 
@@ -639,6 +674,7 @@ int main() {
   leavesTheCaretBelow(*capture);
   comesBackToTheEnd(*capture);
   isNotTheLayoutOfAnother(*capture);
+  dragsOutOfWhatIsDrawn(*capture);
   endsLineDrags(*capture);
   followsANameInsteadOfDragging(*capture);
   goesBackToWhereFindingBegan(*capture, engine);
