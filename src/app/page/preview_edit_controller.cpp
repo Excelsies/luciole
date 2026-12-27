@@ -446,6 +446,7 @@ namespace luciole {
             .escape = [this] { stop(); },
             .refused = [this](const std::string& sentence) { remark(sentence); },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
+            .redrawNeeded = m_hooks.redrawNeeded,
             .modifiers = [this] { return m_hooks.modifiers(); },
             .focusWanted = [this](InputArea& area) { m_hooks.focus(area); },
             .menuWanted =

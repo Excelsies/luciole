@@ -404,6 +404,7 @@ namespace luciole {
         .saveRequested = m_events.saveRequested,
         .escape = m_events.escape,
         .frameNeeded = m_events.frameNeeded,
+        .redrawNeeded = m_events.redrawNeeded,
         .modifiers = m_events.modifiers,
         .focusWanted = m_events.focusWanted,
         .menuWanted =

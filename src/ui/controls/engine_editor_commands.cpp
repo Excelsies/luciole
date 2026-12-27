@@ -236,8 +236,7 @@ void EngineEditorView::point(std::optional<std::pair<float, float>> at, bool ctr
   m_pointer = std::move(at);
   m_seeksLink = ctrl;
   if (seekLink()) {
-    m_dirty = true;
-    needFrame();
+    needRedraw();
   }
   seekMark();
   hoverFolds();

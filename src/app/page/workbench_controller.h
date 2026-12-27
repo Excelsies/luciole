@@ -179,10 +179,10 @@ public:
   // still opens, and Save still writes, after another view mode took the view away.
   luciole::PreviewEditController& editor() {
     if (!m_editor) {
-      m_editor =
-          pagePreviewEditor(m_page, m_hooks.modifiers, m_hooks.scripts, m_hooks.launch, [this](bool prose, bool on) {
-            chooseWrap(prose, on);
-          });
+      m_editor = pagePreviewEditor(
+          m_page, [this] { frameNeeded(); }, m_hooks.modifiers, m_hooks.scripts, m_hooks.launch,
+          [this](bool prose, bool on) { chooseWrap(prose, on); }
+      );
     }
     return *m_editor;
   }

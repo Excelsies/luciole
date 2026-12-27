@@ -323,6 +323,49 @@ namespace {
     setPalette(before);
   }
 
+  // A pointer that moves asks for nothing until what is under it changes, and that is drawn without a new layout.
+  void followsThePointerWithoutALayout(::test::SceneCapture& capture) {
+    Rig rig(capture, "fn a() {\n    a();\n}\n", "a.rs");
+    std::size_t redraws = 0;
+    rig.view->hooks.redrawNeeded = [&] { ++redraws; };
+    const auto move = [&](float x, float y) { rig.dispatcher.pointerMotion(x, y, ++rig.serial); };
+    const auto [x, y] = rig.placeOf(1, 4);
+    move(2, y); // which asks once for the parts that fold
+    rig.settle();
+    move(x, y);
+    rig.settle();
+    rig.view->clearDirty(); // as the page does with what it has drawn
+    const auto asked = rig.framesAsked;
+    const auto quads = rig.view->quads();
+    redraws = 0;
+    for (int step = 0; step < 20; ++step) {
+      move(x + static_cast<float>(step), y);
+    }
+    TEST_CHECK(redraws == 0 && rig.framesAsked == asked && !rig.view->paintDirty());
+    const auto drawn = [&] {
+      TEST_CHECK(std::exchange(redraws, 0) == 1 && !rig.view->settled());
+      rig.view->update();
+      TEST_CHECK(rig.view->settled() && !rig.view->layoutDirty() && rig.framesAsked == asked);
+      TEST_CHECK(rig.view->paintDirty());
+      rig.view->clearDirty();
+      return rig.view->quads();
+    };
+    move(2, y);
+    TEST_CHECK(drawn() > quads); // the sign beside the first line
+    move(x, y);
+    TEST_CHECK(drawn() == quads);
+    rig.held = KeyMod::Ctrl;
+    move(x + 1, y);
+    TEST_CHECK(drawn() == quads + 1); // the line under the name
+    rig.held = 0;
+    move(x, y);
+    TEST_CHECK(drawn() == quads);
+    // Without the hook it is a frame as any other.
+    rig.view->hooks.redrawNeeded = nullptr;
+    move(2, y);
+    TEST_CHECK(redraws == 0 && rig.framesAsked > asked);
+  }
+
   // Another palette recolors an open editor with the next frame, and nothing is asked of the engine.
   void followsThePalette(::test::SceneCapture& capture) {
     const Palette before = palette;
@@ -622,6 +665,7 @@ int main() {
   restsAndLetsGo(*capture);
   readsInEveryPalette();
   selectsInReadableColors(*capture);
+  followsThePointerWithoutALayout(*capture);
   followsThePalette(*capture);
   drawsMoreWithEachFrame(*capture);
   restsWithAFullTexture(*capture, EngineEditorView::kDrawBudget);

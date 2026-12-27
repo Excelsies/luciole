@@ -174,7 +174,7 @@ namespace {
 } // namespace
 
 std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
-    PageContext& page, std::function<std::uint32_t()> modifiers,
+    PageContext& page, std::function<void()> redraw, std::function<std::uint32_t()> modifiers,
     std::function<void(const luciole::Location& file, LayoutRect at)> scripts,
     std::function<void(const luciole::Location& location)> launch, std::function<void(bool prose, bool on)> wrapChosen
 ) {
@@ -265,6 +265,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
           },
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
+      .redrawNeeded = std::move(redraw),
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
       .link = std::move(launch),
       .lateKey = [&page](const InputArea::KeyData& key) { return page.lateKey(keyboardEvent(key)); },

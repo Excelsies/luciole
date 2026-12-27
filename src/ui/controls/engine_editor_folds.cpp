@@ -425,8 +425,7 @@ void EngineEditorView::hoverFolds() {
   }
   auto& all = folds();
   if (std::exchange(all.hover, over) != over) {
-    m_dirty = true;
-    needFrame();
+    needRedraw();
   }
   if (over && !foldsKnown()) {
     askFolds();

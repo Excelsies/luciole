@@ -27,7 +27,8 @@ namespace luciole {
     std::function<void()> escape;
     std::function<void(const std::string& sentence)> refused; // an edit the model refused; nothing changed
     std::function<void()> frameNeeded;
-    std::function<std::uint32_t()> modifiers;                   // KeyMod bits held now
+    std::function<void()> redrawNeeded = nullptr; // the pointer alone changed something, which needs no layout
+    std::function<std::uint32_t()> modifiers;     // KeyMod bits held now
     std::function<void(InputArea& area)> focusWanted = nullptr; // an area inside the view wants the keyboard
     // The view's own commands, for a menu at a place in the scene.
     std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menuWanted = nullptr;

@@ -181,6 +181,15 @@ void EngineEditorView::needFrame() {
   }
 }
 
+void EngineEditorView::needRedraw() {
+  m_pointed = true;
+  if (hooks.redrawNeeded && visible()) {
+    hooks.redrawNeeded();
+  } else {
+    needFrame();
+  }
+}
+
 void EngineEditorView::whenSettled(std::move_only_function<void()> action) {
   m_text.whenSettled([alive = std::weak_ptr<int>(m_alive), action = std::move(action)] mutable {
     if (!alive.expired()) {
@@ -545,12 +554,15 @@ void EngineEditorView::refresh() {
     buildMeshes();
     markLayoutDirty(); // the bars, the caret and the list follow the text
     seekMark();
+  } else if (m_pointed) {
+    buildMeshes();
   }
 }
 
 bool EngineEditorView::settled() const {
   return !visible()
       || (!m_dirty
+          && !m_pointed
           && !m_painter.missing()
           && m_line->idle()
           && calm()

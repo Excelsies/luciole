@@ -243,6 +243,8 @@ private:
   void restartBlink();
   void stopBlink();
   void needFrame();
+  // The pointer alone changed what is to be drawn, which moves nothing.
+  void needRedraw();
   void layoutBars(Renderer& renderer);
   void placeList();
   // Runs `action` once the positions are the engine's, if the view is still there.
@@ -662,7 +664,8 @@ private:
   std::vector<luciole::editing::RowCells> m_cells;
   std::uint32_t m_widest = 0; // cells of the widest row seen
 
-  bool m_dirty = true; // the meshes are not what is to be shown
+  bool m_dirty = true;    // the meshes are not what is to be shown
+  bool m_pointed = false; // the same, but only by what the pointer is over
   Signal<>::ScopedConnection m_paletteConn;
   Color m_lineColor;
   Color m_caretColor;

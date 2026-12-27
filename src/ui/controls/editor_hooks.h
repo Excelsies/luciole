@@ -32,6 +32,9 @@ struct EditorHooks {
   std::function<void()> escape;
   // The view has something new to draw: update() wants a call before the next layout.
   std::function<void()> frameNeeded;
+  // The same for what only the pointer changed, a link or the signs of folds: update() then leaves the layout as it is.
+  // frameNeeded is called when unset.
+  std::function<void()> redrawNeeded;
   // The keyboard modifiers held now (KeyMod bits), for the pointer; none when unset.
   std::function<std::uint32_t()> modifiers;
   // An area inside the view wants the keyboard. Without it there is no find bar, whose fields need it.

@@ -147,6 +147,28 @@ namespace {
     TEST_CHECK(rig.pixels.at(static_cast<int>(x + at->x) + 2, static_cast<int>(y + at->y) + 2) == background);
   }
 
+  // The signs of the parts that fold come with the pointer, by a frame that asks for no layout.
+  void redrawsForThePointer(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.rs", "fn a() {\n    a();\n}\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.rs");
+    float x = 0;
+    float y = 0;
+    Node::absolutePosition(view(rig), x, y);
+    const auto move = [&](float beside) { rig.dispatcher.pointerMotion(x + beside, y + 20, ++rig.serial); };
+    // Inside the gutter, past the edge that resizes the preview.
+    constexpr float kGutter = 10;
+    rig.dispatcher.pointerEnter(x + kGutter, y + 20, ++rig.serial);
+    rig.settle();
+    move(150);
+    rig.settle();
+    const auto asked = rig.frameRequests;
+    const auto redraws = rig.redraws;
+    move(kGutter);
+    TEST_CHECK(rig.redraws == redraws + 1 && rig.frameRequests == asked);
+  }
+
   void asksBeforeReplacing(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "mine\n");
@@ -2009,6 +2031,7 @@ int main(int argc, char** argv) {
   wrapsByTheKindOfText(*capture);
   listsWhatTheFileDeclares(*capture);
   goesToPlaces(*capture);
+  redrawsForThePointer(*capture);
   asksBeforeReplacing(*capture);
   asksAgainAboutAThirdVersion(*capture);
   replacesTheQuestion(*capture);

@@ -173,6 +173,7 @@ namespace luciole::test::edit {
     int asks = 0;
     int dismissals = 0;
     int frameRequests = 0;
+    int redraws = 0;   // frames for the pointer alone
     int refreshes = 0; // listings the page would list anew after a save: Recent's, which does not watch its files
     int reveals = 0;   // cursors the editor had to put back; none while the model keeps the cursor on a replaced file
     int width = kWidth;
@@ -247,6 +248,7 @@ namespace luciole::test::edit {
           .menu = [this](auto groups, LayoutRect) { menu = std::move(groups); },
           .uses = [this](auto asked) { uses = std::move(asked); },
           .open = [this](const Location& file) { opens.push_back(file); },
+          .redrawNeeded = [this] { ++redraws; },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
           .link = [this](const Location& address) { links.push_back(address.uri()); },
           .lateKey =

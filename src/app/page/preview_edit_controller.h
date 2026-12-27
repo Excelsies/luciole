@@ -112,6 +112,9 @@ namespace luciole {
       std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menu;
       std::function<void(Uses uses)> uses;
       std::function<void(const Location& file)> open;
+      // Optional: a frame for what only the pointer changed in the editor, which needs no layout. Without it such a
+      // frame is asked for as any other.
+      std::function<void()> redrawNeeded = nullptr;
       // Optional: the user's scripts, to run one on the edited file, which has no unsaved changes then. Without it the
       // editor's menu does not offer them.
       std::function<void(const Location& file)> scripts = nullptr;

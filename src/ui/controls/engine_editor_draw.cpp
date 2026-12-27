@@ -33,6 +33,7 @@ void EngineEditorView::buildMeshes() {
     return; // tried again with the next frame that is asked for
   }
   m_dirty = false;
+  m_pointed = false;
   keepPicture(range);
   // A caret that is not in view does not blink.
   if (m_caretBatch->quads() == 0) {
