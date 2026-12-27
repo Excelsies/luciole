@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app_rig.h"
+#include "incant/engine_path.h"
 #include "late_engine.h"
 
 #include <chrono>
@@ -9,9 +10,12 @@
 #include <format>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
+#include <print>
 #include <source_location>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 #include <xkbcommon/xkbcommon-keysyms.h>
 
@@ -117,4 +121,39 @@ namespace luciole::test {
       TEST_CHECK(bar().enableAvailable && !page().hasKeys() && !page().editorFocused());
     }
   };
+
+  inline void
+  same(std::string_view is, std::string_view wants, std::source_location caller = std::source_location::current()) {
+    if (is != wants) {
+      std::println("line {}: '{}', and not '{}'", caller.line(), is, wants);
+      TEST_CHECK(false);
+    }
+  }
+
+  // A press on a drive: the folder comes once that is mounted, if it ever is.
+  inline void pressDrive(Rig& rig) {
+    rig.context().opensFolder();
+    rig.context().dispatcher().setFocus(rig.list()->focusArea());
+    rig.frames();
+    TEST_CHECK(!rig.page().hasKeys() && !rig.page().editorFocused());
+  }
+
+  // Runs all cases, or the one that the command line names.
+  using Case = std::pair<std::string_view, void (*)(const LateEngine&)>;
+  inline int runCases(int argc, char** argv, std::initializer_list<Case> cases) {
+    if (!incant::findEngine(incant::EnginePlaces::fromProcess())) {
+      std::println("skipped, as there is no text engine");
+      return 77;
+    }
+    const LateEngine engine;
+    bool ran = false;
+    for (const auto& [name, test] : cases) {
+      if (argc < 2 || name == argv[1]) {
+        std::println("{}", name);
+        test(engine);
+        ran = true;
+      }
+    }
+    return ran ? 0 : 1;
+  }
 } // namespace luciole::test
