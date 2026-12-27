@@ -28,7 +28,8 @@ namespace {
     rig.edit("bed.rs");
     rig.key(XKB_KEY_Tab);
     rig.type("x");
-    TEST_CHECK(rig.saved("bed.rs").ends_with("xwater();\n") && rig.edits("bed.rs"));
+    TEST_CHECK(rig.saved("bed.rs").ends_with("xwater();\n"));
+    rig.until([&] { return rig.edits("bed.rs"); });
     TEST_CHECK(files.read("bed.rs") != "xwater();\n" && files.untouched());
   }
 
@@ -153,8 +154,8 @@ namespace {
         rig.key(XKB_KEY_Return);
         rig.until([&] { return rig.folder() == "/garden/shed"; });
         rig.key(XKB_KEY_Left, kAlt);
-        rig.until([&] { return rig.folder() == "/garden"; });
-        rig.frames(300ms); // the cursor goes back to where it was
+        rig.until([&] { return rig.folder() == "/garden" && rig.cursorAt() == "shed"; }); // where it was
+        rig.frames();
         rig.choose("tools.txt");
         rig.until([&] { return rig.shownName() == "tools.txt" && rig.bar().enableAvailable; });
         rig.frames();
@@ -338,16 +339,17 @@ namespace {
     rig.key(XKB_KEY_F2);
     rig.compose("bath");
     rig.until([&] { return rig.context().activePopup().kind() == ActivePopup::Kind::RenameUses; });
-    rig.frames(600ms);
-    auto* const name = AppRig::find<Input>(rig.context().activePopup().scene());
-    TEST_CHECK(name != nullptr);
-    SAME(name->value(), "bath");
+    rig.until([&] {
+      const auto* const name = AppRig::find<Input>(rig.context().activePopup().scene());
+      return name != nullptr && name->value() == "bath";
+    });
     rig.key(XKB_KEY_Escape);
     rig.until([&] { return !rig.page().popup(); });
     rig.key('o', kCtrl | KeyMod::Shift);
     rig.compose("q");
     rig.key('h', kCtrl);
     rig.compose("z");
+    rig.until([&] { return rig.editor()->line().idle(); });
     rig.frames(1500ms);
     engine.delay(0, 0, 1);
     rig.key(XKB_KEY_Escape);
@@ -479,7 +481,8 @@ namespace {
     rig.key(XKB_KEY_Escape);
     rig.until([&] { return !rig.page().popup(); });
     rig.frames(200ms);
-    TEST_CHECK(rig.edits("bed.rs") && !rig.page().hasKeys());
+    rig.until([&] { return rig.edits("bed.rs"); });
+    TEST_CHECK(!rig.page().hasKeys());
     // Whether to save before the editor closes, as the user asked.
     rig.key(XKB_KEY_Escape);
     rig.until([&] { return rig.asks(); });

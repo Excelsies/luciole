@@ -223,6 +223,7 @@ namespace {
       TEST_CHECK(!rig.page().popup());
       rig.press(1054, 70);
       TEST_CHECK(rig.context().activePopup().kind() == ActivePopup::Kind::Menu);
+      rig.until([&] { return rig.editor()->line().idle(); }); // each of these keys had its turn
       rig.frames(700ms);
       engine.delay(0, 0, 1);
       TEST_CHECK(files.names() == left && files.trashed() == 1 && !fs::exists(files.opened()));
@@ -244,6 +245,7 @@ namespace {
       rig.type("x");
       rig.press(1054, 70);
       const auto menu = rig.context().activePopup().generation();
+      rig.until([&] { return rig.editor()->line().idle(); }); // else the letter is for the text again after the click
       rig.frames(900ms);
       engine.delay(0, 0, 1);
       TEST_CHECK(rig.context().activePopup().kind() == ActivePopup::Kind::Menu);
@@ -293,7 +295,7 @@ namespace {
     rig.until([&] { return rig.editor()->composing() == "\u00b4"; });
     rig.key(XKB_KEY_Escape);
     rig.frames();
-    TEST_CHECK(rig.edits("bed.rs") && rig.editor()->composing().empty());
+    rig.until([&] { return rig.edits("bed.rs") && rig.editor()->composing().empty(); });
     rig.remove();
     same(rig.saved("bed.rs"), "ater();\n");
     TEST_CHECK(files.untouched());
@@ -324,7 +326,7 @@ namespace {
       rig.back();
       rig.until([&] { return !rig.bar().notice.empty(); });
       same(rig.bar().notice, "bed.rs is hidden, and the list does not show hidden files. You are still in plant.rs.");
-      TEST_CHECK(rig.edits("plant.rs"));
+      rig.until([&] { return rig.edits("plant.rs"); });
     }
   }
 
@@ -365,7 +367,7 @@ namespace {
     // It selects nothing when it is moved after a click.
     rig.drag(text.x + 60, text.y + 10, text.x + 120, text.y + 10, BTN_MIDDLE);
     rig.frames();
-    TEST_CHECK(rig.edits("bed.rs"));
+    rig.until([&] { return rig.edits("bed.rs"); });
     rig.type("y");
     same(rig.saved("bed.rs"), "xywater();\n");
   }
@@ -400,7 +402,7 @@ namespace {
     rig.edit("bed.rs");
     rig.key(XKB_KEY_F12);
     rig.type("x");
-    rig.until([&] { return rig.edits("plant.rs") && rig.bar().unsaved && rig.editor()->line().idle(); });
+    rig.until([&] { return rig.edits("plant.rs") && rig.bar().unsaved; });
     rig.key(XKB_KEY_Escape);
     rig.back();
     rig.until([&] { return rig.asks(); });
@@ -415,8 +417,9 @@ namespace {
   }
 
   // The user closes the editor while it is on its way to another file, which then does not come.
+  // The bar says so when the command had still to wait for a key before it, as with all that was typed and not done.
   void stopsOnTheWay(const LateEngine& engine) {
-    for (const bool changed : {false, true}) {
+    for (const auto& [changed, waits] : {std::pair(false, false), {true, false}, {true, true}}) {
       const Garden files;
       Rig rig(files);
       rig.edit("bed.rs");
@@ -424,11 +427,13 @@ namespace {
         rig.key(XKB_KEY_End);
         rig.type(" ");
         rig.key(XKB_KEY_Home);
-        rig.until([&] { return rig.bar().unsaved && rig.editor()->line().idle(); });
+        rig.until([&] { return rig.edits("bed.rs") && rig.bar().unsaved; });
       }
       engine.delay(400, 400, 1);
+      if (waits) {
+        rig.key(XKB_KEY_Home);
+      }
       rig.key(XKB_KEY_F12);
-      rig.frames(50ms);
       rig.click(rig.slot()->stopEditingButton());
       if (changed) {
         rig.until([&] { return rig.asks(); });
@@ -436,9 +441,36 @@ namespace {
         rig.answer("No");
       }
       rig.until([&] { return rig.page().hasKeys() && !rig.bar().editing; });
+      rig.until([&] { return !waits || rig.bar().notice == kGivenUp; });
       rig.frames(1200ms);
       engine.delay(0, 0, 1);
-      TEST_CHECK(rig.page().hasKeys() && !rig.bar().editing && rig.shownName() == "bed.rs" && rig.bar().notice.empty());
+      TEST_CHECK(rig.page().hasKeys() && !rig.bar().editing && rig.shownName() == "bed.rs");
+      same(rig.bar().notice, waits ? std::string_view(kGivenUp) : "");
+      TEST_CHECK(files.untouched() && files.read("bed.rs") == kBed);
+    }
+  }
+
+  // The same once it is known where to go, and only the other file is looked at first.
+  void stopsBeforeItIsLeft(const LateEngine& /*engine*/) {
+    for (const bool changed : {false, true}) {
+      const Garden files;
+      Rig rig(files);
+      rig.jump();
+      if (changed) {
+        rig.type("x");
+        rig.until([&] { return rig.edits("plant.rs") && rig.bar().unsaved; });
+      }
+      rig.back();
+      rig.click(rig.slot()->stopEditingButton());
+      if (changed) {
+        rig.until([&] { return rig.asks(); });
+        rig.frames(500ms);
+        rig.answer("No");
+      }
+      rig.until([&] { return rig.page().hasKeys() && !rig.bar().editing; });
+      rig.frames(500ms);
+      TEST_CHECK(rig.page().hasKeys() && !rig.bar().editing && rig.shownName() == "plant.rs");
+      TEST_CHECK(files.untouched() && files.read("plant.rs") == kPlant);
     }
   }
 
@@ -590,6 +622,7 @@ int main(int argc, char** argv) {
       {"still", saysWhereTheUserIs},
       {"question", goesOnFromTheQuestion},
       {"stops", stopsOnTheWay},
+      {"stops-back", stopsBeforeItIsLeft},
       {"up", leavesTheText},
       {"commands", runsNoCommandOfTheList},
       {"covered", pressesWhatCoversTheList},
