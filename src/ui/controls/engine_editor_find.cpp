@@ -56,6 +56,7 @@ void EngineEditorView::openFind(const Turn& turn, bool replace) {
   }
   m_find->edits = m_text.answeredEdits();
   m_find->caret = rows().selections.empty() ? 0 : rows().selections.front().start();
+  m_find->caretLine = rows().caretLine;
   auto query = m_find->bar->query();
   if (m_find->bar->focused() != nullptr || matchSelected()) {
     m_find->bar->setQuery(query); // it goes on, with its pattern rather than the match selected for it
@@ -395,12 +396,21 @@ void EngineEditorView::findHeard(Cause cause) {
   if (!m_find) {
     return;
   }
-  // The file taken over again under the field: the caret stayed on its text, and the origin goes along with it.
+  // The file taken over again under the field: the caret stayed on its text, and the origin goes along with it, as does
+  // what was in view around it.
   const auto caret = rows().selections.empty() ? 0 : rows().selections.front().start();
   const auto before = std::exchange(m_find->caret, caret);
+  const auto lineBefore = std::exchange(m_find->caretLine, rows().caretLine);
   if (std::exchange(m_find->edits, m_text.answeredEdits()) != m_text.answeredEdits() && m_find->bar->focused()) {
-    m_find->origin =
-        caret >= before ? m_find->origin + (caret - before) : m_find->origin - std::min(before - caret, m_find->origin);
+    const auto along = [](std::uint32_t at, std::uint32_t from, std::uint32_t to) {
+      return to >= from ? at + (to - from) : at - std::min(from - to, at);
+    };
+    m_find->origin = along(m_find->origin, before, caret);
+    auto& view = m_find->view;
+    view.position = along(view.position, before, caret);
+    view.line = along(view.line, lineBefore, rows().caretLine);
+    const double lines = static_cast<double>(rows().caretLine) - lineBefore;
+    view.top = std::max(0.0, view.top + (lines * cellHeight()));
     m_find->opened.clear(); // of other lines
   }
   if (m_find->revision != m_text.revision()) {

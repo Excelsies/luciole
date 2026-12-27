@@ -303,6 +303,40 @@ namespace {
     TEST_CHECK(rig.selections() == Selections{range(12, 14)});
   }
 
+  // So does what was in view: what is not found any more leads back to the same picture of it.
+  void keepsTheViewOfTheOrigin(::test::SceneCapture& capture) {
+    const auto lines = [](int from, int to) {
+      std::string out;
+      for (int i = from; i < to; ++i) {
+        out += std::format("line {}\n", i);
+      }
+      return out;
+    };
+    const auto text = lines(100, 400) + "zebra\n" + lines(400, 700);
+    FindRig rig(capture, text);
+    rig.height = 600;
+    rig.select({caret(static_cast<std::uint32_t>(text.find("line 200")))});
+    rig.settle();
+    rig.view->scrollTo(0, rig.view->scrollY() + 200); // the bar does not cover the caret
+    rig.settle();
+    const auto y = rig.view->caretRect()->y;
+    for (const auto& now : {lines(10, 40) + text, text.substr(text.find("line 130"))}) {
+      rig.press('f', kCtrl);
+      rig.write("zebra");
+      rig.says("1 of 1");
+      TEST_CHECK(rig.selections().front().start() == rig.content().find("zebra"));
+      rig.text->reload(now);
+      rig.says("1 of 1");
+      rig.write("q");
+      rig.says("No matches");
+      TEST_CHECK(rig.selections() == Selections{caret(static_cast<std::uint32_t>(now.find("line 200")))});
+      const auto at = rig.view->caretRect();
+      TEST_CHECK(at && std::abs(at->y - y) < 1);
+      rig.press(XKB_KEY_Escape);
+      rig.settle();
+    }
+  }
+
   // The caret's line is not under the bar, also when it is a new one that is not here yet.
   void keepsTheCaretInView(::test::SceneCapture& capture) {
     std::string text;
@@ -581,6 +615,7 @@ int main() {
   waitsForNoPattern(*capture);
   changesTheQuestion(*capture);
   keepsTheOrigin(*capture);
+  keepsTheViewOfTheOrigin(*capture);
   keepsTheCaretInView(*capture);
   replacesAllOfAPatternOnlyWhenAllAreFound(*capture);
   findsPatternsInAnyFile(*capture);

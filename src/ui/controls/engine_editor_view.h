@@ -552,8 +552,9 @@ private:
     std::uint32_t origin = 0;                               // where the caret was when the query was begun
     Stand view;                                             // where the text stood then
     std::uint32_t caret = 0;                                // where it is now, after
-    std::uint64_t edits = 0;                                // that many of the text
-    bool towardOrigin = false;                              // show the first match from there once they are known
+    std::uint32_t caretLine = 0;
+    std::uint64_t edits = 0;   // that many of the text
+    bool towardOrigin = false; // show the first match from there once they are known
     struct Opened {
       std::uint32_t header = 0; // its first line
       std::uint32_t last = 0;
