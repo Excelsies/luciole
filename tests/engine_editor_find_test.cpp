@@ -5,6 +5,7 @@
 #include "ui/controls/input.h"
 
 #include <algorithm>
+#include <array>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -320,16 +321,26 @@ namespace {
     rig.view->scrollTo(0, rig.view->scrollY() + 200); // the bar does not cover the caret
     rig.settle();
     const auto y = rig.view->caretRect()->y;
-    for (const auto& now : {lines(10, 40) + text, text.substr(text.find("line 130"))}) {
+    const auto wrapped = rig.view->wrapped();
+    // The last time long lines, of which there are none, are whole again before it goes back.
+    const std::array now{lines(10, 40) + text, text.substr(text.find("line 130")), lines(20, 60) + text};
+    for (std::size_t i = 0; i < now.size(); ++i) {
+      const bool turns = i + 1 == now.size();
+      if (turns) {
+        rig.view->setWrapped(true);
+        rig.settle();
+      }
       rig.press('f', kCtrl);
       rig.write("zebra");
       rig.says("1 of 1");
       TEST_CHECK(rig.selections().front().start() == rig.content().find("zebra"));
-      rig.text->reload(now);
+      rig.text->reload(now[i]);
       rig.says("1 of 1");
+      rig.view->setWrapped(wrapped && !turns);
+      rig.settle();
       rig.write("q");
       rig.says("No matches");
-      TEST_CHECK(rig.selections() == Selections{caret(static_cast<std::uint32_t>(now.find("line 200")))});
+      TEST_CHECK(rig.selections() == Selections{caret(static_cast<std::uint32_t>(now[i].find("line 200")))});
       const auto at = rig.view->caretRect();
       TEST_CHECK(at && std::abs(at->y - y) < 1);
       rig.press(XKB_KEY_Escape);

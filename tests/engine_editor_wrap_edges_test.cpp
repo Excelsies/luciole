@@ -389,6 +389,130 @@ namespace {
     TEST_CHECK(rig.top() > text.size() / 2);
   }
 
+  // The same when the next key comes at any moment, before or after an answer to the one before it: also when that
+  // leads from a match far away to one that was in view when finding began.
+  void goesBackAtAnyMoment(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    std::string text;
+    for (int i = 0; i < 3000; ++i) {
+      text += std::format("line {} of a text that is long enough to be broken in a narrow view\n", i);
+      text += i == 2500 ? "jz\n" : i == 900 ? "j\n" : "";
+    }
+    for (const bool wrapped : {true, false}) {
+      Rig rig(capture, text);
+      rig.width = 360;
+      rig.height = 300;
+      rig.view->setWrapped(wrapped);
+      rig.view->hooks.focusWanted = [&rig](InputArea& area) { rig.dispatcher.setFocus(&area); };
+      rig.focus();
+      rig.settle();
+      rig.select({caret(static_cast<std::uint32_t>(text.find("line 900 ")))});
+      rig.settle();
+      rig.view->scrollTo(0, rig.view->scrollY() + 90);
+      rig.settle();
+      const auto begun = rig.view->scrollY();
+      rig.key('f', KeyMod::Ctrl);
+      rig.settle();
+      const auto stands = [&] {
+        rig.settle();
+        TEST_CHECK(std::abs(rig.view->scrollY() - begun) < 1);
+      };
+      const auto says = [&](std::string_view outcome) {
+        Rig::until([&] { return rig.view->findBar()->outcome() == outcome && rig.text->settled(); });
+      };
+      for (int wait = 0; wait <= 210; wait += 15) {
+        for (const bool nothing : {true, false}) {
+          if (!nothing) {
+            rig.key('j', 0, 'j');
+            stands();
+          }
+          engine.delay(40, 40, 0);
+          rig.key('z', 0, 'z'); // far away
+          const auto next = std::chrono::steady_clock::now() + std::chrono::milliseconds(wait);
+          while (std::chrono::steady_clock::now() < next) {
+            rig.frame();
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+          }
+          if (nothing) {
+            rig.key('q', 0, 'q');
+            says("No matches");
+          } else {
+            rig.key(XKB_KEY_BackSpace);
+            says("1 of 2");
+          }
+          stands();
+          engine.delay(0, 0, 0);
+          rig.key(XKB_KEY_a, KeyMod::Ctrl);
+          rig.key(XKB_KEY_BackSpace);
+          stands();
+        }
+      }
+    }
+  }
+
+  // A return that never came to be drawn is over with a scroll, and does not come with a later motion.
+  void forgetsAReturnWithAScroll(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 600; ++i) {
+      text += std::format("line {}\n", i);
+    }
+    for (const bool wrapped : {true, false}) {
+      Rig rig(capture, text);
+      rig.view->setWrapped(wrapped);
+      rig.view->hooks.focusWanted = [&rig](InputArea& area) { rig.dispatcher.setFocus(&area); };
+      rig.focus();
+      rig.settle();
+      rig.select({caret(static_cast<std::uint32_t>(text.find("line 300")))});
+      rig.settle();
+      rig.key('f', KeyMod::Ctrl);
+      rig.type("line 500");
+      rig.settle();
+      rig.type("q");
+      rig.view->setShown(false);
+      Rig::until([&] {
+        return rig.text->settled()
+            && rig.text->rows().selections.front() == caret(static_cast<std::uint32_t>(text.find("line 300")));
+      });
+      rig.view->setShown(true);
+      rig.view->scrollToLine(400);
+      rig.settle();
+      rig.focus();
+      rig.key(XKB_KEY_Right);
+      rig.settle();
+      const auto caret = rig.view->caretRect();
+      TEST_CHECK(caret && caret->y >= 0 && caret->y < caret->height); // as it was above what was in view
+    }
+  }
+
+  // When most of a text goes, its end is shown until the rows around the caret are there, and never what is past it.
+  void showsNothingPastTheEnd(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    std::string text;
+    for (int i = 0; i < 3000; ++i) {
+      text += std::format("line {}\n", i);
+    }
+    for (const bool wrapped : {true, false}) {
+      Rig rig(capture, text);
+      rig.view->setWrapped(wrapped);
+      rig.focus();
+      rig.settle();
+      rig.key(XKB_KEY_End, KeyMod::Ctrl);
+      rig.settle();
+      rig.text->edit(request::select({{.anchor = 0, .head = static_cast<std::uint32_t>(text.find("line 2900"))}}));
+      rig.settle();
+      engine.delay(60, 60, 0);
+      rig.key(XKB_KEY_Delete);
+      Rig::until([&] { return rig.text->settled(); });
+      std::size_t frames = 0;
+      for (bool rests = false; !rests; ++frames) {
+        rests = rig.view->settled();
+        rig.frame();
+        const auto last = rig.view->cellRect(rig.text->rows().lineCount - 1, 0);
+        TEST_CHECK(!last || last->y >= 0);
+      }
+      TEST_CHECK(frames > 1);
+      engine.delay(0, 0, 0);
+    }
+  }
+
   // Keys that go by rows need no frame for the engine to know which those are.
   void goesByRowsWithoutAFrame(::test::SceneCapture& capture) {
     const std::string text = "fn one() {\n    let a = 1;\n    let b = 2;\n}\nx" + std::string(100, 'y') + "\nend\n";
@@ -518,6 +642,9 @@ int main() {
   endsLineDrags(*capture);
   followsANameInsteadOfDragging(*capture);
   goesBackToWhereFindingBegan(*capture, engine);
+  goesBackAtAnyMoment(*capture, engine);
+  forgetsAReturnWithAScroll(*capture);
+  showsNothingPastTheEnd(*capture, engine);
   goesByRowsWithoutAFrame(*capture);
   Listener listener;
   scrollsWhileALayoutComes(*capture, listener);

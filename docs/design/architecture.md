@@ -369,6 +369,7 @@ With long lines wrapped (`EngineEditorView::setWrapped`), the engine breaks them
 - The engine says how many cells a character takes, marks included, and it is drawn in them: a wider one is made smaller, a narrower one stands in their middle.
 - The engine leaves out hidden lines itself, so no lines below them are read apart. The room for an element is under the last row of its line, which the engine tells for the lines the layout lists, at most 1,000; elements below other lines are not shown.
 - A drag by whole lines reads the end of a line that is not known, and an input method gets at most about 4,000 bytes around the caret.
+- Where the view stands after a new width and a key hangs on which of the two the engine answers first, when they come within one answer of each other. The caret is in view in either case.
 - A text over 32 MiB has whole lines, also when it grows to that while it is edited, until wrapping is turned on anew. A view that closes leaves the text as it is, and the next one lays it out as it wants or ends that.
 
 [EdgeScroll](../../src/ui/controls/edge_scroll.h) scrolls both the editor and the view of changes while a drag is past the edge; its timer runs only then.

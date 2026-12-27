@@ -165,6 +165,19 @@ namespace {
     }
   }
 
+  // A word that ends in a joiner has its blank, with whole lines and with broken ones.
+  void keepsTheBlankAfterAWord(::test::SceneCapture& capture) {
+    const auto word = utf8(0x0D28) + utf8(0x0D4D) + utf8(0x200D);
+    for (const bool wrapped : {false, true}) {
+      Rig rig(capture, word + " a\n");
+      rig.view->setWrapped(wrapped);
+      rig.settle();
+      const auto first = *rig.view->cellRect(0, 0);
+      const auto next = *rig.view->cellRect(0, static_cast<std::uint32_t>(word.size()) + 1);
+      TEST_CHECK(std::abs(next.x - first.x - (2 * first.width)) < 0.1F);
+    }
+  }
+
   // A joiner at the end of a row is read with the row the line goes on in.
   void readsOnInTheNextRow(::test::SceneCapture& capture) {
     std::string word;
@@ -173,7 +186,7 @@ namespace {
     }
     std::size_t ends = 0;
     for (const int width : {200, 209, 218, 227}) {
-      Rig rig(capture, word + "\n" + utf8(0x0645) + utf8(0x200C) + "\n");
+      Rig rig(capture, word + "\n" + utf8(0x0645) + utf8(0x200C) + "\n" + utf8(0x062E) + "\n");
       rig.view->setWrapped(true);
       rig.width = width;
       const auto pixels = rig.settle();
@@ -282,6 +295,7 @@ int main() {
   inCode(*capture);
   if (const Rig rig(*capture, "a"); rig.view->mayWrap()) {
     marksWithoutACell(*capture);
+    keepsTheBlankAfterAWord(*capture);
     readsOnInTheNextRow(*capture);
     inEachRowOfTheEngine(*capture);
   }

@@ -124,6 +124,28 @@ namespace {
     }
   }
 
+  // What somebody else does to the text of a hidden view, such as a line that needs a wider column of numbers, waits
+  // until it is shown.
+  void asksNothingWhileHidden(::test::SceneCapture& capture, Listener& listener) {
+    std::string text;
+    for (int i = 0; i < 998; ++i) {
+      text += "a line\n";
+    }
+    WrapRig rig(capture, text);
+    rig.settle();
+    rig.view->setShown(false);
+    (void)listener.asked();
+    rig.text->edit(request::changePlaces("a line", "a\nb\nc", {0}));
+    Rig::until([&] { return rig.text->settled(); });
+    TEST_CHECK(rig.rows().lineCount == 1001);
+    auto asked = listener.asked();
+    TEST_CHECK(!asked.contains(kLayOut) && !asked.contains(kLook) && all(asked) == 1);
+    rig.view->setShown(true);
+    rig.settle();
+    asked = listener.asked();
+    TEST_CHECK(asked[kLayOut] == 1);
+  }
+
   // Of a text that takes long to count, no layout is asked for before the one before it is there.
   void oneAtATime(::test::SceneCapture& capture, Listener& listener) {
     WrapRig rig(capture, prose(12'000'000));
@@ -242,6 +264,7 @@ int main() {
   Listener listener;
   asksNothingNewForWholeLines(*capture, listener);
   asksSparingly(*capture, listener);
+  asksNothingWhileHidden(*capture, listener);
   oneAtATime(*capture, listener);
   return 0;
 }
