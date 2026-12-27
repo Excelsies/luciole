@@ -261,7 +261,7 @@ namespace {
       // To the list, unless the editor has it stand behind what waits. A window that was closed right before is there
       // until the main loop goes on.
       const bool leads =
-          m_asked || (!m_rig.page().popup() && (!m_rig.page().editorFocused() || m_rig.editor()->settled()));
+          m_asked || (!m_rig.page().popup() && (!m_rig.page().editorFocused() || m_rig.editor()->line().idle()));
       m_rig.key(XKB_KEY_Escape);
       m_asked = true;
       say("Escape");
