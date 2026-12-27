@@ -146,21 +146,23 @@ namespace luciole {
         ++token;
       }
       const bool covered = token != row.tokens.end() && token->start <= cell.byte;
-      const auto other = editing::drawnOtherwise(row.text, cell.byte, cell.end);
-      if (other && (other->hides || cell.cells == 0)) {
+      const auto other = editing::drawnOtherwise(row.text, cell.byte, cell.end, row.next);
+      if (cell.cells == 0 || (other && other->hides)) {
         // A line where the next character starts tells of what has no room of its own.
         const auto end = static_cast<double>(cell.column + cell.cells);
         batch.addRect(x + (end * cellWide), y, std::max(1.0, std::round(m_scale)), m_cellHeight, m_quiet);
       }
-      const auto shown = other ? std::string_view(other->text) : character;
-      const bool stands = other && other->stands;
-      if (shown == " " || shown == "\t" || (stands && cell.cells == 0)) {
+      if (cell.cells == 0) {
         continue;
       }
-      if (const auto* slot = glyph(shown, std::max(1U, cell.cells))) {
+      const auto shown = other ? std::string_view(other->text) : character;
+      const bool stands = other && other->stands;
+      if (shown == " " || shown == "\t") {
+        continue;
+      }
+      if (const auto* slot = glyph(shown, cell.cells)) {
         const auto& color = stands ? m_quiet : covered ? m_colors.at(static_cast<std::size_t>(token->kind)) : m_plain;
-        const auto column = cell.cells == 0 && cell.column > 0 ? cell.column - 1 : cell.column;
-        batch.addGlyph(*slot, x + (column * cellWide), y, color);
+        batch.addGlyph(*slot, x + (cell.column * cellWide), y, color);
       }
     }
     if (row.cut) {

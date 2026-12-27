@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <glib.h>
+#include <utility>
 
 namespace luciole::editing {
   namespace {
@@ -19,6 +20,12 @@ namespace luciole::editing {
         Range{0x2060, 0x206F},   Range{0x3164, 0x3164}, Range{0xFE00, 0xFE0F},   Range{0xFEFF, 0xFEFF},
         Range{0xFFA0, 0xFFA0},   Range{0xFFF0, 0xFFF8}, Range{0x1BCA0, 0x1BCA3}, Range{0x1D173, 0x1D17A},
         Range{0xE0000, 0xE0FFF},
+    };
+
+    // Unicode's Prepended_Concatenation_Mark: signs of the category Format that are drawn, with the digits after them.
+    constexpr std::array kSigns{
+        Range{0x0600, 0x0605}, Range{0x06DD, 0x06DD},   Range{0x070F, 0x070F},   Range{0x0890, 0x0891},
+        Range{0x08E2, 0x08E2}, Range{0x110BD, 0x110BD}, Range{0x110CD, 0x110CD},
     };
 
     // Unicode's Emoji, without the digits, the halves of flags and the colors of skin, and with room for new ones.
@@ -78,8 +85,9 @@ namespace luciole::editing {
 
     bool unseen(gunichar c) {
       switch (g_unichar_type(c)) {
-      case G_UNICODE_CONTROL:
       case G_UNICODE_FORMAT:
+        return !in(kSigns, c);
+      case G_UNICODE_CONTROL:
       case G_UNICODE_LINE_SEPARATOR:
       case G_UNICODE_PARAGRAPH_SEPARATOR:
         return true;
@@ -144,6 +152,16 @@ namespace luciole::editing {
       }
     }
 
+    // Whether a joiner after `letter` and the sign that takes its vowel away writes the form for the end of a word: the
+    // letters of Malayalam that have one of their own, a chillu, and the ta of Bengali.
+    bool endsWord(gunichar letter, gunichar sign) {
+      constexpr std::array kChillus{
+          Range{0x0D15, 0x0D15}, Range{0x0D23, 0x0D23}, Range{0x0D28, 0x0D28},
+          Range{0x0D30, 0x0D30}, Range{0x0D32, 0x0D33},
+      };
+      return (sign == 0x0D4D && in(kChillus, letter)) || (sign == 0x09CD && letter == 0x09A4);
+    }
+
     // Whether `selector` picks one of the forms that `c` has.
     bool hasForm(gunichar c, gunichar selector) {
       if (within(selector, 0xFE0E, 0xFE0F)) {
@@ -197,7 +215,8 @@ namespace luciole::editing {
     // Goes through a character and sorts what is unseen in it.
     class Reader {
     public:
-      Reader(std::string_view text, std::size_t begin, std::size_t end) : m_text(text), m_at(begin), m_end(end) {}
+      Reader(std::string_view text, std::size_t begin, std::size_t end, std::string_view next)
+          : m_text(text), m_at(begin), m_end(end), m_next(next) {}
 
       std::optional<Drawn> read() {
         Drawn out;
@@ -235,11 +254,13 @@ namespace luciole::editing {
       }
 
     private:
-      gunichar codeAt(std::size_t at) const { return editing::codeAt(m_text, at); }
+      gunichar codeAt(std::size_t at) const {
+        return at < m_text.size() ? editing::codeAt(m_text, at) : editing::codeAt(m_next, at - m_text.size());
+      }
       std::size_t lengthAt(std::size_t at) const { return editing::lengthAt(m_text, at); }
 
       void keep(gunichar c, bool hidden) {
-        m_before = c;
+        m_secondBefore = std::exchange(m_before, c);
         const bool color = within(c, 0x1F3FB, 0x1F3FF);
         if (!hidden && !color) {
           m_bearer = c;
@@ -254,6 +275,10 @@ namespace luciole::editing {
         const auto after = m_at + lengthAt(m_at);
         const auto next = codeAt(after);
         if (c == kJoiner && in(kEmoji, m_bearer) && in(kEmoji, next)) {
+          return after;
+        }
+        const bool goesOn = next != 0 && (g_unichar_isalnum(next) != FALSE || unseen(next) || joinedScript(next));
+        if (c == kJoiner && endsWord(m_secondBefore, m_before) && !goesOn) {
           return after;
         }
         if (c == kJoiner || c == kNonJoiner) {
@@ -284,7 +309,9 @@ namespace luciole::editing {
       std::string_view m_text;
       std::size_t m_at;
       std::size_t m_end;
+      std::string_view m_next;                // after the text
       gunichar m_before = 0;                  // the code point before, of those that belong there
+      gunichar m_secondBefore = 0;            // and the one before that
       gunichar m_bearer = 0;                  // the one before without its selector and its color of skin
       std::optional<GUnicodeScript> m_letter; // of the letter before, whatever marks are on it
     };
@@ -295,11 +322,12 @@ namespace luciole::editing {
     return codeAt(text, at) == kFlag ? std::max(regionEnd(text, name), at) : at;
   }
 
-  std::optional<Drawn> drawnOtherwise(std::string_view text, std::size_t begin, std::size_t end) {
+  std::optional<Drawn>
+  drawnOtherwise(std::string_view text, std::size_t begin, std::size_t end, std::string_view next) {
     const auto first = static_cast<unsigned char>(text[begin]);
     if (end - begin == 1 && first >= 0x20 && first != 0x7F) {
       return std::nullopt; // as most are
     }
-    return Reader(text, begin, end).read();
+    return Reader(text, begin, end, next).read();
   }
 } // namespace luciole::editing

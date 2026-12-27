@@ -129,6 +129,78 @@ namespace {
     });
   }
 
+  // The engine counts a long run of marks as several characters, of which only the first has a cell. A line tells of
+  // the others, and none of them is drawn on the next letter.
+  void marksWithoutACell(::test::SceneCapture& capture) {
+    const auto marked = [](int marks) {
+      std::string out = "a";
+      for (int i = 0; i < marks; ++i) {
+        out += utf8(0x0301);
+      }
+      return out;
+    };
+    const auto text = marked(130) + "bc\n" + marked(127) + "bc\n"; // 255 bytes are one character
+    Rig rig(capture, text);
+    rig.view->setWrapped(true);
+    rig.settle();
+    const auto& characters = rig.text->rows().rows.front().characters;
+    TEST_CHECK(characters.size() == 8 && characters[1] == 1 && characters[3] == 0);
+    rig.select({caret(static_cast<std::uint32_t>(text.size()))});
+    const auto pixels = rig.settle();
+    const auto one = *rig.view->cellRect(0, 1 + (130 * 2));
+    const auto other = *rig.view->cellRect(1, 1 + (127 * 2));
+    for (int y = 0; y < static_cast<int>(one.height); ++y) {
+      const auto edge = static_cast<int>(std::round(one.x));
+      TEST_CHECK(
+          pixels.at(edge, static_cast<int>(std::round(one.y)) + y)
+          == pixels.at(edge, static_cast<int>(std::round(one.y)))
+      );
+      for (int x = -static_cast<int>(one.width); x < static_cast<int>(one.width * 2); x += x == -1 ? 2 : 1) {
+        const auto left = edge + x;
+        TEST_CHECK(
+            pixels.at(left, static_cast<int>(std::round(one.y)) + y)
+            == pixels.at(left, static_cast<int>(std::round(other.y)) + y)
+        );
+      }
+    }
+  }
+
+  // A joiner at the end of a row is read with the row the line goes on in.
+  void readsOnInTheNextRow(::test::SceneCapture& capture) {
+    std::string word;
+    for (int i = 0; i < 30; ++i) {
+      word += utf8(0x0645) + utf8(0x06CC) + utf8(0x200C) + utf8(0x062E);
+    }
+    std::size_t ends = 0;
+    for (const int width : {200, 209, 218, 227}) {
+      Rig rig(capture, word + "\n" + utf8(0x0645) + utf8(0x200C) + "\n");
+      rig.view->setWrapped(true);
+      rig.width = width;
+      const auto pixels = rig.settle();
+      const auto& rows = rig.text->rows().rows;
+      const auto cell = *rig.view->cellRect(0, 0);
+      // The line that tells of one is where the next character would start.
+      const auto told = [&](std::size_t row, std::uint32_t columns) {
+        const auto x = static_cast<int>(std::round(cell.x + (static_cast<float>(columns) * cell.width)));
+        const auto y = static_cast<int>(std::round(cell.y + (static_cast<float>(row) * cell.height)));
+        for (int down = 0; down < static_cast<int>(cell.height); ++down) {
+          if (pixels.at(x, y + down) == pixels.at(x + 3, y + down)) {
+            return false;
+          }
+        }
+        return true;
+      };
+      for (std::size_t i = 0; i < rows.size(); ++i) {
+        const luciole::editing::RowCells cells(rows[i].text, rows[i].characters, 0);
+        if (rows[i].text.ends_with(utf8(0x200C))) {
+          ends += rows[i].goesOn ? 1 : 0;
+          TEST_CHECK(told(i, cells.columns()) == !rows[i].goesOn);
+        }
+      }
+    }
+    TEST_CHECK(ends > 0);
+  }
+
   // All that Unicode lists to be ignored, in the characters as the engine cuts them for broken lines.
   void inEachRowOfTheEngine(::test::SceneCapture& capture) {
     std::string text;
@@ -209,6 +281,8 @@ int main() {
   inTheViewOfChanges(*capture);
   inCode(*capture);
   if (const Rig rig(*capture, "a"); rig.view->mayWrap()) {
+    marksWithoutACell(*capture);
+    readsOnInTheNextRow(*capture);
     inEachRowOfTheEngine(*capture);
   }
   return 0;

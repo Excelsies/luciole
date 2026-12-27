@@ -43,6 +43,17 @@ namespace {
     return out;
   }
 
+  // The signs that the scripts of the Near East and India write around or over digits: of Unicode's category Format,
+  // and seen.
+  void signsAreSeen() {
+    for (const char32_t c :
+         {0x0600, 0x0601, 0x0602, 0x0603, 0x0604, 0x0605, 0x06DD, 0x070F, 0x0890, 0x0891, 0x08E2, 0x110BD, 0x110CD}) {
+      const auto sign = utf8(std::u32string(1, c) + U"\u0661\u0662");
+      const auto alone = utf8(std::u32string(1, c));
+      TEST_CHECK(!drawnOtherwise(sign, 0, alone.size()) && !drawnOtherwise(alone, 0, alone.size()));
+    }
+  }
+
   // Whether something is told of in one of the characters that touch the bytes [begin, end).
   bool told(std::string_view text, std::size_t begin, std::size_t end) {
     bool found = false;
@@ -109,6 +120,29 @@ namespace {
     TEST_CHECK(silent(U"\u1112\u1161\u11AB\u1112\u1160\u115F\u1161") && silent(U"n\u0303 \u4E2D\u0E17\u0E35\u0E48"));
   }
 
+  // The forms that letters without their vowel have at the end of a word: each chillu of Malayalam, and the ta of
+  // Bengali, with a blank, a mark, a digit or nothing after them. The blank is a character of its own.
+  void endsOfWords() {
+    for (const char32_t letter : {0x0D15, 0x0D23, 0x0D28, 0x0D30, 0x0D32, 0x0D33}) {
+      const auto word = std::u32string(U"\u0D05\u0D35") + letter + U"\u0D4D\u200D";
+      TEST_CHECK(silent(word) && silent(word + U" \u0D35") && silent(word + U".") && silent(word + U"\u0D35"));
+      TEST_CHECK(!silent(word + U"\u200D") && !silent(word + U"a") && !silent(word + U"\u0915"));
+      TEST_CHECK(RowCells(utf8(word + U" \u0D35")).columns() == 5);
+    }
+    TEST_CHECK(silent(U"\u09B9\u09A4\u09CD\u200D \u0995") && silent(U"\u09A4\u09CD\u200D"));
+    // Others have none, and neither has a letter with its vowel.
+    TEST_CHECK(!silent(U"\u0D24\u0D4D\u200D ") && !silent(U"\u0D28\u200D ") && !silent(U"\u0995\u09CD\u200D "));
+    TEST_CHECK(!silent(U"\u09A4\u09CD\u200C ") && !silent(U"\u0915\u094D\u200D ") && !silent(U"\u0D4D\u200D "));
+    TEST_CHECK(!silent(U"\u09A4\u0D4D\u200D ") && !silent(U"\u0D28\u09CD\u200D "));
+  }
+
+  // Where a line goes on in another row, that tells as well.
+  void whatFollowsInTheNextRow() {
+    const auto row = utf8(U"\u0645\u06CC\u200C");
+    const auto last = [&](std::u32string_view next) { return drawnOtherwise(row, 2, row.size(), utf8(next)); };
+    TEST_CHECK(!last(U"\u062E\u0648") && last(U"x\u062E") && last(U" ") && last(U""));
+  }
+
   void whatDoesNotIs() {
     // Joiners at the end of a word, twice, and between a letter that joins and one that does not or is of another kind.
     TEST_CHECK(!silent(U"\u0628\u200C") && !silent(U"\u0628\u200C \u0628") && !silent(U"\u0628\u200C\u200C\u0628"));
@@ -163,6 +197,9 @@ namespace {
 int main() {
   noneIsSilent();
   whatBelongsIsNoNews();
+  signsAreSeen();
+  endsOfWords();
+  whatFollowsInTheNextRow();
   whatDoesNotIs();
   tagsInWholeLines();
   isDrawnWithoutThem();

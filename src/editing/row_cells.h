@@ -7,10 +7,11 @@
 #include <vector>
 
 // Where each character of a line stands in a grid of equally wide cells. A character is a cluster as text_motion.h
-// describes it, with the marks of any script that combine with it, as the text engine moves the caret. Wide characters
-// (East Asian wide and full width, pictures, flags) take two cells, a tab goes on to the next stop, which lie as far
-// apart as a text has them, and everything else takes one. Characters go left to right in the order they are stored. A
-// row that the text engine broke has its characters and their cells from there, so that both agree on where it ends.
+// describes it, with the marks of any script that combine with it, as the text engine moves the caret; a blank is
+// always one of its own, also after a joiner, where the caret has no place. Wide characters (East Asian wide and full
+// width, pictures, flags) take two cells, a tab goes on to the next stop, which lie as far apart as a text has them,
+// and everything else takes one. Characters go left to right in the order they are stored. A row that the text engine
+// broke has its characters and their cells from there, so that both agree on where it ends.
 namespace luciole::editing {
   inline constexpr std::uint32_t kTabCells = 4; // where a text says nothing else
 
@@ -28,8 +29,9 @@ namespace luciole::editing {
     // `text` is valid UTF-8 of one line, below 4 GB, without its line ending. `tab` is at least 1.
     explicit RowCells(std::string_view text, std::uint32_t tab = kTabCells);
     // `characters` has the bytes and the cells of each character of the text by turns, or nothing when each is one byte
-    // in one cell. The text starts `indent` cells from the left.
-    RowCells(std::string_view text, std::string_view characters, std::uint32_t indent);
+    // in one cell. The text starts `indent` cells from the left. The engine takes a blank after a joiner for a part of
+    // the letter before it; it has a cell of its own here as well, as long as the row has at most `most` cells.
+    RowCells(std::string_view text, std::string_view characters, std::uint32_t indent, std::uint32_t most = 0);
 
     // The same with more text put in at the edge of a character, measured here.
     RowCells with(std::size_t byte, std::string_view more) const;

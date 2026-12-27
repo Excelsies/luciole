@@ -387,7 +387,7 @@ void EngineEditorView::measureRows() {
     m_cells.clear();
     m_cells.reserve(known.rows.size());
     for (const auto& row : known.rows) {
-      m_cells.emplace_back(row.text, row.characters, row.indent);
+      m_cells.emplace_back(row.text, row.characters, row.indent, m_wrap ? m_wrap->shown.layout.width : 0);
     }
     return;
   }

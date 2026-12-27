@@ -11,6 +11,7 @@
 namespace luciole::editing {
   namespace {
     constexpr gunichar kPictureSelector = 0xFE0F;
+    constexpr std::string_view kJoiner = "\xE2\x80\x8D";
 
     bool flagHalf(gunichar c) { return c >= 0x1F1E6 && c <= 0x1F1FF; }
 
@@ -27,6 +28,13 @@ namespace luciole::editing {
           || (c >= 0xD7B0 && c <= 0xD7FF);
     }
 
+    // Where the first blank is that a joiner has put to what is before it; the end of `cluster` when there is none.
+    std::size_t joinedBlank(std::string_view cluster) {
+      const auto joiner = cluster.find(kJoiner);
+      return joiner == std::string_view::npos ? cluster.size()
+                                              : std::min(cluster.find_first_of(" \t", joiner), cluster.size());
+    }
+
     // The end of the character that starts at `at`.
     std::size_t characterEnd(std::string_view text, std::size_t at) {
       auto end = std::max({clusterEnd(text, at), flagEnd(text, at), at + 1});
@@ -34,12 +42,11 @@ namespace luciole::editing {
       while (end < text.size() && static_cast<unsigned char>(text[end]) >= 0x80U && marks(first(text.substr(end)))) {
         end = std::max(clusterEnd(text, end), end + 1);
       }
-      return end;
+      return at + joinedBlank(text.substr(at, end - at));
     }
 
     // Letters that a joiner puts together still stand side by side.
     bool joinsLetters(std::string_view cluster) {
-      constexpr std::string_view kJoiner = "\xE2\x80\x8D";
       const auto at = cluster.find(kJoiner);
       const auto next = at + kJoiner.size();
       return at != std::string_view::npos && next < cluster.size() && g_unichar_isalnum(first(cluster.substr(next)));
@@ -91,7 +98,7 @@ namespace luciole::editing {
     }
   }
 
-  RowCells::RowCells(std::string_view text, std::string_view characters, std::uint32_t indent)
+  RowCells::RowCells(std::string_view text, std::string_view characters, std::uint32_t indent, std::uint32_t most)
       : m_plain(characters.empty()), m_indent(indent), m_columns(indent) {
     if (m_plain) {
       m_bytes = static_cast<std::uint32_t>(text.size());
@@ -99,8 +106,19 @@ namespace luciole::editing {
       return;
     }
     m_cells.reserve(characters.size() / 2);
+    auto needed = indent;
+    for (std::size_t i = 1; i < characters.size(); i += 2) {
+      needed += static_cast<unsigned char>(characters[i]);
+    }
     for (std::size_t i = 0; i + 1 < characters.size() && m_bytes < text.size(); i += 2) {
-      put(static_cast<unsigned char>(characters[i]), static_cast<unsigned char>(characters[i + 1]));
+      const auto bytes = static_cast<std::uint32_t>(static_cast<unsigned char>(characters[i]));
+      const auto cells = static_cast<std::uint32_t>(static_cast<unsigned char>(characters[i + 1]));
+      const auto alone = static_cast<std::uint32_t>(needed < most ? joinedBlank(text.substr(m_bytes, bytes)) : bytes);
+      put(alone, cells);
+      if (alone < bytes) {
+        put(bytes - alone, 1);
+        ++needed;
+      }
     }
   }
 

@@ -65,8 +65,22 @@ namespace {
     TEST_CHECK(RowCells("\xE0\xA4\x95\xE0\xA4\xBE").columns() == 2 && RowCells("\xE0\xB8\xB5").columns() == 1);
     TEST_CHECK(RowCells("a\xE2\x80\x8B").between(0, 9).size() == 2);
     TEST_CHECK(RowCells("a\xE2\x80\x8C").between(0, 9).size() == 1);
-    // Two letters with a joiner between them have a cell each, and a blank after one has none.
-    TEST_CHECK(RowCells("a\xE2\x80\x8D\x62").columns() == 2 && RowCells("a\xE2\x80\x8D ").columns() == 1);
+    // Two letters with a joiner between them have a cell each, and so has a blank after one, or a tab.
+    TEST_CHECK(RowCells("a\xE2\x80\x8D\x62").columns() == 2 && RowCells("a\xE2\x80\x8D ").columns() == 2);
+    TEST_CHECK((RowCells("a\xE2\x80\x8D b").between(1, 2) == std::vector<RowCell>{{.byte = 4, .end = 5, .column = 1}}));
+    TEST_CHECK(RowCells("a\xE2\x80\x8D\tb").columns() == 5 && RowCells(" \xE2\x80\x8D b").columns() == 3);
+  }
+
+  // The engine takes a blank after a joiner for a part of the letter before it.
+  void blanksGivenWithALetter() {
+    const std::string text = "a\xE2\x80\x8D b\xE2\x80\x8D c";
+    const std::string characters = "\x05\x01\x05\x01\x01\x01";
+    const RowCells roomy(text, characters, 2, 7);
+    TEST_CHECK(roomy.columns() == 7 && roomy.columnAt(4) == 3 && roomy.columnAt(5) == 4 && roomy.columnAt(10) == 6);
+    // Each has a cell as long as there is room for one more.
+    const RowCells tight(text, characters, 2, 6);
+    TEST_CHECK(tight.columns() == 6 && tight.columnAt(4) == 3 && tight.columnAt(9) == 4 && tight.columnAt(10) == 5);
+    TEST_CHECK(RowCells(text, characters, 2, 5).columns() == 5 && RowCells(text, characters, 2).columns() == 5);
   }
 
   void cellsGivenByTheEngine() {
@@ -128,6 +142,7 @@ int main() {
   wideAndJoinedCharacters();
   marksOfEveryScript();
   cellsGivenByTheEngine();
+  blanksGivenWithALetter();
   textPutIn();
   runs();
   return 0;

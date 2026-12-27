@@ -32,6 +32,8 @@ namespace luciole {
       const editing::RowCells& cells;
       std::span<const incant::Token> tokens; // text none covers is plain
       bool cut = false;                      // the text goes on, which a mark at its end shows
+      // The text of the row it goes on in.
+      std::string_view next = {}; // NOLINT(readability-redundant-member-init)
     };
 
     // Takes hold of the glyphs of a font; false when it has them already. release() lets them go, and the cells keep

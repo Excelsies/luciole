@@ -7,6 +7,7 @@
 #include <array>
 #include <cmath>
 #include <format>
+#include <string_view>
 
 namespace {
   namespace editing = luciole::editing;
@@ -95,10 +96,17 @@ void EngineEditorView::keepPicture(RowRange range) {
 
 luciole::RowPainter::Row EngineEditorView::shownRow(std::size_t index) const {
   const auto& row = rowAt(index);
+  const auto next = row.goesOn && index + 1 < rows().rows.size() ? std::string_view(rowAt(index + 1).text) : "";
   if (m_composedRow == index) {
-    return {.text = m_composedText, .cells = m_composedCells, .tokens = m_composedTokens, .cut = row.cut};
+    return {
+        .text = m_composedText,
+        .cells = m_composedCells,
+        .tokens = m_composedTokens,
+        .cut = row.cut,
+        .next = next,
+    };
   }
-  return {.text = row.text, .cells = cellsAt(index), .tokens = row.tokens, .cut = row.cut};
+  return {.text = row.text, .cells = cellsAt(index), .tokens = row.tokens, .cut = row.cut, .next = next};
 }
 
 void EngineEditorView::compose() {
