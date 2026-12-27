@@ -139,6 +139,28 @@ namespace {
     TEST_CHECK(selection.focused && rig.browser.model().entry(*selection.focused)->name == "a.txt");
   }
 
+  // A dismissal gives up Stop Editing as well: when the list leads away from the file later, the keys stay with nobody,
+  // as after any leave that was not the user's own stop.
+  void aDismissalForgetsTheStop(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    Close close;
+    close.ask({&rig});
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.slot().onStopEditing();
+    rig.dismiss();
+    rig.frames([&] { return close.resumed == 1; });
+    TEST_CHECK(close.closed == 0 && rig.editor->gate().editing() && rig.editor->unsaved());
+    rig.keys.update(rig.editor->textFocused(), {}, true, luciole::KeyOwner::Clock::now());
+    TEST_CHECK(rig.keys.editor());
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.chooseNo();
+    TEST_CHECK(!rig.editor->gate().editing() && rig.keys.nobody());
+  }
+
   // The dismissal cannot put the list back on the edited file when the listing lacks it (a filter hides it): the page
   // holds its leave while the aim stays, and asks again once the aim moves to another file.
   void aDismissalHoldsTheLeaveWhileTheListingLacksTheEditedFile(::test::SceneCapture& capture) {
@@ -306,6 +328,7 @@ int main() {
   aDismissalOnTheSecondTabAbandonsThePaneClose(*capture);
   aDismissedQuestionKeepsTheWindow(*capture);
   aCloseJoiningThePagesOwnQuestionCancels(*capture);
+  aDismissalForgetsTheStop(*capture);
   aDismissalHoldsTheLeaveWhileTheListingLacksTheEditedFile(*capture);
   aHoldEndsWhenTheEditingEnds(*capture);
   aHoldEndsWhenTheAimReturnsToTheEditedFile(*capture);

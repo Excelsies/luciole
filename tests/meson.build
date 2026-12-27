@@ -378,7 +378,7 @@ test_table = [
   {'name': 'preview-edit-engine', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 300,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
-  {'name': 'preview-edit-order', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
+  {'name': 'preview-edit-order', 'suite': 'text-engine', 'deps': [app_workbench_dep, app_close_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 180, 'late_engine': true,
     'env': gio_env + ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'page-keys', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],

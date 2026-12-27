@@ -23,6 +23,7 @@ namespace luciole {
     }
     m_leaving = false;
     m_cancelLeaves = false;
+    m_stops = false; // a later leave is not the user's own stop
     // The changes are still unsaved, so each waiting request gives up, the page's own leave and Stop Editing too.
     for (auto& resume : std::exchange(m_resumes, {})) {
       DeferredCall::callLater(std::move(resume));

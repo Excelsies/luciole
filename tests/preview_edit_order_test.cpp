@@ -1,3 +1,4 @@
+#include "app/close_gate.h"
 #include "app/page/preview_edit_engine.h"
 #include "app/page/uses_dialog.h"
 #include "config/text_places.h"
@@ -625,6 +626,54 @@ namespace {
                                                                                       }});
     TEST_CHECK(ended && !rig.editor->renaming() && rig.content() == "fn own() {}\n");
   }
+
+  // Closing a tab asks about a key that the engine has not answered yet. Escape keeps the tab and the edit, and does
+  // not stop a save that is on its way: once the file is written, the tab closes.
+  void keepsTheTabOnEscape(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    CloseGate gate;
+    int closed = 0;
+    int answered = 0;
+    const auto close = [&] {
+      closePagesThen(
+          gate, {0}, [&](auto) { return rig.editor->unsaved(); },
+          [&](auto, std::function<void()> resume, bool dismissCancels) {
+            return rig.editor->leave(
+                [&answered, resume = std::move(resume)] {
+                  ++answered;
+                  resume();
+                },
+                dismissCancels
+            );
+          },
+          [&] { ++closed; }
+      );
+      rig.frames([&] { return rig.question.has_value(); });
+    };
+    engine.delay(100, 100, 1);
+    rig.type("1");
+    TEST_CHECK(!view(rig)->settled());
+    close();
+    rig.dismiss();
+    rig.frames([&] { return answered == 1; });
+    rig.settle();
+    rig.idle();
+    TEST_CHECK(closed == 0 && rig.asks == 1 && !rig.question);
+    TEST_CHECK(rig.editor->unsaved() && rig.bar().editing && files.read("a.txt") == "one\n");
+    // The editor goes on as before, and the next close asks again.
+    rig.type("2");
+    close();
+    rig.question->save();
+    TEST_CHECK(rig.editor->saving() && files.read("a.txt") == "one\n"); // the engine has yet to give the text
+    rig.dismiss();
+    TEST_CHECK(closed == 0);
+    rig.frames([&] { return closed == 1; });
+    TEST_CHECK(answered == 2 && files.read("a.txt") == "12one\n" && !rig.editor->unsaved() && !rig.question);
+    engine.delay(0, 0, 0);
+  }
 } // namespace
 
 int main() {
@@ -651,5 +700,6 @@ int main() {
   outlivesTheEngine(*capture, engine);
   savesAtOnce(*capture, engine);
   saysThatARenamingRuns(*capture, engine);
+  keepsTheTabOnEscape(*capture, engine);
   return 0;
 }
