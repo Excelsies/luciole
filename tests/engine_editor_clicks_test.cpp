@@ -302,6 +302,15 @@ namespace {
     // Something else changed in another row of it.
     moved = incant::movedBy(before, broken({"abc |dXef |ghj", "next", "last"}, 16), insert, second);
     TEST_CHECK(!moved.of(14) && !moved.of(18) && moved.of(27) == 28U);
+    // The lines below it are hidden, which are looked at no more than drawn. What is drawn still is.
+    const auto folded = [](incant::Rows rows) {
+      std::erase_if(rows.rows, [](const auto& row) { return row.line == 2; });
+      return rows;
+    };
+    moved = incant::movedBy(folded(before), folded(broken({"abc |dXef |ghi", "next", "last"}, 16)), insert, second);
+    TEST_CHECK(moved.of(10) == 10U && moved.of(18) == 19U && moved.of(27) == 28U);
+    moved = incant::movedBy(folded(before), folded(broken({"abc |dXef |ghj", "next", "last"}, 16)), insert, second);
+    TEST_CHECK(!moved.of(10) && !moved.of(18) && moved.of(27) == 28U);
     // The line begins above the rows, or the last one goes on below them: what is not known is not told.
     const auto late = [](incant::Rows rows) {
       rows.rows.front().goneOn = true;
@@ -316,6 +325,52 @@ namespace {
     const incant::TouchedLines third{.first = 1, .last = 1, .moved = 0};
     moved = incant::movedBy(cut(broken({"ab|cd", "next"}, 11)), cut(broken({"aX|bcd", "nex"}, 12)), insert, third);
     TEST_CHECK(moved.of(10) == 10U && moved.of(13) == 14U && moved.of(15) == 16U);
+    moved = incant::movedBy(cut(broken({"ab|cd", "ne|xt"}, 11)), cut(broken({"aX|bcd", "n|ex"}, 12)), insert, third);
+    TEST_CHECK(moved.of(10) == 10U && moved.of(13) == 14U && moved.of(15) == 16U);
+    // The line the edit was in is above the rows, and with it what became of its text.
+    const auto from = [](incant::Rows rows) {
+      std::erase_if(rows.rows, [](const auto& row) { return row.line == 1; });
+      return rows;
+    };
+    moved = incant::movedBy(from(before), from(broken({"abc |dXef |ghi", "next", "last"}, 16)), insert, second);
+    TEST_CHECK(!moved.of(10) && !moved.of(18) && moved.of(27) == 28U);
+    // Rows from the middle of one line look the same a row further on, and the edit was above them.
+    const incant::TouchedLines above{.first = 0, .last = 0, .moved = 0};
+    moved = incant::movedBy(
+        late(cut(broken({"aaa |aaa "}, 5, 14))), late(cut(broken({"aaa |aaa "}, 6, 19))), insert, above
+    );
+    TEST_CHECK(!moved.of(14) && !moved.of(18));
+  }
+
+  // Erasing took the partner behind a caret as well, where the line is not given any further. A line between that caret
+  // and the next looks the same one byte aside.
+  void movesByAPartnerNotGiven() {
+    const auto lines = [](std::vector<incant::Row> rows, std::vector<Selection> selections) {
+      incant::Rows out;
+      out.lineCount = 5;
+      out.rows = std::move(rows);
+      out.selections = std::move(selections);
+      return out;
+    };
+    const auto row = [](std::uint32_t position, std::uint32_t line, std::string_view text, bool cut) {
+      incant::Row out;
+      out.position = position;
+      out.line = line;
+      out.cut = cut;
+      out.text = text;
+      return out;
+    };
+    const auto before = lines(
+        {row(10, 1, "a(", true), row(20, 2, "xxxx", true), row(40, 3, "bcd", false), row(44, 4, "last", false)},
+        {caret(12), caret(42)}
+    );
+    const auto after = lines(
+        {row(10, 1, "ay", true), row(18, 2, "xxxx", true), row(38, 3, "bd", false), row(41, 4, "last", false)},
+        {caret(11), caret(39)}
+    );
+    const incant::EditSent erase(request::erase(incant::Direction::Backward, incant::EraseUnit::Character));
+    const auto moved = incant::movedBy(before, after, erase, incant::TouchedLines{.first = 1, .last = 3, .moved = 0});
+    TEST_CHECK(!moved.of(20) && moved.of(9) == 9U && moved.of(44) == 41U);
   }
 
   // The picture by itself: a character in several bytes, text that is composed, a line that is not known.
@@ -1094,6 +1149,7 @@ int main() {
     behindTheCaret(*capture, engine);
     heldAgainstTheText();
     movesBrokenLines();
+    movesByAPartnerNotGiven();
     thePicture();
     thePictureOfRows();
     nowhere(*capture, engine);

@@ -696,6 +696,56 @@ namespace {
     TEST_CHECK((shown(rig) == Lines{0, 2, 3, 4, 5, 6, 9, 10, 11, 12, 14, 15}));
   }
 
+  // The signs of a line in several rows are for the line, wherever in it they stand and also when its first row is not
+  // in view: the arrow beside its first row, and the dots after its last one.
+  void signsOfALineInRows(::test::SceneCapture& capture) {
+    std::string text;
+    for (int i = 0; i < 10; ++i) {
+      text += "x = 1\n";
+    }
+    const auto start = static_cast<std::uint32_t>(text.size());
+    text += "def two(aaaa, bbbb, cccc, dddd, eeee):\n  a = 1\n  return a\n";
+    for (int i = 0; i < 40; ++i) {
+      text += "y = 1\n";
+    }
+    for (const bool above : {false, true}) {
+      Rig rig(capture, text, "a.py");
+      rig.width = 190;
+      rig.view->setWrapped(true);
+      rig.settle();
+      rig.view->foldAll();
+      rig.settle();
+      const auto hidden = [&] { return rig.view->lineHidden(11) && rig.view->lineHidden(12); };
+      TEST_CHECK(hidden());
+      std::vector<incant::Row> header;
+      std::ranges::copy_if(rig.text->rows().rows, std::back_inserter(header), [](const auto& row) {
+        return row.line == 10;
+      });
+      TEST_CHECK(header.size() >= 3 && header.front().position == start && header.back().position > start);
+      const auto last = header.back().position - start;
+      const auto end = last + static_cast<std::uint32_t>(header.back().text.size());
+      rig.select({caret(start + last)});
+      // Beside a later row there is no arrow, and a press puts the caret into the row.
+      const auto cell = *rig.view->cellRect(10, last);
+      const auto [x, y] = signOf(rig, 10);
+      rig.click(x, cell.y + (cell.height / 2));
+      TEST_CHECK(hidden() && rig.selections() == std::vector{caret(start + last)});
+      if (above) {
+        // The last one is at the very top, and begins a little above the view.
+        rig.view->scrollTo(0, rig.view->scrollY() + rig.view->cellRect(10, last)->y + 2);
+        rig.settle();
+        TEST_CHECK(rig.view->cellRect(10, last)->y > -3 && rig.view->cellRect(10, last)->y < 0);
+      }
+      // The first letter of that row goes, and the dots are pressed as they were drawn before.
+      const auto dots = *rig.view->cellRect(10, end);
+      rig.key(XKB_KEY_Delete);
+      Rig::until([&] { return rig.text->settled(); });
+      rig.click(dots.x + (dots.width / 2), dots.y + (dots.height / 2));
+      rig.settle();
+      TEST_CHECK(!hidden() && rig.selections() == std::vector{caret(start + last)});
+    }
+  }
+
   // A place that is asked for right after folding is shown, whether what can be folded was known or not.
   void goesWhereItIsSent(::test::SceneCapture& capture) {
     for (const bool known : {false, true}) {
@@ -946,6 +996,7 @@ int main() {
   seesTextPutAtTheEnd(*capture);
   hidesAllOfALongLine(*capture);
   followsAnotherWrap(*capture);
+  signsOfALineInRows(*capture);
   goesWhereItIsSent(*capture);
   std::size_t hidden = 0;
   const char* const more = std::getenv("LUCIOLE_TEST_SEEDS");

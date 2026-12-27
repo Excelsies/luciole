@@ -74,6 +74,10 @@ namespace luciole::incant {
       }
       // The one right after another, or right before it.
       const Line* beside(const Line& line, std::int64_t by) const { return at(line.number + by); }
+      // Whether a layout leaves it out between two others.
+      bool hides(std::int64_t number) const {
+        return !m_lines.empty() && m_lines.front().number < number && number < m_lines.back().number && !at(number);
+      }
       // The last one above a line, with others between them that are not known perhaps.
       const Line* above(std::int64_t number) const {
         const auto line = std::ranges::lower_bound(m_lines, number, {}, &Line::number);
@@ -188,7 +192,7 @@ namespace luciole::incant {
       }
       // Between a new line break and the caret after it there is only indentation.
       const auto* const line = after.holding(is.start());
-      const auto* const broken = line != nullptr && !line->late ? after.beside(*line, -1) : nullptr;
+      const auto* const broken = line != nullptr ? after.beside(*line, -1) : nullptr;
       if (broken == nullptr || broken->cut) {
         return std::nullopt;
       }
@@ -276,6 +280,9 @@ namespace luciole::incant {
     ) {
       for (std::int64_t number = touched.first; number <= touched.lastBefore(); ++number) {
         const auto* const line = before.at(number);
+        if (line == nullptr && before.hides(number)) {
+          continue; // nothing of it is drawn, and by how much it moved shows in the lines below
+        }
         if (line == nullptr) {
           return false;
         }
@@ -349,7 +356,7 @@ namespace luciole::incant {
     if (first != nullptr && !first->late && first->position > 0) {
       stayed.push_back({.last = static_cast<std::uint32_t>(first->position)});
     } else if (above != nullptr) {
-      stayed.push_back({.last = static_cast<std::uint32_t>(above->end() + (above->cut ? 0 : 1))}); // of what is known
+      stayed.push_back({.last = static_cast<std::uint32_t>(above->end() + 1)});
     }
     if (under && under->first != kEnd) {
       stayed.push_back(*under);
