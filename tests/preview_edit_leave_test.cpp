@@ -223,6 +223,8 @@ namespace {
     }
     TEST_CHECK(rig.asks == 0 && !rig.editor->gate().asking() && rig.editor->unsaved());
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
+    rig.editor->refocus(); // as for a folder that could not be opened
+    TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
     rig.width = kWidth;
     rig.frames([&] { return rig.session->shows(rig.slot()) && rig.codeEditor() != nullptr; });
     rig.frames([&] { return rig.editor->textFocused() && rig.codeEditor()->settled(); });

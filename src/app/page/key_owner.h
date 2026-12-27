@@ -3,6 +3,7 @@
 #include <chrono>
 #include <cstdint>
 #include <optional>
+#include <utility>
 
 namespace luciole {
   // Who has a page's keys while no popup is open: the page with its file list, its editor, or nobody. Keys typed for
@@ -12,7 +13,8 @@ namespace luciole {
   //    them, whatever else is going on. Once that focus is gone nobody has them, whatever took it away, and the page
   //    gets them back only by an act of the user that leads there.
   // 2. A folder the user opened can keep keys from the list and never from the editor, and it always ends: the folder
-  //    is shown, it cannot be opened, the user goes to the text or to the list, or it takes too long.
+  //    is shown, it cannot be opened, or the user goes to the text or to the list. One that takes too long keeps no
+  //    keys any more, and the list still has them when it is shown and the user went nowhere else.
   // 3. What was typed for the editor and had to wait goes only to the editor, or to a popup that the editor opened
   //    itself. That one is known by its number and not by its kind, as others have menus too.
   //
@@ -20,8 +22,8 @@ namespace luciole {
   class KeyOwner {
   public:
     using Clock = std::chrono::steady_clock;
-    // So long a folder may take until its keys are given up: longer than mounting a drive is given, which says itself
-    // that it takes too long.
+    // So long keys do nothing for a folder: longer than mounting a drive is given, which says itself that it takes too
+    // long.
     static constexpr std::chrono::seconds kPatience{15};
 
     // What the page lists, by the folders its browser was told to open so far. Each column of folders has a browser of
@@ -36,10 +38,12 @@ namespace luciole {
     bool page() const noexcept { return m_has == Has::Page; }
     bool editor() const noexcept { return m_has == Has::Editor; }
     bool nobody() const noexcept { return m_has == Has::Nobody; }
-    // The user opened a folder that is not shown yet.
-    bool opening() const noexcept { return m_opening.has_value(); }
+    // The user opened a folder that is not shown yet, and not long ago.
+    bool opening() const noexcept { return m_opening && !m_opening->late; }
     // And the browser was told to open it. Else it may never come, as when a drive has to be mounted first.
-    bool comes(const Folders& now) const noexcept { return m_opening && now != m_opening->before; }
+    bool comes(const Folders& now) const noexcept { return opening() && now != m_opening->before; }
+    // It takes too long.
+    bool late() const noexcept { return m_opening && m_opening->late; }
 
     // Brings it up to date: whether the editor has the focus, and whether what the page lists is all there. To be told
     // whenever one of these may have changed, and before a key.
@@ -52,10 +56,21 @@ namespace luciole {
       if (m_has == Has::Editor) {
         m_has = Has::Nobody;
       }
-      if (m_opening && now >= m_opening->until) {
-        m_opening.reset();
-      } else if (shown && comes(folders)) {
+      if (!m_opening) {
+        return;
+      }
+      const bool told = folders != m_opening->before;
+      m_opening->late = m_opening->late || now >= m_opening->until;
+      if (m_opening->late && told && std::exchange(m_opening->folder, folders).value_or(folders) != folders) {
+        m_opening.reset(); // another one, which the user did not ask for
+      } else if (shown && told) {
         goToPage();
+      }
+    }
+    // The user is in a field or at a control now. A folder that comes late is not to take the keys from there.
+    void goesElsewhere() noexcept {
+      if (late()) {
+        m_opening.reset();
       }
     }
 
@@ -68,7 +83,7 @@ namespace luciole {
     void open(const Folders& before, Clock::time_point now) noexcept {
       if (m_has != Has::Page) {
         m_has = Has::Nobody;
-        m_opening = Opening{.before = before, .until = now + kPatience};
+        m_opening = Opening{.before = before, .until = now + kPatience, .folder = {}};
       }
     }
     // What the page lists is the folder that the user opens: a column that is there already.
@@ -77,15 +92,9 @@ namespace luciole {
         m_opening->before = {};
       }
     }
-    // The user is asked for what the folder needs, as a password.
-    void waitForUser(Clock::time_point now) noexcept {
-      if (m_opening) {
-        m_opening->until = now + kPatience;
-      }
-    }
     // Nothing more is done to open it. True when it will not come, so the text gets the focus back if there is one.
     bool stopOpening(const Folders& now) noexcept {
-      if (!m_opening || comes(now)) {
+      if (!m_opening || now != m_opening->before) {
         return false;
       }
       m_opening.reset();
@@ -111,6 +120,8 @@ namespace luciole {
     struct Opening {
       Folders before;
       Clock::time_point until;
+      std::optional<Folders> folder; // the one that comes late
+      bool late = false;
     };
     Has m_has = Has::Page;
     std::optional<Opening> m_opening;

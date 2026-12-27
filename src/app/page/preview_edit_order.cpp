@@ -25,6 +25,7 @@ namespace luciole {
 
   void PreviewEditController::waitForEditor() {
     m_editorComes = m_line->turn();
+    m_lags = true; // until it is there, whatever it is
     if (m_hooks.awaited) {
       m_hooks.awaited();
     }

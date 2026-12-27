@@ -44,11 +44,11 @@ bool BrowserPage::showsFolder() const {
 
 void BrowserPage::updateKeys() {
   const auto now = luciole::KeyOwner::Clock::now();
-  if (m_activePopup.kind() == ActivePopup::Kind::Mount) {
-    m_keys.waitForUser(now);
+  if (atControl() && m_dispatcher->focusedArea() != m_openedFrom) {
+    m_keys.goesElsewhere();
   }
   const bool before = m_keys.page();
-  const bool opened = m_keys.opening();
+  const bool opened = m_keys.opening() || m_keys.late();
   m_keys.update(editorFocused(), folders(), showsFolder(), now);
   if (m_keys.page() != before) {
     showFileCursor();
@@ -56,6 +56,11 @@ void BrowserPage::updateKeys() {
       focusFileList();
     }
   }
+}
+
+bool BrowserPage::atControl() const {
+  const auto* const focused = m_dispatcher != nullptr ? m_dispatcher->focusedArea() : nullptr;
+  return focused != nullptr && (m_list == nullptr || focused != m_list->focusArea());
 }
 
 void BrowserPage::showFileCursor() {
@@ -97,13 +102,13 @@ void BrowserPage::opensFolder() {
   if (editorFocused()) {
     focusFileList(); // else the text would still show a caret and have the keys
   }
+  m_openedFrom = m_dispatcher != nullptr ? m_dispatcher->focusedArea() : nullptr;
 }
 
 void BrowserPage::folderSettled() {
   updateKeys();
   const bool stopped = m_keys.stopOpening(folders());
-  const auto* const focused = dispatcher().focusedArea();
-  if (focused != nullptr && (m_list == nullptr || focused != m_list->focusArea())) {
+  if (atControl()) {
     return; // the user went on elsewhere
   }
   if (stopped && m_editing) {

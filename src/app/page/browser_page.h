@@ -401,6 +401,8 @@ private:
   luciole::KeyOwner::Folders folders() const;
   // The page lists all of the folder opened last.
   bool showsFolder() const;
+  // A field, a control or the text has the focus, and not the list.
+  bool atControl() const;
   // Whether a key or text that waited for the editor may go to what has the keyboard now.
   bool takesLate();
   // To what has the keyboard, or to the page's shortcuts.
@@ -623,6 +625,7 @@ private:
   InputDispatcher m_popupDispatcher;
   // Destroyed after m_viewChange, whose hooks call into it.
   luciole::KeyOwner m_keys;
+  const InputArea* m_openedFrom = nullptr; // had the focus when the user opened a folder; only compared
   std::optional<PageEditing> m_editing;
   luciole::HeldViewChange m_viewChange;
   std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);

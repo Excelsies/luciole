@@ -72,21 +72,6 @@ namespace {
     TEST_CHECK(keys.nobody() && keys.opening());
     keys.update(false, kHere, true, kNow);
     TEST_CHECK(keys.page() && !keys.opening());
-    // It takes too long, whether it was told to open or not, and what comes after that leads nowhere.
-    for (const auto& now : {kHere, kNext}) {
-      keys = opening();
-      keys.update(false, now, false, kNow + KeyOwner::kPatience - 1ms);
-      TEST_CHECK(keys.opening());
-      keys.update(false, now, true, kNow + KeyOwner::kPatience);
-      TEST_CHECK(keys.nobody() && !keys.opening());
-      keys.update(false, kNext, true, kNow + KeyOwner::kPatience);
-      TEST_CHECK(keys.nobody());
-    }
-    // But not while the user is asked for a password.
-    keys = opening();
-    keys.waitForUser(kNow + 14s);
-    keys.update(false, kHere, false, kNow + 28s);
-    TEST_CHECK(keys.opening());
     // The user goes elsewhere.
     keys = opening();
     keys.goToPage();
@@ -95,6 +80,55 @@ namespace {
     keys.goToEditor();
     keys.update(false, kNext, true, kNow);
     TEST_CHECK(keys.nobody() && !keys.opening());
+  }
+
+  // It keeps no key any more then, and still leads to the list, whether the browser was told to open it or not.
+  void aFolderThatTakesLong() {
+    constexpr auto kLate = kNow + KeyOwner::kPatience;
+    const auto late = [&](const Folders& now) {
+      auto keys = opening();
+      keys.update(false, now, false, kLate - 1ms);
+      TEST_CHECK(keys.opening() && !keys.late());
+      keys.update(false, now, false, kLate);
+      TEST_CHECK(keys.nobody() && !keys.opening() && keys.late() && !keys.comes(kNext));
+      return keys;
+    };
+    for (const auto& now : {kHere, kNext}) {
+      auto keys = late(now);
+      keys.update(false, kNext, false, kLate + 1h);
+      TEST_CHECK(keys.nobody());
+      keys.update(false, kNext, true, kLate + 1h);
+      TEST_CHECK(keys.page() && !keys.late());
+      // Another one is not what the user asked for, and neither is the first one after it.
+      keys = late(now);
+      keys.update(false, kNext, false, kLate);
+      keys.update(false, kColumn, true, kLate);
+      keys.update(false, kNext, true, kLate);
+      TEST_CHECK(keys.nobody() && !keys.late());
+      // The user went elsewhere: to the text, to a control, to another file.
+      keys = late(now);
+      keys.update(true, now, false, kLate);
+      keys.update(false, kNext, true, kLate);
+      TEST_CHECK(keys.nobody());
+      keys = late(now);
+      keys.goesElsewhere();
+      keys.update(false, kNext, true, kLate);
+      TEST_CHECK(keys.nobody());
+      keys = late(now);
+      keys.goToEditor();
+      keys.update(false, kNext, true, kLate);
+      TEST_CHECK(keys.nobody());
+    }
+    // From a control the keys do go to the list when the folder is there soon.
+    auto keys = opening();
+    keys.goesElsewhere();
+    keys.update(false, kNext, true, kNow);
+    TEST_CHECK(keys.page());
+    // It fails after all.
+    keys = late(kHere);
+    TEST_CHECK(keys.stopOpening(kHere) && !keys.late());
+    keys = late(kNext);
+    TEST_CHECK(!keys.stopOpening(kNext) && keys.late());
   }
 
   void aFolderThatFails() {
@@ -124,6 +158,7 @@ namespace {
 int main() {
   theFocusDecides();
   aFolderEnds();
+  aFolderThatTakesLong();
   aFolderThatFails();
   whatWaitedGoesToTheEditorOnly();
   return 0;

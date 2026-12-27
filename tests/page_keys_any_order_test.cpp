@@ -215,7 +215,7 @@ namespace {
       } else if (kind < 97) {
         escape();
       } else if (kind == 97) {
-        const bool leads = !m_rig.page().popup() && !m_rig.page().editorFocused();
+        const bool leads = m_asked || (!m_rig.page().popup() && !m_rig.page().editorFocused());
         m_rig.key(XKB_KEY_Tab);
         say("Tab");
         arrives(leads);

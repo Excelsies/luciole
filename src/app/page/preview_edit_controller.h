@@ -213,7 +213,7 @@ namespace luciole {
     void heard();
     // Gives the editor the keyboard, when it is on screen.
     void refocus();
-    // Whether what is typed may be done later than it is typed.
+    // Whether what is typed may be done later than it is typed: by the editor there is, or was last, or is to come.
     bool lags() const { return m_lags; }
     // Whether the user still waits for this file.
     bool awaits(const Location& file) const;
@@ -413,7 +413,7 @@ namespace luciole {
     std::shared_ptr<EditorLine> m_line = std::make_shared<EditorLine>();
     std::optional<EditorLine::Turn> m_editorComes;
     std::optional<CancelToken> m_looksAhead; // the look at a file before the edited one is left for it
-    bool m_lags = false;                     // the last session, see lags()
+    bool m_lags = false;                     // see lags()
     bool m_stops = false;                    // the user closes the editor, perhaps after a question
     // Whether the dialog that looks for a declaration has one to choose; gone with that dialog.
     std::weak_ptr<bool> m_declarationListed;

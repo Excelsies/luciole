@@ -1,3 +1,4 @@
+#include "app/page/key_owner.h"
 #include "browser/browser_controller.h"
 #include "fs/location.h"
 #include "garden_rig.h"
@@ -118,6 +119,71 @@ namespace {
     rig.remove();
     rig.key(XKB_KEY_Escape);
     TEST_CHECK(files.untouched());
+  }
+
+  // The view is changed while the first editor of the page is still to come, or the first one after a table, which
+  // keeps up with what is typed.
+  void changesTheViewBeforeTheEditorComes(const LateEngine& engine) {
+    for (const bool table : {false, true}) {
+      const Garden files;
+      files.write("beds.csv", "bed,plant\n1,kale\n");
+      Rig rig(files);
+      const auto enable = [&](std::string_view name) {
+        rig.choose(name);
+        rig.until([&] { return rig.shownName() == name && rig.bar().enableAvailable; });
+        rig.frames();
+        rig.click(rig.slot()->enableEditingButton());
+      };
+      if (table) {
+        enable("beds.csv");
+        rig.until([&] { return rig.page().editorFocused(); });
+        rig.key(XKB_KEY_Escape);
+        rig.until([&] { return rig.page().hasKeys(); });
+      }
+      const auto left = files.names();
+      engine.delay(300, 300, 1);
+      enable("bed.rs");
+      rig.type("abc");
+      rig.key('2', kCtrl);
+      TEST_CHECK(!rig.page().hasKeys());
+      rig.remove();
+      rig.frames(700ms);
+      rig.remove();
+      rig.frames(200ms);
+      engine.delay(0, 0, 1);
+      TEST_CHECK(!rig.page().hasKeys() && files.names() == left && files.trashed() == 0);
+      rig.key('4', kCtrl); // which the next one starts with
+      rig.frames(300ms);
+    }
+  }
+
+  // A folder that comes after so long that its keys were given up.
+  void goesToAFolderThatComesLate(const LateEngine& /*engine*/) {
+    enum class From { Text, Control, ThenField };
+    for (const auto from : {From::Text, From::Control, From::ThenField}) {
+      const Garden files;
+      Rig rig(files);
+      rig.edit("bed.rs");
+      if (from == From::Control) { // which keeps the focus, as a drive in the sidebar may
+        rig.context().dispatcher().setFocus(rig.slot()->stopEditingButton().inputArea());
+        rig.context().opensFolder();
+      } else {
+        pressDrive(rig);
+      }
+      rig.frames(KeyOwner::kPatience + 300ms);
+      rig.remove();
+      TEST_CHECK(!rig.page().hasKeys());
+      if (from == From::ThenField) {
+        rig.key('l', kCtrl); // the user went on
+        rig.frames();
+      }
+      rig.context().browser().open(Location::fromPath((files.folder / "shed").native()));
+      rig.until([&] { return rig.folder() == "/garden/shed" && !rig.model().rows().empty(); });
+      rig.frames(200ms);
+      const bool listFocused = rig.context().dispatcher().focusedArea() == rig.list()->focusArea();
+      TEST_CHECK(rig.page().hasKeys() != (from == From::ThenField) && files.untouched());
+      TEST_CHECK(listFocused || !rig.page().hasKeys());
+    }
   }
 
   // The list still shows the folder before when the browser was told of the next one.
@@ -254,6 +320,33 @@ namespace {
       rig.click(*rig.slot()->content());
       same(rig.saved("bed.rs"), kBed);
     }
+    // Nor its menu, which waits for the caret that the press puts there. And a press that waited for a window which
+    // does not come is not done either.
+    for (const bool menuOfText : {true, false}) {
+      const Garden files;
+      Rig rig(files);
+      rig.edit("bed.rs");
+      const auto text = sceneRect(*rig.slot()->content());
+      engine.delay(300, 300, 1);
+      if (!menuOfText) {
+        rig.key(XKB_KEY_F2);
+      }
+      rig.press(text.x + 60, text.y + 10, false, menuOfText ? BTN_RIGHT : BTN_LEFT);
+      rig.press(1054, 70);
+      const auto menu = rig.context().activePopup().generation();
+      TEST_CHECK(rig.context().activePopup().kind() == ActivePopup::Kind::Menu);
+      rig.until([&] { return rig.editor()->line().idle(); });
+      rig.frames(900ms);
+      engine.delay(0, 0, 1);
+      TEST_CHECK(rig.context().activePopup().generation() == menu);
+      if (!menuOfText) {
+        rig.key(XKB_KEY_Escape);
+        rig.context().dispatcher().setFocus(&rig.editor()->inputArea());
+        rig.until([&] { return rig.edits("bed.rs"); });
+        rig.type("y");
+        same(rig.saved("bed.rs"), "ywater();\n");
+      }
+    }
   }
 
   // And what was typed for a window of the editor's is, whichever that is.
@@ -317,16 +410,34 @@ namespace {
     same(rig.saved("plant.rs"), "// here\npub fn xwater() {}\n");
     TEST_CHECK(rig.context().browser().searchQuery().empty() && rig.cursorAt() == "plant.rs" && files.untouched());
     // One that stays hidden: the text is not left for it.
-    for (const bool backup : {false, true}) {
-      AppFiles::put(files.folder / ".hidden", backup ? "" : "bed.rs\n");
-      rig.frames(300ms);
-      if (backup) {
-        break;
+    AppFiles::put(files.folder / ".hidden", "bed.rs\n");
+    rig.frames(300ms);
+    rig.back();
+    rig.until([&] { return !rig.bar().notice.empty(); });
+    same(rig.bar().notice, "bed.rs is hidden, and the list does not show hidden files. You are still in plant.rs.");
+    rig.until([&] { return rig.edits("plant.rs"); });
+  }
+
+  // A backup is one of the files that the list shows, or is not.
+  void goesToABackup(const LateEngine& /*engine*/) {
+    for (const bool shown : {true, false}) {
+      const Garden files;
+      files.write("bed.rs~", kBed);
+      Rig rig(files);
+      rig.edit("bed.rs~");
+      rig.key(XKB_KEY_F12);
+      rig.until([&] { return rig.edits("plant.rs"); });
+      if (!shown) {
+        rig.context().browser().setShowBackups(false);
+        rig.frames(300ms);
       }
       rig.back();
-      rig.until([&] { return !rig.bar().notice.empty(); });
-      same(rig.bar().notice, "bed.rs is hidden, and the list does not show hidden files. You are still in plant.rs.");
-      rig.until([&] { return rig.edits("plant.rs"); });
+      if (shown) {
+        rig.until([&] { return rig.edits("bed.rs~"); });
+      } else {
+        rig.until([&] { return !rig.bar().notice.empty(); });
+        TEST_CHECK(rig.bar().notice.contains("bed.rs~ ") && rig.shownName() == "plant.rs");
+      }
     }
   }
 
@@ -351,6 +462,35 @@ namespace {
     TEST_CHECK(!rig.page().hasKeys());
   }
 
+  // Its folder is opened a while after the user asked for the file, as the first row in view has to be read before.
+  // Until then the list says nothing about that file.
+  void waitsForTheFolderOfAFile(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("bed.rs", "soil();\n");
+    files.write("shed/soil.rs", "pub fn soil() {}\n");
+    Rig rig(files);
+    rig.edit("bed.rs");
+    constexpr std::size_t kSeeds = 3000; // so many that they are not all read
+    for (std::size_t i = 0; i < kSeeds; ++i) {
+      files.write(std::format("seeds{:04}.txt", i), "");
+    }
+    rig.until([&] {
+      return rig.model().rows().size() > kSeeds && rig.model().snapshot().status == DirectoryStatus::Ready;
+    });
+    rig.until([&] { return rig.edits("bed.rs"); });
+    bool waited = false;
+    auto& browser = rig.context().browser();
+    browser.setCaptureViewport([&] {
+      const std::array last{rig.model().rows().back()};
+      waited = waited || rig.model().metadataPending(last);
+      return BrowseViewport{.first = last.front()};
+    });
+    rig.key(XKB_KEY_F12);
+    rig.until([&] { return rig.edits("soil.rs"); });
+    browser.setCaptureViewport({});
+    TEST_CHECK(waited && rig.bar().notice.empty());
+  }
+
   void keepsTheFocusOnAnyButton(const LateEngine& /*engine*/) {
     const Garden files;
     Rig rig(files);
@@ -370,6 +510,15 @@ namespace {
     rig.until([&] { return rig.edits("bed.rs"); });
     rig.type("y");
     same(rig.saved("bed.rs"), "xywater();\n");
+    // Nor after one of the left button, which does select when it is moved.
+    rig.press(text.x + 60, text.y + 10);
+    rig.until([&] { return rig.edits("bed.rs"); });
+    rig.drag(text.x + 60, text.y + 10, text.x + 120, text.y + 10, BTN_MIDDLE);
+    rig.frames();
+    rig.type("z");
+    auto kept = rig.saved("bed.rs");
+    std::erase(kept, 'z');
+    same(kept, "xywater();\n");
   }
 
   // The bar says that the text is still the one before, until the user stops typing for the other.
@@ -474,6 +623,23 @@ namespace {
     }
   }
 
+  // The editor that the user closed before says nothing about one that closes by itself.
+  void closesByItself(const LateEngine& /*engine*/) {
+    const Garden files;
+    Rig rig(files);
+    rig.edit("bed.rs");
+    rig.key(XKB_KEY_Escape);
+    rig.until([&] { return rig.page().hasKeys() && !rig.bar().editing; });
+    rig.edit("bed.rs");
+    fs::remove(files.folder / "bed.rs");
+    rig.until([&] { return !rig.page().editorFocused(); });
+    rig.frames(300ms);
+    TEST_CHECK(!rig.page().hasKeys());
+    rig.remove();
+    rig.frames(200ms);
+    TEST_CHECK(files.trashed() == 0);
+  }
+
   // A folder that is opened from the text takes the focus from it, and the list has the keys once it is there.
   void leavesTheText(const LateEngine& /*engine*/) {
     const Garden files;
@@ -554,10 +720,7 @@ namespace {
 
   // Without the engine an editor keeps up with what is typed, so a view that the user asks for has the keys after it.
   void changesTheViewOfAnEditorThatKeepsUp(const LateEngine& /*engine*/) {
-    const Garden files;
-    files.set("workbench_incant_editor = true", "workbench_incant_editor = false");
-    Rig rig(files);
-    const auto edit = [&] {
+    const auto edit = [](Rig& rig) {
       rig.choose("bed.rs");
       rig.until([&] { return rig.shownName() == "bed.rs" && rig.bar().enableAvailable; });
       rig.frames();
@@ -566,7 +729,20 @@ namespace {
       rig.frames();
       return dynamic_cast<CodeEditorView*>(rig.slot()->content());
     };
-    auto* const text = edit();
+    const Garden files;
+    files.set("workbench_incant_editor = true", "workbench_incant_editor = false");
+    { // But not while a folder is to come, whose keys are not for the one before.
+      Rig rig(files);
+      (void)edit(rig);
+      pressDrive(rig);
+      rig.key('2', kCtrl);
+      rig.frames(300ms);
+      TEST_CHECK(!rig.page().hasKeys());
+      rig.key('4', kCtrl);
+      rig.frames(300ms);
+    }
+    Rig rig(files);
+    auto* const text = edit(rig);
     TEST_CHECK(text != nullptr);
     // What puts a file at risk is as it is with the engine.
     rig.app->keyboard({.sym = XKB_KEY_dead_acute, .utf32 = 0xb4, .pressed = true, .preedit = true});
@@ -610,6 +786,8 @@ int main(int argc, char** argv) {
       {"focus", hasTheKeysWithTheFocus},
       {"loads", typesWhileAFolderLoads},
       {"fails", goesBackWhenAFolderFails},
+      {"awaited", changesTheViewBeforeTheEditorComes},
+      {"long", goesToAFolderThatComesLate},
       {"listing", waitsForTheListing},
       {"columns", goesByColumns},
       {"column-back", goesBackToTheColumn},
@@ -617,12 +795,15 @@ int main(int argc, char** argv) {
       {"windows", waitsForTheEditorsWindows},
       {"composing", endsOnlyTheComposing},
       {"filtered", goesToAFileThatIsFilteredOut},
+      {"backup", goesToABackup},
       {"missing", saysThatAFileIsMissing},
+      {"folder-of-file", waitsForTheFolderOfAFile},
       {"buttons", keepsTheFocusOnAnyButton},
       {"still", saysWhereTheUserIs},
       {"question", goesOnFromTheQuestion},
       {"stops", stopsOnTheWay},
       {"stops-back", stopsBeforeItIsLeft},
+      {"by-itself", closesByItself},
       {"up", leavesTheText},
       {"commands", runsNoCommandOfTheList},
       {"covered", pressesWhatCoversTheList},
