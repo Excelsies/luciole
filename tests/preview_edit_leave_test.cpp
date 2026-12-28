@@ -243,6 +243,12 @@ namespace {
     auto& shell = rig.session->view().shell();
     shell.setState(luciole::workbench::withExpanded(shell.state(), true));
     rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss(); // stay: the instrument gives way to the editor again
+    rig.frames([&] { return !shell.state().expanded && rig.editor->textFocused(); });
+    rig.idle();
+    TEST_CHECK(rig.asks == 1 && rig.editor->unsaved() && rig.slot().nameLabel().text() == "a.txt");
+    shell.setState(luciole::workbench::withExpanded(shell.state(), true));
+    rig.frames([&] { return rig.question.has_value(); });
     rig.chooseNo();
     TEST_CHECK(!rig.editor->gate().editing() && folder.files.read("a.txt") == "alpha\n");
   }
