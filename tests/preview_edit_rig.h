@@ -167,6 +167,8 @@ namespace luciole::test::edit {
     std::string listKeys;                                    // what the file list got
     KeyOwner keys;                                           // as the page's
     std::vector<Location> opens;                             // files the editor asked the list to show
+    std::vector<std::optional<Location>> openedIn;           // and in which list; none for their folders
+    int editorShows = 0;                                     // times the editor asked for its view
     std::vector<Location> scripts;                           // files the user's scripts were asked for
     std::vector<std::string> links;                          // addresses of links clicked
     std::vector<std::pair<bool, bool>> wraps;                // kinds of text to wrap or not
@@ -247,7 +249,13 @@ namespace luciole::test::edit {
               },
           .menu = [this](auto groups, LayoutRect) { menu = std::move(groups); },
           .uses = [this](auto asked) { uses = std::move(asked); },
-          .open = [this](const Location& file) { opens.push_back(file); },
+          .open =
+              [this](const Location& file, const std::optional<Location>& list) {
+                opens.push_back(file);
+                openedIn.push_back(list);
+              },
+          .showEditor = [this] { ++editorShows; },
+          .listsRecent = [this](const Location& file) { return listsRecentFile(listModel(), file); },
           .redrawNeeded = [this] { ++redraws; },
           .scripts = [this](const Location& file) { scripts.push_back(file); },
           .link = [this](const Location& address) { links.push_back(address.uri()); },

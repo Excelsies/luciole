@@ -105,12 +105,14 @@ namespace luciole {
         return; // the page went
       }
       if (m_session) {
-        m_editorComes.reset(); // the question was closed without an answer: the changes stay, and so does the user
+        // The question was closed without an answer: the changes stay, and so does the user. What was typed meanwhile
+        // was for the other file.
+        stopWaiting();
         return;
       }
       left(from, back);
       m_destination = Destination{.place = to, .until = std::chrono::steady_clock::now() + kPatience};
-      m_hooks.open(to.file);
+      m_hooks.open(to.file, std::nullopt);
     };
     if (leave(away)) {
       away();

@@ -170,7 +170,8 @@ namespace {
     TEST_CHECK(dropped == 1 && line.idle());
   }
 
-  // The question about unsaved changes gets its keys, and nothing typed before it was there.
+  // The question about unsaved changes gets its keys, and nothing typed before it was there. That was for the other
+  // file, so staying with this one drops it.
   void asksFirst(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.rs", "one\n");
@@ -187,7 +188,9 @@ namespace {
     TEST_CHECK(!rig.editor->keeps({.sym = XKB_KEY_Return, .pressed = true}, true));
     std::exchange(rig.question, std::nullopt)->closed();
     rig.settle();
-    TEST_CHECK(rig.content() == "XYone\n" && rig.listKeys.empty() && rig.opens.empty());
+    rig.idle();
+    TEST_CHECK(rig.bar().notice.starts_with(kGivenUp));
+    TEST_CHECK(rig.content() == "Xone\n" && rig.listKeys.empty() && rig.opens.empty());
   }
 
   // The file does not come: what was typed for it is dropped, and so is what comes after that, until the user goes to
@@ -861,6 +864,106 @@ namespace {
       TEST_CHECK(files.read("a.txt") == "Zone\n");
     }
   }
+
+  // A paste, and a cut, that are not answered yet are waited for when the file is left, with no key behind them.
+  void waitsForAPasteAlone(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', kCtrl);
+    TEST_CHECK(rig.clipboard.waiting() == 1);
+    TEST_CHECK(!rig.editor->leave([] {}));
+    rig.idle();
+    TEST_CHECK(!rig.question && rig.editor->gate().editing());
+    rig.clipboard.hold = false;
+    rig.clipboard.answer();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "Zone\n");
+  }
+
+  // One that is never answered has the time a waiting key has.
+  void givesUpAPasteAlone(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', kCtrl);
+    bool resumed = false;
+    TEST_CHECK(!rig.editor->leave([&resumed] { resumed = true; }));
+    rig.until([&] { return view(rig)->line().idle(); });
+    rig.frames([&] { return resumed; });
+    TEST_CHECK(rig.asks == 0 && !rig.editor->gate().editing() && files.read("a.txt") == "one\n");
+  }
+
+  void waitsForACut(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.key('a', kCtrl);
+    rig.settle();
+    engine.delay(200, 200, 1);
+    rig.key('x', kCtrl); // whose text the engine has yet to give
+    TEST_CHECK(!rig.editor->leave([] {}));
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.clipboard.text == "one\n");
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt").empty());
+    engine.delay(0, 0, 1);
+  }
+
+  // Text composed for a view that went out of sight does not go in, and the bar says so.
+  void saysThatTextForAHiddenViewIsDropped(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', kCtrl);
+    auto* const area = rig.dispatcher.focusedArea();
+    TEST_CHECK(area != nullptr && area->textInputClient() != nullptr);
+    area->textInputClient()->textInputApplyEdit({.commitText = "2", .preeditText = {}, .hasCommitText = true});
+    rig.width = 480;
+    rig.frames([&] { return !rig.session->shows(rig.slot()); });
+    TEST_CHECK(!rig.editor->leave([] {}));
+    rig.clipboard.hold = false;
+    rig.clipboard.answer();
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "Zone\n");
+  }
+
+  // Keys typed while another file is on its way are for that one: staying with this file drops them, and says so.
+  void dropsKeysForAnotherFile(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    files.write("b.txt", "other\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    rig.editor->goTo(at(files, "b.txt"), 0);
+    for (const char c : {'z', 'z'}) {
+      const auto code = static_cast<std::uint32_t>(c);
+      TEST_CHECK(rig.editor->keeps({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true}, false));
+    }
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    rig.idle();
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    TEST_CHECK(rig.content() == "1one\n" && rig.opens.empty());
+  }
 } // namespace
 
 int main() {
@@ -893,5 +996,10 @@ int main() {
   keepsKeysWhenTheListTakesTheKeyboard(*capture);
   waitsForAPasteThatWaited(*capture);
   waitsForComposedText(*capture, engine);
+  waitsForAPasteAlone(*capture);
+  givesUpAPasteAlone(*capture);
+  waitsForACut(*capture, engine);
+  saysThatTextForAHiddenViewIsDropped(*capture);
+  dropsKeysForAnotherFile(*capture);
   return 0;
 }

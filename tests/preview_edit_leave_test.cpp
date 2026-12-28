@@ -377,6 +377,127 @@ namespace {
     rig.answerSave();
     TEST_CHECK(folder.files.read("a.txt") == "1alpha\n");
   }
+
+  // Staying with a file that is previewed from a column ahead leaves the list where it is.
+  void testStayWithAColumnFile(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write("sub/inner.txt", "inner\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.select("sub");
+    rig.frame();
+    const WorkbenchEntry inner{
+        .location = luciole::Location::fromPath((folder.files.folder / "sub/inner.txt").native())
+    };
+    auto& state = rig.session->state();
+    const auto now = luciole::WorkbenchState::Clock::now();
+    state.pointerInColumn(0, inner, 10, 40, now);
+    state.advance(now + std::chrono::seconds(1));
+    rig.skew += luciole::WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.offered() && rig.slot().nameLabel().text() == "inner.txt"; });
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return rig.codeEditor() != nullptr && rig.editor->textFocused(); });
+    rig.type("1");
+    rig.click(rig.slot().stopEditingButton());
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    rig.frames([&] { return rig.editor->textFocused(); });
+    rig.idle();
+    TEST_CHECK(rig.opens.empty() && !rig.question && rig.editor->unsaved());
+    TEST_CHECK(rig.slot().nameLabel().text() == "inner.txt");
+  }
+
+  // Another folder chosen while the list is still on its way back is a leave like any other.
+  void testAnotherFolderDuringTheReturn(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write("sub/inner.txt", "inner\n");
+    folder.files.write("other/last.txt", "last\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    const auto open = [&](std::string_view name) {
+      rig.browser.open(luciole::Location::fromPath((folder.files.folder / name).native()));
+    };
+    rig.edit("a.txt");
+    rig.type("1");
+    open("sub");
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss(); // the rig's list does not go back, so the return is still under way
+    rig.idle();
+    TEST_CHECK(rig.opens.size() == 1 && !rig.question);
+    rig.editor->stay(); // as the page does for a folder the user opens
+    open("other");
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.asks == 2);
+    rig.chooseNo();
+  }
+
+  // A list that cannot show the file again still leaves the editor with the keyboard.
+  void testReturnToAFileTheListLost(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.select("b.txt");
+    rig.frames([&] { return rig.question.has_value(); });
+    fs::remove(folder.files.folder / "a.txt");
+    rig.frames([&] { return !rig.row("a.txt"); });
+    rig.dispatcher.setFocus(rig.listFocus);
+    rig.dismiss();
+    rig.frames([&] { return rig.editor->textFocused(); });
+    TEST_CHECK(rig.editor->unsaved() && !rig.question);
+  }
+
+  // A file edited from the list of recent files: staying goes back to that list, not to the file's folder, and the file
+  // is selected there with the editor.
+  void testStayWithTheRecentList(::test::SceneCapture& capture) {
+    const Folder folder;
+    folder.files.write("sub/inner.txt", "inner\n");
+    Rig rig(folder.files, capture, folder.files.folder);
+    const auto path = folder.files.folder / "a.txt";
+    // As the provider of the recent files lists one.
+    const auto listRecent = [&] {
+      struct stat info{};
+      TEST_CHECK(::stat(path.c_str(), &info) == 0);
+      luciole::DirectoryEntry entry{
+          .id = 100,
+          .place = luciole::Location::fromUri("recent:///r1"),
+          .name = "r1",
+          .type = luciole::FileType::Regular,
+          .size = static_cast<std::uint64_t>(info.st_size),
+          .modifiedSeconds = static_cast<std::uint64_t>(info.st_mtim.tv_sec),
+          .contentType = "text/plain",
+      };
+      entry.setShortcutTarget(luciole::Location::fromPath(path.native()));
+      rig.browser.stop();
+      luciole::DirectorySnapshot data{
+          .generation = rig.browser.model().snapshot().generation + 1,
+          .location = luciole::Location::recent(),
+          .status = luciole::DirectoryStatus::Ready,
+          .entries = {},
+          .error = {},
+          .monitorError = {}
+      };
+      data.entries = std::vector{entry};
+      rig.browser.model().applySnapshot(std::move(data));
+    };
+    listRecent();
+    TEST_CHECK(rig.browser.model().select(100));
+    rig.frame();
+    rig.skew += luciole::WorkbenchPreview::kDwell;
+    rig.frames([&] { return rig.offered(); });
+    rig.click(rig.slot().enableEditingButton());
+    rig.frames([&] { return rig.codeEditor() != nullptr && rig.editor->textFocused(); });
+    rig.type("1");
+    rig.browser.open(luciole::Location::fromPath((folder.files.folder / "sub").native()));
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dispatcher.setFocus(rig.listFocus);
+    rig.dismiss();
+    TEST_CHECK(rig.opens.size() == 1 && rig.openedIn.back() == luciole::Location::recent());
+    listRecent(); // which the page's list then shows, without its cursor
+    rig.frames([&] { return rig.editor->textFocused(); });
+    rig.idle();
+    TEST_CHECK(rig.browser.model().selection().selected.contains(100));
+    TEST_CHECK(!rig.question && rig.editor->unsaved());
+    TEST_CHECK(rig.editor->file() == luciole::Location::fromPath(path.native()));
+  }
 } // namespace
 
 int main() {
@@ -404,6 +525,10 @@ int main() {
   testHideAndShow(*capture);
   testAnotherViewMode(*capture);
   testKeptQuestion(*capture);
+  testStayWithAColumnFile(*capture);
+  testAnotherFolderDuringTheReturn(*capture);
+  testReturnToAFileTheListLost(*capture);
+  testStayWithTheRecentList(*capture);
   std::println("preview-edit-leave: all checks passed");
   return 0;
 }

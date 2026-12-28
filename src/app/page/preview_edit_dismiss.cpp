@@ -36,9 +36,13 @@ namespace luciole {
     if (m_slot.uncover) {
       m_slot.uncover();
     }
-    // Another folder, or a filter that hides the file: it is opened anew.
-    if (m_view == nullptr || !m_hooks.select(*m_file)) {
-      m_hooks.open(*m_file);
+    if (m_view == nullptr) {
+      m_hooks.showEditor();
+    }
+    // Another folder, or a filter that hides the file: it is opened anew, from the recent files when it was edited from
+    // there. A file the preview still shows, from a column ahead, is left where it is though the list does not have it.
+    if (!m_hooks.select(*m_file) && !m_aimedAt) {
+      m_hooks.open(*m_file, m_fromRecent ? std::optional(Location::recent()) : std::nullopt);
     }
     m_hooks.frameNeeded();
   }

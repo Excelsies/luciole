@@ -157,8 +157,8 @@ namespace {
     page.popupDispatcher().setFocus((*dialog)->field().inputArea());
   }
 
-  void showFile(PageContext& page, const luciole::Location& file) {
-    const auto parent = file.parent();
+  void showFile(PageContext& page, const luciole::Location& file, const std::optional<luciole::Location>& list) {
+    const auto parent = list ? list : file.parent();
     if (!parent) {
       return;
     }
@@ -264,7 +264,12 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
             showCommands(page, groups, at);
           },
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
-      .open = [&page](const luciole::Location& file) { showFile(page, file); },
+      .open = [&page](
+                  const luciole::Location& file, const std::optional<luciole::Location>& list
+              ) { showFile(page, file, list); },
+      .showEditor = [&page] { page.showViewMode(luciole::ViewMode::Workbench); },
+      .listsRecent =
+          [&page](const luciole::Location& file) { return luciole::listsRecentFile(page.browser().model(), file); },
       .redrawNeeded = std::move(redraw),
       .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
       .link = std::move(launch),

@@ -39,6 +39,12 @@ namespace luciole {
   }
 
   void PreviewEditController::stay() {
+    endHold();
+    m_takesKeyboard = false;
+    dropAwaited();
+  }
+
+  void PreviewEditController::dropAwaited() {
     m_destination.reset();
     if (const auto looks = std::exchange(m_looksAhead, std::nullopt)) {
       looks->cancel();
@@ -148,7 +154,8 @@ namespace luciole {
     if (m_hooks.lateText && m_hooks.lateText(edit)) {
       return true;
     }
-    const auto* const area = leaving() && m_editorNode != nullptr ? m_session->focusArea() : nullptr;
+    // A view out of sight takes no text.
+    const auto* const area = leaving() && m_editorNode != nullptr && m_editorShown ? m_session->focusArea() : nullptr;
     auto* const client = area != nullptr ? area->textInputClient() : nullptr;
     if (client == nullptr) {
       return false;

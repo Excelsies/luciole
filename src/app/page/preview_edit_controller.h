@@ -108,10 +108,14 @@ namespace luciole {
       std::function<void(const std::string& sentence)> tell;
       std::function<void()> dismiss;
       // A menu of the editor's commands at a place in the scene, the uses of a name, and showing another file in the
-      // list with the cursor on it.
+      // list with the cursor on it: in `list`, or in its folder when there is none.
       std::function<void(std::vector<std::vector<EditorCommand>> groups, LayoutRect at)> menu;
       std::function<void(Uses uses)> uses;
-      std::function<void(const Location& file)> open;
+      std::function<void(const Location& file, const std::optional<Location>& list)> open;
+      // Shows the view that holds the editor again, when another one took its place.
+      std::function<void()> showEditor;
+      // Whether the list shows the recent files and `file` is one of them.
+      std::function<bool(const Location& file)> listsRecent;
       // Optional: a frame for what only the pointer changed in the editor, which needs no layout. Without it such a
       // frame is asked for as any other.
       std::function<void()> redrawNeeded = nullptr;
@@ -219,8 +223,8 @@ namespace luciole {
     bool keeps(const InputArea::KeyData& key, bool popup);
     // Text of an input method that comes while a file is on its way: true when it is kept for that one.
     bool keepsText(const TextInputEdit& edit);
-    // The user went to the list or to another folder: the file that was to be edited is only shown, and what was typed
-    // for it is given up.
+    // The user went to the list or to another folder: the file that was to be edited is only shown, what was typed for
+    // it is given up, and the list is no longer on its way back to the edited file.
     void stay();
     // What the bar said of the keys before was read.
     void heard();
@@ -265,6 +269,8 @@ namespace luciole {
 
   private:
     // preview_edit_order.cpp
+    // A file that was to be edited is only shown, and what was typed for it is given up.
+    void dropAwaited();
     // A file is on its way to the editor, and what is typed meanwhile is for it.
     void waitForEditor();
     // It will not come; what was typed for it is given up.
@@ -400,6 +406,8 @@ namespace luciole {
     void takeReloaded(std::expected<EngineFile, std::string> file);
     void cancelReload();
     void showView();
+    // The slot is on screen and the editor has it: it shows, with the keyboard if it is still owed that.
+    void showHeld();
     // Shows the edited text as it reads, or as it is edited.
     void showFormatted(bool formatted);
     void dropView();
@@ -443,6 +451,8 @@ namespace luciole {
     // Going back to m_file, until the list names it again: no other aim is a leave until then.
     std::optional<std::chrono::steady_clock::time_point> m_returnsUntil;
     bool m_takesKeyboard = false; // the editor has the keyboard once it is shown again
+    bool m_aimedAt = false;       // the slot followed m_file last, so the user did not move from it
+    bool m_fromRecent = false;    // m_file was edited from the list of recent files
     void endHold() {
       m_returnsUntil.reset();
       m_holding = false;
