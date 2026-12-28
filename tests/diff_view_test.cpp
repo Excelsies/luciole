@@ -89,27 +89,35 @@ namespace {
     TEST_CHECK(rig.view->sideBySide());
   }
 
-  // The color of a row does not cut what a character of the row above has below its cell: an underscore reaches there
-  // at some sizes of the text.
+  // The color of a row does not cut what a character of the row above has below its cell: a letter with two dots under
+  // it reaches there at some sizes of the text, in fonts whose underscore never does.
   void keepsWhatReachesDown(::test::SceneCapture& capture) {
-    const std::string reaching = "____\n";
+    const std::string reaching = "g\u0323\u0323\n";
     const auto text = numbered(0, 40);
-    const auto with = [&](const std::string& changed) {
-      return reaching + changed + "\n" + reaching + "\n" + reaching + text;
+    const auto with = [&](const std::string& first, const std::string& changed) {
+      return first + changed + "\n" + first + "\n" + first + text;
     };
-    Rig rig(capture, with(""), with(" "));
+    Rig rig(capture, with(reaching, ""), with(reaching, " "));
+    Rig without(capture, with(" \n", ""), with(" \n", " ")); // the same rows with nothing that reaches
     bool below = false;
     for (int tenths = 120; tenths < 160; tenths += 2) {
       rig.view->setTextSize(static_cast<float>(tenths) / 10);
+      without.view->setTextSize(static_cast<float>(tenths) / 10);
       const auto pixels = rig.settle();
-      // The same character above a changed line, an empty one and a fold.
-      const auto ink = [&](std::uint32_t line, float more) {
-        auto at = rig.cell(DiffSide::Newer, line, 0);
-        at.height += more;
-        return pixelsOf(pixels, at, 1, bytesOf(palette.onSurfaceVariant), 200);
+      const auto bare = without.settle();
+      // What the same character puts under its cell, above a changed line, an empty one and a fold.
+      const auto under = [&](std::uint32_t line) {
+        const auto at = rig.cell(DiffSide::Newer, line, 0);
+        std::size_t count = 0;
+        for (int y = static_cast<int>(at.y + at.height); y < static_cast<int>(at.y + at.height) + 2; ++y) {
+          for (int x = static_cast<int>(at.x); x < static_cast<int>(at.x + at.width); ++x) {
+            count += pixels.at(x, y) != bare.at(x, y) ? 1 : 0;
+          }
+        }
+        return count;
       };
-      below = below || ink(2, 2) > ink(2, 0);
-      TEST_CHECK(ink(0, 2) == ink(2, 2) && ink(4, 2) >= ink(2, 2));
+      below = below || under(2) > 0;
+      TEST_CHECK(under(0) == under(2) && under(4) >= under(2));
     }
     TEST_CHECK(below);
   }

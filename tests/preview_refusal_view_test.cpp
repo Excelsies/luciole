@@ -1,6 +1,7 @@
 #include "column_preview_page_rig.h"
 #include "temp_folder.h"
 #include "thumbnails/preview_text.h"
+#include "ui/controls/label.h"
 
 #include <algorithm>
 #include <chrono>
@@ -96,14 +97,18 @@ namespace {
       if (sentence == nullptr || badge == nullptr) {
         return;
       }
-      // The page's font is monospace, whose line is a little shorter than the default font's.
       const float line = capture.lineHeight(Style::fontSizeCaption);
-      const float monoLine = line * 0.9F;
-      const float natural = capture.textWidth(c.sentence, Style::fontSizeCaption);
-      // At the narrowest pane the sentence needs several lines; every one is laid out, none cut by an ellipsis.
-      const float lines = std::ceil(natural / sentence->width());
-      TEST_CHECK(lines >= 2.0F);
-      TEST_CHECK(sentence->height() >= (lines * monoLine) - 1.0F);
+      // At the narrowest pane the sentence needs several lines; every one is laid out, none cut by an ellipsis. So it
+      // is as high as the same words at its width in the page's font, with no limit to the lines.
+      Node page; // the surface's size goes to the root, so the label is a child
+      auto& whole = *static_cast<Label*>(page.addChild(std::make_unique<Label>()));
+      whole.setFontSize(Style::fontSizeCaption);
+      whole.setFontFamily("monospace");
+      whole.setMaxWidth(sentence->width());
+      whole.setText(c.sentence);
+      capture.capture(page, static_cast<int>(kNarrowest), static_cast<int>(kHeight), 1.0F);
+      TEST_CHECK(whole.height() >= line * 1.5F);
+      TEST_NEAR(sentence->height(), whole.height(), 1.0F);
       TEST_CHECK(sentence->width() <= kNarrowest);
       // The badge holds its words in one line. Upstream's own "File changed" is 4 pixels too wide for the narrowest
       // pane, as it always was, so it is the one label not held to this.

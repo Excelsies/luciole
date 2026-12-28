@@ -140,7 +140,8 @@ namespace {
       }
       return out;
     };
-    const auto text = marked(130) + "bc\n" + marked(127) + "bc\n"; // 255 bytes are one character
+    // An empty line between them: marks piled on a letter reach into the line above.
+    const auto text = marked(130) + "bc\n\n" + marked(127) + "bc\n"; // 255 bytes are one character
     Rig rig(capture, text);
     rig.view->setWrapped(true);
     rig.settle();
@@ -149,12 +150,13 @@ namespace {
     rig.select({caret(static_cast<std::uint32_t>(text.size()))});
     const auto pixels = rig.settle();
     const auto one = *rig.view->cellRect(0, 1 + (130 * 2));
-    const auto other = *rig.view->cellRect(1, 1 + (127 * 2));
+    const auto other = *rig.view->cellRect(2, 1 + (127 * 2));
     for (int y = 0; y < static_cast<int>(one.height); ++y) {
       const auto edge = static_cast<int>(std::round(one.x));
+      // The line, which the other has none of. A letter starts here too, so the color is not the same all the way down.
       TEST_CHECK(
           pixels.at(edge, static_cast<int>(std::round(one.y)) + y)
-          == pixels.at(edge, static_cast<int>(std::round(one.y)))
+          != pixels.at(edge, static_cast<int>(std::round(other.y)) + y)
       );
       for (int x = -static_cast<int>(one.width); x < static_cast<int>(one.width * 2); x += x == -1 ? 2 : 1) {
         const auto left = edge + x;
