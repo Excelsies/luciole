@@ -90,24 +90,22 @@ void EngineEditorView::heardBlocks(const incant::Reply& reply) {
 
 // The first character of the token, which for one that goes on from the rows above is in one of those.
 char EngineEditorView::opening(std::size_t index, const incant::Token& token) const {
-  const auto row = shownRow(index);
-  if (token.start > 0 || !rowAt(index).goneOn) {
-    return token.start < row.text.size() ? row.text[token.start] : '\0';
-  }
-  auto start = token.start;
   auto at = index;
-  // At most the rows known.
-  while (start == 0 && at > 0 && at < rows().rows.size() && rowAt(at).goneOn) {
+  auto start = token.start;
+  // At most the rows known. A token at the start of a row goes on from above only when the row above ends in one of
+  // its kind.
+  while (start == 0 && at > 0 && rowAt(at).goneOn) {
     const auto& above = rowAt(at - 1);
     if (above.tokens.empty()
         || above.tokens.back().kind != token.kind
         || above.tokens.back().end != above.text.size()) {
-      return '\0';
+      break;
     }
     start = above.tokens.back().start;
     --at;
   }
-  return start < rowAt(at).text.size() ? rowAt(at).text[start] : '\0';
+  const auto row = shownRow(at);
+  return start < row.text.size() ? row.text[start] : '\0';
 }
 
 std::vector<luciole::RowPainter::Styled> EngineEditorView::styledStretches(std::size_t index) const {

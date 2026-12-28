@@ -89,6 +89,18 @@ namespace {
     TEST_CHECK(looks.shaded(5, 0, 3) == 0);
   }
 
+  // Wherever the breaks fall, a span that starts a row is styled like any other.
+  void startsABrokenRow(::test::SceneCapture& capture) {
+    Rig rig(capture, "one two three `xx` four five six `yy` seven eight\n", "notes.md");
+    rig.view->setWrapped(true);
+    for (int width = 140; width <= 320; width += 20) {
+      rig.width = width;
+      const Looks looks{.pixels = rig.settle(), .rig = rig};
+      TEST_CHECK(looks.shaded(0, 15, 17) > 0);
+      TEST_CHECK(looks.shaded(0, 34, 36) > 0);
+    }
+  }
+
   // A style goes on in the rows a long line is broken into.
   void goesOnInBrokenLines(::test::SceneCapture& capture) {
     Rig rig(capture, "`one two three four five six seven eight`\n", "notes.md");
@@ -114,6 +126,7 @@ int main() {
   leavesOtherTextAlone(*capture);
   followsAnEdit(*capture);
   goesOnInBrokenLines(*capture);
+  startsABrokenRow(*capture);
   std::println("engine-editor-markdown: all checks passed");
   return 0;
 }
