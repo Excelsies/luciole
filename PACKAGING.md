@@ -72,7 +72,7 @@ Standard Meson prefix, directory, LTO and sanitizer options apply. GNU LTO needs
 - Run `meson subprojects download incant-editor` in the step that has network access.
 - Unpack the source of the wrap's revision into `subprojects/incant-editor`, then run `meson subprojects packagefiles --apply incant-editor` to add the build files.
 
-A packaging helper that sets `--auto-features=enabled` makes `auto` mean `enabled`: provide cargo and the source, or pass `-Dincant=disabled`. A cross build names cargo's target in `CARGO_BUILD_TARGET`. After the wrap's revision changes, an existing checkout needs `meson subprojects update --reset incant-editor`.
+A packaging helper that sets `--auto-features=enabled` makes `auto` mean `enabled`: provide cargo and the source, or pass `-Dincant=disabled`. A cross build of the engine is not supported: `auto` leaves it out and the Meson summary says why, and `enabled` is an error. After the wrap's revision changes, an existing checkout needs `meson subprojects update --reset incant-editor`.
 
 ## Dependencies
 

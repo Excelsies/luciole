@@ -302,6 +302,14 @@ incant_dep = declare_dependency(link_with: incant_lib, include_directories: src_
 incant_opt = get_option('incant')
 incant_built = []
 incant_state = 'disabled'
+# Cargo would build for the build machine.
+if meson.is_cross_build() and not incant_opt.disabled()
+  if incant_opt.enabled()
+    error('-Dincant=enabled: a cross build of the Incant engine is not supported')
+  endif
+  incant_state = 'not built: a cross build of the engine is not supported'
+  incant_opt = incant_opt.disable_auto_if(true)
+endif
 cargo = find_program('cargo', native: true, version: '>=1.88', required: incant_opt)
 if not incant_opt.disabled()
   incant_state = 'not built: cargo 1.88 or newer was not found'
