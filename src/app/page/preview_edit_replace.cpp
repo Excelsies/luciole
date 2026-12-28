@@ -195,10 +195,27 @@ namespace luciole {
           }
           m_session->saved(m_saveRevision);
           const auto& copy = **reply;
-          m_notice = copy.notBeside.empty()
-              ? i18n::tr("editing.engine.copy-saved", "name", shownName(copy.path.filename()))
-              : i18n::tr("editing.engine.copy-saved-elsewhere", "path", shownName(copy.path), "reason", copy.notBeside);
-          apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
+          const auto name = shownName(copy.path.filename());
+          const auto path = shownName(copy.path);
+          m_copied = Copied{
+              .revision = m_saveRevision,
+              .notice = copy.notBeside.empty()
+                  ? i18n::tr("editing.engine.copy-saved", "name", name)
+                  : i18n::tr("editing.engine.copy-saved-elsewhere", "path", path, "reason", copy.notBeside),
+              .leaving = copy.notBeside.empty()
+                  ? i18n::tr("editing.engine.copy-saved-leaving", "name", name)
+                  : i18n::tr("editing.engine.copy-saved-elsewhere-leaving", "path", path, "reason", copy.notBeside),
+          };
+          m_notice = m_copied->notice;
+          if (!tellsOfLost(m_remark)) {
+            m_remark.clear(); // what it said of the failure would hide where the copy is
+          }
+          if (m_gate.asking() || m_gate.pending() > 0) {
+            // The editor stays until the user has read where the text is: Save, pressed again, goes on.
+            apply(m_gate.saveFinished(std::unexpected(m_copied->leaving)));
+          } else {
+            apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
+          }
         }
     );
   }

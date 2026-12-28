@@ -1794,6 +1794,89 @@ namespace {
     std::filesystem::remove(copy);
   }
 
+  // Leaving a file whose engine failed: the question says that Save writes a copy, and once it is written the editor
+  // stays until the user has seen where the text is. No second copy comes of the next Save.
+  void namesTheCopyBeforeClosing(::test::SceneCapture& capture) {
+    const std::string real = program();
+    for (const bool tab : {true, false}) {
+      const Files files;
+      useFailingEngine(files, kType, 2, incant::FailureReason::Document);
+      files.write("a.txt", "text");
+      files.write("b.txt", "other");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.settle();
+      rig.type("2");
+      rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+      bool resumed = false;
+      const auto leave = [&] {
+        if (tab) {
+          TEST_CHECK(!rig.editor->leave([&resumed] { resumed = true; }, true));
+        } else {
+          rig.select("b.txt");
+        }
+        rig.frames([&] { return rig.question.has_value(); });
+      };
+      const auto copies = [&] {
+        return std::ranges::count_if(std::filesystem::directory_iterator(files.folder), [](const auto& entry) {
+          return entry.path().filename().native().contains("(rescued");
+        });
+      };
+      leave();
+      TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.failed-on-file"));
+      rig.answerSave();
+      const auto told = i18n::tr("editing.engine.copy-saved-leaving", "name", "a (rescued).txt");
+      TEST_CHECK(files.read("a (rescued).txt") == "kept\n" && files.read("a.txt") == "text");
+      TEST_CHECK(rig.question && rig.question->sentence == told && rig.editor->gate().editing() && !resumed);
+      if (tab) {
+        rig.dismiss();
+        rig.idle();
+        // The close gives up, so what waited for it runs with the changes still unsaved.
+        TEST_CHECK(!rig.question && resumed && rig.editor->gate().editing() && rig.editor->unsaved());
+        resumed = false;
+        TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.copy-saved", "name", "a (rescued).txt"));
+        leave();
+        TEST_CHECK(rig.question->sentence == told);
+      }
+      rig.answerSave();
+      rig.frames([&] { return !rig.editor->gate().editing() && resumed == tab; });
+      TEST_CHECK(!rig.question && copies() == 1 && files.read("a.txt") == "text");
+      g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+    }
+  }
+
+  // The same when the tab is closed while the copy of a Ctrl+S is still being written, and when the engine fails while
+  // the question is shown.
+  void tellsOfTheCopyWhenTheLeaveComesFirst(::test::SceneCapture& capture) {
+    const std::string real = program();
+    {
+      const Files files;
+      useFailingEngine(files, kType, 1, incant::FailureReason::Document);
+      files.write("a.txt", "text");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+      TEST_CHECK(rig.key('s', KeyMod::Ctrl) && rig.editor->saving());
+      TEST_CHECK(!rig.editor->leave([] {}, true));
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.copy-saved-leaving", "name", "a (rescued).txt"));
+    }
+    g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+    const Files files;
+    files.write("a.txt", "text\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    TEST_CHECK(!rig.editor->leave([] {}, true));
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.question->sentence.empty());
+    TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+    rig.frames([&] { return rig.question->sentence == i18n::tr("editing.engine.stopped-without-copy"); });
+  }
+
   // Selects a file whose name shows differently, and opens it.
   void editNamed(EngineRig& rig, std::string_view name) {
     rig.select(name);
@@ -2054,6 +2137,8 @@ int main(int argc, char** argv) {
   formatsWithTheUsersPrograms(*capture);
   rescuesBesideTheFile(*capture);
   rescuesElsewhere(*capture);
+  namesTheCopyBeforeClosing(*capture);
+  tellsOfTheCopyWhenTheLeaveComesFirst(*capture);
   opensAnyName(*capture);
   passesOneFileOver(*capture);
   opensOneHugeLine(*capture);

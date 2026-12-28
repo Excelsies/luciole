@@ -126,6 +126,7 @@ namespace luciole {
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override;
     bool savesCopy() const override { return m_text.closed(); }
+    std::string closedSentence() const override;
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
     void reload(std::string&& bytes) override;
@@ -166,7 +167,6 @@ namespace luciole {
     void offerFormatting();
     void tidyThenSave(std::move_only_function<void(SaveBytes save)> done);
     void formatThenSave(std::move_only_function<void(SaveBytes save)> done);
-    std::string closedSentence() const;
     void sayClosed();
     void planCopy();
     void followChanges();

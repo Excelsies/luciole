@@ -120,6 +120,8 @@ namespace luciole {
     // The model failed, and its bytes are a copy that may miss an edit: a save writes them to a new file beside this
     // one, which stays as it is.
     virtual bool savesCopy() const { return false; }
+    // What the user is told of that failure and of what a save does then.
+    virtual std::string closedSentence() const { return {}; }
     // Whether the user may let a save replace a file that changed since it was read.
     virtual bool mayReplaceChanged() const { return false; }
     // Whether the text can become what the file holds now because it has no changes of its own, and making it so.

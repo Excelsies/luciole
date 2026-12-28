@@ -352,7 +352,7 @@ namespace luciole {
     }
     if (result.openQuestion) {
       m_question = QuestionState::Wanted;
-      m_questionSentence.clear();
+      m_questionSentence = closedQuestionSentence();
     }
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
@@ -375,6 +375,13 @@ namespace luciole {
     if (m_question == QuestionState::Wanted) {
       m_hooks.frameNeeded(); // onFrame() shows it, also when the view is gone and nothing else draws
     }
+  }
+
+  std::string PreviewEditController::closedQuestionSentence() const {
+    if (!m_session->savesCopy()) {
+      return {};
+    }
+    return copyWritten() ? m_copied->leaving : m_session->closedSentence();
   }
 
   void PreviewEditController::failed(const std::string& sentence) {
@@ -410,6 +417,7 @@ namespace luciole {
     m_agreed.reset();
     m_replacing.reset();
     m_savedShape.reset();
+    m_copied.reset();
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);
     }
@@ -444,7 +452,13 @@ namespace luciole {
                 },
             .saveRequested = [this] { save(); },
             .escape = [this] { stop(); },
-            .refused = [this](const std::string& sentence) { remark(sentence); },
+            .refused =
+                [this](const std::string& sentence) {
+                  remark(sentence);
+                  if (m_gate.asking() && !m_gate.saving() && m_session->savesCopy()) {
+                    failed(closedQuestionSentence()); // the engine failed while the question is open
+                  }
+                },
             .frameNeeded = [this] { m_hooks.frameNeeded(); },
             .redrawNeeded = m_hooks.redrawNeeded,
             .modifiers = [this] { return m_hooks.modifiers(); },

@@ -341,6 +341,11 @@ namespace luciole {
     void settle();
     void save();
     // Writes the session's bytes; a text that cannot be written as the file is ends the save with its sentence.
+    // What a question about leaving says before any save: nothing, unless the engine failed.
+    std::string closedQuestionSentence() const;
+    bool copyWritten() const {
+      return m_copied && m_session->savesCopy() && m_copied->revision == m_session->revision();
+    }
     void startSave();
     void stop();
     void saved(UserFileSaveResult result);
@@ -454,6 +459,13 @@ namespace luciole {
     FileShape m_savingShape;
     CancelToken m_saveToken;
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk
+    // The copy written of a text whose engine failed, so that no second one is, and what a question says of it.
+    struct Copied {
+      std::uint64_t revision = 0;
+      std::string notice;  // for the bar
+      std::string leaving; // for a question about leaving
+    };
+    std::optional<Copied> m_copied;
     std::uint64_t m_saveRevision = 0;
     std::string m_saveRemark;
     // What the user is told of the file, with the question about replacing it: neither is there without the other. The
