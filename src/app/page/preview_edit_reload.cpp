@@ -21,6 +21,7 @@ namespace luciole {
     }
     // The name leads to another file, which is not to be edited as this one.
     if (file && file->place != m_place) {
+      m_fileShape = FileShape{};
       failed(leadsElsewhere(file->place));
       refresh();
       m_hooks.frameNeeded();
@@ -28,15 +29,14 @@ namespace luciole {
     }
     // Typing may have begun meanwhile, and the file may be one the editor does not take.
     if (!file || !m_session->mayReload() || m_gate.saving()) {
+      m_fileShape = FileShape{};
       apply(m_gate.changedOnDisk());
     } else {
       m_identity = file->identity;
       m_fileMode = file->mode;
       m_notice.clear();
       m_refusal.clear();
-      if (m_savedShape) {
-        m_savedShape = m_session->shape(file->bytes);
-      }
+      m_fileShape = m_session->shape(file->bytes);
       m_session->reload(std::move(file->bytes));
       refresh();
     }
@@ -46,6 +46,7 @@ namespace luciole {
   void PreviewEditController::changedElsewhere() {
     cancelReload(); // of the change before this one
     if (!m_session->mayReload()) {
+      m_fileShape = FileShape{}; // what the file holds now is not read
       apply(m_gate.changedOnDisk());
       updateQuestion();
       return;

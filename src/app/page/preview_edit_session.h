@@ -124,6 +124,8 @@ namespace luciole {
     virtual bool savesCopy() const { return false; }
     // What the user is told of that failure and of what a save does then.
     virtual std::string closedSentence() const { return {}; }
+    // The shape of the file as it was read for this session.
+    virtual FileShape openedShape() const = 0;
     // Whether the user may let a save replace a file that changed since it was read.
     virtual bool mayReplaceChanged() const { return false; }
     // Whether the text can become what the file holds now because it has no changes of its own, and making it so.

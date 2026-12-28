@@ -301,6 +301,8 @@ namespace luciole {
     return {.lines = lines + (open ? 1 : 0), .cells = std::nullopt};
   }
 
+  FileShape TextEditSession::openedShape() const { return textShape(formats::fileBytes(m_buffer.text(), m_facts)); }
+
   void TextEditSession::saved(std::uint64_t revision) {
     // A state undone and replaced since the save began cannot be marked; the text then stays modified.
     (void)m_buffer.markSaved(revision);

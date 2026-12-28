@@ -248,10 +248,10 @@ namespace luciole {
         facts.modified = entry.modifiedSeconds;
       }
     }
-    // The lines or cells of the file as saved, not of the text being edited.
-    if (const auto& saved = m_editor->savedShape()) {
-      facts.lines = saved->lines;
-      facts.cells = saved->cells;
+    // The lines or cells of the file, not of the text being edited.
+    if (const auto shape = m_editor->shapeOf(m_target->previewed.entry.location())) {
+      facts.lines = shape->lines;
+      facts.cells = shape->cells;
     }
     if (facts != m_shownFacts) {
       m_shownFacts = std::move(facts);

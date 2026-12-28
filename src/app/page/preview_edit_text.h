@@ -84,6 +84,7 @@ namespace luciole {
     std::string_view charset() const override { return m_charset; }
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override { return textShape(bytes); }
+    FileShape openedShape() const override; // of the text, as UTF-16 bytes would not tell it
 
   private:
     editing::TextBuffer m_buffer;

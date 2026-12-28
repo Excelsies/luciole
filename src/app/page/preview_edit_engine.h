@@ -130,6 +130,7 @@ namespace luciole {
     // A stopped engine answers what was asked before it closes its texts, so either tells.
     bool savesCopy() const override { return m_text.closed() || m_text.stopped(); }
     std::string closedSentence() const override;
+    FileShape openedShape() const override { return m_openedShape; }
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
     void reload(std::string&& bytes) override;
@@ -204,6 +205,7 @@ namespace luciole {
     std::uint64_t m_copyEpoch = 0; // grows when what was copied is forgotten
     std::uint64_t m_copiedBytes = 0;
     std::string m_copyTime;                                  // of the text in m_copy, as a clock shows it
+    FileShape m_openedShape;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };
 } // namespace luciole

@@ -2281,6 +2281,56 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
   }
 
+  std::string facts(const Rig& rig) { return rig.slot().factsLabel().text(); }
+
+  // The facts line keeps its line count when the view or the file is left and the user stays, and after the file
+  // changed on disk it has the new count or, for a text with changes of its own, none.
+  void countsTheLinesOfTheFile(::test::SceneCapture& capture) {
+    for (const bool engine : {true, false}) {
+      const Files files;
+      files.write("a.txt", "one\ntwo\nthree\n");
+      files.write("b.txt", "other\n");
+      EngineRig rig(files, capture);
+      rig.editor->setUsesEngine(engine);
+      const auto type = [&] {
+        rig.type("1");
+        if (engine) {
+          rig.settle();
+        }
+      };
+      if (engine) {
+        rig.edit("a.txt");
+      } else {
+        rig.Rig::edit("a.txt");
+      }
+      rig.idle();
+      TEST_CHECK(facts(rig).contains("3 lines"));
+      type();
+      rig.unmount(); // another view mode, and back
+      rig.mount();
+      rig.idle();
+      rig.idle();
+      TEST_CHECK(facts(rig).contains("3 lines"));
+      rig.select("b.txt"); // another file, and the user stays
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.dismiss();
+      rig.idle();
+      rig.idle();
+      TEST_CHECK(rig.slot().nameLabel().text() == "a.txt" && facts(rig).contains("3 lines"));
+      files.write("a.txt", "changed outside\n");
+      rig.frames([&] { return facts(rig).contains("16 bytes") && !rig.bar().notice.empty(); });
+      TEST_CHECK(!facts(rig).contains("line"));
+    }
+    const Files files;
+    files.write("a.txt", "one\ntwo\nthree\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    files.write("a.txt", "changed outside\n");
+    rig.frames([&] { return rig.settled() && view(rig)->lineCount() == 2 && facts(rig).contains("16 bytes"); });
+    rig.idle();
+    TEST_CHECK(facts(rig).contains("1 line") && !facts(rig).contains("3 lines"));
+  }
+
   // Without an engine, and with one that does not work, the built-in editor opens.
   void fallsBack(::test::SceneCapture& capture) {
     const std::string real = program();
@@ -2410,6 +2460,7 @@ int main(int argc, char** argv) {
   writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
+  countsTheLinesOfTheFile(*capture);
   fallsBack(*capture);
   return 0;
 }

@@ -374,6 +374,7 @@ namespace luciole {
   }
 
   void EngineEditSession::open(std::string_view name, std::string bytes, Opened done) {
+    m_openedShape = textShape(bytes);
     m_text.open(name, std::move(bytes), [this, done = std::move(done)](std::optional<std::string> refusal) mutable {
       std::expected<void, Refusal> result;
       if (refusal) {

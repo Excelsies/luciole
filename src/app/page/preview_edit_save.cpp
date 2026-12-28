@@ -84,7 +84,7 @@ namespace luciole {
       }
     }
     m_session->saved(m_saveRevision);
-    m_savedShape = m_savingShape;
+    m_fileShape = m_savingShape;
     m_hooks.saved(*m_file);
     m_notice = saveSentence(result);
     if (m_notice.empty()) {

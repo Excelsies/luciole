@@ -78,6 +78,7 @@ namespace luciole {
     void saved(std::uint64_t revision) override { m_session.markSaved(revision); }
     // The rows below a header row and the columns of the session's table.
     FileShape shape(std::string_view bytes) const override;
+    FileShape openedShape() const override { return shape({}); } // the cells are the table's own
 
     // Commits an open cell field, so its text is a change before a save or a leave asks about changes.
     void commitField();

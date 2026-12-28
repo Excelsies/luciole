@@ -266,8 +266,10 @@ namespace luciole {
     void goTo(const Location& file, std::uint32_t position);
 
     const editing::EditGate& gate() const noexcept { return m_gate; }
-    // The lines or the cells of the file as last saved; none before the first save of this edit.
-    const std::optional<FileShape>& savedShape() const noexcept { return m_savedShape; }
+    // The lines or the cells of `file` as it is on disk, while it is edited; empty ones when they are not known.
+    std::optional<FileShape> shapeOf(const Location& file) const {
+      return m_file == file ? std::optional(m_fileShape) : std::nullopt;
+    }
 
   private:
     // preview_edit_order.cpp
@@ -486,7 +488,7 @@ namespace luciole {
     bool m_typedAhead = false; // keys that wait were counted as unsaved text
     bool m_noChosen = false;   // No was pressed, as against Escape or the close button
     // The save.
-    std::optional<FileShape> m_savedShape;
+    FileShape m_fileShape; // of the file on disk
     FileShape m_savingShape;
     CancelToken m_saveToken;
     std::optional<CancelToken> m_reload; // the read of a file that changed on disk

@@ -335,7 +335,7 @@ namespace luciole {
     m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
     m_fromRecent = m_hooks.listsRecent(*m_file);
-    m_savedShape.reset();
+    m_fileShape = session->openedShape();
     m_leaving = false;
     m_notice = std::move(notice);
     m_refusal.clear();
@@ -458,7 +458,6 @@ namespace luciole {
     endHold(); // a hold belongs to the edit it was set for
     m_agreed.reset();
     m_replacing.reset();
-    m_savedShape.reset();
     m_copied.reset();
     m_typedAhead = false;
     if (m_view != nullptr) {
