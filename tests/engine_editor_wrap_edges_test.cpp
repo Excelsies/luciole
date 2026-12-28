@@ -170,7 +170,8 @@ namespace {
     TEST_CHECK(last != rows.end());
     rig.clickOn(last->position);
     TEST_CHECK(rig.top() == top);
-    for (const int width : {400, 401, 380}) {
+    // Several widths: how many rows come above the caret at one of them hangs on the font.
+    for (const int width : {400, 401, 380, 340, 300, 260}) {
       rig.width = 400;
       rig.height = 300;
       rig.settle();
@@ -430,7 +431,8 @@ namespace {
       rig.settle();
       rig.select({caret(static_cast<std::uint32_t>(text.find("line 900 ")))});
       rig.settle();
-      rig.view->scrollTo(0, rig.view->scrollY() + 90);
+      // In rows, so that the match after the caret is clear of the find bar with every font.
+      rig.view->scrollTo(0, rig.view->scrollY() + (7 * rig.view->caretRect()->height));
       rig.settle();
       const auto begun = rig.view->scrollY();
       rig.key('f', KeyMod::Ctrl);

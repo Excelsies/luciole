@@ -453,7 +453,11 @@ void EngineEditorView::reveal() {
     const double x = static_cast<double>(column) * cellWidth();
     const double width = (m_viewportWidth * m_scale) - gutter() - (overflow().second > 0 ? bar : 0);
     m_left = std::min(std::max(m_left, x + (2.0 * margin()) + cellWidth() - width), x);
-    m_reveal = Reveal::None;
+    // Rows broken for another width are still to come, and may put the caret's row elsewhere.
+    const bool breaks = wantsLayout() && !m_text.closed() && (m_text.laysOut() || layoutOwed());
+    if (!breaks) {
+      m_reveal = Reveal::None;
+    }
   }
 }
 
