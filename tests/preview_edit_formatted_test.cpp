@@ -147,6 +147,52 @@ namespace {
     }
   }
 
+  // Inside a paragraph of many rows the place is kept to about a row, both ways.
+  void keepsThePlaceInALongParagraph(::test::SceneCapture& capture) {
+    for (const int words : {550, 8000}) {
+      const Files files;
+      std::string text = "# Start\n\n";
+      for (int word = 0; word < words; ++word) {
+        text += std::format("w{:05} ", word);
+      }
+      text += "\n\n# After\n\n" + paragraphs(100);
+      files.write("long.md", text);
+      FormattedRig rig(files, capture);
+      rig.editor->setWraps(true, false);
+      rig.edit("long.md");
+      TEST_CHECK(rig.source()->wrapped());
+      const auto at = [&](std::uint32_t line) {
+        rig.source()->scrollToLine(line);
+        rig.settle();
+        return rig.source()->scrollY();
+      };
+      const double start = at(2);
+      const double row = rig.source()->cellRect(2, 0).value().height;
+      const double high = at(3) - start;
+      TEST_CHECK(high > 40 * row);
+      // How far into the paragraph the top of the formatted view is, as a share of it.
+      const auto shown = [&] {
+        const auto top = rig.formatted()->topLine();
+        return top.line + top.part - 2;
+      };
+      rig.source()->scrollTo(0, start + (0.6 * high));
+      rig.settle();
+      const double share = (rig.source()->scrollY() - start) / high;
+      rig.press();
+      TEST_CHECK(rig.formatted() != nullptr);
+      std::println("{} words: source {:.4f}, formatted {:.4f}", words, share, shown());
+      TEST_CHECK(std::abs(shown() - share) * high < 2 * row);
+      rig.formatted()->scrollBy(-200);
+      rig.settle();
+      const double moved = shown();
+      TEST_CHECK(moved < share - (2 * row / high) && moved > 0);
+      rig.press();
+      const double back = (rig.source()->scrollY() - start) / high;
+      std::println("{} words: formatted {:.4f}, source {:.4f}", words, moved, back);
+      TEST_CHECK(std::abs(back - moved) * high < 2 * row);
+    }
+  }
+
   // The page makes a location of the address, which throws for one that is none and must not change the others.
   void givesAddressesThePageTakes() {
     for (const std::string address :
@@ -304,6 +350,7 @@ int main() {
   }
   switches(*capture);
   keepsThePlaceInWrappedText(*capture);
+  keepsThePlaceInALongParagraph(*capture);
   followsTheFile(*capture);
   staysAwayFromOthers(*capture);
   std::println("formatted view in the preview: all checks passed");

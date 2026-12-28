@@ -424,7 +424,7 @@ std::uint32_t EngineEditorView::caretByte() const {
   return index ? rows().caretPosition - rowAt(*index).position : 0;
 }
 
-std::uint32_t EngineEditorView::topLine() const {
+luciole::LinePlace EngineEditorView::topLine() const {
   if (m_wrap && m_wrap->goal) {
     return *m_wrap->goal;
   }
@@ -433,10 +433,41 @@ std::uint32_t EngineEditorView::topLine() const {
     return row;
   }
   const auto index = indexOf(row);
-  return index ? rowAt(*index).line : m_wrap->place.line;
+  luciole::LinePlace top = index ? rowAt(*index).line : m_wrap->place.line;
+  if (index && rowAt(*index).goneOn) {
+    top.position = rowAt(*index).position;
+  }
+  return top;
 }
 
-void EngineEditorView::scrollToLine(std::uint32_t line) {
+// The row that holds a share of a line is looked for by its position, which only the line's bytes tell.
+void EngineEditorView::seekInside(std::uint32_t line, double part) {
+  m_seeksInside = true;
+  luciole::askLineSpan(
+      m_text, line,
+      [this, alive = std::weak_ptr<int>(m_alive), line, part,
+       revision = m_text.revision()](std::optional<std::pair<std::uint32_t, std::uint32_t>> span) {
+        // Not after a scroll meanwhile.
+        if (alive.expired() || !std::exchange(m_seeksInside, false) || !span || revision != m_text.revision()) {
+          return;
+        }
+        const auto [start, end] = *span;
+        standAgain({
+            .left = m_left,
+            .top = m_top,
+            .position = start + static_cast<std::uint32_t>(std::clamp(part, 0.0, 1.0) * (end - start)),
+            .line = line,
+        });
+        m_dirty = true;
+        markLayoutDirty();
+        needFrame();
+      }
+  );
+}
+
+void EngineEditorView::scrollToLine(luciole::LinePlace to) {
+  const auto line = to.line;
+  m_seeksInside = false;
   if (!laidOut()) {
     scrollToDevice(m_left, line > 0 ? textTop(line) + margin() : 0);
   }
@@ -446,6 +477,9 @@ void EngineEditorView::scrollToLine(std::uint32_t line) {
   m_wrap->goal = line;
   leaveCaret();
   needFrame();
+  if (to.part > 0 && !lineHidden(line)) {
+    seekInside(line, to.part);
+  }
 }
 
 EngineEditorView::Around EngineEditorView::lineAround(std::size_t index) const {

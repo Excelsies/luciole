@@ -39,7 +39,7 @@ namespace {
   }
 } // namespace
 
-MarkdownView::MarkdownView(incant::EditedText& text, std::uint32_t line) : m_text(text), m_goal(line) {
+MarkdownView::MarkdownView(incant::EditedText& text, luciole::LinePlace place) : m_text(text), m_goal(place.line) {
   setClipChildren(true);
   m_background = static_cast<Box*>(addChild(std::make_unique<Box>()));
   m_background->setFill(colorSpecFromRole(ColorRole::SurfaceContainerLow));
@@ -61,6 +61,7 @@ MarkdownView::MarkdownView(incant::EditedText& text, std::uint32_t line) : m_tex
     const double most = (lines - inView) * kLineEstimate * m_textSize;
     const double at = most > 0 ? std::clamp(offset / most, 0.0, 1.0) : 0;
     m_goal = at >= 1 ? lines : at * (lines - inView);
+    m_seeksShare = false;
     m_barOffset = offset;
     m_moved = true;
     relayout();
@@ -71,6 +72,22 @@ MarkdownView::MarkdownView(incant::EditedText& text, std::uint32_t line) : m_tex
     dropRows();
     relayout();
   });
+  if (place.position && !m_text.closed()) {
+    m_seeksShare = true;
+    luciole::askLineSpan(
+        m_text, place.line,
+        [this, alive = std::weak_ptr<int>(m_alive), line = place.line,
+         position = *place.position](std::optional<std::pair<std::uint32_t, std::uint32_t>> span) {
+          if (alive.expired() || !std::exchange(m_seeksShare, false)) {
+            return; // or the user scrolled meanwhile
+          }
+          if (span && span->second > span->first && position > span->first) {
+            m_goal = line + std::min(1.0, static_cast<double>(position - span->first) / (span->second - span->first));
+          }
+          relayout();
+        }
+    );
+  }
 }
 
 MarkdownView::~MarkdownView() {
@@ -240,14 +257,22 @@ double MarkdownView::placeAfter(std::size_t item) const {
   return next ? *next : std::max(m_parts.items[item].line + 1, std::min(m_last, m_text.rows().lineCount));
 }
 
-double MarkdownView::lineOf(std::size_t item, double part) const {
-  const double first = item == 0 && atStart() ? 0 : m_parts.items[item].at;
-  return first + (std::clamp(part, 0.0, 1.0) * (placeAfter(item) - first));
+// The empty lines up to the next block are not spread over the last part of one: a long line would lose its place.
+double MarkdownView::endOf(std::size_t item) const {
+  return std::min(placeAfter(item), m_blocks[m_parts.items[item].block].lastLine + 1.0);
 }
 
-std::uint32_t MarkdownView::topLine() const {
+double MarkdownView::lineOf(std::size_t item, double part) const {
+  const double first = item == 0 && atStart() ? 0 : m_parts.items[item].at;
+  return first + (std::clamp(part, 0.0, 1.0) * (endOf(item) - first));
+}
+
+luciole::LinePlace MarkdownView::topLine() const {
   constexpr double kRounding = 0.01; // a line that is at the top but for the last digits
-  return static_cast<std::uint32_t>(std::max(0.0, m_goal.value_or(m_topLine + kRounding)));
+  const double top = std::max(0.0, m_goal.value_or(m_topLine));
+  luciole::LinePlace place = static_cast<std::uint32_t>(top + kRounding);
+  place.part = std::max(0.0, top - place.line);
+  return place;
 }
 
 void MarkdownView::scrollBy(double by) {
@@ -255,6 +280,7 @@ void MarkdownView::scrollBy(double by) {
     m_into += by;
     m_moved = true;
     m_goal.reset();
+    m_seeksShare = false;
     m_barOffset.reset();
     relayout();
   }
@@ -263,6 +289,7 @@ void MarkdownView::scrollBy(double by) {
 void MarkdownView::scrollToLine(std::uint32_t line) {
   m_moved = true;
   m_goal = line;
+  m_seeksShare = false;
   m_barOffset.reset();
   relayout();
 }
@@ -270,6 +297,9 @@ void MarkdownView::scrollToLine(std::uint32_t line) {
 void MarkdownView::place(Renderer& renderer) {
   const auto& items = m_parts.items;
   const auto lines = m_text.rows().lineCount;
+  if (m_seeksShare) {
+    return;
+  }
   if (m_goal) {
     const double goal = std::clamp(*m_goal, 0.0, static_cast<double>(lines));
     const auto line = static_cast<std::uint32_t>(goal);
@@ -283,7 +313,7 @@ void MarkdownView::place(Renderer& renderer) {
       if (!items.empty()) {
         m_top = m_parts.at(goal);
         const double from = items[m_top].at;
-        const double span = placeAfter(m_top) - from;
+        const double span = endOf(m_top) - from;
         m_intoPart = span > 0 ? std::clamp((goal - from) / span, 0.0, 1.0) : 0;
       }
       // Around lines that show nothing it is not known yet what is next to them.
