@@ -12,7 +12,7 @@
 // Going to places in texts, in the edited file and in others, and back again.
 namespace luciole {
   namespace {
-    constexpr std::size_t kMostPlacesBack = 50;
+    constexpr std::size_t kMostPlacesBack = EngineEditorView::kMostSpots; // each has a mark in the view
     // A file that is not shown and read by then no longer opens by itself.
     constexpr auto kPatience = std::chrono::seconds(10);
 
