@@ -357,6 +357,8 @@ private:
   void rowsHeard();
   void takePlace();
   void standAtPlace();
+  // The line a scroll goes to: that of the fold's header when it is hidden.
+  std::uint32_t goalLine() const;
   void standAtGoal();
   void startWrap();
   // Called when the view was moved without a scroll: it still is at its place.

@@ -995,6 +995,41 @@ namespace {
   }
 
   // A jump leads to rows that were not known, and shows the caret's row.
+  // A line of more rows than a screen and the rows asked for beside it: its first row comes to the top, and then
+  // nothing more is asked for. A line hidden in a fold stands at its header, however many rows that takes.
+  void reachesAVeryLongLine(::test::SceneCapture& capture) {
+    const std::string words = prose(20'000);
+    std::string line = words;
+    std::ranges::replace(line, '\n', ' ');
+    std::string lines;
+    for (int i = 0; i < 40; ++i) {
+      lines += "short\n";
+    }
+    for (const bool folded : {false, true}) {
+      const std::string source =
+          folded ? lines + "one = [\"" + line + "\",\n  2,\n  3,\n]\n" + lines : lines + line + "\n" + lines;
+      WrapRig rig(capture, source, folded ? "a.py" : "notes.txt");
+      rig.settle();
+      if (folded) {
+        rig.view->foldAll();
+        rig.settle();
+        TEST_CHECK(rig.view->lineHidden(42));
+      }
+      TEST_CHECK(rig.view->maxScrollY() > 0);
+      rig.view->scrollToLine(folded ? 42 : 40);
+      rig.settle();
+      const auto first = rig.view->cellRect(40, 0);
+      TEST_CHECK(rig.view->topLine() == 40 && first && first->y >= 0 && first->y < first->height);
+      const auto frames = rig.framesAsked;
+      const auto sent = rig.text->sent();
+      for (int i = 0; i < 50; ++i) {
+        (void)rig.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      TEST_CHECK(rig.framesAsked == frames && rig.text->sent() == sent);
+    }
+  }
+
   void goesFar(::test::SceneCapture& capture) {
     WrapRig rig(capture, prose(300'000));
     rig.focus();
@@ -1054,6 +1089,7 @@ int main() {
   goesOnWithoutAnAnswer(*capture);
   keepsItsPlace(*capture);
   goesFar(*capture);
+  reachesAVeryLongLine(*capture);
   goesSidewaysWhereRowsDoNotFit(*capture);
   drawsTabs(*capture);
   changesWhatIsFolded(*capture);

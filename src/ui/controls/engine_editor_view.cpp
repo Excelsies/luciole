@@ -468,7 +468,7 @@ void EngineEditorView::askForRows() {
   if (laidOut() && (m_wrap->goal || m_wrap->seeks)) {
     if (!m_text.looking()) {
       const auto from = m_wrap->goal ? request::LookFrom::Line : request::LookFrom::Position;
-      m_text.look(from, m_wrap->goal.value_or(m_wrap->place.position), kLinesBeside, rowsWanted());
+      m_text.look(from, m_wrap->goal ? goalLine() : m_wrap->place.position, kLinesBeside, rowsWanted());
     }
     return;
   }

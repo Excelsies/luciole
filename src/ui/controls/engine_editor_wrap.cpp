@@ -190,18 +190,34 @@ void EngineEditorView::rowsHeard() {
   }
 }
 
+std::uint32_t EngineEditorView::goalLine() const {
+  auto line = *m_wrap->goal;
+  if (m_folds) {
+    for (const auto& fold : m_folds->closed) {
+      if (fold.header < line && *m_wrap->goal <= fold.last) {
+        line = fold.header;
+      }
+    }
+  }
+  return line;
+}
+
 void EngineEditorView::standAtGoal() {
-  const auto goal = *m_wrap->goal;
+  const auto goal = goalLine();
   std::uint32_t row = m_lineRows.shownAt(std::min(goal, rows().lineCount - 1));
   if (laidOut()) {
     const auto& known = rows().rows;
     auto at = std::ranges::upper_bound(known, goal, {}, &incant::Row::line);
-    const bool reached = at != known.end() || rows().firstRow + known.size() == rows().rowCount;
+    const bool later = at != known.end() || rows().firstRow + known.size() == rows().rowCount;
     while (at != known.begin() && std::prev(at)->goneOn) {
       --at;
     }
-    if (at == known.begin() || !reached) {
+    if (at == known.begin()) {
       return; // askForRows() looks for it
+    }
+    // Its first row is enough, however many rows go on after the ones known.
+    if (!later && std::prev(at)->line != goal) {
+      return;
     }
     row = rows().firstRow + static_cast<std::uint32_t>(at - known.begin()) - 1;
   } else if (wantsLayout()) {
