@@ -673,10 +673,84 @@ namespace {
     rig.question->save();
     TEST_CHECK(rig.editor->saving() && files.read("a.txt") == "one\n"); // the engine has yet to give the text
     rig.dismiss();
-    TEST_CHECK(closed == 0);
+    // Closed while the save runs, the question comes back, and the tab stays for as long as the text is not written.
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(closed == 0 && rig.editor->saving() && files.read("a.txt") == "one\n");
     rig.frames([&] { return closed == 1; });
     TEST_CHECK(answered == 2 && files.read("a.txt") == "12one\n" && !rig.editor->unsaved() && !rig.question);
     engine.delay(0, 0, 0);
+  }
+
+  // A key that waits behind a paste without an answer is text that is not saved: closing asks, once it is done, and a
+  // save keeps it or leaves the text marked as changed.
+  void countsAWaitingKey(::test::SceneCapture& capture) {
+    const auto waitBehindAPaste = [](EngineRig& rig, std::optional<std::string> pasted) {
+      rig.clipboard.hold = true;
+      rig.clipboard.text = std::move(pasted);
+      TEST_CHECK(rig.key('v', kCtrl));
+      TEST_CHECK(rig.clipboard.waiting() == 1);
+    };
+    const auto answer = [](EngineRig& rig) {
+      rig.clipboard.hold = false;
+      rig.clipboard.answer();
+    };
+    for (const bool stop : {false, true}) {
+      const Files files;
+      files.write("a.txt", "one\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      waitBehindAPaste(rig, "Z");
+      rig.type("1");
+      TEST_CHECK(rig.editor->unsaved());
+      if (stop) {
+        rig.click(rig.slot().stopEditingButton());
+      } else {
+        TEST_CHECK(!rig.editor->leave([] {}, true));
+      }
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.editor->gate().editing()); // asked once the keys are done
+      answer(rig);
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.answerSave();
+      rig.frames([&] { return !rig.editor->gate().editing(); });
+      TEST_CHECK(files.read("a.txt") == "Z1one\n");
+    }
+    // A key that changes nothing leaves nothing to ask about.
+    {
+      const Files files;
+      files.write("a.txt", "one\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      waitBehindAPaste(rig, std::nullopt);
+      rig.key(XKB_KEY_Right);
+      bool resumed = false;
+      TEST_CHECK(!rig.editor->leave([&resumed] { resumed = true; }, true));
+      rig.idle();
+      TEST_CHECK(!resumed && rig.editor->gate().editing());
+      answer(rig);
+      rig.frames([&] { return resumed; });
+      TEST_CHECK(rig.asks == 0 && !rig.editor->gate().editing() && files.read("a.txt") == "one\n");
+    }
+    // A save while the key waits writes what there is, and the key is asked about.
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("a");
+    rig.settle();
+    waitBehindAPaste(rig, "Z");
+    rig.type("1");
+    rig.click(rig.slot().saveButton());
+    TEST_CHECK(!rig.editor->leave([] {}, true));
+    rig.frames([&] { return !rig.editor->saving(); });
+    rig.idle();
+    TEST_CHECK(files.read("a.txt") == "aone\n" && rig.editor->gate().editing() && rig.editor->unsaved());
+    TEST_CHECK(!rig.question);
+    answer(rig);
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "aZ1one\n");
   }
 } // namespace
 
