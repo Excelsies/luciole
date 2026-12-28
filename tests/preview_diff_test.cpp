@@ -73,6 +73,12 @@ namespace {
     TEST_CHECK(rig.state().inView == 0 && rig.row().countLabel().text() == "1 of 2  +1 \u22122");
     TEST_CHECK(rig.preview->load() == nullptr && !rig.bar().shown); // the text is let go, and is not edited here
     TEST_CHECK(!rig.slot().showChangesButton().visible() && !rig.slot().factsLabel().visible());
+    // A click leaves the view the keys, and what is selected there is copied.
+    rig.click(*rig.view());
+    TEST_CHECK(rig.diff->focused());
+    TEST_CHECK(rig.press('a', KeyMod::Ctrl) && rig.press('c', KeyMod::Ctrl));
+    rig.frames([&] { return rig.clipboard.clipboardText().value_or("").contains("line 59"); });
+    TEST_CHECK(rig.press(XKB_KEY_Escape) && rig.view() != nullptr); // which drops the selection
     // From change to change by button and key; the key also while the list has the keyboard, but not a text field.
     rig.click(rig.row().nextButton());
     rig.click(rig.row().nextButton());

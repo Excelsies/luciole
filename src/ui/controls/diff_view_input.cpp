@@ -24,6 +24,9 @@ namespace {
 
 void DiffView::wirePointer() {
   m_area->setFocusable(true);
+  m_area->setRetainsFocusOnPointerRelease(true); // the keys stay with the view after a click
+  // A button that is not taken would take the focus away. Only the left one does more.
+  m_area->setAcceptedButtons(InputArea::buttonMask({BTN_LEFT, BTN_RIGHT, BTN_MIDDLE}));
   m_area->setCursorShape(WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_TEXT);
   m_area->setOnPress([this](const InputArea::PointerData& pointer) {
     if (pointer.pressed && pointer.button == BTN_LEFT && visible()) {
