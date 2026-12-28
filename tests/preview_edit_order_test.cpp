@@ -270,6 +270,10 @@ namespace {
     // By Escape, as long as nothing is typed for it: the file is shown then, and not edited.
     fs::remove(files.folder / "b.rs");
     files.write("b.rs", "two\n");
+    rig.frames([&] { // the list hears that it is no link any more
+      const auto row = rig.row("b.rs");
+      return row && !rig.browser.model().entry(*row)->symlink;
+    });
     rig.idle();
     rig.edit("a.rs");
     rig.opens.clear();

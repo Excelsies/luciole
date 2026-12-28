@@ -388,16 +388,21 @@ namespace luciole::test::edit {
       );
     }
 
-    void select(std::string_view name) {
-      auto& model = browser.model();
+    // The list's row of `name`, with these many bytes when `size` tells them; none until the list has heard of it.
+    std::optional<EntryId> row(std::string_view name, std::optional<std::uint64_t> size = std::nullopt) const {
+      const auto& model = browser.model();
       for (const auto id : model.rows()) {
-        if (model.entry(id)->name == name) {
-          TEST_CHECK(model.select(id));
-          return;
+        const auto* const entry = model.entry(id);
+        if (entry->name == name && (!size || entry->size == size)) {
+          return id;
         }
       }
-      std::println("no row {}", name);
-      TEST_CHECK(false);
+      return std::nullopt;
+    }
+
+    void select(std::string_view name) {
+      frames([&] { return row(name).has_value(); });
+      TEST_CHECK(browser.model().select(*row(name)));
     }
 
     ColumnPreviewView& slot() const { return session->previewSlot(); }

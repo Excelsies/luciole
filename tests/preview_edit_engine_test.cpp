@@ -349,10 +349,6 @@ namespace {
       rig.chooseNo();
     }
     rig.idle();
-    rig.frames([&] { // the list hears of the new file
-      const auto& list = rig.browser.model();
-      return std::ranges::any_of(list.rows(), [&](auto id) { return list.entry(id)->name == "b.txt"; });
-    });
     rig.edit("b.txt");
     files.write("b.txt", std::string("nul\0byte\n", 9));
     rig.frames([&] { return !rig.bar().notice.empty(); });
@@ -517,7 +513,8 @@ namespace {
       files.write("a.txt", "theirs, longer\n");
       rig.saveKeys();
       rig.frames([&] { return rig.question.has_value(); });
-      rig.idle(); // the listing has heard of it
+      rig.frames([&] { return rig.row("a.txt", files.read("a.txt").size()).has_value(); });
+      rig.idle();
       auto& look = heldLooks[0];
       look.hold(2); // the listing reads the file first
       files.write("a.txt", "theirs, longer still\n");
