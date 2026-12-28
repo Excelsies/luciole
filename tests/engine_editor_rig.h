@@ -119,6 +119,14 @@ namespace luciole::test::engine {
       return pixels;
     }
 
+    // The height of a pane that holds so many rows of the font in use.
+    int heightOf(float rows) {
+      settle();
+      const auto cell = view->cellRect(0, 0);
+      TEST_CHECK(cell.has_value());
+      return static_cast<int>(std::lround(rows * cell->height));
+    }
+
     void focus() { dispatcher.setFocus(&view->inputArea()); }
 
     void key(std::uint32_t sym, std::uint32_t modifiers = 0, std::uint32_t utf32 = 0) {

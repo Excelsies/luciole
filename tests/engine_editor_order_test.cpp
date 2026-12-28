@@ -78,10 +78,10 @@ namespace {
     std::vector<std::size_t> dropped; // the steps that were for a window that did not open
     static constexpr int kWide = 700;
     static constexpr int kNarrow = 230; // most lines of the source are longer
+    static constexpr float kPaneRows = 18.6F;
 
     explicit Page(::test::SceneCapture& capture, std::string_view content = kSource) : Rig(capture, content, "a.rs") {
       width = wrapsAll() ? kNarrow : kWide;
-      height = 260;
       dispatcher.setSceneRoot(nullptr);
       view.reset(); // before the next one takes the text
       view = std::make_unique<EngineEditorView>(*text, clipboard, line);
@@ -138,6 +138,8 @@ namespace {
           }},
       });
       focus();
+      // In rows, so that what the find bar covers is the same lines with every font.
+      height = heightOf(kPaneRows);
       settle();
       select({caret(static_cast<std::uint32_t>(content.find("total + total")))});
     }

@@ -93,7 +93,8 @@ namespace {
       return at;
     };
     // The caret's line in the color of text, the others quieter; no number after the last line.
-    TEST_CHECK(pixelsOf(pixels, number(0), 1, bytesOf(palette.onSurface), 60) > 2);
+    // A thin "1" has no more than a pixel or two of its full color.
+    TEST_CHECK(pixelsOf(pixels, number(0), 1, bytesOf(palette.onSurface), 60) > 0);
     TEST_CHECK(pixelsOf(pixels, number(5), 1, bytesOf(palette.onSurface), 60) == 0);
     TEST_CHECK(pixelsOf(pixels, number(5), 1, bytesOf(palette.onSurfaceVariant), 60) > 2);
     auto below = number(12);
@@ -121,7 +122,15 @@ namespace {
       at.width = 200;
       return at;
     };
-    TEST_CHECK(pixelsOf(pixels, row(0), 1, lineColor, 6) > 1000 && pixelsOf(pixels, row(1), 1, lineColor, 6) == 0);
+    const auto pastText = [&](std::uint32_t line) { // where no letter's edge can have the line's color
+      auto at = row(line);
+      at.x += 6 * cell(rig, line, 0).width;
+      at.width -= 6 * cell(rig, line, 0).width;
+      return at;
+    };
+    TEST_CHECK(
+        pixelsOf(pixels, pastText(0), 1, lineColor, 6) > 1000 && pixelsOf(pixels, pastText(1), 1, lineColor, 6) == 0
+    );
     TEST_CHECK(pixelsOf(pixels, row(0), 1, caretColor) >= static_cast<std::size_t>(row(0).height));
 
     // Two selections: "pha" and on over the line's end to "be", and "mm".

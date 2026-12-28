@@ -355,15 +355,18 @@ namespace {
       text += "one\n";
     }
     FindRig rig(capture, text);
-    rig.height = 260;
+    // Room for the line that comes, only just: the bar takes it.
+    rig.height = rig.heightOf(18.6F);
     rig.select({caret(static_cast<std::uint32_t>(text.size()))});
     (void)rig.settle();
+    TEST_CHECK(rig.view->scrollY() == 0);
     rig.text->reload("one\n" + text);
     Rig::until([&] { return rig.text->settled(); });
     rig.press('f', kCtrl);
     (void)rig.settle();
     const auto at = rig.view->caretRect();
     TEST_CHECK(at && at->y >= 0 && at->y + at->height <= rig.bar().y());
+    TEST_CHECK(rig.view->scrollY() > 0); // it was not free of the bar by itself
   }
 
   // Read as a pattern right after it was typed: the answer for the plain text is not for this question.
