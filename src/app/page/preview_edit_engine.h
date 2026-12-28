@@ -211,11 +211,11 @@ namespace luciole {
     std::uint64_t m_copiedRevision = 0;
     std::uint64_t m_copyEpoch = 0; // grows when what was copied is forgotten
     std::uint64_t m_copiedBytes = 0;
-    std::uint64_t m_copyRevision = 0;                        // the text in m_copy
-    std::string m_copyTime;                                  // when it was that text, as a clock shows it
+    std::uint64_t m_copyRevision = 0;                                   // the text in m_copy
+    std::string m_copyTime;                                             // when it was that text, as a clock shows it
     std::optional<std::chrono::steady_clock::time_point> m_copyStarted; // of the last copy since forgetCopy()
-    std::size_t m_bytes = 0;                                 // the size of the text, as last seen
-    std::string m_missing;                                   // what the bytes given last do not have
+    std::size_t m_bytes = 0;                                            // the size of the text, as last seen
+    std::string m_missing;                                              // what the bytes given last do not have
     FileShape m_openedShape;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };

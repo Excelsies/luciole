@@ -122,7 +122,8 @@ namespace {
   // A sentence names a whole file and ends with what Save does, so none of it is cut off.
   void testLongSentenceIsShownWhole(::test::SceneCapture& capture) {
     Rig rig(capture);
-    const std::string sentence = "Your text is in " + std::string(200, 'n') + ", beside this file. Save again to close.";
+    const std::string sentence =
+        "Your text is in " + std::string(200, 'n') + ", beside this file. Save again to close.";
     luciole::showQuestionSentence(rig.question, sentence);
     rig.draw();
     const Label& label = *rig.question.sentence;

@@ -201,8 +201,7 @@ namespace luciole {
                 )
             ),
             // All of it: it may name a file and say what was lost.
-            ui::label({.out = &m_notice, .color = quiet, .maxLines = 0, .configure = literal}),
-            std::move(changesRow),
+            ui::label({.out = &m_notice, .color = quiet, .maxLines = 0, .configure = literal}), std::move(changesRow),
             ui::label({.out = &m_changesNote, .color = quiet, .maxLines = kNoticeLines, .configure = literal})
         )
     );
