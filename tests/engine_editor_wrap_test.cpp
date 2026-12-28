@@ -322,8 +322,22 @@ namespace {
       TEST_CHECK(copied(3, next));
       drag(below->x + (below->width * 0.3F), under, right, y);
       TEST_CHECK(copied(last, next + 3));
+      // And further out of the pane from there.
+      const float outside = static_cast<float>(rig.width) + 20;
+      apart();
+      rig.select({caret(0)});
+      rig.press(below->x + (below->width * 0.3F), under);
+      rig.settle();
+      rig.dispatcher.pointerMotion(right, y, ++rig.serial);
+      rig.settle();
+      rig.dispatcher.pointerMotion(outside, y, ++rig.serial);
+      rig.release(outside, y);
+      TEST_CHECK(copied(last, next + 3));
       // A shaking hand past the end selects nothing.
       drag(right, y, right - 1, y);
+      TEST_CHECK(rig.selections().front() == caret(last));
+      // Out of the pane is as past the end inside it.
+      drag(right, y, outside, y);
       TEST_CHECK(rig.selections().front() == caret(last));
       // Shift+click, forward and from a selection back to the row's end.
       for (const std::size_t from : {std::size_t{3}, static_cast<std::size_t>(next + 3)}) {

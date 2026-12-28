@@ -123,15 +123,19 @@ EngineEditorView::Place EngineEditorView::placeAt(float x, float y) {
   // A drag may leave what is drawn, and then the rows that are known; the nearest one then stands in.
   const auto index = indexNear(rowAtHeight(y));
   const auto& cells = cellsAt(index);
-  const auto under = rowAt(index).position + cells.byteUnder(columnAt(x));
-  const auto near = rowAt(index).position + cells.byteNear(columnAt(x));
+  const double column = columnAt(x);
+  // Past a row that goes on it is the last character, as inside the pane.
+  const bool beyond = rowAt(index).goesOn && column >= cells.columns();
+  const auto under = rowAt(index).position + cells.byteUnder(beyond ? cells.columns() - 0.5 : column);
+  const auto near = rowAt(index).position + cells.byteNear(column);
   const auto last = near > under ? near - 1 : under;
   return m_picture.hold({
       .first = under,
       .last = last,
       .line = rowAt(index).position,
       .size = last - under,
-      .after = near > under,
+      .after = !beyond && near > under,
+      .beyond = beyond,
   });
 }
 
