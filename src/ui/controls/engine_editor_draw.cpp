@@ -85,6 +85,7 @@ void EngineEditorView::keepPicture(RowRange range) {
             .bytes = static_cast<std::uint32_t>(row.text.size()),
             .line = *start,
             .starts = !row.goneOn,
+            .goesOn = row.goesOn,
             .closed = m_folds && ended && m_folds->closedAt(*ended) != nullptr,
             .composedAt = composed ? std::min(caretByte(), static_cast<std::uint32_t>(row.text.size())) : 0,
             .composed = composed ? static_cast<std::uint32_t>(m_composing.size()) : 0,

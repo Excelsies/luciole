@@ -792,18 +792,15 @@ namespace {
         if (end && line + 1 == rows.lineCount) {
           continue; // no mark holds the end of the text
         }
-        const auto byte = end ? static_cast<std::uint32_t>(row.text.size()) : cells[which].byte;
-        auto last = end ? byte + 1 : cells[which].end;
+        // Past the end of a row whose line goes on is before its last character, which is where End goes.
+        const bool wrapsHere = end && row.goesOn;
+        const auto byte = wrapsHere ? cells.back().byte
+            : end                   ? static_cast<std::uint32_t>(row.text.size())
+                                    : cells[which].byte;
+        const auto last = wrapsHere ? cells.back().end : end ? byte + 1 : cells[which].end;
         auto rect = rig->view->cellRect(line, before + byte);
-        if (end && row.goesOn) { // which is the first character of the next row, drawn elsewhere
-          if (index + 1 >= rows.rows.size()) {
-            continue;
-          }
-          last = byte + cellsOf(rows.rows[index + 1]).front().end;
-          rect = rig->view->cellRect(line, before + cells.back().byte);
-          if (rect) {
-            rect->x += rect->width * static_cast<float>(cells.back().cells);
-          }
+        if (wrapsHere && rect) {
+          rect->x += rect->width * static_cast<float>(cells.back().cells);
         }
         if (!rect || rect->y < 0 || rect->y + rect->height > static_cast<float>(rig->height)) {
           continue;

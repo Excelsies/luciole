@@ -96,12 +96,18 @@ namespace {
       }
     }
     TEST_CHECK(tried > 60);
-    // Left of an indented row is its start, and right of one that goes on the start of the next one.
+    // Left of an indented row is its start, and right of one that goes on its end, where End goes.
     const auto second = rig.cellAt(rows[1].position);
     rig.click(second->x - (second->width * 2), second->y + 2);
     TEST_CHECK(rig.head() == rows[1].position);
+    rig.select({caret(rows[1].position)});
+    rig.key(XKB_KEY_End);
+    const auto end = rig.head();
+    TEST_CHECK(end < rows[2].position && end > rows[1].position);
+    rig.select({caret(0)});
     rig.click(215, second->y + 2);
-    TEST_CHECK(rig.head() == rows[2].position);
+    TEST_CHECK(rig.head() == end);
+    TEST_CHECK(rig.view->caretRect()->y == second->y);
   }
 
   void movesByRows(::test::SceneCapture& capture) {
