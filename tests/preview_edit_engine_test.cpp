@@ -1868,7 +1868,9 @@ namespace {
     TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
     const auto copy = stateHome() / "luciole/rescued/a (rescued).txt";
     TEST_CHECK(
-        files.read(copy.native()) == "kept\n" && rig.bar().notice.contains(copy.native()) && !rig.editor->unsaved()
+        files.read(copy.native()) == "kept\n"
+        && rig.bar().notice.contains("~/luciole/rescued/a (rescued).txt")
+        && !rig.editor->unsaved()
     );
     TEST_CHECK(files.read("a.txt") == "text");
     std::filesystem::remove(copy);
@@ -2281,6 +2283,54 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
   }
 
+  // Whether the label has the lines for all of its text.
+  bool shownWhole(Rig& rig, const Label& label) {
+    const auto lines =
+        rig.capture.renderer()
+            .measureText(label.text(), label.fontSize(), label.font(), label.textWrapWidth(), 0, TextAlign::Start)
+            .lineCount;
+    return label.textMaxLines() == 0 || lines <= label.textMaxLines();
+  }
+
+  // A long name and a deep folder: the bar and the question have the whole name, the home folder as ~, a folder that is
+  // shortened in its middle, and all of that is shown.
+  void namesALongPlace(::test::SceneCapture& capture) {
+    const EngineChoice choice;
+    const Files files;
+    useFailingEngine(files, kType, 1, incant::FailureReason::Document);
+    const auto state = files.home / std::string(60, 'd') / std::string(60, 'e');
+    std::filesystem::create_directories(state);
+    g_setenv("XDG_STATE_HOME", state.c_str(), TRUE);
+    const std::string name = std::string(196, 'n') + ".txt";
+    const std::string copy = std::string(196, 'n') + " (rescued).txt";
+    files.write(name, "text");
+    EngineRig rig(files, capture);
+    rig.width = 900;
+    rig.height = 600;
+    rig.edit(name);
+    rig.type("1");
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+    TEST_CHECK(!rig.editor->leave([] {}));
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(::chmod(files.folder.c_str(), 0500) == 0);
+    rig.answerSave();
+    TEST_CHECK(::chmod(files.folder.c_str(), 0700) == 0);
+    TEST_CHECK(rig.question.has_value());
+    const auto right = [&](const std::string& sentence) {
+      std::println("  said: {}", sentence);
+      return sentence.contains(copy)
+          && sentence.contains(" ~/ddd")
+          && sentence.contains("…")
+          && sentence.contains("eee/luciole/rescued/" + copy)
+          && !sentence.contains(files.home.native());
+    };
+    TEST_CHECK(right(rig.question->sentence) && rig.question->sentence.ends_with("Save again to close the editor."));
+    rig.dismiss();
+    rig.idle();
+    TEST_CHECK(right(rig.bar().notice) && shownWhole(rig, rig.slot().noticeLabel()));
+    g_setenv("XDG_STATE_HOME", files.home.c_str(), TRUE);
+  }
+
   std::string facts(const Rig& rig) { return rig.slot().factsLabel().text(); }
 
   // The facts line keeps its line count when the view or the file is left and the user stays, and after the file
@@ -2460,6 +2510,7 @@ int main(int argc, char** argv) {
   writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
+  namesALongPlace(*capture);
   countsTheLinesOfTheFile(*capture);
   fallsBack(*capture);
   return 0;

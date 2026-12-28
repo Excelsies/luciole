@@ -5,8 +5,11 @@
 #include "fs/gio_ptr.h"
 #include "fs/xdg_dirs.h"
 #include "i18n/i18n.h"
+#include "workbench/format.h"
 
+#include <cstdlib>
 #include <filesystem>
+#include <format>
 #include <glib.h>
 #include <memory>
 #include <utility>
@@ -18,6 +21,22 @@ namespace luciole {
     std::string shownName(const std::filesystem::path& path) {
       const GString name(g_filename_display_name(path.c_str()));
       return name.get();
+    }
+
+    // A path as a sentence names it: the file's name whole, and its folder with the home folder as ~, shortened in the
+    // middle when it is long.
+    std::string shownPlace(const std::filesystem::path& path) {
+      constexpr std::size_t kFolderLength = 48;
+      auto folder = path.parent_path();
+      if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+        const auto below = folder.lexically_relative(home);
+        if (!below.empty() && *below.begin() != "..") {
+          folder = below == "." ? std::filesystem::path("~") : "~" / below;
+        }
+      }
+      return std::format(
+          "{}/{}", workbench::middleEllipsis(shownName(folder), kFolderLength), shownName(path.filename())
+      );
     }
   } // namespace
 
@@ -196,7 +215,7 @@ namespace luciole {
           m_session->saved(m_saveRevision);
           const auto& copy = **reply;
           const auto name = shownName(copy.path.filename());
-          const auto path = shownName(copy.path);
+          const auto path = shownPlace(copy.path);
           m_copied = Copied{
               .revision = m_saveRevision,
               .notice = copy.notBeside.empty()

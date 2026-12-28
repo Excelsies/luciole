@@ -119,6 +119,19 @@ namespace {
     rig.draw();
     TEST_CHECK(!rig.question.sentence->visible());
   }
+  // A sentence names a whole file and ends with what Save does, so none of it is cut off.
+  void testLongSentenceIsShownWhole(::test::SceneCapture& capture) {
+    Rig rig(capture);
+    const std::string sentence = "Your text is in " + std::string(200, 'n') + ", beside this file. Save again to close.";
+    luciole::showQuestionSentence(rig.question, sentence);
+    rig.draw();
+    const Label& label = *rig.question.sentence;
+    const auto lines =
+        capture.renderer()
+            .measureText(sentence, label.fontSize(), label.font(), label.textWrapWidth(), 0, TextAlign::Start)
+            .lineCount;
+    TEST_CHECK(lines > 3 && (label.textMaxLines() == 0 || lines <= label.textMaxLines()));
+  }
 } // namespace
 
 int main() {
@@ -131,6 +144,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   testAsksWithSaveAndNo(*capture);
   testFailedSaveSentence(*capture);
+  testLongSentenceIsShownWhole(*capture);
   std::println("preview-edit-question: all checks passed");
   return 0;
 }

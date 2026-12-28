@@ -13,10 +13,6 @@
 #include <utility>
 
 namespace luciole {
-  namespace {
-    constexpr int kSentenceLines = 3;
-  } // namespace
-
   SaveQuestion saveQuestion(
       std::string_view name, std::function<void()> save, std::function<void()> no, std::function<void()> close
   ) {
@@ -29,7 +25,7 @@ namespace luciole {
         ui::label(
             {.out = &question.sentence,
              .color = colorSpecFromRole(ColorRole::Error),
-             .maxLines = kSentenceLines,
+             .maxLines = 0, // all of it: it may end with a long name and what Save does
              .configure = [](Label& label) { label.setUseMarkup(false); }}
         ),
         ui::row(
