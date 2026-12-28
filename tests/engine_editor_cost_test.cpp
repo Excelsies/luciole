@@ -207,7 +207,8 @@ namespace {
         "typing {} keys: {} kB to recovery copies, {} kB written to disks in all", keys,
         open.front()->session.copiedBytes() / 1024, (disk() - wrote) / 1024
     );
-    TEST_CHECK(open.front()->session.copiedBytes() <= 2 * (kSize + 1000));
+    // One copy each five seconds of typing, and one more.
+    TEST_CHECK(open.front()->session.copiedBytes() <= (full ? 14 : 2) * (kSize + 1000));
 
     dispatcher.setSceneRoot(nullptr);
     open.clear();
