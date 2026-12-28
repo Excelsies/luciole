@@ -60,7 +60,11 @@ void EngineEditorView::textInputApplyEdit(const TextInputEdit& edit) {
   const auto turn = m_line->turn();
   if (!calm()) {
     // As a key: what is asked for now may open a field, and the text is for what has the keyboard then.
-    m_line->waitsItself();
+    if (edit.hasCommitText) {
+      m_line->waitsForText();
+    } else {
+      m_line->waitsItself();
+    }
     whenCalm(turn, [this, edit](const Turn& /*turn*/) { m_line->give(edit); });
     return;
   }

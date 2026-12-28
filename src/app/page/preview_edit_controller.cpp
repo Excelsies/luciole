@@ -41,7 +41,7 @@ namespace luciole {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
-    m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
+    m_line->onText = [this](const TextInputEdit& edit) { return lateText(edit); };
     m_line->onGivenUp = [this](std::size_t) { tellOfLost(); };
     m_line->onEmptied = [this] { m_hooks.frameNeeded(); };
   }
@@ -489,6 +489,7 @@ namespace luciole {
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
             .line = m_line,
+            .leaving = [this] { return leaving(); },
             .wrapWanted = m_hooks.wrapChosen
                 ? [this, alive = std::weak_ptr<int>(m_alive)](bool prose, bool on) {
                     if (!alive.expired()) {

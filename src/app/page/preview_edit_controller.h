@@ -278,9 +278,13 @@ namespace luciole {
     void countTyped();
     // They are done: whether there is something to save is the text's to say again.
     void takeTyped();
+    // The file is being left and what was typed for it is still being done: that goes into its text, though the
+    // keyboard is elsewhere by now.
+    bool leaving() const { return m_session && m_typedAhead && m_gate.pending() > 0; }
     // A question is open that is not answered yet, or whose answer does not lead to another file.
     bool asksNow() const;
     bool late(const InputArea::KeyData& key);
+    bool lateText(const TextInputEdit& edit);
     void remark(const std::string& sentence);
     // Keys were dropped. The bar says so, for long enough to be read, with the reason if it says one already.
     void tellOfLost();

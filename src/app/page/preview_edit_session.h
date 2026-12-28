@@ -40,6 +40,8 @@ namespace luciole {
     std::function<bool()> mayGoBack = nullptr;
     // The line the view's keys and commands stand in; one of its own when unset.
     std::shared_ptr<EditorLine> line = nullptr;
+    // The file is being left, and what was typed for it goes into it though the keyboard is elsewhere.
+    std::function<bool()> leaving = nullptr;
     // Long lines are to be wrapped or not, in every text that is prose, or in every one that is not.
     std::function<void(bool prose, bool on)> wrapWanted = nullptr;
     // More commands for the menu at this position; asked each time it opens.

@@ -94,6 +94,27 @@ namespace {
     engine.delay(0, 0, 1);
   }
 
+  // A key that waits for the engine, and a press on another file: the text it was typed for still gets it, and the
+  // question is asked.
+  void asksAfterAPressOnAnotherFile(const LateEngine& engine) {
+    const Garden files;
+    Rig rig(files);
+    rig.edit("bed.rs");
+    rig.key('a', kCtrl);
+    rig.frames(200ms);
+    engine.delay(600, 600, 1);
+    rig.key('c', kCtrl);
+    rig.type("x");
+    rig.choose("tools.txt");
+    TEST_CHECK(!rig.asks() && files.read("bed.rs") == kBed);
+    rig.until([&] { return rig.asks() || rig.editor() == nullptr; });
+    TEST_CHECK(rig.asks());
+    engine.delay(0, 0, 1);
+    rig.answer("Save");
+    rig.until([&] { return !rig.page().popup() && files.read("bed.rs") == "x"; });
+    TEST_CHECK(files.untouched());
+  }
+
   void dropsWhatIsNobodys(const LateEngine& /*engine*/) {
     const Garden files;
     Nobodys rig(files);
@@ -679,6 +700,7 @@ int main(int argc, char** argv) {
       {"answer", waitsThroughTheAnswer},
       {"presses", waitsThroughPresses},
       {"list", goesToTheListByAPress},
+      {"leaves-with-keys", asksAfterAPressOnAnotherFile},
       {"refused", staysWhereItCannotGo},
       {"refused-later", refusesOnceItIsShown},
       {"nobody", dropsWhatIsNobodys},

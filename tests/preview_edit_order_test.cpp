@@ -753,6 +753,117 @@ namespace {
     rig.frames([&] { return !rig.editor->gate().editing(); });
     TEST_CHECK(files.read("a.txt") == "aZ1one\n");
   }
+
+  // Keys given up because a paste took too long: the question that waited for them comes by itself, also when the bar
+  // says already that keys were dropped and so asks for no frame.
+  void asksOnceTheTimeIsUp(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("a");
+    rig.settle();
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', kCtrl);
+    rig.type("1");
+    const auto givenUp = [&] { rig.until([&] { return view(rig)->line().idle(); }); };
+    givenUp();
+    rig.frame();
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    rig.key('v', kCtrl);
+    rig.type("2");
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    TEST_CHECK(!rig.editor->leave([] {}, true));
+    rig.idle();
+    TEST_CHECK(!rig.question);
+    const auto asked = rig.frameRequests;
+    givenUp();
+    TEST_CHECK(rig.frameRequests > asked); // a page draws only then
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "aone\n");
+  }
+
+  // Leaving by a press on the list, which takes the keyboard from the text: what waited is still done in that text,
+  // the paste before it too, and asked about.
+  void keepsKeysWhenTheListTakesTheKeyboard(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    files.write("b.txt", "other\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', kCtrl);
+    rig.type("1");
+    rig.dispatcher.setFocus(rig.listFocus);
+    rig.select("b.txt");
+    rig.idle();
+    TEST_CHECK(!rig.question && rig.editor->gate().editing());
+    rig.clipboard.hold = false;
+    rig.clipboard.answer();
+    rig.idle();
+    TEST_CHECK(rig.question && rig.listKeys.empty());
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "Z1one\n" && files.read("b.txt") == "other\n");
+  }
+
+  // A text of an input method that waits for the engine, as after a caret move: it is asked about once it is in.
+  void waitsForComposedText(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    engine.delay(300, 300, 1);
+    rig.key(XKB_KEY_Right); // which the engine has yet to answer
+    auto* const area = rig.dispatcher.focusedArea();
+    TEST_CHECK(area != nullptr && area->textInputClient() != nullptr);
+    area->textInputClient()->textInputApplyEdit({.commitText = "2", .preeditText = {}, .hasCommitText = true});
+    TEST_CHECK(!rig.editor->leave([] {}, true));
+    rig.idle();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.answerSave();
+    rig.frames([&] { return !rig.editor->gate().editing(); });
+    TEST_CHECK(files.read("a.txt") == "o2ne\n");
+    engine.delay(0, 0, 1);
+  }
+
+  // A paste that waited in the line and is then on its way itself: nothing closes until it is there, also when the
+  // one before it brought nothing.
+  void waitsForAPasteThatWaited(::test::SceneCapture& capture) {
+    for (const bool leftForTheList : {false, true}) {
+      const Files files;
+      files.write("a.txt", "one\n");
+      files.write("b.txt", "other\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.clipboard.hold = true;
+      rig.clipboard.text = std::nullopt;
+      rig.key('v', kCtrl);
+      rig.key('v', kCtrl);
+      TEST_CHECK(rig.clipboard.waiting() == 1);
+      if (leftForTheList) {
+        rig.dispatcher.setFocus(rig.listFocus);
+        rig.select("b.txt");
+      } else {
+        TEST_CHECK(!rig.editor->leave([] {}, true));
+      }
+      rig.idle();
+      rig.clipboard.answer(); // nothing
+      rig.clipboard.text = "Z";
+      rig.until([&] { return rig.clipboard.waiting() == 1; });
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.editor->gate().editing() && rig.editor->unsaved());
+      rig.clipboard.answer();
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.answerSave();
+      rig.frames([&] { return !rig.editor->gate().editing(); });
+      TEST_CHECK(files.read("a.txt") == "Zone\n");
+    }
+  }
 } // namespace
 
 int main() {
@@ -781,5 +892,9 @@ int main() {
   saysThatARenamingRuns(*capture, engine);
   keepsTheTabOnEscape(*capture, engine);
   countsAWaitingKey(*capture);
+  asksOnceTheTimeIsUp(*capture);
+  keepsKeysWhenTheListTakesTheKeyboard(*capture);
+  waitsForAPasteThatWaited(*capture);
+  waitsForComposedText(*capture, engine);
   return 0;
 }

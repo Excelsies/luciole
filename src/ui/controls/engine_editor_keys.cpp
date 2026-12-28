@@ -249,8 +249,10 @@ void EngineEditorView::cut(const Turn& turn) {
 
 void EngineEditorView::paste(const Turn& turn) {
   const auto losses = m_focusLosses;
-  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn,
-                                    losses](std::optional<std::string> text) {
+  const auto answered = std::make_shared<bool>(false);
+  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn, losses,
+                                    answered](std::optional<std::string> text) {
+    *answered = true;
     if (alive.expired() || !text) {
       return;
     }
@@ -258,11 +260,16 @@ void EngineEditorView::paste(const Turn& turn) {
     if (text->empty()) {
       return;
     }
-    if (losses != m_focusLosses || !m_area->focused() || !visible()) {
+    const bool elsewhere = losses != m_focusLosses || !m_area->focused() || !visible();
+    if (elsewhere && !(hooks.leaving && hooks.leaving())) {
       say(i18n::tr("editing.keys.given-up")); // the keyboard went elsewhere while the clipboard answered
       return;
     }
     setComposing({}, 0);
     act(turn, request::insert(*text), true);
   });
+  // One that stood in the line was typed for this text, and is owed to it for as long as a key would be.
+  if (!*answered && m_line->delivers()) {
+    m_line->waitsForText();
+  }
 }

@@ -428,6 +428,7 @@ namespace luciole {
         .jumping = m_events.jumping,
         .goBack = m_events.goBack,
         .mayGoBack = m_events.mayGoBack,
+        .leaving = m_events.leaving,
         .wrapWanted = m_events.wrapWanted
             ? [wanted = m_events.wrapWanted, prose = prose()](bool on) { wanted(prose, on); }
             : std::function<void(bool)>(),

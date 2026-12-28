@@ -56,7 +56,7 @@ namespace luciole {
     std::function<bool(const Text& text)> onText;
     // So many keys and commands were not done.
     std::function<void(std::size_t count)> onGivenUp;
-    // The last thing that waited has been done.
+    // Nothing is owed any more: what waited has been done or given up.
     std::function<void()> onEmptied;
 
     // Nothing is being done and nothing waits.
@@ -65,6 +65,10 @@ namespace luciole {
     bool gives() const noexcept { return m_gives; }
     // Keys or commands wait for what is being done.
     bool waits() const noexcept { return !m_waiting.empty(); }
+    // Something that was typed is not done yet: keys wait, or a text is on its way, see waitsForText().
+    bool owes() const noexcept { return !m_waiting.empty() || m_forText; }
+    // Whether this call is made to do what stood in the line.
+    bool delivers() const noexcept { return m_delivers || m_gives; }
     // The turn there is, or a new one before all that waits: for what goes on with, or is itself, the next thing done.
     Turn turn();
     // Does the step now when the line is idle or the key whose turn it is asks for it, as Enter in a menu does, and
@@ -79,6 +83,8 @@ namespace luciole {
     void give(const Text& text);
     // The key or text whose turn it is waits for an answer itself: for as long as what is behind it would.
     void waitsItself();
+    // The same for what brings a text, as a paste does: it is owed to the text that is edited until it is there.
+    void waitsForText();
     // Drops all that waits, and what is being done counts no more.
     void giveUp();
 
@@ -96,9 +102,11 @@ namespace luciole {
     const Held* m_held = nullptr;
     std::deque<Item> m_waiting;
     bool m_itself = false; // the one whose turn it is waits as well, see waitsItself()
+    bool m_forText = false;
     std::chrono::milliseconds m_wait;
     Timer m_patience; // runs while something waits
     bool m_gives = false;
+    bool m_delivers = false;
     bool m_goesOn = false;
     std::shared_ptr<EditorLine*> m_self = std::make_shared<EditorLine*>(this); // for turns that end after the line
   };
