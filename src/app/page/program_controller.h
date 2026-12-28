@@ -22,8 +22,9 @@ public:
   void open(const luciole::ActionRequest& request, std::function<void()> openDocument);
   void run(const luciole::ActionRequest& request, bool terminal);
   void scripts(const luciole::ActionRequest& request);
-  // The scripts in a menu of their own at a place of the scene, to run one on this file, which the page lists.
-  void scriptsFor(const luciole::Location& file, LayoutRect at);
+  // Makes row `row` of the shown context menu, whose id is `id`, open the scripts as a submenu, to run one on this
+  // file, which the page lists.
+  void attachScripts(const luciole::Location& file, std::size_t row, int id);
   void closeScripts();
   void cancel();
   bool busy() const { return m_pending != 0; }

@@ -44,17 +44,25 @@ namespace {
   void showCommands(PageContext& page, const std::vector<std::vector<EditorCommand>>& groups, LayoutRect at) {
     std::vector<ContextMenuControlEntry> entries;
     std::vector<std::function<void()>> runs;
+    // The rows that open a submenu, with what attaches it.
+    std::vector<std::pair<std::size_t, std::function<void(std::size_t row, int id)>>> submenus;
     for (const auto& group : groups) {
       if (!entries.empty()) {
         entries.push_back({.id = -1, .label = {}, .enabled = false, .separator = true});
+        runs.emplace_back(); // an entry's id is its row
       }
       for (const auto& command : group) {
+        if (command.submenu && command.enabled) {
+          submenus.emplace_back(entries.size(), command.submenu);
+        }
         entries.push_back(
-            {.id = static_cast<std::int32_t>(runs.size()),
+            {.id = static_cast<std::int32_t>(entries.size()),
              .label = command.label,
              .enabled = command.enabled,
+             .hasSubmenu = static_cast<bool>(command.submenu),
              .checkmark = command.on.has_value(),
              .toggleState = command.on.value_or(false) ? 1 : 0,
+             .glyph = command.glyph,
              .shortcut = command.shortcut}
         );
         runs.push_back(command.run);
@@ -69,6 +77,9 @@ namespace {
         },
         at
     );
+    for (const auto& [row, attach] : submenus) {
+      attach(row, static_cast<int>(row));
+    }
     page.editorOpensPopup();
   }
 
@@ -175,12 +186,11 @@ namespace {
 
 std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
     PageContext& page, std::function<void()> redraw, std::function<std::uint32_t()> modifiers,
-    std::function<void(const luciole::Location& file, LayoutRect at)> scripts,
+    std::function<void(const luciole::Location& file, std::size_t row, int id)> scripts,
     std::function<void(const luciole::Location& location)> launch, std::function<void(bool prose, bool on)> wrapChosen
 ) {
   // The parts of the question while it is open; the dialog owns them.
   auto shown = std::make_shared<luciole::SaveQuestion>();
-  auto menuAt = std::make_shared<LayoutRect>(); // where the last menu of the editor opened
   return std::make_unique<luciole::PreviewEditController>(luciole::PreviewEditController::Hooks{
       .frameNeeded = [&page] { page.surface().requestUpdate(); },
       .modifiers = std::move(modifiers),
@@ -258,15 +268,11 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
               page.dismissPopup();
             }
           },
-      .menu =
-          [&page, menuAt](const auto& groups, LayoutRect at) {
-            *menuAt = at;
-            showCommands(page, groups, at);
-          },
+      .menu = [&page](const auto& groups, LayoutRect at) { showCommands(page, groups, at); },
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
       .open = [&page](const luciole::Location& file) { showFile(page, file); },
       .redrawNeeded = std::move(redraw),
-      .scripts = [scripts = std::move(scripts), menuAt](const luciole::Location& file) { scripts(file, *menuAt); },
+      .scripts = std::move(scripts),
       .link = std::move(launch),
       .lateKey = [&page](const InputArea::KeyData& key) { return page.lateKey(keyboardEvent(key)); },
       .lateText = [&page](const TextInputEdit& edit) { return page.lateText(edit); },

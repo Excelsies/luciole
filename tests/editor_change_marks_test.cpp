@@ -431,13 +431,13 @@ namespace {
     };
     const auto command = scripts();
     TEST_CHECK(command.enabled && rig.scripts.empty());
-    command.run();
+    command.submenu(0, 0);
     TEST_CHECK(rig.scripts == std::vector{Location::fromPath((files.folder / "a.txt").native())});
     // The file does not have what is not saved.
     rig.type("X");
     rig.frames([&] { return view()->settled(); });
     TEST_CHECK(!scripts().enabled);
-    command.run();
+    command.submenu(0, 0);
     TEST_CHECK(rig.scripts.size() == 1);
     rig.saveKeys();
     rig.frames([&] { return view()->settled() && !rig.editor->unsaved(); });

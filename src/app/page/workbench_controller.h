@@ -55,7 +55,8 @@ class PreviewController;
 class WorkbenchController {
 public:
   // What only the page can do: hand a file to its program, show the archive browser, read the keyboard modifiers, tell
-  // whether one of its text fields has focus, and offer the user's scripts for a file at a place. All are required.
+  // whether one of its text fields has focus, and open the user's scripts for a file as a submenu of a menu's row.
+  // All are required.
   struct Hooks {
     std::function<void(const luciole::Location&)> launch;
     // Tells the shared recent list of a regular file just launched, with its type.
@@ -63,7 +64,7 @@ public:
     std::function<bool(const luciole::ArchiveFacts&)> browseArchive;
     std::function<std::uint32_t()> modifiers;
     std::function<bool()> editing;
-    std::function<void(const luciole::Location& file, LayoutRect at)> scripts;
+    std::function<void(const luciole::Location& file, std::size_t row, int id)> scripts;
   };
 
   WorkbenchController(

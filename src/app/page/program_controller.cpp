@@ -266,38 +266,16 @@ void ProgramController::scripts(const luciole::ActionRequest& request) {
   );
 }
 
-void ProgramController::scriptsFor(const luciole::Location& file, LayoutRect at) {
+void ProgramController::attachScripts(const luciole::Location& file, std::size_t row, int id) {
   const auto& model = m_page.browser().model();
-  const luciole::DirectoryEntry* entry = nullptr;
-  for (const auto id : model.rows()) {
-    if (const auto* const row = model.entry(id); row != nullptr && row->location() == file) {
-      entry = row;
-      break;
+  for (const auto entryId : model.rows()) {
+    if (const auto* const entry = model.entry(entryId); entry != nullptr && entry->location() == file) {
+      m_submenus.attach(
+          row, id, [this, request = m_page.requestFor({*entry})] { scripts(request); }, [this] { closeScripts(); }
+      );
+      return;
     }
   }
-  if (entry == nullptr || busy()) {
-    return;
-  }
-  closeScripts();
-  m_listing = luciole::CancelToken{};
-  const auto token = m_listing;
-  ++m_pending;
-  luciole::runJob<luciole::ScriptListing>(
-      token, [token] { return luciole::listScripts(token); },
-      [this, lifetime = std::weak_ptr<int>(m_lifetime), request = m_page.requestFor({*entry}), token, at](auto result) {
-        if (lifetime.expired()) {
-          return;
-        }
-        --m_pending;
-        if (token.cancelled() || !m_page.popupAvailable()) {
-          return;
-        }
-        showScripts(
-            request, result ? std::move(*result) : luciole::ScriptListing{{}, result.error(), false}, false,
-            [this, at](auto entries, auto action) { m_page.showContextMenu(std::move(entries), std::move(action), at); }
-        );
-      }
-  );
 }
 
 void ProgramController::openScriptsFolder(const luciole::ActionRequest& request) {

@@ -3,6 +3,7 @@
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
 
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -20,6 +21,10 @@ struct EditorCommand {
   bool enabled = true;
   std::function<void()> run;             // may be called later, when the view may be gone
   std::optional<bool> on = std::nullopt; // whether a command that switches something finds it on
+  std::string glyph = {};                // NOLINT(readability-redundant-member-init): the icon a menu shows
+  // For a command that opens a submenu instead of running: makes row `row` of the shown menu, whose id is `id`, open
+  // it.
+  std::function<void(std::size_t row, int id)> submenu = {}; // NOLINT(readability-redundant-member-init)
 };
 
 // What an application takes part in of an editor view, which knows nothing of the application itself. Every field may

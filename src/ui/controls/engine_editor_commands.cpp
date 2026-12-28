@@ -155,63 +155,73 @@ void EngineEditorView::openMenuAtCaret(const Turn& /*turn*/) {
 }
 
 std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t position) {
-  const auto command = [this](std::string label, std::optional<std::string> shortcut, bool enabled, Command run) {
-    return EditorCommand{
-        .label = std::move(label),
-        .shortcut = std::move(shortcut),
-        .enabled = enabled,
-        .run = [this, alive = std::weak_ptr<int>(m_alive), run] {
-          if (!alive.expired()) {
-            inLine(run);
-          }
-        },
-    };
-  };
+  const auto command =
+      [this](std::string glyph, std::string label, std::optional<std::string> shortcut, bool enabled, Command run) {
+        return EditorCommand{
+            .label = std::move(label),
+            .shortcut = std::move(shortcut),
+            .enabled = enabled,
+            .run =
+                [this, alive = std::weak_ptr<int>(m_alive), run] {
+                  if (!alive.expired()) {
+                    inLine(run);
+                  }
+                },
+            .glyph = std::move(glyph),
+        };
+      };
   const bool selecting = std::ranges::any_of(rows().selections, [](const auto& s) { return !s.empty(); });
   std::vector<std::vector<EditorCommand>> out;
   out.push_back({
-      command(tr("actions.clipboard.cut"), "Ctrl+X", selecting, &EngineEditorView::cut),
-      command(tr("actions.clipboard.copy"), "Ctrl+C", selecting, &EngineEditorView::copy),
-      command(tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
-      command(tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
+      command("scissors", tr("actions.clipboard.cut"), "Ctrl+X", selecting, &EngineEditorView::cut),
+      command("copy", tr("actions.clipboard.copy"), "Ctrl+C", selecting, &EngineEditorView::copy),
+      command("clipboard", tr("actions.clipboard.paste"), "Ctrl+V", true, &EngineEditorView::paste),
+      command("select-all", tr("actions.selection.all"), "Ctrl+A", true, &EngineEditorView::selectAll),
   });
   if (selectsNext()) {
-    out.back().push_back(command(tr("editing.command.next"), "Ctrl+D", true, &EngineEditorView::selectNext));
+    out.back().push_back(command("select", tr("editing.command.next"), "Ctrl+D", true, &EngineEditorView::selectNext));
   }
   if (completes()) {
-    out.back().push_back(command(tr("editing.command.complete"), "Ctrl+Space", true, &EngineEditorView::completeName));
+    out.back().push_back(
+        command("cursor-text", tr("editing.command.complete"), "Ctrl+Space", true, &EngineEditorView::completeName)
+    );
   }
   if (hooks.focusWanted) {
     out.push_back({
-        command(tr("editing.command.find"), "Ctrl+F", true, &EngineEditorView::find),
-        command(tr("editing.command.replace"), "Ctrl+H", true, &EngineEditorView::findAndReplace),
+        command("search", tr("editing.command.find"), "Ctrl+F", true, &EngineEditorView::find),
+        command("replace", tr("editing.command.replace"), "Ctrl+H", true, &EngineEditorView::findAndReplace),
     });
   }
   out.push_back({
-      command(tr("editing.command.declaration"), "F12", true, &EngineEditorView::followCaret),
-      command(tr("editing.command.uses"), "Shift+F12", true, &EngineEditorView::findUses),
+      command("focus-2", tr("editing.command.declaration"), "F12", true, &EngineEditorView::followCaret),
+      command("list-search", tr("editing.command.uses"), "Shift+F12", true, &EngineEditorView::findUses),
   });
   if (renames()) {
-    out.back().push_back(command(tr("editing.command.rename"), "F2", true, &EngineEditorView::renameName));
+    out.back().push_back(command("pencil", tr("editing.command.rename"), "F2", true, &EngineEditorView::renameName));
   }
   if (hooks.focusWanted) {
-    out.back().push_back(command(tr("editing.command.outline"), "Ctrl+Shift+O", true, &EngineEditorView::openOutline));
+    out.back().push_back(
+        command("list-tree", tr("editing.command.outline"), "Ctrl+Shift+O", true, &EngineEditorView::openOutline)
+    );
   }
   if (goesToLines()) {
-    out.back().push_back(command(tr("editing.command.go-to-line"), "Ctrl+G", true, &EngineEditorView::openGoToLine));
+    out.back().push_back(
+        command("hash", tr("editing.command.go-to-line"), "Ctrl+G", true, &EngineEditorView::openGoToLine)
+    );
   }
   if (hooks.goBack && hooks.mayGoBack) {
     out.back().push_back(
-        command(tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
+        command("arrow-back", tr("editing.command.back"), "Ctrl+Alt+-", hooks.mayGoBack(), &EngineEditorView::goBack)
     );
   }
   const bool folded = m_folds && !m_folds->closed.empty();
   const bool closed = folded && m_folds->closedAt(rows().caretLine) != nullptr;
   out.push_back({
-      closed ? command(tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfoldAtCaret)
-             : command(tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::foldAtCaret),
-      command(tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldEvery),
-      command(tr("editing.command.unfold-all"), {}, folded, &EngineEditorView::unfoldEvery),
+      closed
+          ? command("fold-down", tr("editing.command.unfold"), "Ctrl+Shift+]", true, &EngineEditorView::unfoldAtCaret)
+          : command("fold-up", tr("editing.command.fold"), "Ctrl+Shift+[", true, &EngineEditorView::foldAtCaret),
+      command("fold", tr("editing.command.fold-all"), {}, true, &EngineEditorView::foldEvery),
+      command("arrows-vertical", tr("editing.command.unfold-all"), {}, folded, &EngineEditorView::unfoldEvery),
   });
   if (hooks.wrapWanted && mayWrap()) {
     out.push_back({
@@ -225,7 +235,8 @@ std::vector<std::vector<EditorCommand>> EngineEditorView::commands(std::uint32_t
                  inLine([wanted, on](const Turn& /*turn*/) { wanted(on); });
                }
              },
-         .on = wrapped()},
+         .on = wrapped(),
+         .glyph = "text-wrap"},
     });
   }
   addExtensionCommands(out, position);

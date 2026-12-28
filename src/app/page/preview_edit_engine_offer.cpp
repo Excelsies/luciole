@@ -81,9 +81,11 @@ namespace luciole {
         .label = i18n::tr("actions.scripts.label"),
         .shortcut = std::nullopt,
         .enabled = !m_session->modified(),
-        .run = [this, alive = std::weak_ptr<int>(m_alive), file = *m_file] {
+        .run = {},
+        .glyph = "script",
+        .submenu = [this, alive = std::weak_ptr<int>(m_alive), file = *m_file](std::size_t row, int id) {
           if (!alive.expired() && m_file == file && !m_session->modified()) {
-            m_hooks.scripts(file);
+            m_hooks.scripts(file, row, id);
           }
         },
     }};

@@ -167,7 +167,9 @@ BrowserPage::BrowserPage(
            .modifiers = [this] { return m_connection.keyboardModifiers(); },
            .editing =
                [this] { return m_locationBar.textFocused() || editorFocused() || m_renameController.editingFile(); },
-           .scripts = [this](const luciole::Location& file, LayoutRect at) { m_programs.scriptsFor(file, at); }}
+           .scripts = [this](
+                          const luciole::Location& file, std::size_t row, int id
+                      ) { m_programs.attachScripts(file, row, id); }}
       ),
       m_viewMode(settings.viewMode), m_clipboard(clipboard), m_workspaceId(id),
       m_viewChange(

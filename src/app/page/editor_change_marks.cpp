@@ -193,11 +193,13 @@ namespace luciole {
     return {{
         .label = i18n::tr("editing.command.revert"),
         .shortcut = std::nullopt,
-        .run = [this, alive = std::weak_ptr<int>(m_alive), change = *at, revision = m_compared] {
-          if (!alive.expired()) {
-            revert(change, revision);
-          }
-        },
+        .run =
+            [this, alive = std::weak_ptr<int>(m_alive), change = *at, revision = m_compared] {
+              if (!alive.expired()) {
+                revert(change, revision);
+              }
+            },
+        .glyph = "arrow-back-up",
     }};
   }
 

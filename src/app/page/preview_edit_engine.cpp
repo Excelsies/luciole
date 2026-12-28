@@ -338,7 +338,8 @@ namespace luciole {
                          } else if (!m_formatting->onSave()) { // else the save does it
                            m_events.refused(i18n::tr("editing.format.saving"));
                          }
-                       }},
+                       },
+                   .glyph = "wand"},
               .key = {.sym = XKB_KEY_f, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
               .mayRun = [this] { return m_formatting->available(); },
           }},
@@ -457,7 +458,8 @@ namespace luciole {
             .command =
                 {.label = i18n::tr("editing.formatted.show"),
                  .shortcut = std::nullopt,
-                 .run = [wanted = m_events.formattedWanted] { wanted(true); }},
+                 .run = [wanted = m_events.formattedWanted] { wanted(true); },
+                 .glyph = "eye"},
             .key = {.sym = XKB_KEY_m, .modifiers = KeyMod::Ctrl | KeyMod::Shift},
             .mayRun = [this] { return !m_text.closed(); },
         }},

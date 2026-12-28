@@ -249,7 +249,7 @@ namespace luciole::test::edit {
           .uses = [this](auto asked) { uses = std::move(asked); },
           .open = [this](const Location& file) { opens.push_back(file); },
           .redrawNeeded = [this] { ++redraws; },
-          .scripts = [this](const Location& file) { scripts.push_back(file); },
+          .scripts = [this](const Location& file, std::size_t, int) { scripts.push_back(file); },
           .link = [this](const Location& address) { links.push_back(address.uri()); },
           .lateKey =
               [this](const InputArea::KeyData& key) { return (popup || editor->textFocused()) && (route(key), true); },

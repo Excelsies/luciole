@@ -117,7 +117,7 @@ namespace luciole {
       std::function<void()> redrawNeeded = nullptr;
       // Optional: the user's scripts, to run one on the edited file, which has no unsaved changes then. Without it the
       // editor's menu does not offer them.
-      std::function<void(const Location& file)> scripts = nullptr;
+      std::function<void(const Location& file, std::size_t row, int id)> scripts = nullptr;
       // Optional: opens the address of a link the user clicked, a web page or a mail address.
       std::function<void(const Location& address)> link = nullptr;
       // Optional: a key that waited for what the editor was doing goes to the editor, or to its menu or dialog; false
