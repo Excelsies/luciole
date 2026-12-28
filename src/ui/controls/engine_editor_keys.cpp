@@ -257,11 +257,15 @@ void EngineEditorView::paste(const Turn& turn) {
   m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn, losses,
                                     answered](std::optional<std::string> text) {
     *answered = true;
-    if (alive.expired() || !text) {
+    if (!text) {
       return;
     }
     std::erase(*text, '\0'); // no text has one
     if (text->empty()) {
+      return;
+    }
+    if (alive.expired()) {
+      turn.giveUp(); // the view was taken away, and the line says that it was dropped
       return;
     }
     const bool elsewhere = losses != m_focusLosses || !m_area->focused() || !visible();

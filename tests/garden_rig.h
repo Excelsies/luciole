@@ -134,6 +134,51 @@ namespace luciole::test {
       }
       return false;
     }
+    // Rests the pointer on shed/spade.txt where the column ahead of the list shows it, and edits it from there: the
+    // list itself does not have the file.
+    void editAhead(std::source_location caller = std::source_location::current()) {
+      choose("shed", caller);
+      frames(300ms);
+      const auto at = [&] {
+        return AppRig::find<Label>(page().root(), [](const Label& each) { return each.text() == "spade.txt"; });
+      };
+      until([&] { return at() != nullptr; }, caller);
+      const auto name = sceneRect(*at());
+      PointerEvent event{
+          .type = PointerEvent::Type::Enter,
+          .serial = 1000,
+          .surface = page().boundSurface()->wlSurface(),
+          .sx = name.x + 4,
+          .sy = name.y + (name.height / 2)
+      };
+      app->pointer(event);
+      event.type = PointerEvent::Type::Motion;
+      event.sx += 2;
+      app->pointer(event);
+      until([&] { return shownName() == "spade.txt" && bar().enableAvailable; }, caller);
+      frames();
+      click(slot()->enableEditingButton());
+      until([&] { return edits("spade.txt"); }, caller);
+    }
+    // The open menu's row with this label, reached with the arrow keys.
+    bool highlight(std::string_view label) {
+      auto* const scene = context().activePopup().scene();
+      auto* const menu = AppRig::find<ContextMenuControl>(scene);
+      const auto* const line = AppRig::find<Label>(scene, [&](const Label& each) { return each.text() == label; });
+      if (menu == nullptr || line == nullptr) {
+        return false;
+      }
+      const auto at = sceneRect(*line);
+      const float y = at.y + (at.height / 2) - sceneRect(*menu).y;
+      for (std::size_t press = 0; press < menu->entryCount(); ++press) {
+        key(XKB_KEY_Down);
+        const auto row = menu->highlightedIndex();
+        if (row < menu->entryCount() && y >= menu->rowTop(row) && y < menu->rowBottom(row)) {
+          return true;
+        }
+      }
+      return false;
+    }
     // From the first file to the second one, by the name at its start.
     void jump(std::source_location caller = std::source_location::current()) {
       edit("bed.rs", caller);

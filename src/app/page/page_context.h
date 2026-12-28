@@ -246,6 +246,8 @@ public:
   virtual void captureViewAnchor() = 0;
   // Shows `mode` without saving it anywhere.
   virtual void showViewMode(luciole::ViewMode mode) = 0;
+  // The visit just started keeps the view there is, though its folder has one of its own.
+  virtual void keepViewOnVisit() = 0;
   // The visible order changed: show the beginning of the new order.
   virtual void sortChanged() = 0;
   // Cancels file pointer gestures, drops the view anchor and scrolls the file list to the top.

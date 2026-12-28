@@ -1,4 +1,5 @@
 #include "garden_rig.h"
+#include "i18n/i18n.h"
 #include "ui/controls/pane_header.h"
 
 #include <chrono>
@@ -346,6 +347,49 @@ namespace {
     rig.frames();
     TEST_CHECK(files.untouched() && files.read("bed.rs") == kLongBed);
   }
+  // A script of the user's, which writes down the file it got.
+  fs::path markingScript(const Garden& files) {
+    const auto scripts = files.home / ".local/share/luciole/scripts";
+    fs::create_directories(scripts);
+    AppFiles::put(scripts / "mark", std::format("#!/bin/sh\nprintf %s \"$1\" > '{}'\n", files.opened().native()));
+    for (const auto& path : {scripts.parent_path(), scripts, scripts / "mark"}) {
+      fs::permissions(path, fs::perms::owner_all);
+    }
+    return scripts / "mark";
+  }
+
+  // The menu of the text and its Scripts submenu are opened by keys, and a script runs on the edited file.
+  void runsAScriptFromTheMenu(const LateEngine& /*engine*/) {
+    const Garden files;
+    markingScript(files);
+    Rig rig(files);
+    rig.edit("bed.rs");
+    rig.key(XKB_KEY_Menu);
+    rig.until([&] { return rig.page().popup(); });
+    rig.frames();
+    TEST_CHECK(rig.highlight(i18n::tr("actions.scripts.label")));
+    rig.key(XKB_KEY_Right);
+    rig.frames(500ms);
+    rig.key(XKB_KEY_Return);
+    rig.until([&] { return fs::exists(files.opened()) && fs::file_size(files.opened()) > 0; });
+    std::ifstream input(files.opened());
+    const std::string got{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    same(got, (files.folder / "bed.rs").native());
+  }
+
+  // Scripts run on a file of the list: for one that is edited from a column ahead the row does nothing.
+  void disablesScriptsForAFileTheListLacks(const LateEngine& /*engine*/) {
+    const Garden files;
+    markingScript(files);
+    Rig rig(files);
+    rig.editAhead();
+    rig.key(XKB_KEY_Menu);
+    rig.until([&] { return rig.page().popup(); });
+    rig.frames();
+    // The arrow keys pass over a row that is disabled.
+    TEST_CHECK(!rig.highlight(i18n::tr("actions.scripts.label")));
+    TEST_CHECK(rig.highlight(i18n::tr("editing.command.wrap")));
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -353,6 +397,8 @@ int main(int argc, char** argv) {
       argc, argv,
       {
           {"others", leavesTheMenusOfOthers},
+          {"scripts", runsAScriptFromTheMenu},
+          {"scripts-ahead", disablesScriptsForAFileTheListLacks},
           {"windows", waitsForTheEditorsWindows},
           {"composing", endsOnlyTheComposing},
           {"buttons", keepsTheFocusOnAnyButton},

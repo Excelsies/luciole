@@ -1,6 +1,7 @@
 #include "ui/controls/engine_editor_markdown.h"
 
 #include "imaging/glyph_raster.h"
+#include "ui/controls/engine_editor_folds.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/palette.h"
 
@@ -15,16 +16,23 @@ namespace {
   namespace incant = luciole::incant;
   using incant::TokenKind;
   using Face = luciole::GlyphFace;
+  // The engine answers a question about blocks with each block whole, so in one large code block every edit has all of
+  // it decoded on the UI thread. A longer text is not asked about and stays unstyled.
+  constexpr std::uint32_t kMostStyledLines = 20'000;
 } // namespace
 
-bool EngineEditorView::showsMarkdown() const { return m_text.language() == "Markdown"; }
+bool EngineEditorView::showsMarkdown() const {
+  return m_text.language() == "Markdown" && rows().lineCount <= kMostStyledLines;
+}
 
 std::optional<std::pair<std::uint32_t, std::uint32_t>> EngineEditorView::linesHeard() const {
   const auto& known = rows().rows;
   if (known.empty()) {
     return std::nullopt;
   }
-  return std::pair{known.front().line, known.back().line + 1};
+  // Rows below a large fold are apart from the others; one question covers them and what lies between.
+  const auto& last = m_folds && !m_folds->rows.empty() ? m_folds->rows.back() : known.back();
+  return std::pair{known.front().line, std::max(last.line, known.back().line) + 1};
 }
 
 bool EngineEditorView::markdownCurrent() const {
@@ -110,7 +118,10 @@ char EngineEditorView::opening(std::size_t index, const incant::Token& token) co
 
 std::vector<luciole::RowPainter::Styled> EngineEditorView::styledStretches(std::size_t index) const {
   std::vector<luciole::RowPainter::Styled> out;
-  if (!m_markdown || !m_markdown->answered || Markdown::within(m_markdown->plain, rowAt(index).line)) {
+  if (!showsMarkdown()
+      || !m_markdown
+      || !m_markdown->answered
+      || Markdown::within(m_markdown->plain, rowAt(index).line)) {
     return out;
   }
   for (const auto& token : shownRow(index).tokens) {
@@ -133,7 +144,7 @@ std::vector<luciole::RowPainter::Styled> EngineEditorView::styledStretches(std::
 }
 
 void EngineEditorView::addShades(RowRange range) {
-  if (!m_markdown || !m_markdown->answered) {
+  if (!showsMarkdown() || !m_markdown || !m_markdown->answered) {
     return;
   }
   const auto color = colorForRole(ColorRole::SurfaceContainerHigh);

@@ -172,6 +172,7 @@ namespace luciole {
     void formatThenSave(std::move_only_function<void(SaveBytes save)> done);
     void sayClosed();
     void planCopy();
+    void forgetCopy();
     void followChanges();
     void followTabs();
     void takeCopy();
@@ -200,6 +201,7 @@ namespace luciole {
     bool m_copying = false;
     std::shared_ptr<const RecoveryCopy> m_copy;
     std::uint64_t m_copiedRevision = 0;
+    std::uint64_t m_copyEpoch = 0; // grows when what was copied is forgotten
     std::uint64_t m_copiedBytes = 0;
     std::string m_copyTime;                                  // of the text in m_copy, as a clock shows it
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there

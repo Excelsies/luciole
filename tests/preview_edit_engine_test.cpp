@@ -1119,6 +1119,47 @@ namespace {
     session.dropView();
   }
 
+  // A text that is unchanged again has no copy, and the next change is copied as the first one was: also when the
+  // save that made it so came while a copy was being written.
+  void copiesSoonAfterUnchangedAgain(bool saveDuringACopy) {
+    const Files files;
+    luciole::test::editor::MemoryClipboard clipboard;
+    auto engine = incant::Engine::shared(program()).value();
+    EngineEditSession session(engine);
+    bool opened = false;
+    session.open("a.txt", "text\n", [&](auto result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    auto shown = session.makeView(clipboard, {});
+    auto* const editor = static_cast<EngineEditorView*>(shown.get());
+    const auto key = [&](std::uint32_t sym, std::uint32_t modifiers, std::uint32_t utf32) {
+      TEST_CHECK(editor->key({.sym = sym, .utf32 = utf32, .modifiers = modifiers, .pressed = true}));
+    };
+    const auto copies = [&](std::chrono::seconds within) {
+      const auto before = session.copiedBytes();
+      const auto end = Clock::now() + within;
+      until([&] { return session.copiedBytes() > before || Clock::now() >= end; });
+      return session.copiedBytes() > before;
+    };
+    key('a', 0, 'a');
+    until([&] { return session.text().settled(); });
+    if (saveDuringACopy) {
+      // Only the timer runs, so the copy starts and its answer is not heard yet.
+      std::this_thread::sleep_for(EngineEditSession::kFirstCopyDelay + std::chrono::milliseconds(100));
+      TimerManager::instance().tick();
+      TEST_CHECK(session.copiedBytes() == 0);
+      session.saved(session.revision());
+      key('b', 0, 'b');
+      TEST_CHECK(copies(std::chrono::seconds(3))); // the copy that was on its way
+    } else {
+      TEST_CHECK(copies(std::chrono::seconds(9)));
+      key('z', KeyMod::Ctrl, 0);
+      until([&] { return session.text().settled() && !session.modified(); });
+      key('b', 0, 'b');
+    }
+    TEST_CHECK(copies(std::chrono::seconds(9)));
+    session.dropView();
+  }
+
   void putNumber(std::string& out, std::uint32_t value) {
     for (unsigned shift = 0; shift < 32; shift += 8) {
       out += static_cast<char>((value >> shift) & 0xFFU);
@@ -2318,6 +2359,8 @@ int main(int argc, char** argv) {
   namesRescuedCopies();
   savesTheCopyOfADeadEngine();
   copiesSoonAfterTheFirstChange();
+  copiesSoonAfterUnchangedAgain(false);
+  copiesSoonAfterUnchangedAgain(true);
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");
     return 0;
