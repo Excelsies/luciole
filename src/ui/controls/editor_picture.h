@@ -64,10 +64,15 @@ namespace luciole {
       bool level = false;  // at the height of the row, and not in the room under it or past the text
       bool starts = false; // of the row
       bool closed = false;
+      bool beyond = false; // past the end of a row that goes on
 
       // The place of the character, and of the edge of it that is nearest. None when it is lost.
       std::optional<std::uint32_t> under() const;
       std::optional<std::uint32_t> near() const { return after && under() ? std::optional(*last + 1) : under(); }
+      // The place after its character, which a selection that ends past such a row takes too.
+      std::optional<std::uint32_t> through() const {
+        return beyond && under() ? std::optional(*last + 1) : std::nullopt;
+      }
       void follow(const incant::Moved& moved);
     };
     using Held = std::shared_ptr<const Place>;

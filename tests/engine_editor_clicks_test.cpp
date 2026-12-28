@@ -616,6 +616,7 @@ namespace {
       std::uint32_t first = 0;
       std::uint32_t last = 0; // exclusive
       bool after = false;
+      bool past = false; // the end of a row that goes on, which a selection ending there takes whole
       Point point;
     };
     struct Count {
@@ -816,6 +817,7 @@ namespace {
             .first = row.position + byte,
             .last = row.position + last,
             .after = after,
+            .past = wrapsHere,
             .point = point
         };
       }
@@ -951,6 +953,11 @@ namespace {
           return target.after ? mark.end : mark.start;
         };
         const auto at = near(from, after[0]);
+        // Where a selection from `anchor` to the point of a target ends.
+        const auto headAt = [&](std::uint32_t anchor, const Target& target, const incant::Mark& mark) {
+          const auto there = near(target, mark);
+          return target.past && there >= anchor ? mark.end : there;
+        };
         if (way == Way::Drag) {
           half = std::vector{caret(at)};
           if (gone(after[1])) {
@@ -962,7 +969,11 @@ namespace {
           twin->text->move(request::select({caret(at)}));
           break;
         case Way::Extend:
-          twin->text->move(request::select({{.anchor = untouched.front().anchor, .head = at}}));
+          twin->text->move(
+              request::select(
+                  {{.anchor = untouched.front().anchor, .head = headAt(untouched.front().anchor, from, after[0])}}
+              )
+          );
           break;
         case Way::Double:
           twin->text->move(request::pick(after[0].start, incant::PickUnit::Word, false));
@@ -971,7 +982,14 @@ namespace {
           twin->text->move(request::pick(after[0].start, incant::PickUnit::Line, false));
           break;
         case Way::Drag:
-          twin->text->move(request::select({{.anchor = at, .head = near(to, after[1])}}));
+          // Pressed past a row's end, going back takes the last character, and staying there takes nothing.
+          const auto head = near(to, after[1]);
+          if (from.past && head < after[0].end) {
+            const bool stays = to.past && head == at;
+            twin->text->move(request::select({{.anchor = stays ? at : after[0].end, .head = head}}));
+          } else {
+            twin->text->move(request::select({{.anchor = at, .head = headAt(at, to, after[1])}}));
+          }
           break;
         }
         calm(*twin);
