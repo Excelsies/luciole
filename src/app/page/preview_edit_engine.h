@@ -125,7 +125,8 @@ namespace luciole {
     bool working() const override { return m_formatting && m_formatting->running(); }
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override;
-    bool savesCopy() const override { return m_text.closed(); }
+    // A stopped engine answers what was asked before it closes its texts, so either tells.
+    bool savesCopy() const override { return m_text.closed() || m_text.stopped(); }
     std::string closedSentence() const override;
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }

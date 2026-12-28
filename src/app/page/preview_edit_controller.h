@@ -181,6 +181,8 @@ namespace luciole {
     void setFormatters(const TextFormatters& formatters);
     // Whether that editor wraps long lines, in Markdown and plain text and in other files.
     void setWraps(bool prose, bool code);
+    // How often that editor copies an unsaved text, for files opened from now on.
+    void setCopyInterval(std::chrono::milliseconds interval) noexcept { m_copyInterval = interval; }
     // Keeps where each file was left, and opens it there again. `places` outlives this; none for not.
     void setPlaces(TextPlaceService* places) noexcept { m_places = places; }
     // The edited file is about to go with its page.
@@ -362,7 +364,10 @@ namespace luciole {
       UserFileIdentity revision; // unless it is missing
       bool operator==(const OnDisk&) const = default;
     };
-    void saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed);
+    // `said` is closedQuestionSentence() as it was when Save was asked for.
+    void saveBytes(
+        std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed, const std::string& said
+    );
     void changedUnderSave(const UserFileSaveResult& result);
     void tellOf(const OnDisk& found);
     bool replaceQuestionShown() const { return m_replacing && m_replacing->question == QuestionState::Shown; }
@@ -421,6 +426,7 @@ namespace luciole {
     TextFormatters m_formatters;
     bool m_wrapsProse = false;
     bool m_wrapsCode = false;
+    std::optional<std::chrono::milliseconds> m_copyInterval; // of the engine's sessions; their own when unset
     TextPlaceService* m_places = nullptr;
     std::string m_engineMissing;                        // why there is no engine, as last logged
     std::unique_ptr<EngineEditSession> m_engineOpening; // while the engine takes the file
@@ -471,6 +477,8 @@ namespace luciole {
       std::uint64_t revision = 0;
       std::string notice;  // for the bar
       std::string leaving; // for a question about leaving
+      // A question tells of it, so the text stays unsaved until the editor closes or a save is asked for again.
+      bool asked = false;
     };
     std::optional<Copied> m_copied;
     std::uint64_t m_saveRevision = 0;

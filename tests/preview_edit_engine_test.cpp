@@ -1101,6 +1101,9 @@ namespace {
   constexpr int kType = 27;
   constexpr int kGo = incant::request::kGo;
 
+  // In place of a reason: the engine ends there.
+  constexpr auto kEnds = static_cast<incant::FailureReason>(255);
+
   // This program as an engine that answers with a failure for `reason` from the `count`th request of `from` on, and
   // then only gives the text for a copy.
   int failingEngine(int from, int count, incant::FailureReason reason) {
@@ -1120,6 +1123,9 @@ namespace {
       }
       edits += operation == kType ? 1 : 0;
       asked += operation == from ? 1 : 0;
+      if (reason == kEnds && asked >= count) {
+        return 1;
+      }
       std::string reply = frame.substr(0, 4);
       if (operation == 21) {
         reply += '\4';
@@ -1877,6 +1883,98 @@ namespace {
     rig.frames([&] { return rig.question->sentence == i18n::tr("editing.engine.stopped-without-copy"); });
   }
 
+  // A copy is written while keys wait behind a paste, and the file is left: the question that says where the copy is
+  // comes once the keys are done, though they changed nothing.
+  void tellsOfTheCopyWhenKeysWait(::test::SceneCapture& capture) {
+    const std::string real = program();
+    for (const bool stop : {false, true}) {
+      const Files files;
+      useFailingEngine(files, kType, 2, incant::FailureReason::Document);
+      files.write("a.txt", "text");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.settle();
+      rig.type("2");
+      rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
+      rig.clipboard.hold = true;
+      rig.clipboard.text = "Z";
+      TEST_CHECK(rig.key('v', KeyMod::Ctrl) && rig.clipboard.waiting() == 1);
+      rig.type("x");
+      rig.click(rig.slot().saveButton());
+      TEST_CHECK(rig.editor->saving());
+      if (stop) {
+        rig.click(rig.slot().stopEditingButton());
+      } else {
+        TEST_CHECK(!rig.editor->leave([] {}, true));
+      }
+      rig.frames([&] { return !rig.editor->saving(); });
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.editor->gate().editing() && files.read("a (rescued).txt") == "kept\n");
+      rig.clipboard.hold = false;
+      rig.clipboard.answer();
+      rig.idle();
+      TEST_CHECK(rig.editor->gate().editing() && rig.question && rig.editor->unsaved());
+      TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.copy-saved-leaving", "name", "a (rescued).txt"));
+      rig.answerSave();
+      rig.frames([&] { return !rig.editor->gate().editing(); });
+      TEST_CHECK(files.read("a.txt") == "text" && !std::filesystem::exists(files.folder / "a (rescued 2).txt"));
+      g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+    }
+  }
+
+  // The engine stops, or fails, while a save waits for the text, and there is a copy: what is said is what Save does
+  // now, in the question, also one whose view is gone, and in the bar. The question's Save then saves.
+  void saysWhatSaveDoesAfterAStop(::test::SceneCapture& capture) {
+    const std::string real = program();
+    enum class Way { Question, WithoutView, CtrlS };
+    for (const bool stops : {true, false}) {
+      for (const auto way : {Way::Question, Way::WithoutView, Way::CtrlS}) {
+        std::println("save after a {}: {}", stops ? "stop" : "failure", static_cast<int>(way));
+        const Files files;
+        useFailingEngine(files, kSave, 1, stops ? kEnds : incant::FailureReason::Document);
+        files.write("a.txt", "text");
+        EngineRig rig(files, capture);
+        rig.editor->setCopyInterval(std::chrono::milliseconds(20));
+        rig.edit("a.txt");
+        rig.type("1");
+        rig.settle();
+        for (int i = 0; i < 200; ++i) {
+          rig.frame();
+          std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        }
+        const auto says = [&](const std::string& sentence) {
+          return stops ? sentence.contains("Save writes your text as it was at ")
+                       : sentence == i18n::tr("editing.engine.failed-on-file");
+        };
+        if (way != Way::CtrlS) {
+          TEST_CHECK(!rig.editor->leave([] {}, true));
+          rig.frames([&] { return rig.question.has_value(); });
+          TEST_CHECK(rig.question->sentence.empty());
+          if (way == Way::WithoutView) {
+            rig.unmount();
+          }
+          rig.answerSave();
+          TEST_CHECK(rig.question && says(rig.question->sentence));
+          rig.answerSave();
+          const auto told = i18n::tr("editing.engine.copy-saved-leaving", "name", "a (rescued).txt");
+          TEST_CHECK(rig.question && rig.question->sentence == told);
+          rig.answerSave();
+          rig.frames([&] { return !rig.editor->gate().editing(); });
+        } else {
+          rig.saveKeys();
+          TEST_CHECK(says(rig.bar().notice));
+          rig.editor->heard(); // what was said of the engine's end goes with the next key
+          TEST_CHECK(says(rig.bar().notice) && rig.editor->unsaved());
+          rig.saveKeys();
+          TEST_CHECK(!rig.editor->unsaved());
+        }
+        TEST_CHECK(files.read("a.txt") == "text" && files.read("a (rescued).txt") == "kept\n");
+        g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
+      }
+    }
+  }
+
   // Selects a file whose name shows differently, and opens it.
   void editNamed(EngineRig& rig, std::string_view name) {
     rig.select(name);
@@ -2139,6 +2237,8 @@ int main(int argc, char** argv) {
   rescuesElsewhere(*capture);
   namesTheCopyBeforeClosing(*capture);
   tellsOfTheCopyWhenTheLeaveComesFirst(*capture);
+  tellsOfTheCopyWhenKeysWait(*capture);
+  saysWhatSaveDoesAfterAStop(*capture);
   opensAnyName(*capture);
   passesOneFileOver(*capture);
   opensOneHugeLine(*capture);

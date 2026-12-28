@@ -74,7 +74,7 @@ namespace luciole {
     if (!m_session || typedHere() || !std::exchange(m_typedAhead, false)) {
       return;
     }
-    (void)m_gate.setDirty(m_session->modified());
+    (void)m_gate.setDirty(m_session->modified() || (copyWritten() && m_copied->asked));
     if (m_gate.asking() && !m_gate.dirty() && !m_gate.saving()) {
       apply(m_gate.answer(editing::Answer::Save)); // nothing came of them: what waited for the answer goes on
     } else {
