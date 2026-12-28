@@ -68,7 +68,7 @@ The optional `uchardet` build option (`auto` by default) detects the encoding of
 
 ### The Incant engine
 
-Luciole builds and installs `incant-engine`, the program behind the [Incant editor](workbench.md#the-incant-editor), when Rust's cargo 1.88 or newer is installed: `rust` on Arch Linux, `cargo` on Fedora, or a [rustup](https://rustup.rs) toolchain. The first configuration fetches its source with git. Without cargo or the source, the build goes on without the engine and says so in the Meson summary; after installing cargo, run `meson setup --reconfigure` on the build folder. Set `-Dincant=enabled` to make the build fail instead, or `-Dincant=disabled` to leave the engine out.
+Luciole builds and installs `incant-engine`, the program behind the [Incant editor](workbench.md#the-incant-editor), when Rust's cargo 1.88 or newer is installed: `rust` on Arch Linux, `cargo` on Fedora, or a [rustup](https://rustup.rs) toolchain. The first configuration fetches its source with git. Without cargo or the source, the build goes on without the engine and says so in the Meson summary; after installing cargo, run `meson setup --reconfigure` on the build folder. Set `-Dincant=enabled` to make the build fail instead, or `-Dincant=disabled` to leave the engine out. A checkout that already has the engine's source gets a newly pinned engine with `meson subprojects update --reset incant-editor`.
 
 ### Other distributions
 
