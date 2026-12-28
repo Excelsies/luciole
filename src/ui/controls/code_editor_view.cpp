@@ -5,6 +5,7 @@
 #include "render/core/renderer.h"
 #include "ui/controls/box.h"
 #include "ui/controls/code_editor_lines.h"
+#include "ui/controls/page_text.h"
 #include "ui/controls/scrollbar.h"
 #include "ui/controls/text_tile_view_style.h"
 #include "ui/palette.h"
@@ -28,7 +29,7 @@ namespace {
   using luciole::code_editor::LineStrips;
 
   constexpr float kCodeScale = 0.95F; // code is set as the text preview sets it, a little smaller than prose
-  constexpr float kMargin = 8.0F;     // logical pixels around the text, as around a preview's document
+  constexpr float kMargin = luciole::kPageTextMargin;
   constexpr float kCaretWidth = 1.25F;
   constexpr auto kBlinkInterval = std::chrono::milliseconds(530);
   constexpr auto kBlinkResume = std::chrono::milliseconds(650);

@@ -6,7 +6,10 @@
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/controls/code_editor_view.h"
+#include "ui/controls/diff_view.h"
+#include "ui/controls/engine_editor_view.h"
 #include "ui/controls/label.h"
+#include "ui/controls/markdown_view.h"
 #include "ui/controls/scroll_view.h"
 #include "ui/controls/table_view.h"
 #include "ui/controls/text_tile_view.h"
@@ -45,9 +48,18 @@ namespace luciole {
     }
 
     bool readsAsPage(const Node& content) {
-      return dynamic_cast<const TextTileView*>(&content) != nullptr
+      if (dynamic_cast<const TextTileView*>(&content) != nullptr
           || dynamic_cast<const CodeEditorView*>(&content) != nullptr
-          || dynamic_cast<const TableView*>(&content) != nullptr;
+          || dynamic_cast<const TableView*>(&content) != nullptr
+          || dynamic_cast<const EngineEditorView*>(&content) != nullptr
+          || dynamic_cast<const DiffView*>(&content) != nullptr
+          || dynamic_cast<const MarkdownView*>(&content) != nullptr) {
+        return true;
+      }
+      // Views of one text that take turns, the first of which is there from the start.
+      return dynamic_cast<const Flex*>(&content) != nullptr
+          && !content.children().empty()
+          && readsAsPage(*content.children().front());
     }
 
     // The side preview's text page: its card, inset from the pane. The card holds the vertical inset; the content

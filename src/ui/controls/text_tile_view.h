@@ -6,6 +6,7 @@
 #include "imaging/text_tile_service.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/controls/page_text.h"
 #include "ui/controls/text_tile_selection.h"
 #include "ui/controls/text_tile_view_tiles.h"
 #include "ui/signal.h"
@@ -121,7 +122,7 @@ protected:
   void doInvalidateGpuResources(Renderer& renderer) override;
 
 private:
-  static constexpr float kMargin = 8.0F; // logical pixels the tile renderer keeps around a document
+  static constexpr float kMargin = luciole::kPageTextMargin; // the tile renderer keeps it around a document
   // A drag held past the top or bottom edge scrolls this far at most, in logical pixels, each interval.
   static constexpr std::chrono::milliseconds kAutoscrollInterval{16};
   static constexpr float kAutoscrollMaxStep = 24.0F;

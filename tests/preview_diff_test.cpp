@@ -1,6 +1,7 @@
 #include "fs/gio_ptr.h"
 #include "preview_diff_rig.h"
 #include "temp_folder.h"
+#include "ui/workbench/column_preview_card.h"
 
 #include <csignal>
 
@@ -66,6 +67,8 @@ namespace {
     Rig rig(files, capture, repository.folder);
     rig.openChanges("a.txt");
     TEST_CHECK(!rig.view()->sideBySide() && rig.diff->focused() && engines() == 1);
+    // On the same page card as the text.
+    TEST_CHECK(dynamic_cast<const PageCard*>(rig.view()->parent()) != nullptr);
     TEST_CHECK(rig.state().changes == 2 && rig.state().added == 1 && rig.state().removed == 2);
     TEST_CHECK(rig.state().inView == 0 && rig.row().countLabel().text() == "1 of 2  +1 \u22122");
     TEST_CHECK(rig.preview->load() == nullptr && !rig.bar().shown); // the text is let go, and is not edited here

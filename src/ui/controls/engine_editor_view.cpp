@@ -10,6 +10,7 @@
 #include "ui/controls/engine_editor_wrap.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
+#include "ui/controls/page_text.h"
 #include "ui/controls/place_list.h"
 #include "ui/controls/scrollbar.h"
 #include "ui/palette.h"
@@ -26,7 +27,7 @@ namespace {
   namespace request = luciole::incant::request;
 
   constexpr double kCodeScale = 0.95; // code is a little smaller than prose, as in the preview
-  constexpr double kMargin = 8;       // logical pixels around the text
+  constexpr double kMargin = luciole::kPageTextMargin;
   constexpr double kCaretWidth = 1.25;
   constexpr std::uint32_t kLeastDigits = 3;
   constexpr std::uint32_t kMostRows = 2000; // the engine gives no more at once

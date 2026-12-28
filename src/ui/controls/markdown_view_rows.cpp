@@ -4,6 +4,7 @@
 #include "ui/controls/glyph.h"
 #include "ui/controls/glyph_batch_node.h"
 #include "ui/controls/markdown_view.h"
+#include "ui/controls/page_text.h"
 #include "ui/palette.h"
 #include "ui/style.h"
 
@@ -26,7 +27,7 @@ namespace {
   using luciole::MarkdownItems;
 
   constexpr std::chrono::microseconds kDrawBudget{2000};
-  constexpr float kMargin = 12; // logical pixels around the text
+  constexpr float kMargin = luciole::kPageTextMargin;
   // In text sizes, all of them.
   constexpr std::array kHeadingSizes{1.7F, 1.4F, 1.2F, 1.1F, 1.0F, 1.0F};
   constexpr float kHeadingGap = 1.1F;

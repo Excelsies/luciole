@@ -141,7 +141,7 @@ int main() {
     }
     shows(rig, name + "-narrow");
     std::println("{} high in a pane of {}x{}", rig.view()->height(), rig.slot().width(), rig.slot().height());
-    TEST_CHECK(rig.view()->height() > 70);
+    TEST_CHECK(rig.view()->height() > 40); // a few rows, inside the page card
   }
   return 0;
 }

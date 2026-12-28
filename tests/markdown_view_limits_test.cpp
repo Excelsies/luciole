@@ -290,6 +290,7 @@ namespace {
       text += "| " + repeated("some words ", 40) + "| experimental | experimental | experimental | experimental |\n";
     }
     Shown shown(capture, text);
+    shown.width = 412; // one column is left out
     shown.view->scrollToLine(50);
     shown.settle();
     const auto high = shown.at(50).height;

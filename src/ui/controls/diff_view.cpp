@@ -4,6 +4,7 @@
 #include "render/core/texture_manager.h"
 #include "ui/controls/box.h"
 #include "ui/controls/glyph_batch_node.h"
+#include "ui/controls/page_text.h"
 #include "ui/controls/scrollbar.h"
 #include "ui/palette.h"
 #include "ui/style.h"
@@ -18,8 +19,8 @@ namespace {
   using News = luciole::DiffTexts::News;
   using RowKind = editing::DiffRowKind;
 
-  constexpr double kCodeScale = 0.95; // code is a little smaller than prose, as in the preview
-  constexpr double kMargin = 4;       // logical pixels above and below the rows
+  constexpr double kCodeScale = 0.95;                  // code is a little smaller than prose, as in the preview
+  constexpr double kMargin = luciole::kPageTextMargin; // above and below the rows
   constexpr std::uint32_t kLeastDigits = 2;
   constexpr int kLeastSideCells = 20;     // of text in each of two panes
   constexpr int kLeastNumberedCells = 40; // of text beside two columns of numbers
