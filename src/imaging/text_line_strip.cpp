@@ -127,7 +127,7 @@ namespace luciole {
       formats::StyledLine line; // as asked, before any cut
       text_tiles::LineLayout layout;
       std::vector<text_tiles::SwatchSquare> squares; // in line coordinates, one per swatch the layout holds
-      int top = 0; // device pixels from the strip's top to the layout's, keeping the shared baseline
+      double top = 0; // device pixels from the strip's top to the layout's, keeping the shared baseline
       int width = 0;
     };
 
@@ -169,7 +169,8 @@ namespace luciole {
       out.layout = text_tiles::lineLayout(context.get(), cutAt(line, *reach), face, theme, codeFamily);
     }
     auto* layout = out.layout.layout.get();
-    out.top = pixels(static_cast<double>(baseline - pango_layout_get_baseline(layout)) / PANGO_SCALE);
+    // Not rounded: a taller fallback face moves the layout's own baseline by a part of a pixel too.
+    out.top = static_cast<double>(baseline - pango_layout_get_baseline(layout)) / PANGO_SCALE;
     PangoRectangle ink{};
     PangoRectangle logical{};
     pango_layout_get_pixel_extents(layout, &ink, &logical);
@@ -177,7 +178,7 @@ namespace luciole {
     const auto& swatches = out.layout.swatchBytes;
     // Bounded by the line's swatches.
     for (std::size_t k = 0; k < swatches.size() && k < line.swatches.size(); ++k) {
-      out.squares.push_back(text_tiles::swatchSquare(out.layout, k, 0.0, out.top));
+      out.squares.push_back(text_tiles::swatchSquare(out.layout, k, 0.0, std::round(out.top)));
     }
     last = std::move(out);
     return *last;

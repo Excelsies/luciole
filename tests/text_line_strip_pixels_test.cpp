@@ -15,6 +15,7 @@
 #include <format>
 #include <memory>
 #include <print>
+#include <ranges>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -117,15 +118,29 @@ namespace {
     std::println("wrote {}", path.string());
   }
 
-  // Each line drawn as a strip equals that line cut out of a tile of the one-block code document.
+  // The source with every line but one left empty. A glyph may reach into the line below its own, which the strip of
+  // that line does not draw.
+  std::string only(std::size_t wanted) {
+    std::string out;
+    std::size_t at = 0;
+    for (const auto line : std::views::split(kSource, '\n')) {
+      if (at++ == wanted) {
+        out.append(line.begin(), line.end());
+      }
+      out += '\n';
+    }
+    out.pop_back(); // the source ends in a line feed, which starts no line
+    return out;
+  }
+
+  // Each line drawn as a strip equals that line cut out of a tile of the one-block code document with the other lines
+  // left empty.
   void testStripsMatchTheTile(double scale) {
     const auto doc = document(kSource);
     TEST_CHECK(doc->blocks.size() == 1 && doc->blocks[0].kind == formats::BlockKind::Code);
     const auto& lines = doc->blocks[0].lines;
     TextTileLayout layout(doc, {.width = 900.0, .scale = scale, .theme = theme(), .fonts = {}});
     TEST_CHECK(layout.tileCount() == 1);
-    const auto tile = layout.renderTile(0);
-    TEST_CHECK(tile.has_value());
     TextLineStrip strip(stripOptions(scale));
     std::vector<TextStrip> captured;
     for (std::size_t k = 0; k < lines.size(); ++k) {
@@ -138,6 +153,11 @@ namespace {
         const auto above = layout.characterBox({.block = 0, .line = k - 1, .column = 0});
         TEST_CHECK(top - static_cast<int>(above->y) == strip.lineHeight());
       }
+      const auto alone = document(only(k));
+      TEST_CHECK(alone->blocks.size() == 1 && alone->blocks[0].lines.size() == lines.size());
+      TextTileLayout aloneLayout(alone, {.width = 900.0, .scale = scale, .theme = theme(), .fonts = {}});
+      const auto tile = aloneLayout.renderTile(0);
+      TEST_CHECK(tile.has_value());
       const int width = strip.lineWidth(lines[k]) + 2;
       TEST_CHECK(left + width < tile->width);
       for (const auto& [x0, span] :
