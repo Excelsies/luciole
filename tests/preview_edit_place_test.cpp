@@ -212,7 +212,7 @@ namespace {
         rig.answerSave();
         TEST_CHECK(folder.files.read("a.txt") == "1alpha\n");
       } else {
-        rig.answerNo();
+        rig.chooseNo();
         TEST_CHECK(folder.files.read("a.txt") == "alpha\n");
       }
       rig.skew += luciole::WorkbenchPreview::kDwell;

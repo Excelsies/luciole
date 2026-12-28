@@ -69,7 +69,8 @@ namespace luciole {
     if (!held) {
       return;
     }
-    if (*held != m_hooks.current()) {
+    // Text that is still unsaved means the question was closed without an answer: the view stays.
+    if (*held != m_hooks.current() && !m_hooks.unsaved()) {
       m_hooks.apply(*held);
     }
     show(m_hooks.current());

@@ -8,6 +8,7 @@
 #include "ui/workbench/column_preview_link.h"
 #include "ui/workbench/column_preview_view.h"
 #include "ui/workbench/list_rows.h"
+#include "ui/workbench/pane_shell.h"
 #include "ui/workbench/workbench_preferences.h"
 
 #include <algorithm>
@@ -98,6 +99,10 @@ namespace luciole {
   ) {
     auto& column = session.columnPreview();
     auto& state = session.state();
+    if (std::exchange(m_uncovers, false)) {
+      auto& shell = session.view().shell();
+      shell.setState(workbench::withExpanded(shell.state(), false));
+    }
     const bool moved = column.update(session.lookahead(), list, slot);
     const auto& placement = column.placement();
     const auto& preview = session.lookahead().preview();
@@ -119,7 +124,13 @@ namespace luciole {
     state.setFrozen((m_editor != nullptr && m_editor->gate().editing()) || compares);
     state.holdCursor(m_editor != nullptr && m_editor->holdsCursor());
     if (edits) {
-      followListedFacts(placement); // the editor holds the slot
+      // The editor holds the slot. A slot that was parked while its file's folder was away names the file again.
+      if (!m_target && target && m_editor->file() == target->previewed.entry.location()) {
+        m_target = target;
+        m_view.setFile(target->previewed.entry.displayName(), target->previewed.typeLabel);
+        m_view.setFacts(columnPreviewFactsText(m_shownFacts = facts(), m_timeFormat));
+      }
+      followListedFacts(placement);
     }
     if (edits || compares) {
       return;
@@ -211,7 +222,9 @@ namespace luciole {
       }
       drop();
     };
-    editor.attach(m_view, {.release = release, .closed = [this] { forget(); }});
+    editor.attach(
+        m_view, {.release = release, .closed = [this] { forget(); }, .uncover = [this] { m_uncovers = true; }}
+    );
   }
 
   void WorkbenchPreview::setChanges(PreviewDiffController& changes) {

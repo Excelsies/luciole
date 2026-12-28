@@ -234,7 +234,7 @@ namespace {
     int changes = 0;
     Toolbar bar(rig, changes);
     openQuestionByClick(rig, bar, changes);
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return changes == 1; });
     for (int i = 0; i < 10; ++i) {
       rig.frame();
@@ -244,6 +244,28 @@ namespace {
     TEST_CHECK(bar.mode == ViewMode::Grid && bar.shows(ViewMode::Grid));
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n" && revisionOf(path) == written); // nothing was written
     TEST_CHECK(idOf(rig, "a.txt") == before && selected(rig, "a.txt") && !rig.editor->holdsCursor());
+  }
+
+  // Escape or the close button: the view stays, with the editor and its text, and the next change asks afresh.
+  void testDismissalKeepsTheView(::test::SceneCapture& capture) {
+    const Folder folder;
+    Rig rig(folder.files, capture, folder.files.folder);
+    rig.edit("a.txt");
+    rig.type("1");
+    int changes = 0;
+    Toolbar bar(rig, changes);
+    openQuestionByClick(rig, bar, changes);
+    rig.dismiss();
+    for (int i = 0; i < 10; ++i) {
+      rig.frame();
+    }
+    TEST_CHECK(changes == 0 && bar.mode == ViewMode::Workbench && bar.shows(ViewMode::Workbench));
+    TEST_CHECK(rig.editor->unsaved() && !rig.question && selected(rig, "a.txt"));
+    bar.click(ViewMode::Grid);
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(rig.asks == 2 && changes == 0);
+    rig.chooseNo();
+    rig.frames([&] { return changes == 1; });
   }
 
   // Two different clicks while the question is open: one change, to the last, with no view between, and the segment
@@ -262,7 +284,7 @@ namespace {
     rig.frame();
     TEST_CHECK(changes == 0 && bar.mode == ViewMode::Workbench && rig.asks == 1);
     bar.stillWorkbench();
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return changes == 1; });
     for (int i = 0; i < 10; ++i) {
       rig.frame();
@@ -285,7 +307,7 @@ namespace {
     TEST_CHECK(bar.leaves == 1);
     bar.click(ViewMode::List);
     TEST_CHECK(bar.leaves == 2 && bar.shows(ViewMode::Workbench) && changes == 0 && rig.asks == 1);
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return changes >= 1; });
     for (int i = 0; i < 10; ++i) {
       rig.frame();
@@ -321,7 +343,7 @@ namespace {
     bar.change.request(ViewMode::Grid);
     rig.frames([&] { return rig.question.has_value(); });
     bar.stillWorkbench();
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return changes == 1; });
     TEST_CHECK(changes == 1 && bar.mode == ViewMode::Grid && bar.shows(ViewMode::Grid));
   }
@@ -338,6 +360,7 @@ namespace {
       bar->change.request(ViewMode::Grid);
       rig.frames([&] { return rig.question.has_value(); });
       if (auto shown = std::exchange(rig.question, std::nullopt)) {
+        shown->no();
         shown->closed(); // the resume is queued; the owner goes before the main loop runs it
       }
       TEST_CHECK(changes == 0);
@@ -361,6 +384,7 @@ namespace {
     bar.change.request(ViewMode::Grid);
     rig.frames([&] { return rig.question.has_value(); });
     if (auto shown = std::exchange(rig.question, std::nullopt)) {
+      shown->no();
       shown->closed();
     }
     TEST_CHECK(changes == 0 && !rig.editor->unsaved());
@@ -388,7 +412,7 @@ namespace {
     TEST_CHECK(rig.question.has_value() && !rig.told.empty() && changes == 0);
     bar.stillWorkbench();
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n" && rig.editor->unsaved());
-    rig.answerNo(); // Escape and the close button answer as No does
+    rig.chooseNo();
     rig.frames([&] { return changes == 1; });
     TEST_CHECK(folder.files.read("a.txt") == "alpha\n" && selected(rig, "a.txt"));
   }
@@ -427,6 +451,7 @@ int main() {
   testRequestWhenNothingIsLeftToAsk(*capture);
   testOwnerGoneBeforeTheChange(*capture);
   testNoThenChange(*capture);
+  testDismissalKeepsTheView(*capture);
   testFailedSaveKeepsTheView(*capture);
   testCleanChange(*capture);
   std::println("preview-edit-view-change: all checks passed");

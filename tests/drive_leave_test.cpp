@@ -41,7 +41,7 @@ namespace {
   DriveEditor editorOf(Rig& rig) {
     return {
         .unsavedIn = [&rig](const Location& root) { return rig.editor->unsavedIn(root); },
-        .ask = [&rig](std::function<void()> resume) { return rig.editor->leave(std::move(resume), true); }
+        .ask = [&rig](std::function<void()> resume) { return rig.editor->leave(std::move(resume)); }
     };
   }
 
@@ -211,7 +211,7 @@ namespace {
               [&, index](const Location& root) { return present(index) && pages[index]->editor->unsavedIn(root); },
           .ask = [&, index](
                      std::function<void()> resume
-                 ) { return !present(index) || pages[index]->editor->leave(std::move(resume), true); }
+                 ) { return !present(index) || pages[index]->editor->leave(std::move(resume)); }
       };
     };
     Eject eject(drive);
@@ -234,9 +234,9 @@ namespace {
     TEST_CHECK(again.leaves == 1);
   }
 
-  // The mode of one question ends with it: after a removal's question was answered, a question the editor opens
-  // itself, by moving to another file, is answered No when it is dismissed.
-  void aRemovalsModeDoesNotOutliveItsQuestion(::test::SceneCapture& capture) {
+  // Also the question the editor opens itself, by moving to another file, after a removal's question was answered:
+  // closing it keeps the changes.
+  void aDismissalAfterARemovalKeepsTheChanges(::test::SceneCapture& capture) {
     const Drive drive;
     Rig rig(drive.files, capture, drive.files.folder);
     rig.edit("a.txt");
@@ -252,7 +252,7 @@ namespace {
     rig.select("b.txt");
     rig.frames([&] { return rig.question.has_value(); });
     rig.dismiss();
-    TEST_CHECK(!rig.editor->gate().editing() && !rig.editor->unsaved());
+    TEST_CHECK(rig.editor->gate().editing() && rig.editor->unsaved());
     TEST_CHECK(drive.files.read("a.txt") == "1alpha\n");
   }
 
@@ -280,7 +280,7 @@ namespace {
       rig.type("1");
       int closed = 0;
       Eject eject(drive);
-      const auto window = [&] { return rig.editor->leave([&closed] { ++closed; }, false); }; // not cancelling
+      const auto window = [&] { return rig.editor->leave([&closed] { ++closed; }); };
       if (windowFirst) {
         TEST_CHECK(!window());
         eject.ask({editorOf(rig)});
@@ -405,7 +405,7 @@ int main() {
   aDismissedQuestionGivesTheRemovalUp(*capture);
   aRemovalWhileAnotherQuestionWaitsIsTurnedAway(*capture);
   aPageThatVanishesDuringItsQuestionCountsAsAnswered(*capture);
-  aRemovalsModeDoesNotOutliveItsQuestion(*capture);
+  aDismissalAfterARemovalKeepsTheChanges(*capture);
   aDismissalCancelsWhenAnyWaitingRequestDoes(*capture);
   aDismissalDuringTheSaveChangesNothing(*capture);
   thePageQuestionsButtonsMeanWhatTheyDo(*capture);

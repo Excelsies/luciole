@@ -296,9 +296,7 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
       .missing = [&editor](const luciole::Location& file) { return editor.missing(file); },
       .unsaved = [&editor] { return editor.unsaved(); },
       .saving = [&editor] { return editor.saving(); },
-      .leave = [&editor](
-                   std::function<void()> resume, bool dismissCancels
-               ) { return editor.leave(std::move(resume), dismissCancels); },
+      .leave = [&editor](std::function<void()> resume) { return editor.leave(std::move(resume)); },
       .keepQuestion = [&editor] { editor.keepQuestion(); },
   };
 }

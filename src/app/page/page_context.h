@@ -72,8 +72,9 @@ struct PageEditing {
   // A save is running; the process waits for it.
   std::function<bool()> saving;
   // Asks before the page goes away: true when it may go now. Otherwise its question is open (a popup bound as
-  // ActivePopup::Kind::SaveChanges) and it calls `resume` once the user answered No, or Save and the save succeeded.
-  std::function<bool(std::function<void()> resume, bool dismissCancels)> leave;
+  // ActivePopup::Kind::SaveChanges) and it calls `resume` once the user answered No, or Save and the save succeeded, or
+  // closed it without a choice, after which the changes are still unsaved.
+  std::function<bool(std::function<void()> resume)> leave;
   // The page is deactivated while its question is open: the popup closes, which is no answer, and the question is
   // shown again once the page is active.
   std::function<void()> keepQuestion;

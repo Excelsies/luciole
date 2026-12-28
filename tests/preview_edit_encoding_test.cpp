@@ -213,7 +213,7 @@ namespace {
     rig.answerSave();
     TEST_CHECK(rig.question && rig.question->sentence == "“\U0001F600” (U+1F600) on line 1 is not in Shift_JIS.");
     TEST_CHECK(files.read("jis.txt") == "\x82\xB1\x82\xF1\n");
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return rig.offered(); });
   }
 

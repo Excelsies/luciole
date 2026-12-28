@@ -20,20 +20,17 @@ bool WorkspaceApplication::unsaved(luciole::TabId page) const {
 void WorkspaceApplication::leaveThen(std::vector<luciole::TabId> pages, std::function<void()> action) {
   luciole::closePagesThen(
       m_leaving, std::move(pages), [this](auto page) { return unsaved(page); },
-      [this](auto page, std::function<void()> resume, bool dismissCancels) {
-        return askPage(page, std::move(resume), dismissCancels);
-      },
-      std::move(action)
+      [this](auto page, std::function<void()> resume) { return askPage(page, std::move(resume)); }, std::move(action)
   );
 }
 
-bool WorkspaceApplication::askPage(luciole::TabId page, std::function<void()> resume, bool dismissCancels) {
+bool WorkspaceApplication::askPage(luciole::TabId page, std::function<void()> resume) {
   const auto found = m_pages.find(page);
   if (found == m_pages.end()) {
     return true;
   }
   reveal(page);
-  return found->second->leave(std::move(resume), dismissCancels);
+  return found->second->leave(std::move(resume));
 }
 
 void WorkspaceApplication::askBeforeDriveLeave(
@@ -55,7 +52,7 @@ void WorkspaceApplication::askBeforeDriveLeave(
                  const auto found = m_pages.find(page);
                  return found != m_pages.end() && found->second->workbench().unsavedIn(drive);
                },
-           .ask = [this, page](std::function<void()> resume) { return askPage(page, std::move(resume), true); }}
+           .ask = [this, page](std::function<void()> resume) { return askPage(page, std::move(resume)); }}
       );
     }
   }

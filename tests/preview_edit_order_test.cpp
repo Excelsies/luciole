@@ -645,14 +645,11 @@ namespace {
     const auto close = [&] {
       closePagesThen(
           gate, {0}, [&](auto) { return rig.editor->unsaved(); },
-          [&](auto, std::function<void()> resume, bool dismissCancels) {
-            return rig.editor->leave(
-                [&answered, resume = std::move(resume)] {
-                  ++answered;
-                  resume();
-                },
-                dismissCancels
-            );
+          [&](auto, std::function<void()> resume) {
+            return rig.editor->leave([&answered, resume = std::move(resume)] {
+              ++answered;
+              resume();
+            });
           },
           [&] { ++closed; }
       );
@@ -706,7 +703,7 @@ namespace {
       if (stop) {
         rig.click(rig.slot().stopEditingButton());
       } else {
-        TEST_CHECK(!rig.editor->leave([] {}, true));
+        TEST_CHECK(!rig.editor->leave([] {}));
       }
       rig.idle();
       TEST_CHECK(!rig.question && rig.editor->gate().editing()); // asked once the keys are done
@@ -725,7 +722,7 @@ namespace {
       waitBehindAPaste(rig, std::nullopt);
       rig.key(XKB_KEY_Right);
       bool resumed = false;
-      TEST_CHECK(!rig.editor->leave([&resumed] { resumed = true; }, true));
+      TEST_CHECK(!rig.editor->leave([&resumed] { resumed = true; }));
       rig.idle();
       TEST_CHECK(!resumed && rig.editor->gate().editing());
       answer(rig);
@@ -742,7 +739,7 @@ namespace {
     waitBehindAPaste(rig, "Z");
     rig.type("1");
     rig.click(rig.slot().saveButton());
-    TEST_CHECK(!rig.editor->leave([] {}, true));
+    TEST_CHECK(!rig.editor->leave([] {}));
     rig.frames([&] { return !rig.editor->saving(); });
     rig.idle();
     TEST_CHECK(files.read("a.txt") == "aone\n" && rig.editor->gate().editing() && rig.editor->unsaved());
@@ -774,7 +771,7 @@ namespace {
     rig.key('v', kCtrl);
     rig.type("2");
     TEST_CHECK(rig.bar().notice == kGivenUp);
-    TEST_CHECK(!rig.editor->leave([] {}, true));
+    TEST_CHECK(!rig.editor->leave([] {}));
     rig.idle();
     TEST_CHECK(!rig.question);
     const auto asked = rig.frameRequests;
@@ -822,7 +819,7 @@ namespace {
     auto* const area = rig.dispatcher.focusedArea();
     TEST_CHECK(area != nullptr && area->textInputClient() != nullptr);
     area->textInputClient()->textInputApplyEdit({.commitText = "2", .preeditText = {}, .hasCommitText = true});
-    TEST_CHECK(!rig.editor->leave([] {}, true));
+    TEST_CHECK(!rig.editor->leave([] {}));
     rig.idle();
     rig.frames([&] { return rig.question.has_value(); });
     rig.answerSave();
@@ -849,7 +846,7 @@ namespace {
         rig.dispatcher.setFocus(rig.listFocus);
         rig.select("b.txt");
       } else {
-        TEST_CHECK(!rig.editor->leave([] {}, true));
+        TEST_CHECK(!rig.editor->leave([] {}));
       }
       rig.idle();
       rig.clipboard.answer(); // nothing

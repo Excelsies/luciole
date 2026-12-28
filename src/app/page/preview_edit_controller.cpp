@@ -134,6 +134,10 @@ namespace luciole {
       endHold(); // the list names the edited file again: the hold has nothing left to wait for
       if (shown) {
         showView();
+        setShown(true);
+        if (std::exchange(m_takesKeyboard, false)) {
+          refocus();
+        }
       } else if (textFocused()) {
         m_hooks.focusList(false); // keys typed now must not edit text out of sight
       }
@@ -141,6 +145,13 @@ namespace luciole {
       return false;
     }
     setShown(shown);
+    if (m_returnsUntil) {
+      if (std::chrono::steady_clock::now() < *m_returnsUntil) {
+        return false;
+      }
+      m_returnsUntil.reset();
+      m_holding = true;
+    }
     if (m_holding) {
       if (!m_heldAim) {
         m_heldAim = aimed;
@@ -155,6 +166,15 @@ namespace luciole {
   }
 
   void PreviewEditController::watch(const DirectoryModel& model) {
+    // The edited file's folder is shown without it, so the list cannot go back to it: the next other aim is a leave.
+    if (m_returnsUntil
+        && m_listed
+        && model.snapshot().location == m_listed->folder()
+        && model.snapshot().status == DirectoryStatus::Ready
+        && !rowOf(model, m_listed->file())) {
+      m_returnsUntil.reset();
+      m_holding = true;
+    }
     if (!m_listed || m_session) {
       return;
     }
@@ -320,7 +340,6 @@ namespace luciole {
     if (m_session) {
       stay();
       settle();
-      noteRequest(false);
       m_stops = true;
       countTyped();
       apply(m_gate.stop());
@@ -338,7 +357,7 @@ namespace luciole {
     } else {
       m_replacing.reset();
     }
-    if (dismissCancelsLeave()) {
+    if (dismissed()) {
       return;
     }
     const auto result = m_gate.answer(editing::Answer::No);

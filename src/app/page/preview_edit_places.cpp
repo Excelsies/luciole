@@ -112,7 +112,7 @@ namespace luciole {
       m_destination = Destination{.place = to, .until = std::chrono::steady_clock::now() + kPatience};
       m_hooks.open(to.file);
     };
-    if (leave(away, true)) {
+    if (leave(away)) {
       away();
     }
   }

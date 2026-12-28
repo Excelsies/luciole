@@ -236,7 +236,7 @@ private:
   );
   // Asks the editor of `page`, which goes on at once when the page is gone. Closing the question without choosing No
   // gives up when `dismissCancels`.
-  bool askPage(luciole::TabId page, std::function<void()> resume, bool dismissCancels);
+  bool askPage(luciole::TabId page, std::function<void()> resume);
   // Selects `page` and makes it the active tab at once, so a question it opens is seen.
   void reveal(luciole::TabId page);
   // Asks the compositor to raise `target`, naming window `from`, which got the user's last input, as the requester.

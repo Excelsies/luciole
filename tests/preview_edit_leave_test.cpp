@@ -48,7 +48,7 @@ namespace {
     rig.type("1");
     rig.select("b.txt");
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(!rig.editor->gate().editing() && !rig.editor->unsaved());
     TEST_CHECK(revisionOf(folder.files.folder / "a.txt") == before);
     rig.skew += luciole::WorkbenchPreview::kDwell;
@@ -90,7 +90,7 @@ namespace {
     TEST_CHECK(!rig.editor->leave([&] { ++resumed; }));
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(resumed == 1); // nothing goes on before the answer
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(resumed == 2 && !rig.editor->unsaved());
     TEST_CHECK(folder.files.read("a.txt") == "1alpha\n");
   }
@@ -125,7 +125,7 @@ namespace {
     rig.answerSave();
     TEST_CHECK(rig.question && rig.question->sentence.contains("changed on disk"));
     TEST_CHECK(folder.files.read("b.txt") == "written elsewhere\n");
-    rig.answerNo();
+    rig.chooseNo();
     rig.skew += luciole::WorkbenchPreview::kDwell;
     rig.frames([&] { return rig.offered(); });
     TEST_CHECK(rig.slot().nameLabel().text() == "c.txt");
@@ -137,7 +137,7 @@ namespace {
     rig.frames([&] { return rig.question.has_value(); });
     rig.answerSave();
     TEST_CHECK(rig.question && rig.question->sentence.contains("hard links"));
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(folder.files.read("c.txt") == "gamma\n" && !rig.editor->gate().editing());
   }
 
@@ -160,7 +160,7 @@ namespace {
     rig.select("c.txt");
     rig.frame();
     TEST_CHECK(rig.asks == 1 && rig.codeEditor() != nullptr);
-    rig.answerNo();
+    rig.chooseNo();
     rig.skew += luciole::WorkbenchPreview::kDwell;
     rig.frames([&] { return rig.offered(); });
     TEST_CHECK(rig.slot().nameLabel().text() == "c.txt" && rig.asks == 1);
@@ -196,7 +196,7 @@ namespace {
     rig.click(rig.slot().stopEditingButton());
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(rig.asks == 2);
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(rig.dispatcher.focusedArea() == rig.listFocus);
     rig.skew += luciole::WorkbenchPreview::kDwell;
     rig.frames([&] { return rig.offered(); });
@@ -243,7 +243,7 @@ namespace {
     auto& shell = rig.session->view().shell();
     shell.setState(luciole::workbench::withExpanded(shell.state(), true));
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(!rig.editor->gate().editing() && folder.files.read("a.txt") == "alpha\n");
   }
 
@@ -266,7 +266,7 @@ namespace {
     TEST_CHECK(rig.editor->gate().asking() && !rig.question && rig.frameRequests > before);
     rig.frame();
     TEST_CHECK(rig.question && rig.question->sentence.contains("changed on disk"));
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(folder.files.read("a.txt") == "written elsewhere\n");
     rig.mount();
   }
@@ -292,7 +292,7 @@ namespace {
     TEST_CHECK(state.target() && state.target()->location.basename() == "a.txt");
     rig.key(XKB_KEY_Escape);
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     rig.frame();
     state.pointerInList(other, 10, 40, now + std::chrono::seconds(3));
     TEST_CHECK(state.deadline().has_value()); // the pointer rests again once the editor is gone
@@ -344,7 +344,7 @@ namespace {
     rig.mayAsk = true;
     rig.frame();
     TEST_CHECK(rig.question.has_value());
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(folder.files.read("b.txt") == "beta\n" && !rig.editor->unsaved());
     rig.mount();
   }

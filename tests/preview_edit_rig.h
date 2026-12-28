@@ -320,6 +320,7 @@ namespace luciole::test::edit {
     void frame() {
       pump();
       editor->onFrame();
+      editor->watch(browser.model()); // as the page does
       if (!session) {
         return;
       }
@@ -519,10 +520,7 @@ namespace luciole::test::edit {
     }
 
     // The question closed without a choice: Escape or the close button.
-    void dismiss() { answerNo(); }
-
-    // No, the close button and Escape all close the question without Save.
-    void answerNo() {
+    void dismiss() {
       TEST_CHECK(question.has_value());
       if (auto shown = std::exchange(question, std::nullopt)) {
         shown->closed();

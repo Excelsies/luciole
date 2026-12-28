@@ -140,8 +140,9 @@ namespace luciole {
 
     // What the column preview does for the editor.
     struct Slot {
-      std::function<void()> release; // let its content go: the editor's view takes its place
-      std::function<void()> closed;  // the editor closed: show the latest target, freshly loaded
+      std::function<void()> release;           // let its content go: the editor's view takes its place
+      std::function<void()> closed;            // the editor closed: show the latest target, freshly loaded
+      std::function<void()> uncover = nullptr; // what covers the slot gives way to the editor
     };
 
     // Throws std::invalid_argument when a hook is empty.
@@ -246,11 +247,9 @@ namespace luciole {
     bool renaming() const noexcept { return m_nameChange != nullptr; }
     // True when the page may go now; otherwise the question opens and `resume` runs once it is answered No, or
     // Save and the save succeeded.
-    // With `dismissCancels`, closing the question without choosing No keeps the changes and the editor, and `resume`
-    // runs with the changes still unsaved. That holds whenever such a leave waits on the question: every other request
-    // waiting with it, the page's own leave and Stop Editing included, is given up too, so nothing is lost. Without
-    // one, the same dismissal means No.
-    bool leave(std::function<void()> resume, bool dismissCancels = false);
+    // Closing the question without choosing No means stay: the changes and the editor stay, the list goes back to the
+    // file, and `resume` runs with the changes still unsaved. Every request waiting with it is given up too.
+    bool leave(std::function<void()> resume);
     // The page is deactivated while the question is shown: its popup closes without an answer and the question is
     // shown again by onFrame() once the page can show it.
     void keepQuestion();
@@ -387,11 +386,11 @@ namespace luciole {
     void writeAnew(std::string bytes);
     void writeCopy(std::string bytes);
     void questionClosed();
-    // The question was closed: true when that was no choice and the pending leaves give up (see leave()).
-    bool dismissCancelsLeave();
-    void requestLeave(bool dismissCancels = false);
-    // Records what kind of request joins the question, forgetting the kinds of one that ended.
-    void noteRequest(bool dismissCancels);
+    // The question was closed: true when that was no choice, and the user stays with the file.
+    bool dismissed();
+    // The list, the folder and the keyboard go back to the edited file.
+    void comeBack();
+    void requestLeave();
     void apply(const editing::GateResult& result);
     void failed(const std::string& sentence);
     void closeQuestion();
@@ -441,7 +440,11 @@ namespace luciole {
     // The file the list aims at while the selection could not go back to m_file: its leave waits for another aim.
     std::optional<std::optional<Location>> m_heldAim;
     bool m_holding = false;
+    // Going back to m_file, until the list names it again: no other aim is a leave until then.
+    std::optional<std::chrono::steady_clock::time_point> m_returnsUntil;
+    bool m_takesKeyboard = false; // the editor has the keyboard once it is shown again
     void endHold() {
+      m_returnsUntil.reset();
       m_holding = false;
       m_heldAim.reset();
     }
@@ -468,9 +471,8 @@ namespace luciole {
     bool m_editorShown = false;
     bool m_hadKeyboard = false; // the editor had the keyboard in its last shown frame
     bool m_leaving = false;
-    bool m_cancelLeaves = false; // a leave that gives up when the question is closed without a choice waits
-    bool m_typedAhead = false;   // keys that wait were counted as unsaved text
-    bool m_noChosen = false;     // No was pressed, as against Escape or the close button
+    bool m_typedAhead = false; // keys that wait were counted as unsaved text
+    bool m_noChosen = false;   // No was pressed, as against Escape or the close button
     // The save.
     std::optional<FileShape> m_savedShape;
     FileShape m_savingShape;
