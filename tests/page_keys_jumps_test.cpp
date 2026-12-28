@@ -233,12 +233,38 @@ namespace {
       TEST_CHECK(files.untouched() && files.read("plant.rs") == kPlant);
     }
   }
+  // The way back leads to the text that was left, wherever edits since have moved it.
+  void goesBackToTheSameText(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("well.rs", "fn water() {}\n// note\nfn bed() { water(); }\n");
+    Rig rig(files);
+    rig.edit("well.rs");
+    const auto use = [&] {
+      rig.key(XKB_KEY_Home, kCtrl);
+      rig.key(XKB_KEY_Down);
+      rig.key(XKB_KEY_Down);
+      rig.key(XKB_KEY_End);
+      for (int i = 0; i < 8; ++i) {
+        rig.key(XKB_KEY_Left);
+      }
+    };
+    use(); // in the call, after `wa`
+    rig.key(XKB_KEY_F12);
+    rig.frames(300ms);
+    rig.key(XKB_KEY_Down);
+    rig.key(XKB_KEY_End);
+    rig.type(" more");
+    rig.back();
+    rig.type("R");
+    same(rig.saved("well.rs"), "fn water() {}\n// note more\nfn bed() { waRter(); }\n");
+  }
 } // namespace
 
 int main(int argc, char** argv) {
   return runCases(
       argc, argv,
       {
+          {"same-text", goesBackToTheSameText},
           {"filtered", goesToAFileThatIsFilteredOut},
           {"backup", goesToABackup},
           {"missing", saysThatAFileIsMissing},

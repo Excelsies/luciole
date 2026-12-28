@@ -61,6 +61,39 @@ void EngineEditorView::goTo(std::uint32_t position) {
   }
 }
 
+namespace {
+  // Above the layers of the extensions, which are two for each.
+  constexpr std::uint32_t kSpotLayers = 1U << 30U;
+} // namespace
+
+std::optional<std::uint64_t> EngineEditorView::keepSpot(std::uint32_t position) {
+  static std::uint64_t kept = 0; // so that no view takes another's number for one of its own
+  if (m_text.heard() == 0 || m_text.closed()) {
+    return std::nullopt;
+  }
+  const auto layer = kSpotLayers + static_cast<std::uint32_t>(m_spots.size());
+  m_spots.push_back(++kept);
+  sendMarks(layer, {{.layer = layer, .start = position, .end = position}});
+  return kept;
+}
+
+bool EngineEditorView::goToSpot(std::uint64_t spot) {
+  const auto found = std::ranges::find(m_spots, spot);
+  if (found == m_spots.end() || m_text.closed()) {
+    return false;
+  }
+  const auto layer = kSpotLayers + static_cast<std::uint32_t>(found - m_spots.begin());
+  inLine([this, layer](const Turn& turn) {
+    m_text.ask(incant::request::marks(layer), [this, alive = std::weak_ptr<int>(m_alive), turn](incant::Reply reply) {
+      const auto* const marks = std::get_if<incant::Marks>(&reply);
+      if (!alive.expired() && marks != nullptr && !marks->marks.empty()) {
+        goTo(turn, marks->marks.front().start);
+      }
+    });
+  });
+  return true;
+}
+
 void EngineEditorView::jump(const Turn& turn, std::uint32_t position) {
   if (hooks.jumping) {
     hooks.jumping(caretAnywhere());

@@ -90,6 +90,11 @@ public:
   // Puts the caret there and shows it in the middle, unless it is in view already. It belongs to what is being done now
   // and comes before all that waits in the line.
   void goTo(std::uint32_t position);
+  // Keeps a place on its text through the edits to come, and gives the number that goToSpot() takes to go there, which
+  // is after all that waits in the line. None before the text is there, and goToSpot() is false for a number of another
+  // view.
+  std::optional<std::uint64_t> keepSpot(std::uint32_t position);
+  bool goToSpot(std::uint64_t spot);
   void goToLine(const luciole::EditorLine::Turn& turn, std::uint32_t line);
   luciole::EditorLine& line() const noexcept { return *m_line; }
   // Does this after the keys before it and with their answers here, as every command; for what changes the text from
@@ -715,7 +720,8 @@ private:
   std::optional<Link> m_link;
   std::optional<std::pair<float, float>> m_pointer;
   bool m_seeksLink = false;
-  bool m_seeksInside = false; // a line, for the row in it that is to be at the top
+  std::vector<std::uint64_t> m_spots; // by the mark layer that each has to itself, from the first of those on
+  bool m_seeksInside = false;         // a line, for the row in it that is to be at the top
 
   Granularity m_granularity = Granularity::None;
   luciole::EditorPicture m_picture; // what is drawn, while the view is shown
