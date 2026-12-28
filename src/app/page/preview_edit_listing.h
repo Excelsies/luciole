@@ -83,7 +83,7 @@ namespace luciole {
     static Facts factsOf(const DirectoryEntry& entry);
     static bool lists(const Facts& facts, const UserFileIdentity& revision);
     void look(const UserFileIdentity& revision);
-    // Whether a look that ended found the file changed. A change is told once.
+    // Whether a look that ended found the file changed. A change is told once, until the file is found unchanged again.
     bool ended(const UserFileIdentity& revision);
 
     Location m_file;
