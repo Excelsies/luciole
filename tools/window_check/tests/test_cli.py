@@ -2,6 +2,7 @@
 
 import os
 import pwd
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -50,6 +51,23 @@ class RefusedOptions(unittest.TestCase):
     def plain_run(self, *options: str) -> subprocess.CompletedProcess:
         return run("--binary", str(self.binary), "--folder", str(self.fixture), "--output", str(self.root / "out"),
                    *options)
+
+    def test_a_missing_engine_is_an_invalid_option(self):
+        self.assert_invalid(self.plain_run("--engine", str(self.root / "missing")), "not an executable file")
+
+    def test_an_engine_in_a_build_folder_is_an_invalid_option(self):
+        build = TOOL.parents[1] / "build-debug" / "incant-engine"
+        if not build.is_file():
+            self.skipTest(f"{build} does not exist")
+        self.assert_invalid(self.plain_run("--engine", str(build)), "copy it first")
+
+    def test_an_engine_for_a_binary_inside_the_folder_is_an_invalid_option(self):
+        # The place the engine is bound at would be created in the writable folder itself.
+        binary = self.fixture / "luciole"
+        shutil.copy(self.binary, binary)
+        result = run("--binary", str(binary), "--engine", str(self.binary), "--folder", str(self.fixture),
+                     "--output", str(self.root / "out"))
+        self.assert_invalid(result, "--engine needs the binary outside")
 
     def test_an_env_name_outside_the_allow_list_is_an_invalid_option(self):
         for word in ("HOME=/tmp", "LD_PRELOAD=/tmp/x.so", "XDG_RUNTIME_DIR=/run/user/1000", "WAYLAND_DISPLAY=w-1",

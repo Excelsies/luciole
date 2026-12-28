@@ -36,6 +36,8 @@ def _parser() -> argparse.ArgumentParser:
                               epilog=SYNTAX, formatter_class=argparse.RawDescriptionHelpFormatter)
     run.add_argument("--binary", type=Path, required=True, help="a copy of the Luciole binary; a build-* folder of "
                      "the checkout is refused")
+    run.add_argument("--engine", type=Path, help="a copy of incant-engine, bound beside the binary; without it the "
+                     "app sees no engine")
     run.add_argument("--folder", type=Path, required=True, help="the folder to open; never the home folder, a "
                      "parent of a hidden folder, or a folder in the session's runtime folder")
     run.add_argument("--output", type=Path, required=True, help="a new or empty folder for result.json, logs and "
@@ -66,12 +68,19 @@ def _options(args: argparse.Namespace) -> Options:
     try:
         folder = guard_folder(args.folder, os.environ)
         binary = guard_binary(args.binary, REPO)
+        engine = None
+        if args.engine is not None:
+            engine = guard_binary(args.engine, REPO)
+            # Where the folder is writable, the bind would leave the file it is mounted on behind.
+            if binary.is_relative_to(folder) or binary.is_relative_to(RUN_FOLDER):
+                raise IsolationError(f"--engine needs the binary outside {folder} and {RUN_FOLDER}")
         output = guard_output(args.output, folder, RUN_FOLDER, os.environ)
         profile = None
         if args.profile is not None:
-            profile = guard_profile(args.profile, REPO, [folder, output, RUN_FOLDER, binary])
+            kept_out = [folder, output, RUN_FOLDER, binary, *([engine] if engine else [])]
+            profile = guard_profile(args.profile, REPO, kept_out)
         return Options(binary, folder, width, height, args.scale, args.settings.resolve() if args.settings else None,
-                       output, args.time_limit, args.memory_limit, app_env, profile)
+                       output, args.time_limit, args.memory_limit, app_env, profile, engine)
     except IsolationError as error:
         # A refused folder, binary or output is an invalid option.
         raise ValueError(str(error)) from None
