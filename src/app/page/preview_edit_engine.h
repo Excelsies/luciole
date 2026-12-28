@@ -178,6 +178,7 @@ namespace luciole {
     void offerFormatting();
     void tidyThenSave(std::move_only_function<void(SaveBytes save)> done);
     void formatThenSave(std::move_only_function<void(SaveBytes save)> done);
+    bool copyMisses() const; // of the text as it was typed
     void sayClosed();
     void planCopy();
     void forgetCopy();
@@ -216,6 +217,7 @@ namespace luciole {
     std::optional<std::chrono::steady_clock::time_point> m_copyStarted; // of the last copy since forgetCopy()
     std::size_t m_bytes = 0;                                            // the size of the text, as last seen
     std::string m_missing;                                              // what the bytes given last do not have
+    bool m_neverSent = false; // something typed waited when the text closed, and the engine never had it
     FileShape m_openedShape;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };

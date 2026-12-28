@@ -92,7 +92,8 @@ public:
   void goTo(std::uint32_t position);
   // Keeps a place on its text through the edits to come, and gives the number that goToSpot() takes to go there, which
   // is after all that waits in the line. None before the text is there, and goToSpot() is false for a number of another
-  // view.
+  // view, for one gone to, and for the place kept longest once more than kMostSpots are kept.
+  static constexpr std::size_t kMostSpots = 50;
   std::optional<std::uint64_t> keepSpot(std::uint32_t position);
   bool goToSpot(std::uint64_t spot);
   void goToLine(const luciole::EditorLine::Turn& turn, std::uint32_t line);
@@ -720,7 +721,7 @@ private:
   std::optional<Link> m_link;
   std::optional<std::pair<float, float>> m_pointer;
   bool m_seeksLink = false;
-  std::vector<std::uint64_t> m_spots; // by the mark layer that each has to itself, from the first of those on
+  std::vector<std::uint64_t> m_spots; // by mark layer, from the first of those on; 0 for a free one
   bool m_seeksInside = false;         // a line, for the row in it that is to be at the top
 
   Granularity m_granularity = Granularity::None;

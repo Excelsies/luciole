@@ -692,6 +692,67 @@ namespace {
     Rig::pump();
     TEST_CHECK(gone);
   }
+  // The places kept for Go Back have no more mark layers than there are places, which is 50. One that was given up goes
+  // nowhere, and one that is kept goes to its own text, also after others were gone back to and new ones kept.
+  void keepsNoMoreSpotsThanPlaces(::test::SceneCapture& capture) {
+    std::string content;
+    for (int i = 0; i < 80; ++i) {
+      content += "x\n";
+    }
+    PlacesRig rig(capture, content, "notes.txt");
+    const auto marked = [&] {
+      std::size_t found = 0;
+      std::size_t answered = 0;
+      for (std::uint32_t layer = 0; layer < 80; ++layer) {
+        rig.text->ask(incant::request::marks((1U << 30U) + layer), [&](incant::Reply reply) {
+          const auto* const marks = std::get_if<incant::Marks>(&reply);
+          TEST_CHECK(marks != nullptr);
+          found += marks->marks.size();
+          ++answered;
+        });
+      }
+      Rig::until([&] { return answered == 80; });
+      return found;
+    };
+    const auto goes = [&](std::uint64_t spot, std::uint32_t to) {
+      rig.select({caret(0)});
+      TEST_CHECK(rig.view->goToSpot(spot));
+      rig.settle();
+      Rig::until([&] { return rig.view->line().idle(); });
+      TEST_CHECK(rig.selections() == Selections{caret(to)});
+    };
+    std::vector<std::uint64_t> spots;
+    const auto keep = [&](std::uint32_t at) {
+      const auto spot = rig.view->keepSpot(at);
+      TEST_CHECK(spot.has_value());
+      spots.push_back(*spot);
+    };
+    for (std::uint32_t i = 0; i < 60; ++i) {
+      keep(2 * i);
+    }
+    TEST_CHECK(marked() == 50);
+    for (std::uint32_t i = 0; i < 10; ++i) {
+      TEST_CHECK(!rig.view->goToSpot(spots[i]));
+    }
+    rig.select({caret(0)});
+    rig.type("ab"); // which the places kept move with
+    rig.settle();
+    for (std::uint32_t i = 59; i >= 40; --i) {
+      goes(spots[i], (2 * i) + 2);
+    }
+    for (std::uint32_t i = 60; i < 80; ++i) {
+      keep((2 * (i - 60)) + 2);
+    }
+    TEST_CHECK(marked() == 50);
+    for (std::uint32_t i = 79; i >= 60; --i) {
+      goes(spots[i], (2 * (i - 60)) + 2);
+    }
+    for (std::uint32_t i = 39; i >= 10; --i) {
+      goes(spots[i], (2 * i) + 2);
+    }
+    TEST_CHECK(marked() <= 50);
+  }
+
 } // namespace
 
 int main() {
@@ -721,5 +782,6 @@ int main() {
   saysWhy(*capture);
   leavesAHiddenViewAlone(*capture);
   dropsAfterTheScene();
+  keepsNoMoreSpotsThanPlaces(*capture);
   return 0;
 }

@@ -260,6 +260,101 @@ namespace {
   }
 
   // Marks, matches, brackets, the link under the pointer and the names' numbers on rows that go on.
+  // A drag or a Shift+click past the end of a row that goes on takes its last character, whichever way the selection
+  // goes, while a click there stays where End goes.
+  void takesTheLastCharacterOfARow(::test::SceneCapture& capture) {
+    std::string word;
+    std::string wide;
+    for (int i = 0; i < 200; ++i) {
+      word += static_cast<char>('a' + (i % 26));
+      wide += "\u6f22";
+    }
+    for (const auto& content : {word, prose(300), wide}) {
+      WrapRig rig(capture, content);
+      rig.focus();
+      rig.settle();
+      TEST_CHECK(rig.rows().rows.size() > 2 && rig.rows().rows[0].goesOn);
+      const auto next = rig.rows().rows[1].position;
+      rig.select({caret(0)});
+      rig.key(XKB_KEY_End);
+      const auto last = rig.head(); // where its last character starts
+      const auto inside = rig.cellAt(3);
+      const auto below = rig.cellAt(next + 3);
+      const auto end = rig.cellAt(last);
+      TEST_CHECK(inside.has_value() && below.has_value() && end.has_value());
+      const float right = static_cast<float>(rig.width) - 2;
+      const float y = end->y + (end->height / 2);
+      const float start = inside->x + (inside->width * 0.3F);
+      const float under = below->y + (below->height / 2);
+      const auto apart = [] { std::this_thread::sleep_for(std::chrono::milliseconds(410)); };
+      const auto copied = [&](std::size_t from, std::size_t to) {
+        rig.clipboard.text.reset();
+        rig.settle();
+        rig.key('c', KeyMod::Ctrl);
+        rig.settle();
+        return rig.clipboard.text == std::optional(content.substr(from, to - from));
+      };
+      const auto drag = [&](float fromX, float fromY, float toX, float toY) {
+        apart();
+        rig.select({caret(0)});
+        rig.press(fromX, fromY);
+        rig.settle();
+        rig.dispatcher.pointerMotion(toX, toY, ++rig.serial);
+        rig.release(toX, toY);
+        rig.settle();
+      };
+      drag(start, y, right, y);
+      TEST_CHECK(copied(3, next));
+      // On the right half of the last cell, and further right from there.
+      apart();
+      rig.select({caret(0)});
+      rig.press(start, y);
+      rig.settle();
+      const float cells = content == wide ? 2 : 1; // that its last character takes
+      rig.dispatcher.pointerMotion(end->x + (end->width * cells * 0.8F), y, ++rig.serial);
+      rig.settle();
+      TEST_CHECK(copied(3, next));
+      rig.dispatcher.pointerMotion(right, y, ++rig.serial);
+      rig.release(right, y);
+      TEST_CHECK(copied(3, next));
+      // From past the end back, on the row and up from the next one's direction.
+      drag(right, y, start, y);
+      TEST_CHECK(copied(3, next));
+      drag(below->x + (below->width * 0.3F), under, right, y);
+      TEST_CHECK(copied(last, next + 3));
+      // And further out of the pane from there.
+      const float outside = static_cast<float>(rig.width) + 20;
+      apart();
+      rig.select({caret(0)});
+      rig.press(below->x + (below->width * 0.3F), under);
+      rig.settle();
+      rig.dispatcher.pointerMotion(right, y, ++rig.serial);
+      rig.settle();
+      rig.dispatcher.pointerMotion(outside, y, ++rig.serial);
+      rig.release(outside, y);
+      TEST_CHECK(copied(last, next + 3));
+      // A shaking hand past the end selects nothing.
+      drag(right, y, right - 1, y);
+      TEST_CHECK(rig.selections().front() == caret(last));
+      // Out of the pane is as past the end inside it.
+      drag(right, y, outside, y);
+      TEST_CHECK(rig.selections().front() == caret(last));
+      // Shift+click, forward and from a selection back to the row's end.
+      for (const std::size_t from : {std::size_t{3}, static_cast<std::size_t>(next + 3)}) {
+        apart();
+        rig.select({caret(static_cast<std::uint32_t>(from))});
+        rig.held = KeyMod::Shift;
+        rig.click(right, y);
+        rig.held = 0;
+        TEST_CHECK(from < next ? copied(from, next) : copied(last, from));
+      }
+      // A click stays where End goes.
+      apart();
+      rig.click(right, y);
+      TEST_CHECK(rig.head() == last && rig.selections().front().empty());
+    }
+  }
+
   void marksRows(::test::SceneCapture& capture) {
     WrapRig rig(capture, threeLines());
     rig.view->hooks.focusWanted = [&](InputArea& area) { rig.dispatcher.setFocus(&area); };
@@ -1065,6 +1160,39 @@ namespace {
     }
   }
 
+  // A last line without an end that is longer than a read gives: where it ends is not told, so a place by its share is
+  // not guessed, and the line's start is shown. With an end after it, the share is found.
+  void guessesNoEndOfAVeryLongLastLine(::test::SceneCapture& capture) {
+    std::string line = prose(30'000);
+    std::ranges::replace(line, '\n', ' ');
+    std::string before;
+    for (int i = 0; i < 40; ++i) {
+      before += "short\n";
+    }
+    for (const bool ended : {false, true}) {
+      WrapRig rig(capture, before + line + (ended ? "\n" : ""));
+      rig.settle();
+      luciole::LinePlace half(40);
+      half.part = 0.5;
+      rig.view->scrollToLine(half);
+      rig.settle();
+      for (int i = 0; i < 50; ++i) {
+        (void)rig.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      rig.settle();
+      const auto top = rig.view->topLine();
+      TEST_CHECK(top.line == 40);
+      const auto start = static_cast<std::uint32_t>(before.size());
+      if (ended) {
+        // Inside the line, about halfway.
+        TEST_CHECK(top.position && *top.position > start + 14'000 && *top.position <= start + 15'100);
+      } else {
+        TEST_CHECK(!top.position); // its start
+      }
+    }
+  }
+
   void goesFar(::test::SceneCapture& capture) {
     WrapRig rig(capture, prose(300'000));
     rig.focus();
@@ -1111,6 +1239,7 @@ int main() {
   movesByRows(*capture);
   selectsOverRows(*capture);
   dragsWordsAndLines(*capture);
+  takesTheLastCharacterOfARow(*capture);
   marksRows(*capture);
   drawsEveryScript(*capture);
   agreesOnCharacters(*capture);
@@ -1126,6 +1255,7 @@ int main() {
   goesFar(*capture);
   reachesAVeryLongLine(*capture);
   stopsAtAVeryLongLastLine(*capture);
+  guessesNoEndOfAVeryLongLastLine(*capture);
   goesSidewaysWhereRowsDoNotFit(*capture);
   drawsTabs(*capture);
   changesWhatIsFolded(*capture);

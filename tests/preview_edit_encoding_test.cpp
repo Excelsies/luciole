@@ -177,6 +177,53 @@ namespace {
     }
   }
 
+  // The line count beside the file is the same after a save as after opening it. The bytes of č in UTF-16 hold 0x0D,
+  // which ends no line.
+  void testUtf16LinesAfterASave(::test::SceneCapture& capture) {
+    const Files files;
+    const auto wide = [](std::u16string_view text, bool bigEndian) {
+      std::string bytes = bigEndian ? "\xFE\xFF" : "\xFF\xFE";
+      for (const char16_t unit : text) {
+        const auto high = static_cast<char>(unit >> 8);
+        const auto low = static_cast<char>(unit & 0xFF);
+        bytes += bigEndian ? std::string{high, low} : std::string{low, high};
+      }
+      return bytes;
+    };
+    struct Case {
+      const char* name;
+      bool bigEndian;
+      std::u16string_view text;
+      const char* charset;
+    };
+    const Case cases[] = {
+        {"le-crlf.txt", false, u"\u010D\r\nb\r\n", "UTF-16LE"},
+        {"be-crlf.txt", true, u"\u010D\r\nb\r\n", "UTF-16BE"},
+        {"le-lf.txt", false, u"\u010D\nb\n", "UTF-16LE"},
+        {"be-lf.txt", true, u"\u010D\nb\n", "UTF-16BE"},
+    };
+    for (const auto& item : cases) {
+      files.write(item.name, wide(item.text, item.bigEndian));
+    }
+    Rig rig(files, capture, files.folder);
+    for (const auto& item : cases) {
+      const auto facts = [&] { return std::string(rig.slot().factsLabel().text()); };
+      editAs(rig, item.name, item.charset, false);
+      const auto opened = facts();
+      std::println("{}: opened: {}", item.name, opened);
+      TEST_CHECK(opened.contains("2 lines"));
+      typeCharacter(rig, 0x10D);
+      rig.saveKeys();
+      rig.idle();
+      std::println("{}: saved: {}", item.name, facts());
+      TEST_CHECK(files.read(item.name) == wide(u"\u010D" + std::u16string(item.text), item.bigEndian));
+      TEST_CHECK(facts().contains("2 lines"));
+      const auto size = std::to_string(files.read(item.name).size());
+      rig.frames([&] { return facts().starts_with(size + " bytes"); });
+      stopEditing(rig);
+    }
+  }
+
   // A character the encoding lacks refuses the save with a sentence naming it: nothing is written, the editor and
   // its text stay, and the save works once the character is gone.
   void testCharacterThatIsNotInTheEncoding(::test::SceneCapture& capture) {
@@ -417,6 +464,7 @@ int main() {
   testBackslashFileOpensAsCp932(*capture);
   testWaveDashStaysShiftJis(*capture);
   testUtf16(*capture);
+  testUtf16LinesAfterASave(*capture);
   testCharacterThatIsNotInTheEncoding(*capture);
   testRefusalInTheQuestion(*capture);
   testChangedOnDisk(*capture);

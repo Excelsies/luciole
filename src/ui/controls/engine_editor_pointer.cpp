@@ -123,15 +123,19 @@ EngineEditorView::Place EngineEditorView::placeAt(float x, float y) {
   // A drag may leave what is drawn, and then the rows that are known; the nearest one then stands in.
   const auto index = indexNear(rowAtHeight(y));
   const auto& cells = cellsAt(index);
-  const auto under = rowAt(index).position + cells.byteUnder(columnAt(x));
-  const auto near = rowAt(index).position + cells.byteNear(columnAt(x));
+  const double column = columnAt(x);
+  // Past a row that goes on it is the last character, as inside the pane.
+  const bool beyond = rowAt(index).goesOn && column >= cells.columns();
+  const auto under = rowAt(index).position + cells.byteUnder(beyond ? cells.columns() - 0.5 : column);
+  const auto near = rowAt(index).position + cells.byteNear(column);
   const auto last = near > under ? near - 1 : under;
   return m_picture.hold({
       .first = under,
       .last = last,
       .line = rowAt(index).position,
       .size = last - under,
-      .after = near > under,
+      .after = !beyond && near > under,
+      .beyond = beyond,
   });
 }
 
@@ -185,7 +189,8 @@ void EngineEditorView::press(const Turn& turn, const Press& press) {
     const auto selected = rows().selections.front();
     const auto anchor = m_picture.hold(selected.anchor, selected.anchor > selected.head);
     m_pivot = Pivot{.start = anchor, .end = anchor};
-    act(turn, request::select({{.anchor = selected.anchor, .head = *at}}), false);
+    const auto head = *at < selected.anchor ? *at : place->through().value_or(*at);
+    act(turn, request::select({{.anchor = selected.anchor, .head = head}}), false);
   } else {
     m_granularity = Granularity::Character;
     m_pivot = Pivot{.start = place, .end = place};
@@ -247,7 +252,7 @@ void EngineEditorView::extendTo(const Turn& turn, const Place& place) {
     return;
   }
   if (m_granularity == Granularity::Character) {
-    dragTo(turn, *at, *at);
+    dragTo(turn, *at, place->through().value_or(*at));
   } else if (m_granularity == Granularity::Word) {
     const auto line = lineAround(*index);
     const auto run = luciole::editing::runAround(line.text, *at - line.position);
@@ -290,8 +295,13 @@ void EngineEditorView::dragTo(const Turn& turn, std::uint32_t from, std::uint32_
     m_granularity = Granularity::None; // what was pressed is gone, and with it the drag
     return;
   }
-  const auto wanted = from < *first ? incant::Selection{.anchor = *last, .head = from}
-                                    : incant::Selection{.anchor = *first, .head = std::max(end, *last)};
+  auto wanted = from < *first ? incant::Selection{.anchor = *last, .head = from}
+                              : incant::Selection{.anchor = *first, .head = std::max(end, *last)};
+  // Pressed past a row that goes on: going back from there takes its last character, and staying there takes nothing.
+  if (const auto through = m_pivot->end->through(); through && from < *through) {
+    wanted = from == *first && end == *through ? incant::Selection{.anchor = *first, .head = *first}
+                                               : incant::Selection{.anchor = *through, .head = from};
+  }
   if (rows().selections.size() != 1 || rows().selections.front() != wanted) {
     act(turn, request::select({wanted}), false);
   }

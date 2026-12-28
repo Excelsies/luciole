@@ -105,6 +105,7 @@ namespace luciole {
       const auto by = cell.byte >= composedEnd ? row.composed : 0;
       place.first = row.position + cell.byte - by;
       place.size = cell.end - cell.byte - 1;
+      place.beyond = beyond;
     }
     place.last = *place.first + place.size;
     for (const auto& moved : m_edits) {

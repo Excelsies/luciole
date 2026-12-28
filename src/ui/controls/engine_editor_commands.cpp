@@ -71,8 +71,13 @@ std::optional<std::uint64_t> EngineEditorView::keepSpot(std::uint32_t position) 
   if (m_text.heard() == 0 || m_text.closed()) {
     return std::nullopt;
   }
-  const auto layer = kSpotLayers + static_cast<std::uint32_t>(m_spots.size());
-  m_spots.push_back(++kept);
+  // A layer that no place holds, else a new one, else that of the place kept longest, which goes nowhere from now.
+  auto slot = std::ranges::min_element(m_spots);
+  if (slot == m_spots.end() || (*slot != 0 && m_spots.size() < kMostSpots)) {
+    slot = m_spots.insert(m_spots.end(), 0);
+  }
+  *slot = ++kept;
+  const auto layer = kSpotLayers + static_cast<std::uint32_t>(slot - m_spots.begin());
   sendMarks(layer, {{.layer = layer, .start = position, .end = position}});
   return kept;
 }
@@ -83,13 +88,19 @@ bool EngineEditorView::goToSpot(std::uint64_t spot) {
     return false;
   }
   const auto layer = kSpotLayers + static_cast<std::uint32_t>(found - m_spots.begin());
-  inLine([this, layer](const Turn& turn) {
-    m_text.ask(incant::request::marks(layer), [this, alive = std::weak_ptr<int>(m_alive), turn](incant::Reply reply) {
-      const auto* const marks = std::get_if<incant::Marks>(&reply);
-      if (!alive.expired() && marks != nullptr && !marks->marks.empty()) {
-        goTo(turn, marks->marks.front().start);
-      }
-    });
+  inLine([this, layer, spot](const Turn& turn) {
+    m_text.ask(
+        incant::request::marks(layer), [this, alive = std::weak_ptr<int>(m_alive), turn, spot](incant::Reply reply) {
+          if (alive.expired()) {
+            return;
+          }
+          std::ranges::replace(m_spots, spot, std::uint64_t{0}); // gone back to, so its layer is free
+          const auto* const marks = std::get_if<incant::Marks>(&reply);
+          if (marks != nullptr && !marks->marks.empty()) {
+            goTo(turn, marks->marks.front().start);
+          }
+        }
+    );
   });
   return true;
 }

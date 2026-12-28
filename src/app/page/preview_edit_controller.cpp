@@ -550,6 +550,7 @@ namespace luciole {
                     m_hooks.link(Location::fromAddress(address));
                   }
                 },
+            .typedAhead = [this] { return typedHere(); },
         }
     );
     m_editorNode = view.get();
