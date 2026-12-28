@@ -43,7 +43,7 @@ namespace luciole {
       const std::time_t now = std::time(nullptr);
       std::tm local{};
       ::localtime_r(&now, &local);
-      return std::format("{:02}:{:02}", local.tm_hour, local.tm_min);
+      return std::format("{:02}:{:02}:{:02}", local.tm_hour, local.tm_min, local.tm_sec);
     }
 
     // Whether the listing of its folder has the file as a hidden one.
@@ -154,7 +154,23 @@ namespace luciole {
     );
   }
 
-  EngineEditSession::EngineEditSession(std::shared_ptr<incant::Engine> engine, std::chrono::milliseconds copyInterval)
+  EngineEditSession::CopyTiming EngineEditSession::copyTiming(std::size_t bytes) {
+    using std::chrono::milliseconds;
+    constexpr std::size_t kSmall = std::size_t{1024} * 1024;
+    constexpr milliseconds kSoon{2'000};
+    constexpr milliseconds kLater{5'000};
+    constexpr milliseconds kLongest{60'000};
+    if (bytes <= kSmall) {
+      return {.first = kSoon, .apart = kLater};
+    }
+    const auto above = static_cast<std::int64_t>(std::min(bytes, kEngineByteLimit) - kSmall);
+    const auto apart = kLater + (kLongest - kLater) * above / static_cast<std::int64_t>(kEngineByteLimit - kSmall);
+    return {.first = kLater, .apart = apart};
+  }
+
+  EngineEditSession::EngineEditSession(
+      std::shared_ptr<incant::Engine> engine, std::optional<std::chrono::milliseconds> copyInterval
+  )
       : m_engine(std::move(engine)), m_text(m_engine), m_copyInterval(copyInterval) {
     m_text.onModified = [this] {
       planCopy();
@@ -185,8 +201,12 @@ namespace luciole {
     if (!m_text.modified()) {
       return i18n::tr("editing.engine.stopped");
     }
-    return m_copy ? i18n::tr("editing.engine.stopped-with-copy", "time", m_copyTime)
-                  : i18n::tr("editing.engine.stopped-without-copy");
+    if (!m_copy) {
+      return i18n::tr("editing.engine.stopped-without-copy");
+    }
+    return m_copyRevision == m_text.revision()
+        ? i18n::tr("editing.engine.stopped-with-copy")
+        : i18n::tr("editing.engine.stopped-with-older-copy", "time", m_copyTime);
   }
 
   void EngineEditSession::sayClosed() {
@@ -198,6 +218,7 @@ namespace luciole {
   void EngineEditSession::forgetCopy() {
     m_copyTimer.stop();
     m_copy.reset();
+    m_copyStarted.reset();
     m_copiedRevision = 0;
     ++m_copyEpoch;
   }
@@ -209,8 +230,15 @@ namespace luciole {
     }
     const bool due = m_text.modified() && m_text.revision() != m_copiedRevision && !m_text.closed();
     if (due && !m_copying && !m_copyTimer.active()) {
-      const std::chrono::milliseconds first = kFirstCopyDelay;
-      const auto delay = m_copiedRevision == 0 ? std::min(first, m_copyInterval) : m_copyInterval;
+      auto [delay, apart] = copyTiming(m_bytes);
+      if (m_copyInterval) {
+        apart = *m_copyInterval;
+        delay = std::min(delay, apart);
+      }
+      if (m_copyStarted) {
+        const auto left = *m_copyStarted + apart - std::chrono::steady_clock::now();
+        delay = std::max(delay, std::chrono::ceil<std::chrono::milliseconds>(left));
+      }
       m_copyTimer.start(delay, [this] { takeCopy(); });
     }
   }
@@ -221,7 +249,9 @@ namespace luciole {
     }
     m_copying = true;
     const auto revision = m_text.revision();
-    m_text.copy([this, revision, epoch = m_copyEpoch](auto content) {
+    m_copyStarted = std::chrono::steady_clock::now();
+    // The time of the asking: what was typed until then is in the copy.
+    m_text.copy([this, revision, epoch = m_copyEpoch, time = clockTime()](auto content) mutable {
       if (!content) {
         m_copying = false;
         return;
@@ -229,7 +259,7 @@ namespace luciole {
       using Reply = std::expected<std::shared_ptr<const RecoveryCopy>, std::string>;
       const std::weak_ptr<int> alive = m_alive;
       const auto size = content->size();
-      auto time = clockTime();
+      m_bytes = size;
       runJob<Reply>(
           CancelToken{}, [bytes = std::move(*content)] { return RecoveryCopy::write(stateHome() / "luciole", bytes); },
           [this, alive, revision, epoch, size, time = std::move(time)](JobResult<Reply> reply) mutable {
@@ -249,6 +279,7 @@ namespace luciole {
               m_copiedRevision = revision;
               if (written) {
                 m_copy = std::move(**reply);
+                m_copyRevision = revision;
                 m_copyTime = std::move(time);
               }
             }
@@ -374,6 +405,7 @@ namespace luciole {
   }
 
   void EngineEditSession::open(std::string_view name, std::string bytes, Opened done) {
+    m_bytes = bytes.size();
     m_openedShape = textShape(bytes);
     m_text.open(name, std::move(bytes), [this, done = std::move(done)](std::optional<std::string> refusal) mutable {
       std::expected<void, Refusal> result;
@@ -576,6 +608,7 @@ namespace luciole {
   }
 
   void EngineEditSession::reload(std::string&& bytes) {
+    m_bytes = bytes.size();
     m_text.reload(std::move(bytes));
     if (m_view != nullptr) {
       m_text.whenSettled([turn = m_view->line().turn()] {}); // a key after it is for the text there is then
@@ -714,7 +747,11 @@ namespace luciole {
 
   void EngineEditSession::requestFileBytes(FileBytes done) {
     using Reply = std::expected<std::string, std::string>;
+    m_missing.clear();
     if (m_text.stopped() && m_copy) {
+      if (m_copyRevision != m_text.revision()) {
+        m_missing = i18n::tr("editing.engine.missing-after", "time", m_copyTime);
+      }
       const std::weak_ptr<int> alive = m_alive;
       runJob<Reply>(
           CancelToken{}, [copy = m_copy] { return copy->read(); },

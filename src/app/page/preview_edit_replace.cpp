@@ -38,6 +38,11 @@ namespace luciole {
           "{}/{}", workbench::middleEllipsis(shownName(folder), kFolderLength), shownName(path.filename())
       );
     }
+
+    // `missing` first, so that it is read before what comes after it.
+    std::string after(const std::string& missing, std::string sentence) {
+      return missing.empty() ? sentence : std::format("{} {}", missing, sentence);
+    }
   } // namespace
 
   void PreviewEditController::changedUnderSave(const UserFileSaveResult& result) {
@@ -216,14 +221,21 @@ namespace luciole {
           const auto& copy = **reply;
           const auto name = shownName(copy.path.filename());
           const auto path = shownPlace(copy.path);
+          const auto missing = m_session->missingFromBytes();
           m_copied = Copied{
               .revision = m_saveRevision,
-              .notice = copy.notBeside.empty()
-                  ? i18n::tr("editing.engine.copy-saved", "name", name)
-                  : i18n::tr("editing.engine.copy-saved-elsewhere", "path", path, "reason", copy.notBeside),
-              .leaving = copy.notBeside.empty()
-                  ? i18n::tr("editing.engine.copy-saved-leaving", "name", name)
-                  : i18n::tr("editing.engine.copy-saved-elsewhere-leaving", "path", path, "reason", copy.notBeside),
+              .notice = after(
+                  missing,
+                  copy.notBeside.empty()
+                      ? i18n::tr("editing.engine.copy-saved", "name", name)
+                      : i18n::tr("editing.engine.copy-saved-elsewhere", "path", path, "reason", copy.notBeside)
+              ),
+              .leaving = after(
+                  missing,
+                  copy.notBeside.empty()
+                      ? i18n::tr("editing.engine.copy-saved-leaving", "name", name)
+                      : i18n::tr("editing.engine.copy-saved-elsewhere-leaving", "path", path, "reason", copy.notBeside)
+              ),
           };
           m_notice = m_copied->notice;
           if (!tellsOfLost(m_remark)) {

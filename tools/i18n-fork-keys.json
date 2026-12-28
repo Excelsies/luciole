@@ -211,6 +211,7 @@
       "copy-saved-leaving": "Your text is in {name}, beside this file. Save again to close the editor.",
       "edit-refused": "Nothing changed: {reason}.",
       "failed-on-file": "The text engine failed on this file. Save writes your text to a new file beside this one.",
+      "missing-after": "What you typed after {time} is missing.",
       "missing-sentence": "The file was deleted since it was opened. Saving writes it anew.",
       "no-content": "The text engine did not give the text back, so the file was not saved.",
       "passed-over": "The Incant editor did not open this file, so this is the original editor: {reason}.",
@@ -223,7 +224,8 @@
       "save-again-to-replace-returned": "The file was deleted and is there again. Save again to replace it.",
       "save-again-to-write": "The file was deleted since it was opened. Save again to write it anew.",
       "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",
-      "stopped-with-copy": "The text engine stopped. Save writes your text as it was at {time} to a new file beside this one.",
+      "stopped-with-copy": "The text engine stopped. Save writes your text to a new file beside this one.",
+      "stopped-with-older-copy": "The text engine stopped. What you typed after {time} is missing. Save writes your text as it was then to a new file beside this one.",
       "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
       "text-lost": "The text engine stopped, so the changes cannot be saved.",
       "too-large": "This file is larger than 32 MiB, the most that can be edited."

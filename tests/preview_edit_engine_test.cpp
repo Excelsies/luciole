@@ -1086,14 +1086,28 @@ namespace {
     session.dropView();
   }
 
-  // The first copy comes soon after the first change, and after a save again; the ones after it at the interval.
-  void copiesSoonAfterTheFirstChange() {
+  // The one rule of how often, by the size of the text.
+  void timesCopiesByTheSize() {
+    constexpr std::size_t kMiB = std::size_t{1024} * 1024;
+    const auto is = [](std::size_t size, int first, int apart) {
+      const auto timing = EngineEditSession::copyTiming(size);
+      return timing.first == std::chrono::seconds(first) && timing.apart == std::chrono::milliseconds(apart);
+    };
+    TEST_CHECK(is(0, 2, 5000) && is(kMiB, 2, 5000));
+    TEST_CHECK(is(kMiB + 1, 5, 5000));
+    TEST_CHECK(is(kMiB * 33 / 2, 5, 32'500)); // half way from 1 MiB to 32 MiB
+    TEST_CHECK(is(32 * kMiB, 5, 60'000) && is(64 * kMiB, 5, 60'000));
+  }
+
+  // Up to 1 MiB a copy comes 2 seconds after a change and then at most every 5 seconds; a larger text waits 5 seconds
+  // for its first one. After a save the next change is copied as the first one was.
+  void copiesAsOftenAsTheSizeAllows(std::size_t size) {
     const Files files;
     luciole::test::editor::MemoryClipboard clipboard;
     auto engine = incant::Engine::shared(program()).value();
     EngineEditSession session(engine);
     bool opened = false;
-    session.open("a.txt", "text\n", [&](auto result) { opened = result.has_value(); });
+    session.open("a.txt", std::string(size, 'x') + '\n', [&](auto result) { opened = result.has_value(); });
     until([&] { return opened; });
     auto shown = session.makeView(clipboard, {});
     auto* const editor = static_cast<EngineEditorView*>(shown.get());
@@ -1103,19 +1117,30 @@ namespace {
       until([&] { return session.text().settled(); });
     };
     // Whether a copy is written within so long.
-    const auto copies = [&](std::chrono::seconds within) {
+    const auto copies = [&](std::chrono::milliseconds within) {
       const auto before = session.copiedBytes();
       const auto end = Clock::now() + within;
-      until([&] { return session.copiedBytes() > before || Clock::now() >= end; });
+      while (session.copiedBytes() == before && Clock::now() < end) {
+        Rig::pump();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
       return session.copiedBytes() > before;
     };
+    using std::chrono::seconds;
     type('a');
-    TEST_CHECK(!copies(std::chrono::seconds(3)) && copies(std::chrono::seconds(6)));
-    type('b');
-    TEST_CHECK(!copies(std::chrono::seconds(8)));
-    session.saved(session.revision());
-    type('c');
-    TEST_CHECK(copies(std::chrono::seconds(9)));
+    if (size > 1024 * 1024) {
+      TEST_CHECK(!copies(seconds(4)) && copies(seconds(3)));
+    } else {
+      TEST_CHECK(!copies(seconds(1)) && copies(seconds(2)));
+      type('b');
+      TEST_CHECK(!copies(seconds(3)) && copies(seconds(4)));
+      TEST_CHECK(!copies(seconds(6))); // nothing changed
+      type('c');
+      TEST_CHECK(copies(seconds(3)));
+      session.saved(session.revision());
+      type('d');
+      TEST_CHECK(!copies(seconds(1)) && copies(seconds(2)));
+    }
     session.dropView();
   }
 
@@ -1144,7 +1169,7 @@ namespace {
     until([&] { return session.text().settled(); });
     if (saveDuringACopy) {
       // Only the timer runs, so the copy starts and its answer is not heard yet.
-      std::this_thread::sleep_for(EngineEditSession::kFirstCopyDelay + std::chrono::milliseconds(100));
+      std::this_thread::sleep_for(std::chrono::milliseconds(2100));
       TimerManager::instance().tick();
       TEST_CHECK(session.copiedBytes() == 0);
       session.saved(session.revision());
@@ -2093,8 +2118,7 @@ namespace {
           std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
         const auto says = [&](const std::string& sentence) {
-          return stops ? sentence.contains("Save writes your text as it was at ")
-                       : sentence == i18n::tr("editing.engine.failed-on-file");
+          return sentence == i18n::tr(stops ? "editing.engine.stopped-with-copy" : "editing.engine.failed-on-file");
         };
         if (way != Way::CtrlS) {
           TEST_CHECK(!rig.editor->leave([] {}));
@@ -2283,6 +2307,74 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
   }
 
+  // Whether the sentence says, with a time to the second, that what was typed after it is missing.
+  bool tellsWhatIsMissing(const std::string& sentence) {
+    constexpr std::string_view kStart = "What you typed after ";
+    const auto at = sentence.find(kStart);
+    if (at == std::string::npos) {
+      return false;
+    }
+    const std::string_view rest = std::string_view(sentence).substr(at + kStart.size());
+    constexpr std::string_view kShape = "00:00:00 is missing.";
+    if (rest.size() < kShape.size()) {
+      return false;
+    }
+    for (std::size_t i = 0; i < kShape.size(); ++i) {
+      const bool digit = kShape[i] == '0';
+      if (digit ? std::isdigit(static_cast<unsigned char>(rest[i])) == 0 : rest[i] != kShape[i]) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  void framesFor(Rig& rig, std::chrono::milliseconds time) {
+    const auto end = Clock::now() + time;
+    while (Clock::now() < end) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+
+  // The engine is killed after a copy: the bar, the question and the one that names the rescued file warn when text was
+  // typed after that copy, and none of them does when the copy holds the last text.
+  void saysWhatTheCopyMisses(::test::SceneCapture& capture) {
+    for (const bool later : {true, false}) {
+      std::println("typed after the copy: {}", later);
+      const Files files;
+      files.write("a.txt", "text\n");
+      EngineRig rig(files, capture);
+      rig.editor->setCopyInterval(std::chrono::minutes(1));
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.settle();
+      framesFor(rig, std::chrono::seconds(6));
+      if (later) {
+        rig.type("2");
+        rig.settle();
+      }
+      TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+      rig.frames([&] { return rig.bar().notice.contains("The text engine stopped."); });
+      const auto right = [&](const std::string& sentence) {
+        std::println("  said: {}", sentence);
+        return later ? tellsWhatIsMissing(sentence) : !sentence.contains("missing");
+      };
+      TEST_CHECK(right(rig.bar().notice));
+      TEST_CHECK(!rig.editor->leave([] {}));
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.answerSave(); // at once, or after it has said what Save does
+      if (rig.question && !rig.question->sentence.contains("a (rescued).txt")) {
+        rig.answerSave();
+      }
+      TEST_CHECK(rig.question && rig.question->sentence.contains("a (rescued).txt") && right(rig.question->sentence));
+      TEST_CHECK(rig.question->sentence.contains("Save again to close the editor."));
+      TEST_CHECK(files.read("a (rescued).txt") == "1text\n");
+      rig.dismiss();
+      rig.idle();
+      TEST_CHECK(rig.bar().notice.contains("a (rescued).txt") && right(rig.bar().notice));
+    }
+  }
+
   // Whether the label has the lines for all of its text.
   bool shownWhole(Rig& rig, const Label& label) {
     const auto lines =
@@ -2458,7 +2550,9 @@ int main(int argc, char** argv) {
   keepsRecoveryCopies();
   namesRescuedCopies();
   savesTheCopyOfADeadEngine();
-  copiesSoonAfterTheFirstChange();
+  timesCopiesByTheSize();
+  copiesAsOftenAsTheSizeAllows(4);
+  copiesAsOftenAsTheSizeAllows(std::size_t{2} * 1024 * 1024);
   copiesSoonAfterUnchangedAgain(false);
   copiesSoonAfterUnchangedAgain(true);
   if (::geteuid() == 0) {
@@ -2510,6 +2604,7 @@ int main(int argc, char** argv) {
   writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
+  saysWhatTheCopyMisses(*capture);
   namesALongPlace(*capture);
   countsTheLinesOfTheFile(*capture);
   fallsBack(*capture);

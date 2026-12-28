@@ -71,9 +71,8 @@ namespace luciole {
 
   // A text file edited through the text engine, which holds the text.
   //
-  // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory: the first
-  // one kFirstCopyDelay after the first change, or after the first one since a save left nothing unsaved, and later
-  // ones at most once in kCopyInterval, only when the text changed since the copy before. When the engine stops, that
+  // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory, as often
+  // as copyTiming() says for its size and only when the text changed since the copy before. When the engine stops, that
   // copy is what is left; when it fails on this text only, it still gives the text. Either way the editor takes no more
   // changes and says so, and a save writes a copy beside the file, never the file.
   class EngineEditSession final : public PreviewEditSession {
@@ -86,11 +85,18 @@ namespace luciole {
     };
     using Opened = std::move_only_function<void(std::expected<void, Refusal> result)>;
 
-    static constexpr auto kFirstCopyDelay = std::chrono::seconds(5);
-    static constexpr auto kCopyInterval = std::chrono::seconds(60);
+    // How long after a change a copy is taken, and how long lies at least between two copies.
+    struct CopyTiming {
+      std::chrono::milliseconds first;
+      std::chrono::milliseconds apart;
+    };
+    // Small texts are copied often. From 1 MiB on the time between two copies grows with the size, up to a minute at
+    // the largest size the engine takes, so that a large text is not written to the disk all the time.
+    static CopyTiming copyTiming(std::size_t bytes);
 
+    // `copyInterval` takes the place of the time between copies, and no first copy waits longer.
     explicit EngineEditSession(
-        std::shared_ptr<incant::Engine> engine, std::chrono::milliseconds copyInterval = kCopyInterval
+        std::shared_ptr<incant::Engine> engine, std::optional<std::chrono::milliseconds> copyInterval = std::nullopt
     );
     ~EngineEditSession() override;
     EngineEditSession(const EngineEditSession&) = delete;
@@ -130,6 +136,7 @@ namespace luciole {
     // A stopped engine answers what was asked before it closes its texts, so either tells.
     bool savesCopy() const override { return m_text.closed() || m_text.stopped(); }
     std::string closedSentence() const override;
+    std::string missingFromBytes() const override { return m_missing; }
     FileShape openedShape() const override { return m_openedShape; }
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
@@ -197,14 +204,18 @@ namespace luciole {
     bool m_wrapsCode = false;
     bool m_shown = true;
 
-    std::chrono::milliseconds m_copyInterval;
+    std::optional<std::chrono::milliseconds> m_copyInterval;
     Timer m_copyTimer;
     bool m_copying = false;
     std::shared_ptr<const RecoveryCopy> m_copy;
     std::uint64_t m_copiedRevision = 0;
     std::uint64_t m_copyEpoch = 0; // grows when what was copied is forgotten
     std::uint64_t m_copiedBytes = 0;
-    std::string m_copyTime;                                  // of the text in m_copy, as a clock shows it
+    std::uint64_t m_copyRevision = 0;                        // the text in m_copy
+    std::string m_copyTime;                                  // when it was that text, as a clock shows it
+    std::optional<std::chrono::steady_clock::time_point> m_copyStarted; // of the last copy since forgetCopy()
+    std::size_t m_bytes = 0;                                 // the size of the text, as last seen
+    std::string m_missing;                                   // what the bytes given last do not have
     FileShape m_openedShape;
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there
   };
