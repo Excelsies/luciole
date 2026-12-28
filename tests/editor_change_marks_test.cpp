@@ -30,9 +30,12 @@ namespace {
     fs::path file;
     std::unique_ptr<EditorChangeMarks> marks;
 
-    Marked(::test::SceneCapture& capture, const fs::path& path)
+    // `drawn`: the view has its rows before the marks are asked for.
+    Marked(::test::SceneCapture& capture, const fs::path& path, bool drawn = true)
         : EditorRig(capture, luciole::test::readFile(path)), file(path) {
-      settle();
+      if (drawn) {
+        settle();
+      }
       follow();
     }
     void follow(std::chrono::milliseconds pause = kPause) {
@@ -112,6 +115,18 @@ namespace {
     TEST_CHECK((rig.said() == Said{{1, changed()}}));
     rig.marks.reset();
     EditorRig::until([&] { return rig.text->rows().marks.empty(); });
+  }
+
+  // Git and the engine may answer before the view is drawn for the first time.
+  void marksAViewNotYetDrawn(::test::SceneCapture& capture, const fs::path& base) {
+    const Repository repo(base / "undrawn");
+    repo.write("a.txt", "one\ntwo\nthree\nfour\nfive\n");
+    repo.commit();
+    repo.write("a.txt", "one\nTWO\nthree\nfive\nsix\n");
+    Marked rig(capture, repo.folder / "a.txt", false);
+    EditorRig::until([&] { return rig.marks->atRest(); });
+    TEST_CHECK(rig.text->heard() == 0);
+    TEST_CHECK((rig.said() == Said{{1, changed()}, {3, removed()}, {4, added()}}));
   }
 
   // A file as the last commit has it: its committed text is read with the first edit, and let go once it is so again.
@@ -463,6 +478,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   const luciole::test::TempFolder temp("luciole-change-marks-test");
   marksWhatDiffers(*capture, temp.path());
+  marksAViewNotYetDrawn(*capture, temp.path());
   readsOnlyWhenNeeded(*capture, temp.path());
   leavesOthersAlone(*capture, temp.path());
   revertsOneChange(*capture, temp.path());

@@ -279,26 +279,27 @@ bool EngineEditorView::setLineMarks(
   if (!owner || revision != m_text.revision() || m_text.closed()) {
     return false;
   }
-  std::vector<request::LineRange> lines;
-  std::vector<Extras::Shown> shown;
-  lines.reserve(marks.size());
-  shown.reserve(marks.size());
-  for (auto& mark : marks) {
-    using enum Extras::Shape;
-    lines.push_back({.firstLine = mark.first, .lineCount = mark.count});
-    shown.push_back({
-        .shape = mark.count > 0             ? Lines
-            : mark.first < rows().lineCount ? Before
-                                            : After,
-        .kind = mark.kind,
-        .message = std::move(mark.message),
-    });
-  }
-  whenSettled([this, revision, extension, lines = std::move(lines), shown = std::move(shown)] mutable {
-    if (revision != m_text.revision()) {
+  // Which lines there are is known from the first rows on, and those may be on their way still.
+  m_text.whenRows([this, alive = std::weak_ptr<int>(m_alive), revision, extension, marks = std::move(marks)] mutable {
+    if (alive.expired() || revision != m_text.revision()) {
       return;
     }
-    const auto put = [this, alive = std::weak_ptr<int>(m_alive), extension,
+    std::vector<request::LineRange> lines;
+    std::vector<Extras::Shown> shown;
+    lines.reserve(marks.size());
+    shown.reserve(marks.size());
+    for (auto& mark : marks) {
+      using enum Extras::Shape;
+      lines.push_back({.firstLine = mark.first, .lineCount = mark.count});
+      shown.push_back({
+          .shape = mark.count > 0             ? Lines
+              : mark.first < rows().lineCount ? Before
+                                              : After,
+          .kind = mark.kind,
+          .message = std::move(mark.message),
+      });
+    }
+    const auto put = [this, alive, extension,
                       shown = std::move(shown)](std::optional<std::vector<incant::Stretch>> stretches) mutable {
       const auto to = alive.expired() || !stretches ? nullptr : m_extras->find(extension);
       if (!to || (stretches->empty() && to->lines.empty())) {

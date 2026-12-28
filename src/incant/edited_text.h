@@ -118,6 +118,10 @@ namespace luciole::incant {
     // Runs `action` once settled() holds: now, or from the answer that settles it. A closed text drops it.
     void whenSettled(std::move_only_function<void()> action);
 
+    // Runs `action` once rows() is the engine's and settled() holds: now, or later. Until the first rows are heard,
+    // rows() does not even tell how many lines there are. A closed text drops it.
+    void whenRows(std::move_only_function<void()> action);
+
     // The file's new bytes: the text after every edit sent so far. Refused once the text is closed.
     void content(ContentHandler handler);
     // The same for a copy that is not the file: saved() does not count it. A text the engine failed on still gives it,
@@ -179,6 +183,7 @@ namespace luciole::incant {
     bool m_opened = false;
     bool m_closed = false;
     std::vector<std::move_only_function<void()>> m_afterwards;
+    std::vector<std::move_only_function<void()>> m_uponRows; // for whenRows(), until rows are heard
 
     std::optional<std::uint32_t> m_save;                     // number of the last content()
     std::shared_ptr<int> m_alive = std::make_shared<int>(0); // callbacks check it is still there

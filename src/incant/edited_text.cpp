@@ -254,6 +254,14 @@ namespace luciole::incant {
     if (lost && !alive.expired()) {
       loseLayout();
     }
+    if (!alive.expired()) {
+      for (auto& action : std::exchange(m_uponRows, {})) {
+        whenSettled(std::move(action));
+        if (alive.expired()) {
+          return;
+        }
+      }
+    }
   }
 
   void EditedText::heed(const Reply& reply) {
@@ -287,6 +295,14 @@ namespace luciole::incant {
       return;
     }
     m_afterwards.push_back(std::move(action));
+  }
+
+  void EditedText::whenRows(std::move_only_function<void()> action) {
+    if (m_heard > 0) {
+      whenSettled(std::move(action));
+      return;
+    }
+    m_uponRows.push_back(std::move(action));
   }
 
   void EditedText::settle() {
@@ -379,6 +395,7 @@ namespace luciole::incant {
       return;
     }
     m_afterwards.clear();
+    m_uponRows.clear();
     if (m_opened && onClosed) {
       onClosed();
     }

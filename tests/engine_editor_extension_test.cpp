@@ -288,6 +288,32 @@ namespace {
     TEST_CHECK(pixelsOf(pixels, at, 1, pixelOf(colorForRole(ColorRole::Error)), 24) > 0);
   }
 
+  // Marks set before the view has heard any rows wait for them, a removed line's still above the line after it.
+  void marksBeforeTheRows(::test::SceneCapture& capture) {
+    Rig rig(capture, "one\ntwo\nthree\nfour\nfive");
+    const auto id = rig.view->extend({});
+    TEST_CHECK(rig.text->heard() == 0);
+    TEST_CHECK(rig.view->setLineMarks(
+        id, rig.text->revision(),
+        {{.first = 1, .count = 1, .kind = EditorMarkKind::Added},
+         {.first = 3, .count = 0, .kind = EditorMarkKind::Removed}}
+    ));
+    rig.settle();
+    Rig::until([&] { return rig.text->rows().marks.size() == 2; });
+    const auto pixels = rig.settle();
+    const auto beside = [&](std::uint32_t line, float from, const Pixel& color) {
+      auto at = *rig.view->cellRect(line, 0);
+      at.x = 0;
+      at.width = 3;
+      at.y += at.height * from;
+      at.height /= 2;
+      return pixelsOf(pixels, at, 1, color, 24);
+    };
+    TEST_CHECK(beside(1, 0.25F, pixelOf(colorForRole(luciole::addedRole()))) > 0);
+    const auto removed = pixelOf(colorForRole(ColorRole::Error));
+    TEST_CHECK(beside(3, 0, removed) > 0 && beside(3, 0.5F, removed) == 0);
+  }
+
   struct Placed {
     Box* box = nullptr;
     std::uint32_t id = 0;
@@ -726,6 +752,7 @@ int main() {
   marksText(*capture);
   marksLines(*capture);
   marksTheEnd(*capture);
+  marksBeforeTheRows(*capture);
   holdsElements(*capture);
   keepsRoomAtAnyScale(*capture);
   revealsPastElements(*capture);
