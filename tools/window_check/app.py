@@ -7,6 +7,7 @@ from collections.abc import Mapping
 from pathlib import Path
 
 from build import REPO
+from engine import engine_binds
 from isolation import Profile
 from processes import descendants, kill_with_parent, signal_all
 from sandbox import sandbox_command
@@ -30,10 +31,17 @@ def start_bus(env: Mapping[str, str], profile: Profile, hidden: list[Path], fold
                             preexec_fn=kill_with_parent())
 
 
+def app_command(binary: Path, folder: Path, profile: Profile, hidden: list[Path], engine: Path | None) -> list[str]:
+    """bwrap running the binary on the folder; the app sees the folder, its profile, its assets and, if one is
+    given, the text engine only."""
+    return sandbox_command([str(binary), str(folder)], [*profile.writable(), folder], [binary, *ASSETS], hidden,
+                           engine_binds(binary, engine, hidden))
+
+
 def start_app(binary: Path, folder: Path, env: Mapping[str, str], profile: Profile, hidden: list[Path],
-              log: Path) -> subprocess.Popen:
-    """bwrap running the binary on the folder; the app sees the folder, its profile and its assets only."""
-    command = sandbox_command([str(binary), str(folder)], [*profile.writable(), folder], [binary, *ASSETS], hidden)
+              log: Path, engine: Path | None) -> subprocess.Popen:
+    """Starts app_command with its output in the log."""
+    command = app_command(binary, folder, profile, hidden, engine)
     with open(log, "wb") as output:
         return subprocess.Popen(command, env=dict(env), stdout=output,
                                 stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, cwd=profile.home,

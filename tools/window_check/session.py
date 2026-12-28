@@ -66,6 +66,7 @@ class Session:
         self.started = time.monotonic()
         self.output: dict = {}
         self.result: dict = {"umbriel_commit": UMBRIEL_COMMIT, "binary": str(options.binary),
+                             "engine": str(options.engine or ""),
                              "folder": str(options.folder), "settings": str(options.settings or ""),
                              "run_folder": str(run_folder), "profile": str(options.profile or ""),
                              "app_environment_added": options.app_env, "memory_limit_mib": options.memory_limit_mib,
@@ -148,7 +149,7 @@ class Session:
         if not is_socket(self.compositor.display):
             raise CompositorError("the private Wayland socket is missing; the app is not started")
         self.app = start_app(self.options.binary, self.options.folder, self.app_environment(), self.app_profile,
-                             self.hidden, self.options.output / "app.log")
+                             self.hidden, self.options.output / "app.log", self.options.engine)
         self.watcher = start_memory_watch(self.app.pid, self.options.memory_limit_mib * 1024, self.memory_report,
                                           self.options.time_limit + WATCH_MARGIN, env)
         # Until its first report the watcher may still be starting, and a stop then would leave no peak.

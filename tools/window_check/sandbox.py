@@ -11,23 +11,25 @@ BWRAP = "/usr/bin/bwrap"
 
 
 def sandbox_command(command: list[str], writable: Iterable[Path], readable: Iterable[Path],
-                    hidden: Iterable[Path]) -> list[str]:
-    """bwrap arguments that run `command` with `hidden` emptied and only the given folders bound back."""
+                    hidden: Iterable[Path], placed: Iterable[tuple[Path, Path]] = ()) -> list[str]:
+    """bwrap arguments that run `command` with `hidden` emptied and only the given folders bound back. `placed` holds
+    read-only binds of a source at another destination."""
     hidden = sorted(Path(folder).resolve() for folder in hidden)
     # A pid namespace of its own: the app sees no host process, and the sandbox ends with its init.
     arguments = [BWRAP, "--unshare-pid", "--ro-bind", "/", "/", "--dev-bind", "/dev", "/dev", "--proc", "/proc"]
     for folder in hidden:
         arguments += ["--tmpfs", str(folder)]
-    binds = [(Path(path).resolve(), "--bind") for path in writable]
-    binds += [(Path(path).resolve(), "--ro-bind") for path in readable]
-    for path, _ in binds:
+    binds = [(Path(path).resolve(), Path(path).resolve(), "--bind") for path in writable]
+    binds += [(Path(path).resolve(), Path(path).resolve(), "--ro-bind") for path in readable]
+    binds += [(Path(source).resolve(), Path(destination), "--ro-bind") for source, destination in placed]
+    for _, path, _ in binds:
         # Binds come after the tmpfs mounts, so such a bind would put the real folder back on top.
         uncovered = [folder for folder in hidden if path == folder or path in folder.parents]
         if uncovered:
             raise IsolationError(f"refusing to bind {path}: it would uncover {uncovered[0]}")
     # A parent is bound before its children so that it never covers them.
-    for path, option in sorted(binds, key=lambda bind: len(bind[0].parts)):
-        arguments += [option, str(path), str(path)]
+    for source, path, option in sorted(binds, key=lambda bind: len(bind[1].parts)):
+        arguments += [option, str(source), str(path)]
     return [*arguments, "--unshare-net", "--die-with-parent", "--", *command]
 
 

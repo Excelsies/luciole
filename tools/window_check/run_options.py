@@ -31,6 +31,7 @@ class Options:
     memory_limit_mib: int
     app_env: dict[str, str] = field(default_factory=dict)
     profile: Path | None = None
+    engine: Path | None = None
 
 
 def _allowed(name: str) -> bool:
