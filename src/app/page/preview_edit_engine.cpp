@@ -195,7 +195,18 @@ namespace luciole {
     }
   }
 
+  void EngineEditSession::forgetCopy() {
+    m_copyTimer.stop();
+    m_copy.reset();
+    m_copiedRevision = 0;
+    ++m_copyEpoch;
+  }
+
   void EngineEditSession::planCopy() {
+    if (!m_text.modified() && !m_text.closed()) {
+      forgetCopy(); // there is nothing to keep, and the next change is copied as the first one is
+      return;
+    }
     const bool due = m_text.modified() && m_text.revision() != m_copiedRevision && !m_text.closed();
     if (due && !m_copying && !m_copyTimer.active()) {
       const std::chrono::milliseconds first = kFirstCopyDelay;
@@ -210,7 +221,7 @@ namespace luciole {
     }
     m_copying = true;
     const auto revision = m_text.revision();
-    m_text.copy([this, revision](auto content) {
+    m_text.copy([this, revision, epoch = m_copyEpoch](auto content) {
       if (!content) {
         m_copying = false;
         return;
@@ -221,21 +232,24 @@ namespace luciole {
       auto time = clockTime();
       runJob<Reply>(
           CancelToken{}, [bytes = std::move(*content)] { return RecoveryCopy::write(stateHome() / "luciole", bytes); },
-          [this, alive, revision, size, time = std::move(time)](JobResult<Reply> reply) mutable {
+          [this, alive, revision, epoch, size, time = std::move(time)](JobResult<Reply> reply) mutable {
             if (alive.expired()) {
               return;
             }
             m_copying = false;
-            // Also after a failure: the next copy is due after another change, not at once.
-            m_copiedRevision = m_text.modified() ? revision : 0;
-            if (!reply || !*reply) {
+            const bool written = reply && *reply;
+            if (!written) {
               kLog.warn("no recovery copy of an edited text: {}", reply ? reply->error() : reply.error().message);
             } else {
               m_copiedBytes += size;
-              m_copy = std::move(**reply);
-              m_copyTime = std::move(time);
-              if (!m_text.modified()) {
-                m_copy.reset(); // saved meanwhile
+            }
+            // A copy of a text that was saved or unchanged again meanwhile is not kept.
+            if (epoch == m_copyEpoch) {
+              // Also after a failure: the next copy is due after another change, not at once.
+              m_copiedRevision = revision;
+              if (written) {
+                m_copy = std::move(**reply);
+                m_copyTime = std::move(time);
               }
             }
             if (m_text.closed()) {
@@ -355,9 +369,7 @@ namespace luciole {
       m_style->read();
     }
     if (!m_text.modified()) {
-      m_copyTimer.stop();
-      m_copy.reset();
-      m_copiedRevision = 0;
+      forgetCopy();
     }
   }
 
