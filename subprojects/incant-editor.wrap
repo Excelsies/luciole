@@ -1,5 +1,4 @@
 [wrap-git]
 url = https://github.com/Excelsies/incant-editor.git
 revision = e33ca3dd393eca2728fd2f4499ec7824185f9bca
-depth = 1
 patch_directory = incant-editor
