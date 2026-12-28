@@ -20,9 +20,9 @@ namespace {
   namespace fs = std::filesystem;
 
   constexpr std::string_view kMissing = "The Incant engine was not found, so Luciole's own editor is used.";
-  constexpr std::string_view kHint =
-      "The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file; off, Luciole's "
-      "own editor opens";
+  constexpr std::string_view kHint = "Text files are edited in Incant. The engine runs only while a file is edited, "
+                                     "with about 2 to 4 MB of memory for a normal file; off, Luciole's "
+                                     "own editor opens";
 
   template <class T, class Match> T* find(Node& node, const Match& match) {
     if (auto* typed = dynamic_cast<T*>(&node); typed != nullptr && match(*typed)) {

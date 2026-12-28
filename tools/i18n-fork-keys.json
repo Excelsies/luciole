@@ -954,7 +954,7 @@
       "label": "Changes View"
     },
     "incant-editor": {
-      "hint": "The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file; off, Luciole's own editor opens",
+      "hint": "Text files are edited in Incant. The engine runs only while a file is edited, with about 2 to 4 MB of memory for a normal file; off, Luciole's own editor opens",
       "label": "Incant Editor",
       "missing": "The Incant engine was not found, so Luciole's own editor is used."
     },
