@@ -652,15 +652,17 @@ namespace {
     TEST_CHECK(onSign());
     point(text);
     TEST_CHECK(!onSign());
-    // Without the keyboard the caret does not blink, which would lay the window out on its own.
-    rig.context().dispatcher().setFocus(nullptr);
     rig.frames(300ms);
+    TEST_CHECK(rig.page().editorFocused() && rig.editor()->blinking());
     // The probe does see a layout of the window.
     const auto before = probe->layouts;
     rig.page().boundSurface()->requestLayout();
     rig.frames();
     TEST_CHECK(probe->layouts > before);
     const auto laidOut = probe->layouts;
+    // The caret blinks on and off, which only repaints.
+    rig.frames(1500ms);
+    TEST_CHECK(rig.editor()->blinking() && probe->layouts == laidOut);
     point(sign);
     TEST_CHECK(onSign() && probe->layouts == laidOut);
   }
