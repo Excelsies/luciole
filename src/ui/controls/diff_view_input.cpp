@@ -1,3 +1,4 @@
+#include "config/keybinds.h"
 #include "core/input/key_modifiers.h"
 #include "core/input/key_symbols.h"
 #include "core/text_clipboard.h"
@@ -6,10 +7,12 @@
 #include "ui/style.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <tuple>
 #include <utility>
 #include <wayland-client-protocol.h>
+#include <xkbcommon/xkbcommon.h>
 
 namespace {
   constexpr auto kMultiClickTime = std::chrono::milliseconds(400);
@@ -19,6 +22,53 @@ namespace {
 
   bool letter(std::uint32_t sym, char lower) {
     return sym == static_cast<std::uint32_t>(lower) || sym == static_cast<std::uint32_t>(lower - 'a' + 'A');
+  }
+
+  // A key that a text takes, and that the page would give to the files: what types or removes text, and every chord
+  // of a command on files. The page is not to see it, whether or not the view does anything with it.
+  bool keptFromFiles(std::uint32_t sym, std::uint32_t modifiers) {
+    using enum luciole::KeybindCommand;
+    static constexpr std::array kFileCommands{
+        OpenInNewTab,
+        OpenInNewTabBackground,
+        OpenInOtherPane,
+        OpenInNewWindow,
+        AdministratorAccess,
+        QuickPreview,
+        Rename,
+        CreateFolder,
+        CreateFile,
+        Cut,
+        Copy,
+        CopyTargetPath,
+        CopyTargetUri,
+        Paste,
+        Trash,
+        DeletePermanently,
+        ParentFolder,
+        SelectAll,
+        InvertSelection,
+        SelectPattern,
+        ToggleSelection,
+        Undo,
+        Redo,
+    };
+    if (std::ranges::any_of(kFileCommands, [&](auto command) {
+          return luciole::keybindMatches(command, sym, modifiers);
+        })) {
+      return true;
+    }
+    if ((modifiers & (KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super)) != 0) {
+      return false;
+    }
+    // Keys of no character, such as F5, have no code, and Tab and Escape have one below the space.
+    const auto character = xkb_keysym_to_utf32(sym);
+    return (character >= ' ' && character != 0x7F)
+        || KeySymbol::isBackspaceOrDelete(sym)
+        || sym == XKB_KEY_KP_Delete
+        || KeySymbol::isInsert(sym)
+        || KeySymbol::isEnter(sym)
+        || sym == XKB_KEY_F2;
   }
 } // namespace
 
@@ -197,8 +247,12 @@ bool DiffView::wheel(const InputArea::PointerData& pointer) {
 }
 
 bool DiffView::key(const InputArea::KeyData& key) {
-  if (!visible() || !key.pressed || key.preedit || (key.modifiers & (KeyMod::Alt | KeyMod::Super)) != 0) {
+  if (!visible() || !key.pressed || key.preedit) {
     return false;
+  }
+  const bool kept = keptFromFiles(key.sym, key.modifiers);
+  if ((key.modifiers & (KeyMod::Alt | KeyMod::Super)) != 0) {
+    return kept;
   }
   const bool ctrl = (key.modifiers & KeyMod::Ctrl) != 0;
   const bool shift = (key.modifiers & KeyMod::Shift) != 0;
@@ -216,7 +270,7 @@ bool DiffView::key(const InputArea::KeyData& key) {
     return true;
   }
   if (shift) {
-    return false;
+    return kept;
   }
   if (!ctrl && KeySymbol::isEscape(sym)) {
     if (extent()) {
@@ -237,7 +291,7 @@ bool DiffView::key(const InputArea::KeyData& key) {
   } else if (KeySymbol::isEnd(sym)) {
     scrollToDevice(m_left, overflow().second);
   } else if (ctrl) {
-    return false;
+    return kept;
   } else if (KeySymbol::isUp(sym) || KeySymbol::isDown(sym)) {
     scrollToDevice(m_left, m_top + (KeySymbol::isUp(sym) ? -cellHeight() : cellHeight()));
   } else if (KeySymbol::isPageUp(sym) || KeySymbol::isPageDown(sym)) {
@@ -246,7 +300,7 @@ bool DiffView::key(const InputArea::KeyData& key) {
     const int step = kSidewaysCells * cellWidth();
     scrollToDevice(m_left + (KeySymbol::isLeft(sym) ? -step : step), m_top);
   } else {
-    return false;
+    return kept;
   }
   return true;
 }

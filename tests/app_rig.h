@@ -60,6 +60,7 @@ namespace luciole::test {
     fs::path home = place().path() / "home";
     fs::path folder = home / "garden";
     std::optional<PrivateRuntimeDir> runtimeDir;
+    bool seat = false; // whether the application has a seat, and so a clipboard
 
     AppFiles() {
       fs::remove_all(home);
@@ -147,8 +148,8 @@ namespace luciole::test {
       connection.setTextInputService(&textInput);
       desktop = &connection.extension<DesktopIntegration>();
       clipboard = std::make_unique<WaylandTextClipboard>(
-          connection.display(), desktop->dataDeviceManager(), connection.seat(), [] { return 0U; },
-          connection.compositor(), connection.shm()
+          connection.display(), desktop->dataDeviceManager(), connection.seat(),
+          [seat = files.seat] { return seat ? 1U : 0U; }, connection.compositor(), connection.shm()
       );
       Input::setTextClipboard(clipboard.get());
       graphics.initialize(connection.display());
@@ -366,7 +367,7 @@ namespace luciole::test {
     };
 
   public:
-    WaylandDesk desk;
+    WaylandDesk desk{files.seat};
     BrowserSettings settings;
     GlibPollSource glib;
     DeferredCallPollSource deferred;

@@ -391,6 +391,8 @@ test_table = [
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-windows', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
+  {'name': 'page-keys-files', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-jumps', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-question', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
@@ -1026,7 +1028,7 @@ endif
 with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-clicks', 'engine-editor-folds',
   'engine-editor-extension', 'engine-editor-bracket', 'engine-editor-find', 'engine-editor-places',
   'engine-editor-completion', 'editor-change-marks', 'preview-edit-engine', 'page-keys-owner',
-  'page-keys-windows', 'page-keys-jumps', 'page-keys-any-order',
+  'page-keys-windows', 'page-keys-files', 'page-keys-jumps', 'page-keys-any-order',
   'page-keys-question']
 # Stands between a test and the text engine and answers late.
 late_engine = executable('late-engine', 'late_engine.cpp')

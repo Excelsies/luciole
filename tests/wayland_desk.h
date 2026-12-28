@@ -14,15 +14,20 @@
 
 namespace luciole::test {
   // As much of a compositor as windows and popups need, on a thread of the test's process: what they draw goes
-  // nowhere, every size they ask for is theirs, and a frame is over at once. There is no seat, so a test hands its keys
-  // and presses to the application itself. The next connection this process makes to a compositor is to this one.
+  // nowhere, every size they ask for is theirs, and a frame is over at once. A test hands its keys and presses to the
+  // application itself. There is a seat only when asked for, which sends nothing and is there so that the application
+  // has a clipboard. The next connection this process makes to a compositor is to this one.
   class WaylandDesk {
   public:
-    WaylandDesk() {
+    explicit WaylandDesk(bool seat = false) {
       TEST_CHECK(m_display != nullptr && m_end >= 0);
       TEST_CHECK(wl_display_init_shm(m_display) == 0);
       wl_global_create(m_display, &wl_compositor_interface, 4, nullptr, bindCompositor);
       wl_global_create(m_display, &xdg_wm_base_interface, 3, nullptr, bindShell);
+      if (seat) {
+        wl_global_create(m_display, &wl_seat_interface, 5, nullptr, bindSeat);
+        wl_global_create(m_display, &wl_data_device_manager_interface, 3, nullptr, bindClipboard);
+      }
       int sockets[2];
       TEST_CHECK(::socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
       TEST_CHECK(wl_client_create(m_display, sockets[0]) != nullptr);
@@ -233,6 +238,50 @@ namespace luciole::test {
       };
       wl_resource_set_implementation(
           wl_resource_create(client, &xdg_wm_base_interface, static_cast<int>(version), id), &shell, nullptr, nullptr
+      );
+    }
+
+    static void bindSeat(wl_client* client, void* /*data*/, std::uint32_t version, std::uint32_t id) {
+      static const struct wl_seat_interface seat = [] {
+        struct wl_seat_interface made{};
+        made.release = gone; // no capabilities are told, so nothing else is asked for
+        return made;
+      }();
+      wl_resource_set_implementation(
+          wl_resource_create(client, &wl_seat_interface, static_cast<int>(version), id), &seat, nullptr, nullptr
+      );
+    }
+
+    static void bindClipboard(wl_client* client, void* /*data*/, std::uint32_t version, std::uint32_t id) {
+      static const struct wl_data_source_interface source{
+          .offer = [](wl_client*, wl_resource*, const char*) {},
+          .destroy = gone,
+          .set_actions = [](wl_client*, wl_resource*, std::uint32_t) {},
+      };
+      static const struct wl_data_device_interface device{
+          .start_drag = [](wl_client*, wl_resource*, wl_resource*, wl_resource*, wl_resource*, std::uint32_t) {},
+          .set_selection = [](wl_client*, wl_resource*, wl_resource*, std::uint32_t) {},
+          .release = gone,
+      };
+      static const struct wl_data_device_manager_interface manager = [] {
+        struct wl_data_device_manager_interface made{};
+        made.create_data_source = [](wl_client* by, wl_resource* on, std::uint32_t made) {
+          wl_resource_set_implementation(
+              wl_resource_create(by, &wl_data_source_interface, wl_resource_get_version(on), made), &source, nullptr,
+              nullptr
+          );
+        };
+        made.get_data_device = [](wl_client* by, wl_resource* on, std::uint32_t made, wl_resource* /*seat*/) {
+          wl_resource_set_implementation(
+              wl_resource_create(by, &wl_data_device_interface, wl_resource_get_version(on), made), &device, nullptr,
+              nullptr
+          );
+        };
+        return made;
+      }();
+      wl_resource_set_implementation(
+          wl_resource_create(client, &wl_data_device_manager_interface, static_cast<int>(version), id), &manager,
+          nullptr, nullptr
       );
     }
 

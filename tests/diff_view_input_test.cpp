@@ -74,7 +74,77 @@ namespace {
     rig.view->scrollTo(80, 0);
     (void)rig.settle();
     TEST_NEAR(rig.cell(DiffSide::Newer, 3, 20).x - rig.cell(DiffSide::Older, 3, 20).x, 350.0F, 1.0F);
-    TEST_CHECK(!rig.key(XKB_KEY_x) && !rig.key(XKB_KEY_Down, KeyMod::Alt) && !rig.key(XKB_KEY_F7, KeyMod::Alt));
+    TEST_CHECK(!rig.key(XKB_KEY_Down, KeyMod::Alt) && !rig.key(XKB_KEY_F7, KeyMod::Alt));
+  }
+
+  // Keys that a text would take, and that the page would give to the files, stay with the view. Those of the window and
+  // the page go on.
+  void keepsKeysFromTheFiles(::test::SceneCapture& capture) {
+    Rig rig(capture, kOlder, kNewer);
+    (void)rig.settle();
+    constexpr auto ctrl = KeyMod::Ctrl;
+    constexpr auto shift = KeyMod::Shift;
+    constexpr auto alt = KeyMod::Alt;
+    const std::pair<std::uint32_t, std::uint32_t> kept[]{
+        {'x', ctrl},
+        {'v', ctrl},
+        {'z', ctrl},
+        {'Z', ctrl | shift},
+        {XKB_KEY_Insert, shift},
+        {XKB_KEY_Delete, 0},
+        {XKB_KEY_Delete, shift},
+        {XKB_KEY_KP_Delete, 0},
+        {XKB_KEY_BackSpace, 0},
+        {XKB_KEY_BackSpace, shift},
+        {XKB_KEY_Return, 0},
+        {XKB_KEY_Return, shift},
+        {XKB_KEY_KP_Enter, 0},
+        {XKB_KEY_Return, ctrl},
+        {XKB_KEY_Return, ctrl | shift},
+        {XKB_KEY_Return, ctrl | alt},
+        {XKB_KEY_Return, alt | shift},
+        {XKB_KEY_F2, 0},
+        {XKB_KEY_F2, shift},
+        {XKB_KEY_space, 0},
+        {XKB_KEY_space, shift},
+        {XKB_KEY_space, ctrl},
+        {'x', 0},
+        {'X', shift},
+        {'7', 0},
+        {XKB_KEY_eacute, 0},
+        {'c', ctrl | alt},
+        {'u', ctrl | alt},
+        {'N', ctrl | shift},
+        {'n', ctrl | alt},
+        {'I', ctrl | shift},
+        {'s', ctrl},
+    };
+    for (const auto& [sym, modifiers] : kept) {
+      if (!rig.key(sym, modifiers)) {
+        std::println("key {:#x} with {} goes to the page", sym, modifiers);
+        TEST_CHECK(false);
+      }
+    }
+    const std::pair<std::uint32_t, std::uint32_t> passed[]{
+        {XKB_KEY_Tab, 0},      {XKB_KEY_ISO_Left_Tab, shift},
+        {XKB_KEY_F1, 0},       {XKB_KEY_F3, 0},
+        {XKB_KEY_F4, 0},       {XKB_KEY_F5, 0},
+        {XKB_KEY_F9, 0},       {XKB_KEY_F11, 0},
+        {'t', ctrl},           {'w', ctrl},
+        {'q', ctrl},           {'f', ctrl},
+        {'l', ctrl},           {'h', ctrl},
+        {'4', ctrl},           {'=', ctrl},
+        {',', ctrl},           {XKB_KEY_Left, alt},
+        {XKB_KEY_Up, alt},     {XKB_KEY_Home, alt},
+        {XKB_KEY_Return, alt}, {XKB_KEY_Menu, 0},
+        {XKB_KEY_F10, shift},  {'x', KeyMod::Super},
+    };
+    for (const auto& [sym, modifiers] : passed) {
+      if (rig.key(sym, modifiers)) {
+        std::println("key {:#x} with {} stays with the view", sym, modifiers);
+        TEST_CHECK(false);
+      }
+    }
   }
 
   // A copy holds the text alone: no numbers and no signs, each piece from the text it is shown of.
@@ -216,6 +286,7 @@ int main() {
   setPalette(luciole::test::tiles::testPalette());
   goesFromChangeToChange(*capture);
   scrolls(*capture);
+  keepsKeysFromTheFiles(*capture);
   copies(*capture);
   selectsWordsAndLines(*capture);
   copiesWhatIsNotShown(*capture);
