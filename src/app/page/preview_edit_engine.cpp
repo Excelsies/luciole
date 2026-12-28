@@ -198,7 +198,9 @@ namespace luciole {
   void EngineEditSession::planCopy() {
     const bool due = m_text.modified() && m_text.revision() != m_copiedRevision && !m_text.closed();
     if (due && !m_copying && !m_copyTimer.active()) {
-      m_copyTimer.start(m_copyInterval, [this] { takeCopy(); });
+      const std::chrono::milliseconds first = kFirstCopyDelay;
+      const auto delay = m_copiedRevision == 0 ? std::min(first, m_copyInterval) : m_copyInterval;
+      m_copyTimer.start(delay, [this] { takeCopy(); });
     }
   }
 
@@ -225,7 +227,7 @@ namespace luciole {
             }
             m_copying = false;
             // Also after a failure: the next copy is due after another change, not at once.
-            m_copiedRevision = revision;
+            m_copiedRevision = m_text.modified() ? revision : 0;
             if (!reply || !*reply) {
               kLog.warn("no recovery copy of an edited text: {}", reply ? reply->error() : reply.error().message);
             } else {
@@ -354,6 +356,7 @@ namespace luciole {
     if (!m_text.modified()) {
       m_copyTimer.stop();
       m_copy.reset();
+      m_copiedRevision = 0;
     }
   }
 

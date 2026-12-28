@@ -1086,6 +1086,39 @@ namespace {
     session.dropView();
   }
 
+  // The first copy comes soon after the first change, and after a save again; the ones after it at the interval.
+  void copiesSoonAfterTheFirstChange() {
+    const Files files;
+    luciole::test::editor::MemoryClipboard clipboard;
+    auto engine = incant::Engine::shared(program()).value();
+    EngineEditSession session(engine);
+    bool opened = false;
+    session.open("a.txt", "text\n", [&](auto result) { opened = result.has_value(); });
+    until([&] { return opened; });
+    auto shown = session.makeView(clipboard, {});
+    auto* const editor = static_cast<EngineEditorView*>(shown.get());
+    const auto type = [&](char c) {
+      const auto code = static_cast<std::uint32_t>(c);
+      TEST_CHECK(editor->key({.sym = code, .utf32 = code, .modifiers = 0, .pressed = true}));
+      until([&] { return session.text().settled(); });
+    };
+    // Whether a copy is written within so long.
+    const auto copies = [&](std::chrono::seconds within) {
+      const auto before = session.copiedBytes();
+      const auto end = Clock::now() + within;
+      until([&] { return session.copiedBytes() > before || Clock::now() >= end; });
+      return session.copiedBytes() > before;
+    };
+    type('a');
+    TEST_CHECK(!copies(std::chrono::seconds(3)) && copies(std::chrono::seconds(6)));
+    type('b');
+    TEST_CHECK(!copies(std::chrono::seconds(8)));
+    session.saved(session.revision());
+    type('c');
+    TEST_CHECK(copies(std::chrono::seconds(9)));
+    session.dropView();
+  }
+
   void putNumber(std::string& out, std::uint32_t value) {
     for (unsigned shift = 0; shift < 32; shift += 8) {
       out += static_cast<char>((value >> shift) & 0xFFU);
@@ -2284,6 +2317,7 @@ int main(int argc, char** argv) {
   keepsRecoveryCopies();
   namesRescuedCopies();
   savesTheCopyOfADeadEngine();
+  copiesSoonAfterTheFirstChange();
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");
     return 0;
