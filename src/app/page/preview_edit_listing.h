@@ -2,11 +2,14 @@
 
 #include "fs/cancel_token.h"
 #include "fs/directory_entries.h"
+#include "fs/directory_watch.h"
 #include "fs/location.h"
 #include "fs/user_file_save.h"
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
+#include <memory>
 #include <optional>
 
 namespace luciole {
@@ -37,6 +40,12 @@ namespace luciole {
     // The listing's entry of the file now, and `revision`, the one read or last saved. Facts not known yet, and facts
     // that change while `saving`, are compared once they settle.
     Seen see(const DirectoryEntry& entry, const UserFileIdentity& revision, bool saving);
+    // For a listing that does not look at its files again, as that of the recent files: watches the folder of `place`,
+    // the file that was read, until unwatch().
+    void watch(const std::filesystem::path& place);
+    void unwatch() noexcept { m_watch.reset(); }
+    // What the watch told since, as see() tells it.
+    bool changedOnDisk(const UserFileIdentity& revision, bool saving);
     // A save started: the listing is to list the file anew. A refused save replaced nothing.
     void saveStarted() noexcept {
       m_awaited = true;
@@ -67,12 +76,15 @@ namespace luciole {
       UserFileIdentity revision; // the one it compares the file with
       CancelToken token;
       std::optional<bool> same; // once it ended
+      UserFileIdentity found;   // what it found; none for a file that cannot be read
       bool outdated = false;    // the listing told of another change since it began
     };
 
     static Facts factsOf(const DirectoryEntry& entry);
     static bool lists(const Facts& facts, const UserFileIdentity& revision);
     void look(const UserFileIdentity& revision);
+    // Whether a look that ended found the file changed. A change is told once.
+    bool ended(const UserFileIdentity& revision);
 
     Location m_file;
     std::optional<Location> m_folder;
@@ -81,6 +93,9 @@ namespace luciole {
     Facts m_seen;                            // the facts last compared with the revision
     std::function<void()> m_looked;
     std::optional<Look> m_look;
+    std::optional<UserFileIdentity> m_told; // the last change that was told
+    std::unique_ptr<DirectoryWatch> m_watch;
+    bool m_touched = false; // the watch told of the file, which has not been looked at since
     bool m_awaited = false;
   };
 } // namespace luciole

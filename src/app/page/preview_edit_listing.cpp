@@ -38,12 +38,13 @@ namespace luciole {
       return;
     }
     const CancelToken token;
-    m_look = Look{.revision = revision, .token = token, .same = std::nullopt};
+    m_look = Look{.revision = revision, .token = token, .same = std::nullopt, .found = {}};
     // No content is wanted, only which revision the file is. A file that cannot be read is not the one that was.
     startUserFileRead(m_file, 0, token, [this, token](std::expected<UserFileContent, FileError> file) {
       if (token.cancelled()) {
         return; // this listing is gone
       }
+      m_look->found = file ? file->identity : UserFileIdentity{};
       m_look->same = file && sameRevision(file->identity, m_look->revision);
       m_looked();
     });
@@ -70,15 +71,44 @@ namespace luciole {
         look(revision);
       }
     }
-    if (m_look && m_look->same) {
-      const auto ended = *std::exchange(m_look, std::nullopt);
-      // A save since then wrote another revision, and a change listed since then may be one the look came before.
-      if (ended.revision != revision || (*ended.same && ended.outdated)) {
-        look(revision);
-      } else {
-        seen.changed = !*ended.same;
-      }
-    }
+    seen.changed = ended(revision);
     return seen;
+  }
+
+  bool EditedListing::ended(const UserFileIdentity& revision) {
+    if (!m_look || !m_look->same) {
+      return false;
+    }
+    const auto done = *std::exchange(m_look, std::nullopt);
+    // A save since then wrote another revision, and a change told since then may be one the look came before.
+    if (done.revision != revision || (*done.same && done.outdated)) {
+      look(revision);
+      return false;
+    }
+    if (*done.same || done.found == m_told) {
+      return false;
+    }
+    m_told = done.found;
+    return true;
+  }
+
+  void EditedListing::watch(const std::filesystem::path& place) {
+    m_watch = DirectoryWatch::start(place.parent_path(), [this, place](const std::filesystem::path& path) {
+      if (path == place) {
+        m_touched = true;
+        m_looked();
+      }
+    });
+  }
+
+  bool EditedListing::changedOnDisk(const UserFileIdentity& revision, bool saving) {
+    // While a save runs, what the watch tells may be that save: compared once it settled.
+    if (!m_watch || saving) {
+      return false; // without a watch, see() tells what a look found
+    }
+    if (std::exchange(m_touched, false)) {
+      look(revision);
+    }
+    return ended(revision);
   }
 } // namespace luciole

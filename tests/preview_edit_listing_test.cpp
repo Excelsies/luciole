@@ -283,6 +283,20 @@ namespace {
     }
   }
 
+  // A listing that follows its files is not watched: what a look for it found is told by see() and by nothing else.
+  void anUnwatchedListingTellsThroughItself() {
+    OnDisk disk;
+    disk.write("one", kSecond, 1);
+    EditedListing listing(disk.listed(), disk.counts());
+    const auto revision = disk.revision();
+    disk.replace("other", kSecond, 2);
+    const auto now = disk.listed();
+    TEST_CHECK(!listing.see(now, revision, false).changed);
+    disk.untilLooks(1);
+    TEST_CHECK(!listing.changedOnDisk(revision, false));
+    TEST_CHECK(listing.see(now, revision, false).changed);
+  }
+
   // Other permissions make no other text.
   void otherPermissionsAreNoChange() {
     OnDisk disk;
@@ -387,6 +401,7 @@ int main() {
   aChangeByAnotherProgramIsTold();
   theVersionBeforeTheSaveIsAChange();
   otherPermissionsAreNoChange();
+  anUnwatchedListingTellsThroughItself();
   aLookBeforeASaveSaysNothingOfTheSavedFile();
   aChangeFoundIsToldAtOnce();
   aChangeDuringALookIsTold();

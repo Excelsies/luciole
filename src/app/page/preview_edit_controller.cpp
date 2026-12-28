@@ -256,6 +256,10 @@ namespace luciole {
   }
 
   void PreviewEditController::onFrame() {
+    if (m_session && m_listed && m_listed->changedOnDisk(m_identity, m_gate.saving())) {
+      m_hooks.saved(*m_file); // the list is read anew, as after a save
+      changedElsewhere();
+    }
     takeTyped();
     if (m_typedAhead) {
       return; // no question takes the keyboard before the keys for the text are done
@@ -335,6 +339,9 @@ namespace luciole {
     m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
     m_fromRecent = m_hooks.listsRecent(*m_file);
+    if (m_fromRecent) {
+      m_listed->watch(m_place); // that list does not follow its files
+    }
     m_fileShape = session->openedShape();
     m_leaving = false;
     m_notice = std::move(notice);
@@ -466,8 +473,11 @@ namespace luciole {
     m_file.reset();
     m_notice.clear();
     m_refusal.clear();
-    if (m_listed && !m_listed->awaited()) {
-      m_listed.reset();
+    if (m_listed) {
+      m_listed->unwatch();
+      if (!m_listed->awaited()) {
+        m_listed.reset();
+      }
     }
     m_leaving = false;
     refresh();
