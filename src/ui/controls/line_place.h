@@ -20,7 +20,7 @@ namespace luciole {
     double part = 0;                       // of the line, from 0 to 1
   };
 
-  // Asks where a line starts and ends, in bytes of the text. `known` is not called when the engine does not tell.
+  // Asks where a line starts and ends, in bytes of the text. `known` gets none when the engine does not tell.
   inline void askLineSpan(
       incant::EditedText& text, std::uint32_t line,
       std::move_only_function<void(std::optional<std::pair<std::uint32_t, std::uint32_t>> span)> known
@@ -34,6 +34,11 @@ namespace luciole {
             return;
           }
           const auto& rows = lines->parts.front().rows;
+          // A last line longer than a read gives: where it ends is not told.
+          if (rows.size() == 1 && rows.front().cut) {
+            known(std::nullopt);
+            return;
+          }
           const auto start = rows.front().position;
           const auto end =
               rows.size() > 1 ? rows[1].position : start + static_cast<std::uint32_t>(rows.front().text.size());

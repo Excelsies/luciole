@@ -1146,6 +1146,39 @@ namespace {
     }
   }
 
+  // A last line without an end that is longer than a read gives: where it ends is not told, so a place by its share is
+  // not guessed, and the line's start is shown. With an end after it, the share is found.
+  void guessesNoEndOfAVeryLongLastLine(::test::SceneCapture& capture) {
+    std::string line = prose(30'000);
+    std::ranges::replace(line, '\n', ' ');
+    std::string before;
+    for (int i = 0; i < 40; ++i) {
+      before += "short\n";
+    }
+    for (const bool ended : {false, true}) {
+      WrapRig rig(capture, before + line + (ended ? "\n" : ""));
+      rig.settle();
+      luciole::LinePlace half(40);
+      half.part = 0.5;
+      rig.view->scrollToLine(half);
+      rig.settle();
+      for (int i = 0; i < 50; ++i) {
+        (void)rig.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      rig.settle();
+      const auto top = rig.view->topLine();
+      TEST_CHECK(top.line == 40);
+      const auto start = static_cast<std::uint32_t>(before.size());
+      if (ended) {
+        // Inside the line, about halfway.
+        TEST_CHECK(top.position && *top.position > start + 14'000 && *top.position <= start + 15'100);
+      } else {
+        TEST_CHECK(!top.position); // its start
+      }
+    }
+  }
+
   void goesFar(::test::SceneCapture& capture) {
     WrapRig rig(capture, prose(300'000));
     rig.focus();
@@ -1208,6 +1241,7 @@ int main() {
   goesFar(*capture);
   reachesAVeryLongLine(*capture);
   stopsAtAVeryLongLastLine(*capture);
+  guessesNoEndOfAVeryLongLastLine(*capture);
   goesSidewaysWhereRowsDoNotFit(*capture);
   drawsTabs(*capture);
   changesWhatIsFolded(*capture);
