@@ -41,6 +41,7 @@ namespace luciole {
       std::uint32_t bytes = 0;
       std::uint32_t line = 0; // the position its line starts at
       bool starts = true;     // the line does, in this row
+      bool goesOn = false;    // the line does, in the next row
       bool closed = false;    // it ends in this row, and a fold hides the lines after it
       // Text of an input method that is drawn in it and is not in the text yet.
       std::uint32_t composedAt = 0;
@@ -48,8 +49,8 @@ namespace luciole {
       double shift = 0; // device pixels it is drawn further to the left for that text
     };
 
-    // A character, or the end of a row, that something points at. The end of a row its line goes on after is the start
-    // of the next one.
+    // A character, or the end of a row, that something points at. The end of a row its line goes on after is before its
+    // last character, where the End key goes, as the place behind that one is the start of the next row.
     struct Place {
       // Its first and its last byte, and the first of its line. Each is gone when it is lost.
       std::optional<std::uint32_t> first;

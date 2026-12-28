@@ -322,6 +322,7 @@ void EngineEditorView::scrollToDevice(double left, double top) {
   if (left == m_left && top == m_top) {
     return;
   }
+  m_seeksInside = false;
   m_left = left;
   m_top = top;
   m_dirty = true;
@@ -580,6 +581,7 @@ bool EngineEditorView::settled() const {
           && wrapSettled()
           && markdownSettled()
           && !m_seeksBracket
+          && !m_seeksInside
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None
           && m_shownTop == m_top

@@ -17,5 +17,6 @@ namespace luciole {
     std::string name;                                           // empty when only the position is known
     std::optional<UserFileIdentity> identity = std::nullopt;    // of the file as it was searched
     std::optional<std::uint64_t> editedRevision = std::nullopt; // of the text being edited, when found in that
+    std::optional<std::uint64_t> spot = std::nullopt;           // in the editor that was left, which keeps it
   };
 } // namespace luciole

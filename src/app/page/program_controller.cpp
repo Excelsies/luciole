@@ -269,7 +269,10 @@ void ProgramController::scripts(const luciole::ActionRequest& request) {
 void ProgramController::attachScripts(const luciole::Location& file, std::size_t row, int id) {
   const auto& model = m_page.browser().model();
   for (const auto entryId : model.rows()) {
-    if (const auto* const entry = model.entry(entryId); entry != nullptr && entry->location() == file) {
+    const auto* const entry = model.entry(entryId);
+    // A recent file has an address of its own there, so the file it stands for is compared.
+    const auto* const target = entry != nullptr ? entry->recentTarget() : nullptr;
+    if (entry != nullptr && (target != nullptr ? *target : entry->location()) == file) {
       m_submenus.attach(
           row, id, [this, request = m_page.requestFor({*entry})] { scripts(request); }, [this] { closeScripts(); }
       );

@@ -94,9 +94,10 @@ namespace luciole {
         .starts = row.starts,
         .closed = row.closed,
     };
-    if (column < drawn.columns && (drawn.plain || drawn.cells < drawn.cellsEnd)) {
-      auto cell = cellAt(drawn, column);
-      place.after = column - cell.column >= cell.cells / 2.0;
+    const bool beyond = row.goesOn && column >= drawn.columns;
+    if ((column < drawn.columns || beyond) && (drawn.plain || drawn.cells < drawn.cellsEnd)) {
+      auto cell = cellAt(drawn, beyond ? drawn.columns - 0.5 : column);
+      place.after = !beyond && column - cell.column >= cell.cells / 2.0;
       const auto composedEnd = row.composedAt + row.composed;
       if (cell.end > row.composedAt && cell.byte < composedEnd) {
         return nullptr; // it goes with the press

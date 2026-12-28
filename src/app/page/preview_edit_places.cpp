@@ -2,6 +2,7 @@
 #include "app/page/preview_edit_engine.h"
 #include "config/text_places.h"
 #include "i18n/i18n.h"
+#include "ui/controls/engine_editor_view.h"
 
 #include <algorithm>
 #include <chrono>
@@ -14,6 +15,19 @@ namespace luciole {
     constexpr std::size_t kMostPlacesBack = 50;
     // A file that is not shown and read by then no longer opens by itself.
     constexpr auto kPatience = std::chrono::seconds(10);
+
+    // The Incant editor among a slot's content, if it is there.
+    EngineEditorView* editorIn(Node* node) {
+      if (auto* const found = dynamic_cast<EngineEditorView*>(node); found != nullptr || node == nullptr) {
+        return found;
+      }
+      for (const auto& child : node->children()) {
+        if (auto* const found = editorIn(child.get())) {
+          return found;
+        }
+      }
+      return nullptr;
+    }
   } // namespace
 
   void PreviewEditController::goTo(const Location& file, std::uint32_t position) {
@@ -59,6 +73,10 @@ namespace luciole {
     }
     if (m_session && m_file == to.file) {
       left(std::move(from), back);
+      auto* const editor = to.spot && m_view != nullptr ? editorIn(m_view->content()) : nullptr;
+      if (editor != nullptr && editor->goToSpot(*to.spot)) {
+        return;
+      }
       const bool same =
           to.editedRevision ? *to.editedRevision == m_session->revision() : !to.identity || *to.identity == m_identity;
       if (same || to.name.empty()) {
@@ -125,6 +143,11 @@ namespace luciole {
         m_history.pop_back();
       }
     } else if (from) {
+      auto* const editor =
+          m_session && m_file == from->file && m_view != nullptr ? editorIn(m_view->content()) : nullptr;
+      if (editor != nullptr) {
+        from->spot = editor->keepSpot(from->position);
+      }
       if (m_history.size() == kMostPlacesBack) {
         m_history.erase(m_history.begin());
       }

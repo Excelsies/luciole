@@ -5,6 +5,7 @@
 #include "render/core/color.h"
 #include "render/scene/input_area.h"
 #include "render/scene/node.h"
+#include "ui/controls/line_place.h"
 #include "ui/controls/markdown_items.h"
 #include "ui/controls/row_painter.h"
 #include "ui/signal.h"
@@ -55,8 +56,8 @@ public:
     std::function<void(const std::string& address)> linkOpened; // a click on a link that may be opened
   };
 
-  // The text belongs to the caller and outlives the view. The view starts with the source line `line` at its top.
-  MarkdownView(luciole::incant::EditedText& text, std::uint32_t line);
+  // The text belongs to the caller and outlives the view. The view starts with this place of the source at its top.
+  MarkdownView(luciole::incant::EditedText& text, luciole::LinePlace place);
   ~MarkdownView() override;
   MarkdownView(const MarkdownView&) = delete;
   MarkdownView& operator=(const MarkdownView&) = delete;
@@ -77,8 +78,8 @@ public:
   void scrollBy(double by);
   void scrollToLine(std::uint32_t line);
 
-  // The source line at the top.
-  std::uint32_t topLine() const;
+  // The source line at the top, and the share of it that is above.
+  luciole::LinePlace topLine() const;
   // The user scrolled it away from where it started.
   bool moved() const noexcept { return m_moved; }
   InputArea& inputArea() const noexcept { return *m_area; }
@@ -178,9 +179,10 @@ private:
   void placeBar(Renderer& renderer);
   bool atStart() const noexcept { return m_first == 0; }
   bool atEnd() const;
-  // The line a part of an item stands for, and the one after an item.
+  // The line a part of an item stands for, the one after an item, and the one where what it shows ends.
   double lineOf(std::size_t item, double part) const;
   double placeAfter(std::size_t item) const;
+  double endOf(std::size_t item) const;
   void wirePointer();
   void hover(std::optional<std::pair<float, float>> at);
   const Text* textAt(float x, float y) const;
@@ -242,6 +244,7 @@ private:
   double m_into = 0;
   double m_intoPart = 0;        // the same as a part of the item's height, until that is known
   std::optional<double> m_goal; // a line to go to once its blocks are there
+  bool m_seeksShare = false;    // of the goal's line, which is asked for
   bool m_moved = false;
   std::optional<float> m_barOffset; // where a drag of the bar left it
   double m_topLine = 0;             // as last laid out

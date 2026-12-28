@@ -1,5 +1,8 @@
 #include "garden_rig.h"
+#include "git_repository.h"
 #include "i18n/i18n.h"
+#include "ui/controls/diff_view.h"
+#include "ui/controls/markdown_view.h"
 #include "ui/controls/pane_header.h"
 
 #include <chrono>
@@ -377,6 +380,45 @@ namespace {
     same(got, (files.folder / "bed.rs").native());
   }
 
+  // So do they for a file that is edited from the list of recent files, which has an address of its own there.
+  void runsAScriptForARecentFile(const LateEngine& /*engine*/) {
+    const Garden files;
+    markingScript(files);
+    Rig rig(files);
+    DirectoryEntry recent{
+        .id = 1,
+        .place = Location::fromUri("recent:///r1"),
+        .name = "bed.rs",
+        .type = FileType::Regular,
+        .size = kBed.size(),
+        .modifiedSeconds = 0,
+        .contentType = std::string("text/rust"),
+    };
+    recent.setShortcutTarget(Location::fromPath((files.folder / "bed.rs").native()));
+    rig.context().browser().stop(); // whose own listing would replace this one
+    rig.context().browser().model().applySnapshot({
+        .generation = rig.model().snapshot().generation + 1,
+        .location = Location::recent(),
+        .status = DirectoryStatus::Ready,
+        .entries = {recent},
+        .error = {},
+        .monitorError = {},
+    });
+    rig.frames(300ms);
+    rig.edit("bed.rs");
+    rig.key(XKB_KEY_Menu);
+    rig.until([&] { return rig.page().popup(); });
+    rig.frames();
+    TEST_CHECK(rig.highlight(i18n::tr("actions.scripts.label")));
+    rig.key(XKB_KEY_Right);
+    rig.frames(500ms);
+    rig.key(XKB_KEY_Return);
+    rig.until([&] { return fs::exists(files.opened()) && fs::file_size(files.opened()) > 0; });
+    std::ifstream input(files.opened());
+    const std::string got{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    same(got, (files.folder / "bed.rs").native());
+  }
+
   // Scripts run on a file of the list: for one that is edited from a column ahead the row does nothing.
   void disablesScriptsForAFileTheListLacks(const LateEngine& /*engine*/) {
     const Garden files;
@@ -390,14 +432,127 @@ namespace {
     TEST_CHECK(!rig.highlight(i18n::tr("actions.scripts.label")));
     TEST_CHECK(rig.highlight(i18n::tr("editing.command.wrap")));
   }
+  std::string numberedLines(std::string_view word) {
+    std::string out;
+    for (int i = 0; i < 300; ++i) {
+      out += std::format("{} {}\n\n", word, i);
+    }
+    return out;
+  }
+
+  // A press in the view of changes, and on its buttons, leaves it the keys.
+  void keepsTheKeysInTheChanges(const LateEngine& /*engine*/) {
+    if (!haveGit()) {
+      return;
+    }
+    const Garden files;
+    const Repository repository(files.folder);
+    files.write("long.txt", numberedLines("line"));
+    repository.commit();
+    files.write("long.txt", numberedLines("row"));
+    Rig rig(files);
+    rig.choose("long.txt");
+    rig.until([&] { return rig.shownName() == "long.txt" && rig.slot()->changes().available; });
+    rig.frames();
+    rig.click(rig.slot()->showChangesButton());
+    const auto view = [&] { return dynamic_cast<DiffView*>(rig.slot()->content()); };
+    rig.until([&] { return view() != nullptr && view()->settled(); });
+    rig.frames();
+    const auto focused = [&] { return rig.context().dispatcher().focusedArea() == &view()->inputArea(); };
+    TEST_CHECK(focused());
+    const auto keys = [&](std::source_location caller = std::source_location::current()) {
+      rig.frames();
+      if (!focused()) {
+        std::println("line {}: the view of changes lost the keys", caller.line());
+        TEST_CHECK(false);
+      }
+      rig.key(XKB_KEY_Home);
+      const auto top = view()->scrollY();
+      rig.key(XKB_KEY_Down);
+      rig.until([&] { return view()->scrollY() > top; }, caller);
+      const auto line = view()->scrollY();
+      rig.key(XKB_KEY_Page_Down);
+      rig.until([&] { return view()->scrollY() > line; }, caller);
+      rig.key(XKB_KEY_Home);
+      rig.until([&] { return view()->scrollY() == top; }, caller);
+      rig.key('a', kCtrl);
+      rig.key(XKB_KEY_Escape); // which drops that selection, and would close a view that has none
+      rig.frames();
+      TEST_CHECK(view() != nullptr && focused());
+    };
+    const auto at = sceneRect(*view());
+    rig.press(at.x + 40, at.y + 20);
+    keys();
+    rig.drag(at.x + 40, at.y + 20, at.x + 90, at.y + 60);
+    rig.key(XKB_KEY_Escape); // the drag selected
+    rig.frames();
+    TEST_CHECK(view() != nullptr && focused());
+    keys();
+    rig.press(at.x + 40, at.y + 20, false, BTN_RIGHT);
+    keys();
+    for (const auto* const label : {"diff-view.bar.side-by-side", "diff-view.bar.ignore-blanks"}) {
+      auto* const button = AppRig::button(rig.slot(), i18n::tr(label));
+      TEST_CHECK(button != nullptr);
+      rig.click(*button);
+      rig.until([&] { return view()->settled(); });
+      keys();
+      const auto shown = sceneRect(*view());
+      rig.press(shown.x + shown.width - 40, shown.y + 20);
+      keys();
+    }
+    rig.key(XKB_KEY_Escape); // nothing is selected, so the text is shown again
+    rig.until([&] { return view() == nullptr; });
+    TEST_CHECK(rig.page().hasKeys());
+  }
+
+  // So does a press in a Markdown file as it reads.
+  void keepsTheKeysInTheFormattedView(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("notes.md", numberedLines("Paragraph"));
+    Rig rig(files);
+    rig.choose("notes.md");
+    rig.until([&] { return rig.shownName() == "notes.md" && rig.bar().enableAvailable; });
+    rig.frames();
+    rig.click(rig.slot()->enableEditingButton());
+    // The text and how it reads share the slot.
+    const auto text = [&] { return AppRig::find<EngineEditorView>(rig.slot()); };
+    rig.until([&] { return text() != nullptr && text()->settled() && rig.page().editorFocused(); });
+    rig.frames();
+    rig.click(rig.slot()->formattedButton());
+    const auto view = [&] { return AppRig::find<MarkdownView>(rig.slot()); };
+    rig.until([&] { return view() != nullptr && view()->settled(); });
+    rig.frames();
+    const auto at = sceneRect(*view());
+    for (const bool dragged : {false, true}) {
+      if (dragged) {
+        rig.drag(at.x + 20, at.y + 20, at.x + 80, at.y + 60);
+      } else {
+        rig.press(at.x + 20, at.y + 20);
+      }
+      rig.frames();
+      TEST_CHECK(rig.context().dispatcher().focusedArea() == &view()->inputArea() && rig.page().editorFocused());
+      const auto top = view()->topLine();
+      rig.key(XKB_KEY_Page_Down);
+      rig.until([&] { return view()->topLine() > top; });
+    }
+    rig.key(XKB_KEY_Escape);
+    rig.until([&] { return view() == nullptr; });
+    rig.frames(); // the closed view goes
+    TEST_CHECK(rig.page().editorFocused());
+  }
+
 } // namespace
 
 int main(int argc, char** argv) {
+  luciole::test::isolateGit();
   return runCases(
       argc, argv,
       {
           {"others", leavesTheMenusOfOthers},
+          {"changes", keepsTheKeysInTheChanges},
+          {"formatted", keepsTheKeysInTheFormattedView},
           {"scripts", runsAScriptFromTheMenu},
+          {"scripts-recent", runsAScriptForARecentFile},
           {"scripts-ahead", disablesScriptsForAFileTheListLacks},
           {"windows", waitsForTheEditorsWindows},
           {"composing", endsOnlyTheComposing},

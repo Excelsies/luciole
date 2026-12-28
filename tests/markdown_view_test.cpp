@@ -498,7 +498,10 @@ namespace {
     const auto top = shown.at(200);
     shown.view->scrollBy(top.y + (top.height * 0.7));
     shown.settle();
-    const auto holds = [&] { return shown.view->topLine() == 201; };
+    const auto holds = [&] {
+      const auto top = shown.view->topLine();
+      return top.line == 200 && std::abs(top.part - 0.7) < 0.1;
+    };
     TEST_CHECK(holds());
     shown.width = 250;
     shown.settle();
