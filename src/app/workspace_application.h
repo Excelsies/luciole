@@ -234,8 +234,8 @@ private:
   void askBeforeDriveLeave(
       const luciole::Location& root, std::function<void()> action, OperationHub::DriveLeaveAbandoned abandoned
   );
-  // Asks the editor of `page`, which goes on at once when the page is gone. Closing the question without choosing No
-  // gives up when `dismissCancels`.
+  // Asks the editor of `page` to leave. True when it may go now, as when the page is gone; else `resume` follows the
+  // question, also when that is closed without a choice and the changes are still unsaved.
   bool askPage(luciole::TabId page, std::function<void()> resume);
   // Selects `page` and makes it the active tab at once, so a question it opens is seen.
   void reveal(luciole::TabId page);
