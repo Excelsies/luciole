@@ -1894,7 +1894,7 @@ namespace {
     const auto copy = stateHome() / "luciole/rescued/a (rescued).txt";
     TEST_CHECK(
         files.read(copy.native()) == "kept\n"
-        && rig.bar().notice.contains("~/luciole/rescued/a (rescued).txt")
+        && rig.bar().notice.starts_with("Your text is in ~/luciole/rescued/a (rescued).txt.") // before the reason
         && !rig.editor->unsaved()
     );
     TEST_CHECK(files.read("a.txt") == "text");
