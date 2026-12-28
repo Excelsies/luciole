@@ -281,7 +281,7 @@ namespace {
     TEST_CHECK(::kill(incant::Engine::shared(program).value()->pid(), SIGKILL) == 0);
     right.view()->setIgnoreBlanks(false);
     right.frames([&] { return !right.diff->isOpen(); });
-    left.frames([&] { return left.bar().notice == i18n::tr("editing.engine.stopped-without-copy"); });
+    left.frames([&] { return left.bar().notice == i18n::tr("editing.engine.text-lost"); });
     TEST_CHECK(left.editor->unsaved() && left.text() != nullptr);
   }
 } // namespace

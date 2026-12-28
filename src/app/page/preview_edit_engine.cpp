@@ -202,7 +202,7 @@ namespace luciole {
       return i18n::tr("editing.engine.stopped");
     }
     if (!m_copy) {
-      return i18n::tr("editing.engine.stopped-without-copy");
+      return i18n::tr("editing.engine.text-lost");
     }
     return m_copyRevision == m_text.revision() ? i18n::tr("editing.engine.stopped-with-copy")
                                                : i18n::tr("editing.engine.stopped-with-older-copy", "time", m_copyTime);

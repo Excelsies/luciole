@@ -1981,7 +1981,7 @@ namespace {
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(rig.question->sentence.empty());
     TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
-    rig.frames([&] { return rig.question->sentence == i18n::tr("editing.engine.stopped-without-copy"); });
+    rig.frames([&] { return rig.question->sentence == i18n::tr("editing.engine.text-lost"); });
   }
 
   // A copy is written while keys wait behind a paste, and the file is left: the question that says where the copy is
@@ -2292,7 +2292,8 @@ namespace {
     g_setenv("INCANT_ENGINE", real.c_str(), TRUE);
   }
 
-  // An engine that ends before the first recovery copy: a save says so and writes nothing.
+  // An engine that ends before the first recovery copy: the bar says at once that the changes cannot be saved, and a
+  // save writes nothing.
   void saysWhatIsLost(::test::SceneCapture& capture) {
     const Files files;
     files.write("a.txt", "text\n");
@@ -2301,7 +2302,7 @@ namespace {
     rig.type("1");
     rig.settle();
     TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
-    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.stopped-without-copy"); });
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.text-lost"); });
     rig.saveKeys();
     TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.text-lost") && rig.editor->unsaved());
     TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
