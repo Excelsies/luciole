@@ -319,11 +319,12 @@ if cargo.found()
   incant_state = 'not built: subprojects/incant-editor could not be fetched or configured'
   if incant_project.found()
     incant_engine = incant_project.get_variable('incant_engine')
-    incant_copy = find_program('cp', native: true)
+    # install replaces the file, so a copy that is running does not stop the build.
+    incant_copy = [find_program('install', native: true), '-m755', '@INPUT@', '@OUTPUT@']
     incant_built = [custom_target('incant-engine-beside',
       input: incant_engine,
       output: 'incant-engine',
-      command: [incant_copy, '@INPUT@', '@OUTPUT@'],
+      command: incant_copy,
       build_by_default: true,
     )]
     incant_state = 'built and installed'

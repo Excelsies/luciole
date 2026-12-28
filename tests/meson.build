@@ -1008,7 +1008,7 @@ if incant_built.length() > 0
   incant_for_tests = [custom_target('incant-engine-for-tests',
     input: incant_engine,
     output: 'incant-engine',
-    command: [incant_copy, '@INPUT@', '@OUTPUT@'],
+    command: incant_copy,
     build_by_default: true,
   )]
   test_table += [{'name': 'engine-from-build-folder', 'suite': 'text-engine', 'deps': [incant_dep]}]
