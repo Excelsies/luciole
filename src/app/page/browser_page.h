@@ -370,6 +370,7 @@ private:
 
   void setViewMode(luciole::ViewMode mode);
   void showViewMode(luciole::ViewMode mode) override;
+  void keepViewOnVisit() override;
   void applyViewMode();
   // Whether the browser controller walks folder sizes and sorts folders by them follows the setting and the view mode.
   void syncFolderSizes(bool calculateFolderSizes);
@@ -589,6 +590,7 @@ private:
   float m_viewAnchorHeaderOffset = 0;
   bool m_sortScrollPending = false;
   std::uint64_t m_visitSerial = 0;
+  std::uint64_t m_keptViewVisit = 0; // the visit whose own view is passed over
   std::optional<luciole::BrowseViewport> m_pendingHistoryViewport;
   Timer m_clockRefresh;
   Node* m_root = nullptr;

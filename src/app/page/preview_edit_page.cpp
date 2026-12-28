@@ -178,6 +178,7 @@ namespace {
     if (model.snapshot().location != parent
         || (!page.browser().searchQuery().empty() && !luciole::rowOf(model, file))) {
       page.browser().open(*parent);
+      page.keepViewOnVisit(); // the editor is in the view there is
     }
     page.revealOnReload({file});
     page.requestSync();

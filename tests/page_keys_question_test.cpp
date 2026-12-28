@@ -86,6 +86,39 @@ namespace {
     }
   }
 
+  // Chooses List as the default view in Settings, and closes them.
+  void chooseListView(Rig& rig) {
+    rig.key(XKB_KEY_comma, kCtrl);
+    rig.until([&] { return rig.context().activePopup().kind() == ActivePopup::Kind::Settings; });
+    rig.type(i18n::tr("settings.view-mode.label"));
+    rig.frames(200ms);
+    auto* const choice = AppRig::find<Select>(rig.context().activePopup().scene());
+    TEST_CHECK(choice != nullptr && choice->selectedIndex() == 3);
+    choice->setSelectedIndex(1); // as picked from its list
+    rig.until([&] { return rig.context().viewMode() == ViewMode::List; });
+    rig.frames(200ms);
+    rig.key(XKB_KEY_Escape);
+    rig.until([&] { return rig.asks(); });
+  }
+
+  // With a view remembered per folder, going back to the folder of a file that the list does not have is a visit,
+  // whose view would replace Workbench and the editor with it.
+  void staysAfterAVisitWithFolderViews(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.set("record_visits = false", "record_visits = false\nremember_folder_views = true");
+    Rig rig(files);
+    rig.editAhead();
+    rig.type("x");
+    rig.until([&] { return rig.bar().unsaved && rig.edits("spade.txt"); });
+    chooseListView(rig);
+    rig.key(XKB_KEY_Escape);
+    rig.until([&] { return !rig.page().popup(); });
+    rig.frames(1000ms);
+    TEST_CHECK(!rig.asks() && rig.context().viewMode() == ViewMode::Workbench);
+    TEST_CHECK(rig.edits("spade.txt") && rig.bar().unsaved && rig.context().settings().viewMode == ViewMode::List);
+    TEST_CHECK(files.read("shed/spade.txt") == "one\n" && files.untouched());
+  }
+
   void stays(const LateEngine& /*engine*/) {
     for (const bool incant : {true, false}) {
       for (const bool escape : {true, false}) {
@@ -132,5 +165,10 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
-  return runCases(argc, argv, {{"stays", stays}, {"default-view", staysAfterAnotherDefaultView}});
+  return runCases(
+      argc, argv,
+      {{"stays", stays},
+       {"default-view", staysAfterAnotherDefaultView},
+       {"folder-view", staysAfterAVisitWithFolderViews}}
+  );
 }

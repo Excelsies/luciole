@@ -2861,6 +2861,8 @@ void BrowserPage::changeSort(luciole::SortOptions options) {
   dispatcher().setFocus(m_list->focusArea());
 }
 
+void BrowserPage::keepViewOnVisit() { m_keptViewVisit = browser().visitSerial(); }
+
 void BrowserPage::showViewMode(luciole::ViewMode mode) {
   if (mode == m_viewMode) {
     return;
@@ -3095,7 +3097,8 @@ void BrowserPage::syncBrowser() {
   if (m_visitSerial != browser().visitSerial()) {
     m_visitSerial = browser().visitSerial();
     const auto& viewport = browser().viewport();
-    m_viewMode = luciole::viewModeAfterVisit(m_viewMode, m_miller.enabled(), viewport.mode, m_folderView.enabled());
+    const bool folderModes = m_folderView.enabled() && m_visitSerial != m_keptViewVisit;
+    m_viewMode = luciole::viewModeAfterVisit(m_viewMode, m_miller.enabled(), viewport.mode, folderModes);
     m_gridZoom = static_cast<std::size_t>(
         std::ranges::find(luciole::kGridIconSizes, viewport.iconSize) - luciole::kGridIconSizes.begin()
     );
