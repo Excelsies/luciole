@@ -50,7 +50,11 @@
           package = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
         };
         headless-cli = self.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (_: {
-          mesonFlags = [ "-Dtests=enabled" ];
+          mesonFlags = [
+            "-Dtests=enabled"
+            # The recipe does not provide the engine's source and cargo yet.
+            "-Dincant=disabled"
+          ];
           doCheck = true;
           preCheck = ''
             export GIO_EXTRA_MODULES="${pkgs.gvfs}/lib/gio/modules:${pkgs.glib-networking}/lib/gio/modules"

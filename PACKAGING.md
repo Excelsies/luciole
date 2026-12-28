@@ -48,7 +48,7 @@ meson compile -C build-package
 DESTDIR="$PWD/pkgroot" meson install --no-rebuild -C build-package
 ```
 
-`just` is a development convenience, not a build dependency. Source archives must include `lib/`, its assets/protocols, the application's `assets/` and `subprojects/` (the pinned Bink 2 decoder). Builds do not fetch or sync a sibling Noctalia checkout.
+`just` is a development convenience, not a build dependency. Source archives must include `lib/`, its assets/protocols, the application's `assets/` and `subprojects/` (the pinned Bink 2 decoder and the wrap of the Incant engine). Builds do not fetch or sync a sibling Noctalia checkout; the one download is the [Incant engine](#incant-engine)'s source.
 
 ### Meson options
 
@@ -58,9 +58,21 @@ DESTDIR="$PWD/pkgroot" meson install --no-rebuild -C build-package
 | `native_optimizations` | `false` | Keep false for portable packages; true enables CPU-local code generation. |
 | `build_revision` | `unknown` | Revision shown by `--version` and the About page. `unknown` derives it from `git describe` when building from a Git checkout; set it explicitly for archive builds. |
 | `benchmarks` | `false` | Leave disabled for ordinary packages. |
+| `incant` | `auto` | The [Incant engine](#incant-engine). Auto builds and installs it when cargo is found and its source is there or can be fetched; `enabled` requires both; `disabled` looks for neither. |
 | `media` | `auto` | Video and audio playback through GStreamer, with Bink 2 video decoded in the process by the pinned `subprojects/libbink2`. Auto builds it when GStreamer is found; `enabled` requires it; `disabled` builds a player that reports playback is not available. |
 
 Standard Meson prefix, directory, LTO and sanitizer options apply. GNU LTO needs compiler-aware archive tools such as `gcc-ar` and `gcc-ranlib`. Use a fresh build directory when changing toolchains.
+
+### Incant engine
+
+`incant-engine` is the program behind the Incant editor and the view of changes, a separate MIT-licensed Rust program without third-party crates. Luciole bundles it: `subprojects/incant-editor.wrap` pins the commit of its source, and `subprojects/packagefiles/incant-editor/` builds it with `cargo build --release --locked --offline`. Building it needs cargo 1.88 or newer. Without the engine Luciole edits text in its own editor, Settings says that the engine was not found, and there is no view of changes.
+
+`meson setup` fetches the source with git when `subprojects/incant-editor` is missing. A build without network access provides it beforehand, in one of two ways:
+
+- Run `meson subprojects download incant-editor` in the step that has network access.
+- Unpack the source of the wrap's revision into `subprojects/incant-editor`, then run `meson subprojects packagefiles --apply incant-editor` to add the build files.
+
+A packaging helper that sets `--auto-features=enabled` makes `auto` mean `enabled`: provide cargo and the source, or pass `-Dincant=disabled`. A cross build of the engine is not supported: `auto` leaves it out and the Meson summary says why, and `enabled` is an error. After the wrap's revision changes, an existing checkout needs `meson subprojects update --reset incant-editor`.
 
 ## Dependencies
 
@@ -151,6 +163,7 @@ With relative `datadir=share`, Meson installs:
 
 ```text
 <prefix>/bin/luciole
+<prefix>/<libexecdir>/luciole/incant-engine
 <prefix>/share/luciole/assets/fonts/noctalia-tabler.ttf
 <prefix>/share/luciole/assets/fonts/tabler.json
 <prefix>/share/luciole/assets/fonts/tabler-icons-license.txt
@@ -223,7 +236,7 @@ Private `.luciole-create-*` and `.luciole-history-*` directories can contain ret
 
 ## Nix integration
 
-[nix/package.nix](nix/package.nix) defines the package. [flake.nix](flake.nix) exports packages, checks, the development shell, an overlay and NixOS/Home Manager/hjem modules; [default.nix](default.nix) provides non-flake entry points.
+[nix/package.nix](nix/package.nix) defines the package, without the Incant engine (`-Dincant=disabled`). [flake.nix](flake.nix) exports packages, checks, the development shell, an overlay and NixOS/Home Manager/hjem modules; [default.nix](default.nix) provides non-flake entry points.
 
 End-user flake setup and module examples are in the [NixOS installation guide](docs/user/installation.md#nixos).
 

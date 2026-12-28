@@ -66,6 +66,10 @@ Fedora's `ffmpeg-free` omits some patent-encumbered codecs. The `ffmpeg` package
 
 The optional `uchardet` build option (`auto` by default) detects the encoding of legacy text files, such as Windows-1252 or Shift_JIS, for the Workbench preview. It needs the uchardet library: `uchardet` on Arch Linux, `uchardet-devel` on Fedora. A build without it shows UTF-8 and, with a byte order mark or in an unambiguous form, UTF-16 and UTF-32 text, and lists the legacy encodings to choose from, but proposes none of them by itself. Set `-Duchardet=disabled` to build without it or `-Duchardet=enabled` to make the build fail when the library is missing.
 
+### The Incant engine
+
+Luciole builds and installs `incant-engine`, the program behind the [Incant editor](workbench.md#the-incant-editor), when Rust's cargo 1.88 or newer is installed: `rust` on Arch Linux, `cargo` on Fedora, or a [rustup](https://rustup.rs) toolchain. The first configuration fetches its source with git. Without cargo or the source, the build goes on without the engine and says so in the Meson summary; after installing cargo, run `meson setup --reconfigure` on the build folder. Set `-Dincant=enabled` to make the build fail instead, or `-Dincant=disabled` to leave the engine out. A checkout that already has the engine's source gets a newly pinned engine with `meson subprojects update --reset incant-editor`.
+
 ### Other distributions
 
 Install the development packages listed in [PACKAGING.md](../../PACKAGING.md#dependencies).

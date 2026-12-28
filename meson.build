@@ -297,6 +297,41 @@ incant_lib = static_library('luciole-incant',
 )
 incant_dep = declare_dependency(link_with: incant_lib, include_directories: src_inc, dependencies: [gio, noctalia_ui_dep])
 
+# The engine itself, built from the pinned sources of subprojects/incant-editor.wrap. A copy at the top of the build
+# folder is found by a Luciole that is not installed, as any engine beside the executable is.
+incant_opt = get_option('incant')
+incant_built = []
+incant_state = 'disabled'
+# Cargo would build for the build machine.
+if meson.is_cross_build() and not incant_opt.disabled()
+  if incant_opt.enabled()
+    error('-Dincant=enabled: a cross build of the Incant engine is not supported')
+  endif
+  incant_state = 'not built: a cross build of the engine is not supported'
+  incant_opt = incant_opt.disable_auto_if(true)
+endif
+cargo = find_program('cargo', native: true, version: '>=1.88', required: incant_opt)
+if not incant_opt.disabled()
+  incant_state = 'not built: cargo 1.88 or newer was not found'
+endif
+if cargo.found()
+  incant_project = subproject('incant-editor', required: incant_opt)
+  incant_state = 'not built: subprojects/incant-editor could not be fetched or configured'
+  if incant_project.found()
+    incant_engine = incant_project.get_variable('incant_engine')
+    # install replaces the file, so a copy that is running does not stop the build.
+    incant_copy = [find_program('install', native: true), '-m755', '@INPUT@', '@OUTPUT@']
+    incant_built = [custom_target('incant-engine-beside',
+      input: incant_engine,
+      output: 'incant-engine',
+      command: incant_copy,
+      build_by_default: true,
+    )]
+    incant_state = 'built and installed'
+  endif
+endif
+summary('Incant editor engine', incant_state)
+
 libarchive = dependency('libarchive')
 liblzma = dependency('liblzma', version: '>=5.4.0')
 zlib = dependency('zlib')

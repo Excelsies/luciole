@@ -212,6 +212,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
   mesonFlags = [
     "-Dtests=disabled"
+    (lib.mesonEnable "incant" false) # the recipe does not provide its source and cargo yet
     (lib.mesonOption "build_revision" buildRevision)
   ];
   passthru.glycinLoaders = glycin-loaders;

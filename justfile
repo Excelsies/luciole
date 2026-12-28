@@ -86,7 +86,7 @@ test-pictures *ninja_args:
     ninja -C build-asan "$@" $targets
     ASAN_OPTIONS=detect_leaks=0 UBSAN_OPTIONS=halt_on_error=1:print_stacktrace=1 meson test -C build-asan --no-rebuild --suite own-picture --print-errorlogs
 
-# The tests of the Incant editor and of the view of changes under AddressSanitizer and UndefinedBehaviorSanitizer, in build-asan, then in build-debug with a malloc that overwrites freed memory and hands it out again at once; only their targets are built, with the ninja arguments given. The engine is found through INCANT_ENGINE.
+# The tests of the Incant editor and of the view of changes under AddressSanitizer and UndefinedBehaviorSanitizer, in build-asan, then in build-debug with a malloc that overwrites freed memory and hands it out again at once; only their targets are built, with the ninja arguments given. The engine is the one the build makes, or the one INCANT_ENGINE names.
 test-text-engine *ninja_args:
     #!/usr/bin/env bash
     set -euo pipefail

@@ -268,6 +268,9 @@ test_table = [
   {'name': 'preview-place-settings', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 60,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
+  {'name': 'incant-settings', 'deps': [ui_dep, dependency('zlib')],
+    'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 60,
+    'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'archive-settings', 'deps': [ui_dep, dependency('zlib')],
     'sources': files('scene_capture.cpp', 'png_writer.cpp'), 'timeout': 60,
     'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
@@ -999,6 +1002,18 @@ endif
 
 library_assets_env = 'LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')
 
+# The build's engine, also beside the tests; a test of the text engine builds it with itself.
+incant_for_tests = []
+if incant_built.length() > 0
+  incant_for_tests = [custom_target('incant-engine-for-tests',
+    input: incant_engine,
+    output: 'incant-engine',
+    command: incant_copy,
+    build_by_default: true,
+  )]
+  test_table += [{'name': 'engine-from-build-folder', 'suite': 'text-engine', 'deps': [incant_dep]}]
+endif
+
 # Suites that run again with every line broken at the view's width.
 with_lines_broken = ['engine-editor-input', 'engine-editor-order', 'engine-editor-clicks', 'engine-editor-folds',
   'engine-editor-extension', 'engine-editor-bracket', 'engine-editor-find', 'engine-editor-places',
@@ -1028,6 +1043,7 @@ foreach entry : test_table
     cpp_args: [source_root_arg] + (local_gio ? ['-DLUCIOLE_TEST_LOCAL_GIO'] : [])
       + (entry.get('late_engine', false) ? ['-DLATE_ENGINE="' + late_engine.full_path() + '"'] : []),
     override_options: ['b_ndebug=false'],
+    link_depends: 'text-engine' in entry.get('suite', []) ? incant_for_tests : [],
   )
   test_depends = [entry.get('depends', [])] + (entry.get('late_engine', false) ? [late_engine] : [])
   if entry.get('cpu_budget', false)
