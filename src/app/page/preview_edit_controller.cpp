@@ -43,6 +43,7 @@ namespace luciole {
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
     m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
     m_line->onGivenUp = [this](std::size_t) { tellOfLost(); };
+    m_line->onEmptied = [this] { m_hooks.frameNeeded(); };
   }
 
   PreviewEditController::~PreviewEditController() {
@@ -219,6 +220,10 @@ namespace luciole {
   }
 
   void PreviewEditController::onFrame() {
+    takeTyped();
+    if (m_typedAhead) {
+      return; // no question takes the keyboard before the keys for the text are done
+    }
     askToReplace();
     if (m_question != QuestionState::Wanted || !m_gate.asking() || !m_hooks.mayAsk()) {
       return;
@@ -317,6 +322,7 @@ namespace luciole {
       settle();
       noteRequest(false);
       m_stops = true;
+      countTyped();
       apply(m_gate.stop());
     }
   }
@@ -418,6 +424,7 @@ namespace luciole {
     m_replacing.reset();
     m_savedShape.reset();
     m_copied.reset();
+    m_typedAhead = false;
     if (m_view != nullptr) {
       m_view->setKeepsKeyboard(false);
     }

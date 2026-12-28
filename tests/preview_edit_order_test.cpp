@@ -534,7 +534,7 @@ namespace {
   }
 
   // A save is of the text as it is after what was typed before, so it waits for no answer. A file that changed on disk
-  // is another text, and what is typed from then on is for that one.
+  // is another text, and what is typed from then on is for that one, and counts as not saved while it waits.
   void savesAtOnce(::test::SceneCapture& capture, const luciole::test::LateEngine& engine) {
     const Files files;
     files.write("a.rs", "one\n");
@@ -553,9 +553,9 @@ namespace {
     files.write("a.rs", "changed\n");
     rig.frames([&] { return !view(rig)->line().idle(); });
     rig.type("y");
-    TEST_CHECK(!rig.editor->unsaved());
+    TEST_CHECK(rig.editor->unsaved() && !rig.editor->gate().dirty());
     engine.delay(0, 0, 1);
-    rig.frames([&] { return rig.editor->unsaved(); });
+    rig.frames([&] { return rig.editor->gate().dirty(); });
     rig.settle();
     TEST_CHECK(rig.content() == "cyhanged\n" && rig.bar().notice.empty());
   }
@@ -779,5 +779,6 @@ int main() {
   savesAtOnce(*capture, engine);
   saysThatARenamingRuns(*capture, engine);
   keepsTheTabOnEscape(*capture, engine);
+  countsAWaitingKey(*capture);
   return 0;
 }

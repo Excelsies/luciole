@@ -117,9 +117,11 @@ namespace luciole {
     if (m_held != nullptr || m_waiting.empty()) {
       return; // the turn that was taken goes on when it ends
     }
+    const auto self = m_self;
     auto step = std::move(m_waiting.front());
     m_waiting.pop_front();
-    if (m_waiting.empty()) {
+    const bool last = m_waiting.empty();
+    if (last) {
       m_patience.stop();
     } else {
       wait();
@@ -131,6 +133,9 @@ namespace luciole {
       give(*text);
     } else {
       std::get<Step>(step)(now);
+    }
+    if (last && *self != nullptr && m_waiting.empty() && onEmptied) {
+      onEmptied();
     }
   }
 

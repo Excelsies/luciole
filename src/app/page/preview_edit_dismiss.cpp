@@ -53,6 +53,7 @@ namespace luciole {
       return;
     }
     noteRequest(dismissCancels);
+    countTyped();
     if (!m_leaving) {
       settle();
       m_leaving = true;

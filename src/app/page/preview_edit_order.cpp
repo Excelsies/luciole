@@ -60,6 +60,28 @@ namespace luciole {
     return m_editorComes.has_value();
   }
 
+  // A key that leaves or saves while it is given has behind it what was typed after it, which is not of this text.
+  bool PreviewEditController::typedHere() const { return !m_line->gives() && m_line->waits() && !m_editorComes; }
+
+  void PreviewEditController::countTyped() {
+    if (typedHere()) {
+      m_typedAhead = true;
+      (void)m_gate.setDirty(true);
+    }
+  }
+
+  void PreviewEditController::takeTyped() {
+    if (!m_session || typedHere() || !std::exchange(m_typedAhead, false)) {
+      return;
+    }
+    (void)m_gate.setDirty(m_session->modified());
+    if (m_gate.asking() && !m_gate.dirty() && !m_gate.saving()) {
+      apply(m_gate.answer(editing::Answer::Save)); // nothing came of them: what waited for the answer goes on
+    } else {
+      refresh();
+    }
+  }
+
   bool PreviewEditController::asksNow() const {
     const bool answered = m_editorComes && (m_noChosen || m_gate.saving());
     return (m_question == QuestionState::Shown && !answered) || replaceQuestionShown();

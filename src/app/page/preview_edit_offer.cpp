@@ -162,6 +162,6 @@ namespace luciole {
 
   bool PreviewEditController::unsaved() {
     settle();
-    return m_gate.editing() && m_gate.dirty();
+    return m_gate.editing() && (m_gate.dirty() || typedHere());
   }
 } // namespace luciole

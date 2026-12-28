@@ -270,6 +270,12 @@ namespace luciole {
     void stopWaiting();
     // Whether a file is still on its way; no longer than it may take.
     bool waitsForEditor();
+    // Keys wait for something before them, typed for this text and not for a file that is on its way.
+    bool typedHere() const;
+    // Before a leave or the end of a save: such keys are text that is not saved, and the question waits for them.
+    void countTyped();
+    // They are done: whether there is something to save is the text's to say again.
+    void takeTyped();
     // A question is open that is not answered yet, or whose answer does not lead to another file.
     bool asksNow() const;
     bool late(const InputArea::KeyData& key);
@@ -453,6 +459,7 @@ namespace luciole {
     bool m_hadKeyboard = false; // the editor had the keyboard in its last shown frame
     bool m_leaving = false;
     bool m_cancelLeaves = false; // a leave that gives up when the question is closed without a choice waits
+    bool m_typedAhead = false;   // keys that wait were counted as unsaved text
     bool m_noChosen = false;     // No was pressed, as against Escape or the close button
     // The save.
     std::optional<FileShape> m_savedShape;

@@ -86,7 +86,8 @@ namespace luciole {
     if (m_notice.empty()) {
       m_notice = std::exchange(m_saveRemark, {});
     }
-    apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified()}));
+    countTyped();
+    apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified() || typedHere()}));
   }
 
   std::optional<PreviewEditController::SavedEncoding> PreviewEditController::takeSavedEncoding() {

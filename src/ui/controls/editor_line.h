@@ -56,6 +56,8 @@ namespace luciole {
     std::function<bool(const Text& text)> onText;
     // So many keys and commands were not done.
     std::function<void(std::size_t count)> onGivenUp;
+    // The last thing that waited has been done.
+    std::function<void()> onEmptied;
 
     // Nothing is being done and nothing waits.
     bool idle() const noexcept { return m_held == nullptr && m_waiting.empty(); }

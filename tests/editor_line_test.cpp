@@ -219,6 +219,21 @@ namespace {
     ends.drain();
     TEST_CHECK(!ends.line && ends.dropped == 0);
   }
+
+  // Who waits for the keys to be done hears of it, once, and after the last of them.
+  void saysWhenTheLastIsDone() {
+    Rig rig;
+    std::vector<std::string> heard;
+    rig.line->onEmptied = [&] { heard.push_back(rig.done); };
+    std::optional<Turn> held;
+    rig.line->run([&](Turn turn) { held = std::move(turn); });
+    TEST_CHECK(heard.empty()); // nothing waited
+    rig.key('a');
+    rig.key('b');
+    held.reset();
+    rig.drain();
+    TEST_CHECK(heard == std::vector<std::string>{"ab"});
+  }
 } // namespace
 
 int main() {
@@ -227,5 +242,6 @@ int main() {
   givesUp();
   waitsOnlySoLong();
   goesAtAnyTime();
+  saysWhenTheLastIsDone();
   return 0;
 }
