@@ -1,4 +1,5 @@
 #include "config/text_places.h"
+#include "cursor-shape-v1-client-protocol.h"
 #include "garden_rig.h"
 #include "incant/engine_path.h"
 #include "late_engine.h"
@@ -603,6 +604,66 @@ namespace {
       fs::resize_file(bed(files), std::uintmax_t{3} << 30U);
     });
   }
+
+  // Counts the layouts of the window it is in.
+  class LayoutProbe final : public Node {
+  public:
+    int layouts = 0;
+
+  private:
+    void doLayout(Renderer& /*renderer*/) override { ++layouts; }
+  };
+
+  // The pointer on a fold sign repaints the editor, and the page is not laid out for it.
+  void repaintsAFoldSignWithoutALayout(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.write("tree.rs", "fn tree() {\n    water();\n    water();\n}\n");
+    Rig rig(files);
+    rig.edit("tree.rs");
+    auto* const probe =
+        static_cast<LayoutProbe*>(rig.page().root()->parent()->addChild(std::make_unique<LayoutProbe>()));
+    const auto at = sceneRect(*rig.editor());
+    const auto first = rig.editor()->cellRect(0, 0);
+    TEST_CHECK(first.has_value());
+    const auto point = [&](float x) {
+      auto* const surface = rig.page().boundSurface()->wlSurface();
+      PointerEvent event{
+          .type = PointerEvent::Type::Enter,
+          .serial = 1000,
+          .surface = surface,
+          .sx = at.x + x,
+          .sy = at.y + first->y + first->height / 2,
+      };
+      rig.app->pointer(event);
+      event.type = PointerEvent::Type::Motion;
+      rig.app->pointer(event);
+      rig.frames(300ms);
+    };
+    const float text = first->x + first->width * 4;
+    const std::function<bool()> onSign = [&] {
+      return rig.editor()->inputArea().cursorShape() == WP_CURSOR_SHAPE_DEVICE_V1_SHAPE_POINTER;
+    };
+    // The sign is left of the text's margin, which is as wide as the style has it.
+    float sign = first->x;
+    for (int step = 0; step < 8 && !onSign(); ++step) {
+      sign -= first->width * 0.5F;
+      point(sign);
+    }
+    TEST_CHECK(onSign());
+    point(text);
+    TEST_CHECK(!onSign());
+    // Without the keyboard the caret does not blink, which would lay the window out on its own.
+    rig.context().dispatcher().setFocus(nullptr);
+    rig.frames(300ms);
+    // The probe does see a layout of the window.
+    const auto before = probe->layouts;
+    rig.page().boundSurface()->requestLayout();
+    rig.frames();
+    TEST_CHECK(probe->layouts > before);
+    const auto laidOut = probe->layouts;
+    point(sign);
+    TEST_CHECK(onSign() && probe->layouts == laidOut);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -633,6 +694,7 @@ int main(int argc, char** argv) {
       {"withdrawn", staysWhenTheQuestionGoes},
       {"field", typesInAFieldPressed},
       {"hangs", givesASingleKeyUp},
+      {"fold-sign", repaintsAFoldSignWithoutALayout},
   };
   for (const auto& [name, test] : tests) {
     if (argc < 2 || name == argv[1]) {
