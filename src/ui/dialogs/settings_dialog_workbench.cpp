@@ -1,4 +1,5 @@
 #include "i18n/i18n.h"
+#include "incant/engine_path.h"
 #include "ui/builders.h"
 #include "ui/controls/button.h"
 #include "ui/dialogs/settings_dialog.h"
@@ -80,7 +81,12 @@ void SettingsDialog::addWorkbenchCard(std::function<void()> clearVisits) {
       P::WorkbenchAudioVisualizer, i18n::tr("settings.audio-visualizer-switch.label"),
       i18n::tr("settings.audio-visualizer-switch.hint")
   );
-  addBool(P::WorkbenchIncantEditor, i18n::tr("settings.incant-editor.label"), i18n::tr("settings.incant-editor.hint"));
+  // Looked for once, each time the dialog is opened.
+  const bool engine = luciole::incant::findEngine(luciole::incant::EnginePlaces::fromProcess()).has_value();
+  addBool(
+      P::WorkbenchIncantEditor, i18n::tr("settings.incant-editor.label"),
+      i18n::tr(engine ? "settings.incant-editor.hint" : "settings.incant-editor.missing")
+  );
   addBool(
       P::WorkbenchCompleteWhileTyping, i18n::tr("settings.complete-while-typing.label"),
       i18n::tr("settings.complete-while-typing.hint")
