@@ -155,6 +155,7 @@ void EngineEditorView::buildText(RowRange range) {
   if (!selecting && caret >= range.first && caret < range.last) {
     m_textBatch->addRect(0, rowTop(caret), width, cellHeight(), m_lineColor);
   }
+  addShades(range);
   addSelections(range);
   addMatches(range);
   for (auto number = range.first; number < range.last; number = nextShown(number)) {
@@ -162,6 +163,8 @@ void EngineEditorView::buildText(RowRange range) {
       auto shown = shownRow(*index);
       const auto selected = selectedColumns(*index);
       shown.selected = selected;
+      const auto styled = styledStretches(*index);
+      shown.styled = styled;
       m_painter.addRow(*m_textBatch, shown, originOf(*index), rowTop(number), width);
       if (m_composedRow == index) {
         addComposingLine(originOf(*index), rowTop(number));

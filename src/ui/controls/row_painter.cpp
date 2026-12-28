@@ -94,8 +94,8 @@ namespace luciole {
 
   void RowPainter::begin(GlyphBatchNode& batch) const { batch.begin(m_atlas->texture().id, m_atlas->white(), m_scale); }
 
-  const GlyphSlot* RowPainter::glyph(std::string_view character, std::uint32_t cells) {
-    if (const auto* slot = m_atlas->find(character, cells)) {
+  const GlyphSlot* RowPainter::glyph(std::string_view character, std::uint32_t cells, std::uint8_t face) {
+    if (const auto* slot = m_atlas->find(character, cells, face)) {
       return slot;
     }
     if (m_full) {
@@ -111,7 +111,7 @@ namespace luciole {
     }
     const auto generation = m_atlas->generation();
     const auto bytes = m_atlas->bytes();
-    const auto* slot = m_atlas->add(character, cells, m_mayStartOver);
+    const auto* slot = m_atlas->add(character, cells, m_mayStartOver, face);
     if (m_atlas->generation() != generation && m_atlas->bytes() == bytes) {
       m_mayStartOver = false;
     }
@@ -132,6 +132,7 @@ namespace luciole {
       return stretch != row.selected.end() && stretch->from <= column ? m_selectedColors : m_colors;
     };
     auto token = row.tokens.begin();
+    auto styled = row.styled.begin();
     for (const auto& cell : row.cells.between(first, last)) {
       const auto character = row.text.substr(cell.byte, cell.end - cell.byte);
       if (character == " " || character == "\t") {
@@ -141,6 +142,10 @@ namespace luciole {
         ++token;
       }
       const bool covered = token != row.tokens.end() && token->start <= cell.byte;
+      while (styled != row.styled.end() && styled->to <= cell.byte) {
+        ++styled;
+      }
+      const bool restyled = styled != row.styled.end() && styled->from <= cell.byte;
       const auto other = editing::drawnOtherwise(row.text, cell.byte, cell.end, row.next);
       if (cell.cells == 0 || (other && other->hides)) {
         // A line where the next character starts tells of what has no room of its own.
@@ -155,10 +160,10 @@ namespace luciole {
       if (shown == " " || shown == "\t") {
         continue;
       }
-      if (const auto* slot = glyph(shown, cell.cells)) {
+      if (const auto* slot = glyph(shown, cell.cells, restyled ? styled->face : 0)) {
         const auto& colors = colorsAt(cell.column);
         const auto& color = stands ? colors.quiet
-            : covered              ? colors.kinds.at(static_cast<std::size_t>(token->kind))
+            : covered && !restyled ? colors.kinds.at(static_cast<std::size_t>(token->kind))
                                    : colors.plain;
         batch.addGlyph(*slot, x + (cell.column * cellWide), y, color);
       }

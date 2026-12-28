@@ -50,11 +50,11 @@ namespace luciole {
 
     const GlyphRaster& raster() const noexcept { return m_raster; }
 
-    // The slot of a character in `cells` cells if it was drawn; null if not.
-    const GlyphSlot* find(std::string_view character, std::uint32_t cells) const;
+    // The slot of a character in `cells` cells and a face (GlyphFace bits) if it was drawn; null if not.
+    const GlyphSlot* find(std::string_view character, std::uint32_t cells, std::uint8_t face = 0) const;
     // Draws a character that find() does not know. Null when no texture can hold it, or when the largest is full and
     // may not start over.
-    const GlyphSlot* add(std::string_view character, std::uint32_t cells, bool mayStartOver);
+    const GlyphSlot* add(std::string_view character, std::uint32_t cells, bool mayStartOver, std::uint8_t face = 0);
     // Makes the texture; false when there is none.
     bool ready();
 

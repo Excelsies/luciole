@@ -50,8 +50,20 @@ namespace luciole {
     m_baseline = static_cast<int>(std::lround(points(pango_layout_get_baseline(zero.get()))));
   }
 
-  GlyphImage GlyphRaster::draw(std::string_view character, std::uint32_t cells) const {
-    const auto layout = text_tiles::plainLayout(m_context.get(), m_font.get(), character);
+  GlyphImage GlyphRaster::draw(std::string_view character, std::uint32_t cells, std::uint8_t face) const {
+    // The cells stay those of the upright font; a face that is wider is made smaller to fit.
+    text_tiles::FontPtr styled;
+    if (face != 0) {
+      styled.reset(pango_font_description_copy(m_font.get()));
+      if ((face & GlyphFace::kBold) != 0) {
+        pango_font_description_set_weight(styled.get(), PANGO_WEIGHT_BOLD);
+      }
+      if ((face & GlyphFace::kItalic) != 0) {
+        pango_font_description_set_style(styled.get(), PANGO_STYLE_ITALIC);
+      }
+    }
+    const auto* const font = styled ? styled.get() : m_font.get();
+    const auto layout = text_tiles::plainLayout(m_context.get(), font, character);
     inOneFont(layout.get(), character);
     PangoRectangle ink{};
     PangoRectangle box{};

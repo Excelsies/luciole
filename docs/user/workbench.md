@@ -82,6 +82,7 @@ With `workbench_incant_editor` on (Settings → Views → Workbench → Incant E
 
 - It takes UTF-8 text up to 32 MiB. Text in another encoding opens in the editor described above, which saves it back in that encoding. A byte order mark and mixed line endings are saved as they were.
 - It stands on the same card as the built-in editor, with its first line where that editor has it, and so do the formatted view of Markdown and the view of changes.
+- In Markdown, strong text is bold, emphasis is italic, and code has a shade behind it, as in the built-in editor.
 - It shows line numbers and marks the caret's line. The caret stops blinking about ten seconds after the last key.
 - Lines longer than the pane are wrapped in Markdown and plain text, at a blank where there is one, and are whole in every other file, with a scroll bar for what is not in view. Wrap Long Lines in the context menu changes this for the kind of file you are in, and Luciole keeps it for every file of that kind. The settings Wrap Text and Wrap Code are the same choice. The file keeps its lines as they are: a wrapped line has one number, its other rows are indented like it, and the place you read stays where it is when the pane gets another width. The arrow keys, Home, End, Page Up and Page Down go by the rows you see; pressed again, Home and End go to the start and the end of the whole line. It needs an `incant-engine` that can do it, and is not in the menu otherwise.
 - An opening bracket or quote brings its partner, typing the closing one steps over it, and Enter keeps the indentation.

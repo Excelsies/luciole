@@ -11,14 +11,16 @@ namespace luciole {
     constexpr int kWhite = 3; // texture pixels along a side of the white place
     constexpr int kGap = 1;   // kept free beside every picture
 
-    // A character of one byte in one cell has a place of its own; any other is found by its bytes and its cells.
-    bool ascii(std::string_view character, std::uint32_t cells) {
-      return character.size() == 1 && static_cast<unsigned char>(character[0]) < 0x80U && cells == 1;
+    // An upright character of one byte in one cell has a place of its own; any other is found by its bytes, its cells
+    // and its face.
+    bool ascii(std::string_view character, std::uint32_t cells, std::uint8_t face) {
+      return character.size() == 1 && static_cast<unsigned char>(character[0]) < 0x80U && cells == 1 && face == 0;
     }
 
-    std::string keyOf(std::string_view character, std::uint32_t cells) {
+    std::string keyOf(std::string_view character, std::uint32_t cells, std::uint8_t face) {
       std::string key(character);
       key += static_cast<char>(cells);
+      key += static_cast<char>(face);
       return key;
     }
   } // namespace
@@ -62,12 +64,12 @@ namespace luciole {
     return m_texture.valid() ? static_cast<std::size_t>(m_size) * static_cast<std::size_t>(m_size) * 4 : 0;
   }
 
-  const GlyphSlot* GlyphAtlas::find(std::string_view character, std::uint32_t cells) const {
-    if (ascii(character, cells)) {
+  const GlyphSlot* GlyphAtlas::find(std::string_view character, std::uint32_t cells, std::uint8_t face) const {
+    if (ascii(character, cells, face)) {
       const auto at = static_cast<std::size_t>(static_cast<unsigned char>(character[0]));
       return m_drawn[at] ? &m_ascii[at] : nullptr;
     }
-    const auto found = m_others.find(keyOf(character, cells));
+    const auto found = m_others.find(keyOf(character, cells, face));
     return found != m_others.end() ? &found->second : nullptr;
   }
 
@@ -106,11 +108,12 @@ namespace luciole {
     return true;
   }
 
-  const GlyphSlot* GlyphAtlas::add(std::string_view character, std::uint32_t cells, bool mayStartOver) {
+  const GlyphSlot*
+  GlyphAtlas::add(std::string_view character, std::uint32_t cells, bool mayStartOver, std::uint8_t face) {
     if (!ready()) {
       return nullptr;
     }
-    const auto image = m_raster.draw(character, cells);
+    const auto image = m_raster.draw(character, cells, face);
     GlyphSlot slot{
         .left = image.left,
         .top = image.top,
@@ -148,13 +151,13 @@ namespace luciole {
       slot.v1 = static_cast<float>(y + image.height) / side;
     }
     ++m_count;
-    if (ascii(character, cells)) {
+    if (ascii(character, cells, face)) {
       const auto at = static_cast<std::size_t>(static_cast<unsigned char>(character[0]));
       m_ascii[at] = slot;
       m_drawn[at] = true;
       return &m_ascii[at];
     }
-    return &m_others.insert_or_assign(keyOf(character, cells), slot).first->second;
+    return &m_others.insert_or_assign(keyOf(character, cells, face), slot).first->second;
   }
 
   void GlyphAtlas::forget() {

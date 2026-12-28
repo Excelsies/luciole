@@ -7,6 +7,7 @@
 #include "ui/controls/engine_editor_completion.h"
 #include "ui/controls/engine_editor_extras.h"
 #include "ui/controls/engine_editor_folds.h"
+#include "ui/controls/engine_editor_markdown.h"
 #include "ui/controls/engine_editor_wrap.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/glyph_batch_node.h"
@@ -548,6 +549,7 @@ void EngineEditorView::refresh() {
   }
   moveView();
   askForRows();
+  askMarkdown();
   if (awaitsFarRows() || awaitsLayout()) {
     return;
   }
@@ -576,6 +578,7 @@ bool EngineEditorView::settled() const {
           && anchorsSettled()
           && (!m_folds || (!m_folds->asking && !m_folds->owed))
           && wrapSettled()
+          && markdownSettled()
           && !m_seeksBracket
           && m_measured == m_text.heard()
           && m_reveal == Reveal::None

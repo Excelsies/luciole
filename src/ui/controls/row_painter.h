@@ -35,6 +35,14 @@ namespace luciole {
     };
     static constexpr std::uint32_t kRowEnd = UINT32_MAX;
 
+    // Bytes [from, to) of a row drawn as styled plain text.
+    struct Styled {
+      std::uint32_t from = 0;
+      std::uint32_t to = 0;
+      std::uint8_t face = 0; // GlyphFace bits
+      bool code = false;     // the caller shades it
+    };
+
     struct Row {
       std::string_view text;
       const editing::RowCells& cells;
@@ -44,6 +52,8 @@ namespace luciole {
       std::string_view next = {}; // NOLINT(readability-redundant-member-init)
       // What stands on the selection, from the left; the caller draws the fill.
       std::span<const Columns> selected = {}; // NOLINT(readability-redundant-member-init)
+      // From the left; they stand over the tokens' colors.
+      std::span<const Styled> styled = {}; // NOLINT(readability-redundant-member-init)
     };
 
     struct Colors {
@@ -109,7 +119,7 @@ namespace luciole {
 
     bool start(std::chrono::microseconds budget, bool changed);
     void mark();
-    const GlyphSlot* glyph(std::string_view character, std::uint32_t cells);
+    const GlyphSlot* glyph(std::string_view character, std::uint32_t cells, std::uint8_t face = 0);
 
     std::shared_ptr<GlyphAtlas> m_atlas;
     double m_textSize = 0;

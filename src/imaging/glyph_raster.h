@@ -20,6 +20,12 @@ namespace luciole {
     std::vector<std::uint8_t> rgba; // premultiplied, top row first; white where the text color goes
   };
 
+  // How a character is set, as bits.
+  struct GlyphFace {
+    static constexpr std::uint8_t kBold = 1;
+    static constexpr std::uint8_t kItalic = 2;
+  };
+
   class GlyphRaster {
   public:
     // A font size in logical pixels and the device pixels of one; both are clamped as TextTileRenderer clamps them.
@@ -33,7 +39,7 @@ namespace luciole {
 
     // One character in `cells` cells: centered in them when the font sets it narrower, made smaller when it is wider.
     // What reaches out of a frame of one cell around is cut off.
-    GlyphImage draw(std::string_view character, std::uint32_t cells) const;
+    GlyphImage draw(std::string_view character, std::uint32_t cells, std::uint8_t face = 0) const;
 
   private:
     GioPtr<PangoContext> m_context;

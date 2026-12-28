@@ -196,6 +196,7 @@ private:
   struct Folds;      // engine_editor_folds.h
   struct Completion; // engine_editor_completion.h
   struct Wrap;       // engine_editor_wrap.h
+  struct Markdown;   // engine_editor_markdown.h
 
   // engine_editor_view.cpp
   const luciole::incant::Rows& rows() const { return m_text.rows(); }
@@ -291,6 +292,18 @@ private:
   void compose();
   // Where the text of a known row starts, from the text's left edge.
   double originOf(std::size_t index) const;
+  // Markdown styles, in engine_editor_markdown.cpp. askMarkdown() asks where the code blocks are once the answer at
+  // hand is of another text or other lines, and the styles show from its answer on.
+  bool showsMarkdown() const;
+  // Of the rows heard, the first line and the one after the last.
+  std::optional<std::pair<std::uint32_t, std::uint32_t>> linesHeard() const;
+  bool markdownCurrent() const;
+  bool markdownSettled() const;
+  void askMarkdown();
+  void heardBlocks(const luciole::incant::Reply& reply);
+  char opening(std::size_t index, const luciole::incant::Token& token) const;
+  std::vector<luciole::RowPainter::Styled> styledStretches(std::size_t index) const;
+  void addShades(RowRange range);
   double rowTop(std::uint32_t row) const;
 
   // engine_editor_keys.cpp
@@ -633,6 +646,7 @@ private:
   std::unique_ptr<Folds> m_folds;           // from the first time they are asked for
   std::unique_ptr<Completion> m_completion; // from the first time names are
   std::unique_ptr<Wrap> m_wrap;             // from the first time lines are to be broken
+  std::unique_ptr<Markdown> m_markdown;     // of a Markdown text, from its first rows on
   // By the rows known: hidden lines are none in a layout, and what is between two lines stands under a row.
   luciole::editing::LineRows m_lineRows;
 
