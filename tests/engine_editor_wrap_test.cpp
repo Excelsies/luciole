@@ -1006,8 +1006,11 @@ namespace {
       lines += "short\n";
     }
     for (const bool folded : {false, true}) {
-      const std::string source =
-          folded ? lines + "one = [\"" + line + "\",\n  2,\n  3,\n]\n" + lines : lines + line + "\n" + lines;
+      std::string source = lines;
+      source += folded ? "one = [\"" : "";
+      source += line;
+      source += folded ? "\",\n  2,\n  3,\n]\n" : "\n";
+      source += lines;
       WrapRig rig(capture, source, folded ? "a.py" : "notes.txt");
       rig.settle();
       if (folded) {
