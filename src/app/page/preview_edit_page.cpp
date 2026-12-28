@@ -278,6 +278,8 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
           [&page](const luciole::Location& file) { return luciole::listsRecentFile(page.browser().model(), file); },
       .redrawNeeded = std::move(redraw),
       .scripts = std::move(scripts),
+      .listed =
+          [&page](const luciole::Location& file) { return luciole::rowOf(page.browser().model(), file).has_value(); },
       .link = std::move(launch),
       .lateKey = [&page](const InputArea::KeyData& key) { return page.lateKey(keyboardEvent(key)); },
       .lateText = [&page](const TextInputEdit& edit) { return page.lateText(edit); },
