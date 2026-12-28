@@ -52,6 +52,7 @@
         headless-cli = self.packages.${pkgs.stdenv.hostPlatform.system}.default.overrideAttrs (_: {
           mesonFlags = [
             "-Dtests=enabled"
+            # The recipe does not provide the engine's source and cargo yet.
             "-Dincant=disabled"
           ];
           doCheck = true;
