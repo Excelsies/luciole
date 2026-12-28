@@ -68,12 +68,11 @@ namespace luciole {
   };
 
   // A close of the pages `pages` (any of a tab, a pane, a window or the application): asks each one with unsaved
-  // changes through `ask(page, resume, dismissCancels)`, then runs `action`. Closing a question without choosing No
+  // changes through `ask(page, resume)`, then runs `action`. Closing a question without choosing No
   // (Escape, the close button) keeps the page's changes, which ends the close with the page still open. With nothing
   // unsaved, `action` runs now, also while another request waits.
   void closePagesThen(
       CloseGate& gate, std::vector<std::uint64_t> pages, const std::function<bool(std::uint64_t)>& unsaved,
-      const std::function<bool(std::uint64_t, std::function<void()> resume, bool dismissCancels)>& ask,
-      std::function<void()> action
+      const std::function<bool(std::uint64_t, std::function<void()> resume)>& ask, std::function<void()> action
   );
 } // namespace luciole

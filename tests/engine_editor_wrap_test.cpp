@@ -1024,12 +1024,38 @@ namespace {
       const auto first = rig.view->cellRect(40, 0);
       TEST_CHECK(rig.view->topLine() == 40 && first && first->y >= 0 && first->y < first->height);
       const auto frames = rig.framesAsked;
-      const auto sent = rig.text->sent();
+      const auto heard = rig.text->heard(); // of looks as well, which sent() does not count
       for (int i = 0; i < 50; ++i) {
         (void)rig.frame();
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
       }
-      TEST_CHECK(rig.framesAsked == frames && rig.text->sent() == sent);
+      TEST_CHECK(rig.framesAsked == frames && rig.text->heard() == heard);
+    }
+  }
+
+  // Past the last line, as from the end of the formatted text, when that line has more rows than are asked for.
+  void stopsAtAVeryLongLastLine(::test::SceneCapture& capture) {
+    std::string line = prose(20'000);
+    std::ranges::replace(line, '\n', ' ');
+    std::string source;
+    for (int i = 0; i < 40; ++i) {
+      source += "short\n";
+    }
+    source += line;
+    for (const std::uint32_t goal : {40U, 41U, 1000U}) {
+      WrapRig rig(capture, source);
+      rig.settle();
+      rig.view->scrollToLine(goal);
+      rig.settle();
+      const auto first = rig.view->cellRect(40, 0);
+      TEST_CHECK(rig.view->topLine() == 40 && first && first->y >= 0 && first->y < first->height);
+      const auto frames = rig.framesAsked;
+      const auto heard = rig.text->heard();
+      for (int i = 0; i < 50; ++i) {
+        (void)rig.frame();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      }
+      TEST_CHECK(rig.framesAsked == frames && rig.text->heard() == heard);
     }
   }
 
@@ -1093,6 +1119,7 @@ int main() {
   keepsItsPlace(*capture);
   goesFar(*capture);
   reachesAVeryLongLine(*capture);
+  stopsAtAVeryLongLastLine(*capture);
   goesSidewaysWhereRowsDoNotFit(*capture);
   drawsTabs(*capture);
   changesWhatIsFolded(*capture);

@@ -39,6 +39,12 @@ namespace luciole {
   }
 
   void PreviewEditController::stay() {
+    endHold();
+    m_takesKeyboard = false;
+    dropAwaited();
+  }
+
+  void PreviewEditController::dropAwaited() {
     m_destination.reset();
     if (const auto looks = std::exchange(m_looksAhead, std::nullopt)) {
       looks->cancel();
@@ -61,7 +67,7 @@ namespace luciole {
   }
 
   // A key that leaves or saves while it is given has behind it what was typed after it, which is not of this text.
-  bool PreviewEditController::typedHere() const { return !m_line->gives() && m_line->waits() && !m_editorComes; }
+  bool PreviewEditController::typedHere() const { return !m_line->gives() && m_line->owes() && !m_editorComes; }
 
   void PreviewEditController::countTyped() {
     if (typedHere()) {
@@ -74,7 +80,7 @@ namespace luciole {
     if (!m_session || typedHere() || !std::exchange(m_typedAhead, false)) {
       return;
     }
-    (void)m_gate.setDirty(m_session->modified());
+    (void)m_gate.setDirty(m_session->modified() || (copyWritten() && m_copied->asked));
     if (m_gate.asking() && !m_gate.dirty() && !m_gate.saving()) {
       apply(m_gate.answer(editing::Answer::Save)); // nothing came of them: what waited for the answer goes on
     } else {
@@ -138,10 +144,24 @@ namespace luciole {
   }
 
   bool PreviewEditController::late(const InputArea::KeyData& key) {
-    if (m_hooks.lateKey) {
-      return m_hooks.lateKey(key);
+    if (m_hooks.lateKey ? m_hooks.lateKey(key) : textFocused() && (this->key(key), true)) {
+      return true;
     }
-    return textFocused() && (this->key(key), true);
+    return leaving() && this->key(key);
+  }
+
+  bool PreviewEditController::lateText(const TextInputEdit& edit) {
+    if (m_hooks.lateText && m_hooks.lateText(edit)) {
+      return true;
+    }
+    // A view out of sight takes no text.
+    const auto* const area = leaving() && m_editorNode != nullptr && m_editorShown ? m_session->focusArea() : nullptr;
+    auto* const client = area != nullptr ? area->textInputClient() : nullptr;
+    if (client == nullptr) {
+      return false;
+    }
+    client->textInputApplyEdit(edit);
+    return true;
   }
 
   void PreviewEditController::remark(const std::string& sentence) {

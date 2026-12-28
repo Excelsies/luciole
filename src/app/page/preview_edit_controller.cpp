@@ -37,11 +37,13 @@ namespace luciole {
         || !m_hooks.dismiss
         || !m_hooks.menu
         || !m_hooks.uses
-        || !m_hooks.open) {
+        || !m_hooks.open
+        || !m_hooks.showEditor
+        || !m_hooks.listsRecent) {
       throw std::invalid_argument("A preview editor needs every hook.");
     }
     m_line->onKey = [this](const InputArea::KeyData& pressed) { return late(pressed); };
-    m_line->onText = [this](const TextInputEdit& edit) { return m_hooks.lateText && m_hooks.lateText(edit); };
+    m_line->onText = [this](const TextInputEdit& edit) { return lateText(edit); };
     m_line->onGivenUp = [this](std::size_t) { tellOfLost(); };
     m_line->onEmptied = [this] { m_hooks.frameNeeded(); };
   }
@@ -112,6 +114,7 @@ namespace luciole {
     m_view->setKeepsKeyboard(false);
     m_view = nullptr;
     m_slot = {};
+    m_aimedAt = false;
     offer(nullptr);
     requestLeave();
   }
@@ -130,10 +133,11 @@ namespace luciole {
     if (!m_session) {
       return true;
     }
+    m_aimedAt = aimed == m_file;
     if (aimed == m_file && (shown || !covered)) {
       endHold(); // the list names the edited file again: the hold has nothing left to wait for
       if (shown) {
-        showView();
+        showHeld();
       } else if (textFocused()) {
         m_hooks.focusList(false); // keys typed now must not edit text out of sight
       }
@@ -141,7 +145,17 @@ namespace luciole {
       return false;
     }
     setShown(shown);
+    if (m_returnsUntil) {
+      if (std::chrono::steady_clock::now() < *m_returnsUntil) {
+        return false;
+      }
+      m_returnsUntil.reset();
+      m_holding = true;
+    }
     if (m_holding) {
+      if (shown) {
+        showHeld(); // the list cannot show the file, so nothing else brings the editor back
+      }
       if (!m_heldAim) {
         m_heldAim = aimed;
       }
@@ -154,7 +168,29 @@ namespace luciole {
     return !m_session;
   }
 
+  void PreviewEditController::showHeld() {
+    showView();
+    setShown(true);
+    if (std::exchange(m_takesKeyboard, false)) {
+      refocus();
+    }
+  }
+
   void PreviewEditController::watch(const DirectoryModel& model) {
+    // The list that is returned to is shown.
+    const auto& shownList = model.snapshot().location;
+    if (m_returnsUntil
+        && m_listed
+        && model.snapshot().status == DirectoryStatus::Ready
+        && (m_fromRecent ? shownList && shownList->isRecent() : shownList == m_listed->folder())) {
+      if (!rowOf(model, m_listed->file())) {
+        // Without the file, so the list cannot go back to it: the next other aim is a leave.
+        m_returnsUntil.reset();
+        m_holding = true;
+      } else if (m_fromRecent) {
+        (void)m_hooks.select(m_listed->file()); // the list opened anew, whose items are not the file by address
+      }
+    }
     if (!m_listed || m_session) {
       return;
     }
@@ -298,6 +334,7 @@ namespace luciole {
     m_identity = identity;
     m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
+    m_fromRecent = m_hooks.listsRecent(*m_file);
     m_savedShape.reset();
     m_leaving = false;
     m_notice = std::move(notice);
@@ -318,9 +355,8 @@ namespace luciole {
 
   void PreviewEditController::stop() {
     if (m_session) {
-      stay();
+      dropAwaited();
       settle();
-      noteRequest(false);
       m_stops = true;
       countTyped();
       apply(m_gate.stop());
@@ -338,7 +374,7 @@ namespace luciole {
     } else {
       m_replacing.reset();
     }
-    if (dismissCancelsLeave()) {
+    if (dismissed()) {
       return;
     }
     const auto result = m_gate.answer(editing::Answer::No);
@@ -489,6 +525,7 @@ namespace luciole {
             .goBack = [this] { goBack(); },
             .mayGoBack = [this] { return !m_history.empty(); },
             .line = m_line,
+            .leaving = [this] { return leaving(); },
             .wrapWanted = m_hooks.wrapChosen
                 ? [this, alive = std::weak_ptr<int>(m_alive)](bool prose, bool on) {
                     if (!alive.expired()) {

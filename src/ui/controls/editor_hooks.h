@@ -61,6 +61,9 @@ struct EditorHooks {
   // Go Back, and whether there is a place to go back to. The command is not there when either is unset.
   std::function<void()> goBack;
   std::function<bool()> mayGoBack;
+  // Whether the text is being left while keys for it are still being done: a paste then comes into it though the
+  // keyboard is elsewhere. Never when unset.
+  std::function<bool()> leaving;
   // Wrap Long Lines, to be on or off from now on: the application calls setWrapped(), as it may keep the choice for
   // other texts. The command is not there when unset, nor with an engine that breaks no lines.
   std::function<void(bool on)> wrapWanted;

@@ -37,14 +37,11 @@ namespace {
       }
       luciole::closePagesThen(
           gate, ids, [rigs](auto id) { return rigs[id]->editor->unsaved(); },
-          [this, rigs](auto id, std::function<void()> resume, bool dismissCancels) {
-            return rigs[id]->editor->leave(
-                [this, resume = std::move(resume)] {
-                  ++resumed;
-                  resume();
-                },
-                dismissCancels
-            );
+          [this, rigs](auto id, std::function<void()> resume) {
+            return rigs[id]->editor->leave([this, resume = std::move(resume)] {
+              ++resumed;
+              resume();
+            });
           },
           [this] { ++closed; }
       );

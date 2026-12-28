@@ -242,7 +242,7 @@ namespace {
     TEST_CHECK(files.read("box/a.txt") == "written elsewhere\n");
     rig.key(XKB_KEY_Escape);
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return rig.offered(); });
 
     rig.edit("b.txt");

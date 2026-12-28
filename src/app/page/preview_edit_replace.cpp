@@ -211,6 +211,7 @@ namespace luciole {
             m_remark.clear(); // what it said of the failure would hide where the copy is
           }
           if (m_gate.asking() || m_gate.pending() > 0) {
+            m_copied->asked = true;
             // The editor stays until the user has read where the text is: Save, pressed again, goes on.
             apply(m_gate.saveFinished(std::unexpected(m_copied->leaving)));
           } else {

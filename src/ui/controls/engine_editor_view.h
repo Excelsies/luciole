@@ -243,6 +243,7 @@ private:
   bool anchorsSettled() const;
   void restartBlink();
   void stopBlink();
+  void showCaret(bool shown);
   void needFrame();
   // The pointer alone changed what is to be drawn, which moves nothing.
   void needRedraw();

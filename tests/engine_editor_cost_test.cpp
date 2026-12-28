@@ -109,6 +109,13 @@ namespace {
     }
   };
 
+  // Past the first recovery copy, which comes soon after the first change, nothing is due for a long time.
+  void checkNothingDueSoon(const Editor& editor) {
+    Rig::until([&] { return editor.session.copiedBytes() > 0; });
+    const int due = TimerManager::instance().pollTimeoutMs();
+    TEST_CHECK(due < 0 || due > 5000); // -1: no timer at all
+  }
+
   void settleMemory() {
     Rig::pump();
     waitForBackgroundJobs();
@@ -326,7 +333,7 @@ namespace {
       }
       std::println("{} kB here, {} kB in the engine", held.back().first, held.back().second);
     }
-    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    checkNothingDueSoon(editor);
     if (::test::budgetEnforced() && wraps) {
       for (std::size_t i = 0; i < 2; ++i) {
         TEST_CHECK(costs[1][i].middle < costs[0][i].middle + 5);
@@ -369,7 +376,7 @@ namespace {
     settleMemory();
     const auto with = memory();
     const auto engineWith = memory(pid);
-    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    checkNothingDueSoon(editor);
     editor.view->retract(extension);
     std::println(
         "{} marks, {} elements: placed in {:.1f} ms, {} kB more here, {} kB more in the engine", lines, lines / 100,
@@ -416,7 +423,7 @@ namespace {
     const auto opened = std::chrono::duration<double, std::milli>(Clock::now() - opening).count();
     TEST_CHECK(!editor.view->lineHidden(44));
     settleMemory();
-    TEST_CHECK(TimerManager::instance().pollTimeoutMs() > 5000); // only the recovery copy is due
+    checkNothingDueSoon(editor);
     const auto with = memory();
     std::println(
         "fold all of {} lines: {:.1f} ms, {} kB more here, {} kB more in the engine", lines, folded,

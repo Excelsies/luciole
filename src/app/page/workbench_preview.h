@@ -150,6 +150,7 @@ namespace luciole {
     ColumnPreviewView& m_view;
     WorkbenchPreviewWorkers m_workers;
     bool m_playback = false;
+    bool m_uncovers = false; // the expanded preview gives way to the editor at the next placing
     Hooks m_hooks;
     PreviewEditController* m_editor = nullptr;
     PreviewDiffController* m_changes = nullptr;

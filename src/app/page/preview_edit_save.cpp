@@ -17,25 +17,29 @@ namespace luciole {
     m_refusal.clear();
     if (copyWritten()) {
       m_notice = m_copied->notice;
+      m_copied->asked = false;
       apply(m_gate.saveFinished(editing::SaveSucceeded{}));
       return;
     }
-    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive),
-                            agreed = std::exchange(m_agreed, std::nullopt)](PreviewEditSession::SaveBytes save) {
+    m_session->requestSave([this, alive = std::weak_ptr<int>(m_alive), agreed = std::exchange(m_agreed, std::nullopt),
+                            said = closedQuestionSentence()](PreviewEditSession::SaveBytes save) {
       if (!alive.expired()) {
         m_saveRevision = save.revision;
         m_saveRemark = std::move(save.remark);
-        saveBytes(std::move(save.bytes), agreed);
+        saveBytes(std::move(save.bytes), agreed, said);
       }
     });
   }
 
-  void
-  PreviewEditController::saveBytes(std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed) {
+  void PreviewEditController::saveBytes(
+      std::expected<std::string, std::string> bytes, const std::optional<OnDisk>& agreed, const std::string& said
+  ) {
     if (!bytes) {
       // The text cannot be written as the file is: nothing was written, and the editor keeps the text.
       m_replacing.reset();
-      apply(m_gate.saveFinished(std::unexpected(std::move(bytes.error()))));
+      // When the engine stopped or failed under this save, Save does another thing from now on, and that is said.
+      auto now = closedQuestionSentence();
+      apply(m_gate.saveFinished(std::unexpected(now.empty() || now == said ? std::move(bytes.error()) : now)));
       return;
     }
     if (m_session->savesCopy()) {

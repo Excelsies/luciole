@@ -77,6 +77,11 @@ namespace luciole {
     }
   }
 
+  void EditorLine::waitsForText() {
+    m_forText = true;
+    waitsItself();
+  }
+
   void EditorLine::add(Item next) {
     m_waiting.push_back(std::move(next));
     if (!m_patience.active()) {
@@ -94,10 +99,14 @@ namespace luciole {
     }
     m_held = nullptr;
     m_itself = false;
+    const bool text = std::exchange(m_forText, false);
     if (m_waiting.empty()) {
       m_patience.stop();
     }
     goOn();
+    if (text && m_waiting.empty() && onEmptied) {
+      onEmptied();
+    }
   }
 
   // From the main loop: whoever ends a turn is not done yet itself, and a dialog that closes is gone by then.
@@ -134,7 +143,7 @@ namespace luciole {
     } else {
       std::get<Step>(step)(now);
     }
-    if (last && *self != nullptr && m_waiting.empty() && onEmptied) {
+    if (last && *self != nullptr && !owes() && onEmptied) {
       onEmptied();
     }
   }
@@ -145,6 +154,7 @@ namespace luciole {
   void EditorLine::giveItem(const auto& to, const auto& item) {
     const auto self = m_self;
     m_itself = false; // it is done now, unless it asks for something itself
+    m_forText = false;
     m_gives = true;
     const auto taker = to; // which may end the line, and itself with it
     const bool taken = taker && taker(item);
@@ -161,8 +171,16 @@ namespace luciole {
     m_patience.stop();
     const auto gone = std::exchange(m_waiting, {}).size() + (std::exchange(m_itself, false) ? 1 : 0);
     m_held = nullptr;
-    if (gone > 0 && onGivenUp) {
+    m_forText = false;
+    if (gone == 0) {
+      return;
+    }
+    const auto self = m_self;
+    if (onGivenUp) {
       onGivenUp(gone);
+    }
+    if (*self != nullptr && m_waiting.empty() && onEmptied) {
+      onEmptied();
     }
   }
 } // namespace luciole

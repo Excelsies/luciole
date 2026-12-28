@@ -244,13 +244,19 @@ void EngineEditorView::copy(const Turn& turn) {
 }
 
 void EngineEditorView::cut(const Turn& turn) {
+  const bool takes = !std::ranges::all_of(rows().selections, &incant::Selection::empty) && !m_text.closed();
   copyThen(turn, [this, turn] { act(turn, request::insert({}), true); });
+  if (takes) {
+    m_line->waitsForText(); // what leaves the text is owed to it until then, as a key would be
+  }
 }
 
 void EngineEditorView::paste(const Turn& turn) {
   const auto losses = m_focusLosses;
-  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn,
-                                    losses](std::optional<std::string> text) {
+  const auto answered = std::make_shared<bool>(false);
+  m_clipboard.requestClipboardText([this, alive = std::weak_ptr<int>(m_alive), turn = turn, losses,
+                                    answered](std::optional<std::string> text) {
+    *answered = true;
     if (alive.expired() || !text) {
       return;
     }
@@ -258,11 +264,16 @@ void EngineEditorView::paste(const Turn& turn) {
     if (text->empty()) {
       return;
     }
-    if (losses != m_focusLosses || !m_area->focused() || !visible()) {
+    const bool elsewhere = losses != m_focusLosses || !m_area->focused() || !visible();
+    if (elsewhere && !(hooks.leaving && hooks.leaving())) {
       say(i18n::tr("editing.keys.given-up")); // the keyboard went elsewhere while the clipboard answered
       return;
     }
     setComposing({}, 0);
     act(turn, request::insert(*text), true);
   });
+  // What a paste brings is owed to the text for as long as a key would be.
+  if (!*answered) {
+    m_line->waitsForText();
+  }
 }

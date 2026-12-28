@@ -58,7 +58,7 @@ EngineEditorView::EngineEditorView(
   m_layer->setHitTestVisible(false);
   m_textBatch = static_cast<GlyphBatchNode*>(m_layer->addChild(std::make_unique<GlyphBatchNode>()));
   m_caretBatch = static_cast<GlyphBatchNode*>(m_layer->addChild(std::make_unique<GlyphBatchNode>()));
-  m_caretBatch->setVisible(false);
+  m_caretBatch->setOpacity(0);
   m_gutterBatch = static_cast<GlyphBatchNode*>(addChild(std::make_unique<GlyphBatchNode>()));
   m_gutterBatch->setHitTestVisible(false);
   m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
@@ -639,11 +639,14 @@ std::optional<LayoutRect> EngineEditorView::caretRect() const {
   return out;
 }
 
+// By its opacity, which only repaints: a change of visibility lays the window out.
+void EngineEditorView::showCaret(bool shown) { m_caretBatch->setOpacity(shown ? 1.0F : 0.0F); }
+
 void EngineEditorView::restartBlink() {
   m_caretOn = true;
   m_blinks = 0;
   const bool blinks = m_area->focused() && visible();
-  m_caretBatch->setVisible(blinks);
+  showCaret(blinks);
   if (!blinks) {
     m_blinkTimer.stop();
     return;
@@ -652,7 +655,7 @@ void EngineEditorView::restartBlink() {
     m_blinkTimer.startRepeating(kBlinkInterval, [this] {
       m_blinks += m_caretOn ? 1 : 0;
       m_caretOn = !m_caretOn;
-      m_caretBatch->setVisible(m_caretOn && m_area->focused());
+      showCaret(m_caretOn && m_area->focused());
       if (m_caretOn && m_blinks >= kMostBlinks) {
         m_blinkTimer.stop();
       }
@@ -663,7 +666,7 @@ void EngineEditorView::restartBlink() {
 void EngineEditorView::stopBlink() {
   m_blinkTimer.stop();
   m_caretOn = false;
-  m_caretBatch->setVisible(false);
+  m_caretBatch->setOpacity(0);
 }
 
 void EngineEditorView::doLayout(Renderer& renderer) {

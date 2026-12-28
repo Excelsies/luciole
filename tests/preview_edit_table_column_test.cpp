@@ -222,7 +222,7 @@ namespace {
     rig.select("c.csv");
     rig.frames([&] { return rig.question.has_value(); });
     TEST_CHECK(rig.asks == 2 && rig.question->name == "b.csv");
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return offeredTable(rig) && rig.slot().nameLabel().text() == "c.csv"; });
     TEST_CHECK(files.read("b.csv") == "name,size\nbeta,2\n" && !rig.editor->gate().editing());
 
@@ -242,9 +242,26 @@ namespace {
     setCell(rig, 0, 0, "omega");
     TEST_CHECK(rig.key(XKB_KEY_Escape));
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     rig.frames([&] { return offeredTable(rig); });
     TEST_CHECK(files.read("a.csv") == "name,size\nalpha,10\n" && rig.asks == 4);
+
+    // Closing the question without a choice stays with the table, after another file and after Stop Editing.
+    editTable(rig, "a.csv");
+    setCell(rig, 0, 0, "omega");
+    for (const bool stop : {false, true}) {
+      if (stop) {
+        rig.click(rig.slot().stopEditingButton());
+      } else {
+        rig.select("b.csv");
+      }
+      rig.frames([&] { return rig.question.has_value(); });
+      rig.dismiss();
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.editor->unsaved() && table(rig) != nullptr && table(rig)->editable());
+      TEST_CHECK(rig.slot().nameLabel().text() == "a.csv");
+      TEST_CHECK(files.read("a.csv") == "name,size\nalpha,10\n");
+    }
   }
 
   // The grid and the cell field report the keyboard through the seam, so the page's shortcuts and type-ahead stand

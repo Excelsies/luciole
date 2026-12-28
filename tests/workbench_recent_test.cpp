@@ -252,7 +252,7 @@ namespace {
     rig.type("2");
     TEST_CHECK(!rig.editor->leave([&] { ++resumed; }));
     rig.frames([&] { return rig.question.has_value(); });
-    rig.answerNo();
+    rig.chooseNo();
     TEST_CHECK(resumed == 1 && folder.files.read("report.txt") == "1hello\n");
   }
 

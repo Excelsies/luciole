@@ -168,7 +168,9 @@ namespace luciole {
       return;
     }
     // The controller keeps the session while the engine takes the file; another offer drops both.
-    m_engineOpening = std::make_unique<EngineEditSession>(std::move(*engine));
+    m_engineOpening = std::make_unique<EngineEditSession>(
+        std::move(*engine), m_copyInterval.value_or(EngineEditSession::kCopyInterval)
+    );
     m_engineOpening->open(
         m_offer->entry.name, std::move(file->bytes),
         [this, identity = file->identity, place = std::move(file->place),

@@ -191,10 +191,12 @@ void EngineEditorView::rowsHeard() {
 }
 
 std::uint32_t EngineEditorView::goalLine() const {
-  auto line = *m_wrap->goal;
+  // Never past the last line, whose first row is where such a goal stands.
+  const auto goal = std::min(*m_wrap->goal, rows().lineCount - 1);
+  auto line = goal;
   if (m_folds) {
     for (const auto& fold : m_folds->closed) {
-      if (fold.header < line && *m_wrap->goal <= fold.last) {
+      if (fold.header < line && goal <= fold.last) {
         line = fold.header;
       }
     }
@@ -204,7 +206,7 @@ std::uint32_t EngineEditorView::goalLine() const {
 
 void EngineEditorView::standAtGoal() {
   const auto goal = goalLine();
-  std::uint32_t row = m_lineRows.shownAt(std::min(goal, rows().lineCount - 1));
+  std::uint32_t row = m_lineRows.shownAt(goal);
   if (laidOut()) {
     const auto& known = rows().rows;
     auto at = std::ranges::upper_bound(known, goal, {}, &incant::Row::line);

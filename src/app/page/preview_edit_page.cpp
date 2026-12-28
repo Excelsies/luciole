@@ -168,8 +168,8 @@ namespace {
     page.popupDispatcher().setFocus((*dialog)->field().inputArea());
   }
 
-  void showFile(PageContext& page, const luciole::Location& file) {
-    const auto parent = file.parent();
+  void showFile(PageContext& page, const luciole::Location& file, const std::optional<luciole::Location>& list) {
+    const auto parent = list ? list : file.parent();
     if (!parent) {
       return;
     }
@@ -270,7 +270,12 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
           },
       .menu = [&page](const auto& groups, LayoutRect at) { showCommands(page, groups, at); },
       .uses = [&page](auto uses) { showUses(page, std::move(uses)); },
-      .open = [&page](const luciole::Location& file) { showFile(page, file); },
+      .open = [&page](
+                  const luciole::Location& file, const std::optional<luciole::Location>& list
+              ) { showFile(page, file, list); },
+      .showEditor = [&page] { page.showViewMode(luciole::ViewMode::Workbench); },
+      .listsRecent =
+          [&page](const luciole::Location& file) { return luciole::listsRecentFile(page.browser().model(), file); },
       .redrawNeeded = std::move(redraw),
       .scripts = std::move(scripts),
       .link = std::move(launch),
@@ -302,9 +307,7 @@ PageEditing pageEditing(luciole::PreviewEditController& editor) {
       .missing = [&editor](const luciole::Location& file) { return editor.missing(file); },
       .unsaved = [&editor] { return editor.unsaved(); },
       .saving = [&editor] { return editor.saving(); },
-      .leave = [&editor](
-                   std::function<void()> resume, bool dismissCancels
-               ) { return editor.leave(std::move(resume), dismissCancels); },
+      .leave = [&editor](std::function<void()> resume) { return editor.leave(std::move(resume)); },
       .keepQuestion = [&editor] { editor.keepQuestion(); },
   };
 }

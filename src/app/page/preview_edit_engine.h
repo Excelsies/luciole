@@ -71,10 +71,11 @@ namespace luciole {
 
   // A text file edited through the text engine, which holds the text.
   //
-  // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory, at most
-  // once in kCopyInterval and only when the text changed since the copy before. When the engine stops, that copy is
-  // what is left; when it fails on this text only, it still gives the text. Either way the editor takes no more changes
-  // and says so, and a save writes a copy beside the file, never the file.
+  // While there are unsaved changes, a copy of the text goes to a file without a name in the state directory: the first
+  // one kFirstCopyDelay after the first change, or after the first one since a save left nothing unsaved, and later
+  // ones at most once in kCopyInterval, only when the text changed since the copy before. When the engine stops, that
+  // copy is what is left; when it fails on this text only, it still gives the text. Either way the editor takes no more
+  // changes and says so, and a save writes a copy beside the file, never the file.
   class EngineEditSession final : public PreviewEditSession {
   public:
     // Why the engine did not take a file.
@@ -85,6 +86,7 @@ namespace luciole {
     };
     using Opened = std::move_only_function<void(std::expected<void, Refusal> result)>;
 
+    static constexpr auto kFirstCopyDelay = std::chrono::seconds(5);
     static constexpr auto kCopyInterval = std::chrono::seconds(60);
 
     explicit EngineEditSession(
@@ -125,7 +127,8 @@ namespace luciole {
     bool working() const override { return m_formatting && m_formatting->running(); }
     void saved(std::uint64_t revision) override;
     FileShape shape(std::string_view bytes) const override;
-    bool savesCopy() const override { return m_text.closed(); }
+    // A stopped engine answers what was asked before it closes its texts, so either tells.
+    bool savesCopy() const override { return m_text.closed() || m_text.stopped(); }
     std::string closedSentence() const override;
     bool mayReplaceChanged() const override { return true; }
     bool mayReload() const override { return !m_text.modified() && !m_text.closed(); }
