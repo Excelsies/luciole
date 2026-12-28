@@ -136,16 +136,12 @@ namespace luciole {
       wait();
     }
     const auto now = turn();
-    m_delivers = true;
     if (auto* const key = std::get_if<Key>(&step)) {
       give(*key);
     } else if (auto* const text = std::get_if<Text>(&step)) {
       give(*text);
     } else {
       std::get<Step>(step)(now);
-    }
-    if (*self != nullptr) {
-      m_delivers = false;
     }
     if (last && *self != nullptr && !owes() && onEmptied) {
       onEmptied();

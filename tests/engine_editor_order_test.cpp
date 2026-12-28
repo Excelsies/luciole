@@ -564,14 +564,15 @@ namespace {
     page.clipboard.answer();
     page.calm();
     TEST_CHECK(page.content() == before);
+    TEST_CHECK(page.dropped == std::vector<std::size_t>{0}); // the paste is told of, as a waiting key is
     engine.delay(200, 200, 1);
     page.offerStep(letter('X'));
     page.offerStep(key("Ctrl+d", 'd', kCtrl)); // which goes by the text there is then
-    TEST_CHECK(page.dropped.empty() && !page.view->settled());
+    TEST_CHECK(page.dropped.size() == 1 && !page.view->settled());
     page.line->giveUp();
     page.calm();
     engine.delay(0, 0, 1);
-    TEST_CHECK(page.dropped == std::vector<std::size_t>{2});
+    TEST_CHECK((page.dropped == std::vector<std::size_t>{0, 2}));
     TEST_CHECK(page.text->rows().selections == std::vector{caret(selected.front().head + 1)});
   }
 

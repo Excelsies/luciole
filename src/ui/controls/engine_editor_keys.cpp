@@ -244,7 +244,11 @@ void EngineEditorView::copy(const Turn& turn) {
 }
 
 void EngineEditorView::cut(const Turn& turn) {
+  const bool takes = !std::ranges::all_of(rows().selections, &incant::Selection::empty) && !m_text.closed();
   copyThen(turn, [this, turn] { act(turn, request::insert({}), true); });
+  if (takes) {
+    m_line->waitsForText(); // what leaves the text is owed to it until then, as a key would be
+  }
 }
 
 void EngineEditorView::paste(const Turn& turn) {
@@ -268,8 +272,8 @@ void EngineEditorView::paste(const Turn& turn) {
     setComposing({}, 0);
     act(turn, request::insert(*text), true);
   });
-  // One that stood in the line was typed for this text, and is owed to it for as long as a key would be.
-  if (!*answered && m_line->delivers()) {
+  // What a paste brings is owed to the text for as long as a key would be.
+  if (!*answered) {
     m_line->waitsForText();
   }
 }

@@ -67,8 +67,6 @@ namespace luciole {
     bool waits() const noexcept { return !m_waiting.empty(); }
     // Something that was typed is not done yet: keys wait, or a text is on its way, see waitsForText().
     bool owes() const noexcept { return !m_waiting.empty() || m_forText; }
-    // Whether this call is made to do what stood in the line.
-    bool delivers() const noexcept { return m_delivers || m_gives; }
     // The turn there is, or a new one before all that waits: for what goes on with, or is itself, the next thing done.
     Turn turn();
     // Does the step now when the line is idle or the key whose turn it is asks for it, as Enter in a menu does, and
@@ -106,7 +104,6 @@ namespace luciole {
     std::chrono::milliseconds m_wait;
     Timer m_patience; // runs while something waits
     bool m_gives = false;
-    bool m_delivers = false;
     bool m_goesOn = false;
     std::shared_ptr<EditorLine*> m_self = std::make_shared<EditorLine*>(this); // for turns that end after the line
   };
