@@ -1044,7 +1044,7 @@ foreach entry : test_table
   if name in with_lines_broken
     test(name + '-wrapped', exe,
       timeout: entry.get('timeout', 30),
-      env: test_env + ['LUCIOLE_TEST_WRAPPED=1'],
+      env: test_env + ['LUCIOLE_TEST_WRAPPED=1'], is_parallel: entry.get('parallel', true),
       suite: entry.get('suite', []), depends: test_depends,
     )
   endif
