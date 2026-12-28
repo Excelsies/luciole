@@ -620,7 +620,8 @@ namespace {
     rig.frames([&] { return ended; });
     rig.settle();
     TEST_CHECK(rig.content() == "fn new() { new(); }\n"); // the places are of an older text
-    files.write("b.rs", "fn own() {}\n");
+    // Not written again: a listing that hears of it once the edit is asked for drops that request.
+    TEST_CHECK(files.read("b.rs") == "fn own() {}\n");
     rig.key(XKB_KEY_Escape);
     rig.idle();
     rig.edit("b.rs");
