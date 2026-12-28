@@ -65,7 +65,7 @@ Standard Meson prefix, directory, LTO and sanitizer options apply. GNU LTO needs
 
 ### Incant engine
 
-`incant-engine` is the program behind the Incant editor and the view of changes, a separate MIT-licensed Rust program without third-party crates. Luciole bundles it: `subprojects/incant-editor.wrap` pins the commit of its source, and `subprojects/packagefiles/incant-editor/` builds it with `cargo build --release --locked --offline`. Building it needs cargo 1.85 or newer. Without the engine Luciole edits text in its own editor, Settings says that the engine was not found, and there is no view of changes.
+`incant-engine` is the program behind the Incant editor and the view of changes, a separate MIT-licensed Rust program without third-party crates. Luciole bundles it: `subprojects/incant-editor.wrap` pins the commit of its source, and `subprojects/packagefiles/incant-editor/` builds it with `cargo build --release --locked --offline`. Building it needs cargo 1.88 or newer. Without the engine Luciole edits text in its own editor, Settings says that the engine was not found, and there is no view of changes.
 
 `meson setup` fetches the source with git when `subprojects/incant-editor` is missing. A build without network access provides it beforehand, in one of two ways:
 

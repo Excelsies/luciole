@@ -302,9 +302,9 @@ incant_dep = declare_dependency(link_with: incant_lib, include_directories: src_
 incant_opt = get_option('incant')
 incant_built = []
 incant_state = 'disabled'
-cargo = find_program('cargo', native: true, version: '>=1.85', required: incant_opt)
+cargo = find_program('cargo', native: true, version: '>=1.88', required: incant_opt)
 if not incant_opt.disabled()
-  incant_state = 'not built: cargo 1.85 or newer was not found'
+  incant_state = 'not built: cargo 1.88 or newer was not found'
 endif
 if cargo.found()
   incant_project = subproject('incant-editor', required: incant_opt)

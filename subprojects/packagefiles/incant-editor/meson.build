@@ -2,7 +2,7 @@
 # nothing is downloaded.
 project('incant-editor', license: 'MIT', meson_version: '>=1.1')
 
-cargo = find_program('cargo', native: true, version: '>=1.85')
+cargo = find_program('cargo', native: true, version: '>=1.88')
 python = find_program('python3', native: true)
 
 # Cargo's depfile lists the Rust sources; the manifests are named here.
