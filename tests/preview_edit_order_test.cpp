@@ -944,6 +944,30 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "Zone\n");
   }
 
+  // A paste that is answered after the view was taken away is dropped, and the bar says so.
+  void saysThatAPasteWithoutAViewIsDropped(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "one\n");
+    EngineRig rig(files, capture);
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    rig.clipboard.hold = true;
+    rig.clipboard.text = "Z";
+    rig.key('v', KeyMod::Ctrl);
+    TEST_CHECK(rig.clipboard.waiting() == 1);
+    rig.unmount();
+    rig.clipboard.hold = false;
+    rig.clipboard.answer();
+    rig.frames([&] { return rig.question.has_value(); });
+    rig.dismiss();
+    rig.mount();
+    rig.frames([&] { return view(rig) != nullptr; });
+    rig.idle();
+    TEST_CHECK(rig.bar().notice == kGivenUp);
+    TEST_CHECK(rig.content() == "1one\n");
+  }
+
   // Keys typed while another file is on its way are for that one: staying with this file drops them, and says so.
   void dropsKeysForAnotherFile(::test::SceneCapture& capture) {
     const Files files;
@@ -1001,5 +1025,6 @@ int main() {
   waitsForACut(*capture, engine);
   saysThatTextForAHiddenViewIsDropped(*capture);
   dropsKeysForAnotherFile(*capture);
+  saysThatAPasteWithoutAViewIsDropped(*capture);
   return 0;
 }
