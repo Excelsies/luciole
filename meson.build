@@ -297,6 +297,32 @@ incant_lib = static_library('luciole-incant',
 )
 incant_dep = declare_dependency(link_with: incant_lib, include_directories: src_inc, dependencies: [gio, noctalia_ui_dep])
 
+# The engine itself, built from the pinned sources of subprojects/incant-editor.wrap. A copy at the top of the build
+# folder is found by a Luciole that is not installed, as any engine beside the executable is.
+incant_opt = get_option('incant')
+incant_built = []
+incant_state = 'disabled'
+cargo = find_program('cargo', native: true, version: '>=1.85', required: incant_opt)
+if not incant_opt.disabled()
+  incant_state = 'not built: cargo 1.85 or newer was not found'
+endif
+if cargo.found()
+  incant_project = subproject('incant-editor', required: incant_opt)
+  incant_state = 'not built: subprojects/incant-editor could not be fetched or configured'
+  if incant_project.found()
+    incant_engine = incant_project.get_variable('incant_engine')
+    incant_copy = find_program('cp', native: true)
+    incant_built = [custom_target('incant-engine-beside',
+      input: incant_engine,
+      output: 'incant-engine',
+      command: [incant_copy, '@INPUT@', '@OUTPUT@'],
+      build_by_default: true,
+    )]
+    incant_state = 'built and installed'
+  endif
+endif
+summary('Incant editor engine', incant_state)
+
 libarchive = dependency('libarchive')
 liblzma = dependency('liblzma', version: '>=5.4.0')
 zlib = dependency('zlib')

@@ -212,6 +212,7 @@ stdenv.mkDerivation (finalAttrs: {
   '';
   mesonFlags = [
     "-Dtests=disabled"
+    (lib.mesonEnable "incant" false) # its source is fetched, which a Nix build cannot
     (lib.mesonOption "build_revision" buildRevision)
   ];
   passthru.glycinLoaders = glycin-loaders;
