@@ -188,6 +188,7 @@ namespace luciole {
     };
     m_text.onClosed = [this] {
       m_copyTimer.stop();
+      m_neverSent = m_events.typedAhead && m_events.typedAhead();
       sayClosed();
     };
   }
@@ -204,9 +205,11 @@ namespace luciole {
     if (!m_copy) {
       return i18n::tr("editing.engine.stopped-without-copy");
     }
-    return m_copyRevision == m_text.revision() ? i18n::tr("editing.engine.stopped-with-copy")
-                                               : i18n::tr("editing.engine.stopped-with-older-copy", "time", m_copyTime);
+    return copyMisses() ? i18n::tr("editing.engine.stopped-with-older-copy", "time", m_copyTime)
+                        : i18n::tr("editing.engine.stopped-with-copy");
   }
+
+  bool EngineEditSession::copyMisses() const { return m_neverSent || m_copyRevision != m_text.revision(); }
 
   void EngineEditSession::sayClosed() {
     if (m_events.refused) {
@@ -748,7 +751,7 @@ namespace luciole {
     using Reply = std::expected<std::string, std::string>;
     m_missing.clear();
     if (m_text.stopped() && m_copy) {
-      if (m_copyRevision != m_text.revision()) {
+      if (copyMisses()) {
         m_missing = i18n::tr("editing.engine.missing-after", "time", m_copyTime);
       }
       const std::weak_ptr<int> alive = m_alive;

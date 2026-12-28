@@ -2375,6 +2375,55 @@ namespace {
     }
   }
 
+  // Keys that waited behind a paste when the engine stopped were never sent: the copy holds all that the engine got,
+  // and the bar and the questions say all the same that what was typed after it is missing. The paste is answered after
+  // the stop, or not before the line gives it up.
+  void saysThatWaitingKeysAreMissing(::test::SceneCapture& capture) {
+    for (const bool answered : {true, false}) {
+      std::println("the paste is answered: {}", answered);
+      const Files files;
+      files.write("a.txt", "text\n");
+      EngineRig rig(files, capture);
+      rig.editor->setCopyInterval(std::chrono::minutes(1));
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.settle();
+      framesFor(rig, std::chrono::seconds(6));
+      rig.clipboard.hold = true;
+      rig.clipboard.text = "Z";
+      TEST_CHECK(rig.key('v', KeyMod::Ctrl));
+      rig.type("2");
+      TEST_CHECK(rig.clipboard.waiting() == 1);
+      TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+      rig.frames([&] { return rig.bar().notice.contains("The text engine stopped."); });
+      std::println("  at the stop: {}", rig.bar().notice);
+      TEST_CHECK(tellsWhatIsMissing(rig.bar().notice));
+      if (answered) {
+        rig.clipboard.hold = false;
+        rig.clipboard.answer();
+      }
+      TEST_CHECK(!rig.editor->leave([] {}));
+      if (!answered) {
+        framesFor(rig, std::chrono::seconds(11)); // the line waits 10 s for the paste
+      }
+      rig.frames([&] { return rig.question.has_value(); });
+      std::println("  asked: {}", rig.question->sentence);
+      TEST_CHECK(tellsWhatIsMissing(rig.question->sentence));
+      rig.answerSave();
+      if (rig.question && !rig.question->sentence.contains("a (rescued).txt")) {
+        rig.answerSave();
+      }
+      TEST_CHECK(rig.question && rig.question->sentence.contains("a (rescued).txt"));
+      std::println("  written: {}", rig.question->sentence);
+      TEST_CHECK(tellsWhatIsMissing(rig.question->sentence));
+      TEST_CHECK(files.read("a (rescued).txt") == "1text\n");
+      rig.dismiss();
+      rig.idle();
+      std::println("  bar after: {}", rig.bar().notice);
+      TEST_CHECK(tellsWhatIsMissing(rig.bar().notice));
+    }
+  }
+
   // Whether the label has the lines for all of its text.
   bool shownWhole(Rig& rig, const Label& label) {
     const auto lines =
@@ -2605,6 +2654,7 @@ int main(int argc, char** argv) {
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
   saysWhatTheCopyMisses(*capture);
+  saysThatWaitingKeysAreMissing(*capture);
   namesALongPlace(*capture);
   countsTheLinesOfTheFile(*capture);
   fallsBack(*capture);

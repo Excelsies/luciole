@@ -48,6 +48,8 @@ namespace luciole {
     std::function<std::vector<EditorCommand>(std::uint32_t position)> actions = nullptr;
     std::function<void(bool formatted)> formattedWanted = nullptr;        // the view's key for the switch
     std::function<void(const std::string& address)> linkOpened = nullptr; // a click on a link of the formatted text
+    // Something typed for this text is not in it yet.
+    std::function<bool()> typedAhead = nullptr;
   };
 
   // What the facts line counts in a file: the lines of a text, or the rows and columns of a table.
