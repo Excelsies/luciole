@@ -373,7 +373,7 @@ namespace {
     disk.replace("XoneY", kSecond, 3);
     const auto revision = disk.revision();
     TEST_CHECK(!listing.see(late, revision, false).changed);
-    std::this_thread::sleep_for(std::chrono::milliseconds(200)); // the look read the file; its end is not delivered
+    luciole::waitForBackgroundJobs(); // the look read the file; its end is not delivered
     disk.write("other", kSecond, 4);
     TEST_CHECK(!listing.see(disk.listed(), revision, false).changed);
     disk.untilLooks(1);
@@ -424,7 +424,7 @@ namespace {
       if (ended) {
         untilHeard(disk, heard); // nothing else moved, so this is its end
       } else {
-        std::this_thread::sleep_for(std::chrono::milliseconds(200)); // it read the file; its end is not delivered
+        luciole::waitForBackgroundJobs(); // it read the file; its end is not delivered
       }
       std::filesystem::rename(disk.path, away);
       std::this_thread::sleep_for(std::chrono::milliseconds(200));

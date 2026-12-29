@@ -1978,7 +1978,9 @@ namespace {
       rig.edit("a.txt");
       rig.type("1");
       rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.failed-on-file"); });
-      TEST_CHECK(rig.key('s', KeyMod::Ctrl) && rig.editor->saving());
+      // Without a frame, so that the copy is still being written when the leave comes.
+      TEST_CHECK(rig.route({.sym = 's', .utf32 = 0, .modifiers = KeyMod::Ctrl, .pressed = true, .preedit = false}));
+      TEST_CHECK(rig.editor->saving());
       TEST_CHECK(!rig.editor->leave([] {}));
       rig.frames([&] { return rig.question.has_value(); });
       TEST_CHECK(rig.question->sentence == i18n::tr("editing.engine.copy-saved-leaving", "name", "a (rescued).txt"));
@@ -2016,10 +2018,10 @@ namespace {
       rig.clipboard.text = "Z";
       TEST_CHECK(rig.key('v', KeyMod::Ctrl) && rig.clipboard.waiting() == 1);
       rig.type("x");
-      rig.click(rig.slot().saveButton());
+      rig.press(rig.slot().saveButton()); // with no frame, the copy is still being written when the leave comes
       TEST_CHECK(rig.editor->saving());
       if (stop) {
-        rig.click(rig.slot().stopEditingButton());
+        rig.press(rig.slot().stopEditingButton());
       } else {
         TEST_CHECK(!rig.editor->leave([] {}));
       }
@@ -2497,9 +2499,13 @@ namespace {
   void changedWithACopy(EngineRig& rig, const Files& files) {
     rig.editor->setCopyInterval(std::chrono::milliseconds(20));
     rig.edit("a.txt");
+    heldCopy.hold(1);
     rig.type("1");
     rig.settle();
-    framesFor(rig, std::chrono::milliseconds(500));
+    rig.frames([&] { return heldCopy.waits.load(); });
+    heldCopy.goes = true;
+    luciole::waitForBackgroundJobs();
+    rig.frame(); // the session has the copy
     files.write("a.txt", "theirs, longer\n");
     rig.frames([&] { return !rig.bar().notice.empty(); });
   }
