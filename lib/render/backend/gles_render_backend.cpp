@@ -5,10 +5,13 @@
 #include "render/backend/gles_framebuffer.h"
 #include "render/core/shader_program.h"
 #include "render/core/texture_manager.h"
+#include "render/core/texture_revisions.h"
+#include "render/frame_history.h"
 #include "render/gl_shared_context.h"
 #include "render/render_target.h"
 
 #include <GLES2/gl2.h>
+#include <algorithm>
 #include <array>
 #include <charconv>
 #include <chrono>
@@ -17,6 +20,7 @@
 #include <string>
 #include <string_view>
 #include <utility>
+#include <vector>
 #include <wayland-egl.h>
 
 namespace {
@@ -71,8 +75,7 @@ void main() {
     return std::format("EGL error 0x{:04x}", static_cast<unsigned>(error));
   }
 
-  bool hasGlExtension(std::string_view name) {
-    const char* extensions = reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS));
+  bool hasExtension(const char* extensions, std::string_view name) {
     if (extensions == nullptr || name.empty()) {
       return false;
     }
@@ -94,6 +97,10 @@ void main() {
       pos = end + 1;
     }
     return false;
+  }
+
+  bool hasGlExtension(std::string_view name) {
+    return hasExtension(reinterpret_cast<const char*>(glGetString(GL_EXTENSIONS)), name);
   }
 
   // Major version from a GLES GL_VERSION string ("OpenGL ES 3.2 Mesa 26.1.6"); 0 when unparseable.
@@ -312,6 +319,17 @@ void GlesRenderBackend::initialize(GlSharedContext& shared) {
 
   verifyRequiredGlCapabilities();
 
+  const char* eglExtensions = eglQueryString(m_display, EGL_EXTENSIONS);
+  m_hasBufferAge = hasExtension(eglExtensions, "EGL_EXT_buffer_age");
+  m_swapWithDamage = nullptr;
+  for (const auto& [extension, function] :
+       {std::pair{"EGL_KHR_swap_buffers_with_damage", "eglSwapBuffersWithDamageKHR"},
+        std::pair{"EGL_EXT_swap_buffers_with_damage", "eglSwapBuffersWithDamageEXT"}}) {
+    if (m_swapWithDamage == nullptr && hasExtension(eglExtensions, extension)) {
+      m_swapWithDamage = reinterpret_cast<PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC>(eglGetProcAddress(function));
+    }
+  }
+
   m_viewportValid = false;
   m_blendMode.reset();
   m_scissorEnabled = false;
@@ -332,7 +350,7 @@ bool GlesRenderBackend::makeCurrentNoSurface() {
 
   if (eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_context) != EGL_TRUE) {
     // Genuine context loss (e.g. NVIDIA video-memory purge on resume) makes this fail. Skip the
-    // GPU work rather than throwing across the C ABI; graphicsResetStatus() drives the rebuild.
+    // GPU work rather than throwing across the C ABI.
     kLog.warn("eglMakeCurrent(EGL_NO_SURFACE) failed ({}); skipping GPU work", eglErrorDetail(eglGetError()));
     return false;
   }
@@ -353,7 +371,7 @@ bool GlesRenderBackend::makeCurrent(RenderTarget& target) {
   if (eglMakeCurrent(m_display, surface.eglSurface(), surface.eglSurface(), m_context) != EGL_TRUE) {
     // Same teardown hazard as endFrame's swap: the surface can be invalidated by
     // the compositor and eglMakeCurrent returns EGL_FALSE. Skip the frame rather
-    // than killing the shell; genuine context loss is caught via graphicsResetStatus().
+    // than killing the shell; genuine context loss is told by graphicsResetStatus().
     kLog.warn("eglMakeCurrent failed ({}); skipping frame", eglErrorDetail(eglGetError()));
     return false;
   }
@@ -378,12 +396,21 @@ bool GlesRenderBackend::beginFrame(RenderTarget& target) {
 
   setViewport(target.bufferWidth(), target.bufferHeight());
   setBlendMode(RenderBlendMode::PremultipliedAlpha);
+  m_frameClip.reset();
   disableScissor();
-  clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
   return true;
 }
 
-void GlesRenderBackend::endFrame(RenderTarget& target) {
+int GlesRenderBackend::bufferAge(RenderTarget& target) {
+  if (!m_hasBufferAge) {
+    return 0;
+  }
+  EGLint age = 0;
+  const EGLSurface surface = glesSurfaceTarget(target).eglSurface();
+  return eglQuerySurface(m_display, surface, EGL_BUFFER_AGE_EXT, &age) == EGL_TRUE ? age : 0;
+}
+
+PresentResult GlesRenderBackend::endFrame(RenderTarget& target, std::span<const RenderScissor> changed) {
   auto& surface = glesSurfaceTarget(target);
   // The drawable's size is the buffer this swap attaches, which can still be the pre-resize one when a
   // wl_egl_window resize lands after the back buffer was taken; the requested size cannot vouch for it.
@@ -395,26 +422,40 @@ void GlesRenderBackend::endFrame(RenderTarget& target) {
       || drawableHeight <= 0) {
     // Without the buffer's size the crop cannot be matched to it, and the previous crop may exceed a smaller buffer.
     kLog.warn("eglQuerySurface failed ({}); skipping frame", eglErrorDetail(eglGetError()));
-    return;
+    return PresentResult::Failed;
   }
+  const bool oldSize = std::cmp_not_equal(drawableWidth, target.bufferWidth())
+      || std::cmp_not_equal(drawableHeight, target.bufferHeight());
   target.beforePresent(static_cast<std::uint32_t>(drawableWidth), static_cast<std::uint32_t>(drawableHeight));
   const auto swapStart = std::chrono::steady_clock::now();
-  if (eglSwapBuffers(m_display, surface.eglSurface()) != EGL_TRUE) {
+  EGLBoolean swapped = EGL_FALSE;
+  if (m_swapWithDamage != nullptr && !changed.empty()) {
+    std::vector<EGLint> rects;
+    rects.reserve(changed.size() * 4);
+    for (const auto& r : changed) {
+      rects.insert(rects.end(), {r.x, r.y, r.width, r.height});
+    }
+    swapped = m_swapWithDamage(m_display, surface.eglSurface(), rects.data(), static_cast<EGLint>(changed.size()));
+  } else {
+    swapped = eglSwapBuffers(m_display, surface.eglSurface());
+  }
+  if (swapped != EGL_TRUE) {
     // A failed swap is not fatal: during compositor teardown (session logout,
     // output removal) the wl_egl_window backing buffer can be invalidated and
     // eglSwapBuffers returns EGL_FALSE, sometimes with EGL_SUCCESS. Genuine GPU
-    // context loss is detected separately via graphicsResetStatus(). Clear any
+    // context loss is told by graphicsResetStatus(). Clear any
     // pending present state (e.g. viewport source crop) so a later bufferless
     // commit does not apply it to the old buffer.
     target.presentFailed();
     kLog.warn("eglSwapBuffers failed ({}); skipping frame", eglErrorDetail(eglGetError()));
-    return;
+    return PresentResult::Failed;
   }
   const float ms = elapsedSince(swapStart);
   logSlowOperation(
       kLog, ms, "eglSwapBuffers took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
       target.logicalHeight(), target.bufferWidth(), target.bufferHeight()
   );
+  return oldSize ? PresentResult::OldSize : PresentResult::Presented;
 }
 
 RenderGraphicsResetStatus GlesRenderBackend::graphicsResetStatus() { return currentGlContextResetStatus(); }
@@ -469,6 +510,8 @@ void GlesRenderBackend::bindFramebuffer(const RenderFramebuffer& framebuffer) {
     throw std::runtime_error("GLES backend received an incompatible framebuffer");
   }
   glesFramebuffer->bind();
+  // Whatever is drawn next lands in its texture.
+  texture_revisions::changed(glesFramebuffer->colorTexture());
 }
 
 void GlesRenderBackend::bindDefaultFramebuffer() { GlesFramebuffer::bindDefault(); }
@@ -538,15 +581,32 @@ void GlesRenderBackend::drawFullscreenQuad(const ShaderProgram& program) {
 }
 
 void GlesRenderBackend::setScissor(RenderScissor scissor) {
+  if (m_recording != nullptr) {
+    m_recording->setClip(scissor);
+    return;
+  }
+  if (m_frameClip) {
+    const auto right = std::min(scissor.x + scissor.width, m_frameClip->x + m_frameClip->width);
+    const auto top = std::min(scissor.y + scissor.height, m_frameClip->y + m_frameClip->height);
+    scissor.x = std::max(scissor.x, m_frameClip->x);
+    scissor.y = std::max(scissor.y, m_frameClip->y);
+    scissor.width = std::max(0, right - scissor.x);
+    scissor.height = std::max(0, top - scissor.y);
+  }
+  applyScissor(scissor);
+}
+
+void GlesRenderBackend::setFrameClip(const std::optional<RenderScissor>& clip) {
+  m_frameClip = clip;
+  disableScissor();
+}
+
+void GlesRenderBackend::applyScissor(const RenderScissor& scissor) {
   if (!m_scissorEnabled) {
     glEnable(GL_SCISSOR_TEST);
     m_scissorEnabled = true;
   }
-  if (!m_scissorValid
-      || m_scissor.x != scissor.x
-      || m_scissor.y != scissor.y
-      || m_scissor.width != scissor.width
-      || m_scissor.height != scissor.height) {
+  if (!m_scissorValid || m_scissor != scissor) {
     glScissor(
         static_cast<GLint>(scissor.x), static_cast<GLint>(scissor.y), static_cast<GLsizei>(scissor.width),
         static_cast<GLsizei>(scissor.height)
@@ -557,6 +617,14 @@ void GlesRenderBackend::setScissor(RenderScissor scissor) {
 }
 
 void GlesRenderBackend::disableScissor() {
+  if (m_recording != nullptr) {
+    m_recording->setClip(std::nullopt);
+    return;
+  }
+  if (m_frameClip) {
+    applyScissor(*m_frameClip);
+    return;
+  }
   if (!m_scissorEnabled) {
     return;
   }
@@ -568,11 +636,19 @@ void GlesRenderBackend::drawRect(
     float surfaceWidth, float surfaceHeight, float width, float height, const RoundedRectStyle& style,
     const Mat3& transform
 ) {
+  if (m_recording != nullptr) {
+    m_recording->rect(surfaceWidth, surfaceHeight, width, height, style, transform);
+    return;
+  }
   m_rectProgram.ensureInitialized();
   m_rectProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
 }
 
 void GlesRenderBackend::drawImage(const RenderImageDraw& draw) {
+  if (m_recording != nullptr) {
+    m_recording->image(draw);
+    return;
+  }
   m_imageProgram.ensureInitialized();
   m_imageProgram.draw(
       draw.texture, draw.surfaceWidth, draw.surfaceHeight, draw.width, draw.height, draw.tint, draw.monochromeTint,
@@ -586,6 +662,10 @@ void GlesRenderBackend::drawGlyph(const RenderGlyphDraw& draw) {
     return;
   }
 
+  if (m_recording != nullptr) {
+    m_recording->glyph(draw);
+    return;
+  }
   m_glyphProgram.ensureInitialized();
   if (draw.tinted) {
     m_glyphProgram.drawTinted(
@@ -604,6 +684,10 @@ void GlesRenderBackend::drawGlyph(const RenderGlyphDraw& draw) {
 void GlesRenderBackend::drawSpinner(
     float surfaceWidth, float surfaceHeight, float width, float height, const SpinnerStyle& style, const Mat3& transform
 ) {
+  if (m_recording != nullptr) {
+    m_recording->spinner(surfaceWidth, surfaceHeight, width, height, style, transform);
+    return;
+  }
   m_spinnerProgram.ensureInitialized();
   m_spinnerProgram.draw(surfaceWidth, surfaceHeight, width, height, style, transform);
 }

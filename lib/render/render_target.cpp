@@ -159,6 +159,7 @@ void RenderTarget::destroy() {
     m_surfaceTarget->destroy();
     m_surfaceTarget.reset();
   }
+  m_frameHistory = {};
   m_bufferWidth = 0;
   m_bufferHeight = 0;
   m_logicalWidth = 0;

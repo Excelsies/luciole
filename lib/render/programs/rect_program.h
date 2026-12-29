@@ -1,11 +1,11 @@
 #pragma once
 
 #include "render/core/mat3.h"
+#include "render/core/render_styles.h"
 #include "render/core/shader_program.h"
 
 #include <GLES2/gl2.h>
-
-struct RoundedRectStyle;
+#include <algorithm>
 
 class RectProgram {
 public:
@@ -14,6 +14,11 @@ public:
 
   RectProgram(const RectProgram&) = delete;
   RectProgram& operator=(const RectProgram&) = delete;
+
+  // How far the drawn quad reaches past the rectangle on each side, in logical pixels.
+  static float padding(const RoundedRectStyle& style) noexcept {
+    return std::max(style.borderWidth + style.softness + 2.0F, 2.0F);
+  }
 
   void ensureInitialized();
   void destroy();

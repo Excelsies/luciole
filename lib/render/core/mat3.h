@@ -13,6 +13,8 @@ struct Mat3 {
   // Column-major for direct upload to GLSL mat3.
   std::array<float, 9> m = {1.0F, 0.0F, 0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 0.0F, 1.0F};
 
+  bool operator==(const Mat3&) const = default;
+
   static Mat3 identity() { return {}; }
 
   static Mat3 translation(float tx, float ty) {

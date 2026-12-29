@@ -1,6 +1,7 @@
 #include "render/backend/gles_texture_manager.h"
 
 #include "core/log.h"
+#include "render/core/texture_revisions.h"
 
 #include <GLES2/gl2.h>
 #include <GLES2/gl2ext.h>
@@ -59,6 +60,20 @@ namespace {
       return false;
     }
     return true;
+  }
+
+  void deleteTextures(std::vector<TextureId>& textures) {
+    if (textures.empty()) {
+      return;
+    }
+    std::vector<GLuint> names;
+    names.reserve(textures.size());
+    for (const TextureId texture : textures) {
+      texture_revisions::gone(texture);
+      names.push_back(toGlesTexture(texture));
+    }
+    glDeleteTextures(static_cast<GLsizei>(names.size()), names.data());
+    textures.clear();
   }
 
 } // namespace
@@ -193,11 +208,25 @@ void GlesTextureManager::unload(TextureHandle& handle) {
   if (handle.id != 0) {
     const auto it = std::ranges::find(m_textures, handle.id);
     if (handle.generation == m_generation && it != m_textures.end()) {
-      GLuint texture = toGlesTexture(handle.id);
-      glDeleteTextures(1, &texture);
       m_textures.erase(it);
+      if (m_unloadsHeld) {
+        m_heldUnloads.push_back(handle.id);
+        m_heldBytes += static_cast<std::size_t>(handle.width) * static_cast<std::size_t>(handle.height) * 4;
+      } else {
+        texture_revisions::gone(handle.id);
+        const GLuint texture = toGlesTexture(handle.id);
+        glDeleteTextures(1, &texture);
+      }
     }
     handle = {};
+  }
+}
+
+void GlesTextureManager::holdUnloads(bool held) {
+  m_unloadsHeld = held;
+  if (!held) {
+    deleteTextures(m_heldUnloads);
+    m_heldBytes = 0;
   }
 }
 
@@ -233,23 +262,25 @@ bool GlesTextureManager::updateSubImage(
   glBindTexture(GL_TEXTURE_2D, toGlesTexture(handle.id));
   glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
   glTexSubImage2D(GL_TEXTURE_2D, 0, x, y, width, height, glFormat, GL_UNSIGNED_BYTE, data);
+  texture_revisions::changed(handle.id);
   return true;
 }
 
 void GlesTextureManager::cleanup() {
-  if (!m_textures.empty()) {
-    std::vector<GLuint> textures;
-    textures.reserve(m_textures.size());
-    for (TextureId texture : m_textures) {
-      textures.push_back(toGlesTexture(texture));
-    }
-    glDeleteTextures(static_cast<GLsizei>(textures.size()), textures.data());
-    m_textures.clear();
-  }
+  deleteTextures(m_heldUnloads);
+  m_heldBytes = 0;
+  deleteTextures(m_textures);
 }
 
 void GlesTextureManager::abandonGpuResources() noexcept {
+  for (const auto* textures : {&m_textures, &m_heldUnloads}) {
+    for (const TextureId texture : *textures) {
+      texture_revisions::gone(texture);
+    }
+  }
   m_textures.clear();
+  m_heldUnloads.clear();
+  m_heldBytes = 0;
   m_generation = g_nextTextureGeneration.fetch_add(1);
 }
 
@@ -285,6 +316,7 @@ TextureHandle GlesTextureManager::uploadBgra(const std::uint8_t* data, int width
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
 
   m_textures.emplace_back(tex);
+  texture_revisions::changed(TextureId{tex});
   return TextureHandle{
       .id = TextureId{tex},
       .width = width,
@@ -328,6 +360,7 @@ TextureHandle GlesTextureManager::uploadPixels(
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, toGlesFilter(filter));
 
   m_textures.emplace_back(tex);
+  texture_revisions::changed(TextureId{tex});
   return TextureHandle{
       .id = TextureId{tex},
       .width = width,

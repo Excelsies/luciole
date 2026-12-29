@@ -1,11 +1,10 @@
 #pragma once
 
 #include "render/core/mat3.h"
+#include "render/core/render_styles.h"
 #include "render/core/shader_program.h"
 
 #include <GLES2/gl2.h>
-
-struct SpinnerStyle;
 
 class SpinnerProgram {
 public:
@@ -14,6 +13,9 @@ public:
 
   SpinnerProgram(const SpinnerProgram&) = delete;
   SpinnerProgram& operator=(const SpinnerProgram&) = delete;
+
+  // How far the drawn quad reaches past the node on each side, in logical pixels.
+  static float padding(const SpinnerStyle& style) noexcept { return style.thickness * 2.5F + 2.0F; }
 
   void ensureInitialized();
   void destroy();

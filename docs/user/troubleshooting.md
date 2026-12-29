@@ -15,6 +15,7 @@ Find your symptom, then follow the link for the full steps.
 | Luciole is not the default file manager | Installing it does not change defaults | Set it in your desktop's default applications |
 | A shortcut does nothing | Another command in the same scope uses it, or the chord is unassigned | See [Keyboard shortcuts](keybinds.md) |
 | Open Terminal Here does nothing | No terminal was found | [Choose a terminal](opening-files.md#choose-a-terminal) |
+| Parts of the window keep old content or flicker | A frame draws only the parts of the window that changed, and one that needed drawing was left out | Start Luciole with `LUCIOLE_FULL_REDRAW=1`, which draws the whole window for every frame. If that helps, report the steps, your compositor and your graphics driver |
 | A setting in `config.toml` is ignored | The file has an error, or a Settings override takes precedence | Run `luciole config validate ~/.config/luciole/config.toml` and see [Files and precedence](configuration.md#files-and-precedence) |
 
 If none of these match, report the problem on the [issue tracker](https://github.com/noctalia-dev/luciole/issues) with your Luciole version (`luciole --version`), your distribution and the exact error.

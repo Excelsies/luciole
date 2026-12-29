@@ -4225,8 +4225,6 @@ void BrowserPage::openPopup(
     }
     UiPhaseScope phase(UiPhase::Layout);
     m_previewController.layoutQuickPreview();
-    // Resize before binding the surface: binding fetches Mesa's back buffer, and a wl_egl_window resize after that
-    // only applies to the next frame, so this frame's old-size buffer would be shown stretched to the new size.
     if (m_dialogTier) {
       layoutDialogFrame();
     }

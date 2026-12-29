@@ -10,6 +10,7 @@
 #include "render/programs/spinner_program.h"
 
 #include <EGL/egl.h>
+#include <EGL/eglext.h>
 #include <GLES2/gl2.h>
 #include <optional>
 
@@ -27,7 +28,8 @@ public:
   bool makeCurrent(RenderTarget& target) override;
   bool makeCurrentNoSurface() override;
   bool beginFrame(RenderTarget& target) override;
-  void endFrame(RenderTarget& target) override;
+  int bufferAge(RenderTarget& target) override;
+  PresentResult endFrame(RenderTarget& target, std::span<const RenderScissor> changed) override;
   RenderGraphicsResetStatus graphicsResetStatus() override;
   void invalidateGpuResources() override;
   void abandonAfterGraphicsReset() noexcept override;
@@ -43,6 +45,8 @@ public:
   int maxTextureSize() override;
   void setScissor(RenderScissor scissor) override;
   void disableScissor() override;
+  void setFrameClip(const std::optional<RenderScissor>& clip) override;
+  void setRecording(FrameRecording* recording) override { m_recording = recording; }
   void drawRect(
       float surfaceWidth, float surfaceHeight, float width, float height, const RoundedRectStyle& style,
       const Mat3& transform
@@ -63,6 +67,7 @@ public:
   TextureManager& textureManager() override { return m_textureManager; }
 
 private:
+  void applyScissor(const RenderScissor& scissor);
   void drawFullscreenQuad(const ShaderProgram& program);
   void ensureFullscreenTextureProgram();
   void ensureFullscreenTintProgram();
@@ -80,6 +85,10 @@ private:
   bool m_scissorEnabled = false;
   bool m_scissorValid = false;
   RenderScissor m_scissor;
+  std::optional<RenderScissor> m_frameClip;
+  FrameRecording* m_recording = nullptr;
+  bool m_hasBufferAge = false;
+  PFNEGLSWAPBUFFERSWITHDAMAGEKHRPROC m_swapWithDamage = nullptr;
   GlesTextureManager m_textureManager;
   RectProgram m_rectProgram;
   ImageProgram m_imageProgram;

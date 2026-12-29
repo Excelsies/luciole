@@ -1,6 +1,7 @@
 #pragma once
 
 #include "render/core/renderer.h"
+#include "render/frame_history.h"
 
 #include <cstdint>
 #include <functional>
@@ -117,6 +118,9 @@ public:
   std::optional<float> textScale() const noexcept { return m_textScale; }
   std::uint64_t textScaleGeneration() const noexcept { return m_textScaleGeneration; }
 
+  // What this target's buffers show, for redrawing only what a frame changes.
+  FrameHistory& frameHistory() noexcept { return m_frameHistory; }
+
   void setLogicalSize(std::uint32_t w, std::uint32_t h) noexcept {
     m_logicalWidth = w;
     m_logicalHeight = h;
@@ -145,6 +149,7 @@ private:
   std::function<void(std::uint32_t, std::uint32_t)> m_beforePresent;
   std::function<void()> m_presentFailed;
   ScaledRenderer m_renderer;
+  FrameHistory m_frameHistory;
   float m_contentScale = 1.0F;
   std::optional<float> m_textScale;
   std::uint64_t m_textScaleGeneration = 0;
