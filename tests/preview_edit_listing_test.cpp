@@ -1,4 +1,5 @@
 #include "app/page/preview_edit_listing.h"
+#include "fs/background_job.h"
 #include "temp_folder.h"
 #include "test_check.h"
 
@@ -381,9 +382,11 @@ namespace {
     TEST_CHECK(listing.see(disk.listed(), revision, false).changed);
   }
 
-  // Frames until the watch tells of a change, or for a while when it is to tell of none.
+  // Frames until the watch tells of a change, or for a while when it is to tell of none. A look reads the file on a
+  // worker, which each frame waits for, so that a slow look ends within these frames too.
   bool watchTells(EditedListing& listing, const UserFileIdentity& revision, bool expected) {
     for (int round = 0; round < (expected ? 2000 : 200); ++round) {
+      luciole::waitForBackgroundJobs();
       OnDisk::turn();
       if (listing.changedOnDisk(revision, false)) {
         return true;
@@ -443,10 +446,8 @@ namespace {
       OnDisk::turn();
       TEST_CHECK(!listing.changedOnDisk(revision, false));
     }
-    // The move back may count more than once. The look it started ends with the next count.
-    TEST_CHECK(disk.looks > looked);
-    disk.untilLooks(disk.looks + 1);
-    TEST_CHECK(!watchTells(listing, revision, false));
+    // The move back may count more than once, so a count does not say that its look ended: watchTells sees to that.
+    TEST_CHECK(disk.looks > looked && !watchTells(listing, revision, false));
     std::filesystem::rename(folder, moved);
     TEST_CHECK(watchTells(listing, revision, true));
   }
