@@ -98,6 +98,10 @@ namespace luciole {
     }
     countTyped();
     apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified() || typedHere()}));
+    // A question that stays for newer typing tells no more of the file that was there before.
+    if (m_session && m_gate.asking()) {
+      failed(closedQuestionSentence());
+    }
   }
 
   std::optional<PreviewEditController::SavedEncoding> PreviewEditController::takeSavedEncoding() {

@@ -158,9 +158,9 @@ namespace luciole {
         .name = m_name,
         .sentence = sentenceOnDisk(false),
         .save =
-            [this, alive] {
+            [this, alive, told = m_replacing->told] {
               if (!alive.expired()) {
-                replaceChanged();
+                replaceChanged(told);
               }
             },
         .closed =
@@ -178,12 +178,12 @@ namespace luciole {
     }
   }
 
-  void PreviewEditController::replaceChanged() {
+  void PreviewEditController::replaceChanged(const OnDisk& asked) {
     if (!replaceQuestionShown()) {
       return;
     }
     m_replacing->question = QuestionState::None;
-    m_agreed = m_replacing->told;
+    m_agreed = asked;  // a version heard of since is asked about again
     m_hooks.dismiss(); // the question goes, and with it the function that called
     if (!m_gate.asking()) {
       save();
