@@ -124,6 +124,8 @@ namespace luciole {
     // The model failed, and its bytes are a copy that may miss an edit: a save writes them to a new file beside this
     // one, which stays as it is.
     virtual bool savesCopy() const { return false; }
+    // The model failed and kept nothing of the changes, so a save could write nothing.
+    virtual bool losesChanges() const { return false; }
     // What the user is told of that failure and of what a save does then.
     virtual std::string closedSentence() const { return {}; }
     // What the bytes asked for last do not have of the text, as a sentence; empty when they have all of it.

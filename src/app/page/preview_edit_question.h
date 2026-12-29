@@ -16,6 +16,7 @@ namespace luciole {
     Label* sentence = nullptr; // why a save failed; hidden while empty
     Button* save = nullptr;
     Button* no = nullptr;
+    std::shared_ptr<bool> saves; // what the button in the place of Save does
   };
 
   // The header with the question and its close button, a line for a failed save's sentence, then No and Save. Save
@@ -34,6 +35,10 @@ namespace luciole {
       std::string_view name, std::function<void()> save, std::function<void()> no,
       const std::function<void()>& closeDialog
   );
+
+  // Without `saves` there is nothing a save could write: the button in the place of Save says Keep Editing and calls
+  // `close`.
+  void offersSave(const SaveQuestion& question, bool saves);
 
   // Shows `sentence` under the question, or hides the line when it is empty.
   void showQuestionSentence(const SaveQuestion& question, std::string_view sentence);

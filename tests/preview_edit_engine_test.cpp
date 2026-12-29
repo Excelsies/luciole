@@ -1979,9 +1979,10 @@ namespace {
     rig.settle();
     TEST_CHECK(!rig.editor->leave([] {}));
     rig.frames([&] { return rig.question.has_value(); });
-    TEST_CHECK(rig.question->sentence.empty());
+    TEST_CHECK(rig.question->sentence.empty() && rig.question->saves);
     TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
     rig.frames([&] { return rig.question->sentence == i18n::tr("editing.engine.text-lost"); });
+    TEST_CHECK(!rig.question->saves); // the question that is open stops offering it
   }
 
   // A copy is written while keys wait behind a paste, and the file is left: the question that says where the copy is
@@ -2303,9 +2304,15 @@ namespace {
     rig.settle();
     TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
     rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.text-lost"); });
+    TEST_CHECK(!rig.bar().saveAvailable); // Save is not offered, and its key does nothing but say why
     rig.saveKeys();
     TEST_CHECK(rig.bar().notice == i18n::tr("editing.engine.text-lost") && rig.editor->unsaved());
     TEST_CHECK(files.read("a.txt") == "text\n" && !std::filesystem::exists(files.folder / "a (rescued).txt"));
+    TEST_CHECK(!rig.editor->leave([] {}));
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(!rig.question->saves && rig.question->sentence == i18n::tr("editing.engine.text-lost"));
+    rig.dismiss();
+    TEST_CHECK(rig.editor->unsaved());
   }
 
   // Whether the sentence says, with a time to the second, that what was typed after it is missing.

@@ -233,10 +233,11 @@ namespace luciole::test::edit {
                 return true;
               },
           .tell =
-              [this](const std::string& sentence) {
+              [this](const std::string& sentence, bool saves) {
                 told.push_back(sentence);
                 if (question) {
                   question->sentence = sentence;
+                  question->saves = saves;
                 }
               },
           .dismiss =

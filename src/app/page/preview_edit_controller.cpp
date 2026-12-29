@@ -291,6 +291,7 @@ namespace luciole {
               }
             },
     };
+    question.saves = !m_session->losesChanges();
     if (m_hooks.ask(std::move(question))) {
       m_question = QuestionState::Shown;
     }
@@ -440,7 +441,7 @@ namespace luciole {
     }
     m_questionSentence = sentence;
     if (m_question == QuestionState::Shown) {
-      m_hooks.tell(sentence);
+      m_hooks.tell(sentence, !m_session->losesChanges());
     }
   }
 

@@ -17,6 +17,9 @@ namespace luciole {
       std::string_view name, std::function<void()> save, std::function<void()> no, std::function<void()> close
   ) {
     SaveQuestion question;
+    question.saves = std::make_shared<bool>(true);
+    // The close button takes `close`, and so does the button for Save while there is nothing to save.
+    auto saveOrClose = [saves = question.saves, save = std::move(save), close] { *saves ? save() : close(); };
     question.root = ui::column(
         {.align = FlexAlign::Stretch},
         dialogHeader(
@@ -37,7 +40,7 @@ namespace luciole {
                 {.out = &question.save,
                  .text = i18n::tr("create.dialog.save"),
                  .variant = ButtonVariant::Primary,
-                 .onClick = std::move(save)}
+                 .onClick = std::move(saveOrClose)}
             )
         )
     );
@@ -52,6 +55,12 @@ namespace luciole {
     );
     question.save->setText(i18n::tr(missing ? "create.dialog.save" : "editing.replace-question.replace"));
     question.no->setText(i18n::tr("editing.replace-question.keep-editing"));
+  }
+
+  void offersSave(const SaveQuestion& question, bool saves) {
+    if (std::exchange(*question.saves, saves) != saves) {
+      question.save->setText(i18n::tr(saves ? "create.dialog.save" : "editing.replace-question.keep-editing"));
+    }
   }
 
   SaveQuestion pageSaveQuestion(
