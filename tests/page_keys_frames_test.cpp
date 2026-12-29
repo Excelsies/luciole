@@ -7,8 +7,11 @@
 #include <chrono>
 #include <format>
 #include <print>
+#include <span>
 #include <string>
 #include <typeinfo>
+#include <utility>
+#include <vector>
 
 // How many frames a key draws while a file's text is edited, and that all it changes is drawn without another event.
 namespace {
@@ -43,6 +46,20 @@ namespace {
     return builtIn == nullptr || builtIn->settled();
   }
 
+  // Until the editor has nothing more to show and no picture has come for a while.
+  void atRest(Rig& rig) {
+    int seen = -1;
+    auto since = std::chrono::steady_clock::now();
+    rig.until([&] {
+      const auto now = std::chrono::steady_clock::now();
+      if (!calm(rig) || WaylandDesk::drawn() != seen) {
+        seen = WaylandDesk::drawn();
+        since = now;
+      }
+      return now - since >= 150ms;
+    });
+  }
+
   void edit(Rig& rig) {
     rig.choose("long.rs");
     rig.until([&] { return rig.shownName() == "long.rs" && rig.bar().enableAvailable; });
@@ -50,8 +67,8 @@ namespace {
     rig.click(rig.slot()->enableEditingButton());
     rig.until([&] { return rig.page().editorFocused() && calm(rig); });
     rig.type("x");
-    rig.until([&] { return rig.bar().unsaved && calm(rig); });
-    rig.frames(200ms);
+    rig.until([&] { return rig.bar().unsaved; });
+    atRest(rig);
   }
 
   void describe(const Node& node, std::string& out, int depth) {
@@ -104,12 +121,11 @@ namespace {
 
   // What is shown after a key stays as it is when the window is updated anew.
   void isDrawn(Rig& rig, std::string_view key) {
-    rig.frames(300ms);
-    rig.until([&] { return calm(rig); });
-    rig.frames(100ms);
+    atRest(rig);
     const auto shown = picture(rig);
+    const int before = WaylandDesk::drawn();
     rig.page().boundSurface()->requestUpdate();
-    rig.frames(200ms);
+    rig.until([&] { return WaylandDesk::drawn() > before && calm(rig); });
     const auto updated = picture(rig);
     if (shown != updated) {
       std::size_t at = 0;
@@ -192,8 +208,10 @@ namespace {
       {"Alt+Down", XKB_KEY_Down, kAlt},
   };
 
-  void everyKeyIsDrawn(bool engine) {
-    for (const auto& chord : kChords) {
+  // Each key in an application of its own. The keys are in three parts, to keep a run short.
+  void everyKeyIsDrawn(bool engine, std::size_t part) {
+    const auto size = std::size(kChords);
+    for (const auto& chord : std::span(kChords).subspan(part * size / 3, ((part + 1) * size / 3) - (part * size / 3))) {
       std::println("  {}", chord.name);
       const Edited files(engine);
       Rig rig(files);
@@ -242,9 +260,13 @@ namespace {
     isDrawn(rig, "No");
   }
 
-  void engineKeys(const LateEngine& /*engine*/) { everyKeyIsDrawn(true); }
+  void engineKeys1(const LateEngine& /*engine*/) { everyKeyIsDrawn(true, 0); }
+  void engineKeys2(const LateEngine& /*engine*/) { everyKeyIsDrawn(true, 1); }
+  void engineKeys3(const LateEngine& /*engine*/) { everyKeyIsDrawn(true, 2); }
   void engineFollowing(const LateEngine& /*engine*/) { whatFollowsIsDrawn(true); }
-  void builtInKeys(const LateEngine& /*engine*/) { everyKeyIsDrawn(false); }
+  void builtInKeys1(const LateEngine& /*engine*/) { everyKeyIsDrawn(false, 0); }
+  void builtInKeys2(const LateEngine& /*engine*/) { everyKeyIsDrawn(false, 1); }
+  void builtInKeys3(const LateEngine& /*engine*/) { everyKeyIsDrawn(false, 2); }
   void builtInFollowing(const LateEngine& /*engine*/) { whatFollowsIsDrawn(false); }
 
   void oneFramePerCharacter(const LateEngine& engine) {
@@ -263,6 +285,32 @@ namespace {
           TEST_CHECK(false);
         }
         engine.delay(0, 0, 1);
+      }
+    }
+  }
+
+  // A menu and a question leave the focus on the editor, and the window still follows the keys they take.
+  void aKeyWithAPopupUpdatesTheWindow(const LateEngine& /*engine*/) {
+    for (const bool incant : {true, false}) {
+      std::vector<std::pair<Chord, Chord>> ways{{{"Ctrl+W", 'w', kCtrl}, {"Tab", XKB_KEY_Tab}}};
+      if (incant) { // the built-in editor has no menu
+        ways.push_back({{"Shift+F10", XKB_KEY_F10, KeyMod::Shift}, {"Down", XKB_KEY_Down}});
+      }
+      for (const auto& [opener, inside] : ways) {
+        const Edited files(incant);
+        Rig rig(files);
+        edit(rig);
+        rig.key(opener.sym, opener.modifiers);
+        rig.until([&] { return rig.page().popup(); });
+        atRest(rig);
+        TEST_CHECK(rig.page().editorFocused());
+        const int before = WaylandDesk::drawn();
+        rig.key(inside.sym, inside.modifiers);
+        rig.frames(100ms); // ahead of the caret's next blink
+        if (WaylandDesk::drawn() == before) {
+          std::println("{} editor: no frame for {} after {}", incant ? "Incant" : "built-in", inside.name, opener.name);
+          TEST_CHECK(false);
+        }
       }
     }
   }
@@ -303,10 +351,15 @@ int main(int argc, char** argv) {
   return runCases(
       argc, argv,
       {{"one-frame", oneFramePerCharacter},
+       {"popup", aKeyWithAPopupUpdatesTheWindow},
        {"tooltip", aKeyHidesTheTooltip},
-       {"engine-keys", engineKeys},
+       {"engine-keys-1", engineKeys1},
+       {"engine-keys-2", engineKeys2},
+       {"engine-keys-3", engineKeys3},
        {"engine-following", engineFollowing},
-       {"built-in-keys", builtInKeys},
+       {"built-in-keys-1", builtInKeys1},
+       {"built-in-keys-2", builtInKeys2},
+       {"built-in-keys-3", builtInKeys3},
        {"built-in-following", builtInFollowing}}
   );
 }

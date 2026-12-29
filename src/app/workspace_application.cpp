@@ -608,8 +608,9 @@ BrowserPage* WorkspaceApplication::focusedPage() const {
 void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
   const auto* const focusedPage = this->focusedPage();
   if (event.pressed) {
-    // The text editor asks for its window's frames itself, once it has the new picture.
-    const bool typing = focusedPage != nullptr && focusedPage->editorFocused();
+    // The text editor asks for its window's frames itself, once it has the new picture. A menu, dialog or question
+    // takes the keys while the focus stays on the editor.
+    const bool typing = focusedPage != nullptr && focusedPage->editorFocused() && !focusedPage->popup();
     for (const auto& [id, host] : m_hosts) {
       if (host->tooltip) {
         host->tooltip->dismiss();

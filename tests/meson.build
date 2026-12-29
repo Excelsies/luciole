@@ -401,7 +401,10 @@ test_table = [
   {'name': 'page-keys-question', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-frames', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
-    'late_engine': true, 'suite': ['text-engine'], 'timeout': 600, 'env': gio_env},
+    'late_engine': true, 'suite': ['text-engine'], 'timeout': 180, 'env': gio_env,
+    'cases': ['one-frame', 'popup', 'tooltip', 'engine-keys-1', 'engine-keys-2', 'engine-keys-3',
+      'engine-following',
+      'built-in-keys-1', 'built-in-keys-2', 'built-in-keys-3', 'built-in-following']},
   {'name': 'page-keys-any-order', 'deps': [app_window_dep, dependency('wayland-server')],
     'sources': [shell_server], 'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'preview-edit-look', 'suite': 'text-engine', 'deps': [app_workbench_dep, dependency('zlib')],
@@ -1066,7 +1069,13 @@ foreach entry : test_table
     # The processor-time budget of an audio visual runs as a benchmark: meson test --benchmark.
     benchmark(name, exe, timeout: entry.get('timeout', 30), env: test_env + ['LUCIOLE_CPU_BUDGET=1'])
   endif
-  if 'wrapper' in entry
+  if 'cases' in entry
+    # One run for each case that the program takes by name.
+    foreach case : entry['cases']
+      test(name + '-' + case, exe, args: [case], timeout: entry.get('timeout', 30), env: test_env,
+        is_parallel: entry.get('parallel', true), suite: entry.get('suite', []), depends: test_depends)
+    endforeach
+  elif 'wrapper' in entry
     test(name, python, args: [entry['wrapper'], exe], timeout: entry.get('timeout', 30), env: test_env,
       is_parallel: entry.get('parallel', true))
   else
