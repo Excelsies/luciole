@@ -2384,6 +2384,61 @@ namespace {
     TEST_CHECK(files.read("a.txt") == "theirs, longer\n");
   }
 
+  void framesFor(Rig& rig, std::chrono::milliseconds time) {
+    const auto end = Clock::now() + time;
+    while (Clock::now() < end) {
+      rig.frame();
+      std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+  }
+
+  // Replace, chosen while a leave waits for the question about leaving, answers that one too: no other question comes
+  // unless the save finds something to ask about, or the text changed again meanwhile.
+  void replacesWhileLeaving(::test::SceneCapture& capture) {
+    enum class Then : std::uint8_t { Saved, ThirdVersion, Typed };
+    for (const auto then : {Then::Saved, Then::ThirdVersion, Then::Typed}) {
+      std::println("replace while a leave waits: {}", static_cast<int>(then));
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      files.write("a.txt", "theirs, longer\n");
+      rig.saveKeys();
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.question->replaces);
+      rig.mayAsk = false; // as the page's while a dialog is open
+      bool left = false;
+      TEST_CHECK(!rig.editor->leave([&] { left = true; }));
+      rig.frame();
+      if (then == Then::ThirdVersion) {
+        files.write("a.txt", "theirs, a third version\n");
+      }
+      const auto asks = rig.asks;
+      const auto replace = rig.question->save;
+      rig.mayAsk = true;
+      replace();
+      if (then == Then::Typed) {
+        rig.type("2");
+      }
+      rig.frames([&] { return !rig.editor->saving(); });
+      rig.idle();
+      if (then == Then::Saved) {
+        TEST_CHECK(rig.asks == asks && !rig.question && left && files.read("a.txt") == "1mine\n");
+        continue;
+      }
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.asks == asks + 1 && !rig.question->replaces && !left && rig.editor->unsaved());
+      TEST_CHECK(
+          then == Then::Typed ? files.read("a.txt") == "1mine\n"
+                              : files.read("a.txt") == "theirs, a third version\n"
+                  && rig.question->sentence == i18n::tr("editing.engine.save-again-to-replace-newer")
+      );
+      rig.answerSave();
+      TEST_CHECK(left && files.read("a.txt") == (then == Then::Typed ? "12mine\n" : "1mine\n"));
+    }
+  }
+
   // Whether the sentence says, with a time to the second, that what was typed after it is missing.
   bool tellsWhatIsMissing(const std::string& sentence) {
     constexpr std::string_view kStart = "What you typed after ";
@@ -2403,14 +2458,6 @@ namespace {
       }
     }
     return true;
-  }
-
-  void framesFor(Rig& rig, std::chrono::milliseconds time) {
-    const auto end = Clock::now() + time;
-    while (Clock::now() < end) {
-      rig.frame();
-      std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    }
   }
 
   // The engine is killed after a copy: the bar, the question and the one that names the rescued file warn when text was
@@ -2732,6 +2779,7 @@ int main(int argc, char** argv) {
   saysWhatIsLost(*capture);
   offersNoReplaceOfLostText(*capture);
   savesACopyThatArrivesLate(*capture);
+  replacesWhileLeaving(*capture);
   saysWhatTheCopyMisses(*capture);
   saysThatWaitingKeysAreMissing(*capture);
   namesALongPlace(*capture);

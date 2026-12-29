@@ -180,7 +180,14 @@ namespace luciole {
     m_replacing->question = QuestionState::None;
     m_agreed = m_replacing->told;
     m_hooks.dismiss(); // the question goes, and with it the function that called
-    save();
+    if (!m_gate.asking()) {
+      save();
+      return;
+    }
+    // A leave waits: this answers its question too, which is not shown while the save runs.
+    m_question = QuestionState::None;
+    settle();
+    apply(m_gate.answer(editing::Answer::Save));
   }
 
   void PreviewEditController::write(std::string bytes, const UserFileIdentity& revision) {

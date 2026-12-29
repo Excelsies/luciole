@@ -420,6 +420,10 @@ namespace luciole {
         DeferredCall::callLater(std::move(resume));
       }
     }
+    // A leave that still waits after the save it was answered with has its question again.
+    if (m_gate.asking() && !m_gate.saving() && m_question == QuestionState::None) {
+      m_question = QuestionState::Wanted;
+    }
     refresh();
     if (m_question == QuestionState::Wanted) {
       m_hooks.frameNeeded(); // onFrame() shows it, also when the view is gone and nothing else draws
