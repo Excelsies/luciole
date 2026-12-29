@@ -52,6 +52,10 @@ namespace luciole {
       }
       m_look->found = file ? file->identity : UserFileIdentity{};
       m_look->same = file && sameRevision(file->identity, m_look->revision);
+      // Found unchanged: a change from here on is a new one, also when this result is never taken.
+      if (*m_look->same) {
+        m_told.reset();
+      }
       m_looked();
     });
   }
@@ -91,11 +95,7 @@ namespace luciole {
       look(revision);
       return false;
     }
-    if (*done.same) {
-      m_told.reset(); // a change from here on is a new one, also when it leaves what one before it left
-      return false;
-    }
-    if (done.found == m_told) {
+    if (*done.same || done.found == m_told) {
       return false;
     }
     m_told = done.found;
