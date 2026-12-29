@@ -405,7 +405,7 @@ namespace luciole {
     }
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
-    } else if (result.notice == editing::Notice::ChangedOnDisk) {
+    } else if (result.notice == editing::Notice::ChangedOnDisk && !m_session->savesCopy()) {
       m_notice = i18n::tr(m_session->mayReplaceChanged() ? kChangedAskedOnSaveKey : kChangedOnDiskKey);
     }
     if (result.startSave) {
@@ -511,8 +511,8 @@ namespace luciole {
             .refused =
                 [this](const std::string& sentence) {
                   remark(sentence);
-                  if (m_session->losesChanges() && replaceQuestionShown()) {
-                    withdrawQuestion(closedQuestionSentence()); // nothing of the text is left to replace the file with
+                  if (m_session->savesCopy() && replaceQuestionShown()) {
+                    withdrawQuestion(closedQuestionSentence()); // Save replaces nothing from now on
                   } else if (m_gate.asking() && !m_gate.saving() && m_session->savesCopy()) {
                     failed(closedQuestionSentence()); // the engine failed while the question is open
                   }

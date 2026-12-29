@@ -95,13 +95,18 @@ namespace luciole {
   }
 
   void PreviewEditController::updateQuestion() {
-    if (!m_replacing || m_gate.saving()) {
-      return; // the save tells what it finds
+    // A save tells what it finds, and one that only writes a new file asks nothing of the old one.
+    if (!m_replacing || m_gate.saving() || m_session->savesCopy()) {
+      return;
     }
     startUserFileLook(
         {.location = *m_file, .place = m_place},
         [this, alive = std::weak_ptr<int>(m_alive), asked = m_replacing->told](const UserFileSaveResult& look) {
-          if (alive.expired() || !m_replacing || m_replacing->told != asked || m_gate.saving()) {
+          if (alive.expired()
+              || !m_replacing
+              || m_replacing->told != asked
+              || m_gate.saving()
+              || m_session->savesCopy()) {
             return;
           }
           if (look.status == UserFileSaveStatus::LeadsElsewhere) {
@@ -144,8 +149,8 @@ namespace luciole {
         || !m_hooks.mayAsk()) {
       return;
     }
-    if (m_session->losesChanges()) {
-      m_replacing.reset(); // nothing of the text is left to replace the file with
+    if (m_session->savesCopy()) {
+      m_replacing.reset(); // Save replaces nothing from now on
       return;
     }
     const auto alive = std::weak_ptr<int>(m_alive);

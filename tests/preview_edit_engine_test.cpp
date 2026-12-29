@@ -2439,6 +2439,110 @@ namespace {
     }
   }
 
+  // An edit of a.txt with a recovery copy of it, and the file changed on disk since.
+  void changedWithACopy(EngineRig& rig, const Files& files) {
+    rig.editor->setCopyInterval(std::chrono::milliseconds(20));
+    rig.edit("a.txt");
+    rig.type("1");
+    rig.settle();
+    framesFor(rig, std::chrono::milliseconds(500));
+    files.write("a.txt", "theirs, longer\n");
+    rig.frames([&] { return !rig.bar().notice.empty(); });
+  }
+
+  void stopTheEngine(EngineRig& rig) {
+    TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.stopped-with-copy"); });
+  }
+
+  // The engine stops while the save of a changed file runs: what is asked and said after it is what Save does then,
+  // which is to write another file.
+  void stopsUnderTheSave(::test::SceneCapture& capture) {
+    const auto stopped = i18n::tr("editing.engine.stopped-with-copy");
+    for (const bool leaving : {false, true}) {
+      std::println("the engine stops under the save while leaving: {}", leaving);
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      changedWithACopy(rig, files);
+      auto& save = heldLooks[1];
+      if (leaving) {
+        TEST_CHECK(!rig.editor->leave([] {}));
+        rig.frames([&] { return rig.question.has_value(); });
+        save.hold(1);
+        rig.question->save();
+      } else {
+        save.hold(1);
+        TEST_CHECK(rig.key('s', KeyMod::Ctrl));
+      }
+      rig.frames([&] { return save.waits.load(); });
+      stopTheEngine(rig);
+      const auto asks = rig.asks;
+      save.goes = true;
+      rig.frames([&] { return !rig.editor->saving(); });
+      rig.idle();
+      TEST_CHECK(rig.asks == asks && rig.editor->unsaved() && files.read("a.txt") == "theirs, longer\n");
+      if (leaving) {
+        TEST_CHECK(rig.question && rig.question->saves && rig.question->sentence == stopped);
+        rig.answerSave();
+        TEST_CHECK(rig.question && rig.question->sentence.contains("a (rescued).txt"));
+      } else {
+        TEST_CHECK(!rig.question && rig.bar().notice == stopped);
+        rig.saveKeys();
+        TEST_CHECK(!rig.editor->unsaved());
+      }
+      TEST_CHECK(files.read("a (rescued).txt") == "1mine\n" && files.read("a.txt") == "theirs, longer\n");
+    }
+  }
+
+  // The engine stops while the question about replacing the file is open: it goes, as Save no longer replaces anything.
+  // A leave that waits asks its own question, which says what Save does, also after further changes on disk.
+  void withdrawsReplaceOnceStopped(::test::SceneCapture& capture) {
+    const auto stopped = i18n::tr("editing.engine.stopped-with-copy");
+    for (const bool leaving : {false, true}) {
+      std::println("the engine stops with the replace question open, leaving: {}", leaving);
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      changedWithACopy(rig, files);
+      rig.saveKeys();
+      rig.frames([&] { return rig.question.has_value(); });
+      TEST_CHECK(rig.question->replaces);
+      if (leaving) {
+        rig.mayAsk = false;
+        TEST_CHECK(!rig.editor->leave([] {}));
+        rig.frame();
+      }
+      const auto asks = rig.asks;
+      TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+      rig.frames([&] { return !rig.question.has_value(); });
+      rig.mayAsk = true;
+      rig.idle();
+      files.write("a.txt", "theirs, longer still\n");
+      rig.idle();
+      rig.idle();
+      TEST_CHECK(rig.editor->unsaved());
+      if (leaving) {
+        TEST_CHECK(rig.asks == asks + 1 && rig.question && !rig.question->replaces && rig.question->saves);
+        TEST_CHECK(rig.question->sentence == stopped);
+        rig.dismiss();
+        rig.idle();
+        TEST_CHECK(rig.editor->unsaved());
+      } else {
+        TEST_CHECK(rig.asks == asks && !rig.question);
+      }
+      TEST_CHECK(rig.bar().notice == stopped);
+      rig.saveKeys();
+      TEST_CHECK(files.read("a (rescued).txt") == "1mine\n" && !rig.editor->unsaved());
+      TEST_CHECK(files.read("a.txt") == "theirs, longer still\n");
+      // Nothing that is heard of later takes the place of where the text is.
+      files.write("a.txt", "theirs once more\n");
+      rig.idle();
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.bar().notice.contains("a (rescued).txt"));
+    }
+  }
+
   // Whether the sentence says, with a time to the second, that what was typed after it is missing.
   bool tellsWhatIsMissing(const std::string& sentence) {
     constexpr std::string_view kStart = "What you typed after ";
@@ -2780,6 +2884,8 @@ int main(int argc, char** argv) {
   offersNoReplaceOfLostText(*capture);
   savesACopyThatArrivesLate(*capture);
   replacesWhileLeaving(*capture);
+  stopsUnderTheSave(*capture);
+  withdrawsReplaceOnceStopped(*capture);
   saysWhatTheCopyMisses(*capture);
   saysThatWaitingKeysAreMissing(*capture);
   namesALongPlace(*capture);
