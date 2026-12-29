@@ -143,7 +143,10 @@ bool WorkspaceApplication::mayClose(luciole::WindowId window) {
     if (lifetime.expired() || !m_hosts.contains(window)) {
       return;
     }
-    leaveThen(windowPages(window), [this, window] {
+    // Asking shows the asked tab: the session keeps the one that was in front.
+    const auto before = m_model.windows().at(window);
+    leaveThen(windowPages(window), [this, window, before] {
+      luciole::restoreSelection(m_model, window, before);
       if (const auto host = m_hosts.find(window); host != m_hosts.end()) {
         host->second->surface.close();
       }
@@ -161,5 +164,14 @@ void WorkspaceApplication::quit() {
       pages.insert(pages.end(), more.begin(), more.end());
     }
   }
-  leaveThen(std::move(pages), [] { g_stopRequested = 1; });
+  // Asking shows the asked tab: the session keeps the ones that were in front.
+  leaveThen(std::move(pages), [this, before = m_model.windows(), focused = m_focused] {
+    for (const auto& [id, window] : before) {
+      if (m_model.windows().contains(id)) {
+        luciole::restoreSelection(m_model, id, window);
+      }
+    }
+    m_focused = focused;
+    g_stopRequested = 1;
+  });
 }

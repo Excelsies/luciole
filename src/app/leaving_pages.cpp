@@ -52,26 +52,30 @@ luciole::leavingPages(const TabWorkspace& workspace, WindowId window, TabId page
   }
 }
 
+void luciole::restoreSelection(TabWorkspace& workspace, WindowId window, const TabWindow& before) {
+  for (const auto& pane : before.panes) {
+    if (pane.selected && workspace.owner(pane.selected) == window) {
+      workspace.select(window, pane.selected);
+    }
+  }
+  // The old active tab may be gone; then the focus goes to the selected tab of its pane, else of the other pane, the
+  // order the model itself uses after a close.
+  if (!workspace.focus(window, before.active)) {
+    for (const auto index : {before.activeIndex(), 1 - before.activeIndex()}) {
+      const auto selected = index < before.panes.size() ? before.panes[index].selected : TabId{0};
+      if (selected && workspace.owner(selected) == window && workspace.focus(window, selected)) {
+        break;
+      }
+    }
+  }
+}
+
 bool luciole::proceedAfterAsking(
     TabWorkspace& workspace, WindowId window, TabId page, WorkspaceCommand command, const TabWindow& before,
     bool restore, const std::vector<TabId>& asked
 ) {
   if (restore) {
-    for (const auto& pane : before.panes) {
-      if (pane.selected && workspace.owner(pane.selected) == window) {
-        workspace.select(window, pane.selected);
-      }
-    }
-    // The old active tab may be gone; then the focus goes to the selected tab of its pane, else of the other pane, the
-    // order the model itself uses after a close.
-    if (!workspace.focus(window, before.active)) {
-      for (const auto index : {before.activeIndex(), 1 - before.activeIndex()}) {
-        const auto selected = index < before.panes.size() ? before.panes[index].selected : TabId{0};
-        if (selected && workspace.owner(selected) == window && workspace.focus(window, selected)) {
-          break;
-        }
-      }
-    }
+    restoreSelection(workspace, window, before);
   }
   // Read after the selection is back, as asking moved it.
   const auto now = leavingPages(workspace, window, page, command);

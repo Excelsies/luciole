@@ -1,3 +1,4 @@
+#include "config/state_store.h"
 #include "garden_rig.h"
 #include "git_repository.h"
 #include "i18n/i18n.h"
@@ -541,6 +542,54 @@ namespace {
     TEST_CHECK(rig.page().editorFocused());
   }
 
+  // While the editor waits for where a name is declared, Escape is for the menu that is open on the find bar.
+  void escapeClosesTheMenuOfTheFindBar(const LateEngine& engine) {
+    const Garden files;
+    Rig rig(files);
+    rig.edit("bed.rs");
+    rig.key('f', kCtrl);
+    rig.until([&] { return AppRig::find<Input>(rig.slot()) != nullptr; });
+    rig.frames();
+    rig.context().dispatcher().setFocus(&rig.editor()->inputArea());
+    rig.until([&] { return rig.edits("bed.rs"); });
+    engine.delay(600, 600, 1);
+    rig.key(XKB_KEY_F12);
+    const auto field = sceneRect(*AppRig::find<Input>(rig.slot()));
+    rig.press(field.x + 20, field.y + (field.height / 2), false, BTN_RIGHT);
+    TEST_CHECK(rig.page().popup());
+    rig.key(XKB_KEY_Escape);
+    TEST_CHECK(rig.runs([&] { return !rig.page().popup(); }, 100ms));
+    engine.delay(0, 0, 1);
+    TEST_CHECK(files.untouched());
+  }
+
+  // Quitting shows the tab with unsaved edits to ask, and the next start still opens on the tab that was in front.
+  void quitsFromTheTabItWasAskedIn(const LateEngine& /*engine*/) {
+    const Garden files;
+    files.set("show_sidebar = false", "show_sidebar = false\nrestore_last_window = true");
+    {
+      Rig rig(files);
+      rig.edit("bed.rs");
+      rig.type("x");
+      rig.until([&] { return rig.bar().unsaved; });
+      auto* const edited = &rig.page();
+      rig.key(XKB_KEY_Escape);
+      rig.key('t', kCtrl);
+      rig.until([&] { return &rig.page() != edited; });
+      rig.frames(200ms);
+      rig.key('q', kCtrl);
+      rig.until([&] { return rig.asks(); });
+      TEST_CHECK(&rig.page() == edited);
+      rig.answer("No");
+      rig.frames(500ms);
+      TEST_CHECK(!rig.app->running());
+    }
+    StateStore store(StateStore::pathFromEnvironment());
+    TEST_CHECK(store.load() && store.state().windows.size() == 1);
+    const auto& window = store.state().windows.front();
+    TEST_CHECK(window.tabs.size() == 2);
+    TEST_CHECK(window.activeTab == 1);
+  }
 } // namespace
 
 int main(int argc, char** argv) {
@@ -563,6 +612,8 @@ int main(int argc, char** argv) {
           {"rows", keepsTheKeysOnRows},
           {"wrap", wrapsWithoutTakingTheKeys},
           {"wrap-setting", wrapsByTheSettingAlone},
+          {"find-menu", escapeClosesTheMenuOfTheFindBar},
+          {"quit-tab", quitsFromTheTabItWasAskedIn},
       }
   );
 }

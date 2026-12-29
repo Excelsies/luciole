@@ -177,7 +177,8 @@ void BrowserPage::keyboard(const KeyboardEvent& event) {
   // A menu or dialog of others has its keys at once, whatever the editor is doing.
   const bool popup = m_popupSurface != nullptr;
   const bool others = !editorMayOpen() && m_activePopup.kind() != ActivePopup::Kind::SaveChanges;
-  if (m_editing && !others && m_editing->keeps(event, popup)) {
+  // The menu of a text field has all keys while it is open.
+  if (m_editing && !others && !m_textMenu.isOpen() && m_editing->keeps(event, popup)) {
     return;
   }
   const bool inField = m_keys.nobody() && m_popupSurface == nullptr && m_locationBar.textFocused();
