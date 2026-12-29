@@ -443,7 +443,10 @@ namespace {
       OnDisk::turn();
       TEST_CHECK(!listing.changedOnDisk(revision, false));
     }
-    TEST_CHECK(disk.looks > looked && !watchTells(listing, revision, false));
+    // The move back may count more than once. The look it started ends with the next count.
+    TEST_CHECK(disk.looks > looked);
+    disk.untilLooks(disk.looks + 1);
+    TEST_CHECK(!watchTells(listing, revision, false));
     std::filesystem::rename(folder, moved);
     TEST_CHECK(watchTells(listing, revision, true));
   }
