@@ -26,4 +26,10 @@ namespace luciole {
     node->setAnimationManager(nullptr);
     DeferredCall::callLater([node = std::shared_ptr<Node>(std::move(node))] {});
   }
+
+  DiscardDeferredCalls::~DiscardDeferredCalls() {
+    // What goes may leave more waiting. The passes are bounded, so that the end is reached.
+    for (int pass = 0; pass < 8 && !DeferredCall::takePending().empty(); ++pass) {
+    }
+  }
 } // namespace luciole
