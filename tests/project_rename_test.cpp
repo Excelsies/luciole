@@ -128,25 +128,40 @@ namespace {
     fs::rename(tree.root / "dir", outside / "dir");
     fs::create_directory_symlink(outside / "dir", tree.root / "dir");
     fs::create_hard_link(tree.root / "linked.rs", outside / "linked.rs");
-    TEST_CHECK(::chmod((tree.root / "locked.rs").c_str(), 0400) == 0);
+    // Its permissions change after the search, which makes it another one than was searched. The time of that change
+    // is told apart from that of the write at once on newer kernels only.
+    const auto before = tree.searched("locked.rs", {0}).identity;
+    for (int i = 0; i < 100 && (i == 0 || tree.searched("locked.rs", {0}).identity == before); ++i) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(i));
+      TEST_CHECK(::chmod((tree.root / "locked.rs").c_str(), 0400) == 0);
+    }
+    // Read-only when it was searched, which the superuser may replace all the same.
+    tree.write("read-only.rs", "total");
+    TEST_CHECK(::chmod((tree.root / "read-only.rs").c_str(), 0400) == 0);
+    files.push_back(tree.searched("read-only.rs", {0}));
+    const bool locks = ::geteuid() != 0; // permission bits do not stop the superuser
 
     Heard heard;
     const auto run = rename(tree, std::move(files), heard);
     Rig::until([&] { return heard.ends > 0; });
-    TEST_CHECK(heard.told.size() == 9);
+    TEST_CHECK(heard.told.size() == 10);
     for (const auto& told : heard.told) {
       std::println("{}: {} {}", told.name, told.changed, told.remark);
-      const bool may = told.name == "last.rs" || (::geteuid() == 0 && told.name == "locked.rs");
+      const bool may = told.name == "last.rs" || (!locks && told.name == "read-only.rs");
       TEST_CHECK(told.changed == may && told.remark.empty() == may);
       // Found out before anything was read, but where the file is the same and only what is in it is not as said.
-      TEST_CHECK(may || told.name == "not-there.rs" || told.remark == i18n::tr("editing.rename.changed"));
+      const char* const why = told.name == "read-only.rs" ? "editing.unavailable.read-only" : "editing.rename.changed";
+      TEST_CHECK(may || told.name == "not-there.rs" || told.remark == i18n::tr(why));
     }
     TEST_CHECK(tree.read("edited.rs") == "total and more" && tree.read("same-text.rs") == "total");
     TEST_CHECK(
         tree.read("link.rs") == "total" && tree.read("dir/f.rs") == "total" && tree.read("linked.rs") == "total"
     );
     TEST_CHECK(tree.read("not-there.rs") == "a total" && !fs::exists(tree.root / "gone.rs"));
-    TEST_CHECK(tree.read("last.rs") == "sum");
+    TEST_CHECK(tree.read("last.rs") == "sum" && tree.read("locked.rs") == "total");
+    TEST_CHECK(tree.read("read-only.rs") == (locks ? "total" : "sum"));
+    struct stat info{};
+    TEST_CHECK(::stat((tree.root / "read-only.rs").c_str(), &info) == 0 && (info.st_mode & 07777U) == 0400);
   }
 
   // The file changes when it was read and is not written yet.

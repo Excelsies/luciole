@@ -24,6 +24,7 @@
 #include "render/scene/input_dispatcher.h"
 #include "render/text/system_font.h"
 #include "system/icon_theme_poll_source.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/input.h"
 #include "ui/controls/permission_editor.h"
 #include "ui/style.h"
@@ -146,6 +147,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     RenderContext renderer;
     renderer.initialize(graphics);
     applySystemFont(renderer);
+    const luciole::DiscardDeferredCalls discardedCalls; // after the windows, before what they were drawn with
     startupTrace("graphics-ready");
     WorkspaceApplication application(connection, renderer, textInput, clipboard, config.settings().browser);
     application.imageTextures().initialize(&graphics);

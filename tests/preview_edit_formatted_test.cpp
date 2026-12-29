@@ -3,6 +3,7 @@
 #include "incant/engine_path.h"
 #include "mail_uri_form.h"
 #include "preview_edit_rig.h"
+#include "ui/controls/drop_later.h"
 #include "ui/controls/engine_editor_view.h"
 #include "ui/controls/markdown_view.h"
 
@@ -210,6 +211,32 @@ namespace {
     );
   }
 
+  // A node that does something when it goes.
+  struct LastWords final : Node {
+    std::function<void()> said;
+    ~LastWords() override { said(); }
+  };
+
+  // What still waits to run when the application ends goes without running, with what that leaves waiting in turn.
+  void discardsWhatStillWaits() {
+    int gone = 0;
+    bool ran = false;
+    {
+      const DiscardDeferredCalls discarded;
+      auto outer = std::make_unique<LastWords>();
+      outer->said = [&] {
+        ++gone;
+        auto inner = std::make_unique<LastWords>();
+        inner->said = [&] { ++gone; };
+        dropLater(std::move(inner));
+      };
+      dropLater(std::move(outer));
+      DeferredCall::callLater([&ran] { ran = true; });
+      TEST_CHECK(gone == 0);
+    }
+    TEST_CHECK(gone == 2 && !ran && DeferredCall::takePending().empty());
+  }
+
   // What the file holds now shows in the formatted view as well, and the view goes when the file does.
   void followsTheFile(::test::SceneCapture& capture) {
     const Files files;
@@ -342,17 +369,21 @@ int main() {
     return 77;
   }
   setPalette(luciole::test::tiles::testPalette());
+  discardsWhatStillWaits();
+  // As the application has it: a view that was dropped goes while there still is what drew it.
+  const DiscardDeferredCalls discarded;
   givesAddressesThePageTakes();
-  leavesTheFormattedView(*capture);
   if (::geteuid() == 0) {
     std::println("the preview's part is skipped: file permissions do not hold for root");
-    return 0;
+  } else {
+    switches(*capture);
+    keepsThePlaceInWrappedText(*capture);
+    keepsThePlaceInALongParagraph(*capture);
+    followsTheFile(*capture);
+    staysAwayFromOthers(*capture);
   }
-  switches(*capture);
-  keepsThePlaceInWrappedText(*capture);
-  keepsThePlaceInALongParagraph(*capture);
-  followsTheFile(*capture);
-  staysAwayFromOthers(*capture);
+  // Last, as it ends with a dropped view still waiting to go.
+  leavesTheFormattedView(*capture);
   std::println("formatted view in the preview: all checks passed");
   return 0;
 }

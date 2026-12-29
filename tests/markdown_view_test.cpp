@@ -8,6 +8,7 @@
 #include <glib.h>
 #include <initializer_list>
 #include <linux/input-event-codes.h>
+#include <pango/pangocairo.h>
 
 // A Markdown text as it reads: what stands where, what is asked for and kept, and what a click opens.
 using namespace luciole::test::engine;
@@ -535,11 +536,22 @@ namespace {
     }
     return text + "```\n";
   }
+  // Without a font that has them, ideographs are drawn as boxes with their number, of which a texture holds more.
+  bool fontHasIdeographs() {
+    PangoContext* const context = pango_font_map_create_context(pango_cairo_font_map_get_default());
+    PangoLayout* const layout = pango_layout_new(context);
+    pango_layout_set_text(layout, "\xE4\xB8\x80", -1); // U+4E00
+    const bool has = pango_layout_get_unknown_glyphs_count(layout) == 0;
+    g_object_unref(layout);
+    g_object_unref(context);
+    return has;
+  }
+  // Large enough that a texture does not hold all of manyCharacters() that is in view.
   void enlarge(Shown& shown, int width, int height) {
     shown.view->setTextSize(EngineEditorView::kMaxTextSize);
     shown.width = width;
     shown.height = height;
-    shown.scale = 2;
+    shown.scale = fontHasIdeographs() ? 2 : 2.8F;
     (void)shown.frame(); // from which the renderer has the scale
   }
   // Without the drawing, which takes long at this size.
@@ -617,8 +629,8 @@ namespace {
       const auto behind = colorForRole(ColorRole::SurfaceContainerHigh);
       const auto part = [](float value) { return static_cast<std::uint8_t>(std::lround(value * 255)); };
       const LayoutRect all{.x = at->x, .y = at->y, .width = 120, .height = at->height};
-      const auto empty = pixelsOf(pixels, all, 2, {part(behind.r), part(behind.g), part(behind.b)}, 30);
-      blank += static_cast<std::size_t>(all.width * all.height * 4) - empty < 300 ? 1 : 0;
+      const auto empty = pixelsOf(pixels, all, shown.scale, {part(behind.r), part(behind.g), part(behind.b)}, 30);
+      blank += static_cast<std::size_t>(all.width * all.height * shown.scale * shown.scale) - empty < 300 ? 1 : 0;
     }
     TEST_CHECK(blank == 0 && quads(shown) > 9);
   }
