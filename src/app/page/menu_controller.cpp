@@ -2,6 +2,7 @@
 
 #include "app/operation_hub.h"
 #include "app/page/active_popup.h"
+#include "app/page/column_menu_entry.h"
 #include "app/page/create_controller.h"
 #include "app/page/details_header_controller.h"
 #include "app/page/location_bar_controller.h"
@@ -33,7 +34,6 @@
 #include "ui/style.h"
 #include "wayland/popup_surface.h"
 #include "wayland/wayland_seat.h"
-#include "workbench/column_plan.h"
 
 #include <algorithm>
 #include <cstdint>
@@ -1028,27 +1028,18 @@ void MenuController::openToolbarMenu(const LayoutRect& anchor, luciole::ToolbarI
 
 void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luciole::DetailsColumn> column) {
   // The filesystem columns stay flat; the media columns group under their kind.
-  const auto isMedia = [](luciole::DetailsColumn candidate) { return candidate >= luciole::DetailsColumn::Dimensions; };
   std::vector<ContextMenuControlEntry> entries{
       {.label = i18n::tr("common.name"), .enabled = false, .checkmark = true, .toggleState = 1, .glyph = "text-caption"}
   };
+  const auto entryFor = [this](luciole::DetailsColumn candidate) {
+    return luciole::columnMenuEntry(
+        candidate, m_page.viewMode(), m_columns.shownColumns(), m_columns.columnVisibility()
+    );
+  };
   for (const auto candidate : m_columns.columnOrder()) {
-    if (isMedia(candidate)) {
-      continue;
+    if (!luciole::isMediaColumn(candidate)) {
+      entries.push_back(entryFor(candidate));
     }
-    // a column that is chosen but does not fit is shown as chosen and cannot be changed here
-    const bool leftOut = luciole::workbench::columnLeftOut(
-        m_page.viewMode(), m_columns.shownColumns(), m_columns.columnVisibility(), candidate
-    );
-    const auto label = i18n::tr(luciole::detailsColumnLabelKey(candidate));
-    entries.push_back(
-        {.id = static_cast<int>(candidate) + 1,
-         .label = leftOut ? i18n::tr("workbench.columns-menu.left-out", "label", label) : label,
-         .enabled = !leftOut,
-         .checkmark = true,
-         .toggleState = luciole::detailsColumnVisible(m_columns.columnVisibility(), candidate) ? 1 : 0,
-         .glyph = std::string(luciole::detailsColumnGlyph(candidate))}
-    );
   }
   entries.push_back({.label = "", .separator = true});
   entries.push_back(
@@ -1146,18 +1137,10 @@ void MenuController::openColumnsMenu(const LayoutRect& anchor, std::optional<luc
   // Each group row fills its submenu when it opens, reading the current visibility then.
   for (std::size_t index = 0; index < groups.size(); ++index) {
     const auto& columns = groups[index].columns;
-    m_submenus.attach(groupRows[index], 201 + static_cast<int>(index), [this, columns, toggleColumns] {
+    m_submenus.attach(groupRows[index], 201 + static_cast<int>(index), [this, columns, entryFor, toggleColumns] {
       std::vector<ContextMenuControlEntry> submenu;
       submenu.reserve(columns.size());
-      for (const auto candidate : columns) {
-        submenu.push_back(
-            {.id = static_cast<int>(candidate) + 1,
-             .label = i18n::tr(luciole::detailsColumnLabelKey(candidate)),
-             .checkmark = true,
-             .toggleState = luciole::detailsColumnVisible(m_columns.columnVisibility(), candidate) ? 1 : 0,
-             .glyph = std::string(luciole::detailsColumnGlyph(candidate))}
-        );
-      }
+      std::ranges::transform(columns, std::back_inserter(submenu), entryFor);
       m_submenus.show(std::move(submenu), toggleColumns, 264.0F);
     });
   }
