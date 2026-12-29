@@ -84,6 +84,12 @@ namespace luciole::formats {
   // ("LICENSE-MIT", ".env.local", "Dockerfile.dev"). Unknown names give the default FileKind.
   FileKind fileKind(std::string_view name);
 
+  // Whether the name says video or sound.
+  inline bool namesMedia(std::string_view name) {
+    const auto content = fileKind(name).content;
+    return content == ContentKind::Video || content == ContentKind::Audio;
+  }
+
   // None for Language::None and for values outside the enum.
   TextSyntax textSyntax(Language language);
 } // namespace luciole::formats

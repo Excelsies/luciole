@@ -410,10 +410,10 @@ fs_lib = static_library('luciole-fs',
     'src/fs/xdg_dirs.cpp',
   ),
   include_directories: src_inc,
-  dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
+  dependencies: [formats_dep, gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
 )
 fs_dep = declare_dependency(link_with: fs_lib, include_directories: src_inc,
-  dependencies: [gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
+  dependencies: [formats_dep, gio, gio_unix, libarchive, liblzma, curl, xml, noctalia_ui_dep],
 )
 
 # Questions about a repository, put to the git program.

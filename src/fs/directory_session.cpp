@@ -1,5 +1,6 @@
 #include "fs/directory_session.h"
 
+#include "formats/file_kind.h"
 #include "fs/background_job.h"
 #include "fs/custom_icons.h"
 #include "fs/filename.h"
@@ -1461,7 +1462,10 @@ struct luciole::DirectorySession::State : std::enable_shared_from_this<State> {
     return !entry.metadataFailed
         && !entry.symlink
         && entry.type == FileType::Regular
-        && (type.starts_with("image/") || type.starts_with("video/") || type.starts_with("audio/"));
+        && (type.starts_with("image/")
+            || type.starts_with("video/")
+            || type.starts_with("audio/")
+            || (entry.contentType && formats::namesMedia(entry.name))); // the probe applies the preview's rule
   }
 
   static void applyMedia(DirectoryEntry& entry, const std::shared_ptr<const EntryMedia>& facts) {

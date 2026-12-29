@@ -87,6 +87,11 @@ namespace {
     TEST_CHECK(facts.width == 640U && facts.height == 360U);
     // 60 frames at 30000/1001 a second; the conversion to whole microseconds drops the last one.
     TEST_CHECK(facts.durationMicros > 2'001'000U && facts.durationMicros <= 2'002'000U);
+    // A file the system has no video type for is a video by its name, as in the preview.
+    const auto named = luciole::probeEntryMediaFacts(
+        (folder / "made.bik").native(), "application/octet-stream", luciole::CancelToken{}
+    );
+    TEST_CHECK(named == facts);
   }
 
   // A header that cannot be played gives the rows of an unreadable video: those the file system gives, no video rows.

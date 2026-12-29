@@ -1,3 +1,4 @@
+#include "fs/directory_session.h"
 #include "fs/gio_interop.h"
 #include "system_data_dirs.h"
 #include "temp_folder.h"
@@ -583,6 +584,48 @@ namespace {
     );
   }
 
+  // The listing fills the media columns for a file only its name says is video or audio.
+  void namedColumnChecks(const fs::path& root) {
+    const auto folder = root / "named";
+    fs::create_directory(folder);
+    fs::copy_file(root / "clip café\n.mp4", folder / "clip.mxf");
+    fs::copy_file(root / "plain.wav", folder / "sound.rm");
+    fs::copy_file(root / "clip café\n.mp4", folder / "clip.zip");
+    const auto clip = (folder / "clip.mxf").native();
+    TEST_CHECK(luciole::probeEntryMediaFacts(clip, "application/mxf", {}).width == 160U);
+    TEST_CHECK(luciole::probeEntryMediaFacts(clip, "", {}).width == 160U);
+    // A type that says something else decides, and so does a name that says neither.
+    TEST_CHECK(luciole::probeEntryMediaFacts(clip, "text/plain", {}) == luciole::EntryMedia{});
+    TEST_CHECK(
+        luciole::probeEntryMediaFacts((folder / "clip.zip").native(), "application/zip", {}) == luciole::EntryMedia{}
+    );
+    luciole::DirectorySession session(0, {}, {}, &luciole::probeEntryMediaFacts);
+    session.open(luciole::Location::fromPath(folder.native()));
+    const auto find = [&session](std::string_view name) -> const luciole::DirectoryEntry* {
+      const auto& entries = session.snapshot().entries;
+      for (std::size_t i = 0; i < entries.size(); ++i) {
+        if (entries.brief(i).name == name) {
+          session.requestMetadata(i, entries.brief(i).id, luciole::EntryDetails::Media);
+          return entries.known(i);
+        }
+      }
+      return nullptr;
+    };
+    const auto read = [&](std::string_view name) {
+      const auto* entry = find(name);
+      return entry && (entry->queriedDetails & luciole::EntryDetails::Media) != 0;
+    };
+    wait([&] { return session.snapshot().status == luciole::DirectoryStatus::Ready; });
+    wait([&] { return read("clip.mxf") && read("sound.rm") && read("clip.zip"); });
+    for (const char* name : {"clip.mxf", "sound.rm"}) {
+      const auto* entry = find(name);
+      // What the system calls it is no video or sound type; only the name says so.
+      TEST_CHECK(entry->contentType && std::string_view(*entry->contentType).starts_with("application/"));
+      TEST_CHECK(entry->media && entry->media->durationMicros);
+    }
+    TEST_CHECK(find("clip.mxf")->media->width == 160U && !find("clip.zip")->media);
+  }
+
   struct PathOverride {
     std::string original = std::getenv("PATH");
     ~PathOverride() { ::setenv("PATH", original.c_str(), 1); }
@@ -684,6 +727,7 @@ int main(int argc, char** argv) {
   symbolicLinkChecks(root);
   mediaChecks(root);
   columnChecks(root);
+  namedColumnChecks(root);
   lifecycleChecks(root);
   std::println("preview metadata checks passed");
 }

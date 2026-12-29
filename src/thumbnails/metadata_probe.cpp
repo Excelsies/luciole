@@ -7,6 +7,7 @@
 #include "imaging/image_limits.h"
 #include "thumbnails/bink2_signature.h"
 #include "thumbnails/font_facts.h"
+#include "thumbnails/named_media.h"
 #include "thumbnails/provider_process.h"
 #include "thumbnails/thumbnail_store.h"
 
@@ -500,7 +501,9 @@ luciole::EntryMedia
 luciole::probeEntryMediaFacts(const std::string& path, const std::string& contentType, const CancelToken& token) {
   auto* cancel = gioCancellable(token);
   const bool image = contentType.starts_with("image/"),
-             media = contentType.starts_with("video/") || contentType.starts_with("audio/");
+             media = contentType.starts_with("video/")
+      || contentType.starts_with("audio/")
+      || namedMedia(contentType, std::filesystem::path(path).filename().native()) != NamedMedia::None;
   if ((!image && !media) || g_cancellable_is_cancelled(cancel)) {
     return {};
   }
