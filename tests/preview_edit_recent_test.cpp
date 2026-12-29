@@ -180,7 +180,7 @@ int main(int argc, char** argv) {
   }
   setPalette(luciole::test::tiles::testPalette());
   // Both editors and both lists, or the ones that the command line names. Without a text engine only the built-in
-  // editor's cases run.
+  // editor's cases run, and the test counts as skipped.
   const std::string_view editors = argc > 1 ? argv[1] : "";
   const auto engine = incant::findEngine(incant::EnginePlaces::fromProcess());
   if (!engine) {
@@ -199,6 +199,9 @@ int main(int argc, char** argv) {
     if (engine && (editors.empty() || editors == "engine")) {
       takesOver(*capture, list);
     }
+  }
+  if (!engine) {
+    return ::test::kSkipExitCode;
   }
   std::println("preview-edit-recent: all checks passed");
   return 0;
