@@ -295,6 +295,7 @@ namespace {
     setPalette(distinct);
     const std::string text = "// first note\nfn a() {\n    1;\n}\n// last note\n";
     Rig rig(capture, text, "a.rs");
+    rig.scale = 2; // at which the dots of the sign for hidden lines have whole pixels in every font
     rig.focus();
     rig.settle();
     const auto word = [&](std::uint32_t line, std::uint32_t from, std::uint32_t to) {
@@ -303,14 +304,16 @@ namespace {
       return at;
     };
     ::test::GlPixels pixels;
-    const auto has = [&](const LayoutRect& at, const Color& color) { return pixelsOf(pixels, at, 1, bytesOf(color)); };
+    const auto has = [&](const LayoutRect& at, const Color& color) {
+      return pixelsOf(pixels, at, rig.scale, bytesOf(color));
+    };
     const auto& own = distinct.onSurfaceVariant;
     const auto& on = distinct.onPrimaryContainer;
     // From "note" to the middle of the last comment.
     const auto last = static_cast<std::uint32_t>(text.find("// last"));
     rig.select({{.anchor = 9, .head = last + 7}});
     pixels = rig.settle();
-    keep(pixels, "engine-editor-selected-colors", 1);
+    keep(pixels, "engine-editor-selected-colors", rig.scale);
     TEST_CHECK(has(word(0, 0, 8), own) > 4 && has(word(0, 0, 8), on) == 0);
     TEST_CHECK(has(word(0, 9, 13), on) > 4 && has(word(0, 9, 13), own) == 0);
     TEST_CHECK(has(word(1, 0, 2), distinct.primary) > 4);
