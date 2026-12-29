@@ -340,7 +340,7 @@ namespace luciole {
     m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
     m_fromRecent = m_hooks.listsRecent(*m_file);
-    // Not every list follows its files: the recent files, search results and, for a link, its folder's listing do not.
+    // Not every list follows its files: the recent files and search results do not.
     m_listed->watch(m_place);
     m_fileShape = session->openedShape();
     m_leaving = false;
