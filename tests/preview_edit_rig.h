@@ -439,7 +439,8 @@ namespace luciole::test::edit {
       TEST_CHECK(slot().nameLabel().text() == name);
     }
 
-    void click(const Node& node) {
+    // A click with no frame after it, for what is to be seen before a save that it starts can end.
+    void press(const Node& node) {
       float x = 0;
       float y = 0;
       Node::absolutePosition(&node, x, y);
@@ -448,6 +449,10 @@ namespace luciole::test::edit {
       dispatcher.pointerEnter(x, y, ++serial);
       (void)dispatcher.pointerButton(x, y, BTN_LEFT, true, ++serial, 0, false);
       (void)dispatcher.pointerButton(x, y, BTN_LEFT, false, ++serial, 0, false);
+    }
+
+    void click(const Node& node) {
+      press(node);
       frame();
     }
 

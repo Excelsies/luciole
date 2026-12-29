@@ -64,6 +64,12 @@ namespace luciole {
       if (m_listed) {
         m_listed->saveRefused();
       }
+      if (m_session->savesCopy()) {
+        // The engine stopped or failed under this save: what Save does from now on is said, not what went wrong.
+        m_replacing.reset();
+        apply(m_gate.saveFinished(std::unexpected(closedQuestionSentence())));
+        return;
+      }
       if (result.status == UserFileSaveStatus::ChangedOnDisk && m_session->mayReplaceChanged()) {
         changedUnderSave(result);
         return;
@@ -92,6 +98,10 @@ namespace luciole {
     }
     countTyped();
     apply(m_gate.saveFinished(editing::SaveSucceeded{.changedSinceStart = m_session->modified() || typedHere()}));
+    // A question that stays for newer typing tells no more of the file that was there before.
+    if (m_session && m_gate.asking()) {
+      failed(closedQuestionSentence());
+    }
   }
 
   std::optional<PreviewEditController::SavedEncoding> PreviewEditController::takeSavedEncoding() {
