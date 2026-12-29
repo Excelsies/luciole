@@ -144,6 +144,10 @@ namespace luciole {
         || !m_hooks.mayAsk()) {
       return;
     }
+    if (m_session->losesChanges()) {
+      m_replacing.reset(); // nothing of the text is left to replace the file with
+      return;
+    }
     const auto alive = std::weak_ptr<int>(m_alive);
     Question question{
         .name = m_name,

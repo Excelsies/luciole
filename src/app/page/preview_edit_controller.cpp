@@ -507,7 +507,9 @@ namespace luciole {
             .refused =
                 [this](const std::string& sentence) {
                   remark(sentence);
-                  if (m_gate.asking() && !m_gate.saving() && m_session->savesCopy()) {
+                  if (m_session->losesChanges() && replaceQuestionShown()) {
+                    withdrawQuestion(closedQuestionSentence()); // nothing of the text is left to replace the file with
+                  } else if (m_gate.asking() && !m_gate.saving() && m_session->savesCopy()) {
                     failed(closedQuestionSentence()); // the engine failed while the question is open
                   }
                 },

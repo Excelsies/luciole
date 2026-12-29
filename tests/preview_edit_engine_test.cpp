@@ -33,7 +33,19 @@ namespace {
     }
   };
   std::array<Held, 2> heldLooks;
+  Held heldCopy; // the write of a recovery copy
 } // namespace
+
+extern "C" int mkostemp(char* _template, int flags) {
+  static const auto real = std::bit_cast<int (*)(char*, int)>(::dlsym(RTLD_NEXT, "mkostemp64"));
+  if (std::string_view(_template).contains("/recovery-") && heldCopy.in > 0 && --heldCopy.in == 0) {
+    heldCopy.waits = true;
+    while (!heldCopy.goes) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+  }
+  return real(_template, flags);
+}
 
 extern "C" char* realpath(const char* name, char* resolved) noexcept {
   static const auto real = std::bit_cast<char* (*)(const char*, char*)>(::dlsym(RTLD_NEXT, "realpath"));
@@ -2315,6 +2327,63 @@ namespace {
     TEST_CHECK(rig.editor->unsaved());
   }
 
+  // With no copy of the changes there is nothing to replace a changed file with: the question does not come, or goes.
+  void offersNoReplaceOfLostText(::test::SceneCapture& capture) {
+    const auto lost = i18n::tr("editing.engine.text-lost");
+    for (const bool asked : {false, true}) {
+      std::println("the engine stops with the question open: {}", asked);
+      const Files files;
+      files.write("a.txt", "mine\n");
+      EngineRig rig(files, capture);
+      rig.edit("a.txt");
+      rig.type("1");
+      rig.settle();
+      files.write("a.txt", "theirs, longer\n");
+      rig.frames([&] { return !rig.bar().notice.empty(); });
+      auto& save = heldLooks[1];
+      if (!asked) {
+        save.hold(1);
+      }
+      TEST_CHECK(rig.key('s', KeyMod::Ctrl));
+      rig.frames([&] { return asked ? rig.question.has_value() : save.waits.load(); });
+      TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+      rig.frames([&] { return rig.bar().notice == lost; });
+      const auto asks = rig.asks;
+      save.goes = true;
+      rig.frames([&] { return !rig.editor->saving(); });
+      rig.idle();
+      TEST_CHECK(!rig.question && rig.asks == asks);
+      TEST_CHECK(rig.bar().notice == lost && !rig.bar().saveAvailable && rig.editor->unsaved());
+      TEST_CHECK(files.read("a.txt") == "theirs, longer\n");
+    }
+  }
+
+  // A copy that is written only after the engine stopped can still be saved.
+  void savesACopyThatArrivesLate(::test::SceneCapture& capture) {
+    const Files files;
+    files.write("a.txt", "mine\n");
+    EngineRig rig(files, capture);
+    rig.editor->setCopyInterval(std::chrono::milliseconds(20));
+    rig.edit("a.txt");
+    heldCopy.hold(1);
+    rig.type("1");
+    rig.settle();
+    rig.frames([&] { return heldCopy.waits.load(); });
+    files.write("a.txt", "theirs, longer\n");
+    rig.frames([&] { return !rig.bar().notice.empty(); });
+    TEST_CHECK(rig.key('s', KeyMod::Ctrl));
+    rig.frames([&] { return rig.question.has_value(); });
+    TEST_CHECK(::kill(incant::Engine::shared(program()).value()->pid(), SIGKILL) == 0);
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.text-lost"); });
+    TEST_CHECK(!rig.question);
+    heldCopy.goes = true;
+    rig.frames([&] { return rig.bar().notice == i18n::tr("editing.engine.stopped-with-copy"); });
+    TEST_CHECK(rig.bar().saveAvailable);
+    rig.saveKeys();
+    TEST_CHECK(files.read("a (rescued).txt") == "1mine\n" && !rig.editor->unsaved());
+    TEST_CHECK(files.read("a.txt") == "theirs, longer\n");
+  }
+
   // Whether the sentence says, with a time to the second, that what was typed after it is missing.
   bool tellsWhatIsMissing(const std::string& sentence) {
     constexpr std::string_view kStart = "What you typed after ";
@@ -2661,6 +2730,8 @@ int main(int argc, char** argv) {
   writesADeletedFileAnew(*capture, true);
   failsWhileFinding(*capture);
   saysWhatIsLost(*capture);
+  offersNoReplaceOfLostText(*capture);
+  savesACopyThatArrivesLate(*capture);
   saysWhatTheCopyMisses(*capture);
   saysThatWaitingKeysAreMissing(*capture);
   namesALongPlace(*capture);
