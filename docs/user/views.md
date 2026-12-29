@@ -61,9 +61,9 @@ Expanded list folders keep their children in the parent's group. In Workbench th
 
 Media columns add Dimensions, Width, Height, Orientation and Date Photographed for images; Duration, Bit Rate, codecs, Album, Artist, Genre, Release Year and Track for audio and video; and Aspect Ratio, Color Space, Frame Rate and Pixel Format for video, grouped in the header menu under Image, Audio and Video. Right-click a column header, or press the menu key while it is focused, to show or hide columns and to move or reset them.
 
-Click a media column header to sort by it. In the toolbar and main menu, **Sort** groups media fields under **Image**, **Audio** and **Video**. Right-click the folder background and choose **Sort** to see them in one list.
+Click a media column header to sort by it. In the toolbar and main menu, **Sort** groups media fields under **Image**, **Audio** and **Video**. Right-click the folder background and choose **Sort** to see them in one list. Under such a sort the folders Workbench shows ahead of the list stay in name order, and no file is read for them.
 
-Media columns read each file itself; folders, links, images over 64 MiB, remote locations and network filesystems leave the cell blank. Search results carry the facts their folder's listing already probed and leave the cell blank otherwise.
+Media columns read each file itself. A file whose type does not say video or audio but whose name does, as for the preview, is read too, Bink 2 videos among them. Folders, links, images over 64 MiB, remote locations and network filesystems leave the cell blank. Search results carry the facts their folder's listing already probed and leave the cell blank otherwise.
 
 Folders show their recursive size in the **Size** column, computed in the background. The cell stays blank until the calculation finishes, and `≥` marks a partial result. Network folders stay blank. **Calculate Folder Sizes** in Settings turns this off. **Folder Size Limit**, below it, sets how many items are counted per folder, here and in the preview; larger folders show a partial size. The limit counts the way Workbench counts it, below the open folder's own entries, as described further down. **No Limit** always gives the exact size but costs more CPU on very large folders.
 
