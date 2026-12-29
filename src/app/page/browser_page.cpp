@@ -1409,9 +1409,9 @@ void BrowserPage::pointer(const PointerEvent& event) {
       && m_textMenu.press(*input, x, y, event)) {
     return;
   }
-    if (page
-        && (m_detailsHeader.release(event, x, y)
-            || (!m_workbench.coversFilePane() && m_detailsHeader.contextPress(event, x, y)))) {
+  if (page
+      && (m_detailsHeader.release(event, x, y)
+          || (!m_workbench.coversFilePane() && m_detailsHeader.contextPress(event, x, y)))) {
     return;
   }
   if (page
