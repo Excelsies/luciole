@@ -307,6 +307,7 @@ namespace {
     const auto has = [&](const LayoutRect& at, const Color& color) {
       return pixelsOf(pixels, at, rig.scale, bytesOf(color));
     };
+    const auto enough = 4 * rig.scale * rig.scale; // four logical pixels
     const auto& own = distinct.onSurfaceVariant;
     const auto& on = distinct.onPrimaryContainer;
     // From "note" to the middle of the last comment.
@@ -314,11 +315,11 @@ namespace {
     rig.select({{.anchor = 9, .head = last + 7}});
     pixels = rig.settle();
     keep(pixels, "engine-editor-selected-colors", rig.scale);
-    TEST_CHECK(has(word(0, 0, 8), own) > 4 && has(word(0, 0, 8), on) == 0);
-    TEST_CHECK(has(word(0, 9, 13), on) > 4 && has(word(0, 9, 13), own) == 0);
-    TEST_CHECK(has(word(1, 0, 2), distinct.primary) > 4);
-    TEST_CHECK(has(word(4, 0, 7), on) > 4 && has(word(4, 0, 7), own) == 0);
-    TEST_CHECK(has(word(4, 8, 12), own) > 4 && has(word(4, 8, 12), on) == 0);
+    TEST_CHECK(has(word(0, 0, 8), own) > enough && has(word(0, 0, 8), on) == 0);
+    TEST_CHECK(has(word(0, 9, 13), on) > enough && has(word(0, 9, 13), own) == 0);
+    TEST_CHECK(has(word(1, 0, 2), distinct.primary) > enough);
+    TEST_CHECK(has(word(4, 0, 7), on) > enough && has(word(4, 0, 7), own) == 0);
+    TEST_CHECK(has(word(4, 8, 12), own) > enough && has(word(4, 8, 12), on) == 0);
     // Whole lines are selected, so the sign after a folded one stands on the selection.
     rig.view->foldAll();
     rig.settle();
