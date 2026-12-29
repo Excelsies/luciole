@@ -146,6 +146,30 @@ namespace {
     TEST_CHECK((names(columns.model(0)) == std::vector<std::string>{"deeper", ".dot", "kept.txt"}));
   }
 
+  // Columns ahead read no file for a media column: under a sort by one they stay in name order.
+  void testMediaSortKeepsNameOrderAndReadsNoMedia() {
+    Fixture fixture;
+    Pump pump;
+    fs::create_directory(fixture.path / "media");
+    for (const char* name : {"c.mp3", "a.mp4", "b.png"}) {
+      std::ofstream(fixture.path / "media" / name) << name;
+    }
+    LookaheadColumns columns(
+        {.field = luciole::SortField::Duration, .descending = false, .directoriesFirst = true}, false, true
+    );
+    columns.follow({.target = fixture.folder("media")});
+    pump.settled(columns);
+    for (int i = 0; i < 25; ++i) {
+      pump.once();
+    }
+    TEST_CHECK((names(columns.model(0)) == std::vector<std::string>{"a.mp4", "b.png", "c.mp3"}));
+    for (const auto id : columns.model(0).rows()) {
+      const auto* entry = columns.model(0).entry(id);
+      TEST_CHECK(entry != nullptr && !entry->media);
+      TEST_CHECK((entry->queriedDetails & luciole::EntryDetails::Media) == 0);
+    }
+  }
+
   // The list's grouping puts no headings in the columns ahead, for a new listing and for a kept one.
   void testGroupingAddsNoHeadings() {
     Fixture fixture;
@@ -444,5 +468,6 @@ int main() {
   testPageControllerIsNeverTouched();
   testChangedCallbackReportsListings();
   testRecheckReadsTheLinksOfShownListingsAgain();
+  testMediaSortKeepsNameOrderAndReadsNoMedia();
   return 0;
 }
