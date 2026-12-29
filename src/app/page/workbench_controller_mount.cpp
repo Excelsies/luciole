@@ -62,6 +62,7 @@ void WorkbenchController::mount() {
   auto& view = m_session->view();
   view.setTrail(&m_trail);
   view.setListTextSize(Style::fontSizeBody);
+  view.setFileTooltips(m_settings.showFileTooltips);
   setListIconSize(m_listIcon);
   view.setPalette(luciole::workbenchPalette(palette));
   m_paletteConn = paletteChanged().connect([this] {

@@ -6,6 +6,7 @@
 #include "ui/controls/segmented.h"
 #include "ui/palette.h"
 #include "ui/workbench/ancestor_strips.h"
+#include "ui/workbench/list_rows.h"
 #include "ui/workbench/pane_shell.h"
 #include "ui/workbench/workbench_center_view.h"
 #include "workbench_view_rig.h"
@@ -63,6 +64,27 @@ namespace {
     TEST_CHECK(title(rig, wb::Pane::Ribbon) == "Ribbon: Flame Graph");
     TEST_CHECK(title(rig, wb::Pane::Jump) == "Jump Ahead");
     TEST_CHECK(rig.gone.empty() && rig.geometries.empty() && rig.instruments.empty());
+  }
+
+  // With file tooltips off a column ahead names no file in a bubble; Jump Ahead keeps its paths.
+  void fileTooltipsFollowTheSwitch() {
+    Rig rig;
+    rig.settle();
+    const auto bubble = [&rig](const Node& list, const Node& row) {
+      rig.move(middle(row));
+      const auto pointers = visible<GridPointer>(list);
+      TEST_CHECK(pointers.size() == 1);
+      const auto content = pointers.front()->tooltipContent();
+      const auto* text = std::get_if<std::string>(&content);
+      return text != nullptr ? *text : std::string();
+    };
+    const auto column = [&] { return bubble(rig.view->column(0), *rig.columnRow(0, "deep")); };
+    TEST_CHECK(column() == "deep");
+    rig.view->setFileTooltips(false);
+    TEST_CHECK(column().empty());
+    TEST_CHECK(!bubble(rig.view->jumpList(), *rig.jumpRow("mid/sub")).empty());
+    rig.view->setFileTooltips(true);
+    TEST_CHECK(column() == "deep");
   }
 
   void hoverLinksEveryPane() {
@@ -479,6 +501,7 @@ namespace {
 
 int main() {
   everyPaneShowsTheTree();
+  fileTooltipsFollowTheSwitch();
   hoverLinksEveryPane();
   clicksGoWhereTheyPoint();
   clicksCarryButtonAndModifiers();

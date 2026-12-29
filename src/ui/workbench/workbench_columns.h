@@ -92,6 +92,7 @@ namespace luciole {
     // The owner's preview, shown in the slot of a previewed file; returns the one it replaces.
     std::unique_ptr<Node> setPreview(std::unique_ptr<Node> preview);
     void setListTextSize(float size);
+    void setFileTooltips(bool shown);
     void setActivation(ActivationMode mode) { m_activation = mode; }
     // What a preview with no drawn column does and whether the Jump ahead pane is shown, as of the last layout.
     void setPreviewPlace(WorkbenchPreviewPlace choice, bool jumpOpen);

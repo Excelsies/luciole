@@ -187,6 +187,7 @@ void WorkbenchController::applySettings(
     applyGeometry();
   }
   if (m_session) {
+    m_session->view().setFileTooltips(settings.showFileTooltips);
     applyTextChoices(); // also while no frame of this page is drawn
   }
 }

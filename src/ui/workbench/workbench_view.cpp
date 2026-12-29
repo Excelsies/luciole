@@ -194,6 +194,7 @@ namespace luciole {
   }
 
   void WorkbenchView::setListTextSize(float size) { m_columns->setListTextSize(size); }
+  void WorkbenchView::setFileTooltips(bool shown) { m_columns->setFileTooltips(shown); }
 
   void WorkbenchView::setPalette(const wb::ColorPalette& palette) { m_palette = palette; }
 

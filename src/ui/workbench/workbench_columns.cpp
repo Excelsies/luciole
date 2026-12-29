@@ -209,6 +209,12 @@ namespace luciole {
     }
   }
 
+  void WorkbenchColumns::setFileTooltips(bool shown) {
+    for (auto* view : m_views) {
+      view->setFileTooltips(shown);
+    }
+  }
+
   QuietColumnView& WorkbenchColumns::view(std::size_t slot) const {
     return *m_views[std::min(slot, m_views.size() - 1)];
   }

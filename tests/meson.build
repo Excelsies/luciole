@@ -391,6 +391,8 @@ test_table = [
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'key-owner', 'deps': [app_window_dep]},
   {'name': 'column-menu-entry', 'deps': [app_window_dep], 'timeout': 30},
+  {'name': 'media-columns-app', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
+    'timeout': 120, 'env': gio_env},
   {'name': 'page-keys-owner', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-windows', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],

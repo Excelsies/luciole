@@ -125,6 +125,8 @@ namespace luciole {
     // Never reported back.
     void setGeometry(const WorkbenchGeometry& geometry);
     void setListTextSize(float size);
+    // The columns ahead name a file under the pointer in a bubble. The pictures and Jump Ahead keep theirs.
+    void setFileTooltips(bool shown);
     void setPalette(const workbench::ColorPalette& palette);
     // The list region and the area that takes its keys; returns the list it replaces.
     std::unique_ptr<Node> setList(std::unique_ptr<Node> list, InputArea* focus);

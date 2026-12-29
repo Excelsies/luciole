@@ -244,7 +244,7 @@ luciole::QuietColumnView::QuietColumnView(
     }
   };
   m_pointer->tooltip = [this](std::size_t row) {
-    const auto id = entryAt(row);
+    const auto id = m_fileTooltips ? entryAt(row) : std::nullopt;
     const auto* entry = id ? m_content.listing->entry(*id) : nullptr;
     return entry != nullptr ? entry->displayName() : std::string{};
   };
