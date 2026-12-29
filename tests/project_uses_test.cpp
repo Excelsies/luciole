@@ -406,6 +406,7 @@ namespace {
       Rig::until([&] { return !dialog.searching(); });
       TEST_CHECK(dialog.list().count() == 4 && changes == 2);
       TEST_CHECK(dialog.list().item(0).text == "src/a/lib.rs" && dialog.list().item(2).text == "src/lib.rs");
+      TEST_CHECK(dialog.list().item(0).path && dialog.list().item(2).path); // drawn name first
       luciole::test::engine::keep(capture.capture(*root, 600, 480, 1), "uses-dialog", 1);
       key(dialog, XKB_KEY_Return);
       key(dialog, XKB_KEY_Down);

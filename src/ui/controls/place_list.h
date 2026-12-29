@@ -30,6 +30,7 @@ namespace luciole {
       bool heading = false; // names the items after it and cannot be chosen itself; never the last one
       Check check = Check::None;
       bool informs = false; // only tells something: it can be selected, to be read, but not chosen
+      bool path = false;    // a heading that is a file's path, shown with the file's name first
     };
     static constexpr std::size_t kMostRows = 10;
     static constexpr float kWidth = 420;
@@ -95,9 +96,12 @@ namespace luciole {
       Glyph* check = nullptr; // once an item has one
       Label* where = nullptr;
       Label* text = nullptr;
+      Label* folder = nullptr; // of a heading's file, once an item is a path
     };
 
     std::size_t rowsShown() const noexcept;
+    // Headings name what follows them, and the lines there are set in under them.
+    bool headed() const noexcept { return !m_items.empty() && m_items.front().heading; }
     // Of the items shown: this one, or the next one in the direction when it is a heading.
     void selectShown(std::size_t shown, bool down = true);
     // The one at a height in the list, or shownCount().

@@ -18,6 +18,7 @@
 #include <numeric>
 #include <span>
 #include <string_view>
+#include <tuple>
 #include <utility>
 
 namespace luciole {
@@ -29,6 +30,24 @@ namespace luciole {
     constexpr float kRadius = 8;
     constexpr float kGap = 10;
     constexpr float kCheckSize = 16;
+    constexpr float kIndent = 12; // of the lines under a heading
+    constexpr float kFolderSize = 11;
+    constexpr float kLeastFolder = 24;              // in less room a folder says nothing
+    constexpr ColorRole kBand = ColorRole::Surface; // behind a heading
+
+    // A heading's path as the file's name and its folder.
+    std::pair<std::string_view, std::string_view> nameAndFolder(std::string_view path) {
+      const auto slash = path.rfind('/');
+      if (slash == std::string_view::npos || slash + 1 == path.size()) {
+        return {path, {}};
+      }
+      return {path.substr(slash + 1), path.substr(0, slash)};
+    }
+
+    std::string_view withoutIndent(std::string_view line) {
+      line.remove_prefix(std::min(line.find_first_not_of(" \t"), line.size()));
+      return line;
+    }
 
     std::string_view checkGlyph(PlaceList::Check check) {
       using enum PlaceList::Check;
@@ -65,11 +84,8 @@ namespace luciole {
     for (std::size_t i = 0; i < rows; ++i) {
       Row row;
       row.back = static_cast<Box*>(addChild(std::make_unique<Box>()));
-      row.back->setFill(colorSpecFromRole(ColorRole::PrimaryContainer));
-      row.back->setRadius(kRadius / 2);
       row.where = labelIn(*this, ColorRole::OnSurfaceVariant);
       row.text = labelIn(*this, ColorRole::OnSurface);
-      row.text->setFontFamily("monospace");
       m_rows.push_back(row);
     }
     m_area = static_cast<InputArea*>(addChild(std::make_unique<InputArea>()));
@@ -196,6 +212,13 @@ namespace luciole {
       for (auto& row : m_rows) {
         row.check = static_cast<Glyph*>(addChild(std::make_unique<Glyph>()));
         row.check->setGlyphSize(kCheckSize);
+      }
+    }
+    if (m_rows.front().folder == nullptr && std::ranges::any_of(items, &Item::path)) {
+      for (auto& row : m_rows) {
+        row.folder = labelIn(*this, ColorRole::OnSurfaceVariant);
+        row.folder->setFontSize(kFolderSize);
+        row.folder->setEllipsize(TextEllipsize::Start); // the nearest folder stays
       }
     }
     const bool first = m_items.empty();
@@ -326,9 +349,11 @@ namespace luciole {
       const auto at = m_first + i;
       const bool shown = i < rowsShown() && at < shownCount();
       const bool marked = shown && at == m_selected;
-      m_rows[i].back->setVisible(marked);
       const auto* const item = shown ? &m_items[itemOf(at)] : nullptr;
       const bool heading = shown && item->heading;
+      m_rows[i].back->setVisible(marked || heading);
+      m_rows[i].back->setFill(colorSpecFromRole(marked ? ColorRole::PrimaryContainer : kBand));
+      m_rows[i].back->setRadius(heading ? kRadius : kRadius / 2);
       m_rows[i].where->setVisible(shown && !heading);
       m_rows[i].text->setVisible(shown);
       if (m_rows[i].check != nullptr) {
@@ -343,15 +368,27 @@ namespace luciole {
           );
         }
       }
+      std::string_view folder;
       if (shown) {
+        std::string_view text = item->text;
+        if (heading && item->path) {
+          std::tie(text, folder) = nameAndFolder(text);
+        } else if (!heading && headed()) {
+          text = withoutIndent(text);
+        }
         m_rows[i].where->setText(item->where);
-        m_rows[i].text->setText(item->text);
+        m_rows[i].text->setText(text);
+        m_rows[i].text->setFontFamily(heading ? "" : "monospace");
+        m_rows[i].text->setFontWeight(heading ? FontWeight::Bold : FontWeight::Normal);
         m_rows[i].where->setColor(
             marked ? fixedColorSpec(onMarked.quiet) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
         );
-        m_rows[i].text->setColor(
-            marked ? fixedColorSpec(heading ? onMarked.quiet : onMarked.text)
-                   : colorSpecFromRole(heading ? ColorRole::OnSurfaceVariant : ColorRole::OnSurface)
+        m_rows[i].text->setColor(marked ? fixedColorSpec(onMarked.text) : colorSpecFromRole(ColorRole::OnSurface));
+      }
+      if (m_rows[i].folder != nullptr) {
+        m_rows[i].folder->setText(folder); // the layout shows it where there is room
+        m_rows[i].folder->setColor(
+            marked ? fixedColorSpec(onMarked.quiet) : colorSpecFromRole(ColorRole::OnSurfaceVariant)
         );
       }
     }
@@ -390,11 +427,15 @@ namespace luciole {
         column = std::max(column, row.where->width());
       }
     }
+    const bool underHeadings = headed();
     float y = rowsTop();
-    for (const auto& row : m_rows) {
+    for (std::size_t i = 0; i < m_rows.size(); ++i) {
+      const auto& row = m_rows[i];
+      const auto at = m_first + i;
+      const bool heading = at < shownCount() && m_items[itemOf(at)].heading;
       row.back->setPosition(kPadding, y);
       row.back->setFrameSize(inner, kRowHeight);
-      float left = 2 * kPadding;
+      float left = (2 * kPadding) + (underHeadings && !heading ? kIndent : 0);
       if (row.check != nullptr && row.check->visible()) {
         row.check->measure(renderer);
         row.check->setPosition(left, std::round(y + ((kRowHeight - row.check->height()) / 2)));
@@ -402,10 +443,24 @@ namespace luciole {
       }
       if (row.where->visible()) {
         placeIn(*row.where, renderer, left, y, column);
+        if (underHeadings) {
+          row.where->setPosition(left + column - row.where->width(), row.where->y()); // numbers end together
+        }
         left += column + kGap;
       }
       if (row.text->visible()) {
         placeIn(*row.text, renderer, left, y, w - left - (2 * kPadding));
+      }
+      if (row.folder != nullptr) {
+        const float from = row.text->x() + row.text->width() + kGap;
+        const float room = w - from - (2 * kPadding);
+        row.folder->setVisible(!row.folder->text().empty() && room >= kLeastFolder);
+        if (row.folder->visible()) {
+          row.folder->setMaxWidth(room);
+          row.folder->measure(renderer);
+          const float baseline = row.text->y() + row.text->baselineOffset();
+          row.folder->setPosition(from, std::round(baseline - row.folder->baselineOffset()));
+        }
       }
       y += kRowHeight;
     }

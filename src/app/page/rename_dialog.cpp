@@ -164,7 +164,7 @@ namespace luciole {
     const auto check = chosen ? Check::On : Check::Off;
     std::vector<PlaceList::Item> items;
     items.reserve(places.size() + 1);
-    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true, .check = check});
+    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true, .check = check, .path = true});
     m_lines.push_back({.file = m_files.size(), .start = 0, .heading = true});
     for (const auto& place : places) {
       items.push_back({.where = std::to_string(place.line + 1), .text = shortened(place.text), .check = check});
@@ -323,7 +323,7 @@ namespace luciole {
     std::size_t changed = 0;
     for (const auto& file : m_told) {
       if (!file.changed) {
-        items.push_back({.where = {}, .text = filenameDisplayText(file.name), .heading = true});
+        items.push_back({.where = {}, .text = filenameDisplayText(file.name), .heading = true, .path = true});
         items.push_back({.where = {}, .text = file.remark, .informs = true});
       }
     }

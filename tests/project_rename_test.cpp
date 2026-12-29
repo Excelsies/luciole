@@ -574,6 +574,8 @@ namespace {
     TEST_CHECK(list.title() == "Changed: 1 · Not changed: 1" && list.count() == 4);
     TEST_CHECK(list.item(0).text == "b/lib.rs" && list.item(1).text == "It changed.");
     TEST_CHECK(list.item(3).text == "main.rs · not saved yet");
+    // The file that was not changed is a heading with a path, the title of the others is none.
+    TEST_CHECK(list.item(0).path && list.item(2).heading && !list.item(2).path);
     // Nothing in it can be chosen any more, and nothing is started again.
     rig.choice.reset();
     for (std::size_t i = 0; i < list.count(); ++i) {
@@ -657,6 +659,7 @@ namespace {
     Rig::until([&] { return !rig.dialog->searching(); });
     const auto& list = rig.dialog->list();
     TEST_CHECK(list.count() == 4 && list.item(0).text == "link.rs" && list.item(2).text == "other.rs");
+    TEST_CHECK(list.item(0).path && list.item(2).path);
   }
 
   // Nobody but git tells which files are the user's own. Without it no other file is chosen, and the dialog says why.
@@ -735,6 +738,7 @@ namespace {
     std::set<std::string> lines;
     const auto first = list.count() - count;
     TEST_CHECK(list.item(first - 1).heading && list.item(first - 1).check == Check::None);
+    TEST_CHECK(!list.item(first - 1).path);
     for (auto i = first; i < list.count(); ++i) {
       lines.insert(list.item(i).text);
       TEST_CHECK(list.item(i).check == Check::None);

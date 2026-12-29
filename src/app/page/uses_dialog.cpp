@@ -130,7 +130,7 @@ namespace luciole {
     }
     std::vector<PlaceList::Item> items;
     items.reserve(places.size() + 1);
-    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true});
+    items.push_back({.where = {}, .text = filenameDisplayText(name), .heading = true, .path = true});
     m_targets.push_back({.file = file, .name = {}});
     for (const auto& place : places) {
       items.push_back({.where = std::to_string(place.line + 1), .text = shortened(place.text)});
