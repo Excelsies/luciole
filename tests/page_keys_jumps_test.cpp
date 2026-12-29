@@ -6,6 +6,7 @@
 #include <string>
 #include <string_view>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // The keys on the way from one text to another: the file that is gone to may not be listed, not be there or come too
 // late, and the user may close the editor meanwhile.
@@ -135,14 +136,21 @@ namespace {
   // The bar says that the text is still the one before, until the user stops typing for the other.
   void saysWhereTheUserIs(const LateEngine& /*engine*/) {
     const Garden files;
-    TEST_CHECK(::chmod((files.folder / "plant.rs").c_str(), 0444) == 0);
+    // Permission bits do not stop the superuser, for whom a second name keeps the file from being edited.
+    const bool locks = ::geteuid() != 0;
+    if (locks) {
+      TEST_CHECK(::chmod((files.folder / "plant.rs").c_str(), 0444) == 0);
+    } else {
+      fs::create_hard_link(files.folder / "plant.rs", files.home / "other");
+    }
     Rig rig(files);
     rig.edit("bed.rs");
     rig.key(XKB_KEY_F12);
     rig.type("a");
     const auto start = std::chrono::steady_clock::now();
     rig.until([&] { return !rig.bar().notice.empty(); });
-    const std::string says = "plant.rs is read-only. What was typed after it was dropped. You are still in bed.rs.";
+    const std::string says = std::string(locks ? "plant.rs is read-only." : "plant.rs has other hard links.")
+        + " What was typed after it was dropped. You are still in bed.rs.";
     same(rig.bar().notice, says);
     while (std::chrono::steady_clock::now() - start < 5s) {
       rig.type("b");

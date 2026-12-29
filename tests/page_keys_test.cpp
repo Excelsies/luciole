@@ -9,6 +9,7 @@
 #include <print>
 #include <string>
 #include <sys/stat.h>
+#include <unistd.h>
 
 // Who has the keys of a page, in the application itself. After the editor had them the file list gets none until the
 // user goes there: by a press on it, by Tab, by Escape once nothing waits, or by opening another folder.
@@ -382,6 +383,8 @@ namespace {
   // Files that cannot be edited any more once the text before them was left: the bar says why, and that what was typed
   // is gone, and it says so until a key does something.
   void refusesOnceItIsShown(const LateEngine& engine) {
+    // Permission bits do not stop the superuser, so the spoils that are only these are not for it.
+    const bool locks = ::geteuid() != 0;
     const Spoil spoils[]{
         [](const Garden& files) { TEST_CHECK(::chmod((files.folder / "plant.rs").c_str(), 0444) == 0); },
         [](const Garden& files) { fs::create_hard_link(files.folder / "plant.rs", files.home / "other"); },
@@ -395,7 +398,11 @@ namespace {
         },
     };
     for (const auto& spoil : spoils) {
-      std::println("refused later: {}", &spoil - spoils);
+      const auto number = &spoil - spoils;
+      if (!locks && (number == 0 || number == 3)) {
+        continue;
+      }
+      std::println("refused later: {}", number);
       const Garden files;
       Rig rig(files);
       rig.edit("bed.rs");
@@ -606,7 +613,13 @@ namespace {
 
   void staysWhereItCannotGo(const LateEngine& /*engine*/) {
     const auto bed = [](const Garden& files) { return files.folder / "bed.rs"; };
-    staysWhenRefused("is read-only", [&](const Garden& files) { TEST_CHECK(::chmod(bed(files).c_str(), 0444) == 0); });
+    // Permission bits do not stop the superuser.
+    const bool locks = ::geteuid() != 0;
+    if (locks) {
+      staysWhenRefused("is read-only", [&](const Garden& files) {
+        TEST_CHECK(::chmod(bed(files).c_str(), 0444) == 0);
+      });
+    }
     staysWhenRefused("has a second name", [&](const Garden& files) {
       fs::create_hard_link(bed(files), files.home / "other");
     });
@@ -615,7 +628,9 @@ namespace {
       fs::create_symlink(files.home / "other", bed(files));
     });
     staysWhenRefused("is gone", [&](const Garden& files) { fs::remove(bed(files)); });
-    staysWhenRefused("cannot be read", [&](const Garden& files) { TEST_CHECK(::chmod(bed(files).c_str(), 0) == 0); });
+    if (locks) {
+      staysWhenRefused("cannot be read", [&](const Garden& files) { TEST_CHECK(::chmod(bed(files).c_str(), 0) == 0); });
+    }
     staysWhenRefused("has a key", [&](const Garden& files) {
       files.write("bed.rs", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n");
     });

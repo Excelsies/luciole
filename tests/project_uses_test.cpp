@@ -219,7 +219,11 @@ namespace {
     add("closed/in.c", "wanted");
     TEST_CHECK(::chmod((tree.root / "closed.c").c_str(), 0) == 0 && ::chmod((tree.root / "closed").c_str(), 0) == 0);
     auto read = readCandidates(tree.root, names, 0, "wanted", tree.root / "edited.c", CancelToken{});
-    TEST_CHECK(read.files.size() == 1 && read.files[0].name == "sub/yes.c" && read.files[0].bytes == "is wanted");
+    // Permission bits do not stop the superuser, who reads the closed ones too.
+    const bool closed = ::geteuid() != 0;
+    TEST_CHECK(read.files.size() == (closed ? 1U : 3U));
+    TEST_CHECK(read.files[0].name == "sub/yes.c" && read.files[0].bytes == "is wanted");
+    TEST_CHECK(closed || (read.files[1].name == "closed.c" && read.files[2].name == "closed/in.c"));
     TEST_CHECK(::chmod((tree.root / "closed").c_str(), 0700) == 0);
     TEST_CHECK(read.next == names.size());
     // What was not searched and has the name, or may have it. Nobody asks about binary files without it.
@@ -228,10 +232,10 @@ namespace {
       leftOut[file.name] = file.why;
     }
     TEST_CHECK(leftOut.size() == read.leftOut.size());
-    if (::geteuid() != 0) {
+    if (closed) {
       TEST_CHECK(leftOut["closed.c"] == LeftOutFor::Reading && leftOut["closed/in.c"] == LeftOutFor::Reading);
-      TEST_CHECK(leftOut.size() == 7);
     }
+    TEST_CHECK(leftOut.size() == (closed ? 7U : 5U));
     TEST_CHECK(leftOut["large.c"] == LeftOutFor::Size && leftOut["latin.c"] == LeftOutFor::Text);
     TEST_CHECK(leftOut["binary.c"] == LeftOutFor::Text && leftOut["wide.c"] == LeftOutFor::Text);
     TEST_CHECK(leftOut["wide-other.c"] == LeftOutFor::Text);
