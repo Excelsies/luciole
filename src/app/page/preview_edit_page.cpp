@@ -244,6 +244,7 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
               luciole::asksToReplace(parts, question.name, question.missing);
             }
             luciole::showQuestionSentence(parts, question.sentence);
+            luciole::offersSave(parts, question.saves);
             page.showDialog(std::move(parts.root), DialogWidth::Small);
             if (page.popupSurface() == nullptr) {
               return false;
@@ -257,9 +258,10 @@ std::unique_ptr<luciole::PreviewEditController> pagePreviewEditor(
             return true;
           },
       .tell =
-          [&page, shown](const std::string& sentence) {
+          [&page, shown](const std::string& sentence, bool saves) {
             if (shown->sentence != nullptr && page.activePopup().kind() == ActivePopup::Kind::SaveChanges) {
               luciole::showQuestionSentence(*shown, sentence);
+              luciole::offersSave(*shown, saves);
               page.popupSurface()->requestLayout();
             }
           },

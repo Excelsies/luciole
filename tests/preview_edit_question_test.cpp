@@ -119,6 +119,22 @@ namespace {
     rig.draw();
     TEST_CHECK(!rig.question.sentence->visible());
   }
+  // With nothing a save could write, the place of Save keeps editing; it is Save again once there is something.
+  void testNoSaveToOffer(::test::SceneCapture& capture) {
+    Rig rig(capture);
+    luciole::offersSave(rig.question, false);
+    rig.draw();
+    TEST_CHECK(rig.question.save->label()->text() == "Keep Editing" && rig.question.no->label()->text() == "No");
+    keepForViewing(rig.draw(), "preview-edit-question-no-save.png");
+    rig.click(*rig.question.save);
+    TEST_CHECK(rig.closes == 1 && rig.saves == 0 && rig.noes == 0);
+    luciole::offersSave(rig.question, true);
+    rig.draw();
+    TEST_CHECK(rig.question.save->label()->text() == "Save");
+    rig.click(*rig.question.save);
+    TEST_CHECK(rig.closes == 1 && rig.saves == 1);
+  }
+
   // A sentence names a whole file and ends with what Save does, so none of it is cut off.
   void testLongSentenceIsShownWhole(::test::SceneCapture& capture) {
     Rig rig(capture);
@@ -144,6 +160,7 @@ int main() {
   }
   setPalette(luciole::test::tiles::testPalette());
   testAsksWithSaveAndNo(*capture);
+  testNoSaveToOffer(*capture);
   testFailedSaveSentence(*capture);
   testLongSentenceIsShownWhole(*capture);
   std::println("preview-edit-question: all checks passed");

@@ -291,6 +291,7 @@ namespace luciole {
               }
             },
     };
+    question.saves = !m_session->losesChanges();
     if (m_hooks.ask(std::move(question))) {
       m_question = QuestionState::Shown;
     }
@@ -339,9 +340,8 @@ namespace luciole {
     m_place = std::move(place);
     m_listed.emplace(entry, m_hooks.frameNeeded);
     m_fromRecent = m_hooks.listsRecent(*m_file);
-    if (m_fromRecent) {
-      m_listed->watch(m_place); // that list does not follow its files
-    }
+    // Not every list follows its files: the recent files, search results and, for a link, its folder's listing do not.
+    m_listed->watch(m_place);
     m_fileShape = session->openedShape();
     m_leaving = false;
     m_notice = std::move(notice);
@@ -441,7 +441,7 @@ namespace luciole {
     }
     m_questionSentence = sentence;
     if (m_question == QuestionState::Shown) {
-      m_hooks.tell(sentence);
+      m_hooks.tell(sentence, !m_session->losesChanges());
     }
   }
 

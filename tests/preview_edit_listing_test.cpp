@@ -3,16 +3,24 @@
 #include "test_check.h"
 
 #include <chrono>
+#include <csignal>
+#include <cstdlib>
 #include <fcntl.h>
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <glib-unix.h>
 #include <glib.h>
+#include <iterator>
 #include <optional>
 #include <print>
+#include <string>
 #include <string_view>
+#include <sys/resource.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
+#include <unistd.h>
 
 // What a listing says of an edited file: when it lists the saved file, which entry ids and identities count, and when
 // the file itself is looked at to tell whether it changed on disk.
@@ -283,7 +291,7 @@ namespace {
     }
   }
 
-  // A listing that follows its files is not watched: what a look for it found is told by see() and by nothing else.
+  // Without a watch, as where none can start, what a look for the listing found is told by see() and by nothing else.
   void anUnwatchedListingTellsThroughItself() {
     OnDisk disk;
     disk.write("one", kSecond, 1);
@@ -373,6 +381,100 @@ namespace {
     TEST_CHECK(listing.see(disk.listed(), revision, false).changed);
   }
 
+  // Frames until the watch tells of a change, or for a while when it is to tell of none.
+  bool watchTells(EditedListing& listing, const UserFileIdentity& revision, bool expected) {
+    for (int round = 0; round < (expected ? 2000 : 200); ++round) {
+      OnDisk::turn();
+      if (listing.changedOnDisk(revision, false)) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  // A file gone, saved anew and gone again is told each time, and so is one moved away, back and away.
+  void aChangeThatComesBackIsToldAgain() {
+    OnDisk disk;
+    disk.write("one", kSecond, 1);
+    EditedListing listing(disk.listed(), disk.counts());
+    listing.watch(disk.path);
+    auto revision = disk.revision();
+    TEST_CHECK(std::filesystem::remove(disk.path));
+    TEST_CHECK(watchTells(listing, revision, true));
+    listing.saveStarted();
+    disk.replace("two", kSecond, 2);
+    revision = disk.revision();
+    listing.saved(revision);
+    TEST_CHECK(!watchTells(listing, revision, false));
+    TEST_CHECK(std::filesystem::remove(disk.path));
+    TEST_CHECK(watchTells(listing, revision, true));
+
+    disk.write("three", kSecond, 3);
+    revision = disk.revision();
+    TEST_CHECK(!watchTells(listing, revision, false));
+    const auto away = disk.folder.path() / "away";
+    for (int time = 0; time < 2; ++time) {
+      std::filesystem::rename(disk.path, away);
+      TEST_CHECK(watchTells(listing, revision, true));
+      std::filesystem::rename(away, disk.path);
+      TEST_CHECK(!watchTells(listing, revision, false));
+    }
+  }
+
+  // The folder of the watched file moved or renamed takes the file from its place.
+  void aMovedFolderIsTold() {
+    OnDisk disk;
+    const auto folder = disk.folder.path() / "sub";
+    TEST_CHECK(std::filesystem::create_directory(folder));
+    disk.path = folder / "a.txt";
+    disk.write("one", kSecond, 1);
+    EditedListing listing(disk.listed(), disk.counts());
+    listing.watch(disk.path);
+    const auto revision = disk.revision();
+    TEST_CHECK(!watchTells(listing, revision, false));
+    std::filesystem::rename(folder, disk.folder.path() / "moved");
+    TEST_CHECK(watchTells(listing, revision, true));
+  }
+
+  // Where no folder can be watched, as when no more monitors are to be had, one line in the log says so. It takes a
+  // process of its own: its first monitor fails for want of a descriptor, and so does every later one. GLib's worker
+  // thread, which a monitor needs too and cannot do without, is started before.
+  void aWatchThatCannotStartIsLogged() {
+    g_source_remove(g_unix_signal_add(SIGWINCH, [](gpointer) -> gboolean { return G_SOURCE_REMOVE; }, nullptr));
+    OnDisk disk;
+    disk.write("one", kSecond, 1);
+    EditedListing listing(disk.listed(), disk.counts());
+    const auto log = disk.folder.path() / "log";
+    const int kept = ::dup(STDERR_FILENO);
+    const int into = ::open(log.c_str(), O_WRONLY | O_CREAT, 0600);
+    TEST_CHECK(kept >= 0 && into >= 0 && ::dup2(into, STDERR_FILENO) >= 0 && ::close(into) == 0);
+    rlimit before{};
+    TEST_CHECK(::getrlimit(RLIMIT_NOFILE, &before) == 0);
+    const int next = ::dup(kept); // the lowest free descriptor
+    TEST_CHECK(next >= 0 && ::close(next) == 0);
+    const rlimit none{.rlim_cur = static_cast<rlim_t>(next), .rlim_max = before.rlim_max};
+    TEST_CHECK(::setrlimit(RLIMIT_NOFILE, &none) == 0);
+    listing.watch(disk.path);
+    TEST_CHECK(::setrlimit(RLIMIT_NOFILE, &before) == 0);
+    TEST_CHECK(::dup2(kept, STDERR_FILENO) >= 0 && ::close(kept) == 0);
+    std::ifstream input(log);
+    const std::string said{std::istreambuf_iterator<char>(input), std::istreambuf_iterator<char>()};
+    std::print("{}", said);
+    TEST_CHECK(said.contains("cannot watch") && said.contains(disk.folder.path().string()));
+  }
+
+  // Runs `check` in a child, before this process has threads of its own.
+  void inAProcessOfItsOwn(void (*check)()) {
+    const pid_t child = ::fork();
+    TEST_CHECK(child >= 0);
+    if (child == 0) {
+      check();
+      std::exit(0);
+    }
+    int status = 0;
+    TEST_CHECK(::waitpid(child, &status, 0) == child && WIFEXITED(status) && WEXITSTATUS(status) == 0);
+  }
+
   // Editing ends during a look: nobody is told.
   void aLookEndsWithTheListing() {
     OnDisk disk;
@@ -389,6 +491,7 @@ namespace {
 } // namespace
 
 int main() {
+  inAProcessOfItsOwn(aWatchThatCannotStartIsLogged); // first
   theSavedIdentityIsListedUnderTheSameId();
   anOldEntryWithoutIdentityDoesNotHideTheSavedOne();
   anotherReplacementIsNotTheSavedFile();
@@ -406,6 +509,8 @@ int main() {
   aChangeFoundIsToldAtOnce();
   aChangeDuringALookIsTold();
   aLookEndsWithTheListing();
+  aChangeThatComesBackIsToldAgain();
+  aMovedFolderIsTold();
   std::println("preview-edit-listing: all checks passed");
   return 0;
 }

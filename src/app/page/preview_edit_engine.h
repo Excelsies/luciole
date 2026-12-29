@@ -135,6 +135,7 @@ namespace luciole {
     FileShape shape(std::string_view bytes) const override;
     // A stopped engine answers what was asked before it closes its texts, so either tells.
     bool savesCopy() const override { return m_text.closed() || m_text.stopped(); }
+    bool losesChanges() const override { return m_text.stopped() && m_text.modified() && !m_copy; }
     std::string closedSentence() const override;
     std::string missingFromBytes() const override { return m_missing; }
     FileShape openedShape() const override { return m_openedShape; }

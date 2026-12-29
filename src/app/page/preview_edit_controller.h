@@ -61,6 +61,7 @@ namespace luciole {
       // The question is whether to replace a file that changed on disk; `sentence` says so, `save` replaces it.
       bool replaces = false;
       bool missing = false; // with `replaces`: the file is gone, and `save` writes it anew
+      bool saves = true;    // false when a save could write nothing, and then none is offered
     };
 
     // Find All Uses of a name of the edited file, or its declarations in others when `places` are of these.
@@ -105,7 +106,7 @@ namespace luciole {
       // shown question, and closing it.
       std::function<bool()> mayAsk;
       std::function<bool(Question question)> ask;
-      std::function<void(const std::string& sentence)> tell;
+      std::function<void(const std::string& sentence, bool saves)> tell; // shows these in the open question
       std::function<void()> dismiss;
       // A menu of the editor's commands at a place in the scene, the uses of a name, and showing another file in the
       // list with the cursor on it: in `list`, or in its folder when there is none.

@@ -40,8 +40,8 @@ namespace luciole {
     // The listing's entry of the file now, and `revision`, the one read or last saved. Facts not known yet, and facts
     // that change while `saving`, are compared once they settle.
     Seen see(const DirectoryEntry& entry, const UserFileIdentity& revision, bool saving);
-    // For a listing that does not look at its files again, as that of the recent files: watches the folder of `place`,
-    // the file that was read, until unwatch().
+    // Watches the folder of `place`, the file that was read, until unwatch(): not every listing looks at its files
+    // again.
     void watch(const std::filesystem::path& place);
     void unwatch() noexcept { m_watch.reset(); }
     // What the watch told since, as see() tells it.
@@ -83,7 +83,7 @@ namespace luciole {
     static Facts factsOf(const DirectoryEntry& entry);
     static bool lists(const Facts& facts, const UserFileIdentity& revision);
     void look(const UserFileIdentity& revision);
-    // Whether a look that ended found the file changed. A change is told once.
+    // Whether a look that ended found the file changed. A change is told once, until the file is found unchanged again.
     bool ended(const UserFileIdentity& revision);
 
     Location m_file;

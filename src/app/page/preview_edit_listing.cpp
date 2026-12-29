@@ -1,9 +1,15 @@
 #include "app/page/preview_edit_listing.h"
 
+#include "core/log.h"
+
 #include <expected>
 #include <utility>
 
 namespace luciole {
+  namespace {
+    constexpr Logger kLog("preview-edit");
+  } // namespace
+
   EditedListing::EditedListing(const DirectoryEntry& entry, std::function<void()> looked)
       : m_file(entry.location()), m_folder(m_file.parent()), m_id(entry.id), m_seen(factsOf(entry)),
         m_looked(std::move(looked)) {}
@@ -85,7 +91,11 @@ namespace luciole {
       look(revision);
       return false;
     }
-    if (*done.same || done.found == m_told) {
+    if (*done.same) {
+      m_told.reset(); // a change from here on is a new one, also when it leaves what one before it left
+      return false;
+    }
+    if (done.found == m_told) {
       return false;
     }
     m_told = done.found;
@@ -94,11 +104,15 @@ namespace luciole {
 
   void EditedListing::watch(const std::filesystem::path& place) {
     m_watch = DirectoryWatch::start(place.parent_path(), [this, place](const std::filesystem::path& path) {
-      if (path == place) {
+      // The folder is named when it is moved or renamed itself, which takes the file from its place too.
+      if (path == place || path == place.parent_path()) {
         m_touched = true;
         m_looked();
       }
     });
+    if (!m_watch) {
+      kLog.warn("cannot watch {} for changes to the edited file", place.parent_path().string());
+    }
   }
 
   bool EditedListing::changedOnDisk(const UserFileIdentity& revision, bool saving) {
