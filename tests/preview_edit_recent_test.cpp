@@ -1,4 +1,5 @@
 #include "i18n/i18n.h"
+#include "incant/engine_path.h"
 #include "preview_edit_rig.h"
 #include "ui/controls/engine_editor_view.h"
 
@@ -178,15 +179,24 @@ int main(int argc, char** argv) {
     return ::test::kSkipExitCode;
   }
   setPalette(luciole::test::tiles::testPalette());
-  // Both editors and both lists, or the ones that the command line names.
+  // Both editors and both lists, or the ones that the command line names. Without a text engine only the built-in
+  // editor's cases run.
+  const std::string_view editors = argc > 1 ? argv[1] : "";
+  const auto engine = incant::findEngine(incant::EnginePlaces::fromProcess());
+  if (!engine) {
+    std::println("the Incant editor's cases are skipped, as there is no text engine: {}", engine.error());
+    if (editors == "engine") {
+      return ::test::kSkipExitCode;
+    }
+  }
   for (const auto list : {List::Recent, List::Search}) {
     if (argc > 2 && std::string_view(argv[2]) != (list == List::Recent ? "recent" : "search")) {
       continue;
     }
-    if (argc < 2 || std::string_view(argv[1]) == "built-in") {
+    if (editors.empty() || editors == "built-in") {
       tellsOfTheChange(*capture, list);
     }
-    if (argc < 2 || std::string_view(argv[1]) == "engine") {
+    if (engine && (editors.empty() || editors == "engine")) {
       takesOver(*capture, list);
     }
   }
