@@ -78,7 +78,7 @@ namespace {
   }
 
   // The file's name below the private folder.
-  std::string nameOf(List list) { return list == List::Recent ? "a.txt" : "sub/a.txt"; }
+  std::string_view nameOf(List list) { return list == List::Recent ? "a.txt" : "sub/a.txt"; }
 
   // Writes it as most programs do, to another file that takes its place.
   void replace(const fs::path& path, std::string_view bytes) {
@@ -117,7 +117,7 @@ namespace {
   // The Incant editor: a text without edits takes over what is there, one with edits says so.
   void takesOver(::test::SceneCapture& capture, List list) {
     const Files files;
-    const auto name = nameOf(list);
+    const std::string name(nameOf(list));
     const auto path = files.write(name, "one\n");
     Rig rig(files, capture, files.folder);
     editFrom(rig, list, path, true);
@@ -147,7 +147,7 @@ namespace {
   // The original editor takes no change over, from a folder neither: it says so, and writes nothing over the file.
   void tellsOfTheChange(::test::SceneCapture& capture, List list) {
     const Files files;
-    const auto name = nameOf(list);
+    const std::string name(nameOf(list));
     const auto path = files.write(name, "one\n");
     Rig rig(files, capture, files.folder);
     editFrom(rig, list, path, false);
