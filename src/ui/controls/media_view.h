@@ -202,7 +202,7 @@ private:
   std::string m_path;
   std::shared_ptr<const LoadedImageFile> m_poster;
   std::unique_ptr<luciole::MediaPlayer> m_player;
-  luciole::MediaProbe m_probe;
+  luciole::MediaFactsProbe m_probe;
   luciole::MediaFacts m_facts;
   luciole::PreviewFrame* m_frame = nullptr;
   ImageNode* m_picture = nullptr;
@@ -243,8 +243,8 @@ private:
   bool m_factsRead = false;    // a facts read finished for this path
   bool m_factsRetried = false; // the first read timed out and the one more try was made
   bool m_factsFailed = false;  // the one more try timed out too: the details stay unknown
-  std::chrono::milliseconds m_firstLimit{luciole::MediaProbe::kTimeLimit};
-  std::chrono::milliseconds m_retryLimit{luciole::MediaProbe::kRetryLimit};
+  std::chrono::milliseconds m_firstLimit{luciole::MediaFactsProbe::kTimeLimit};
+  std::chrono::milliseconds m_retryLimit{luciole::MediaFactsProbe::kRetryLimit};
   // Where the file stood when its pipeline was given back, until the player that took its place has loaded.
   struct Parked {
     double at = 0;

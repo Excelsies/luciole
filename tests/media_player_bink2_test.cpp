@@ -106,7 +106,7 @@ namespace {
 
   // The probe, which the preview reads before Play, finds the picture size, the playing time and the sound.
   void theProbeReadsTheFacts(Pump& pump, const fs::path& path, const Facts& facts, bool sound) {
-    luciole::MediaProbe probe;
+    luciole::MediaFactsProbe probe;
     std::optional<luciole::MediaFacts> found;
     bool done = false;
     probe.start(path.string(), [&](std::optional<luciole::MediaFacts> result) {

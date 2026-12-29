@@ -65,7 +65,7 @@ namespace {
 } // namespace
 
 int main() {
-  if (!luciole::MediaProbe::available()) {
+  if (!luciole::MediaFactsProbe::available()) {
     std::println("skipped: playback not built");
     return ::test::kSkipExitCode;
   }

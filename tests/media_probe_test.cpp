@@ -20,16 +20,16 @@
 // The facts of a file read from its container before anything plays: playing time and picture size.
 namespace {
   using luciole::MediaFacts;
-  using luciole::MediaProbe;
+  using luciole::MediaFactsProbe;
   using namespace test::media;
 
   // One probe and what its callback was given; `calls` counts the callbacks.
   struct Probed {
-    MediaProbe probe;
+    MediaFactsProbe probe;
     std::optional<std::optional<MediaFacts>> result;
     int calls = 0;
 
-    void start(const fs::path& path, std::chrono::milliseconds limit = MediaProbe::kTimeLimit) {
+    void start(const fs::path& path, std::chrono::milliseconds limit = MediaFactsProbe::kTimeLimit) {
       result.reset();
       probe.start(
           path.string(),
@@ -148,7 +148,7 @@ namespace {
     constexpr int kDropped = 20;
     int calls = 0;
     for (int i = 0; i < kDropped; ++i) {
-      MediaProbe dropped;
+      MediaFactsProbe dropped;
       dropped.start(clip.string(), [&calls](const std::optional<MediaFacts>& /*facts*/) { ++calls; });
       dropped.cancel();
     }
@@ -235,7 +235,7 @@ namespace {
 
     int late = 0;
     {
-      MediaProbe dropped;
+      MediaFactsProbe dropped;
       dropped.start(clip.string(), [&late](const std::optional<MediaFacts>& /*facts*/) { ++late; });
     }
     pump.run(std::chrono::milliseconds(500));
@@ -245,8 +245,8 @@ namespace {
 } // namespace
 
 int main() {
-  if (!MediaProbe::available()) {
-    MediaProbe probe;
+  if (!MediaFactsProbe::available()) {
+    MediaFactsProbe probe;
     bool called = false;
     probe.start("/clip.avi", [&called](const std::optional<MediaFacts>& /*facts*/) { called = true; });
     TEST_CHECK(!probe.busy() && !called);

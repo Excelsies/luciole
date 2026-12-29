@@ -26,20 +26,20 @@ namespace luciole {
   // Reads one file's facts off the main context from its container headers, with a time limit. The file is
   // treated as hostile: only a regular local file is opened, nothing reaches the network, and nothing is decoded.
   // Main context only.
-  class MediaProbe {
+  class MediaFactsProbe {
   public:
     static constexpr std::chrono::milliseconds kTimeLimit{3000};
     // The one more try after a timeout: the first read started GStreamer and loaded its plugins, which a busy machine
     // or a cold disk can take longer than kTimeLimit to do, so the second read needs less and gets more room.
     static constexpr std::chrono::milliseconds kRetryLimit{20000};
 
-    MediaProbe();
+    MediaFactsProbe();
     // Cancels the read in progress.
-    ~MediaProbe();
-    MediaProbe(const MediaProbe&) = delete;
-    MediaProbe& operator=(const MediaProbe&) = delete;
-    MediaProbe(MediaProbe&&) = delete;
-    MediaProbe& operator=(MediaProbe&&) = delete;
+    ~MediaFactsProbe();
+    MediaFactsProbe(const MediaFactsProbe&) = delete;
+    MediaFactsProbe& operator=(const MediaFactsProbe&) = delete;
+    MediaFactsProbe(MediaFactsProbe&&) = delete;
+    MediaFactsProbe& operator=(MediaFactsProbe&&) = delete;
 
     // Whether this build reads media at all; without it start() does nothing.
     static bool available() noexcept;

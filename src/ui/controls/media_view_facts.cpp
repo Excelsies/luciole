@@ -84,7 +84,7 @@ void MediaView::preflight() {
   m_preflighted = true;
   m_checker = std::make_unique<luciole::MediaPlayer>(luciole::AudioOutput::Silent);
   m_checker->setChangedCallback([this] { checkChanged(); });
-  m_checkLimit.start(luciole::MediaProbe::kTimeLimit, [this] { dropChecker(); });
+  m_checkLimit.start(luciole::MediaFactsProbe::kTimeLimit, [this] { dropChecker(); });
   (void)m_checker->open(m_path); // a refusal leaves the player in its Error state, which checkChanged reads
   checkChanged();
 }

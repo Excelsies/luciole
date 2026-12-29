@@ -9,7 +9,7 @@
 #include <mutex>
 
 // A read in progress: the main context owns `done` and `finished`; the probe thread only reads `cancelled`.
-struct luciole::MediaProbe::Read {
+struct luciole::MediaFactsProbe::Read {
   std::atomic<bool> cancelled{false};
   std::function<void(std::optional<MediaFacts>)> done;
   bool finished = false;
@@ -323,15 +323,15 @@ namespace {
   }
 } // namespace
 
-luciole::MediaProbe::MediaProbe() = default;
+luciole::MediaFactsProbe::MediaFactsProbe() = default;
 
-luciole::MediaProbe::~MediaProbe() { cancel(); }
+luciole::MediaFactsProbe::~MediaFactsProbe() { cancel(); }
 
-bool luciole::MediaProbe::available() noexcept { return true; }
+bool luciole::MediaFactsProbe::available() noexcept { return true; }
 
-bool luciole::MediaProbe::readsPending() noexcept { return media::probeThreadBusy(); }
+bool luciole::MediaFactsProbe::readsPending() noexcept { return media::probeThreadBusy(); }
 
-void luciole::MediaProbe::start(
+void luciole::MediaFactsProbe::start(
     const std::string& path, std::function<void(std::optional<MediaFacts>)> done, std::chrono::milliseconds limit
 ) {
   cancel();
@@ -357,13 +357,13 @@ void luciole::MediaProbe::start(
   });
 }
 
-void luciole::MediaProbe::cancel() {
+void luciole::MediaFactsProbe::cancel() {
   if (m_read) {
     m_read->cancelled = true;
     m_read.reset();
   }
 }
 
-bool luciole::MediaProbe::busy() const noexcept { return m_read && !m_read->finished; }
+bool luciole::MediaFactsProbe::busy() const noexcept { return m_read && !m_read->finished; }
 
-bool luciole::MediaProbe::timedOut() const noexcept { return m_read && m_read->finished && m_read->timedOut; }
+bool luciole::MediaFactsProbe::timedOut() const noexcept { return m_read && m_read->finished && m_read->timedOut; }

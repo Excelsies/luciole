@@ -1,25 +1,25 @@
 #include "media/media_probe.h"
 
 // The probe of a build without GStreamer: nothing is read and no callback runs.
-struct luciole::MediaProbe::Read {};
+struct luciole::MediaFactsProbe::Read {};
 
-luciole::MediaProbe::MediaProbe() = default;
+luciole::MediaFactsProbe::MediaFactsProbe() = default;
 
-luciole::MediaProbe::~MediaProbe() = default;
+luciole::MediaFactsProbe::~MediaFactsProbe() = default;
 
-bool luciole::MediaProbe::available() noexcept { return false; }
+bool luciole::MediaFactsProbe::available() noexcept { return false; }
 
-bool luciole::MediaProbe::readsPending() noexcept { return false; }
+bool luciole::MediaFactsProbe::readsPending() noexcept { return false; }
 
 // NOLINTBEGIN(performance-unnecessary-value-param): the header's signature; no callback runs in this build.
-void luciole::MediaProbe::start(
+void luciole::MediaFactsProbe::start(
     const std::string& /*path*/, std::function<void(std::optional<MediaFacts>)> /*done*/,
     std::chrono::milliseconds /*limit*/
 ) {}
 // NOLINTEND(performance-unnecessary-value-param)
 
-void luciole::MediaProbe::cancel() {}
+void luciole::MediaFactsProbe::cancel() {}
 
-bool luciole::MediaProbe::busy() const noexcept { return false; }
+bool luciole::MediaFactsProbe::busy() const noexcept { return false; }
 
-bool luciole::MediaProbe::timedOut() const noexcept { return false; }
+bool luciole::MediaFactsProbe::timedOut() const noexcept { return false; }

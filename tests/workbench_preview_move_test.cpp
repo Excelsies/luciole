@@ -62,7 +62,7 @@ namespace {
     rig.frames(
         [&] { return media(rig) != nullptr && media(rig)->player() == nullptr && media(rig)->facts().audio; },
         std::chrono::duration_cast<std::chrono::seconds>(
-            luciole::MediaProbe::kTimeLimit + luciole::MediaProbe::kRetryLimit
+            luciole::MediaFactsProbe::kTimeLimit + luciole::MediaFactsProbe::kRetryLimit
         ) + std::chrono::seconds(30)
     );
     rig.click(media(rig)->playButton());

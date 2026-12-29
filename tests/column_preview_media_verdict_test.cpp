@@ -174,7 +174,7 @@ namespace {
     // fastest a demuxer scans zeros, times four for a faster machine.
     constexpr std::uintmax_t kMostBytesPerSecond = std::uintmax_t{2} << 30;
     constexpr auto kProbeSeconds = std::chrono::duration_cast<std::chrono::seconds>(
-        luciole::MediaProbe::kTimeLimit + luciole::MediaProbe::kRetryLimit
+        luciole::MediaFactsProbe::kTimeLimit + luciole::MediaFactsProbe::kRetryLimit
     );
     constexpr std::uintmax_t kOutlastingSize = kMostBytesPerSecond * kProbeSeconds.count() * 4;
     std::error_code error;

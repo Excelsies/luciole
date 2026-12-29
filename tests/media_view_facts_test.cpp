@@ -44,10 +44,10 @@ namespace {
     rig.view->setSource(tone.string());
     TEST_CHECK(rig.until([&] { return rig.view->detailsUnread(); }));
     TEST_CHECK(rig.view->messageLabel().visible() && rig.view->messageLabel().text() == kUnread);
-    TEST_CHECK(rig.until([] { return !luciole::MediaProbe::readsPending(); }));
+    TEST_CHECK(rig.until([] { return !luciole::MediaFactsProbe::readsPending(); }));
     rig.until([] { return false; }, milliseconds(300)); // nothing tries again
-    TEST_CHECK(rig.view->detailsUnread() && !luciole::MediaProbe::readsPending() && !rig.view->facts().audio);
-    rig.view->setProbeLimits(luciole::MediaProbe::kTimeLimit, luciole::MediaProbe::kRetryLimit);
+    TEST_CHECK(rig.view->detailsUnread() && !luciole::MediaFactsProbe::readsPending() && !rig.view->facts().audio);
+    rig.view->setProbeLimits(luciole::MediaFactsProbe::kTimeLimit, luciole::MediaFactsProbe::kRetryLimit);
     rig.view->setSource(tone.string());
     TEST_CHECK(rig.until([&] { return rig.view->facts().audio; }));
     TEST_CHECK(!rig.view->detailsUnread() && rig.view->messageLabel().text().empty());
@@ -57,12 +57,12 @@ namespace {
   // the message about reading goes, and the view shows what it shows for any file that is not media.
   void aRetryThatEndsWithNothingClearsTheMessage(::test::SceneCapture& capture, const fs::path& garbage) {
     ViewRig rig(capture);
-    rig.view->setProbeLimits(milliseconds(0), luciole::MediaProbe::kRetryLimit);
+    rig.view->setProbeLimits(milliseconds(0), luciole::MediaFactsProbe::kRetryLimit);
     rig.view->setSource(garbage.string());
     TEST_CHECK(rig.until([&] {
       return rig.view->messageLabel().visible() && rig.view->messageLabel().text() == kReading;
     }));
-    TEST_CHECK(rig.until([] { return !luciole::MediaProbe::readsPending(); }));
+    TEST_CHECK(rig.until([] { return !luciole::MediaFactsProbe::readsPending(); }));
     TEST_CHECK(rig.until([&] { return !rig.view->messageLabel().visible(); }));
     TEST_CHECK(rig.view->messageLabel().text().empty() && !rig.view->detailsUnread());
     TEST_CHECK(!rig.view->facts().audio && !rig.view->facts().video);
@@ -72,7 +72,7 @@ namespace {
   void aTextFileIsNotMediaAndIsNotRetried(::test::SceneCapture& capture, const fs::path& text) {
     ViewRig rig(capture);
     rig.view->setSource(text.string());
-    TEST_CHECK(rig.until([] { return !luciole::MediaProbe::readsPending(); }));
+    TEST_CHECK(rig.until([] { return !luciole::MediaFactsProbe::readsPending(); }));
     bool sawMessage = false;
     rig.until(
         [&] {
@@ -82,7 +82,7 @@ namespace {
         milliseconds(400)
     );
     TEST_CHECK(!sawMessage && !rig.view->detailsUnread() && !rig.view->facts().audio && !rig.view->facts().video);
-    TEST_CHECK(!luciole::MediaProbe::readsPending());
+    TEST_CHECK(!luciole::MediaFactsProbe::readsPending());
   }
 } // namespace
 
@@ -92,7 +92,7 @@ int main() {
     std::println("skipped: GStreamer lacks {}", missing);
     return ::test::kSkipExitCode;
   }
-  if (!luciole::MediaPlayer::available() || !luciole::MediaProbe::available()) {
+  if (!luciole::MediaPlayer::available() || !luciole::MediaFactsProbe::available()) {
     std::println("skipped: playback not built");
     return ::test::kSkipExitCode;
   }

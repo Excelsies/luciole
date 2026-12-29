@@ -50,6 +50,6 @@ bool WorkbenchController::readingDrive(const luciole::Location& root) const {
       || (m_session && m_session->lookahead().reading(root))
       || (m_editor && m_editor->savingIn(root))
       || luciole::MediaPlayer::stopsPending()
-      || luciole::MediaProbe::readsPending()
+      || luciole::MediaFactsProbe::readsPending()
       || (m_columnPreview && m_columnPreview->reading(root));
 }
