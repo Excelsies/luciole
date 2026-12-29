@@ -125,7 +125,7 @@ With Show Changes off (Settings → Views → Workbench, `workbench_show_changes
 
 - **Inline** shows removed lines above the added ones, with the line numbers of both versions, or one column of numbers where the pane is too narrow for two. **Side by Side** shows the committed version at the left and the file at the right, with changed lines beside each other. The choice is saved as Changes View (Settings → Views → Workbench). A preview too narrow for both sides shows the changes inline and says so.
 - Changed lines have a color and a minus or plus sign. The words that changed within a line stand out more. The bar counts the changes, the added and the removed lines.
-- F7 and Shift+F7, or the arrow buttons, go to the next and the previous change. F7 with Ctrl, Alt or Super is not one of these keys, so from the file list it does what you have bound to it.
+- F7 and Shift+F7, or the arrow buttons, go to the next and the previous change. F7 with Ctrl, Alt or Super is not one of these keys: it does what you have bound to it, except that a command on files does nothing while the view has the keyboard.
 - Unchanged lines away from a change are folded into one row that says how many there are. A click on its arrows shows 20 more lines from above or from below, and a click elsewhere on it shows all of them.
 - **Ignore Blanks** leaves out changes in spaces and tabs only.
 - Drag, double-click or triple-click to select, Ctrl+A for all, and Ctrl+C to copy. Dragging past an edge scrolls on. The copy has the text without line numbers and signs. Side by side, a selection stays on its side.

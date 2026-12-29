@@ -101,7 +101,16 @@ namespace {
     for (const auto held : {KeyMod::Ctrl, KeyMod::Alt, KeyMod::Super}) {
       TEST_CHECK(!rig.press(XKB_KEY_F7, held));
     }
+    // In the view they do not step either: a command on files is kept from the files, any other key goes on.
+    rig.click(*rig.view());
+    TEST_CHECK(rig.diff->focused() && rig.press(XKB_KEY_F7, KeyMod::Shift));
+    rig.settle();
+    TEST_CHECK(rig.press(XKB_KEY_F7, KeyMod::Alt) && !rig.press(XKB_KEY_F7, KeyMod::Super)); // no chord has Super
     luciole::setActiveKeybinds(luciole::KeybindConfig{});
+    TEST_CHECK(!rig.press(XKB_KEY_F7, KeyMod::Alt) && !rig.press(XKB_KEY_F7, KeyMod::Super));
+    rig.settle();
+    TEST_CHECK(rig.state().inView == 0);
+    rig.dispatcher.setFocus(rig.listFocus);
     rig.typing = true;
     TEST_CHECK(!rig.press(XKB_KEY_F7, KeyMod::Shift));
     rig.typing = false;
