@@ -1,3 +1,4 @@
+#include "config/keybinds.h"
 #include "fs/gio_ptr.h"
 #include "preview_diff_rig.h"
 #include "temp_folder.h"
@@ -89,6 +90,18 @@ namespace {
     TEST_CHECK(rig.state().inView == 0);
     rig.dispatcher.setFocus(rig.listFocus);
     TEST_CHECK(rig.press(XKB_KEY_F7) && !rig.press(XKB_KEY_Down));
+    // With Ctrl, Alt or Super, F7 is not the view's: a command bound to it gets it from the file list.
+    using K = luciole::KeybindCommand;
+    luciole::KeybindConfig bound;
+    luciole::setKeybindChord(bound, K::Rename, 0, luciole::parseKeybindChord("Ctrl+F7"));
+    luciole::setKeybindChord(bound, K::Trash, 0, luciole::parseKeybindChord("Alt+F7"));
+    luciole::setKeybindChord(bound, K::Copy, 0, luciole::parseKeybindChord("Super+F7"));
+    luciole::setActiveKeybinds(bound);
+    TEST_CHECK(luciole::keybindMatches(K::Rename, XKB_KEY_F7, KeyMod::Ctrl));
+    for (const auto held : {KeyMod::Ctrl, KeyMod::Alt, KeyMod::Super}) {
+      TEST_CHECK(!rig.press(XKB_KEY_F7, held));
+    }
+    luciole::setActiveKeybinds(luciole::KeybindConfig{});
     rig.typing = true;
     TEST_CHECK(!rig.press(XKB_KEY_F7, KeyMod::Shift));
     rig.typing = false;

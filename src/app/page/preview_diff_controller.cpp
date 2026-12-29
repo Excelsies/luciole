@@ -1,6 +1,7 @@
 #include "app/page/preview_diff_controller.h"
 
 #include "app/page/preview_edit_keys.h"
+#include "core/input/key_modifiers.h"
 #include "core/log.h"
 #include "i18n/i18n.h"
 #include "ui/controls/diff_view.h"
@@ -382,7 +383,8 @@ namespace luciole {
     if (!m_open || !m_shown) {
       return false;
     }
-    const bool steps = key.sym == XKB_KEY_F7 && !typing;
+    constexpr std::uint32_t kCommandKeys = KeyMod::Ctrl | KeyMod::Alt | KeyMod::Super;
+    const bool steps = key.sym == XKB_KEY_F7 && (key.modifiers & kCommandKeys) == 0 && !typing;
     return (steps || focused()) && !leavesEditedFile(key.sym, key.modifiers) && m_open->view->key(key);
   }
 
