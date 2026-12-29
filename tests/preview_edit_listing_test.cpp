@@ -432,7 +432,19 @@ namespace {
     listing.watch(disk.path);
     const auto revision = disk.revision();
     TEST_CHECK(!watchTells(listing, revision, false));
-    std::filesystem::rename(folder, disk.folder.path() / "moved");
+    // Away, back and away: each move is told. GLib looks for a folder that went every four seconds, so the watch is
+    // back some time after the folder is, and then has the file looked at.
+    const auto moved = disk.folder.path() / "moved";
+    std::filesystem::rename(folder, moved);
+    TEST_CHECK(watchTells(listing, revision, true));
+    const int looked = disk.looks;
+    std::filesystem::rename(moved, folder);
+    for (int round = 0; round < 15000 && disk.looks == looked; ++round) {
+      OnDisk::turn();
+      TEST_CHECK(!listing.changedOnDisk(revision, false));
+    }
+    TEST_CHECK(disk.looks > looked && !watchTells(listing, revision, false));
+    std::filesystem::rename(folder, moved);
     TEST_CHECK(watchTells(listing, revision, true));
   }
 
