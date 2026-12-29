@@ -195,6 +195,8 @@ namespace luciole {
     PixelFormat
   };
   using DetailsColumnOrder = std::array<DetailsColumn, kDetailsColumnCount>;
+  // Columns that read a media file's own facts.
+  constexpr bool isMediaColumn(DetailsColumn column) { return column >= DetailsColumn::Dimensions; }
   inline constexpr DetailsColumnOrder kDefaultDetailsColumnOrder{
       DetailsColumn::Type,        DetailsColumn::Size,
       DetailsColumn::Modified,    DetailsColumn::Accessed,

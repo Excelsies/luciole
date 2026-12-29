@@ -213,11 +213,14 @@ namespace luciole::workbench {
   double columnFont(double listFont, std::size_t column);
 
   // The list's columns in a viewport `viewport` px wide: Name, and the `chosen` columns that fit whole beside it at
-  // their `widths`, each clamped to its limits. The others are left out in turn: Location, Permissions, Group, Owner,
-  // Created, Accessed, Type, Items, Modified, then Size. Name takes the room that is left, at least its minimum. A
+  // their `widths`, each clamped to its limits. The others are left out in turn: the media columns, the last in the
+  // header's `order` first, then Location, Permissions, Group, Owner, Created, Accessed, Type, Items, Modified and
+  // Size. Name takes the room that is left, at least its minimum. A
   // viewport that is not finite and positive shows Name alone.
-  DetailsColumns
-  fitListColumns(double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths);
+  DetailsColumns fitListColumns(
+      double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths,
+      const DetailsColumnOrder& order = kDefaultDetailsColumnOrder
+  );
 
   // The list's column header in a viewport `viewport` px wide. Workbench shows the columns fitListColumns() leaves
   // and takes no width drags; the other modes show the `chosen` columns at their `widths`, which may scroll sideways,
@@ -226,8 +229,10 @@ namespace luciole::workbench {
     DetailsColumns columns;
     bool resizable = false;
   };
-  ListHeader
-  listHeader(ViewMode mode, double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths);
+  ListHeader listHeader(
+      ViewMode mode, double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths,
+      const DetailsColumnOrder& order = kDefaultDetailsColumnOrder
+  );
 
   // Whether `column` is chosen but not among the `shown` columns of a Workbench list: the fit left it out. Never
   // true in another mode, which shows every chosen column.

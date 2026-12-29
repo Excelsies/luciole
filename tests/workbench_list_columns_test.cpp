@@ -2,6 +2,7 @@
 #include "test_check.h"
 #include "workbench/column_plan.h"
 
+#include <algorithm>
 #include <limits>
 #include <print>
 
@@ -111,6 +112,45 @@ namespace {
     TEST_CHECK(!noExtra.visible(DetailsColumn::Accessed) && !noExtra.visible(DetailsColumn::Owner));
   }
 
+  // The media columns leave before any other, the rightmost in the header's order first.
+  void mediaColumnsLeaveFirst() {
+    auto chosen = kChosen;
+    chosen.accessed = true;
+    chosen.duration = true;
+    chosen.artist = true;
+    // 594 + Accessed 156 + Duration 112 + Artist 132 = 994
+    const auto at = [&chosen](double viewport, const luciole::DetailsColumnOrder& order) {
+      return fitListColumns(viewport, chosen, kDefaultDetailsColumnWidths, order);
+    };
+    const auto& usual = luciole::kDefaultDetailsColumnOrder;
+    TEST_CHECK(at(994, usual).visible(DetailsColumn::Artist) && at(994, usual).visible(DetailsColumn::Duration));
+    const auto noArtist = at(993, usual);
+    TEST_CHECK(!noArtist.visible(DetailsColumn::Artist) && noArtist.visible(DetailsColumn::Duration));
+    const auto noMedia = at(861, usual);
+    TEST_CHECK(!noMedia.visible(DetailsColumn::Duration) && noMedia.visible(DetailsColumn::Accessed));
+    TEST_CHECK(shows(noMedia, true, true, true));
+    // Artist moved before Duration leaves after it.
+    auto moved = usual;
+    std::ranges::iter_swap(
+        std::ranges::find(moved, DetailsColumn::Duration), std::ranges::find(moved, DetailsColumn::Artist)
+    );
+    const auto noDuration = at(993, moved);
+    TEST_CHECK(noDuration.visible(DetailsColumn::Artist) && !noDuration.visible(DetailsColumn::Duration));
+    // A media column moved to the front of the header still leaves before Accessed and Type.
+    auto front = usual;
+    const auto found = std::ranges::find(front, DetailsColumn::Duration);
+    std::ranges::rotate(front.begin(), found, found + 1);
+    const auto narrow = at(861, front);
+    TEST_CHECK(!narrow.visible(DetailsColumn::Duration) && narrow.visible(DetailsColumn::Accessed));
+    TEST_CHECK(shows(narrow, true, true, true));
+    const auto header = listHeader(ViewMode::Workbench, 993, chosen, kDefaultDetailsColumnWidths, moved);
+    TEST_CHECK(header.columns == noDuration);
+    TEST_CHECK(columnLeftOut(ViewMode::Workbench, header.columns, chosen, DetailsColumn::Duration));
+    // With every column chosen, a list as narrow as Name, Size and a little more keeps Size alone.
+    const auto all = fitListColumns(350, luciole::allDetailsColumns(), kDefaultDetailsColumnWidths);
+    TEST_CHECK(shows(all, false, true, false) && all.contentWidth <= 350 + 1e-3);
+  }
+
   // Hidden columns stay hidden, chosen widths are kept, and a chosen Name width gives way to the room.
   void choicesAreKept() {
     auto chosen = kChosen;
@@ -198,6 +238,7 @@ int main() {
   columnsLeaveInOrder();
   itemsLeavesAfterType();
   moreColumnsLeaveFirst();
+  mediaColumnsLeaveFirst();
   choicesAreKept();
   headerFollowsTheMode();
   leftOutColumns();

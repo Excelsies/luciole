@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ranges>
 
 namespace luciole::workbench {
   namespace {
@@ -318,8 +319,10 @@ namespace luciole::workbench {
     return std::max(kSmallest, listFont - 1 - 0.5 * static_cast<double>(column));
   }
 
-  DetailsColumns
-  fitListColumns(double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths) {
+  DetailsColumns fitListColumns(
+      double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths,
+      const DetailsColumnOrder& order
+  ) {
     constexpr std::array kLeftOut{
         DetailsColumn::Location, DetailsColumn::Permissions, DetailsColumn::Group, DetailsColumn::Owner,
         DetailsColumn::Created,  DetailsColumn::Accessed,    DetailsColumn::Type,  DetailsColumn::Items,
@@ -333,22 +336,27 @@ namespace luciole::workbench {
     const auto room = static_cast<float>(std::isfinite(viewport) && viewport > 0 ? viewport : 0);
     auto shown = chosen;
     auto columns = DetailsColumns::forWidth(room, shown, requested);
-    for (const auto column : kLeftOut) { // at most one pass per column
-      if (columns.contentWidth <= room) {
-        break;
-      }
-      if (detailsColumnVisible(shown, column)) {
+    const auto leaveOut = [&](DetailsColumn column) {
+      if (columns.contentWidth > room && detailsColumnVisible(shown, column)) {
         detailsColumnFlag(shown, column) = false;
         columns = DetailsColumns::forWidth(room, shown, requested);
       }
+    };
+    for (const auto column : order | std::views::reverse) {
+      if (isMediaColumn(column)) {
+        leaveOut(column);
+      }
     }
+    std::ranges::for_each(kLeftOut, leaveOut);
     return columns;
   }
 
-  ListHeader
-  listHeader(ViewMode mode, double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths) {
+  ListHeader listHeader(
+      ViewMode mode, double viewport, const DetailsColumnVisibility& chosen, const DetailsColumnWidths& widths,
+      const DetailsColumnOrder& order
+  ) {
     if (mode == ViewMode::Workbench) {
-      return {.columns = fitListColumns(viewport, chosen, widths), .resizable = false};
+      return {.columns = fitListColumns(viewport, chosen, widths, order), .resizable = false};
     }
     const auto room = static_cast<float>(std::isfinite(viewport) ? viewport : 0);
     return {.columns = DetailsColumns::forWidth(room, chosen, widths), .resizable = mode == ViewMode::List};

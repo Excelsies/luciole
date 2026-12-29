@@ -410,7 +410,8 @@ bool DetailsHeaderController::layoutColumns(bool miller) {
   // folder or an error. Do not derive its width from that stale grid.
   const float viewport = list ? m_detailsHeaderViewport->width() : fileList->scrollView().contentViewportWidth(true);
   // Workbench leaves out the columns that do not fit whole; the choices for List view stay as they are.
-  const auto fit = luciole::workbench::listHeader(m_page.viewMode(), viewport, m_columnVisibility, m_columnWidths);
+  const auto fit =
+      luciole::workbench::listHeader(m_page.viewMode(), viewport, m_columnVisibility, m_columnWidths, m_columnOrder);
   const auto& columns = fit.columns;
   const bool columnsChanged = columns != m_detailsColumns;
   m_detailsColumns = columns;
