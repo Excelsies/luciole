@@ -92,7 +92,7 @@ namespace luciole {
 
   bool RowPainter::whole() const { return m_atlas && m_generation == m_atlas->generation(); }
 
-  void RowPainter::begin(GlyphBatchNode& batch) const { batch.begin(m_atlas->texture().id, m_atlas->white(), m_scale); }
+  void RowPainter::begin(GlyphBatchNode& batch) const { batch.begin(*m_atlas, m_scale); }
 
   const GlyphSlot* RowPainter::glyph(std::string_view character, std::uint32_t cells, std::uint8_t face) {
     if (const auto* slot = m_atlas->find(character, cells, face)) {

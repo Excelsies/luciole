@@ -2,6 +2,7 @@
 
 #include "imaging/glyph_raster.h"
 #include "render/core/texture_handle.h"
+#include "ui/signal.h"
 
 #include <array>
 #include <cstddef>
@@ -31,8 +32,8 @@ namespace luciole {
   // The characters of one font size in one texture, drawn when first asked for. When the texture is full it starts
   // over, larger while that is possible, and else only for a caller that allows it: every slot given before is then
   // void and generation() is another. A mesh is built again before it is drawn when the generation is not the one it
-  // was built with. The context of the texture manager must be current in every call but the plain reads, and when the
-  // last holder lets go.
+  // was built with, and onVoided() tells when that happens. The context of the texture manager must be current in every
+  // call but the plain reads, and when the last holder lets go.
   class GlyphAtlas {
   public:
     static constexpr int kSmallest = 256; // texture pixels along a side
@@ -62,6 +63,10 @@ namespace luciole {
     // The middle of a white place, for a rectangle in one color.
     float white() const noexcept { return m_size > 0 ? 1.5F / static_cast<float>(m_size) : 0.0F; }
     std::uint64_t generation() const noexcept { return m_generation; }
+    // Called when every slot given before turns void, also when the atlas goes.
+    [[nodiscard]] Signal<>::ScopedConnection onVoided(Signal<>::Callback callback) {
+      return m_voided.connect(std::move(callback));
+    }
     std::size_t count() const noexcept { return m_count; }
     std::size_t bytes() const noexcept;
 
@@ -87,6 +92,7 @@ namespace luciole {
     int m_shelfY = 0;
     int m_shelfHeight = 0;
     std::uint64_t m_generation = 1;
+    Signal<> m_voided;
     std::size_t m_count = 0;
     std::array<GlyphSlot, kAscii> m_ascii{};
     std::array<bool, kAscii> m_drawn{};

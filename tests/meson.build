@@ -219,7 +219,7 @@ test_table = [
   {'name': 'mesh-view', 'deps': [ui_dep, dependency('zlib')], 'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'timeout': 60, 'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'shape-view', 'deps': [ui_dep]},
-  {'name': 'frame-redraw', 'deps': [noctalia_ui_dep], 'timeout': 180},
+  {'name': 'frame-redraw', 'deps': [ui_dep], 'timeout': 180},
   {'name': 'window-redraw', 'deps': [noctalia_ui_dep, dependency('wayland-server'), dependency('dl')],
     'sources': [window_server], 'timeout': 120},
   {'name': 'workbench-center-view', 'deps': [ui_dep]},

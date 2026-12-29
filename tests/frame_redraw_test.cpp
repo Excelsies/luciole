@@ -17,6 +17,8 @@
 #include "render/scene/spinner_node.h"
 #include "render/scene/text_node.h"
 #include "test_check.h"
+#include "ui/controls/glyph_atlas.h"
+#include "ui/controls/glyph_batch_node.h"
 
 #include <algorithm>
 #include <array>
@@ -27,6 +29,7 @@
 #include <cstring>
 #include <format>
 #include <functional>
+#include <glib.h>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -951,6 +954,143 @@ namespace {
     textures.unload(glyph);
   }
 
+  // Lines of characters in a batch, clipped as the views that draw text clip theirs.
+  struct Lines {
+    Lines(Node& root, float x, float y, float width, float height) {
+      auto group = std::make_unique<Node>();
+      group->setPosition(x, y);
+      group->setSize(width, height);
+      group->setClipChildren(true);
+      auto node = std::make_unique<GlyphBatchNode>();
+      node->setSize(width, height);
+      batch = static_cast<GlyphBatchNode*>(group->addChild(std::move(node)));
+      root.addChild(std::move(group));
+    }
+    void fill(luciole::GlyphAtlas& atlas, std::span<const std::string> lines) {
+      TEST_CHECK(atlas.ready());
+      // Every character is in the atlas before the mesh begins, as after a view's last pass.
+      for (const auto& line : lines) {
+        for (std::size_t i = 0; i < line.size(); ++i) {
+          const auto one = std::string_view(line).substr(i, 1);
+          TEST_CHECK(atlas.find(one, 1) != nullptr || atlas.add(one, 1, false) != nullptr);
+        }
+      }
+      batch->begin(atlas, 1);
+      for (std::size_t row = 0; row < lines.size(); ++row) {
+        for (std::size_t i = 0; i < lines[row].size(); ++i) {
+          batch->addGlyph(
+              *atlas.find(std::string_view(lines[row]).substr(i, 1), 1),
+              static_cast<double>(i) * atlas.raster().cellWidth(),
+              static_cast<double>(row) * atlas.raster().cellHeight(), kRed
+          );
+        }
+      }
+      batch->end();
+    }
+    GlyphBatchNode* batch = nullptr;
+  };
+
+  // A batch of characters names its paint: what changes in it is drawn again, and nothing else is.
+  void batchesOfCharactersAreDrawnInPart() {
+    Stage stage(300, 200, 1.0F);
+    stage.addRect(0.0F, 0.0F, 300.0F, 200.0F, kBlue);
+    luciole::GlyphAtlas atlas(stage.textures(), 14, 1);
+    Lines text(stage.root, 10.0F, 10.0F, 180.0F, 100.0F);
+    Lines caret(stage.root, 10.0F, 10.0F, 180.0F, 100.0F);
+    std::vector<std::string> lines{"first row", "second row", "third row"};
+    text.fill(atlas, lines);
+    const auto placeCaret = [&](int column, int row) {
+      TEST_CHECK(atlas.ready());
+      caret.batch->begin(atlas, 1);
+      caret.batch->addRect(column * atlas.raster().cellWidth(), row * atlas.raster().cellHeight(), 2, 14, kRed);
+      caret.batch->end();
+    };
+    placeCaret(0, 0);
+    stage.settle("text");
+    const int before = stage.backend->clippedFrames;
+    const auto changed = [&](const char* what, int step) {
+      TEST_CHECK(stage.check(what, step) == SceneFrame::Presented);
+      TEST_CHECK(stage.check(what, step) == SceneFrame::Unchanged);
+    };
+    int step = 0;
+    for (const char typed : std::string_view("typed")) {
+      lines[1] += typed;
+      text.fill(atlas, lines);
+      placeCaret(static_cast<int>(lines[1].size()), 1);
+      changed("typing", step++);
+    }
+    for (int column = 0; column < 4; ++column) {
+      placeCaret(column, 2);
+      changed("a moved caret", column);
+      caret.batch->setOpacity(0.0F);
+      changed("a caret blinked off", column);
+      caret.batch->setOpacity(1.0F);
+      changed("a caret blinked on", column);
+    }
+    for (int i = 1; i <= 6; ++i) {
+      text.batch->setPosition(0.0F, -3.5F * static_cast<float>(i));
+      changed("scrolled text", i);
+    }
+    text.batch->clear();
+    changed("no text", 0);
+    TEST_CHECK(stage.backend->clippedFrames > before);
+  }
+
+  // The atlas is shared: what another view adds to it must not change what a batch filled before shows, unless the
+  // batch is drawn again.
+  void sharedAtlasChangesAreDrawn() {
+    Stage stage(300, 200, 1.0F);
+    stage.addRect(0.0F, 0.0F, 300.0F, 200.0F, kBlue);
+    luciole::GlyphAtlas atlas(stage.textures(), 96, 1);
+    Lines older(stage.root, 0.0F, 0.0F, 140.0F, 180.0F);
+    Lines newer(stage.root, 150.0F, 0.0F, 140.0F, 180.0F);
+    auto& other = stage.addRect(280.0F, 180.0F, 10.0F, 10.0F, kRed);
+    const std::array<std::string, 1> shown{"Ab"};
+    const std::array<std::string, 1> others{"cd"};
+    older.fill(atlas, shown);
+    stage.settle("one view");
+    newer.fill(atlas, others);
+    TEST_CHECK(stage.check("new characters for another view") == SceneFrame::Presented);
+
+    std::uint32_t next = 0x4E00;
+    const auto addOne = [&] {
+      std::array<char, 7> bytes{};
+      const int length = g_unichar_to_utf8(next++, bytes.data());
+      TEST_CHECK(atlas.add({bytes.data(), static_cast<std::size_t>(length)}, 2, true) != nullptr);
+    };
+    // Until the texture has started over in a larger one, and then in the same one.
+    bool inPlace = false;
+    for (int start = 0; !inPlace; ++start) {
+      older.fill(atlas, shown);
+      TEST_CHECK(stage.check("filled again", start) != SceneFrame::Skipped);
+      const auto generation = atlas.generation();
+      const auto bytes = atlas.bytes();
+      while (atlas.generation() == generation) {
+        addOne();
+      }
+      inPlace = atlas.bytes() == bytes;
+      other.setSize(10.0F + static_cast<float>(start), 10.0F);
+      stage.check("a texture that started over", start);
+      // More characters land in the places the old mesh points at.
+      for (int i = 0; i < 4; ++i) {
+        addOne();
+      }
+      other.setSize(5.0F, 5.0F + static_cast<float>(start));
+      stage.check("places used again", start);
+      // All of a batch that was not filled again, not only what another change touches.
+      older.batch->setOpacity(start % 2 == 0 ? 0.9F : 1.0F);
+      stage.check("the old mesh drawn again", start);
+    }
+    // Filled again, a batch shows its characters again, until the atlas goes.
+    auto own = std::make_unique<luciole::GlyphAtlas>(stage.textures(), 96, 1);
+    older.fill(*own, shown);
+    older.batch->setOpacity(1.0F);
+    TEST_CHECK(stage.check("an atlas of its own") == SceneFrame::Presented);
+    TEST_CHECK(stage.check("an atlas of its own") == SceneFrame::Unchanged);
+    own.reset();
+    TEST_CHECK(stage.check("an atlas that is gone") == SceneFrame::Presented);
+  }
+
   // Drops `count` textures of `side` pixels a side while the frame that shows them is drawn, as the text caches do.
   std::unique_ptr<Painter>
   dropper(TextureManager& textures, int count, int side, std::vector<TextureId>& names, std::size_t& mostHeld, int at) {
@@ -1284,6 +1424,8 @@ int main(int argc, char** argv) {
   moreTextsThanTheCacheHolds();
   changedTexturesAreDrawnAgain();
   droppedTexturesAreDeleted();
+  batchesOfCharactersAreDrawnInPart();
+  sharedAtlasChangesAreDrawn();
   forgottenBuffersAreDrawnWhole();
   framesThatCannotBeDrawnAreSkipped();
   partsLeaveNoClip();

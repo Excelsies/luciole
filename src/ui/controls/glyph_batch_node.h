@@ -4,6 +4,7 @@
 #include "render/core/texture_handle.h"
 #include "render/scene/custom_draw_node.h"
 #include "ui/controls/glyph_batch_program.h"
+#include "ui/signal.h"
 
 #include <cstddef>
 #include <cstdint>
@@ -11,16 +12,20 @@
 #include <vector>
 
 namespace luciole {
+  class GlyphAtlas;
   struct GlyphSlot;
-}
+} // namespace luciole
 
 // Rectangles and characters from one atlas, drawn in the order they were added with one draw call. Places are device
-// pixels from the node's top left.
+// pixels from the node's top left. The atlas is shared and may give the places of a mesh away: such a mesh draws
+// nothing until it is filled again.
 class GlyphBatchNode final : public CustomDrawNode {
 public:
-  // Starts an empty mesh for this texture. `white` is the texture place of a white pixel, `scale` the device pixels of
-  // a logical one.
-  void begin(TextureId texture, float white, double scale);
+  GlyphBatchNode();
+
+  // Starts an empty mesh of characters of this atlas, which has its texture. `scale` is the device pixels of a
+  // logical one.
+  void begin(luciole::GlyphAtlas& atlas, double scale);
   void addRect(double x, double y, double width, double height, const Color& color);
   // The character's cell starts at x, y. A colored character keeps its colors.
   void addGlyph(const luciole::GlyphSlot& slot, double x, double y, const Color& color);
@@ -44,6 +49,8 @@ private:
   TextureId m_texture;
   float m_white = 0;
   double m_scale = 1;
+  bool m_voided = false; // the atlas gave the places away
+  Signal<>::ScopedConnection m_watch;
   std::uint64_t m_revision = 0;
   mutable std::shared_ptr<GlyphBatchBuffer> m_buffer;
 };

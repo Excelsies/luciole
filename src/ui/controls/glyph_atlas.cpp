@@ -48,6 +48,7 @@ namespace luciole {
     if (m_texture.valid()) {
       m_textures.unload(m_texture);
     }
+    m_voided.emit();
   }
 
   void GlyphAtlas::clear() {
@@ -58,6 +59,7 @@ namespace luciole {
     m_shelfY = 0;
     m_shelfHeight = kWhite;
     ++m_generation;
+    m_voided.emit();
   }
 
   std::size_t GlyphAtlas::bytes() const noexcept {
