@@ -266,8 +266,7 @@
     "limit": {
       "pages": "De limiet voor het aantal browsertabbladen is bereikt.",
       "tabs": "Sluit een tabblad voordat je er nog een opent.",
-      "tabs-window": "Sluit een tabblad voordat je een nieuw venster opent.",
-      "windows": "De limiet van acht vensters is bereikt."
+      "tabs-window": "Sluit een tabblad voordat je een nieuw venster opent."
     },
     "setup": {
       "select-placeholder": "Selecteren…"
@@ -1495,8 +1494,6 @@
       "truncated": "Afgekapt"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metagegevens niet beschikbaar",
       "source-changed": "Dit item is gewijzigd",
       "status": "Status",

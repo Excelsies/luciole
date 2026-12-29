@@ -1329,6 +1329,31 @@ namespace {
     }
   }
 
+  void testShowFileTooltips() {
+    using Preference = luciole::BrowserPreference;
+    using State = luciole::AtomicWriteState;
+    Fixture fixture;
+    luciole::ConfigService config(fixture.paths());
+    TEST_CHECK(config.reload() && config.settings().browser.showFileTooltips);
+    fixture.write("config.toml", "[browser]\nshow_file_tooltips = false\nshow_hidden = true\n");
+    TEST_CHECK(config.reload() && !config.settings().browser.showFileTooltips && config.settings().browser.showHidden);
+    TEST_CHECK(
+        config.saveOverrides(std::array{luciole::OverrideEdit{Preference::ShowFileTooltips, true}}) == State::Durable
+    );
+    const auto loaded = luciole::loadSettings(fixture.paths());
+    TEST_CHECK(loaded && loaded->browser.showFileTooltips && loaded->browser.showHidden);
+    TEST_CHECK(
+        config.saveOverrides(std::array{luciole::OverrideEdit{Preference::ShowFileTooltips, std::nullopt}})
+            == State::Durable
+        && !config.settings().browser.showFileTooltips
+        && !read(fixture.paths().overrides).contains("show_file_tooltips")
+    );
+    for (const auto* value : {"1", "'true'", "1.0"}) {
+      fixture.write("config.toml", std::string("[browser]\nshow_file_tooltips = ") + value + "\n");
+      TEST_CHECK(!luciole::validateConfigFile(fixture.paths().base).empty());
+    }
+  }
+
   void testAlwaysShowStatusBar() {
     using Preference = luciole::BrowserPreference;
     using State = luciole::AtomicWriteState;
@@ -1534,8 +1559,33 @@ namespace {
 
   void testExtendedColumns() {
     using P = luciole::BrowserPreference;
-    const std::array keys{P::ShowAccessedColumn,    P::ShowCreatedColumn,  P::ShowOwnerColumn, P::ShowGroupColumn,
-                          P::ShowPermissionsColumn, P::ShowLocationColumn, P::ShowItemsColumn};
+    const std::array keys{
+        P::ShowAccessedColumn,
+        P::ShowCreatedColumn,
+        P::ShowOwnerColumn,
+        P::ShowGroupColumn,
+        P::ShowPermissionsColumn,
+        P::ShowLocationColumn,
+        P::ShowItemsColumn,
+        P::ShowDimensionsColumn,
+        P::ShowDurationColumn,
+        P::ShowBitRateColumn,
+        P::ShowAudioCodecColumn,
+        P::ShowVideoCodecColumn,
+        P::ShowDatePhotographedColumn,
+        P::ShowWidthColumn,
+        P::ShowHeightColumn,
+        P::ShowOrientationColumn,
+        P::ShowAlbumColumn,
+        P::ShowArtistColumn,
+        P::ShowGenreColumn,
+        P::ShowReleaseYearColumn,
+        P::ShowTrackColumn,
+        P::ShowAspectRatioColumn,
+        P::ShowColorSpaceColumn,
+        P::ShowFrameRateColumn,
+        P::ShowPixelFormatColumn
+    };
     Fixture fixture;
     luciole::ConfigService config(fixture.paths());
     TEST_CHECK(config.reload());
@@ -1566,9 +1616,31 @@ namespace {
     TEST_CHECK(config.saveOverrides(edit) == luciole::AtomicWriteState::Durable);
     TEST_CHECK(luciole::loadSettings(fixture.paths())->browser.columnOrder == order);
     for (const auto field :
-         {luciole::SortField::Accessed, luciole::SortField::Created, luciole::SortField::Owner,
-          luciole::SortField::Group, luciole::SortField::Permissions, luciole::SortField::Location,
-          luciole::SortField::Items}) {
+         {luciole::SortField::Accessed,
+          luciole::SortField::Created,
+          luciole::SortField::Owner,
+          luciole::SortField::Group,
+          luciole::SortField::Permissions,
+          luciole::SortField::Location,
+          luciole::SortField::Items,
+          luciole::SortField::Dimensions,
+          luciole::SortField::Duration,
+          luciole::SortField::BitRate,
+          luciole::SortField::AudioCodec,
+          luciole::SortField::VideoCodec,
+          luciole::SortField::DatePhotographed,
+          luciole::SortField::Width,
+          luciole::SortField::Height,
+          luciole::SortField::Orientation,
+          luciole::SortField::Album,
+          luciole::SortField::Artist,
+          luciole::SortField::Genre,
+          luciole::SortField::ReleaseYear,
+          luciole::SortField::Track,
+          luciole::SortField::AspectRatio,
+          luciole::SortField::ColorSpace,
+          luciole::SortField::FrameRate,
+          luciole::SortField::PixelFormat}) {
       const std::array sort{luciole::OverrideEdit{P::SortBy, field}};
       TEST_CHECK(config.saveOverrides(sort) == luciole::AtomicWriteState::Durable);
       TEST_CHECK(luciole::loadSettings(fixture.paths())->browser.sort.field == field);
@@ -1582,9 +1654,15 @@ namespace {
     Fixture fixture;
     luciole::ConfigService config(fixture.paths());
     TEST_CHECK(config.reload() && config.settings().browser.columnOrder == luciole::kDefaultDetailsColumnOrder);
-    const luciole::DetailsColumnOrder baseOrder{Column::Modified, Column::Type,  Column::Size,  Column::Accessed,
-                                                Column::Created,  Column::Owner, Column::Group, Column::Permissions,
-                                                Column::Location, Column::Items};
+    const luciole::DetailsColumnOrder baseOrder{
+        Column::Modified,    Column::Type,       Column::Size,        Column::Accessed,
+        Column::Created,     Column::Owner,      Column::Group,       Column::Permissions,
+        Column::Location,    Column::Items,      Column::Dimensions,  Column::Duration,
+        Column::BitRate,     Column::AudioCodec, Column::VideoCodec,  Column::DatePhotographed,
+        Column::Width,       Column::Height,     Column::Orientation, Column::Album,
+        Column::Artist,      Column::Genre,      Column::ReleaseYear, Column::Track,
+        Column::AspectRatio, Column::ColorSpace, Column::FrameRate,   Column::PixelFormat
+    };
     const std::string base = "[browser]\ncolumn_order = ['modified', 'type', 'size']\nshow_size_column = false\n";
     fixture.write("config.toml", base);
     fixture.write("settings.toml", "[browser]\ngrid_icon_size = 64\n");
@@ -2420,16 +2498,16 @@ namespace {
   }
   void testFolderAndClipboardKeybinds() {
     using K = luciole::KeybindCommand;
-    const std::array commands{
-        K::CopyTargetPath, K::CopyTargetUri, K::OpenInOtherPane, K::OpenInNewWindow, K::AdministratorAccess
-    };
-    const std::array defaults{"Ctrl+Alt+C", "Ctrl+Alt+U", "Ctrl+Alt+Return", "Shift+Return", "Alt+Shift+Return"};
-    const std::array replacements{"Ctrl+Alt+P", "Ctrl+Alt+I", "Ctrl+Alt+O", "Ctrl+Alt+Y", "Ctrl+Alt+M"};
+    const std::array commands{K::CopyTargetPath,  K::CopyTargetUri,       K::OpenInOtherPane,
+                              K::OpenInNewWindow, K::AdministratorAccess, K::ContainingFolder};
+    const std::array defaults{"Ctrl+Alt+C",   "Ctrl+Alt+U",       "Ctrl+Alt+Return",
+                              "Shift+Return", "Alt+Shift+Return", "Ctrl+Alt+O"};
+    const std::array replacements{"Ctrl+Alt+P", "Ctrl+Alt+I", "Ctrl+Alt+O", "Ctrl+Alt+Y", "Ctrl+Alt+M", "Alt+O"};
     Fixture fixture;
     luciole::ConfigService service(fixture.paths());
     TEST_CHECK(service.reload());
     auto edited = service.settings().browser.keybinds;
-    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 47);
+    TEST_CHECK(luciole::keybindCommands(luciole::KeybindScope::FileBrowser).size() == 48);
     for (std::size_t i = 0; i < commands.size(); ++i) {
       TEST_CHECK(edited.chords(commands[i])[0] == luciole::parseKeybindChord(defaults[i]));
       TEST_CHECK(luciole::keybindCommandFromKey(luciole::keybindCommandKey(commands[i])) == commands[i]);
@@ -2470,9 +2548,12 @@ namespace {
     using K = luciole::KeybindCommand;
     constexpr auto table = "[browser.keybinds]\n";
     const std::array defaults{
-        std::pair{K::CopyTargetPath, "Ctrl+Alt+C"}, std::pair{K::CopyTargetUri, "Ctrl+Alt+U"},
-        std::pair{K::OpenInOtherPane, "Ctrl+Alt+Return"}, std::pair{K::OpenInNewWindow, "Shift+Return"},
-        std::pair{K::AdministratorAccess, "Alt+Shift+Return"}
+        std::pair{K::CopyTargetPath, "Ctrl+Alt+C"},
+        std::pair{K::CopyTargetUri, "Ctrl+Alt+U"},
+        std::pair{K::OpenInOtherPane, "Ctrl+Alt+Return"},
+        std::pair{K::OpenInNewWindow, "Shift+Return"},
+        std::pair{K::AdministratorAccess, "Alt+Shift+Return"},
+        std::pair{K::ContainingFolder, "Ctrl+Alt+O"}
     };
     for (const auto& [command, spec] : defaults) {
       const auto custom = std::format("{}search = [\"{}\"]\n", table, spec);
@@ -2590,6 +2671,7 @@ int main() {
     testMoveToolbarItem();
     testContextMenuIcons();
     testShowFolderInTitle();
+    testShowFileTooltips();
     testAlwaysShowStatusBar();
     testPreviewVisibility();
     testDetailsColumnVisibility();

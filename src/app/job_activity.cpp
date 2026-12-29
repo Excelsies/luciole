@@ -806,6 +806,17 @@ namespace {
 } // namespace
 
 std::optional<luciole::JobActivity> jobActivity(const OperationJob& job, bool details) {
+  if (job.queued()) {
+    luciole::JobActivity activity;
+    activity.id = job.id();
+    activity.title = job.queuedTitle().empty() ? i18n::tr("jobs.kind.copy") : job.queuedTitle();
+    activity.summary = job.queuedItem().empty() ? i18n::tr("jobs.phase.queued") : job.queuedItem();
+    activity.statusRight = i18n::tr("jobs.phase.queued");
+    activity.state = luciole::ActivityState::Waiting;
+    activity.queued = true;
+    activity.canCancel = true;
+    return activity;
+  }
   if (!job.ran() || (job.kind() == JobKind::Permission && !job.activityStarted())) {
     return {};
   }

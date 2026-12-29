@@ -1,0 +1,59 @@
+{
+  "about": {
+    "dialog": {
+      "title": "Пра Luciole"
+    },
+    "info": {
+      "version": "Версія {version}"
+    }
+  },
+  "actions": {
+    "app": {
+      "about": "Пра Luciole",
+      "settings": "Налады…"
+    },
+    "menu": {
+      "new-pane": "Новая панэль",
+      "new-window": "Новае акно",
+      "open-in": "Адкрыць у",
+      "path": "Шлях"
+    },
+    "navigation": {
+      "refresh": "Абнавіць"
+    },
+    "open": {
+      "with": "Адкрыць праз…"
+    },
+    "rename": {
+      "label": "Перайменаваць…"
+    },
+    "trash": {
+      "restore": "Аднавіць"
+    }
+  },
+  "app": {
+    "tab": {
+      "close-tooltip": "Закрыць укладку",
+      "new-tooltip": "Новая ўкладка"
+    },
+    "window": {
+      "close": "Закрыць акно"
+    }
+  },
+  "archive": {
+    "count": {
+      "files": "{count} файл",
+      "files-plural": "{count} файлаў"
+    }
+  },
+  "common": {
+    "settings": "Налады"
+  },
+  "settings": {
+    "card": {
+      "cache": "Кэш",
+      "files": "Файлы",
+      "theme": "Тэма"
+    }
+  }
+}

@@ -49,7 +49,25 @@ namespace luciole::preference_schema {
        {luciole::SortField::Group, "group"},
        {luciole::SortField::Permissions, "permissions"},
        {luciole::SortField::Location, "location"},
-       {luciole::SortField::Items, "items"}}
+       {luciole::SortField::Items, "items"},
+       {luciole::SortField::Dimensions, "dimensions"},
+       {luciole::SortField::Duration, "duration"},
+       {luciole::SortField::BitRate, "bit_rate"},
+       {luciole::SortField::AudioCodec, "audio_codec"},
+       {luciole::SortField::VideoCodec, "video_codec"},
+       {luciole::SortField::DatePhotographed, "date_photographed"},
+       {luciole::SortField::Width, "width"},
+       {luciole::SortField::Height, "height"},
+       {luciole::SortField::Orientation, "orientation"},
+       {luciole::SortField::Album, "album"},
+       {luciole::SortField::Artist, "artist"},
+       {luciole::SortField::Genre, "genre"},
+       {luciole::SortField::ReleaseYear, "release_year"},
+       {luciole::SortField::Track, "track"},
+       {luciole::SortField::AspectRatio, "aspect_ratio"},
+       {luciole::SortField::ColorSpace, "color_space"},
+       {luciole::SortField::FrameRate, "frame_rate"},
+       {luciole::SortField::PixelFormat, "pixel_format"}}
   );
   inline constexpr auto kGroupings = std::to_array<Named<luciole::Grouping>>(
       {{luciole::Grouping::None, "none"}, {luciole::Grouping::Type, "type"}, {luciole::Grouping::Modified, "modified"}}

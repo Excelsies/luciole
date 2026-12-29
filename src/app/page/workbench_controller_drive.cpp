@@ -28,6 +28,12 @@ bool WorkbenchController::inDrive(const luciole::Location& root) const {
 
 bool WorkbenchController::unsavedIn(const luciole::Location& root) { return m_editor && m_editor->unsavedIn(root); }
 
+void WorkbenchController::recheckLinks() {
+  if (m_session) {
+    m_session->lookahead().recheckLinks();
+  }
+}
+
 void WorkbenchController::releaseLocation(const luciole::Location& root) {
   if (!m_session) {
     return;

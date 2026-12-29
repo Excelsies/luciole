@@ -43,7 +43,7 @@ namespace {
   class Page {
   public:
     explicit Page(luciole::SortOptions sort = {}, int folders = 0)
-        : browser(sort, false, true, [hold = m_hold](const std::string& path) { return hold->check(path); }) {
+        : browser(sort, false, true, {}, [hold = m_hold](const std::string& path) { return hold->check(path); }) {
       for (const auto& name : names(folders)) {
         for (const auto* file : {"a", "b", "c"}) {
           write(root / name / file);

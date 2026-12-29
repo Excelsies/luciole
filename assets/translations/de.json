@@ -266,10 +266,9 @@
   },
   "app": {
     "limit": {
-      "pages": "Das Browser-Seitenlimit wurde erreicht.",
+      "pages": "Browser-Seitenlimit erreicht.",
       "tabs": "Schließe einen Tab, bevor du einen anderen öffnest.",
-      "tabs-window": "Schließe einen Tab, bevor du ein weiteres Fenster öffnest.",
-      "windows": "Das Limit von acht Fenstern wurde erreicht."
+      "tabs-window": "Schließe einen Tab, bevor du ein weiteres Fenster öffnest."
     },
     "setup": {
       "select-placeholder": "Auswählen…"
@@ -313,6 +312,10 @@
       "label": "Kompression",
       "maximum": "Maximal"
     },
+    "conflict": {
+      "extract-hint": "Speichern Sie beide Extrakte in einem separaten, nummerierten Ordner. Vorhandene Dateien bleiben an ihrem Platz.",
+      "extract-title": "Der Extraktionspfad ist bereits vorhanden"
+    },
     "count": {
       "files": "{count} Datei",
       "files-plural": "{count} Dateien",
@@ -351,6 +354,7 @@
     "error": {
       "backend-failed": "Archiv-Backend fehlgeschlagen.",
       "cancelled": "Archivoperation abgebrochen.",
+      "damaged": "Das Archiv ist beschädigt oder unvollständig.",
       "expanded-size-limit": "Archiv überschreitet das Limit für die entpackte Größe.",
       "extract-start-failed": "Extrahierung konnte nicht gestartet werden.",
       "item-open-failed": "Archiv-Element konnte nicht geöffnet werden",
@@ -1501,8 +1505,6 @@
       "truncated": "Gekürzt"
     },
     "tooltip": {
-      "bytes": "{count} Byte",
-      "bytes-plural": "{count} Bytes",
       "metadata-unavailable": "Metadaten nicht verfügbar",
       "source-changed": "Dieses Element hat sich geändert",
       "status": "Status",
@@ -2258,6 +2260,10 @@
       "hint": "Zum Beispiel: foot oder kitty. Leer lassen, um $TERMINAL und danach die automatische Erkennung zu verwenden.",
       "label": "Terminal-Befehl"
     },
+    "thumbnail-checkerboard": {
+      "hint": "Hinter den transparenten Bereichen der Vorschaubilder ein Schachbrettmuster anzeigen",
+      "label": "Transparenz Schachbrettmuster"
+    },
     "thumbnail-size-limit": {
       "hint": "Größere Dateien erhalten kein Vorschaubild; Video und Audio sind nicht limitiert",
       "label": "Größenlimit für Vorschaubild-Quellen"
@@ -3006,6 +3012,7 @@
       "remove-merged-failed": "Der leere zusammengeführte Quellordner konnte nicht entfernt werden",
       "remove-staging-failed": "Das Staging konnte vor dem Zusammenführen nicht entfernt werden: {name}",
       "replace-removes-source": "Ein Ersetzen würde die Übertragungsquelle entfernen.",
+      "replace-unsupported": "Dieses Dateisystem kann vorhandene Elemente nicht sicher überschreiben. Wählen Sie „Beide behalten“ oder „Überspringen“.",
       "source-changed": "Der Quellordner hat sich geändert.",
       "source-replaced": "Der Quellordner wurde verschoben oder ersetzt.",
       "special-file": "Spezialdateien können nicht übertragen werden.",

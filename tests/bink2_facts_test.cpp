@@ -80,6 +80,13 @@ namespace {
     TEST_CHECK(std::ranges::any_of(fields, [](const auto& field) {
       return field.label == "Frame size" && field.preview;
     }));
+    // The list's media columns read the same header.
+    const auto facts = luciole::probeEntryMediaFacts(
+        (folder / "made.bik").native(), "video/vnd.radgamettools.bink", luciole::CancelToken{}
+    );
+    TEST_CHECK(facts.width == 640U && facts.height == 360U);
+    // 60 frames at 30000/1001 a second; the conversion to whole microseconds drops the last one.
+    TEST_CHECK(facts.durationMicros > 2'001'000U && facts.durationMicros <= 2'002'000U);
   }
 
   // A header that cannot be played gives the rows of an unreadable video: those the file system gives, no video rows.

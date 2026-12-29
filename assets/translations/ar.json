@@ -268,8 +268,7 @@
     "limit": {
       "pages": "وصلت إلى الحد الأقصى لصفحات المستعرض.",
       "tabs": "أغلق تبويبًا قبل فتح تبويب آخر.",
-      "tabs-window": "أغلق تبويبًا قبل فتح نافذة أخرى.",
-      "windows": "وصل إلى الحد الأقصى وهو ثماني نوافذ."
+      "tabs-window": "أغلق تبويبًا قبل فتح نافذة أخرى."
     },
     "setup": {
       "select-placeholder": "حدد…"
@@ -312,6 +311,10 @@
       "fast": "سريع",
       "label": "ضغط",
       "maximum": "أقصى"
+    },
+    "conflict": {
+      "extract-hint": "احتفظ بالمستخرجات في مجلد منفصل ومرقّم. أما الملفات الموجودة فعلًا فأبقها في أماكنها.",
+      "extract-title": "مسار الاستخراج موجود فعلًا"
     },
     "count": {
       "files": "{count} ملف",
@@ -454,10 +457,89 @@
     },
     "rar": {
       "end-checksum-invalid": "مجموع التحقق لنهاية ترويسة RAR غير صالح.",
-      "header-invalid": "أرشيف RAR يحتوي على ترويسة غير صالحة أو مقتطعة."
+      "header-invalid": "أرشيف RAR يحتوي على ترويسة غير صالحة أو مقتطعة.",
+      "member-checksum-invalid": "مجموع التحقق لعضو RAR غير صالح.",
+      "member-metadata-limit": "تتجاوز ترويسات أعضاء RAR حد البيانات الوصفية.",
+      "multipart-unsupported": "أرشيفات RAR متعددة الأجزاء غير مدعومة بعد.",
+      "too-many-trailers": "يحتوي RAR على ترويسات لاحقة كثيرة جداً.",
+      "trailer-metadata-limit": "تتجاوز الترويسات اللاحقة في RAR حد البيانات الوصفية."
+    },
+    "reader": {
+      "changed-before-extract": "تغيّر الأرشيف قبل الاستخراج.",
+      "changed-during-password": "تغيّر الأرشيف خلال انتظار كلمة المرور. ابدأ من جديد.",
+      "changed-reload": "تغيّر الأرشيف. أعد تحميل محتوياته قبل الاستخراج.",
+      "container-limit": "يتجاوز الأرشيف المضغوط حد الحاوية المفكوكة.",
+      "default-name": "أرشيف",
+      "encrypted-links-unsupported": "البيانات الوصفية لروابط 7z المشفّرة غير مدعومة بعد.",
+      "expanded-size-limit": "يتجاوز الأرشيف حد الحجم بعد الفك.",
+      "init-failed": "تعذّر تهيئة قارئ الأرشيف.",
+      "member-not-produced": "لم يُنتج أمر 7-Zip عضوًا متوقعًا.",
+      "metadata-limit": "تتجاوز محتويات الأرشيف حد البيانات الوصفية.",
+      "no-container": "الأرشيف المضغوط ليس له حاوية مفكوكة.",
+      "not-compressed": "المِلَفّ غير مضغوط.",
+      "open-one-member": "حدّد عضوًا عاديًا واحدًا في الأرشيف لفتحه.",
+      "output-limit": "تتجاوز بيانات الأرشيف حد الخرج الخاص به.",
+      "rar-trailer-truncated": "أرشيف RAR يحتوي على ترويسة لاحقة مقتطعة.",
+      "selection-gone": "المحدد في الأرشيف لم يعد موجودًا.",
+      "storage-size-range": "يتجاوز حجم تخزين الأرشيف النطاق المدعوم."
+    },
+    "sevenzip": {
+      "catalog-limit": "يتجاوز فهرس 7z حد البيانات الوصفية.",
+      "command-required": "تحتاج أرشيفات 7z وRAR المشفّرة إلى تثبيت أمر 7-Zip (7zz أو 7z).",
+      "encrypted-links-unsupported": "البيانات الوصفية لروابط 7z المشفّرة غير مدعومة بعد.",
+      "extract-limit": "تعذّر على أمر 7-Zip استخراج هذا الأرشيف ضمن حدوده.",
+      "header-invalid": "ترويسة 7z تالف أو غير مكتمل.",
+      "header-unlock-failed": "تعذّر فك قفل ترويسة 7z.",
+      "listing-invalid": "أرجع أمر 7-Zip قائمة غير صالحة.",
+      "members-unlock-failed": "تعذّر فك قُفْل أعضاء 7z المحددين.",
+      "metadata-limit": "تتجاوز محتويات الأرشيف حد البيانات الوصفية.",
+      "output-prepare-failed": "تعذّر تجهيز خرج 7z",
+      "output-read-failed": "تعذّر قراءة خرج 7-Zip",
+      "path-not-absolute": "يجب أن يكون مسار أمر 7-Zip مطلقًا.",
+      "read-failed": "تعذّر على أمر 7-Zip قراءة هذا الأرشيف."
+    },
+    "split-zip": {
+      "enumerate-failed": "تعذّر حصر أجزاء ZIP المقسّمة",
+      "first-missing": "جزء ZIP المقسّم 001 مفقود.",
+      "inspect-failed": "تعذّر فحص أجزاء ZIP المقسّمة",
+      "not-distinct": "يجب أن تكون أجزاء ZIP المقسّمة ملفات عادية متمايزة.",
+      "open-first": "افتح الجزء الأول من ZIP المقسّم (.zip.001).",
+      "part-missing": "جزء ZIP المقسّم {part} مفقود.",
+      "second-missing": "جزء ZIP المقسّم 002 مفقود. أبقِ جميع الأجزاء في المجلد نفسه.",
+      "set-changed": "تغيّرت مجموعة أجزاء ZIP المقسّمة. أعد تحميل محتويات الأرشيف.",
+      "wrong-start": "تبدأ أجزاء ZIP المقسّمة من 001."
+    },
+    "staging": {
+      "create-failed": "تعذّر إنشاء مساحة تخزين مؤقتة خاصة لتجهيز الأرشيف.",
+      "not-enough-space": "لا توجد مساحة متاحة كافية لاستخراج ملفات الأرشيف المحددة.",
+      "remove-failed": "تعذّر إزالة مساحة تجهيز الأرشيف الخاصة: {error}",
+      "space-check-failed": "تعذّر فحص مساحة تخزين الأرشيف المتاحة"
     },
     "status": {
-      "complete": "اكتملت عملية الأرشفة."
+      "cancelled": "ألغيت عملية الأرشفة.",
+      "complete": "اكتملت عملية الأرشفة.",
+      "skipped": "تخطيت عملية الأرشفة."
+    },
+    "type": {
+      "label": "الأرشيف"
+    },
+    "view": {
+      "close": "أغلق الأرشيف",
+      "compressed-file": "ملف مضغوط بتنسيق {format}",
+      "encrypted": "مشفّر",
+      "extract": "استخرج…",
+      "extract-here": "استخرج هنا",
+      "extract-here-tooltip": "استخرج داخل مجلد بجوار الأرشيف",
+      "extract-selected": "استخرج المحدد…",
+      "extract-selected-here": "استخرج المحدد هنا",
+      "extract-tooltip": "اختر مكان الاستخراج",
+      "parent-folder": "مجلد الأرشيف الأصل",
+      "read-only": "للقراءة فقط",
+      "reload": "أعد تحميل الأرشيف",
+      "single-file-hint": "يُفك ضغطه إلى هذا الملف المفرد. يُعرف حجمه بعد الاستخراج فقط.",
+      "sort-tooltip": "فرز حسب {column}؛ انقر مجددًا لعكس الترتيب",
+      "title": "الأرشيف",
+      "unpacked-size": "{size} بعد الفك"
     }
   },
   "launch": {
@@ -479,6 +561,29 @@
   "rename": {
     "batch": {
       "busy": "هناك عملية تغيير اسم أخرى قيد الإنجاز"
+    },
+    "result": {
+      "renamed": "أعيدت التسمية"
+    }
+  },
+  "settings": {
+    "card": {
+      "cache": "التخزين المؤقت",
+      "context-menus": "قوائم السياق",
+      "dates-times": "التواريخ والأوقات",
+      "deletion-drives": "الحذف ومحركات الأقراص",
+      "files": "الملفات",
+      "opening": "الفتح",
+      "opening-typing": "الفتح والكتابة",
+      "preview": "معاينة",
+      "sidebar": "الشريط الجانبي",
+      "sorting": "الفرز",
+      "tabs-windows": "التبويبات والنوافذ",
+      "terminal": "الطرفية",
+      "theme": "السمة",
+      "toolbar": "شريط الأدوات",
+      "visible-columns": "الأعمدة المرئية",
+      "window": "النافذة"
     }
   }
 }

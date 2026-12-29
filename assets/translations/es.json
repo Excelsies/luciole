@@ -268,8 +268,7 @@
     "limit": {
       "pages": "Se ha alcanzado el límite de pestañas del navegador.",
       "tabs": "Cierra una pestaña antes de abrir otra.",
-      "tabs-window": "Cierra una pestaña antes de abrir otra ventana.",
-      "windows": "Se ha alcanzado el límite de ocho ventanas."
+      "tabs-window": "Cierra una pestaña antes de abrir otra ventana."
     },
     "setup": {
       "select-placeholder": "Seleccionar…"
@@ -1500,8 +1499,6 @@
       "truncated": "Truncado"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metadatos no disponibles",
       "source-changed": "Este elemento ha cambiado",
       "status": "Estado",

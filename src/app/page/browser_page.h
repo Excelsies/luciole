@@ -31,6 +31,7 @@
 #include "app/page/sidebar_controller.h"
 #include "app/page/status_bar_controller.h"
 #include "app/page/submenu_controller.h"
+#include "app/page/text_menu_controller.h"
 #include "app/page/transfer_controller.h"
 #include "app/page/trash_controller.h"
 #include "app/page/workbench_controller.h"
@@ -157,12 +158,15 @@ public:
 
   luciole::BrowserSettings options() const;
   std::optional<luciole::Location> location() const;
+  const std::optional<luciole::Location>& sessionLocation() const;
+  void setLocationChangedCallback(std::function<void()> callback, std::optional<luciole::Location> requested);
   std::string title() const;
   std::optional<luciole::FileTooltipTarget> fileTooltipAt(float x, float y) const;
   void preferencesChanged(const std::string& error);
   // Per-folder views were loaded, switched on or off, or changed in any page: apply the current folder's again.
   void folderViewsChanged() { m_folderView.apply(); }
   void placesChanged();
+  void drivesChanged();
   void driveUsageChanged();
   void clipboardChanged();
   void clearExternalDrop();
@@ -175,6 +179,7 @@ public:
   bool owns(const Node* node) const;
   // The window dispatcher's focus moved to `focused`.
   void focusChanged(InputArea* focused);
+  void syncSearchOrder(bool pointerInput = false);
   void windowFocusChanged(bool entered);
   void windowVisibilityChanged(bool visible);
   bool completeLocationOnTab(std::uint32_t modifiers);
@@ -468,6 +473,7 @@ private:
   luciole::WindowSurface& surface() override;
   InputDispatcher& dispatcher() override;
   void focusFileList() override;
+  void reportLocation();
 
   WaylandConnection& m_connection;
   RenderContext& m_renderer;
@@ -477,6 +483,9 @@ private:
   InputDispatcher* m_dispatcher;
   luciole::BrowserController m_browser;
   luciole::MillerColumns m_miller;
+  std::optional<luciole::Location> m_reportedLocation;
+  bool m_launchPending = false;
+  std::function<void()> m_locationChanged;
   MillerView* m_millerView = nullptr;
   VirtualGridView* m_regularList = nullptr;
   bool m_millerFocusPending = false;
@@ -517,6 +526,7 @@ private:
   bool m_revealProperties = false;
   float m_pointerX = 0;
   float m_pointerY = 0;
+  std::optional<luciole::EntryId> m_searchPointerEntry;
   std::uint32_t m_popupSerial = 0;
   Flex* m_filePane = nullptr;
   OperationHub& m_hub;
@@ -535,6 +545,7 @@ private:
   BatchRenameController m_batchRename{*this};
   luciole::TemplateCatalog m_templates;
   SubmenuController m_submenus{*this, m_connection, m_renderer, m_animations};
+  TextMenuController m_textMenu{*this, m_connection, m_renderer, m_animations};
   ProgramController m_programs{*this, m_submenus, m_connection};
   CreateController m_createController{*this, m_templates, m_submenus};
   MountController m_mountController{*this};

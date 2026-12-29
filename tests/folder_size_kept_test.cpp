@@ -61,7 +61,7 @@ namespace {
     luciole::test::TempFolder tempFolder{"luciole-folder-size-kept"};
     fs::path root = tempFolder.path();
     std::shared_ptr<luciole::test::HeldCheck> hold = std::make_shared<luciole::test::HeldCheck>();
-    luciole::BrowserController browser{{}, false, true, [hold = hold](const std::string& path) {
+    luciole::BrowserController browser{{}, false, true, {}, [hold = hold](const std::string& path) {
                                          return hold->check(path);
                                        }};
     luciole::test::Pump pump;

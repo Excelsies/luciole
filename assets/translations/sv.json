@@ -139,6 +139,7 @@
       "stop": "Avbryt inläsning"
     },
     "open": {
+      "already-in-folder": "Mappen som innehåller objektet är redan öppen.",
       "containing-folder": "Visa i innehållande mapp",
       "link-target": "Visa länkmål",
       "with": "Öppna med…"
@@ -268,8 +269,7 @@
     "limit": {
       "pages": "Gränsen för antalet filhanterarvyer har nåtts.",
       "tabs": "Stäng en flik innan du öppnar en ny.",
-      "tabs-window": "Stäng en flik innan du öppnar ett nytt fönster.",
-      "windows": "Gränsen på åtta fönster har nåtts."
+      "tabs-window": "Stäng en flik innan du öppnar ett nytt fönster."
     },
     "setup": {
       "select-placeholder": "Välj…"
@@ -312,6 +312,10 @@
       "fast": "Snabb",
       "label": "Komprimering",
       "maximum": "Maximal"
+    },
+    "conflict": {
+      "extract-hint": "Med alternativet Behåll båda packas arkivet upp i en separat, numrerad mapp. Befintliga filer ligger kvar där de är.",
+      "extract-title": "Sökvägen för uppackning finns redan"
     },
     "count": {
       "files": "{count} fil",
@@ -393,7 +397,8 @@
     },
     "icon": {
       "folder": "Mapp",
-      "link": "Länk"
+      "link": "Länk",
+      "review-link": "Länk (granska)"
     },
     "input": {
       "folder-replaced": "Arkivmappen flyttades eller ersattes.",
@@ -412,6 +417,12 @@
       "cyclic": "Arkivet innehåller en cyklisk länkkedja.",
       "escapes-folder": "En länk i arkivet pekar utanför uppackningsmappen.",
       "escapes-via-link": "En länk i arkivet pekar utanför uppackningsmappen via en annan länk.",
+      "next": "Nästa länk",
+      "position": "Länk {index} av {total}",
+      "restore": "Återställ länkar",
+      "review-hint": "Dessa länkar kan peka utanför uppackningsmappen eller bilda en loop. Återställ dem endast om du litar på arkivet. Om du hoppar över länkarna packas övriga filer fortfarande upp.",
+      "review-title": "Granska symboliska länkar",
+      "skip": "Hoppa över länkar",
       "too-deep": "En länkkedja i arkivet är för djup."
     },
     "password": {
@@ -577,41 +588,63 @@
   },
   "common": {
     "accessed": "Senast åtkommen",
+    "album": "Album",
+    "artist": "Artist",
+    "aspect-ratio": "Bildförhållande",
+    "audio-codec": "Ljudkodek",
     "back": "Bakåt",
+    "bit-rate": "Bithastighet",
     "cancel": "Avbryt",
     "cancelled": "Avbruten",
     "cancelled-message": "Avbröts.",
     "close": "Stäng",
+    "color-space": "Färgrymd",
+    "copy": "Kopiera",
     "copy-report": "Kopiera rapport",
     "create": "Skapa",
     "created": "Skapad",
     "creating": "Skapar…",
+    "cut": "Klipp ut",
+    "date-photographed": "Fotograferingsdatum",
     "details": "Detaljer",
+    "dimensions": "Dimensioner",
+    "duration": "Varaktighet",
     "failed": "Misslyckades",
     "file-system": "Filsystem",
     "forward": "Framåt",
+    "frame-rate": "Bildfrekvens",
+    "genre": "Genre",
     "group": "Grupp",
+    "height": "Höjd",
     "items": "Objekt",
     "location": "Plats",
     "modified": "Ändrad",
     "name": "Namn",
     "open": "Öppna",
+    "orientation": "Orientering",
     "owner": "Ägare",
+    "paste": "Klistra in",
     "permissions": "Behörigheter",
+    "pixel-format": "Pixelformat",
     "properties": "Egenskaper",
     "reading-metadata": "Läser objektets metadata…",
     "redo": "Gör om",
+    "release-year": "Utgivningsår",
     "rename": "Byt namn",
     "renaming": "Byter namn…",
     "replace": "Ersätt",
     "saving": "Sparar…",
+    "select-all": "Markera alla",
     "settings": "Inställningar",
     "size": "Storlek",
     "skipped": "Överhoppad",
+    "track": "Spår",
     "type": "Typ",
     "undo": "Ångra",
     "unknown": "Okänd",
-    "unknown-error": "Okänt fel."
+    "unknown-error": "Okänt fel.",
+    "video-codec": "Video Kodek",
+    "width": "Bredd"
   },
   "create": {
     "dialog": {
@@ -1502,8 +1535,6 @@
       "truncated": "Förkortad"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} byte",
       "metadata-unavailable": "Metadata inte tillgängliga",
       "source-changed": "Objektet ändrades",
       "status": "Status",
@@ -1973,6 +2004,10 @@
       "hint": "Expandera mappar direkt i listvyn",
       "label": "Expanderbara mappar"
     },
+    "file-tooltips": {
+      "hint": "Visa namn, typ, storlek och ändringsdatum när muspekaren hålls över filer i vyerna",
+      "label": "Verktygstips för filer"
+    },
     "folder-icon": {
       "change-failed": "Kunde inte byta mappikon. Försök igen.",
       "image-unaddressable": "Kunde inte adressera bildfilen.",
@@ -2254,6 +2289,10 @@
     "tab-bar": {
       "hint": "Även med bara en flik",
       "label": "Visa alltid flikrad"
+    },
+    "tabs-per-pane": {
+      "hint": "Ge varje delvy egna flikar. Inaktivera för att dela enskilda flikar.",
+      "label": "Flikar per delvy"
     },
     "terminal-command": {
       "hint": "Till exempel foot eller kitty. Lämna tomt för att använda $TERMINAL, därefter automatisk identifiering.",
@@ -3150,6 +3189,9 @@
   },
   "view": {
     "column": {
+      "group-audio": "Ljud",
+      "group-image": "Bild",
+      "group-video": "Video",
       "resize-tooltip": "Ändra kolumnbredd; vänster/höger justerar, Home återställer"
     },
     "error": {

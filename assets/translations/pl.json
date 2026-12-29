@@ -268,8 +268,7 @@
     "limit": {
       "pages": "Osiągnięto limit stron przeglądarki.",
       "tabs": "Zamknij kartę zanim otworzysz następną.",
-      "tabs-window": "Zamknij kartę przed otwarciem kolejnego okna.",
-      "windows": "Limit ośmiu okien został osiągnięty."
+      "tabs-window": "Zamknij kartę przed otwarciem kolejnego okna."
     },
     "setup": {
       "select-placeholder": "Wybierz..."

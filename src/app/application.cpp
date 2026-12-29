@@ -110,6 +110,11 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     return EXIT_SUCCESS;
   }
   g_stopRequested = 0;
+  const auto previousHup = std::signal(SIGHUP, stopRequested);
+  if (previousHup == SIG_IGN) {
+    // Started with nohup: keep running after the terminal closes.
+    std::signal(SIGHUP, SIG_IGN);
+  }
   const auto previousTerm = std::signal(SIGTERM, stopRequested);
   const auto previousInt = std::signal(SIGINT, stopRequested);
   int result = EXIT_SUCCESS;
@@ -149,7 +154,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     applySystemFont(renderer);
     const luciole::DiscardDeferredCalls discardedCalls; // after the windows, before what they were drawn with
     startupTrace("graphics-ready");
-    WorkspaceApplication application(connection, renderer, textInput, clipboard, config.settings().browser);
+    WorkspaceApplication application(connection, renderer, textInput, clipboard, config.settings().browser, mode);
     application.imageTextures().initialize(&graphics);
     if (mode == StartupMode::Normal) {
       InstanceRequest request{.locations = {}, .activationToken = std::move(activationToken)};
@@ -231,7 +236,17 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
           return running;
         }
     );
-    loop.run();
+    try {
+      loop.run();
+    } catch (...) {
+      // Stop accepting opens before pumping worker completions without the compositor.
+      if (instance) {
+        fileManager->release();
+        instance->release();
+        application.displayLost();
+      }
+      throw;
+    }
     if (instance) {
       instance->release();
     }
@@ -246,6 +261,7 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
     std::println(stderr, "luciole: {}", error.what());
     result = EXIT_FAILURE;
   }
+  std::signal(SIGHUP, previousHup);
   std::signal(SIGTERM, previousTerm);
   std::signal(SIGINT, previousInt);
   return result;

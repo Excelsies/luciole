@@ -266,8 +266,7 @@
     "limit": {
       "pages": "ブラウザーページの制限に達しました。",
       "tabs": "別のタブを開く前に、いずれかのタブを閉じてください。",
-      "tabs-window": "新しいウインドウを開く前に、いずれかのタブを閉じてください。",
-      "windows": "ウインドウの最大数（8個）に達しました。"
+      "tabs-window": "新しいウインドウを開く前に、いずれかのタブを閉じてください。"
     },
     "setup": {
       "select-placeholder": "選択…"
@@ -1497,8 +1496,6 @@
       "truncated": "切り詰められました"
     },
     "tooltip": {
-      "bytes": "{count} バイト",
-      "bytes-plural": "{count} バイト",
       "metadata-unavailable": "メタデータを利用できません",
       "source-changed": "このアイテムは変更されました",
       "status": "ステータス",

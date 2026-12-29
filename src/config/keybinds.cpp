@@ -257,6 +257,12 @@ namespace {
        "shortcuts.command.open-new-window",
        {"Shift+Return"},
        true},
+      {KeybindCommand::ContainingFolder,
+       KeybindScope::FileBrowser,
+       "show_in_containing_folder",
+       "actions.open.containing-folder",
+       {"Ctrl+Alt+O"},
+       true},
       {KeybindCommand::AdministratorAccess,
        KeybindScope::FileBrowser,
        "administrator_access",
@@ -455,7 +461,7 @@ namespace {
   );
 
   constexpr std::size_t kControlKeybindCount = 12;
-  constexpr std::size_t kFileBrowserKeybindCount = 47;
+  constexpr std::size_t kFileBrowserKeybindCount = 48;
   constexpr std::size_t kTabsAndWindowsKeybindCount = 22;
   static_assert(kControlKeybindCount + kFileBrowserKeybindCount + kTabsAndWindowsKeybindCount == kKeybindSpecs.size());
 } // namespace

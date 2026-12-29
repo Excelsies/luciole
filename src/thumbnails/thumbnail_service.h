@@ -45,8 +45,9 @@ namespace luciole {
     // them has finished, which then calls the changed callback.
     std::optional<bool> installedThumbnailer(const std::string& contentType) const;
     static int pixelSizeClass(int pixels, ThumbnailPurpose purpose);
-    // The largest ready image of `source` at any size and purpose.
-    std::shared_ptr<const FileIconImage> prepared(const DirectoryEntry& source);
+    // With a row size, borrow only the matching thumbnail. Previews and drags use the largest ready image.
+    std::shared_ptr<const FileIconImage>
+    prepared(const DirectoryEntry& source, std::optional<int> thumbnailPixels = {});
     bool touch(const std::shared_ptr<const FileIconImage>& image, bool visible);
     void synchronizeSources(const DirectorySnapshot& snapshot);
     // How long a released image stays resident before it is dropped, by kind, and how often that is checked. The

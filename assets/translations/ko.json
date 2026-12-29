@@ -266,8 +266,7 @@
     "limit": {
       "pages": "브라우저 페이지 제한에 도달했습니다.",
       "tabs": "다른 탭을 열기 전에 탭을 닫으세요.",
-      "tabs-window": "새 창을 열기 전에 탭을 닫으세요.",
-      "windows": "창 8개 제한에 도달했습니다."
+      "tabs-window": "새 창을 열기 전에 탭을 닫으세요."
     },
     "setup": {
       "select-placeholder": "선택…"
@@ -1497,8 +1496,6 @@
       "truncated": "잘렸음"
     },
     "tooltip": {
-      "bytes": "{count}바이트",
-      "bytes-plural": "{count}바이트",
       "metadata-unavailable": "메타데이터를 사용할 수 없습니다",
       "source-changed": "이 항목이 변경되었습니다",
       "status": "상태",

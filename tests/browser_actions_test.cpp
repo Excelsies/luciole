@@ -271,8 +271,14 @@ namespace {
     TEST_CHECK(R::state(A::PasteFiles, c, request).enabled);
     c.clipboardHasImage = false;
     c.clipboardHasFiles = true;
+    // Files wait in the page's queue; an image is saved through the create dialog, which does not queue.
     c.operationsBusy = true;
+    TEST_CHECK(R::state(A::PasteFiles, c, request).enabled);
+    c.clipboardHasFiles = false;
+    c.clipboardHasImage = true;
     TEST_CHECK(!R::state(A::PasteFiles, c, request).enabled);
+    c.clipboardHasImage = false;
+    c.clipboardHasFiles = true;
     c.operationsBusy = false;
     c.query = "search";
     TEST_CHECK(!R::state(A::PasteFiles, c, R::capture(c)).enabled);
@@ -464,6 +470,32 @@ namespace {
     TEST_CHECK(
         R::state(A::Restore, context, request).enabled && R::state(A::DeletePermanently, context, request).enabled
     );
+
+    context.query = "alpha";
+    const auto match = R::capture(context);
+    const auto actions = {A::Restore, A::DeletePermanently, A::CutFiles};
+    for (const auto action : actions) {
+      TEST_CHECK(!R::state(action, context, request).enabled);
+      TEST_CHECK(R::state(action, context, match).enabled);
+    }
+    const auto topLevel = data.entries.front();
+    auto nested = topLevel;
+    nested.id = 2;
+    nested.place = luciole::Location::fromUri("trash:///folder/alpha.txt");
+    nested.setIdentity(luciole::FileIdentity{"trash-volume", "item-2"});
+    data.entries = {topLevel, nested};
+    ++data.generation;
+    model.applySnapshot(data);
+    model.selectAll();
+    const auto mixed = R::capture(context);
+    TEST_CHECK(mixed.targets.size() == 2);
+    for (const auto action : actions) {
+      const auto state = R::state(action, context, mixed);
+      TEST_CHECK(!state.enabled && state.reasonKey == "actions.trash.needs-trashed");
+    }
+    context.query = {};
+    data.entries = {topLevel};
+
     test::editEntries(data, [&](auto& entries) { entries[0].access.rename = false; });
     ++data.generation;
     model.applySnapshot(data);
@@ -471,7 +503,7 @@ namespace {
     context.operationsBusy = true;
     TEST_CHECK(!R::state(A::CutFiles, context, request).enabled);
     TEST_CHECK(
-        !R::state(A::Restore, context, request).enabled && !R::state(A::DeletePermanently, context, request).enabled
+        R::state(A::Restore, context, request).enabled && !R::state(A::DeletePermanently, context, request).enabled
     );
     context.operationsBusy = false;
     test::editEntries(data, [&](auto& entries) { entries[0].setTrash(std::nullopt); });
@@ -560,6 +592,12 @@ namespace {
       TEST_CHECK(R::state(action, context, request).enabled);
     }
     TEST_CHECK(R::openAction(context, request) == A::BrowseArchive);
+    context.operationsBusy = true;
+    TEST_CHECK(R::state(A::ExtractHere, context, request).enabled && R::state(A::ExtractTo, context, request).enabled);
+    TEST_CHECK(
+        !R::state(A::BrowseArchive, context, request).enabled && !R::state(A::Compress, context, request).enabled
+    );
+    context.operationsBusy = false;
     // A program runs as the file it stands for; scripts work on a folder, so they stay in the file's own one.
     test::editEntries(data, [&](auto& entries) {
       entries[0].setShortcutTarget(luciole::Location::fromPath("/tmp/elsewhere/tool.sh"));
@@ -581,9 +619,6 @@ namespace {
     TEST_CHECK(model.select(1));
     request = R::capture(context);
     TEST_CHECK(!R::state(A::RunProgram, context, request).enabled);
-    context.operationsBusy = true;
-    TEST_CHECK(!R::state(A::ExtractHere, context, request).enabled);
-    context.operationsBusy = false;
     // One write at a time: list edits wait for the previous one.
     context.canEditRecent = false;
     TEST_CHECK(!R::state(A::RemoveFromRecent, context, request).enabled);
@@ -913,6 +948,7 @@ namespace {
     c.browseArchives = true;
     c.operationsBusy = true;
     TEST_CHECK(!R::state(A::BrowseArchive, c, request).enabled && !R::state(A::Compress, c, request).enabled);
+    TEST_CHECK(R::state(A::ExtractHere, c, request).enabled && R::state(A::ExtractTo, c, request).enabled);
     // A running job refuses Browse Archive instead of letting Open fall back to another application.
     TEST_CHECK(R::openAction(c, request) == A::BrowseArchive);
     c.operationsBusy = false;
@@ -1048,7 +1084,7 @@ namespace {
     TEST_CHECK(R::state(A::ExtractHere, context, request).enabled && R::state(A::ExtractTo, context, request).enabled);
     TEST_CHECK(!R::state(A::BrowseArchive, context, request).enabled);
     context.operationsBusy = true;
-    TEST_CHECK(!R::state(A::ExtractHere, context, request).enabled);
+    TEST_CHECK(R::state(A::ExtractHere, context, request).enabled && R::state(A::ExtractTo, context, request).enabled);
     context.operationsBusy = false;
     context.chooser = true;
     TEST_CHECK(!R::state(A::ExtractTo, context, request).enabled);
@@ -1197,7 +1233,9 @@ namespace {
     TEST_CHECK(request.targets.size() == 2 && R::state(A::Trash, context, request).enabled);
     TEST_CHECK(R::state(A::DeletePermanently, context, request).enabled);
     context.operationsBusy = true;
-    TEST_CHECK(!R::state(A::Trash, context, request).enabled);
+    TEST_CHECK(
+        R::state(A::Trash, context, request).enabled && !R::state(A::DeletePermanently, context, request).enabled
+    );
     context.operationsBusy = false;
     context.query = "different";
     TEST_CHECK(!R::state(A::Trash, context, request).enabled);
@@ -1249,6 +1287,7 @@ namespace {
         }
     };
     const auto request = R::capture(c);
+    TEST_CHECK(!R::state(A::ContainingFolder, c, request).enabled);
     TEST_CHECK(
         R::state(A::Open, c, request).enabled
         && R::state(A::Rename, c, request).enabled
@@ -1294,6 +1333,7 @@ namespace {
     TEST_CHECK(!R::state(A::Open, c, request).enabled);
     auto search = R::capture(c);
     search.targets = request.targets;
+    TEST_CHECK(R::state(A::ContainingFolder, c, search).enabled);
     TEST_CHECK(R::state(A::Trash, c, search).enabled && R::state(A::Rename, c, search).enabled);
     c.query = {};
     ++c.context;
@@ -1340,6 +1380,7 @@ namespace {
     model.applySnapshot(data);
     model.selectAll();
     const auto multiple = R::capture(c);
+    TEST_CHECK(!R::state(A::ContainingFolder, c, multiple).enabled);
     TEST_CHECK(
         !R::state(A::Open, c, multiple).enabled
         && R::state(A::Rename, c, multiple).enabled
@@ -1351,6 +1392,8 @@ namespace {
     ++data.generation;
     model.applySnapshot(data);
     TEST_CHECK(!R::state(A::Rename, c, R::capture(c)).enabled);
+    TEST_CHECK(model.select(1));
+    TEST_CHECK(R::state(A::ContainingFolder, c, R::capture(c)).enabled);
     data.status = luciole::DirectoryStatus::Cancelled;
     ++data.generation;
     model.applySnapshot(data);
@@ -1523,6 +1566,8 @@ namespace {
     TEST_CHECK(luciole::shortcutMatches(A::Settings, XKB_KEY_comma, KeyMod::Ctrl));
     TEST_CHECK(luciole::shortcutMatches(A::Back, XKB_KEY_Left, KeyMod::Alt));
     TEST_CHECK(luciole::shortcutMatches(A::Open, XKB_KEY_Return, 0));
+    TEST_CHECK(luciole::shortcutMatches(A::ContainingFolder, XKB_KEY_o, KeyMod::Ctrl | KeyMod::Alt));
+    TEST_CHECK(luciole::actionShortcutLabel(A::ContainingFolder) == "Ctrl+Alt+O");
     TEST_CHECK(luciole::shortcutMatches(A::QuickPreview, XKB_KEY_space, 0));
     TEST_CHECK(luciole::shortcutMatches(A::Properties, XKB_KEY_Return, KeyMod::Alt));
     TEST_CHECK(luciole::shortcutMatches(A::EditLocation, XKB_KEY_l, KeyMod::Ctrl));
@@ -1626,15 +1671,12 @@ namespace {
     };
     adapter.bindDecoration(*decoration, layout);
     TEST_CHECK(decoration->visible());
-    TEST_CHECK(!adapter.itemTooltip(0).empty());
     adapter.setRenamingEntry(firstId);
     adapter.bindDecoration(*decoration, layout);
     TEST_CHECK(!decoration->visible());
-    TEST_CHECK(adapter.itemTooltip(0).empty());
     adapter.setRenamingEntry(std::nullopt);
     adapter.bindDecoration(*decoration, layout);
     TEST_CHECK(decoration->visible());
-    TEST_CHECK(!adapter.itemTooltip(0).empty());
   }
 
   void testDiskUsageAction() {

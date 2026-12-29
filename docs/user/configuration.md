@@ -79,6 +79,7 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `show_emblems` | `true` | File emblems |
 | `selection_gutters` | `true` | Keep visible gaps between adjacent selected tiles; disable for one connected selection block |
 | `thumbnail_checkerboard` | `true` | Checkerboard behind transparent areas of image and SVG thumbnails |
+| `show_file_tooltips` | `true` | Name, type, size and modified date when hovering files in the views. Applies live |
 | `show_hidden` | `false` | Hidden entries |
 | `show_backups` | `true` | Non-directory backup names ending in `~` |
 | `always_show_tab_bar` | `true` | Keep the tab bar visible in panes with a single tab |
@@ -117,11 +118,11 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 | `open_as_archive` | the types the system reports as plain archives: `ear`, `aar`, `apks`, `xapk`, `vsix`, `nupkg`, `whl`, `egg`, `ipa`, `crate`, `gem`, `usdz`, `mcpack`, `mcworld`, `mcaddon`, `mctemplate`, `pk3`, `pk4`, `love`, `sb3` | Archive-like file types that open in the archive browser instead of their default application: an array of type names, each a file suffix without the dot, such as `["jar", "apk", "epub"]`. A list replaces the default entirely, so `[]` opens none of them in the archive browser. It has no effect while `browse_archives` is `false`. An unknown name, or one in another letter case, invalidates the setting. Browse Archive, Extract Here and Extract To are in the context menu of these files whatever the list says. The names are listed under [archive-like files](archives.md#open-archive-like-files); Settings → Archive-Like Files has a switch for each |
 | `switch_to_new_tab` | `true` | Switch to a folder opened in a new tab; disable to keep browsing the current tab |
 | `tabs_per_pane` | `true` | Give each split pane its own tabs. Set to `false` to [split individual tabs](tabs-and-windows.md#choose-how-tabs-and-split-view-work-together) |
-| `restore_last_window` | `false` | Reopen the last closed window's panes and tabs once, in a new window or at startup without a location |
+| `restore_last_window` | `false` | [Restore tabs and split panes](tabs-and-windows.md#restore-tabs) from the last closed window or the latest recovery save |
 | `single_window` | `false` | Keep one window. Running `luciole` alone raises it. Launches with a path, FileManager1 show-items requests, New Window and `--new-window` open tabs. Tab-moving entries leave the menus. |
 | `terminal_command` | `""` | Terminal command with optional arguments, for example `"foot"`; empty uses `$TERMINAL`, then automatic discovery. See [Opening files](opening-files.md) |
 | `record_visits` | `true` | Count how often and how recently folders are entered and files are opened, for the Workbench visits measure. Off, nothing is recorded or written and every visit count reads as zero; counts already saved stay on disk. Off, the editor also neither keeps where you left a file nor goes back there. File picker windows never record |
-| `sort_by` | `"name"` | `"name"`, `"type"`, `"size"`, `"modified"`, `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"`, `"items"` |
+| `sort_by` | `"name"` | `"name"` or any [list column](#list-columns) name from `column_order`, including media columns |
 | `group_by` | `"none"` | `"none"`, `"type"`, `"modified"`; List/Grid headings, with sorting inside each group. Follows optional per-folder saving; Columns and file pickers stay ungrouped |
 | `sort_descending` | `false` | Reverse sort direction |
 | `directories_first` | `true` | Group folders, and links to local folders, before files |
@@ -150,11 +151,11 @@ All keys belong in `[browser]`. Dimensions are logical pixels. View, zoom, sorti
 
 ### List columns
 
-Name is always present. Type, Size and Modified are visible by default; Accessed, Created, Owner, Group, Permissions, Location and Items are hidden by default.
+Name is always present. Type, Size and Modified are visible by default. Accessed, Created, Owner, Group, Permissions, Location, Items and the media columns are optional and hidden by default.
 
-Visibility keys are `show_type_column`, `show_size_column`, `show_modified_column`, `show_accessed_column`, `show_created_column`, `show_owner_column`, `show_group_column`, `show_permissions_column`, `show_location_column` and `show_items_column`.
+Visibility keys are `show_type_column`, `show_size_column`, `show_modified_column`, `show_accessed_column`, `show_created_column`, `show_owner_column`, `show_group_column`, `show_permissions_column`, `show_location_column`, `show_items_column`, `show_dimensions_column`, `show_duration_column`, `show_bit_rate_column`, `show_audio_codec_column`, `show_video_codec_column`, `show_date_photographed_column`, `show_width_column`, `show_height_column`, `show_orientation_column`, `show_album_column`, `show_artist_column`, `show_genre_column`, `show_release_year_column`, `show_track_column`, `show_aspect_ratio_column`, `show_color_space_column`, `show_frame_rate_column` and `show_pixel_format_column`.
 
-`column_order` lists unique column names. It must include `"type"`, `"size"` and `"modified"`; the optional names are `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"` and `"items"`, and omitted ones are appended in that order. Name is not an entry.
+`column_order` lists unique column names. It must include `"type"`, `"size"` and `"modified"`; the optional names are `"accessed"`, `"created"`, `"owner"`, `"group"`, `"permissions"`, `"location"`, `"items"`, `"dimensions"`, `"duration"`, `"bit_rate"`, `"audio_codec"`, `"video_codec"`, `"date_photographed"`, `"width"`, `"height"`, `"orientation"`, `"album"`, `"artist"`, `"genre"`, `"release_year"`, `"track"`, `"aspect_ratio"`, `"color_space"`, `"frame_rate"` and `"pixel_format"`, and omitted ones are appended in that order. Name is not an entry.
 
 | Key | Default |
 | --- | --- |
@@ -169,6 +170,24 @@ Visibility keys are `show_type_column`, `show_size_column`, `show_modified_colum
 | `permissions_column_width` | `112` |
 | `location_column_width` | `260` |
 | `items_column_width` | `96` |
+| `dimensions_column_width` | `128` |
+| `duration_column_width` | `112` |
+| `bit_rate_column_width` | `112` |
+| `audio_codec_column_width` | `120` |
+| `video_codec_column_width` | `120` |
+| `date_photographed_column_width` | `156` |
+| `width_column_width` | `96` |
+| `height_column_width` | `96` |
+| `orientation_column_width` | `152` |
+| `album_column_width` | `148` |
+| `artist_column_width` | `132` |
+| `genre_column_width` | `120` |
+| `release_year_column_width` | `96` |
+| `track_column_width` | `80` |
+| `aspect_ratio_column_width` | `104` |
+| `color_space_column_width` | `112` |
+| `frame_rate_column_width` | `104` |
+| `pixel_format_column_width` | `120` |
 
 Name accepts `0` for automatic sizing or an integer from `160` through `16384`. Other widths accept integers from `64` through `2048`.
 

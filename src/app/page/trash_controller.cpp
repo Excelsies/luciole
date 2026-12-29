@@ -52,7 +52,6 @@ std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciol
   if (sources.empty()
       || sources.size() > 4096
       || m_page.choosing()
-      || m_page.operationsBusy()
       || !std::ranges::all_of(sources, [](const luciole::Location& loc) {
            return loc.nativePath().has_value() && !loc.isTrash() && !loc.isRecent() && loc.parent().has_value();
          })) {
@@ -60,11 +59,15 @@ std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciol
     return std::nullopt;
   }
   m_page.cancelDrag();
+  auto places = sources;
+  // Preparing now pins the items the user chose, whatever takes their names before the job's turn.
   const auto job = m_page.jobs().create<luciole::TrashService>();
   if (!job->service<luciole::TrashService>().prepare(std::move(sources))) {
-    m_page.actionError(i18n::tr("trash.busy.trash"));
+    m_page.actionError(i18n::tr("trash.error.not-trashable"));
     return std::nullopt;
   }
+  job->describeQueued(i18n::tr("jobs.kind.move-to-trash"), std::move(places));
+  m_page.jobs().enqueue<luciole::TrashService>(job, [](luciole::TrashService& service) { return service.trash(); });
   m_trashOrigins.emplace(job->id(), m_page.browser().model().snapshot().location);
   return job->id();
 }
@@ -72,12 +75,24 @@ std::optional<luciole::JobId> TrashController::trashLocations(std::vector<luciol
 void TrashController::restore(const std::vector<luciole::DirectoryEntry>& targets) {
   m_page.cancelDrag();
   m_page.setActionMessage({});
-  if (!m_page.jobs().create<luciole::RestoreService>()->service<luciole::RestoreService>().start(targets)) {
-    m_page.actionError(i18n::tr("trash.error.restore-start-failed"));
+  std::vector<luciole::Location> sources, originals;
+  for (const auto& target : targets) {
+    sources.push_back(target.location());
+    if (const auto& original = target.trashInfo().original) {
+      originals.push_back(*original);
+    }
   }
+  const auto job = m_page.jobs().createQueued<luciole::RestoreService>(
+      JobScope::Follow, [targets](luciole::RestoreService& service) { return service.start(targets); }
+  );
+  job->describeQueued(i18n::tr("jobs.kind.restore"), std::move(sources), std::move(originals));
 }
 
 void TrashController::restoreChanged(OperationJob& job) {
+  if (job.startFailed()) {
+    m_page.actionError(i18n::tr("trash.error.restore-start-failed"));
+    return;
+  }
   const auto& restore = job.service<luciole::RestoreService>();
   if (!restore.busy() && job.takeResult()) {
     const auto& results = restore.results();
@@ -293,9 +308,10 @@ void TrashController::emptyTrashChanged(OperationJob& job) {
     }
     m_page.actionError(std::move(message));
     auto& browser = m_page.browser();
-    if (snapshot.outsideTrash) {
+    const auto& location = browser.model().snapshot().location;
+    if (snapshot.outsideTrash || (snapshot.selection && location == luciole::Location::trash())) {
       browser.refresh();
-    } else if (const auto& location = browser.model().snapshot().location; location && location->isTrash()) {
+    } else if (location && location->isTrash()) {
       browser.open(luciole::Location::trash());
     }
   } else if (snapshot.status == luciole::EmptyTrashStatus::Error && job.takeResult()) {
@@ -350,7 +366,7 @@ void TrashController::syncEmptyTrash() {
 void TrashController::trashChanged(OperationJob& job) {
   const auto& trash = job.service<luciole::TrashService>();
   const auto& snapshot = trash.snapshot();
-  // OperationHub::update() starts a prepared move.
+  // A prepared move still waits for its turn.
   if (trash.busy() || trash.canTrash() || !job.takeResult()) {
     return;
   }

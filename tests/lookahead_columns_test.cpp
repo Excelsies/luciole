@@ -403,6 +403,28 @@ namespace {
     columns.collectRetired();
     TEST_CHECK(columns.load().alive == 0);
   }
+
+  // A drive that comes or goes changes what a link leads to without any change in the listed folder.
+  void testRecheckReadsTheLinksOfShownListingsAgain() {
+    Fixture fixture;
+    Pump pump;
+    const auto target = fixture.path / "mounted";
+    fs::create_directory_symlink(target, fixture.path / "a" / "link");
+    auto columns = makeColumns();
+    columns.follow({.target = fixture.folder("a")});
+    pump.settled(columns);
+    const auto leadsToFolder = [&] {
+      const auto& model = columns.model(0);
+      return std::ranges::any_of(model.rows(), [&](auto id) {
+        const auto* entry = model.entry(id);
+        return entry->name == "link" && entry->linksToDirectory;
+      });
+    };
+    TEST_CHECK(!leadsToFolder());
+    fs::create_directory(target);
+    columns.recheckLinks();
+    pump.until(leadsToFolder);
+  }
 } // namespace
 
 int main() {
@@ -421,5 +443,6 @@ int main() {
   testUnreadableFolder();
   testPageControllerIsNeverTouched();
   testChangedCallbackReportsListings();
+  testRecheckReadsTheLinksOfShownListingsAgain();
   return 0;
 }

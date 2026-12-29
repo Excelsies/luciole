@@ -266,8 +266,7 @@
     "limit": {
       "pages": "ถึงขีดจำกัดจำนวนหน้าเบราว์เซอร์แล้ว",
       "tabs": "ปิดแท็บก่อนเปิดแท็บอื่น",
-      "tabs-window": "ปิดแท็บก่อนเปิดหน้าต่างอื่น",
-      "windows": "ถึงขีดจำกัดแปดหน้าต่างแล้ว"
+      "tabs-window": "ปิดแท็บก่อนเปิดหน้าต่างอื่น"
     },
     "setup": {
       "select-placeholder": "เลือก…"
@@ -1497,8 +1496,6 @@
       "truncated": "ถูกตัดทอน"
     },
     "tooltip": {
-      "bytes": "{count} ไบต์",
-      "bytes-plural": "{count} ไบต์",
       "metadata-unavailable": "Metadata ไม่พร้อมใช้งาน",
       "source-changed": "รายการนี้เปลี่ยนไปแล้ว",
       "status": "สถานะ",

@@ -80,6 +80,9 @@ namespace luciole {
     void setListedCallback(std::function<void(const Location&, std::size_t)> callback) {
       m_listed = std::move(callback);
     }
+    // A drive came or went: each shown listing reads where its links lead again. A kept listing reads its folder when
+    // it is shown again.
+    void recheckLinks();
     // The shown listing of `folder`, or none.
     const BrowserController* listing(const Location& folder) const;
     // The probe policy of listings made from now on; a test makes a local folder act as one without a monitor.

@@ -8,6 +8,8 @@ By default, the location bar shows clickable folder breadcrumbs. Double-click a 
 
 Click a folder in the suggestions to open it, or use `Up` and `Down` to choose one and press `Enter`. Press `Tab` to fill in the path and keep editing.
 
+Suggestions ignore the case of the name you are typing, so `doc` finds `Documents`. Folders that match the case you typed come first, and only those are filled in while you type.
+
 Type or paste the path of a file and press `Enter` to open its folder with that file selected. This also works in the file picker.
 
 Home and its descendants use Home as the breadcrumb root. You can still navigate above it.
@@ -31,7 +33,11 @@ Click the field next to the location bar or press `Ctrl+F` to use the same scope
 
 Hidden-file and backup-file visibility still apply. Search covers names only; there is no content search or index.
 
-Right-click a single search or filter result and choose **Show in Containing Folder** to leave the query, open its folder and select the item. This also works when the item is already in the current folder.
+Recursive search shows matches in the current folder first, then matches one folder deeper, and so on. Your sort order applies at each depth. If you group results, this order applies within each group.
+
+If the pointer is already over the files when you start a search, results keep sorting as they arrive. Once you move the pointer onto a result, click it or navigate the results with the keyboard, new matches appear at the end so you can keep your place. This can temporarily split a group. Luciole sorts and groups all matches again when you leave the results or choose a new sort order.
+
+Select one search or filter result and press `Ctrl+Alt+O` or right-click it and choose **Show in Containing Folder**. Luciole clears the query and opens the folder with the item selected. This also works when the item is already in the current folder.
 
 ## Go back, forward or up
 

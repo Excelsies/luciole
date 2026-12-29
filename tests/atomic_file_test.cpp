@@ -2,6 +2,7 @@
 #include "temp_folder.h"
 #include "test_check.h"
 
+#include <chrono>
 #include <csignal>
 #include <cstdlib>
 #include <fcntl.h>
@@ -13,6 +14,7 @@
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
+#include <thread>
 #include <unistd.h>
 #include <vector>
 
@@ -160,8 +162,13 @@ namespace {
         && WIFEXITED(contenderStatus)
         && WEXITSTATUS(contenderStatus) == 0
     );
-    ::close(lock);
-    TEST_CHECK(save(path, "after lock").state == AtomicWriteState::Durable);
+    {
+      std::jthread release([lock] {
+        std::this_thread::sleep_for(std::chrono::milliseconds(40));
+        ::close(lock);
+      });
+      TEST_CHECK(save(path, "after lock").state == AtomicWriteState::Durable);
+    }
 
     // A real storage failure before rename must preserve the old file and
     // remove this transaction's temporary file. Limits affect only the child.

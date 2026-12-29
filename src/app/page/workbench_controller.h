@@ -168,6 +168,8 @@ public:
     m_reach.notifyLocationsChanged(impact, shown, metadataOnly, includeMonitored);
   }
   void refreshIfStale() { m_reach.refreshIfStale(); }
+  // A drive came or went.
+  void recheckLinks();
   // The window got or lost the keyboard focus.
   void focusChanged(bool entered) { m_reach.focusChanged(entered); }
   // The page switched its view: in Columns view the reach holds and applies nothing from this moment.

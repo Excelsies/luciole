@@ -154,7 +154,9 @@ namespace luciole::test {
       Input::setTextClipboard(clipboard.get());
       graphics.initialize(connection.display());
       renderer.initialize(graphics);
-      app = std::make_unique<WorkspaceApplication>(connection, renderer, textInput, *clipboard, settings);
+      app = std::make_unique<WorkspaceApplication>(
+          connection, renderer, textInput, *clipboard, settings, luciole::StartupMode::Normal
+      );
       app->imageTextures().initialize(&graphics);
       loop = std::make_unique<MainLoop>(
           connection, std::vector<PollSource*>{&deferred, &timers, &glib, &app->imageTextures(), &tick},

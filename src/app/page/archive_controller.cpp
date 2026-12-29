@@ -136,8 +136,8 @@ void ArchiveController::extractHere(std::vector<luciole::Location> archives) {
   if (archives.size() == 1) {
     started = extract(archives.front(), destination(archives.front()), {}, true);
   } else {
-    const auto job = m_page.jobs().create<luciole::ArchiveService>();
-    started = job->service<luciole::ArchiveService>().extractMany(std::move(archives));
+    const auto job = extractMany(std::move(archives), std::nullopt);
+    started = !job->startFailed();
     if (started) {
       m_extractContexts.emplace(job->id(), m_page.browser().contextSerial());
     }
@@ -239,14 +239,36 @@ bool ArchiveController::extract(
 ) {
   // The archive browser's catalog of `source`, if any, guards against a changed archive.
   auto expected = m_browser ? m_browser->service<luciole::ArchiveService>().catalog() : nullptr;
-  const auto job = m_page.jobs().create<luciole::ArchiveService>();
-  if (!job->service<luciole::ArchiveService>().extract(source, destination, std::move(selected), std::move(expected))) {
+  const auto job = m_page.jobs().createQueued<luciole::ArchiveService>(
+      JobScope::Follow,
+      [source, destination, selected = std::move(selected),
+       expected = std::move(expected)](luciole::ArchiveService& service) mutable {
+        return service.extract(source, destination, std::move(selected), std::move(expected));
+      }
+  );
+  if (job->startFailed()) {
     return false;
   }
+  job->describeQueued(i18n::tr("jobs.kind.extract"), {source}, {destination});
   if (selectOutput) {
     m_extractContexts.emplace(job->id(), m_page.browser().contextSerial());
   }
   return true;
+}
+
+std::shared_ptr<OperationJob> ArchiveController::extractMany(
+    std::vector<luciole::Location> sources, const std::optional<luciole::Location>& destination
+) {
+  const auto job = m_page.jobs().createQueued<luciole::ArchiveService>(
+      JobScope::Follow,
+      [sources, destination](luciole::ArchiveService& service) { return service.extractMany(sources, destination); }
+  );
+  // Without a destination each archive is extracted beside itself.
+  job->describeQueued(
+      i18n::tr("jobs.kind.extract"), std::move(sources),
+      destination ? std::vector{*destination} : std::vector<luciole::Location>{}
+  );
+  return job;
 }
 
 OperationJob* ArchiveController::shown() const {
@@ -258,6 +280,10 @@ OperationJob* ArchiveController::shown() const {
 void ArchiveController::changed(OperationJob& job) {
   auto& archives = job.service<luciole::ArchiveService>();
   m_dirty = true;
+  if (job.startFailed()) {
+    m_page.actionError(i18n::tr("archive.error.extract-start-failed"));
+    return;
+  }
   if (m_wanted && &job == m_browser.get()) {
     if (auto member = archives.takeOpenedMember(m_page.settings().openAsArchive)) {
       if (member->archive) {
@@ -331,9 +357,7 @@ luciole::Location ArchiveController::destination(const luciole::Location& source
 void ArchiveController::openDialog(
     std::vector<luciole::Location> sources, std::vector<std::string> selected, bool compress
 ) {
-  if (sources.empty() || m_page.jobs().newest([](const OperationJob& job) {
-        return job.kind() == JobKind::Archive && job.running();
-      })) {
+  if (sources.empty()) {
     return;
   }
   const auto formats = luciole::archiveFormats();
@@ -380,11 +404,8 @@ void ArchiveController::openDialog(
             ? m_page.jobs().create<luciole::ArchiveService>()->service<luciole::ArchiveService>().compress(
                   sources, destination, format, level, password
               )
-            : sources.size() > 1
-            ? m_page.jobs().create<luciole::ArchiveService>()->service<luciole::ArchiveService>().extractMany(
-                  sources, destination
-              )
-            : extract(sources.front(), destination, selected);
+            : sources.size() > 1 ? !extractMany(sources, destination)->startFailed()
+                                 : extract(sources.front(), destination, selected);
         if (!started) {
           return i18n::tr("archive.error.start-failed");
         }

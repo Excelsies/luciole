@@ -268,8 +268,7 @@
     "limit": {
       "pages": "Limita de pagini de browser a fost atinsă.",
       "tabs": "Închide o filă înainte de a deschide alta.",
-      "tabs-window": "Închide o filă înainte de a deschide o altă fereastră.",
-      "windows": "Limita de opt ferestre a fost atinsă."
+      "tabs-window": "Închide o filă înainte de a deschide o altă fereastră."
     },
     "setup": {
       "select-placeholder": "Selectează…"
@@ -1501,8 +1500,6 @@
       "truncated": "Trunchiat"
     },
     "tooltip": {
-      "bytes": "{count} octet",
-      "bytes-plural": "{count} octeți",
       "metadata-unavailable": "Metadate indisponibile",
       "source-changed": "Acest element s-a modificat",
       "status": "Stare",

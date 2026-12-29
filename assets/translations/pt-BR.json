@@ -268,8 +268,7 @@
     "limit": {
       "pages": "Limite de páginas do navegador atingido.",
       "tabs": "Feche uma aba antes de abrir outra.",
-      "tabs-window": "Feche uma aba antes de abrir outra janela.",
-      "windows": "O limite de oito janelas foi atingido."
+      "tabs-window": "Feche uma aba antes de abrir outra janela."
     },
     "setup": {
       "select-placeholder": "Selecionar..."
@@ -312,6 +311,10 @@
       "fast": "Rápido",
       "label": "Compressão",
       "maximum": "Máximo"
+    },
+    "conflict": {
+      "extract-hint": "Mantenha as duas extrações em pastas separadas e numeradas. Os arquivos existentes permanecem onde estão.",
+      "extract-title": "Caminho da Extração já Existe"
     },
     "count": {
       "files": "{count} arquivo",
@@ -412,6 +415,8 @@
       "cyclic": "O arquivo compactado tem uma cadeia de links cíclica.",
       "escapes-folder": "O link do arquivo compactado foge da pasta de extração.",
       "escapes-via-link": "O link do arquivo compactado foge através de outro link.",
+      "review-hint": "Esses links podem apontar para fora da pasta extraída ou formar um loop. Restaure-os somente se você confiar no arquivo compactado. Mesmo se você ignorá-los, os outros arquivos serão extraídos.",
+      "skip": "Pular Links",
       "too-deep": "Link do Arquivo é muito aprofundado."
     },
     "password": {
@@ -1502,8 +1507,6 @@
       "truncated": "Truncado"
     },
     "tooltip": {
-      "bytes": "{count} byte",
-      "bytes-plural": "{count} bytes",
       "metadata-unavailable": "Metadados indisponíveis",
       "source-changed": "Este item foi alterado",
       "status": "Status",

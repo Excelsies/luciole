@@ -154,6 +154,12 @@ void luciole::LookaheadColumns::refreshIfStale() {
   }
 }
 
+void luciole::LookaheadColumns::recheckLinks() {
+  for (const auto& listing : m_shown) {
+    listing.browser->recheckLinks();
+  }
+}
+
 void luciole::LookaheadColumns::listingChanged(const BrowserController& browser) {
   const auto shown =
       std::ranges::find_if(m_shown, [&browser](const Listing& listing) { return listing.browser.get() == &browser; });

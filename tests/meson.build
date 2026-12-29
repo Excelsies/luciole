@@ -934,6 +934,7 @@ test_table = [
   {'name': 'desktop-palette-hover', 'deps': [ui_dep]},
   {'name': 'palette-source', 'deps': [ui_dep]},
   {'name': 'palette-watcher', 'deps': [app_palette_dep, event_loop_dep], 'timeout': 60, 'env': gio_env},
+  {'name': 'text-edit-menu', 'deps': [ui_dep]},
 ]
 # The media tests play clips with GStreamer, so they exist where playback is built.
 if media_playback

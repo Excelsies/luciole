@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/application.h"
 #include "app/close_gate.h"
 #include "app/file_chooser_session.h"
 #include "app/file_manager_service.h"
@@ -21,6 +22,7 @@
 #include "ui/palette.h"
 
 #include <array>
+#include <chrono>
 #include <csignal>
 #include <cstdint>
 #include <functional>
@@ -28,7 +30,7 @@
 #include <memory>
 #include <vector>
 
-// Set by SIGINT, SIGTERM and Ctrl+Q; every window closes and the main loop stops once it is non-zero.
+// Set by SIGHUP, SIGINT, SIGTERM and Ctrl+Q; every window closes and the main loop stops once it is non-zero.
 extern volatile std::sig_atomic_t g_stopRequested;
 
 class WorkspaceApplication {
@@ -109,7 +111,7 @@ class WorkspaceApplication {
 public:
   WorkspaceApplication(
       WaylandConnection& connection, RenderContext& renderer, TextInputService& input,
-      luciole::WaylandTextClipboard& clipboard, luciole::BrowserSettings settings
+      luciole::WaylandTextClipboard& clipboard, luciole::BrowserSettings settings, luciole::StartupMode mode
   );
   SharedTextureCache& imageTextures();
 
@@ -127,6 +129,7 @@ public:
   // The system font changed (already applied to the renderer): lays every window out again.
   void fontChanged();
   bool running();
+  void displayLost();
   void keyboard(const KeyboardEvent& event);
   void pointer(const PointerEvent& event);
   // The page the keys of the window used last go to, or none.
@@ -142,8 +145,8 @@ private:
   enum class PageOpening : std::uint8_t { Entered, Reopened };
   // A detached tab already owns its page and can skip the capacity check in newWindow().
   luciole::WindowId createNativeWindow(std::unique_ptr<FileChooserSession> chooser = nullptr);
-  // The window external opens reuse in single-window mode: the focused one, else the first live browser window.
-  luciole::WindowId browsingWindow() const;
+  // The window external opens reuse in single-window mode: the focused one, else the first browser window.
+  luciole::WindowId browsingWindow(bool includeClosing = false) const;
   enum class PageSource { Folder, Launch, Duplicate };
   luciole::TabId newTab(
       luciole::WindowId window, std::optional<luciole::Location> location, PageSource source = PageSource::Folder,
@@ -171,8 +174,10 @@ private:
   void releaseChrome(Host& host);
   std::optional<luciole::SavedWindow> savedWindow(luciole::WindowId window) const;
   bool restoreLastWindow(luciole::WindowId window);
-  bool restoreWindow(luciole::WindowId window, const luciole::SavedWindow& saved);
-  void saveWindows(std::vector<luciole::SavedWindow> windows);
+  void sessionChanged(luciole::WindowId window);
+  void saveWindow(luciole::WindowId window);
+  void cancelSessionSave();
+  void saveFinalSession(luciole::WindowId window);
   // Tracks the pointer on the resize border of a window Luciole decorates; a left press there resizes the window.
   // True when it consumed the event.
   bool resizeBorderPointer(Host& host, BrowserPage& active, const PointerEvent& event);
@@ -271,8 +276,10 @@ private:
   // Folder measures every Workbench page reads; pages must go before it.
   luciole::WorkbenchServices m_workbench;
   luciole::RecentFiles m_recentFiles;
-  std::vector<luciole::SavedWindow> m_savedWindows;
-  std::optional<std::vector<luciole::SavedWindow>> m_pendingWindows;
+  // Unconsumed startup or last-closed window for one-shot restore; m_preserveSaved keeps disk safe until edited.
+  std::optional<luciole::SavedWindow> m_restoreWindow;
+  bool m_preserveSaved = false;
+  bool m_suppressSession = false;
   luciole::DriveMonitor m_drives;
   bool m_drivesStarted = false;
   luciole::FileIconCache m_icons;
@@ -290,5 +297,8 @@ private:
   // Closing tabs, panes and windows, and quitting, ask pages with unsaved changes through it.
   luciole::CloseGate m_leaving;
   luciole::WindowId m_focused = 0;
+  Timer m_sessionTimer;
+  std::chrono::steady_clock::time_point m_sessionDeadline;
+  luciole::WindowId m_dirtyWindow = 0;
   std::shared_ptr<int> m_lifetime = std::make_shared<int>(0);
 };

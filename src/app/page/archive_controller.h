@@ -73,6 +73,8 @@ private:
       const luciole::Location& source, const luciole::Location& destination, std::vector<std::string> selected,
       bool selectOutput = false
   );
+  std::shared_ptr<OperationJob>
+  extractMany(std::vector<luciole::Location> sources, const std::optional<luciole::Location>& destination);
   // The job the archive browser shows: the newest running archive job of the page, else its own.
   OperationJob* shown() const;
   void deferClose();

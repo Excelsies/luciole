@@ -64,13 +64,13 @@ namespace {
     }
     void idle() {
       until([&] { return !hub.busy(); });
-      // Starts a prepared move to Trash.
       hub.update(window);
       until([&] { return !hub.busy(); });
     }
     void trash(std::vector<luciole::Location> sources) {
       const auto job = hub.create<luciole::TrashService>(page);
       TEST_CHECK(job->service<luciole::TrashService>().prepare(std::move(sources)));
+      hub.enqueue<luciole::TrashService>(job, [](luciole::TrashService& service) { return service.trash(); });
       idle();
     }
     void replay(bool redo) {

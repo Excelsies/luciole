@@ -266,8 +266,7 @@
     "limit": {
       "pages": "La limite de pages du navigateur a été atteinte.",
       "tabs": "Fermez un onglet avant d'en ouvrir un autre.",
-      "tabs-window": "Ferme un onglet avant d'ouvrir une autre fenêtre.",
-      "windows": "La limite de huit fenêtres a été atteinte."
+      "tabs-window": "Ferme un onglet avant d'ouvrir une autre fenêtre."
     },
     "setup": {
       "select-placeholder": "Sélectionner…"
@@ -1497,8 +1496,6 @@
       "truncated": "Tronqué"
     },
     "tooltip": {
-      "bytes": "{count} octet",
-      "bytes-plural": "{count} octets",
       "metadata-unavailable": "Métadonnées indisponibles",
       "source-changed": "Cet élément a changé",
       "status": "État",
