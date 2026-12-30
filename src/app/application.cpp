@@ -5,6 +5,7 @@
 #include "app/library_setup.h"
 #include "app/main_loop.h"
 #include "app/startup_trace.h"
+#include "app/wake_watch.h"
 #include "app/workspace_application.h"
 #include "browser/location_presentation.h"
 #include "clipboard/text_clipboard.h"
@@ -215,8 +216,9 @@ int luciole::runApplication(const std::optional<std::string>& initialLocation, S
       );
     }
     FileWatchPollSource fontWatch(fontFiles);
+    luciole::WakeWatch wake([&application] { application.repaintAfterWake(); });
     MainLoop loop(
-        connection, {&deferred, &timers, &repeat, &glib, &icons, &fontWatch, &application.imageTextures()},
+        connection, {&deferred, &timers, &repeat, &glib, &icons, &fontWatch, &wake, &application.imageTextures()},
         [&application, &fileManager, &instance, &chooser] {
           const bool running = application.running();
           if ((fileManager && fileManager->awaitingRequest()) || (chooser && chooser->awaitingRequest())) {

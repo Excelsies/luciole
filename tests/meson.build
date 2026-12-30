@@ -405,6 +405,8 @@ test_table = [
   {'name': 'column-menu-entry', 'deps': [app_window_dep], 'timeout': 30},
   {'name': 'media-columns-app', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'timeout': 120, 'env': gio_env},
+  {'name': 'wake', 'deps': [app_window_dep, dependency('wayland-server'), dependency('dl')], 'sources': [shell_server],
+    'timeout': 120, 'env': gio_env},
   {'name': 'page-keys-owner', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],
     'late_engine': true, 'suite': ['text-engine'], 'timeout': 300, 'env': gio_env},
   {'name': 'page-keys-windows', 'deps': [app_window_dep, dependency('wayland-server')], 'sources': [shell_server],

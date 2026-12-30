@@ -34,6 +34,7 @@ public:
   bool key(const KeyboardEvent& event);
   bool owns(const wl_surface* surface) const;
   bool isOpen() const noexcept { return m_surface != nullptr; }
+  void redraw();
   // Must be called before the dialog under the menu is destroyed.
   void close();
 

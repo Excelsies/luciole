@@ -1266,6 +1266,14 @@ void BrowserPage::outputChanged(wl_output* output) {
   m_submenus.outputChanged(output);
 }
 
+void BrowserPage::redrawPopups() {
+  if (m_popupSurface != nullptr) {
+    m_popupSurface->requestRedraw();
+  }
+  m_submenus.redraw();
+  m_textMenu.redraw();
+}
+
 void BrowserPage::pointer(const PointerEvent& event) {
   if (m_dialogDropdown.pointer(event) || m_textMenu.pointer(event)) {
     return;

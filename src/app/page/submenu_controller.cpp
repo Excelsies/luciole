@@ -219,6 +219,12 @@ void SubmenuController::dismiss() {
 
 bool SubmenuController::owns(const wl_surface* surface) const { return m_surface && m_surface->wlSurface() == surface; }
 
+void SubmenuController::redraw() {
+  if (m_surface) {
+    m_surface->requestRedraw();
+  }
+}
+
 void SubmenuController::outputChanged(wl_output* output) {
   if (m_surface && m_connection.outputForSurface(m_surface->wlSurface()) == output) {
     m_surface->onSurfaceOutputEnter(m_surface->wlSurface(), output);

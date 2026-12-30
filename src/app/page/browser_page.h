@@ -249,6 +249,8 @@ public:
   std::optional<std::pair<luciole::Location, LayoutRect>> foreignTarget(float x, float y) const;
 
   void outputChanged(wl_output* output);
+  // Draws the page's open popups again; the window that holds the page is its owner's to redraw.
+  void redrawPopups();
   void pointer(const PointerEvent& event);
   // browser_page_keys.cpp
   void keyboard(const KeyboardEvent& event);

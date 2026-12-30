@@ -201,6 +201,12 @@ void TextMenuController::dismiss() {
   });
 }
 
+void TextMenuController::redraw() {
+  if (m_surface) {
+    m_surface->requestRedraw();
+  }
+}
+
 bool TextMenuController::owns(const wl_surface* surface) const {
   return m_surface && m_surface->wlSurface() == surface;
 }

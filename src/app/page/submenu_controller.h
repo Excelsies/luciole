@@ -47,6 +47,7 @@ public:
   bool owns(const wl_surface* surface) const;
   InputDispatcher& dispatcher() { return m_dispatcher; }
   void outputChanged(wl_output* output);
+  void redraw();
   // Handles keys while a submenu is open; false when none is.
   bool key(const KeyboardEvent& event);
   // Pointer activity on the submenu keeps it open.

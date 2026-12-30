@@ -494,6 +494,18 @@ void WorkspaceApplication::fontChanged() {
   }
 }
 
+void WorkspaceApplication::repaintAfterWake() {
+  m_renderer.invalidateGpuResourcesNextFrame();
+  for (auto& [id, host] : m_hosts) {
+    (void)id;
+    host->surface.requestRedraw();
+  }
+  for (auto& [id, page] : m_pages) {
+    (void)id;
+    page->redrawPopups();
+  }
+}
+
 bool WorkspaceApplication::updateIconColorScheme() {
   auto roots = IconResolver::colorSchemeThemeRoots();
   if (roots == m_iconColorSchemeRoots && (roots.empty() || palette == m_iconColorSchemePalette)) {
