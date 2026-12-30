@@ -1,5 +1,6 @@
 #include "render/render_context.h"
 
+#include "core/application_identity.h"
 #include "core/files/resource_paths.h"
 #include "core/log.h"
 #include "core/scoped_timer.h"
@@ -8,6 +9,7 @@
 #include "render/core/render_math.h"
 #include "render/core/texture_handle.h"
 #include "render/core/texture_manager.h"
+#include "render/frame_history.h"
 #include "render/gl_shared_context.h"
 #include "render/render_target.h"
 #include "render/scene/custom_draw_node.h"
@@ -17,6 +19,7 @@
 #include "render/scene/rect_node.h"
 #include "render/scene/spinner_node.h"
 #include "render/scene/text_node.h"
+#include "util/sys_utils.h"
 
 #include <algorithm>
 #include <chrono>
@@ -68,17 +71,37 @@ namespace {
         * Mat3::translation(-cx, -cy);
   }
 
+  // Graphics memory a frame may keep for textures the text caches dropped while it is recorded: as much as the text
+  // cache itself keeps.
+  constexpr std::size_t kMostHeldBytes = 32UL * 1024 * 1024;
+
+  template <typename F> struct ScopeExit {
+    F run;
+    explicit ScopeExit(F f) : run(std::move(f)) {}
+    ~ScopeExit() { run(); }
+    ScopeExit(const ScopeExit&) = delete;
+    ScopeExit& operator=(const ScopeExit&) = delete;
+  };
+
 } // namespace
 
-RenderContext::RenderContext() = default;
+RenderContext::RenderContext() : m_frame(std::make_unique<FrameRecording>()) {}
 
 RenderContext::~RenderContext() { cleanup(); }
 
 void RenderContext::initialize(GlSharedContext& shared) {
   cleanup();
+  auto backend = createDefaultRenderBackend();
+  backend->initialize(shared);
+  initialize(std::move(backend));
   m_shared = &shared;
-  m_backend = createDefaultRenderBackend();
-  m_backend->initialize(shared);
+}
+
+void RenderContext::initialize(std::unique_ptr<RenderBackend> backend) {
+  cleanup();
+  m_shared = nullptr;
+  m_backend = std::move(backend);
+  m_fullRedraw = SysUtils::isEnvFlagOn(applicationEnvVar("FULL_REDRAW").c_str());
 
   // Pango handles font fallback via Fontconfig automatically; no explicit chain.
   m_backend->textureManager().probeExtensions();
@@ -119,9 +142,7 @@ bool RenderContext::makeCurrentNoSurface() {
   return m_backend->makeCurrentNoSurface();
 }
 
-bool RenderContext::makeCurrent(RenderTarget& target) {
-  return m_backend != nullptr && !m_graphicsResetPending && m_backend->makeCurrent(target);
-}
+bool RenderContext::makeCurrent(const RenderTarget& target) { return target.isReady() && makeCurrentNoSurface(); }
 
 void RenderContext::setTextFontFamily(std::string family) {
   if (family.empty()) {
@@ -164,15 +185,12 @@ void RenderContext::notifyFontConfigChanged() {
   ++m_textMetricsGeneration;
 }
 
-void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
-  if (m_backend == nullptr || m_graphicsResetPending) {
-    return;
-  }
+SceneFrame RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* overlay) {
   const auto totalStart = std::chrono::steady_clock::now();
-  if (!m_backend->beginFrame(target)) {
-    return;
+  // The target's surface is bound once it is known that there is something to present.
+  if (!makeCurrentNoSurface()) {
+    return SceneFrame::Skipped;
   }
-  const float renderScale = target.contentScale();
   m_frameTextScale = target.textScale().value_or(m_textScale);
 
   for (Node* root : {sceneRoot, overlay}) {
@@ -187,9 +205,22 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
     m_glyphTexturesDirty = false;
   }
 
+  const SceneFrame frame =
+      m_fullRedraw ? redrawEverything(target, sceneRoot, overlay) : redrawChanges(target, sceneRoot, overlay);
+  const RenderGraphicsResetStatus resetStatus = m_backend->graphicsResetStatus();
+  const float ms = elapsedSince(totalStart);
+  logSlowOperation(kLog, ms, "renderScene took {:.1F}ms total", ms);
+  if (resetStatus != RenderGraphicsResetStatus::NoError) {
+    handleGraphicsReset(resetStatus);
+  }
+  return frame;
+}
+
+void RenderContext::renderRoots(const RenderTarget& target, const Node* sceneRoot, const Node* overlay) {
   const auto drawStart = std::chrono::steady_clock::now();
   {
     UiPhaseScope renderPhase(UiPhase::Render);
+    const float renderScale = target.contentScale();
     const float safeScale = renderScale > 0.0F ? renderScale : 1.0F;
     const auto bw = static_cast<float>(target.bufferWidth());
     const auto bh = static_cast<float>(target.bufferHeight());
@@ -202,18 +233,124 @@ void RenderContext::renderScene(RenderTarget& target, Node* sceneRoot, Node* ove
       }
     }
   }
-  float ms = elapsedSince(drawStart);
+  const float ms = elapsedSince(drawStart);
   logSlowOperation(
       kLog, ms, "scene draw took {:.1F}ms ({}x{} logical, {}x{} buffer)", ms, target.logicalWidth(),
       target.logicalHeight(), target.bufferWidth(), target.bufferHeight()
   );
+}
 
-  m_backend->endFrame(target);
-  const RenderGraphicsResetStatus resetStatus = m_backend->graphicsResetStatus();
-  ms = elapsedSince(totalStart);
-  logSlowOperation(kLog, ms, "renderScene took {:.1F}ms total", ms);
-  if (resetStatus != RenderGraphicsResetStatus::NoError) {
-    handleGraphicsReset(resetStatus);
+SceneFrame RenderContext::redrawEverything(RenderTarget& target, const Node* sceneRoot, const Node* overlay) {
+  if (!m_backend->beginFrame(target)) {
+    return SceneFrame::Skipped;
+  }
+  m_backend->clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
+  renderRoots(target, sceneRoot, overlay);
+  return drawnInFull(target, m_backend->endFrame(target, {}));
+}
+
+// A frame that was not recorded: the next one cannot be compared with it.
+SceneFrame RenderContext::drawnInFull(RenderTarget& target, PresentResult result) {
+  target.frameHistory().invalidate();
+  switch (result) {
+  case PresentResult::Failed:
+    return SceneFrame::Skipped;
+  case PresentResult::OldSize:
+    return SceneFrame::OldSize;
+  case PresentResult::Presented:
+    return SceneFrame::Presented;
+  }
+  return SceneFrame::Skipped;
+}
+
+SceneFrame RenderContext::redrawChanges(RenderTarget& target, const Node* sceneRoot, const Node* overlay) {
+  FrameHistory& history = target.frameHistory();
+  const float scale = target.contentScale() > 0.0F ? target.contentScale() : 1.0F;
+  const auto bufferWidth = static_cast<float>(target.bufferWidth());
+  const auto bufferHeight = static_cast<float>(target.bufferHeight());
+  history.begin(
+      {.bufferWidth = target.bufferWidth(),
+       .bufferHeight = target.bufferHeight(),
+       .logicalWidth = target.logicalWidth(),
+       .logicalHeight = target.logicalHeight(),
+       .scale = target.contentScale(),
+       .contentGeneration = m_bufferGeneration}
+  );
+  m_frame->begin(
+      {.width = bufferWidth / scale,
+       .height = bufferHeight / scale,
+       .bufferWidth = bufferWidth,
+       .bufferHeight = bufferHeight}
+  );
+
+  // The text caches may drop a texture this frame already recorded, so textures outlive the frame.
+  TextureManager& textures = m_backend->textureManager();
+  textures.holdUnloads(true);
+  const ScopeExit releaseTextures{[&textures] { textures.holdUnloads(false); }};
+  {
+    m_recordingTarget = &target;
+    m_backend->setRecording(m_frame.get());
+    const ScopeExit endRecording{[this] {
+      m_backend->setRecording(nullptr);
+      m_recordingTarget = nullptr;
+    }};
+    renderRoots(target, sceneRoot, overlay);
+    if (m_recordingTarget == nullptr) {
+      return drawnInFull(target, m_backend->endFrame(target, {}));
+    }
+  }
+
+  PixelRegion changed = history.changed(*m_frame);
+  if (changed.empty()) {
+    return SceneFrame::Unchanged;
+  }
+  if (!m_backend->beginFrame(target)) {
+    return SceneFrame::Skipped;
+  }
+  drawRecorded(changed.coversEverything() ? changed : history.repaint(changed, m_backend->bufferAge(target)));
+  const PresentResult result = m_backend->endFrame(target, changed.rects());
+  if (result != PresentResult::Presented) {
+    return drawnInFull(target, result);
+  }
+  history.presented(std::move(changed), *m_frame);
+  return SceneFrame::Presented;
+}
+
+void RenderContext::drawRecorded(const PixelRegion& repaint) {
+  UiPhaseScope renderPhase(UiPhase::Render);
+  const PixelRegion parts = m_frame->cheapestParts(repaint);
+  if (parts.coversEverything()) {
+    m_backend->clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
+    m_frame->play(*m_backend, std::nullopt);
+    return;
+  }
+  // Each part is cleared and drawn as if it were a frame of its own, so parts may overlap.
+  for (const auto& part : parts.rects()) {
+    m_backend->setFrameClip(part);
+    m_backend->clear(rgba(0.0F, 0.0F, 0.0F, 0.0F));
+    m_frame->play(*m_backend, part);
+  }
+  m_backend->setFrameClip(std::nullopt);
+}
+
+// Draws what is recorded so far. The rest of the walk then draws into the buffer, and textures are held no longer.
+void RenderContext::stopRecording() {
+  m_backend->setRecording(nullptr);
+  if (!m_backend->beginFrame(*m_recordingTarget)) {
+    // The frame cannot be drawn; the walk ends as a recording, and the next beginFrame() decides.
+    m_backend->setRecording(m_frame.get());
+    return;
+  }
+  m_recordingTarget = nullptr;
+  drawRecorded(PixelRegion::everything());
+  m_backend->textureManager().holdUnloads(false);
+}
+
+void RenderContext::drawCustom(const CustomDrawNode& node, const CustomDrawContext& context) {
+  if (m_recordingTarget != nullptr && !node.drawsPrimitivesOnly()) {
+    m_frame->custom(node, context);
+  } else {
+    node.draw(*m_backend, context);
   }
 }
 
@@ -303,9 +440,14 @@ TextureManager& RenderContext::textureManager() {
   return m_backend->textureManager();
 }
 
+void RenderContext::invalidateGlyphTexturesNextFrame() noexcept {
+  ++m_bufferGeneration;
+  m_glyphTexturesDirty = true;
+}
+
 void RenderContext::invalidateGpuResourcesNextFrame() noexcept {
   ++m_gpuResourceGeneration;
-  m_glyphTexturesDirty = true;
+  invalidateGlyphTexturesNextFrame();
 }
 
 void RenderContext::handleGraphicsReset(RenderGraphicsResetStatus status) {
@@ -346,6 +488,12 @@ void RenderContext::renderNode(
     return;
   }
 
+  if (m_recordingTarget != nullptr && m_backend->textureManager().heldBytes() > kMostHeldBytes) {
+    stopRecording();
+  }
+  if (m_recordingTarget != nullptr) {
+    m_frame->setSource(node);
+  }
   if (hasClip) {
     m_backend->setScissor(scissorForClip(sw, sh, bw, bh, clipLeft, clipTop, clipRight, clipBottom));
   } else {
@@ -469,8 +617,8 @@ void RenderContext::renderNode(
     return;
   }
   case NodeType::CustomDraw:
-    static_cast<const CustomDrawNode*>(node)->draw(
-        *m_backend,
+    drawCustom(
+        *static_cast<const CustomDrawNode*>(node),
         CustomDrawContext{
             .surfaceWidth = sw,
             .surfaceHeight = sh,

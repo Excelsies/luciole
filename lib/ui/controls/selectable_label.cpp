@@ -24,6 +24,8 @@ public:
     markPaintDirty();
   }
 
+  bool drawsPrimitivesOnly() const noexcept override { return true; }
+
   void draw(RenderBackend& backend, const CustomDrawContext& context) const override {
     const RoundedRectStyle style{.fill = colorForRole(ColorRole::PrimaryContainer, context.opacity)};
     for (const auto& range : m_ranges) {

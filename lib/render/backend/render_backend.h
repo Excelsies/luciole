@@ -8,12 +8,15 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
+#include <span>
 #include <type_traits>
 #include <typeindex>
 #include <typeinfo>
 #include <utility>
 #include <vector>
 
+class FrameRecording;
 class GlSharedContext;
 class RenderTarget;
 class TextureManager;
@@ -71,6 +74,7 @@ struct RenderImageDraw {
   float textureHeight = 0.0F;
   Mat3 transform = Mat3::identity();
   ImageScrim scrim{};
+  bool operator==(const RenderImageDraw&) const = default;
 };
 
 struct RenderGlyphDraw {
@@ -87,6 +91,7 @@ struct RenderGlyphDraw {
   Color tint = rgba(1.0F, 1.0F, 1.0F, 1.0F);
   bool tinted = false;
   Mat3 transform = Mat3::identity();
+  bool operator==(const RenderGlyphDraw&) const = default;
 };
 
 struct RenderScissor {
@@ -94,6 +99,15 @@ struct RenderScissor {
   std::int32_t y = 0;
   std::int32_t width = 0;
   std::int32_t height = 0;
+  bool operator==(const RenderScissor&) const = default;
+};
+
+// What became of a frame's buffer.
+enum class PresentResult : std::uint8_t {
+  Failed,
+  // Presented, but the buffer is of a size the target had before, so the window shows it cropped or stretched.
+  OldSize,
+  Presented,
 };
 
 class RenderSurfaceTarget {
@@ -115,13 +129,19 @@ public:
 
   // Returns false if the surface could not be made current (e.g. invalidated
   // during compositor teardown); callers must skip the frame, not treat it as fatal.
+  // Binding a surface can take its next buffer, which then keeps its size through a resize until it is presented. So
+  // bind it only for a frame that is presented; everything else needs makeCurrentNoSurface().
   virtual bool makeCurrent(RenderTarget& target) = 0;
   // Returns false if the surfaceless context could not be made current (e.g. lost on resume);
   // best-effort callers may ignore it, GPU paths must skip the work, not treat it as fatal.
   virtual bool makeCurrentNoSurface() = 0;
-  // Returns false if the frame could not begin; callers must skip drawing and endFrame.
+  // Returns false if the frame could not begin; callers must skip drawing and endFrame. The buffer is not cleared.
   virtual bool beginFrame(RenderTarget& target) = 0;
-  virtual void endFrame(RenderTarget& target) = 0;
+  // How many presented frames ago the buffer now drawn into was the one presented; 0 when its content is not known.
+  virtual int bufferAge(RenderTarget& target) = 0;
+  // Presents the frame. `changed` tells the compositor which buffer pixels differ from the frame presented before,
+  // origin at the bottom left; empty means all of them.
+  virtual PresentResult endFrame(RenderTarget& target, std::span<const RenderScissor> changed) = 0;
   virtual RenderGraphicsResetStatus graphicsResetStatus() = 0;
   virtual void invalidateGpuResources() = 0;
   // Tear down a lost context without attempting to preserve its invalid GL objects.
@@ -138,6 +158,11 @@ public:
   virtual int maxTextureSize() = 0;
   virtual void setScissor(RenderScissor scissor) = 0;
   virtual void disableScissor() = 0;
+  // Keeps every following clear and draw inside `clip`, whatever the scissor; nullopt ends it.
+  virtual void setFrameClip(const std::optional<RenderScissor>& clip) = 0;
+  // While set, setScissor, disableScissor, drawRect, drawImage, drawGlyph and drawSpinner go into `recording` instead
+  // of the buffer; nullptr ends it.
+  virtual void setRecording(FrameRecording* recording) = 0;
   virtual void drawRect(
       float surfaceWidth, float surfaceHeight, float width, float height, const RoundedRectStyle& style,
       const Mat3& transform

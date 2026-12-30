@@ -28,6 +28,15 @@ shell_server = custom_target('xdg-shell-server-header',
   output: 'xdg-shell-server-protocol.h',
   command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
 )
+window_server = [shell_server]
+foreach protocol : ['stable/viewporter/viewporter', 'staging/fractional-scale/fractional-scale-v1']
+  protocol_name = protocol.split('/')[-1]
+  window_server += custom_target('window-redraw-' + protocol_name + '-server-header',
+    input: protocol_root / protocol + '.xml',
+    output: protocol_name + '-server-protocol.h',
+    command: [scanner, 'server-header', '@INPUT@', '@OUTPUT@'],
+  )
+endforeach
 
 # The miller-columns test must not depend on how many entries /tmp holds.
 miller_tmp = meson.current_build_dir() / 'miller-columns-tmp'
@@ -210,6 +219,9 @@ test_table = [
   {'name': 'mesh-view', 'deps': [ui_dep, dependency('zlib')], 'sources': files('scene_capture.cpp', 'png_writer.cpp'),
     'timeout': 60, 'env': ['LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root() / 'lib/assets')]},
   {'name': 'shape-view', 'deps': [ui_dep]},
+  {'name': 'frame-redraw', 'deps': [ui_dep], 'timeout': 180},
+  {'name': 'window-redraw', 'deps': [noctalia_ui_dep, dependency('wayland-server'), dependency('dl')],
+    'sources': [window_server], 'timeout': 120},
   {'name': 'workbench-center-view', 'deps': [ui_dep]},
   {'name': 'workbench-center-folder', 'deps': [ui_dep], 'env': gio_env},
   {'name': 'instrument-view', 'deps': [ui_dep], 'env': gio_env},

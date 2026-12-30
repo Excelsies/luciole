@@ -55,6 +55,11 @@ public:
       TextureHandle& handle, const std::uint8_t* data, int x, int y, int width, int height, TextureDataFormat format
   ) = 0;
   virtual void unload(TextureHandle& handle) = 0;
+  // While held, unload() keeps the texture itself, so draws recorded with it can still be made; ending the hold
+  // deletes what was unloaded meanwhile.
+  virtual void holdUnloads(bool held) = 0;
+  // Graphics memory of the textures the hold keeps, at most.
+  virtual std::size_t heldBytes() const noexcept = 0;
   virtual void cleanup() = 0;
   // Forget GL names without deleting them. Used after a robust-context reset,
   // when every object in the old share group is already invalid.

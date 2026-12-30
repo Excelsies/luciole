@@ -43,8 +43,8 @@ public:
   void cleanup();
 
   // Drops the uploaded icon-glyph textures so they are re-rasterized on the next
-  // draw. Recovers from GPU memory loss across suspend/resume. Requires the
-  // render context to be current.
+  // draw, for when GPU memory was lost. Requires the render context to be
+  // current.
   void invalidateGlyphTextures();
   void abandonGlyphTextures() noexcept;
 

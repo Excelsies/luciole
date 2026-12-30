@@ -303,7 +303,7 @@ bool GlSharedContext::makeCurrentSurfaceless() const {
   }
   if (eglMakeCurrent(m_display, EGL_NO_SURFACE, EGL_NO_SURFACE, m_rootContext) != EGL_TRUE) {
     // Genuine context loss (e.g. NVIDIA video-memory purge on resume) makes this fail. Skip the
-    // GPU work rather than throwing across the C ABI; graphicsResetStatus() drives the rebuild.
+    // GPU work rather than throwing across the C ABI.
     kLog.warn(
         "eglMakeCurrent (root, surfaceless) failed (EGL error 0x{:04x}); skipping GPU work",
         static_cast<unsigned>(eglGetError())
@@ -325,7 +325,8 @@ void GlSharedContext::reportGraphicsReset(RenderGraphicsResetStatus status, std:
   }
   m_graphicsResetReported = true;
   kLog.warn(
-      "graphics reset detected on {} context: {}; scheduling context recovery", source, graphicsResetStatusName(status)
+      "graphics reset detected on {} context: {}; {}", source, graphicsResetStatusName(status),
+      m_graphicsResetCallback ? "scheduling context recovery" : "nothing recovers from it, restart the application"
   );
   if (m_graphicsResetCallback) {
     m_graphicsResetCallback(status);

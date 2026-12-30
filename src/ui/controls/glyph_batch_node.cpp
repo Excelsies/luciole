@@ -12,10 +12,18 @@ namespace {
   }
 } // namespace
 
-void GlyphBatchNode::begin(TextureId texture, float white, double scale) {
+GlyphBatchNode::GlyphBatchNode() { notePaintChanged(); }
+
+void GlyphBatchNode::begin(luciole::GlyphAtlas& atlas, double scale) {
   m_vertices.clear();
-  m_texture = texture;
-  m_white = white;
+  m_texture = atlas.texture().id;
+  m_white = atlas.white();
+  m_voided = false;
+  m_watch = atlas.onVoided([this] {
+    m_voided = true;
+    notePaintChanged();
+    markPaintDirty();
+  });
   m_scale = scale > 0 ? scale : 1;
 }
 
@@ -69,17 +77,19 @@ void GlyphBatchNode::addGlyph(const luciole::GlyphSlot& slot, double x, double y
 
 void GlyphBatchNode::end() {
   ++m_revision;
+  notePaintChanged();
   markPaintDirty();
 }
 
 void GlyphBatchNode::clear() {
   m_vertices = {};
   m_buffer.reset();
+  m_watch.disconnect();
   end();
 }
 
 void GlyphBatchNode::draw(RenderBackend& backend, const CustomDrawContext& context) const {
-  if (m_vertices.empty()) {
+  if (m_vertices.empty() || m_voided) {
     return;
   }
   auto& program = backend.extension<GlyphBatchProgram>();

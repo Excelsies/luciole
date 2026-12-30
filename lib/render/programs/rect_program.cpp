@@ -514,11 +514,11 @@ void RectProgram::draw(
       0.0F, 0.0F, 1.0F, 0.0F, 0.0F, 1.0F, 0.0F, 1.0F, 1.0F, 0.0F, 1.0F, 1.0F,
   };
 
-  const float padding = std::max(style.borderWidth + style.softness + 2.0F, 2.0F);
-  const float quadWidth = width + padding * 2.0F;
-  const float quadHeight = height + padding * 2.0F;
-  const float rectOrigin = padding;
-  const Mat3 quadTransform = transform * Mat3::translation(-padding, -padding);
+  const float pad = padding(style);
+  const float quadWidth = width + pad * 2.0F;
+  const float quadHeight = height + pad * 2.0F;
+  const float rectOrigin = pad;
+  const Mat3 quadTransform = transform * Mat3::translation(-pad, -pad);
 
   glUseProgram(m_program.id());
   glUniform2f(m_surfaceSizeLocation, surfaceWidth, surfaceHeight);
