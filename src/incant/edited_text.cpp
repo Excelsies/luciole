@@ -245,7 +245,7 @@ namespace luciole::incant {
     m_rows = std::move(rows);
     m_unasked.reset();
     ++m_heard;
-    const bool lost = m_laidOut && m_rows.layout == 0; // the text has grown too large for one
+    const bool lost = m_laidOut && m_rows.layout == 0; // an engine with a limit ends it for a large text
     m_laidOut = m_layout != 0 && m_rows.layout == m_layout;
     const std::weak_ptr<int> alive = m_alive;
     if (onRows) {

@@ -322,7 +322,7 @@ if cargo.found()
     # install replaces the file, so a copy that is running does not stop the build.
     incant_copy = [find_program('install', native: true), '-m755', '@INPUT@', '@OUTPUT@']
     incant_built = [custom_target('incant-engine-beside',
-      input: incant_engine,
+      input: incant_engine[0],
       output: 'incant-engine',
       command: incant_copy,
       build_by_default: true,

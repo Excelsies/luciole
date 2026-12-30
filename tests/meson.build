@@ -1045,7 +1045,7 @@ library_assets_env = 'LUCIOLE_LIBRARY_ASSETS_DIR=' + (meson.project_source_root(
 incant_for_tests = []
 if incant_built.length() > 0
   incant_for_tests = [custom_target('incant-engine-for-tests',
-    input: incant_engine,
+    input: incant_engine[0],
     output: 'incant-engine',
     command: incant_copy,
     build_by_default: true,

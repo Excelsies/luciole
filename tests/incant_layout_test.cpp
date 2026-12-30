@@ -174,7 +174,9 @@ namespace {
     held.text->layOut(wide(3, 5), 0, 0, 5);
     held.layOut(wide(4, 40));
     TEST_CHECK(held.rows().layout == 4 && held.lost == 1);
+  }
 
+  void staysInALargeText() {
     constexpr std::size_t kMost = 32UL * 1024 * 1024;
     std::string large;
     large.reserve(kMost);
@@ -186,11 +188,10 @@ namespace {
     grows.layOut(wide(1, 80));
     Rig::until([&] { return !grows.text->laysOut(); });
     TEST_CHECK(grows.rows().layout == 1 && grows.lost == 0);
+    const auto rows = grows.rows().rowCount;
     grows.text->edit(request::insert(line));
     grows.next();
-    TEST_CHECK(grows.rows().layout == 0 && grows.lost == 1);
-    grows.caret(0);
-    TEST_CHECK(grows.lost == 1);
+    TEST_CHECK(grows.rows().layout == 1 && grows.lost == 0 && grows.rows().rowCount > rows);
   }
 } // namespace
 
@@ -207,5 +208,6 @@ int main() {
   knowsTheLinesOfRows();
   comesLater();
   isLost();
+  staysInALargeText();
   return 0;
 }

@@ -65,12 +65,14 @@ Standard Meson prefix, directory, LTO and sanitizer options apply. GNU LTO needs
 
 ### Incant engine
 
-`incant-engine` is the program behind the Incant editor and the view of changes, a separate MIT-licensed Rust program without third-party crates. Luciole bundles it: `subprojects/incant-editor.wrap` pins the commit of its source, and `subprojects/packagefiles/incant-editor/` builds it with `cargo build --release --locked --offline`. Building it needs cargo 1.88 or newer. Without the engine Luciole edits text in its own editor, Settings says that the engine was not found, and there is no view of changes.
+`incant-engine` is the program behind the Incant editor and the view of changes, a separate MIT-licensed Rust program without third-party crates. Luciole bundles it: `subprojects/incant-editor.wrap` pins the release tag of its source, and `subprojects/packagefiles/incant-editor/` builds it with `cargo build --release --locked --offline`. Building it needs cargo 1.88 or newer. Without the engine Luciole edits text in its own editor, Settings says that the engine was not found, and there is no view of changes.
+
+The engine also holds Unicode data and Rust's standard library. Its license and the notices of those, which the engine's build writes from the documentation of the compiler, install with it, as `LICENSE` and `THIRD-PARTY-NOTICES` in `<datadir>/licenses/luciole/incant-editor/`. Ship both with the program. A compiler that comes without Rust's notices makes cargo warn and the notices say that they are missing: add them before shipping that build.
 
 `meson setup` fetches the source with git when `subprojects/incant-editor` is missing. A build without network access provides it beforehand, in one of two ways:
 
 - Run `meson subprojects download incant-editor` in the step that has network access.
-- Unpack the source of the wrap's revision into `subprojects/incant-editor`, then run `meson subprojects packagefiles --apply incant-editor` to add the build files.
+- Unpack the source of the wrap's release into `subprojects/incant-editor`, then run `meson subprojects packagefiles --apply incant-editor` to add the build files.
 
 A packaging helper that sets `--auto-features=enabled` makes `auto` mean `enabled`: provide cargo and the source, or pass `-Dincant=disabled`. A cross build of the engine is not supported: `auto` leaves it out and the Meson summary says why, and `enabled` is an error. After the wrap's revision changes, an existing checkout needs `meson subprojects update --reset incant-editor`.
 
@@ -179,6 +181,8 @@ With relative `datadir=share`, Meson installs:
 <prefix>/share/fish/vendor_completions.d/luciole.fish
 <prefix>/share/licenses/luciole/LICENSE
 <prefix>/share/licenses/luciole/third-party-notices.md
+<prefix>/share/licenses/luciole/incant-editor/LICENSE
+<prefix>/share/licenses/luciole/incant-editor/THIRD-PARTY-NOTICES
 ```
 
 Ship the fonts directory and its license together. Ship [docs/third-party-notices.md](docs/third-party-notices.md) beside `LICENSE`, since it carries the MIT notice of the program the sound visuals derive from. No AppStream/metainfo file, manual page or systemd unit is currently installed.

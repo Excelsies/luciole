@@ -217,8 +217,7 @@ namespace {
     }
   }
 
-  // A text that grows too large for it has whole lines from then on.
-  void growsTooLarge(::test::SceneCapture& capture) {
+  void staysWrappedWhenItGrowsLarge(::test::SceneCapture& capture) {
     const auto line = prose(1'000'000);
     std::string large;
     constexpr std::size_t kMost = 32UL * 1024 * 1024;
@@ -231,13 +230,7 @@ namespace {
     TEST_CHECK(rig.rows().layout != 0);
     rig.text->edit(request::insert(line));
     rig.settle();
-    TEST_CHECK(rig.rows().layout == 0 && rig.view->wrapped() && rig.view->maxScrollX() > 0);
-    // It is said again when someone wants it again, and refused.
-    rig.view->setWrapped(false);
-    rig.settle();
-    rig.view->setWrapped(true);
-    rig.settle();
-    TEST_CHECK(rig.rows().layout == 0);
+    TEST_CHECK(rig.rows().layout != 0 && rig.view->wrapped() && rig.view->maxScrollX() == 0);
   }
 } // namespace
 
@@ -260,7 +253,7 @@ int main() {
     return 0;
   }
   goesAtAnyMoment(*capture);
-  growsTooLarge(*capture);
+  staysWrappedWhenItGrowsLarge(*capture);
   Listener listener;
   asksNothingNewForWholeLines(*capture, listener);
   asksSparingly(*capture, listener);

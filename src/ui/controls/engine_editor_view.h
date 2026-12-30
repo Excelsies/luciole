@@ -132,7 +132,7 @@ public:
   // Rectangles and characters in the meshes.
   std::size_t quads() const;
   // Whether long lines are broken at the view's width. An engine that cannot do it leaves them whole, and so does one
-  // that finds the text too large.
+  // that ends a layout, as one with a limit on the text does.
   bool mayWrap() const { return m_text.offers(luciole::incant::request::kLayOut); }
   void setWrapped(bool wrapped);
   bool wrapped() const;
