@@ -440,8 +440,10 @@ TextureManager& RenderContext::textureManager() {
   return m_backend->textureManager();
 }
 
+void RenderContext::redrawBuffersNextFrame() noexcept { ++m_bufferGeneration; }
+
 void RenderContext::invalidateGlyphTexturesNextFrame() noexcept {
-  ++m_bufferGeneration;
+  redrawBuffersNextFrame();
   m_glyphTexturesDirty = true;
 }
 

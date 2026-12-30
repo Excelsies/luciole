@@ -128,7 +128,7 @@ public:
   void iconsChanged();
   // The system font changed (already applied to the renderer): lays every window out again.
   void fontChanged();
-  // Sleep can lose what the graphics memory holds: draws every window and popup whole again.
+  // Sleep can lose the pixels of a surface's buffers: draws every window and popup whole again.
   void repaintAfterWake();
   bool running();
   void displayLost();

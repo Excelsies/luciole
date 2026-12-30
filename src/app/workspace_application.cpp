@@ -495,7 +495,7 @@ void WorkspaceApplication::fontChanged() {
 }
 
 void WorkspaceApplication::repaintAfterWake() {
-  m_renderer.invalidateGpuResourcesNextFrame();
+  m_renderer.redrawBuffersNextFrame();
   for (auto& [id, host] : m_hosts) {
     (void)id;
     host->surface.requestRedraw();

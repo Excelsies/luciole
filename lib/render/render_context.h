@@ -74,6 +74,8 @@ public:
   // re-rasterized. The drop is deferred to the next renderScene so it runs with
   // the context current. For an owner that learns that GPU memory was lost,
   // for example across suspend/resume; nothing here detects that.
+  // For buffers that may have lost their pixels: every target draws its next frame whole, from the textures it has.
+  void redrawBuffersNextFrame() noexcept;
   void invalidateGlyphTexturesNextFrame() noexcept;
   void invalidateGpuResourcesNextFrame() noexcept;
 

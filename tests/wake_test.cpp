@@ -4,6 +4,7 @@
 
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
+#include <GLES2/gl2.h>
 #include <algorithm>
 #include <array>
 #include <cerrno>
@@ -19,8 +20,8 @@
 #include <unistd.h>
 #include <vector>
 
-// What a wake from sleep draws: every window and popup whole, once. The clock cannot be set without privileges, so a
-// pipe stands in for the kernel's timer where an event is needed.
+// What a wake from sleep draws: every window and popup whole, once, from the textures it has. The clock cannot be set
+// without privileges, so a pipe stands in for the kernel's timer where an event is needed.
 namespace {
   // The pictures each surface showed: whole ones, and ones that changed a part.
   struct Swaps {
@@ -28,6 +29,18 @@ namespace {
     int part = 0;
   };
   std::map<EGLSurface, Swaps> g_swaps;
+
+  // What the graphics memory was asked to do: textures made and dropped, and pixels sent to them.
+  struct TextureWork {
+    int made = 0;
+    int dropped = 0;
+    int uploads = 0;
+  };
+  TextureWork g_textures;
+
+  template <typename Function> Function next(const char* name) {
+    return reinterpret_cast<Function>(dlsym(RTLD_NEXT, name));
+  }
 
   using SwapWithDamage = EGLBoolean (*)(EGLDisplay, EGLSurface, const EGLint*, EGLint);
   SwapWithDamage g_swapWithDamage = nullptr;
@@ -42,6 +55,37 @@ namespace {
     return g_swapWithDamage(display, surface, rects, count);
   }
 } // namespace
+
+// These take the place of libGLESv2's for the whole program.
+extern "C" void glGenTextures(GLsizei n, GLuint* textures) {
+  static const auto real = next<decltype(&glGenTextures)>("glGenTextures");
+  g_textures.made += n;
+  real(n, textures);
+}
+
+extern "C" void glDeleteTextures(GLsizei n, const GLuint* textures) {
+  static const auto real = next<decltype(&glDeleteTextures)>("glDeleteTextures");
+  g_textures.dropped += n;
+  real(n, textures);
+}
+
+extern "C" void glTexImage2D(
+    GLenum target, GLint level, GLint internalformat, GLsizei width, GLsizei height, GLint border, GLenum format,
+    GLenum type, const void* pixels
+) {
+  static const auto real = next<decltype(&glTexImage2D)>("glTexImage2D");
+  ++g_textures.uploads;
+  real(target, level, internalformat, width, height, border, format, type, pixels);
+}
+
+extern "C" void glTexSubImage2D(
+    GLenum target, GLint level, GLint x, GLint y, GLsizei width, GLsizei height, GLenum format, GLenum type,
+    const void* pixels
+) {
+  static const auto real = next<decltype(&glTexSubImage2D)>("glTexSubImage2D");
+  ++g_textures.uploads;
+  real(target, level, x, y, width, height, format, type, pixels);
+}
 
 // These take the place of libEGL's for the whole program.
 extern "C" EGLBoolean eglSwapBuffers(EGLDisplay dpy, EGLSurface surface) {
@@ -198,28 +242,40 @@ namespace {
     }
   }
 
-  // Sets the clock once and checks what `surfaces` windows and popups draw for it: each one whole picture, after
-  // which only parts whose textures are loaded again may follow, and then nothing.
-  void wakesOnce(
+  // Sets the clock a few times in a row and checks what `surfaces` windows and popups draw for each: one whole
+  // picture and nothing after it, without a texture loaded or dropped.
+  void wakes(
       AppRig& rig, WakeWatch& watch, const PipeTimer& timer, std::size_t surfaces, bool caret = false,
       std::source_location caller = std::source_location::current()
   ) {
     atRest(rig, watch);
     quiet(rig, watch, caret, caller); // no event, no repaint
-    g_swaps.clear();
-    timer.setClock();
-    run(rig, watch, 600ms);
-    std::size_t whole = 0;
-    for (const auto& [surface, swaps] : g_swaps) {
-      if (swaps.whole != 1) {
-        std::println("line {}: a surface showed {} whole pictures", caller.line(), swaps.whole);
+    for (int time = 0; time < 3; ++time) {
+      g_swaps.clear();
+      g_textures = {};
+      timer.setClock();
+      run(rig, watch, 600ms);
+      std::size_t whole = 0;
+      for (const auto& [surface, swaps] : g_swaps) {
+        if (swaps.whole != 1 || (!caret && swaps.part != 0)) {
+          std::println(
+              "line {}: a surface showed {} whole and {} partial pictures", caller.line(), swaps.whole, swaps.part
+          );
+          TEST_CHECK(false);
+        }
+        ++whole;
+      }
+      if (whole != surfaces) {
+        std::println("line {}: {} surfaces were drawn, not {}", caller.line(), whole, surfaces);
         TEST_CHECK(false);
       }
-      ++whole;
-    }
-    if (whole != surfaces) {
-      std::println("line {}: {} surfaces were drawn, not {}", caller.line(), whole, surfaces);
-      TEST_CHECK(false);
+      if (g_textures.made != 0 || g_textures.dropped != 0 || g_textures.uploads != 0) {
+        std::println(
+            "line {}: a wake made {} textures, dropped {} and uploaded {} times", caller.line(), g_textures.made,
+            g_textures.dropped, g_textures.uploads
+        );
+        TEST_CHECK(false);
+      }
     }
     quiet(rig, watch, caret, caller);
   }
@@ -228,23 +284,26 @@ namespace {
     AppFiles files;
     files.write("tools.txt", "rake\n");
     fs::create_directories(files.folder / "shed");
+    g_textures = {};
     AppRig rig(files);
     PipeTimer timer;
     WakeWatch watch([&] { rig.app->repaintAfterWake(); }, timer.calls());
 
-    wakesOnce(rig, watch, timer, 1);
+    atRest(rig, watch);
+    TEST_CHECK(g_textures.made > 0 && g_textures.uploads > 0); // the counts see what the program loads
+    wakes(rig, watch, timer, 1);
     auto* const first = rig.page().boundSurface()->wlSurface();
     rig.app->show(
         {.kind = FileManagerRequest::Kind::Folders, .locations = {Location::fromPath(files.folder / "shed")}}
     );
     rig.app->focus(first, true);
-    wakesOnce(rig, watch, timer, 2);
+    wakes(rig, watch, timer, 2);
 
     // A menu and the submenu beside it.
     rig.choose("tools.txt");
     rig.key(XKB_KEY_Menu);
     rig.until([&] { return rig.context().popupSurface() != nullptr; });
-    wakesOnce(rig, watch, timer, 3);
+    wakes(rig, watch, timer, 3);
     bool submenu = false;
     for (int row = 0; row < 30 && !submenu; ++row) {
       rig.key(XKB_KEY_Down);
@@ -255,7 +314,7 @@ namespace {
       submenu = std::ranges::any_of(g_swaps, [](const auto& each) { return each.second.whole != 0; });
     }
     TEST_CHECK(submenu);
-    wakesOnce(rig, watch, timer, 4);
+    wakes(rig, watch, timer, 4);
     rig.key(XKB_KEY_Escape); // the submenu
     rig.frames();
     rig.key(XKB_KEY_Escape);
@@ -273,7 +332,7 @@ namespace {
     const auto at = sceneRect(*field);
     rig.press(at.x + 20, at.y + at.height / 2, false, BTN_RIGHT);
     rig.until([&] { return rig.page().popup(); });
-    wakesOnce(rig, watch, timer, 3, true);
+    wakes(rig, watch, timer, 3, true);
   }
 } // namespace
 
