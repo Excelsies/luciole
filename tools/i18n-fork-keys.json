@@ -226,7 +226,6 @@
       "stopped": "The text engine stopped. This file has no unsaved changes; open it again to edit it.",
       "stopped-with-copy": "The text engine stopped. Save writes your text to a new file beside this one.",
       "stopped-with-older-copy": "The text engine stopped. What you typed after {time} is missing. Save writes your text as it was then to a new file beside this one.",
-      "stopped-without-copy": "The text engine stopped, and your unsaved changes with it.",
       "text-lost": "The text engine stopped, so the changes cannot be saved.",
       "too-large": "This file is larger than 32 MiB, the most that can be edited."
     },
