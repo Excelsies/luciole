@@ -5,6 +5,8 @@
 #include "ui/controls/tooltip_presenter.h"
 
 #include <chrono>
+#include <cstdint>
+#include <cstdlib>
 #include <format>
 #include <print>
 #include <span>
@@ -119,13 +121,30 @@ namespace {
     return out;
   }
 
+  // What the window's surface has done since the last call. A picture that did not change sends no buffer, so the
+  // compositor's count does not tell this.
+  SurfaceIdleProfileEntry windowDid(const Rig& rig) {
+    const Surface& window = *rig.page().boundSurface();
+    const auto address = std::format("@{:x} ", reinterpret_cast<std::uintptr_t>(&window)); // as in the entry's label
+    for (auto& entry : Surface::takeIdleProfileSnapshot(true).surfaces) {
+      if (entry.label.contains(address)) {
+        return entry;
+      }
+    }
+    return {};
+  }
+
   // What is shown after a key stays as it is when the window is updated anew.
   void isDrawn(Rig& rig, std::string_view key) {
     atRest(rig);
     const auto shown = picture(rig);
-    const int before = WaylandDesk::drawn();
+    windowDid(rig);
     rig.page().boundSurface()->requestUpdate();
-    rig.until([&] { return WaylandDesk::drawn() > before && calm(rig); });
+    bool passed = false; // any pass after that call carries the update, a blinking caret's too
+    rig.until([&] {
+      passed = passed || windowDid(rig).prepareCallbacks > 0;
+      return passed && calm(rig);
+    });
     const auto updated = picture(rig);
     if (shown != updated) {
       std::size_t at = 0;
@@ -276,12 +295,12 @@ namespace {
       edit(rig);
       for (const char c : std::string_view("abc")) {
         engine.delay(incant ? 150 : 0, incant ? 150 : 0, 1);
-        const int before = WaylandDesk::drawn();
+        windowDid(rig);
         rig.key(static_cast<unsigned char>(c), 0, static_cast<unsigned char>(c));
         rig.frames(500ms);
-        const int drawn = WaylandDesk::drawn() - before;
-        if (drawn != 1) {
-          std::println("{} editor: {} frames for one character", incant ? "Incant" : "built-in", drawn);
+        const auto renders = windowDid(rig).renders; // those that left the picture as it was too
+        if (renders != 1) {
+          std::println("{} editor: {} frames for one character", incant ? "Incant" : "built-in", renders);
           TEST_CHECK(false);
         }
         engine.delay(0, 0, 1);
@@ -304,11 +323,14 @@ namespace {
         rig.until([&] { return rig.page().popup(); });
         atRest(rig);
         TEST_CHECK(rig.page().editorFocused());
-        const int before = WaylandDesk::drawn();
+        windowDid(rig);
         rig.key(inside.sym, inside.modifiers);
-        rig.frames(100ms); // ahead of the caret's next blink
-        if (WaylandDesk::drawn() == before) {
-          std::println("{} editor: no frame for {} after {}", incant ? "Incant" : "built-in", inside.name, opener.name);
+        const bool asked = windowDid(rig).requestUpdate > 0; // by the key itself, which a blinking caret never does
+        rig.frames(100ms);
+        if (!asked || windowDid(rig).prepareCallbacks == 0) {
+          std::println(
+              "{} editor: no update for {} after {}", incant ? "Incant" : "built-in", inside.name, opener.name
+          );
           TEST_CHECK(false);
         }
       }
@@ -348,6 +370,8 @@ namespace {
 } // namespace
 
 int main(int argc, char** argv) {
+  // For windowDid. Read once, at the first event of a surface.
+  TEST_CHECK(::setenv("LUCIOLE_IDLE_PROFILE", "1", 1) == 0);
   return runCases(
       argc, argv,
       {{"one-frame", oneFramePerCharacter},
