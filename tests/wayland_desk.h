@@ -3,6 +3,7 @@
 #include "test_check.h"
 #include "xdg-shell-server-protocol.h"
 
+#include <atomic>
 #include <cstdint>
 #include <cstdlib>
 #include <string>
@@ -52,6 +53,9 @@ namespace luciole::test {
     WaylandDesk(const WaylandDesk&) = delete;
     WaylandDesk& operator=(const WaylandDesk&) = delete;
 
+    // The pictures that windows have shown so far.
+    static int drawn() { return pictures().load(); }
+
   private:
     struct Shown {
       wl_resource* buffer = nullptr;   // attached, and not committed yet
@@ -66,6 +70,10 @@ namespace luciole::test {
       std::int32_t width = 1, height = 1;
     };
 
+    static std::atomic<int>& pictures() {
+      static std::atomic<int> count = 0;
+      return count;
+    }
     static void gone(wl_client* /*client*/, wl_resource* resource) { wl_resource_destroy(resource); }
     template <typename T> static T& of(wl_resource* resource) {
       return *static_cast<T*>(wl_resource_get_user_data(resource));
@@ -91,6 +99,7 @@ namespace luciole::test {
         configure(shown);
       }
       if (auto* const buffer = std::exchange(shown.buffer, nullptr)) {
+        pictures() += shown.toplevel != nullptr ? 1 : 0;
         wl_buffer_send_release(buffer);
       }
       if (auto* const frame = std::exchange(shown.frame, nullptr)) {

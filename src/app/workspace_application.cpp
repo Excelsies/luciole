@@ -637,16 +637,20 @@ BrowserPage* WorkspaceApplication::focusedPage() const {
 }
 
 void WorkspaceApplication::keyboard(const KeyboardEvent& event) {
+  const auto* const focusedPage = this->focusedPage();
   if (event.pressed) {
+    // The text editor asks for its window's frames itself, once it has the new picture. A menu, dialog or question
+    // takes the keys while the focus stays on the editor.
+    const bool typing = focusedPage != nullptr && focusedPage->editorFocused() && !focusedPage->popup();
     for (const auto& [id, host] : m_hosts) {
-      (void)id;
       if (host->tooltip) {
         host->tooltip->dismiss();
       }
-      host->surface.requestUpdate();
+      if (!typing || id != m_focused) {
+        host->surface.requestUpdate();
+      }
     }
   }
-  const auto* const focusedPage = this->focusedPage();
   const bool capturingPopup = focusedPage != nullptr && focusedPage->popupCapturesAllKeys();
   // Quit is handled before popup routing, unless a popup captures every key.
   if (event.pressed && !event.preedit && !capturingPopup) {

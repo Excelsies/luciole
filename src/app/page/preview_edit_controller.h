@@ -391,7 +391,7 @@ namespace luciole {
     // There is nothing to ask any more, for this reason.
     void withdrawQuestion(const std::string& sentence);
     void askToReplace();
-    void replaceChanged();
+    void replaceChanged(const OnDisk& asked);
     // Over this revision only.
     void write(std::string bytes, const UserFileIdentity& revision);
     void writeAnew(std::string bytes);

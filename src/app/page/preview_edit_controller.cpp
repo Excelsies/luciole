@@ -405,7 +405,7 @@ namespace luciole {
     }
     if (result.notice == editing::Notice::SaveFailed) {
       failed(result.sentence);
-    } else if (result.notice == editing::Notice::ChangedOnDisk) {
+    } else if (result.notice == editing::Notice::ChangedOnDisk && !m_session->savesCopy()) {
       m_notice = i18n::tr(m_session->mayReplaceChanged() ? kChangedAskedOnSaveKey : kChangedOnDiskKey);
     }
     if (result.startSave) {
@@ -419,6 +419,10 @@ namespace luciole {
       for (auto& resume : std::exchange(m_resumes, {})) {
         DeferredCall::callLater(std::move(resume));
       }
+    }
+    // A leave that still waits after the save it was answered with has its question again.
+    if (m_gate.asking() && !m_gate.saving() && m_question == QuestionState::None) {
+      m_question = QuestionState::Wanted;
     }
     refresh();
     if (m_question == QuestionState::Wanted) {
@@ -507,8 +511,8 @@ namespace luciole {
             .refused =
                 [this](const std::string& sentence) {
                   remark(sentence);
-                  if (m_session->losesChanges() && replaceQuestionShown()) {
-                    withdrawQuestion(closedQuestionSentence()); // nothing of the text is left to replace the file with
+                  if (m_session->savesCopy() && replaceQuestionShown()) {
+                    withdrawQuestion(closedQuestionSentence()); // Save replaces nothing from now on
                   } else if (m_gate.asking() && !m_gate.saving() && m_session->savesCopy()) {
                     failed(closedQuestionSentence()); // the engine failed while the question is open
                   }

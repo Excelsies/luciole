@@ -373,7 +373,7 @@ namespace {
     disk.replace("XoneY", kSecond, 3);
     const auto revision = disk.revision();
     TEST_CHECK(!listing.see(late, revision, false).changed);
-    std::this_thread::sleep_for(std::chrono::milliseconds(200)); // the look read the file; its end is not delivered
+    luciole::waitForBackgroundJobs(); // the look read the file; its end is not delivered
     disk.write("other", kSecond, 4);
     TEST_CHECK(!listing.see(disk.listed(), revision, false).changed);
     disk.untilLooks(1);
@@ -395,6 +395,43 @@ namespace {
     return false;
   }
 
+  // Runs the main context until the watch named the file or a look ended.
+  void untilHeard(const OnDisk& disk, int before) {
+    for (int round = 0; round < 10000 && disk.looks == before; ++round) {
+      OnDisk::turn();
+    }
+    TEST_CHECK(disk.looks > before);
+  }
+
+  // A file that comes back and goes again before what the look at it found is taken: the second time is told too,
+  // whether that look is still on its way or has ended.
+  void aChangeGoneAgainDuringTheLookIsTold() {
+    for (const bool ended : {false, true}) {
+      std::println("the look ended: {}", ended);
+      OnDisk disk;
+      disk.write("one", kSecond, 1);
+      EditedListing listing(disk.listed(), disk.counts());
+      listing.watch(disk.path);
+      const auto revision = disk.revision();
+      const auto away = disk.folder.path() / "away";
+      std::filesystem::rename(disk.path, away);
+      TEST_CHECK(watchTells(listing, revision, true));
+      int heard = disk.looks;
+      std::filesystem::rename(away, disk.path);
+      untilHeard(disk, heard);
+      heard = disk.looks;
+      TEST_CHECK(!listing.changedOnDisk(revision, false)); // the look begins
+      if (ended) {
+        untilHeard(disk, heard); // nothing else moved, so this is its end
+      } else {
+        luciole::waitForBackgroundJobs(); // it read the file; its end is not delivered
+      }
+      std::filesystem::rename(disk.path, away);
+      std::this_thread::sleep_for(std::chrono::milliseconds(200));
+      TEST_CHECK(watchTells(listing, revision, true));
+    }
+  }
+
   // A file gone, saved anew and gone again is told each time, and so is one moved away, back and away.
   void aChangeThatComesBackIsToldAgain() {
     OnDisk disk;
@@ -412,14 +449,18 @@ namespace {
     TEST_CHECK(std::filesystem::remove(disk.path));
     TEST_CHECK(watchTells(listing, revision, true));
 
+    int heard = disk.looks;
     disk.write("three", kSecond, 3);
     revision = disk.revision();
+    untilHeard(disk, heard); // a file that went and is there again is named some time later on a loaded machine
     TEST_CHECK(!watchTells(listing, revision, false));
     const auto away = disk.folder.path() / "away";
     for (int time = 0; time < 2; ++time) {
       std::filesystem::rename(disk.path, away);
       TEST_CHECK(watchTells(listing, revision, true));
+      heard = disk.looks;
       std::filesystem::rename(away, disk.path);
+      untilHeard(disk, heard);
       TEST_CHECK(!watchTells(listing, revision, false));
     }
   }
@@ -526,6 +567,7 @@ int main() {
   aChangeDuringALookIsTold();
   aLookEndsWithTheListing();
   aChangeThatComesBackIsToldAgain();
+  aChangeGoneAgainDuringTheLookIsTold();
   aMovedFolderIsTold();
   std::println("preview-edit-listing: all checks passed");
   return 0;
