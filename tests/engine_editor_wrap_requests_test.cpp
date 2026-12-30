@@ -228,9 +228,11 @@ namespace {
     WrapRig rig(capture, large);
     rig.settle();
     TEST_CHECK(rig.rows().layout != 0);
+    const auto rows = rig.rows().rowCount;
     rig.text->edit(request::insert(line));
     rig.settle();
     TEST_CHECK(rig.rows().layout != 0 && rig.view->wrapped() && rig.view->maxScrollX() == 0);
+    TEST_CHECK(rig.rows().rowCount > rows);
   }
 } // namespace
 

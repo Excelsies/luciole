@@ -33,8 +33,8 @@ SOFTWARE.
 `incant-engine`, the program behind the Incant editor, is built from Incant (https://github.com/Excelsies/incant-editor,
 the release in `subprojects/incant-editor.wrap`) and installed beside Luciole where the build includes it. It runs as
 a separate program. The program also holds Unicode data and Rust's standard library. The build installs the engine's
-`LICENSE` and the notices of those, for the compiler that built it, as `THIRD-PARTY-NOTICES`, both in the folder
-`incant-editor` beside this file.
+`LICENSE` and, as `THIRD-PARTY-NOTICES`, the notices of those as far as the compiler that built it has them, both in
+the folder `incant-editor` beside this file. The head of the notices names what is missing from them.
 
 ```text
 MIT License
