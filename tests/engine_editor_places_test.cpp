@@ -1,5 +1,6 @@
 #include "engine_editor_rig.h"
 #include "render/animation/animation_manager.h"
+#include "ui/controls/button.h"
 #include "ui/controls/drop_later.h"
 #include "ui/controls/input.h"
 
@@ -692,6 +693,22 @@ namespace {
     Rig::pump();
     TEST_CHECK(gone);
   }
+
+  // A button whose colors are on their way goes: what would have colored it goes with it.
+  void dropsAButtonBeingColored(::test::SceneCapture& capture) {
+    AnimationManager animations; // outlives the scene
+    Node scene;
+    scene.setAnimationManager(&animations);
+    auto* const button = static_cast<Button*>(scene.addChild(std::make_unique<Button>()));
+    (void)capture.capture(scene, 100, 40, 1); // changes of color are animated from the first layout on
+    button->setSelected(true);
+    TEST_CHECK(animations.hasActive());
+    luciole::dropLater(scene.removeChild(button));
+    TEST_CHECK(!animations.hasActive());
+    Rig::pump(); // the button is destroyed
+    animations.tick(0);
+  }
+
   // The places kept for Go Back have no more mark layers than there are places, which is 50. One that was given up goes
   // nowhere, and one that is kept goes to its own text, also after others were gone back to and new ones kept.
   void keepsNoMoreSpotsThanPlaces(::test::SceneCapture& capture) {
@@ -782,6 +799,7 @@ int main() {
   saysWhy(*capture);
   leavesAHiddenViewAlone(*capture);
   dropsAfterTheScene();
+  dropsAButtonBeingColored(*capture);
   keepsNoMoreSpotsThanPlaces(*capture);
   return 0;
 }

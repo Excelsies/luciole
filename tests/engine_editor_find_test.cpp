@@ -1,8 +1,11 @@
 #include "engine_editor_rig.h"
 #include "i18n/i18n.h"
+#include "render/animation/animation_manager.h"
 #include "temp_folder.h"
+#include "ui/controls/button.h"
 #include "ui/controls/find_bar.h"
 #include "ui/controls/input.h"
+#include "ui/style.h"
 
 #include <algorithm>
 #include <array>
@@ -608,6 +611,52 @@ namespace {
     rig.key('f', kCtrl);
     TEST_CHECK(rig.view->findBar() == nullptr);
   }
+
+  void buttonsIn(const Node& node, std::vector<const Button*>& found) {
+    if (const auto* button = dynamic_cast<const Button*>(&node)) {
+      found.push_back(button);
+    }
+    for (const auto& child : node.children()) {
+      buttonsIn(*child, found);
+    }
+  }
+
+  // A clicked button has its colors on their way, and the bar goes with them: by the X itself, else by Escape right
+  // after. Nothing of the bar is animated any more then, and the text keeps what was typed.
+  void goesWithColorsOnTheWay(::test::SceneCapture& capture) {
+    constexpr std::size_t kButtons = 9;
+    constexpr std::size_t kClose = 2; // the X, which goes first
+    for (std::size_t i = 0; i < kButtons; ++i) {
+      const std::size_t at = (kClose + i) % kButtons;
+      AnimationManager animations; // outlives the view
+      FindRig rig(capture, "one two One\n");
+      rig.view->setAnimationManager(&animations);
+      rig.type("x");
+      rig.press('h', kCtrl);
+      rig.write("one");
+      rig.says("1 of 2");
+      std::vector<const Button*> buttons;
+      buttonsIn(rig.bar(), buttons);
+      TEST_CHECK(buttons.size() == kButtons);
+
+      rig.clickNode(*buttons[at]);
+      TEST_CHECK((rig.view->findBar() == nullptr) == (at == kClose));
+      if (at != kClose) {
+        TEST_CHECK(animations.hasActive());
+        rig.press(XKB_KEY_Escape); // it waits its turn behind what the button asked for
+        Rig::until([&] { return rig.view->findBar() == nullptr; });
+      }
+      TEST_CHECK(rig.view->findBar() == nullptr);
+      TEST_CHECK(!animations.hasActive());
+
+      Rig::pump(); // the bar is destroyed
+      std::this_thread::sleep_for(std::chrono::milliseconds(Style::animFast + 20));
+      animations.tick(0);
+      rig.dispatcher.syncPointerHover(); // the pointer is where the button was
+      rig.settle();
+      TEST_CHECK(rig.content().starts_with('x'));
+    }
+  }
 } // namespace
 
 int main() {
@@ -635,5 +684,6 @@ int main() {
   findsPatternsInAnyFile(*capture);
   restsWhileHidden(*capture);
   staysOutWithoutKeyboard(*capture);
+  goesWithColorsOnTheWay(*capture);
   return 0;
 }
